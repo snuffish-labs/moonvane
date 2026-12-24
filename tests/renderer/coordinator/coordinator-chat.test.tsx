@@ -460,6 +460,17 @@ describe("what a coordinator decided without you", () => {
     expect(screen.queryByRole("button", { name: /step/ })).toBeNull();
   });
 
+  it("names the standing rule it was under, and says once taken back that the rule stays", () => {
+    const { takeBack, decide } = chat(deciding("a", "d1"), { decided: [{ ...one, rule: true, word: "Go on" }] });
+    expect(words()).toEqual([`${time(WOKEN)}Told #4220 d1.Standing rule: go onTake backU`]);
+    press("u");
+    expect(takeBack).toHaveBeenCalledExactlyOnceWith("d1");
+    decide([{ ...decision("d1", WOKEN, {}), rule: true, word: "Go on" }]);
+    expect(notices()[0]).toMatch(
+      /The standing rule stays until you remove it in Rules, and covers nothing more in that session\.$/,
+    );
+  });
+
   it("isn't there for a turn that decided nothing", () => {
     chat([woken(0), claude("a", text("Fine."))], { decided: [one] });
     expect(document.querySelector("[data-decided]")).toBeNull();

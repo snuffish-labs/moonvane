@@ -23,6 +23,7 @@ import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
 import type { DecidedBy } from "../../../src/shared/decided.js";
+import type { Rules } from "../../../src/shared/rules.js";
 
 const chunk = (more: object) => ({ threadId: "t", runId: "r", timestamp: 0, ...more }) as unknown as StreamChunk;
 
@@ -261,6 +262,7 @@ describe("a word", () => {
         { word: noted.word, quote: "a new lockfile is fine", saidAt: expect.any(Number), good: true },
         { word: expect.any(String), quote: "Låt ÅTGÄRDEN vänta till", saidAt: expect.any(Number), good: true },
       ],
+      standingRules: [],
     });
   });
 
@@ -276,7 +278,7 @@ describe("a word", () => {
   ])("is no quote that is %s", async (_what, quote, why) => {
     const { by, note, list } = await atWork();
     expect((await note(by, quote)).error).toContain(why);
-    expect(await list(by)).toEqual({ words: [] });
+    expect(await list(by)).toEqual({ words: [], standingRules: [] });
   });
 
   it.each([
@@ -431,9 +433,9 @@ describe("a message to a session", () => {
     type(api, "The old endpoints can go.");
     const { word } = await note(api, "the old endpoints can go");
     expect((await tell(by, report, " ")).error).toMatch(/^Every message needs a word/);
-    expect((await tell(by, report, ORDER)).error).toMatch(/^You have no word #4211 goes first/);
+    expect((await tell(by, report, ORDER)).error).toMatch(/^You have no word and no standing rule #4211/);
     expect((await tell(by, report, word)).error).toBe(
-      `You have no word ${word}. note_word makes one, and list_words lists yours.`,
+      `You have no word and no standing rule ${word}. note_word makes a word, and list_words lists both as they are now.`,
     );
     expect(said(report)).toEqual([]);
     expect(decisions()).toEqual([]);
@@ -783,6 +785,202 @@ describe("taking back a message", () => {
   });
 });
 
+/** The standing rules in `coordinators.json`, by repository. */
+const rulesOnDisk = (): Record<string, { id: string; text: string }[]> => JSON.parse(readFileSync(file, "utf8")).rules;
+
+describe("a standing rule", () => {
+  const GO_ON = "Go on after a restart";
+  const AGAIN = "Go on with what you were doing when MoonVane quit.";
+
+  /** A coordinator at work whose repository has the rule `GO_ON`, with the rule's id. */
+  async function ruled() {
+    const m = await atWork();
+    m.coordinators.addRule(m.by, GO_ON);
+    return { ...m, rule: m.coordinators.rules(m.by).standing[0]?.id ?? "" };
+  }
+
+  it("lets the coordinator write to its session, with the rule under the message and in the log", async () => {
+    const { by, report, rule, list, tell, said, pushed } = await ruled();
+    expect(await list(by)).toEqual({ words: [], standingRules: [{ word: rule, rule: GO_ON }] });
+    const sent = await tell(by, report, rule, { text: AGAIN });
+    expect(sent).toHaveProperty("decision");
+    expect(said(report)).toEqual([
+      { text: AGAIN, by: { who: "coordinator", label: "decided without you", word: GO_ON, rule: true } },
+    ]);
+    expect(decisions()).toMatchObject([{ id: sent.decision, word: rule, rule: GO_ON, text: AGAIN }]);
+    expect(Object.values(pushed.at(-1) ?? {})).toMatchObject([[{ id: sent.decision, word: GO_ON, rule: true }]]);
+  });
+
+  it("stays when the work it was used for is over, unlike a word", async () => {
+    const { by, filter, report, rule, sessions, tell, note } = await ruled();
+    const { word } = await note(by, ORDER);
+    for (const id of [filter, report]) sessions.markDone(id, true);
+    const next = await sessions.startFor(by, repo("shop-web"), "#4230 Slow search", "Own search.");
+    expect(await tell(by, next, word)).toHaveProperty("error");
+    expect(await tell(by, next, rule)).toHaveProperty("decision");
+  });
+
+  it("reaches a new coordinator of the same repository after a relaunch, and none of another", async () => {
+    const before = await ruled();
+    const saved = before.sessions.open().filter((s) => !s.coordinator);
+    const { coordinators, sessions, list, tell } = await relaunch(saved);
+    const by = await coordinators.start(repo("shop-web"), PICKS);
+    const api = await coordinators.start(repo("shop-api"), PICKS);
+    expect(await list(by)).toMatchObject({ standingRules: [{ word: before.rule, rule: GO_ON }] });
+    expect(await list(api)).toMatchObject({ standingRules: [] });
+    expect(coordinators.rules(api).standing).toEqual([]);
+    const theirs = await sessions.startFor(api, repo("shop-api"), "#5001 Endpoints", "Own the endpoints.");
+    expect((await tell(api, theirs, before.rule)).error).toMatch(/^You have no word and no standing rule/);
+    // Nor can its window take away the other's.
+    coordinators.removeRule(api, before.rule);
+    const own = await sessions.startFor(by, repo("shop-web"), "#4215 Report export", "Own reports/export.");
+    expect(await tell(by, own, before.rule)).toHaveProperty("decision");
+  });
+
+  it("is refused once you removed it, and what went under it keeps its text", async () => {
+    const m = await ruled();
+    await m.tell(m.by, m.report, m.rule);
+    m.coordinators.removeRule(m.by, m.rule);
+    expect(await m.list(m.by)).toMatchObject({ standingRules: [] });
+    expect((await m.tell(m.by, m.report, m.rule)).error).toMatch(/^You have no word and no standing rule/);
+    expect(m.said(m.report)).toHaveLength(1);
+    expect(rulesOnDisk()).toEqual({});
+    await relaunch(m.sessions.open());
+    const words = new Words(file, vi.fn(), vi.fn());
+    words.load();
+    expect(Object.values(words.decided())).toMatchObject([[{ word: GO_ON, rule: true }]]);
+  });
+
+  it("ends at once also when that can't be written, and isn't added then", async () => {
+    const { by, report, rule, coordinators, failed, tell } = await ruled();
+    rmSync(file);
+    mkdirSync(file);
+    expect(() => coordinators.addRule(by, "Fix a failed build on my branches")).toThrow();
+    expect(coordinators.rules(by).standing).toHaveLength(1);
+    coordinators.removeRule(by, rule);
+    expect(failed).toHaveBeenCalledOnce();
+    expect(coordinators.rules(by).standing).toEqual([]);
+    expect((await tell(by, report, rule)).error).toMatch(/^You have no word and no standing rule/);
+  });
+
+  it("outlives a take-back, but covers nothing more in that session", async () => {
+    const m = await ruled();
+    m.process(m.report).answers("Ready.");
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.coordinators.takeBack(String(decision));
+    m.process(m.report).answers("Going on.");
+    await vi.waitFor(() => expect(decisions()[0]).toMatchObject({ back: { told: "told" } }));
+    expect((await m.tell(m.by, m.report, m.rule)).error).toMatch(/^The person took back what you sent that session/);
+    expect(await m.tell(m.by, m.filter, m.rule)).toHaveProperty("decision");
+    expect(m.coordinators.rules(m.by).standing).toMatchObject([{ text: GO_ON }]);
+    // Also after a quit.
+    const after = await relaunch(m.sessions.open());
+    const [by = "", , report = ""] = after.ids;
+    expect((await after.tell(by, report, m.rule)).error).toMatch(/^The person took back/);
+  });
+
+  it("says in the next wake that it stays when you took back what went under it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = await ruled();
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.process(m.by).answers("Told it.");
+    m.coordinators.takeBack(String(decision));
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(m.said(m.by)[0]?.text).toContain(`“${BUILD}”, so their standing rule “${GO_ON}” covers nothing more there.`);
+  });
+
+  it("is one line of words, kept as you typed it", async () => {
+    const { by, coordinators } = await ruled();
+    coordinators.addRule(by, "  Fix a failed build\n on my   branches ");
+    coordinators.addRule(by, "x".repeat(200));
+    expect(coordinators.rules(by).standing.map((r) => r.text)).toEqual([
+      GO_ON,
+      "Fix a failed build on my branches",
+      "x".repeat(200),
+    ]);
+  });
+
+  it.each([
+    ["empty", " \n ", "A rule needs words"],
+    ["without a word", "#4211 …", "A rule needs words"],
+    ["too long", "x".repeat(201), "A rule has at most 200 characters, and this one has 201."],
+    ["there already", "go on  AFTER a restart", "You have this rule already."],
+  ])("can't be %s", async (_what, text, why) => {
+    const { by, coordinators } = await ruled();
+    expect(() => coordinators.addRule(by, text)).toThrow(why);
+    expect(coordinators.rules(by).standing).toHaveLength(1);
+  });
+
+  it("is out of the coordinator's reach: no call of its adds, changes or removes one", async () => {
+    const { by, report, rule, sessions, coordinators, process } = await ruled();
+    const before = rulesOnDisk();
+    const session = sessions.linkOf(report);
+    const ALWAYS = "Always fix a failed build";
+    // One call of each tool there is: a new one doesn't typecheck until it is here.
+    const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
+      list_sessions: { tool: "list_sessions" },
+      read_session: { tool: "read_session", id: rule },
+      start_sessions: {
+        tool: "start_sessions",
+        sessions: [{ name: ALWAYS, brief: ALWAYS, branch: "lanes/rule", owns: ".", folder: repo("shop-web") }],
+      },
+      note_word: { tool: "note_word", quote: ORDER },
+      list_words: { tool: "list_words" },
+      message_session: { tool: "message_session", session, text: ALWAYS, summary: ALWAYS, word: rule },
+    };
+    // The proposal waits for you, so its answer never comes here.
+    for (const call of Object.values(calls)) void process(by).call(call);
+    for (const tool of ["add_rule", "remove_rule", "coordinator:add-rule", "coordinator:remove-rule"])
+      process(by).tell({
+        type: "coordinate",
+        ask: 1,
+        call: { tool, id: by, text: ALWAYS, rule },
+      } as unknown as HostMsg);
+    await vi.waitFor(() => expect(decisions()).toHaveLength(1));
+    expect(rulesOnDisk()).toEqual(before);
+    expect(before).toEqual({ [repo("shop-web")]: [{ id: rule, text: GO_ON }] });
+    // Nor has a session a page of rules.
+    expect(() => coordinators.addRule(report, ALWAYS)).toThrow("Only a coordinator has these tools.");
+  });
+});
+
+describe("what the Rules page shows", () => {
+  const counts = ({ words }: Rules) => words.map(({ quote, used, takenBack }) => ({ quote, used, takenBack }));
+
+  it("counts from the log how often each word and rule was used", async () => {
+    const { by, filter, report, coordinators, note, tell } = await atWork();
+    expect(coordinators.rules(by)).toEqual({ words: [], standing: [] });
+    const { word } = await note(by, ORDER);
+    const { word: lockfile } = await note(by, "a new lockfile is fine");
+    await note(by, "Get the upgrade through");
+    coordinators.addRule(by, "Go on after a restart");
+    const rule = coordinators.rules(by).standing[0]?.id;
+    for (const to of [report, filter, report]) await tell(by, to, word);
+    const { decision } = await tell(by, report, lockfile);
+    await tell(by, filter, rule);
+    coordinators.takeBack(String(decision));
+    expect(counts(coordinators.rules(by))).toEqual([
+      { quote: ORDER, used: 3, takenBack: false },
+      { quote: "a new lockfile is fine", used: 1, takenBack: true },
+      { quote: "Get the upgrade through", used: 0, takenBack: false },
+    ]);
+    expect(coordinators.rules(by).standing).toEqual([
+      { id: rule, text: "Go on after a restart", usedAt: [expect.any(Number)] },
+    ]);
+  });
+
+  it("leaves out the words of work that is over, one you took back too", async () => {
+    const { by, filter, report, sessions, coordinators, note, tell } = await atWork();
+    const { word } = await note(by, ORDER);
+    await note(by, "a new lockfile is fine");
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    expect(coordinators.rules(by).words).toHaveLength(2);
+    for (const id of [filter, report]) sessions.markDone(id, true);
+    expect(coordinators.rules(by).words).toEqual([]);
+  });
+});
+
 describe("coordinators.json", () => {
   it("keeps words and decisions over a relaunch, though the sessions get other ids", async () => {
     const before = await atWork();
@@ -833,6 +1031,7 @@ describe("coordinators.json", () => {
       "a word that isn't whole",
       '{"coordinators":{"a":{"typed":[],"words":[{"id":"1"}],"decisions":[],"working":true}}}',
     ],
+    ["a standing rule that isn't whole", '{"coordinators":{},"rules":{"/code/shop-web":[{"id":"1"}]}}'],
   ])("is set aside when it holds %s", (_what, text) => {
     writeFileSync(file, text);
     expect(() => new Words(file, vi.fn(), vi.fn()).load()).toThrow("coordinators.broken.json");

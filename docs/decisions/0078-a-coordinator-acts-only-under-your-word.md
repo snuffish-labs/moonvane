@@ -56,8 +56,8 @@ Ways to decide what it may send:
   session show the quote, so the user can see it.
 - The summary is the coordinator's own words, and it can be wrong. The log has the message's text beside it.
 - What the user pastes counts as typed, whoever wrote it first. Only the part MoonVane itself copies can be told apart.
-- Without a word that covers it, a question waits for the user, also at night. Rules that stand for longer (CO7), and
-  passing a question on (CO8), are later steps.
+- Without a word that covers it, a question waits for the user, also at night. Rules that stand for longer are
+  [0092](0092-standing-rules-are-yours-alone.md). Passing a question on (CO8) is a later step.
 - A message waits in the session's process until its turn is over. A word that ends meanwhile with its work or by a rewind
   doesn't stop it: it was sent while the word was good. Only taking that message back withdraws it. Another message under
   the same word stands until it is taken back too. If the process ends first the message is lost though the log has it. The coordinator hears that the

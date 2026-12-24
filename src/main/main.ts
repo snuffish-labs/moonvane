@@ -196,6 +196,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
+const RULES_CHANGED = "coordinator:rules-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -942,6 +943,9 @@ const words = new Words(
   },
   () => {
     win?.webContents.send(DECIDED_CHANGED, words.decided());
+    // A standing rule is for every coordinator of its repository.
+    for (const s of sessions?.list() ?? [])
+      if (s.coordinator) win?.webContents.send(RULES_CHANGED, s.id, coordinators.rules(s.id));
     // Later, as this can run while the sessions tell of a change: counting now would have the older list sent last.
     queueMicrotask(countDecided);
   },

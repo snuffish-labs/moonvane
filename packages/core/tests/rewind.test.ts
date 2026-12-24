@@ -428,6 +428,7 @@ describe("a coordinator's rewind", () => {
 describe("what MoonVane said to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" };
   const ORDER = { who: "coordinator", label: "decided without you", word: "#4211 goes first" };
+  const RULED = { ...ORDER, word: "Go on after a restart", rule: true };
   const WAKE = { who: "moonvane", label: "wake", wake: { at: 1, headline: "#4220 ended a turn", more: 2 } };
 
   it("is still the coordinator's once the session is opened again, copied or rewound, and in History", async () => {
@@ -435,11 +436,13 @@ describe("what MoonVane said to a session", () => {
     await first.sayTurn("Fix the date filter.", BRIEF);
     await first.sayTurn("08:58 #4220 ended a turn.", WAKE);
     await first.sayTurn("Build on #4211's branch.", ORDER);
+    await first.sayTurn("Go on where you were.", RULED);
     await first.turn("Use UTC");
     const saw = [
       ["Fix the date filter.", BRIEF],
       ["08:58 #4220 ended a turn.", WAKE],
       ["Build on #4211's branch.", ORDER],
+      ["Go on where you were.", RULED],
       ["Use UTC", undefined],
     ];
     expect(first.said()).toEqual(saw);
@@ -463,7 +466,7 @@ describe("what MoonVane said to a session", () => {
 
     // The rewind's copy has ids of its own.
     const last = session(["--resume", rewound]);
-    await last.wait(() => expect(last.said()).toEqual(saw.slice(0, 3)));
+    await last.wait(() => expect(last.said()).toEqual(saw.slice(0, 4)));
     await last.stop();
   }, 30_000);
 

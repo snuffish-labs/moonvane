@@ -32,5 +32,10 @@ export const wakeWords = ({ at, headline }: Wake, now: number): string => `${clo
 /** `and 2 more`; "" for none. */
 export const moreWords = ({ more }: Wake): string => (more > 0 ? `and ${more} more` : "");
 
-/** What of yours a coordinator sent it under: `Your word: “#42 goes first”`. */
-export const wordLine = (word: string): string => `Your word: “${word}”`;
+/** A rule inside a sentence: `go on after a restart`. A first word such as I, API or #42 stays as it is. */
+const inSentence = (rule: string): string =>
+  /^\p{Lu}(?:\p{Ll}|\s)/u.test(rule) && !/^I\s/.test(rule) ? rule.charAt(0).toLowerCase() + rule.slice(1) : rule;
+
+/** What of yours a coordinator sent it under: `Your word: “#42 goes first”`, `Standing rule: go on after a restart`. */
+export const wordLine = (word: string, rule: boolean): string =>
+  rule ? `Standing rule: ${inSentence(word)}` : `Your word: “${word}”`;

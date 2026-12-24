@@ -15,16 +15,7 @@ import {
   splitPathLine,
   webAddress,
 } from "@moonvane/dsl";
-import {
-  type CSSProperties,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useId,
-  useState,
-} from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Badge } from "./Badge.js";
@@ -41,6 +32,7 @@ import { Empty } from "./States.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
+import { TabList } from "./TabList.js";
 
 export type HostActionVerb = "open-file" | "open-review" | "copy" | "refresh";
 
@@ -493,42 +485,8 @@ function TabsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const show = (item: string) => {
     if (bind?.kind === "var" && bind.root === "ui") ctx.state.setUiKey(bind.path, item);
   };
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
-    const at = tabs.findIndex((tab) => tab === e.target);
-    const last = tabs.length - 1;
-    const next = { ArrowLeft: at > 0 ? at - 1 : last, ArrowRight: at < last ? at + 1 : 0, Home: 0, End: last }[e.key];
-    const item = next === undefined ? undefined : items[next];
-    if (next === undefined || item === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    tabs[next]?.focus();
-    show(item);
-  };
 
-  return (
-    <div
-      className="kd-surf-tabs"
-      role="tablist"
-      aria-label={node.id ?? "Tabs"}
-      onKeyDown={onKeyDown}
-      {...nodeAttrs(node, ctx)}
-    >
-      {items.map((item) => (
-        <button
-          key={item}
-          type="button"
-          role="tab"
-          aria-selected={current === item}
-          // The arrows go between them, so Tab stops at the one shown, or at each when none is.
-          tabIndex={current === item || !items.includes(current) ? 0 : -1}
-          className="kd-surf-tab"
-          onClick={() => show(item)}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
-  );
+  return <TabList label={node.id ?? "Tabs"} items={items} shown={current} onShow={show} attrs={nodeAttrs(node, ctx)} />;
 }
 
 type FieldProps = {

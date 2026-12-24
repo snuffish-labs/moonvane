@@ -226,6 +226,21 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
   the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
+**Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
+page ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
+window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
+
+- `list_words` returns them as `standingRules`. `message_session` takes a rule's id as its `word`, and every other check
+  stays. `Words.good` looks the id up among the rules of the coordinator's own repository.
+
+- The decision keeps the rule's text (`rule`), and the message's `SaidBy` has it as `word` with `rule: true`, so both
+  read the same once the rule is removed.
+
+- After you took back a message under a rule, `Words.good` refuses that rule for that session.
+
+- `Words.rules` makes what the page shows: the words of this work, and each rule with the times of its uses by any
+  coordinator of the repository. Main pushes it with each change of `Words`.
+
 **Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
 before anything is said, so a quit at any point leaves something to go on from.

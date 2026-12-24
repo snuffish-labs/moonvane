@@ -31,8 +31,9 @@ export type Decided = {
   session: string;
   /** What the coordinator says of it, for you. */
   summary: string;
-  /** Your word, as you typed it. */
+  /** Your word, or with `rule` the standing rule it went under, as you typed it. */
   word: string;
+  rule?: true;
   back?: TakenBack;
 };
 

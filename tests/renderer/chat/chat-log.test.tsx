@@ -648,16 +648,19 @@ describe("older turns", () => {
     expect(document.querySelector(".kd-fold-mine[data-command]")).toBeNull();
   });
 
-  it("say a coordinator decided without you, and show your word once open", () => {
-    const by = { who: "coordinator", label: "decided without you", word: "#4211 goes first" };
+  it.each([
+    [{ word: "#4211 goes first" }, "Your word: “#4211 goes first”"],
+    [{ word: "Go on after a restart", rule: true }, "Standing rule: go on after a restart"],
+  ])("say a coordinator decided without you, and show what of yours it was under once open", (under, line) => {
+    const by = { who: "coordinator", label: "decided without you", ...under };
     const told = { ...you("u1", "Build on #4211's branch."), metadata: { [SAID_FLAG]: by } };
     chat({ messages: [told, claude("a1", [said("Ok")]), you("next", "Next")] });
     expect(names()).toEqual(["Coordinator · decided without you: Build on #4211's branch. Ok."]);
-    expect(screen.queryByText(/Your word/)).toBeNull();
+    expect(screen.queryByText(line)).toBeNull();
     const [row] = folds();
     if (!row) throw new Error("no row");
     fireEvent.click(row);
-    expect(screen.getByText("Your word: “#4211 goes first”")).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
   });
 
   it("open in place from their row, stay open as the chat goes on, and fold again", () => {

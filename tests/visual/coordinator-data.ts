@@ -685,6 +685,20 @@ const EARLIER: Earlier[] = [
     ...{ words: "Yes, add it. Pin the version.", answer: "The PDF library is added and pinned." },
     ...{ steps: 5, files: 5, minutes: 38, at: clockAt(12, 44) },
   },
+  {
+    words: "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.",
+    ...{ by: { who: "coordinator", label: "your answer at 13:22" }, answer: "" },
+    ...{ steps: 8, files: 7, minutes: 1, at: clockAt(13, 22) },
+  },
+  {
+    words: "You were started again.",
+    by: {
+      ...{ who: "moonvane", label: "note" },
+      again: { at: clockAt(13, 47), left: "14 turns in · 3 files not committed", cut: true },
+    },
+    ...{ answer: "The three uncommitted files are safe and committed.", steps: 4, files: 0, minutes: 30 },
+    at: clockAt(13, 47),
+  },
 ];
 
 /** What the export's last turn changed: the file, and how many lines it added and took out. */
@@ -724,7 +738,7 @@ export function sessionReports(): BridgeData {
       "restart",
       "Go on with what you were doing when MoonVane quit.",
       { startedAt: endedAt - 64 * MINUTE, endedAt, end: "done" },
-      { who: "coordinator", label: "decided without you" },
+      { who: "coordinator", label: "decided without you", word: "Go on after a restart", rule: true },
     ),
     {
       ...{ id: "restart-answer", role: "assistant" },

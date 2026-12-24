@@ -220,13 +220,15 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
  * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
- * (decision 0078): what they typed, as they typed it. `takenBack` is for one that says such a message no longer stands:
- * when the user took it back. `again` is for the first one after the session stopped and the user started it again.
+ * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0092).
+ * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
+ * first one after the session stopped and the user started it again.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
   label: string;
   word?: string;
+  rule?: true;
   takenBack?: number;
   wake?: { at: number; headline: string; more: number };
   again?: StartedAgain;
@@ -643,12 +645,20 @@ function againOf(data: unknown): Pick<SaidBy, "again"> | null {
   };
 }
 
+function underOf(word: unknown, rule: unknown): Pick<SaidBy, "word" | "rule"> | null {
+  if (!isText(word)) return null;
+  return rule === true ? { word, rule } : { word };
+}
+
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
   const { who, label, word, ...more } = data as Record<string, unknown>;
   if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
-  if (word !== undefined) return isText(word) ? { who, label, word } : null;
+  if (word !== undefined) {
+    const under = underOf(word, more.rule);
+    return under && { who, label, ...under };
+  }
   if (more.takenBack !== undefined)
     return typeof more.takenBack === "number" ? { who, label, takenBack: more.takenBack } : null;
   const [wake, again] = [wakeOf(more.wake), againOf(more.again)];

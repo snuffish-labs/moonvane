@@ -1,7 +1,7 @@
 // The coordinators (decision 0071): one session per repository that plans and watches the repository's other sessions.
 // Starts them, answers what their tools ask from what main already holds, starts the sessions they propose once the
-// user presses Start, and sends those a message only under a word of the user's. No Electron import, so tests drive it
-// directly.
+// user presses Start, and sends those a message only under a word or a standing rule of the user's. No Electron import,
+// so tests drive it directly.
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
@@ -17,8 +17,10 @@ import {
   REPORT_TOOL,
   type Report,
   reportOf,
+  type SaidBy,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
@@ -44,7 +46,7 @@ type CoordinatorsDeps = {
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
   /** Makes the worktrees of the sessions it starts. */
   worktrees: Pick<Worktrees, "make">;
-  /** What the user typed to each, the words from it and what was sent under them. */
+  /** What the user typed to each, the words from it, their standing rules and what was sent under either. */
   words: Words;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
@@ -229,6 +231,25 @@ export class Coordinators {
     this.#proposals.delete(id);
     // One whose worktrees are being made answers once they are gone again.
     if (!proposal.card.starting) proposal.reply({ error: NOTHING_STARTED });
+  }
+
+  /** What coordinator `id` may decide without the user, for its Rules page. */
+  rules(id: string): Rules {
+    const { cwd, link } = this.#coordinator(id);
+    // Nothing is kept of one without a link: no message to it has come through yet.
+    return this.#deps.words.rules(link ?? "", repositoryIn(cwd));
+  }
+
+  /**
+   * The user adds a standing rule for the repository of coordinator `id`, or removes one. Only the window asks for
+   * these: no tool of a coordinator's reaches them.
+   */
+  addRule(id: string, text: string): void {
+    this.#deps.words.addRule(repositoryIn(this.#coordinator(id).cwd), text);
+  }
+
+  removeRule(id: string, rule: string): void {
+    this.#deps.words.removeRule(repositoryIn(this.#coordinator(id).cwd), rule);
   }
 
   /**
@@ -467,23 +488,32 @@ export class Coordinators {
             ...{ word, quote, saidAt, good: ended === null },
             ...(ended ? { ended: ended.why } : {}),
           })),
+          standingRules: words.standing(repository).map(({ id: word, text: rule }) => ({ word, rule })),
         };
       case "message_session":
-        return this.#message(id, other(call.session), call);
+        return this.#message(id, repository, other(call.session), call);
     }
   }
 
   /**
    * Sends `session` a message of coordinator `id`'s, which no card asks the user about. So all that lets it is checked
-   * here: the session is one it started and still open, the word is a good one of its own, and the log has the message
-   * before the session does. Nothing here waits, so what was checked still holds when it is sent.
+   * here: the session is one it started and still open, the word is a good one of its own or a standing rule of its
+   * repository, and the log has the message before the session does. Nothing here waits, so what was checked still holds
+   * when it is sent.
    */
-  #message(id: string, session: SessionInfo, call: Call<"message_session">): { decision: string; at: number } {
+  #message(
+    id: string,
+    repository: string,
+    session: SessionInfo,
+    call: Call<"message_session">,
+  ): { decision: string; at: number } {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
     if (session.done) throw new Error(`${name} is marked done, so nothing more goes to it.`);
     if (!call.word.trim())
-      throw new Error("Every message needs a word: note_word makes one from what the person typed to you.");
+      throw new Error(
+        "Every message needs a word: note_word makes one from what the person typed to you, or a standing rule's id from list_words.",
+      );
     const text = call.text.trim();
     const summary = call.summary.replace(/\s+/g, " ").trim();
     if (!text) throw new Error("The message is empty.");
@@ -492,22 +522,26 @@ export class Coordinators {
     if (!summary) throw new Error("The message has no summary, which tells the person what you sent and why.");
     const { words } = this.#deps;
     const own = this.#sessions().linkOf(id);
-    const word = words.good(own, call.word.trim());
-    const { id: decision, at } = words.decide(own, { session: call.session, text, summary, word: word.id });
-    const by = { who: "coordinator", label: "decided without you", word: word.quote } as const;
+    const { id: word, text: under, rule } = words.good(own, repository, call.session, call.word.trim());
+    const sending = { session: call.session, text, summary, word, ...(rule ? { rule: under } : {}) };
+    const { id: decision, at } = words.decide(own, sending);
+    const by: SaidBy = {
+      ...{ who: "coordinator", label: "decided without you", word: under },
+      ...(rule ? { rule: true } : {}),
+    };
     if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */
-  #coordinator(id: string): { cwd: string; coordinator: StartsWith } {
-    const { cwd, coordinator } =
+  #coordinator(id: string): { cwd: string; link: string | undefined; coordinator: StartsWith } {
+    const { cwd, link, coordinator } =
       this.#sessions()
         .list()
         .find((s) => s.id === id) ?? {};
     if (cwd === undefined || !coordinator) throw new Error("Only a coordinator has these tools.");
-    return { cwd, coordinator };
+    return { cwd, link, coordinator };
   }
 
   async #now(s: SessionInfo, asker: string): Promise<SessionNow> {
