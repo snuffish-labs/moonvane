@@ -14,7 +14,7 @@ const done: PhaseDone = {
   plan: null,
   file: "plan.md",
   ticked: true,
-  tests: { command: "npm test", passed: true, count: 212, at: NOW - 60_000 },
+  tests: { command: "npm test", result: "passed", count: 212, at: NOW - 60_000 },
   uncommitted: 0,
   pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
   tokens: 612_400,
@@ -53,6 +53,17 @@ describe("the Phase done card", () => {
       "✗Not passed: No test run in this session",
       "✗Not passed: 3 paths uncommitted",
     ]);
+  });
+
+  it("says MoonVane can't tell of a test run whose output doesn't say how it went", () => {
+    const ran = {
+      ...done,
+      tests: { command: "npm test | tail", result: "ran" as const, count: null, at: NOW - 60_000 },
+    };
+    render(
+      <PhaseDoneCard done={ran} now={NOW} onWrite={vi.fn()} onReview={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />,
+    );
+    expect(lines()[1]).toBe("✓Can't tell: Tests ran 1m ago, but their output doesn't say how they went");
   });
 
   it("puts an open pull request on its own line when paths are left uncommitted", () => {

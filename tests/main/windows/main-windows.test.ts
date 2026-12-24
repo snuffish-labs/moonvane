@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
-import { PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL, SETTINGS_URL } from "../../../src/main/app/shell.js";
+import { DRAWING_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL, SETTINGS_URL } from "../../../src/main/app/shell.js";
 import type { TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import {
   appMenuTemplate,
@@ -13,6 +13,7 @@ import {
   MainWindows,
   type MenuItemSpec,
   panelAnchor,
+  serveDrawingRequest,
   servePageRequest,
   type TrayHandle,
   type TrayIconSpec,
@@ -388,6 +389,9 @@ function createHarness(
     registerAppProtocol(handler) {
       appProtocolHandler = handler;
     },
+    registerDrawingProtocol: vi.fn(),
+    codeDrawings: () => false,
+    watchDrawings: vi.fn(),
     createBrowserWindow(options) {
       const w = createFakeWindow(options);
       if (overrides.failWindowLoad) w.failNextLoad(overrides.failWindowLoad);
@@ -486,6 +490,7 @@ function baseContextParams(overrides: Partial<ContextMenuEventParams> = {}): Con
     linkURL: "",
     mediaType: "none",
     hasImageContents: false,
+    frameURL: "app://kladler/",
     x: 0,
     y: 0,
     ...overrides,
@@ -528,6 +533,30 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     }
   });
 
+  it("serves a drawing with code under its own policy while they are on, and MoonVane's fonts to it", async () => {
+    const webDist = tempDir("kladler-webdist-");
+    mkdirSync(join(webDist, "assets"));
+    writeFileSync(join(webDist, "assets", "figtree-400-Ab_1.woff2"), "font");
+    writeFileSync(join(webDist, "assets", "app.js"), "console.log('ok');");
+    const log = openLog(join(webDist, "logs"), "main", 100_000);
+    const at = (path: string, on = true) => serveDrawingRequest(webDist, `drawing://d1/${path}`, on, log);
+
+    const page = await at(`?page=${encodeURIComponent("<p>50 % & more</p>")}`);
+    expect(await page.text()).toBe("<p>50 % & more</p>");
+    expect(page.headers.get("Content-Security-Policy")).toBe(DRAWING_CSP);
+    expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=()");
+    const off = await at("?page=secret", false);
+    expect(await off.text()).toMatch(/Drawings with code are off/);
+
+    const font = await at("font/figtree-400-Ab_1.woff2");
+    expect(await font.text()).toBe("font");
+    expect(font.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    for (const path of ["", "font/app.js", "font/none.woff2", "font/..%2fapp.js", "assets/app.js", "x?page=y"]) {
+      expect((await at(path)).status, path).toBe(404);
+    }
+  });
+
   it("returns 500 with a logged error id when a mapped built page file cannot be read", async () => {
     const root = tempDir("kladler-missing-webdist-");
     const log = openLog(join(root, "logs"), "main", 100_000);
@@ -558,6 +587,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
         sandbox: true,
         nodeIntegration: false,
         backgroundThrottling: false,
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
       },
     });
     expect(w.loadedUrls).toEqual([PAGE_URL]);
@@ -668,6 +698,9 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
       registerAppProtocol: vi.fn(),
+      registerDrawingProtocol: vi.fn(),
+      codeDrawings: () => false,
+      watchDrawings: vi.fn(),
       createBrowserWindow: () => slowWin,
       createTray: (icon) => createFakeTray(icon),
       menu: { build: (template) => ({ template }), setApplication: vi.fn(), popup: vi.fn() },
@@ -730,6 +763,19 @@ describe("openLinksOnPress and context menus", () => {
     w.emitMouse({ type: "mouseDown" });
     expect(w.emitWillNavigate("https://docs.example/guide").defaultPrevented).toBe(true);
     expect(h.openExternal).toHaveBeenCalledTimes(3);
+    expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
+
+    // A drawing with code opens nothing, press or not
+    const drawing = { url: "drawing://d1/?page=x", parent: w.mainFrame };
+    w.emitMouse({ type: "mouseDown" });
+    expect(
+      w.emitWillFrameNavigate({
+        url: "https://example.com/?secret",
+        isMainFrame: false,
+        frame: drawing,
+        initiator: drawing,
+      }).defaultPrevented,
+    ).toBe(true);
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
     // will-frame-navigate ignores main frame and allows direct child loopback frame initiated by MoonVane

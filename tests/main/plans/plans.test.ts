@@ -184,6 +184,7 @@ function makeHarness(opts: HarnessOptions = {}) {
     },
   };
 
+  const linked: [string, string[]][] = [];
   const makePlans = (overrides: Partial<PlansDeps> = {}) =>
     new Plans({
       file: profile,
@@ -205,6 +206,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       yourPulls: () => opts.yourPulls ?? null,
       phaseEnd: () => phaseEnd,
       onPlanChanged: (id, view) => planChanges.push([id, view]),
+      onPhaseLinked: (id, earlier) => linked.push([id, earlier]),
       onPhaseDone: (id, done) => {
         phaseDones.push([id, done]);
         heard();
@@ -248,6 +250,7 @@ function makeHarness(opts: HarnessOptions = {}) {
     sessions,
     live,
     started,
+    linked,
     hostMessages,
     planChanges,
     phaseDones,
@@ -627,6 +630,12 @@ describe("Plans", () => {
       await h.learn("3", THIRD);
       await h.plans.stop("2");
       expect(await saved(h)).toEqual([[[2, THIRD]]]);
+      expect(h.linked).toEqual([
+        ["2", ["1"]],
+        ["3", ["1", "2"]],
+      ]);
+      expect(h.plans.phasesBefore("3")).toEqual(["1"]);
+      expect(h.plans.phasesBefore("1")).toEqual([]);
       await h.cleanup();
     });
 
@@ -643,6 +652,7 @@ describe("Plans", () => {
       await h.plans.run({ session: "1", file: h.plan });
       answer();
       await vi.waitFor(() => expect(h.plans.view("1")?.handoffs).toMatchObject([{ number: 2 }]));
+      // Long enough for the phase to have been started.
       await new Promise((r) => setTimeout(r, 30));
       expect(h.started).toHaveLength(1);
       expect(h.phaseNexts).toEqual([]);
@@ -809,6 +819,7 @@ describe("Plans", () => {
       writeFileSync(h.plan, ticked);
       await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.done).toBe(true));
       expect(h.plans.calledDone("1")).toBe(true);
+      // Long enough for another check to have ended.
       await new Promise((r) => setTimeout(r, 30));
       expect(h.phaseDones).toHaveLength(1);
       await h.cleanup();
@@ -939,6 +950,7 @@ describe("Plans", () => {
         tests: null,
         pull: null,
       });
+      // Long enough for the stale answer to have been taken.
       await new Promise((r) => setTimeout(r, 20));
       expect(h.phaseDones).toHaveLength(1);
       expect(h.plans.phaseChecks("1")).toMatchObject({ ticked: true, tokens: 500 });

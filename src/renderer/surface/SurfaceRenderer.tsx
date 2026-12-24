@@ -9,6 +9,7 @@ import {
   parseAndValidateSurface,
   parseDsl,
   type SurfaceReply,
+  type SurfaceSummary,
   serializeReply,
   sourcesOf,
   validateSurface,
@@ -334,6 +335,11 @@ function isPlainSurfaceKey(e: KeyboardEvent<HTMLElement>): boolean {
   return !isTypingTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
+/** The option a number key stands for. */
+function choiceAt(key: string, { choices }: SurfaceSummary): SurfaceSummary["choices"][number] | undefined {
+  return key >= "1" && key <= "9" ? choices[Number(key) - 1] : undefined;
+}
+
 function useStableStreamingNode(node: DslNode | null, streaming: boolean): DslNode | null {
   const [lastGood, setLastGood] = useState<DslNode | null>(null);
   if (streaming && node && node !== lastGood) setLastGood(node);
@@ -489,14 +495,14 @@ export function SurfaceRenderer({
         acceptRecommended();
         return;
       }
-      const choice = e.key >= "1" && e.key <= "9" ? summary.choices[Number(e.key) - 1] : undefined;
+      const choice = choiceAt(e.key, summary);
       if (choice) {
         e.preventDefault();
-        state.togglePick(choice.id, false);
+        if (!e.repeat) state.togglePick(choice.id, choice.multi);
         return;
       }
-      // Enter on a button or link is that control's own.
-      const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement;
+      // Enter on a button or link is that control's own, and so it is on a button in a drawing.
+      const onControl = e.target instanceof Element && e.target.closest("button, a, [role='button']") !== null;
       if (e.key === "Enter" && summary.recommended && !onControl) {
         e.preventDefault();
         acceptRecommended();

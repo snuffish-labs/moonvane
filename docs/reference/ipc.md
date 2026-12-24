@@ -32,7 +32,7 @@ sending to the page, which listens with `on`.
 | `coordinator:decided` | ask | `decided(fn, onError)` | What each coordinator sent its sessions without asking you, once, as `fn` subscribes: by the coordinator's link, oldest first, with your word and how a Take back went ([decision 0078](../decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | `coordinator:decided-changed` | push | `decided(fn, onError)` | The same again after each change. |
 | `coordinator:take-back` | ask | `takeBack(decision)` | Takes one of those back. Only the window may ask it; no coordinator has a tool for it. |
-| `coordinator:rules` | ask | `rules.on(id, fn, onError)` | What coordinator `id` may decide without you, once, as `fn` subscribes: your words for its work, and the standing rules of each repository it works in, with their folder and when each was used ([decision 0079](../decisions/0079-standing-rules-are-yours-alone.md)). |
+| `coordinator:rules` | ask | `rules.on(id, fn, onError)` | What coordinator `id` may decide without you, once, as `fn` subscribes: your words for its work, and the standing rules of each repository it works in, with their folder and when each was used ([decision 0092](../decisions/0092-standing-rules-are-yours-alone.md)). |
 | `coordinator:rules-changed` | push | `rules.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:add-rule` | ask | `rules.add(id, folder, text)` | Adds a standing rule for the repository of `folder`, one of coordinator `id`'s. Rejects with why a text can't be one, and for any other folder. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:remove-rule` | ask | `rules.remove(id, folder, rule)` | Removes one of that repository's. Only the window may ask it; no coordinator has a tool for it. |
@@ -50,6 +50,7 @@ sending to the page, which listens with `on`.
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
 | `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. |
 | `workspace:activate` | ask | `workspaces.activate(session)` | Shows a session in its pane and focuses it in its workspace. |
+| `workspace:pin` | ask | `workspaces.pin(session, on)` | Pins a session's workspace, or takes its pin off. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
@@ -183,7 +184,7 @@ sending to the page, which listens with `on`.
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
 | `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. |
 | `pulls:viewed` | ask | `pulls.viewed(pull)` | The files you marked viewed in a pull request, each with the version you saw. |
-| `pulls:mark-viewed` | ask | `pulls.markViewed(pull, file, on)` | Marks a file of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
+| `pulls:mark-viewed` | ask | `pulls.markViewed(pull, files, on)` | Marks files of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
 | `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
 | `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |
@@ -232,6 +233,7 @@ sending to the page, which listens with `on`.
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
 | `handoff:at` | ask | `onHandoffAt(fn, onError)` | Settings › Sessions' Suggest a handoff at, once. |
 | `handoff:at-changed` | push | `onHandoffAt(fn, onError)` | It again after each change. |
+| `drawing:ended` | push | `onDrawingEnded(fn)` | A [drawing with code](dsl-surfaces.md#drawings-with-code) ended: the host of its address, and why. Main ended it for its memory (`memory`) or for keeping a core busy (`busy`), or its process crashed (`crashed`). |
 | `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
 | `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |

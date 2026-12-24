@@ -111,6 +111,7 @@ export function leaderGroups(mac: boolean, session: boolean, panes: boolean, rev
         row("l", "Focus the pane on the right"),
         row("w", "Pane keys", "", !panes),
         row("z", "Zen mode", "⇧Z", !review),
+        row("b", "Fold or unfold the sidebar", modKey(mac, "B", true)),
         row("t", "Light or dark"),
         row(",", "Settings", modKey(mac, ",")),
       ],

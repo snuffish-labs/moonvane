@@ -11,14 +11,18 @@ do.
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
+| Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
+| Cloud session | A session that claude.ai runs on a clone from GitHub. MoonVane shows it as a row that takes its state from GitHub alone, and its chat stays on claude.ai ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
-| Context rail | The column right of a teammate's pull request's diffs (⌘\\): for the file in view, why Claude put it there, its chapter's checks to tick, where its names are used in the pull request and its threads. |
+| Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you, or those of several repositories. A repository has at most one ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Decided without you | What a coordinator told a session under your word or a standing rule, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
+| Drawing with code | A page with its own script that Claude puts on a surface as a `sandbox`, sealed off in a frame of its own ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)). |
+| Drawing | A free picture Claude puts on a surface, written as SVG and drawn by MoonVane in role tokens ([decision 0094](decisions/0094-drawings-are-checked-svg.md)). |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
 | Feed | Live data MoonVane reads itself for an open surface, such as the folder's git status, without a turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). |
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
@@ -64,14 +68,17 @@ do.
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is a menu of the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
+| Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
+| Run in cloud | New session's switch that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
+| Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. Before a file in a review's list it marks the file viewed: idle, done, or waiting when the file changed since. |
-| Standing rule | A case you decided for good, typed on a coordinator's Rules. Every coordinator of that repository may act under it until you remove it, and only you add or remove one ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). |
-| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
+| Standing rule | A case you decided for good, typed on a coordinator's Rules. Every coordinator of that repository may act under it until you remove it, and only you add or remove one ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). |
+| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it; a big feature's PRs are [combined to land](development.md#land-a-big-feature-in-a-few-prs). |
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Suggested change | Code a review comment proposes for the lines it is on, written in a `suggestion` block (⌘G) and shown as a mini diff. Azure DevOps offers the author to apply it. Not Claude's *suggested comments*, which are drafts Claude writes for you. |
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |

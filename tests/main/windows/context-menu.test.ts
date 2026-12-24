@@ -10,6 +10,7 @@ const NOTHING: ContextParams = {
   linkURL: "",
   mediaType: "none",
   hasImageContents: false,
+  frameURL: "app://kladler/",
 };
 
 const FIELD: ContextParams = {
@@ -81,6 +82,11 @@ describe("the native right-click menu", () => {
     expect(shown(contextMenuFor({ ...NOTHING, mediaType: "image", hasImageContents: true }))).toEqual(["Copy image"]);
     expect(contextMenuFor({ ...NOTHING, mediaType: "image", hasImageContents: false })).toEqual([]);
     expect(contextMenuFor({ ...NOTHING, mediaType: "video", hasImageContents: false })).toEqual([]);
+  });
+
+  it("doesn't offer to open a link in a drawing with code, whose address can hold what the drawing was shown", () => {
+    const link = { ...NOTHING, linkURL: "https://example.com/?secret", frameURL: "drawing://d1/?page=x" };
+    expect(shown(contextMenuFor(link))).toEqual(["Copy link"]);
   });
 
   it("splits only non-empty groups with a separator, an image link getting both", () => {

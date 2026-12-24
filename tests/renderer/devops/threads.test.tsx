@@ -15,14 +15,18 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 afterEach(cleanup);
 
@@ -207,7 +211,7 @@ it("goes with N to the next that waits for you, and round", () => {
   expect(document.activeElement).toBe(row("Item 1"));
 });
 
-it("keeps the picked discussion and the focus when a read moves it to another group", () => {
+it("keeps the picked discussion and the focus when a read moves it to another group", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
   expect(document.activeElement).toBe(row("Item 1"));
@@ -215,10 +219,11 @@ it("keeps the picked discussion and the focus when a read moves it to another gr
   const quiet = { ...(ALL[3] as Discussion), waits: "nobody" as const };
   rerender(<View discussions={read([...ALL.slice(0, 3), quiet])} onReadNow={vi.fn()} />);
   expect(screen.getByRole("region", { name: "Item 4" })).toBeTruthy();
+  await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
 });
 
-it("opens the folded quiet ones when the picked discussion becomes one", () => {
+it("opens the folded quiet ones when the picked discussion becomes one", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
   const quietOnes = () => screen.getByRole("button", { name: /quietNobody/ });
@@ -228,6 +233,7 @@ it("opens the folded quiet ones when the picked discussion becomes one", () => {
   const quiet = { ...(ALL[3] as Discussion), waits: "nobody" as const };
   rerender(<View discussions={read([...ALL.slice(0, 3), quiet])} onReadNow={vi.fn()} />);
   expect(screen.getByRole("region", { name: "Item 4" })).toBeTruthy();
+  await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   fireEvent.click(quietOnes());
   expect(screen.queryByRole("button", { name: "Item 4" })).toBeNull();
@@ -283,11 +289,12 @@ function Kept() {
   return <View discussions={read(all)} onReadNow={() => {}} onSetAside={onSetAside} />;
 }
 
-it("puts a discussion among the quiet ones with X, goes to the next that waits, and takes it back with X", () => {
+it("puts a discussion among the quiet ones with X, goes to the next that waits, and takes it back with X", async () => {
   render(<Kept />);
   fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
   press("x");
   expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   // X still held down.
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "x", repeat: true });
@@ -296,6 +303,7 @@ it("puts a discussion among the quiet ones with X, goes to the next that waits, 
   // The last one has no next, so it stays, and says where it went.
   fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
   expect(screen.getByText("#4, Anna L. mentioned you, set aside")).toBeTruthy();
+  await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   press("x");
   expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
@@ -319,7 +327,7 @@ it("says why the mentions are missing over what could be read, and tries again",
   expect(onReadNow).toHaveBeenCalled();
 });
 
-it("gives the first row the focus when trying again brings the discussions", () => {
+it("gives the first row the focus when trying again brings the discussions", async () => {
   const failed = { state: "failed", at: new Date(NOW).toISOString(), error: "503", signInRefused: false, next: null };
   const { rerender } = render(<View discussions={failed as Discussions} onReadNow={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
@@ -327,6 +335,7 @@ it("gives the first row the focus when trying again brings the discussions", () 
   rerender(<View discussions={{ state: "syncing" }} onReadNow={vi.fn()} />);
   expect(document.activeElement).toBe(document.body);
   rerender(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
+  await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 1"));
 });
 

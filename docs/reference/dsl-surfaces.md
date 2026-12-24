@@ -50,6 +50,8 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit`, `link` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). `link` lets each row's first cell open a web page (see [Links](#links)). A column looks like what most of its values are: a path, a number (also with a unit, `640 ms`), a status word such as `passed`, or text. A table whose columns don't fit stacks its rows. Data that is `{ "error": "..." }` instead of an array shows that text as what went wrong. |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
 | `diagram` | `value`, `label`, `bind` | Leaf. Flowchart in Mermaid's syntax ([decision 0042](../decisions/0042-own-flowchart.md)), from the positional string or `value=$data.*`: node shapes `[]`, `()`, `([])`, `(())`, `{}` and `[()]`; links `-->`, `---`, `-.->` and `==>`, with labels; chains and `&`. An `LR` or `RL` one that doesn't fit runs down instead when that is narrower. `subgraph`, styling and other Mermaid diagrams aren't supported: a static one fails validation, and a bound one shows the reason and its text. With `bind=$ui.*` each box is a button: pressing one writes its node id to that key and shows it picked, and pressing it again empties the key. |
+| `drawing` | `value`, `label`, `alt` | Leaf. A picture as SVG, from the positional string or `value=$data.*` (see [Drawings](#drawings)). `label` is its title. `alt` says what it shows, for someone who can't see it; without it the surface is refused (`missing-alt`). |
+| `sandbox` | `value`, `label` | Leaf. A page with its own script, as the positional string, never from `$data`, sealed off in a frame (see [Drawings with code](#drawings-with-code)). `label` is its title and is required (`missing-label`). |
 | `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays, with the latest value and the range beside its label. |
 
@@ -69,13 +71,81 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. A score the user changed says what Claude gave (`was 4`). The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
 
+## Drawings
+
+A `drawing` holds one `<svg viewBox="0 0 width height">`, and MoonVane draws it from its own list of SVG
+([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). It is as wide as its tile, from three quarters of its
+own width, where it starts to scroll sideways, up to half again.
+
+- **Elements:** `g`, `defs`, `use`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`,
+  `title` (a tooltip), `desc`, `linearGradient`, `radialGradient`, `stop`, `marker` and `clipPath`.
+- **Colours** (`fill`, `stroke`, `stop-color`): a role token by its name, `none`, `currentColor` or `url(#id)`. The
+  tokens are `fg`, `fg-2`, `fg-3`, `line`, `line-control`, `accent`, `on-primary`, `surface`, `surface-raised`,
+  `surface-high`, `surface-sunken`, `pick-surface`, `done`, `waiting`, `working` and `error` (each also with `-surface`),
+  `info`, and `series-1` to `series-3`.
+- **Looks** are attributes, never `style` or `class`. `font-family` is `sans` or `mono`. Numbers and `transform` are
+  plain, without CSS units or functions.
+- **Ids** belong to the drawing: `href="#id"` and `url(#id)` name something in it, and two drawings can use the same ones.
+- **Motion:** `animate`, `animateTransform`, `animateMotion` and `set` stand inside the shape or `g` they move, never
+  straight in the `<svg>`. They change numbers, `d`, `points`, `stroke-dasharray`, `visibility` and transforms, not
+  colours. `begin` and `end` are times, such as `1.5s`.
+- **State:** `show="$ui.step >= 2"` draws an element only while the condition holds. An attribute can be a whole value
+  from the state, as in `r="{$ui.size}"`, and words can hold one, as in `<text>{$ui.size} cm</text>`; ids, what names
+  one, `viewBox` and animations can't. A value is checked each time it is drawn. One that fails is left out, and the
+  reason stands under the drawing.
+- **Buttons:** `on-click='set($ui.step, 2)'` on a `g`, a shape or a `text` takes the actions a `button` takes, with a
+  `label` for what it is called. It is reached with Tab and pressed with Enter or Space too. A drawing from `$data` has
+  no buttons, since `$data` can hold what others wrote.
+- **Limits:** 100,000 characters, 40 elements deep, and 2,000 elements with each copy a `use` makes counted.
+
+What isn't on the list is an `invalid-drawing` error with its line in the drawing, up to eight at a time. In a drawing
+from `$data`, the reason stands where the drawing would.
+
+While what a drawing shows can move, it has a button beside its title: *Pause* while it plays, *Play* when it stands
+still and *Play again* once every animation has ended. With reduced motion, and while Claude writes it, it stands still,
+as it is without its animations; *Play* starts it all the same. When a `show` brings another part into view, that part
+plays from its start, or stands still too after *Pause*.
+
+`SURFACE_PROMPT` has a section on drawings: when to draw rather than use a `diagram` or `chart`, how large, and the
+tokens by what they are for. Claude draws 480 to 560 wide, because the stage beside the chat is about that wide.
+
+## Drawings with code
+
+A `sandbox` holds a page of HTML, CSS and script that Claude wrote, for a drawing that has to compute. It runs in a
+frame that is sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)), and only
+while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
+refused (`sandbox-off`), and one from an earlier session says that they are off. Claude isn't told about it yet.
+
+- **What it can reach:** nothing but itself. It has no network, no links that open, no storage, no clipboard and no access
+  to the window. A script or picture from elsewhere doesn't load; `data:` pictures do.
+- **Its look:** MoonVane gives it the role tokens a [drawing](#drawings) has, as CSS variables with the colours showing now,
+  and `--font-ui` and `--font-mono`. The page starts with no margin, on the tile's own ground, in 13px `--font-ui` and
+  `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
+- **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
+- **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
+- **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
+  While it has them, the window's own keys don't act. Esc gives them back.
+- **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It
+  works only in the few seconds after the user pressed something in the drawing, at most once a second, with a name of
+  letters, digits, `-` and `_` and a payload of at most 2,000 characters as JSON. A second action within the second is
+  dropped; any other call that breaks these rules throws.
+- **The surface's data:** `moonvane.onData(fn)` calls `fn` with `$data` now and each time Claude patches it. The page
+  isn't started over.
+- **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
+  to fix it sends the live action `fix-drawing` with `{ drawing, problem }`, where `drawing` is its `label`. The button is
+  there when MoonVane stopped the drawing too.
+- **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
+  busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
+
+A page starts over when its text changes, and not when anything else in the surface does.
+
 ## Actions and expressions
 
 Action props (`on-click`) accept calls from `ACTION_VERBS` in `packages/dsl/src/schema.ts`:
 
 | Action | Arguments | Effect |
 | --- | --- | --- |
-| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. A key starts with a letter or `_`; any other is rejected (`invalid-ui-key`), here and in `bind`. |
+| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. A variable gives what it stands for where the button is, such as `$item.id` on its row, and null when it stands for nothing. A key starts with a letter or `_`; any other is rejected (`invalid-ui-key`), here and in `bind`. |
 | `toggle` | `$ui.<key>` | Flips a boolean `$ui` field. |
 | `emit` | `name`, optional payload | Sends an action back to Claude (immediately on non-blocking surfaces, or as the blocking reply). |
 | `open-file` | `"path"` or `"path:line"` | Opens the file in the user's editor through the host bridge: a relative path inside the session's folder, an absolute path anywhere on the disk. |

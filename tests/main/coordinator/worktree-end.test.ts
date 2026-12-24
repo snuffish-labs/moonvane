@@ -1,4 +1,4 @@
-// What becomes of a worktree when its session is archived (decision 0085), on real repositories and processes.
+// What becomes of a worktree when its session is archived (decision 0091), on real repositories and processes.
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";

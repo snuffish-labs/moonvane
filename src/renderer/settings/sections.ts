@@ -211,6 +211,17 @@ export const SECTIONS: Section[] = [
         ],
       },
       {
+        title: "Drawings",
+        rows: [
+          {
+            key: "codeDrawings",
+            label: "Drawings with code",
+            note: "Claude can show a drawing that runs its own code, such as a simulation, in the sessions you start from now on. It runs sealed off: no network, no files, no way into MoonVane.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
         title: "Handoffs between phases",
         rows: [
           {

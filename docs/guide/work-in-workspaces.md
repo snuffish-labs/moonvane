@@ -18,8 +18,12 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
 - ⌘1–9 opens the session a row focuses.
+- The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
+  started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
+- A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
+  one above even those, so its ⌘ number stays the same. **Unpin workspace** puts it back.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
-  Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
+  Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab), Pin workspace and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
@@ -43,9 +47,15 @@ you there.
 - Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
   keys. A pane keeps between 15% and 85% of the space it shares. Double-click the divider to share it evenly.
 - Drag the sidebar's edge the same way to give long names more room. A double-click puts it back.
+- Drag it past its smallest width, or press ⇧⌘B, to fold the sidebar to a rail of icons on a small screen. ⇧⌘B again
+  brings it back as wide as it was. In a window under 960px it is always a rail.
+  Under each ring is a word of the session's name. Point at it, or reach it with J and K, to read the rest.
 - **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
   they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.
+
+![The sidebar folded to a rail: icons, then a ring or a map of panes for each workspace with a word of its session's name under it, and a card beside the one pointed at with its name, key, state and folder](images/rail.png#gh-dark-mode-only)
+![The sidebar folded to a rail: icons, then a ring or a map of panes for each workspace with a word of its session's name under it, and a card beside the one pointed at with its name, key, state and folder](images/rail-latte.png#gh-light-mode-only)
 
 Below 960px wide the window shows only the session you picked.
 

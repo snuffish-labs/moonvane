@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
 import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../../../src/renderer/pulls/drafts.js";
@@ -14,8 +14,12 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 // Wide enough for the context rail, which holds Ask Claude.
 beforeEach(() => void vi.stubGlobal("matchMedia", windowOf(false)));
@@ -299,6 +303,69 @@ describe("a review session's view", () => {
       await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
       commentOnLine(1, { removed: true });
       expect(await screen.findByRole("textbox", { name: /^Comment on/ })).toBeTruthy();
+    });
+
+    describe("with a comment on a line removed from the target branch", () => {
+      const said = (text: string) => ({ id: 1, author: "Bo", published: "2026-12-16T11:20:00Z", text });
+      const onRemoved: PullThread = {
+        id: 5,
+        iteration: 1,
+        status: "active",
+        path: "package.json",
+        line: 1,
+        removed: true,
+        comments: [said("Why drop this?")],
+      };
+      const draft = { path: "package.json", line: 1, removed: true, text: "Keep it", before: [], head: HEAD };
+      const open = async () => {
+        writeDrafts(draftsKey(pull(1)), [draft]);
+        const { diff, props } = setup();
+        const all = { ...props, threads: async () => [onRemoved] };
+        const view = render(<Box {...all} asked={{ part: "new" }} />);
+        await showsNew(diff);
+        const file = await screen.findByRole("article", { name: "package.json" });
+        await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
+        return { file, whole: () => view.rerender(<Box {...all} asked={{ part: "whole" }} />) };
+      };
+      const marks = () =>
+        [...document.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title")).slice(1);
+
+      it("holds it above the files between two pushes, and on its line against the target branch", async () => {
+        const { file, whole } = await open();
+        const above = await screen.findByRole("region", { name: "Conversation" });
+        expect(within(above).getByRole("region", { name: "Thread 5" })).toBeTruthy();
+        const drafts = screen.getByRole("region", { name: "Your other drafts" });
+        expect(drafts.textContent).toContain("Keep it");
+        expect(within(file).queryByRole("region", { name: "Thread 5" })).toBeNull();
+        expect(within(file).queryByText("Keep it")).toBeNull();
+        expect(marks()).toEqual([]);
+
+        whole();
+        const inFile = () => within(screen.getByRole("article", { name: "package.json" }));
+        expect(await inFile().findByRole("region", { name: "Thread 5" })).toBeTruthy();
+        expect(inFile().getByText("Keep it")).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "Conversation" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Your other drafts" })).toBeNull();
+        expect(marks()).toHaveLength(2);
+      });
+
+      it("doesn't take Jump to another push's line", async () => {
+        const { file } = await open();
+        fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
+        fireEvent.click(await screen.findByRole("button", { name: /^Jump/ }));
+        await waitFor(() => expect(document.activeElement).toBe(file));
+      });
+
+      it("shows no lines of another push beside it in Threads", async () => {
+        const { whole } = await open();
+        fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+        const lines = () => document.querySelectorAll(".kd-threads-lines [data-here]");
+        await screen.findByRole("region", { name: "Thread 5" });
+        expect(lines()).toHaveLength(0);
+        whole();
+        fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+        await waitFor(() => expect(lines().length).toBeGreaterThan(0));
+      });
     });
   });
 
@@ -615,6 +682,7 @@ describe("Ask Claude about picked lines", () => {
     expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
     press("v");
     expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+    await Promise.resolve();
     expect(document.activeElement).toBe(file());
     // Viewed files are kept between reviews, so the next test would find this one folded.
     fireEvent.click(within(file()).getByRole("checkbox", { name: "Viewed package.json" }));

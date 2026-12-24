@@ -18,6 +18,6 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["tests/setup.ts"],
     testTimeout: 20_000,
-    coverage: coverage({ lines: 95, statements: 93, functions: 92, branches: 85 }),
+    coverage: coverage({ lines: 96, statements: 93, functions: 93, branches: 86 }),
   },
 });

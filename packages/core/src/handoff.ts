@@ -15,8 +15,11 @@ export type HandoffOutline = {
   questions: string[];
 };
 
-/** The last test run in a session: its command, whether it passed, how many tests passed if it said, and when. */
-export type TestRun = { command: string; passed: boolean; count: number | null; at: number };
+/**
+ * The last test run in a session: its command, how it ended (`ran` when its output doesn't say for sure), how many
+ * passed when it passed, and when.
+ */
+export type TestRun = { command: string; result: "passed" | "failed" | "ran"; count: number | null; at: number };
 /** A pull request open from the session's branch. */
 export type OpenPull = { number: number; url: string };
 
@@ -155,17 +158,17 @@ const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
  */
 const testsText = (t: TestRun) =>
   [
-    t.passed ? "passed" : "failed",
+    t.result,
     ...(t.count === null ? [] : [t.count]),
     ...(Number.isFinite(t.at) ? [new Date(t.at).toISOString()] : []),
     t.command.replace(/\s+/g, " ").trim(),
   ].join(" · ");
 
 function testsOf(text: string): TestRun | null {
-  const m = /^(passed|failed)(?: · (\d+))?(?: · (\d{4}-\d\d-\d\dT\S+))? · (.+)$/.exec(text);
+  const m = /^(passed|failed|ran)(?: · (\d+))?(?: · (\d{4}-\d\d-\d\dT\S+))? · (.+)$/.exec(text);
   if (!m) return null;
   return {
-    passed: m[1] === "passed",
+    result: m[1] as TestRun["result"],
     count: m[2] === undefined ? null : Number(m[2]),
     at: m[3] === undefined ? Number.NaN : Date.parse(m[3]),
     command: m[4] ?? "",

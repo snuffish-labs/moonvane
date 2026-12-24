@@ -216,12 +216,6 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
     ...{ items, onLate, onClosed: toPicked },
     here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
   });
-  // A row that moves to another group is drawn anew there, which takes the focus away.
-  const order = groups.map((g) => `${g.title}: ${keysOf(g).join()}`).join();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the order says that a row may have moved.
-  useEffect(() => {
-    if (document.activeElement === document.body) toPicked();
-  }, [order]);
   const [last] = mine;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
@@ -842,11 +836,11 @@ export function DevOpsView(
   const keep = useKept(props.keeping, onError);
   const knowsKept = keep.kept !== null;
   const hasRows = synced.state === "synced" && synced.items.length > 0;
-  // The rows come after the focus did, or after a button that is gone took it with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a read brings the rows, and takes away Try again.
+  // The rows come after the focus did, which rested on the view until then, or on the window when an item closed over it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a read brings the rows.
   useEffect(() => {
     const at = document.activeElement;
-    if (at !== view.current && at !== document.body) return;
+    if (at !== view.current && at !== view.current?.closest("main")) return;
     view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   }, [state, hasRows, knowsKept, reads.all.search]);
   const { look, onLook } = useLook(sprint, team, onError);
@@ -885,7 +879,7 @@ export function DevOpsView(
       </Claude>
     );
   return (
-    <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>
+    <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1} data-focus-back>
       {read ? (
         <SprintHead
           key={String(signed)}

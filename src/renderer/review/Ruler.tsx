@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { articleOf } from "./file-at.js";
 import { IN_VIEW_AT } from "./in-view.js";
 import { lengthOf, type RulerNote, rulerMarks } from "./ruler-marks.js";
 
@@ -36,12 +37,9 @@ function firstOf(count: number, is: (i: number) => boolean): number {
   return lo;
 }
 
-const articleOf = (pane: HTMLElement, file: FileDiff) =>
-  [...pane.querySelectorAll<HTMLElement>(".kd-review-file")].find((el) => el.getAttribute("aria-label") === file.path);
-
 /** A file's article in the diffs, its places, and the part of the pane its stuck header leaves. */
 function placesOf(pane: HTMLElement, file: FileDiff) {
-  const article = articleOf(pane, file);
+  const article = articleOf(pane, file.path);
   if (!article) return null;
   const box = pane.getBoundingClientRect();
   const head = article.querySelector(".kd-review-file-head")?.getBoundingClientRect().height ?? 0;
@@ -143,7 +141,7 @@ export function WithRuler(props: {
     // A gap opened inside a file, or the window resized, draws nothing here; jsdom has no layout to observe.
     const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onMove);
     resized?.observe(diffs);
-    const article = file && articleOf(diffs, file);
+    const article = file && articleOf(diffs, file.path);
     if (article) resized?.observe(article);
     return () => {
       diffs.removeEventListener("scroll", onMove);

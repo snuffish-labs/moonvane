@@ -819,6 +819,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
     });
     await expect.poll(() => s.queue.waiting.length).toBe(1);
     s.hub.disconnect(tab);
+    // Past the 30 ms of grace a closed tab has.
     await new Promise((r) => setTimeout(r, 120));
     expect(settled).toBe(false);
     const open = s.queue.waiting[0]?.card;

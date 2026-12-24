@@ -55,9 +55,10 @@ Ways to decide what it may send:
 - A quote can leave out what stood around it: "delete the old list" stands in "don't delete the old list". The log and the
   session show the quote, so the user can see it.
 - The summary is the coordinator's own words, and it can be wrong. The log has the message's text beside it.
-- What the user pastes counts as typed, whoever wrote it first. Only the part MoonVane itself copies can be told apart.
+- What the user pastes counts as typed, whoever wrote it first. Only the part MoonVane itself copies, and what stands
+  quoted in lines that start with `>`, can be told apart. A word never spans a quote.
 - Without a word that covers it, a question waits for the user, also at night. Rules that stand for longer are
-  [0079](0079-standing-rules-are-yours-alone.md). Passing a question on (CO8) is a later step. An answer of yours to a
+  [0092](0092-standing-rules-are-yours-alone.md). Passing a question on (CO8) is a later step. An answer of yours to a
   question the coordinator asks itself is a word too ([0086](0086-a-coordinator-asks-and-your-answer-is-a-word.md)).
 - A message waits in the session's process until its turn is over. A word that ends meanwhile with its work or by a rewind
   doesn't stop it: it was sent while the word was good. Only taking that message back withdraws it. Another message under

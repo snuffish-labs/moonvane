@@ -1,6 +1,7 @@
 // MoonVane DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
+import { parseDrawing } from "./drawing.js";
 import { parseFlowchart } from "./flowchart.js";
 import { iconNamed } from "./icons.js";
 
@@ -155,6 +156,8 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
     },
   },
   diagram: { props: { value: { type: "any" }, label: { type: "string" }, bind: { type: "var" } }, leaf: true },
+  drawing: { props: { value: { type: "any" }, label: { type: "string" }, alt: { type: "string" } }, leaf: true },
+  sandbox: { props: { value: { type: "any" }, label: { type: "string" } }, leaf: true },
   chart: {
     props: {
       kind: { type: "string", enum: ["bar", "line", "area"] },
@@ -487,6 +490,42 @@ function validateCondition(ctx: ValidateCtx, node: DslNode): void {
   addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
 }
 
+/** A drawing written into the surface is checked when it opens. One from `$data` is checked when it is drawn. */
+function validateDrawing(ctx: ValidateCtx, node: DslNode): void {
+  if (node.kind !== "drawing") return;
+  if (!node.props.alt || asTextValue(node.props.alt)?.trim() === "") {
+    addDiag(ctx, "missing-alt", '<drawing> needs alt="…": what it shows, for someone who can\'t see it', node);
+  }
+  const body = node.args[0] ?? node.props.value;
+  if (!body) addDiag(ctx, "invalid-drawing", "<drawing> needs its <svg>, or value=$data.*", node);
+  if (body?.kind !== "string") return;
+  const read = parseDrawing(body.value);
+  if ("drawing" in read) {
+    for (const action of read.drawing.presses) validateActionCall(ctx, action, node);
+    return;
+  }
+  for (const { line, message } of read.problems) {
+    addDiag(ctx, "invalid-drawing", `Line ${line} of this drawing: ${message}`, node);
+  }
+}
+
+/** What a page of Claude's can hold, which is far more than one writes: it travels to its frame in an address. */
+const MAX_SANDBOX = 100_000;
+
+function validateSandbox(ctx: ValidateCtx, node: DslNode): void {
+  if (node.kind !== "sandbox") return;
+  if (!node.props.label || asTextValue(node.props.label)?.trim() === "") {
+    addDiag(ctx, "missing-label", '<sandbox> needs label="…": its title, which also names it aloud', node);
+  }
+  const body = node.args[0] ?? node.props.value;
+  if (body?.kind !== "string") {
+    // Only Claude writes code: `$data` can hold what others wrote.
+    addDiag(ctx, "invalid-sandbox", '<sandbox> needs its page written out: sandbox label="…" """…"""', node);
+  } else if (body.value.length > MAX_SANDBOX) {
+    addDiag(ctx, "invalid-sandbox", `A page in a <sandbox> has at most ${MAX_SANDBOX} characters`, node);
+  }
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -514,6 +553,9 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     if ("error" in parsed) addDiag(ctx, "invalid-diagram", `Can't draw this diagram: ${parsed.error}`, node);
   }
 
+  validateDrawing(ctx, node);
+  validateSandbox(ctx, node);
+
   if (node.kind === "tokens") {
     for (const entry of node.children) validateToken(ctx, entry);
   }
@@ -535,6 +577,8 @@ type SummaryAcc = {
   recommended: string | null;
   hasApproval: boolean;
   choices: SurfaceSummary["choices"];
+  /** The options that stand in `options multi=true`. */
+  multi: Set<DslNode>;
   parts: Set<string>;
 };
 
@@ -549,12 +593,14 @@ function collectOption(acc: SummaryAcc, n: DslNode): void {
   const optTitle = asTextValue(n.props.title) ?? optId;
   const isRec = n.props.recommended?.kind === "boolean" && n.props.recommended.value;
   if (isRec && !acc.recommended) acc.recommended = optId;
-  acc.choices.push({ id: optId, title: optTitle, recommended: isRec });
+  acc.choices.push({ id: optId, title: optTitle, recommended: isRec, multi: acc.multi.has(n) });
 }
 
 function collectSummaryNode(acc: SummaryAcc, n: DslNode): void {
   if (n.kind === "recommend") {
     collectRecommend(acc, n);
+  } else if (n.kind === "options") {
+    if (n.props.multi?.kind === "boolean" && n.props.multi.value) for (const c of n.children) acc.multi.add(c);
   } else if (n.kind === "option") {
     collectOption(acc, n);
   } else if (n.kind === "part") {
@@ -573,7 +619,14 @@ export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
   const slot: SurfaceSlot = rawSlot === "inline" || rawSlot === "pane" ? rawSlot : "stage";
   const replaces = asTextValue(surface.props.replaces) ?? undefined;
 
-  const acc: SummaryAcc = { confidence: null, recommended: null, hasApproval: false, choices: [], parts: new Set() };
+  const acc: SummaryAcc = {
+    confidence: null,
+    recommended: null,
+    hasApproval: false,
+    choices: [],
+    multi: new Set(),
+    parts: new Set(),
+  };
   walkTree(surface, (n) => collectSummaryNode(acc, n));
 
   // Explicit `wait=` always wins; otherwise high-confidence recommendations default non-blocking.

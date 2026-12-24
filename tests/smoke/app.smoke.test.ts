@@ -1,38 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/main/feedback/feedback-issue.js";
+import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
 
 /**
  * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a
  * placeholder token: no prompt is sent, so the token is never checked. CI runs it under xvfb.
  */
 const root = resolve(import.meta.dirname, "..", "..");
-const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
+const { home, env, profileDir } = smokeHome();
 let app: ElectronApplication;
 let warmSessionMs = 0;
 let multiSessionBytes = 0;
-// Disable issue filing and strip GitHub CLI / keyring env so local smoke runs never read OS-keyring gh auth or file live issues.
-const {
-  GH_TOKEN: _gh,
-  GITHUB_TOKEN: _github,
-  GH_CONFIG_DIR: _ghConfig,
-  DBUS_SESSION_BUS_ADDRESS: _dbus,
-  ...outside
-} = process.env;
-const env = {
-  ...outside,
-  HOME: home,
-  // macOS finds the home folder without HOME, so Electron would open the user's real profile.
-  CFFIXED_USER_HOME: home,
-  XDG_CONFIG_HOME: join(home, ".config"),
-  [DISABLE_FEEDBACK_ISSUE_ENV]: "1",
-};
-const isMac = process.platform === "darwin";
-const profileDir = isMac ? join(home, "Library", "Application Support", "MoonVane") : join(home, ".config", "moonvane");
 const oldProfileDir = isMac
   ? join(home, "Library", "Application Support", "Klådler")
   : join(home, ".config", "kladler");
@@ -43,9 +27,6 @@ beforeAll(async () => {
   // A profile Klådler left, which the first launch moves to MoonVane's folder (decision 0038).
   mkdirSync(oldProfileDir, { recursive: true });
   writeFileSync(join(oldProfileDir, "from-kladler.txt"), "kept");
-  mkdirSync(join(home, ".claude"));
-  const token = { env: { CLAUDE_CODE_OAUTH_TOKEN: "smoke-test-placeholder-token" } };
-  writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
   const project = join(home, "project");
   mkdirSync(project);
   // Project settings, so the session's first card asks whether to trust them (a bare folder asks nothing).
@@ -116,6 +97,100 @@ describe("the built app", () => {
       "undefined",
     ]);
   });
+
+  it("lets nothing in the window reach the network, by the ways no content policy covers", async () => {
+    const page = await app.firstWindow();
+    const heard: string[] = [];
+    const udp = createSocket("udp4").on("message", () => heard.push("STUN over UDP"));
+    udp.bind(0, "127.0.0.1");
+    const tcp = createServer((socket) => {
+      heard.push("TURN over TCP");
+      socket.destroy();
+    }).listen(0, "127.0.0.1");
+    await Promise.all([once(udp, "listening"), once(tcp, "listening")]);
+    const { port } = tcp.address() as AddressInfo;
+    const netLog = join(home, "net-log.json");
+    await app.evaluate(({ session }, path) => session.defaultSession.netLog.startLogging(path), netLog);
+
+    // A string script: tests typecheck without the DOM lib.
+    await page.evaluate(`(async () => {
+      const link = document.createElement("link");
+      document.head.append(Object.assign(link, { rel: "dns-prefetch", href: "https://prefetched.way-out.test" }));
+      const secret = { username: "u", credential: "c" };
+      const servers = [
+        { urls: "stun:127.0.0.1:${udp.address().port}" },
+        { urls: "stun:stun.way-out.test:3478" },
+        { urls: "turn:127.0.0.1:${port}?transport=tcp", ...secret },
+        { urls: "turn:turn.way-out.test:3478?transport=tcp", ...secret },
+      ];
+      for (const server of servers) {
+        const peer = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: server.credential ? "relay" : "all" });
+        peer.createDataChannel("x");
+        await peer.setLocalDescription(await peer.createOffer());
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    })()`);
+
+    // The spelling dictionaries still come from here; whether the name resolves is up to the machine.
+    await app.evaluate(({ session }) => session.defaultSession.resolveHost("spelling.gvt1.com").catch(() => null));
+    await app.evaluate(({ session }) => session.defaultSession.netLog.stopLogging());
+    udp.close();
+    tcp.close();
+    const net = readFileSync(netLog, "utf8");
+    expect(net).toContain("spelling.gvt1.com");
+    const asked = [...net.matchAll(/"(?:host|qname)":"([^"]*way-out\.test[^"]*)"/g)];
+    expect(asked.map(([, name]) => name)).toEqual([]);
+    expect(heard).toEqual([]);
+  });
+
+  it("runs a drawing with code in a sealed frame of its own process, and only while the setting is on", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const show = (id: string) =>
+      open(
+        id,
+        `sandbox label="Sim ${id}" """
+<p id="said"></p>
+<svg viewBox="0 0 100 60" style="display:block;width:100%"></svg>
+<script>said.textContent = [typeof require, origin, moonvane.reducedMotion, "needsYou" in moonvane].join(" ")</script>
+"""
+sandbox label="Another" "<p>Beside it</p>"`,
+      );
+    await (await show("off")).getByText("Drawings with code are off").waitFor();
+
+    const file = join(profileDir, "settings.json");
+    const opened = app.waitForEvent("window", (w) => w.url() === SETTINGS_URL);
+    await app.evaluate(({ Menu }) => {
+      const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+      items.find((i) => i.label === "Settings…")?.click();
+    });
+    const settings = await opened;
+    const flip = async () => {
+      await settings.getByRole("button", { name: "Sessions" }).click();
+      await settings.getByRole("switch", { name: "Drawings with code" }).click();
+    };
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": true');
+
+    const drawing = await show("on");
+    await drawing.getByText("undefined null false false").waitFor();
+    // As tall as a picture that is as wide as the frame, with no scrollbar beside it.
+    const root = "document.documentElement";
+    const fits = `innerHeight > 200 && ${root}.clientWidth === innerWidth && ${root}.scrollHeight === innerHeight`;
+    await expect.poll(() => drawing.locator("html").evaluate(fits)).toBe(true);
+    const processes = await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+      const frames = main?.webContents.mainFrame.framesInSubtree ?? [];
+      return frames.map((f) => f.osProcessId);
+    });
+    // The window's own, and one for each of the surface's two drawings.
+    expect(new Set(processes).size).toBe(3);
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
+    await closeSettings();
+    // Neither a surface nor its frames were ever the session's, so they leave with the page.
+    await page.reload();
+  }, 60_000);
 
   it("gives the renderer page its session over a port from main, not a WebSocket, also after a reload", async () => {
     const page = await app.firstWindow();

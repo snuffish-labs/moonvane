@@ -94,6 +94,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* At the end, in the middle of what it is about. */
+.kd-surf-diag > .kd-button {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+}
 /* In the middle of the first line. */
 .kd-surf-diag > .kd-surf-icon {
   height: 1lh;
@@ -308,6 +314,7 @@
     .kd-surf-frame,
     .kd-surf-chart,
     .kd-surf-flow,
+    .kd-surf-drawing,
     :has(
       .kd-surf-card,
       .kd-surf-list,
@@ -319,7 +326,8 @@
       .kd-surf-split-room,
       .kd-surf-frame,
       .kd-surf-chart,
-      .kd-surf-flow
+      .kd-surf-flow,
+      .kd-surf-drawing
     )
   ) {
   flex: 1 1 var(--option-min);
@@ -2551,13 +2559,13 @@ button.kd-surf-asks:focus-visible {
   font-size: var(--text-xs);
   color: var(--fg-2);
 }
-/* Side by side in a row, the three share its width: a chart's content has none, and a diagram's would follow its turn. */
-.kd-surf-hstack > :is(.kd-surf-chart, .kd-surf-sparkline, .kd-surf-flow, .kd-surf-empty) {
+/* Side by side in a row, they share its width: a chart's content has none, and a diagram's would follow its turn. */
+.kd-surf-hstack > :is(.kd-surf-chart, .kd-surf-sparkline, .kd-surf-flow, .kd-surf-drawing, .kd-surf-empty) {
   flex: 1 1 var(--field-min);
   align-self: stretch;
 }
 /* On a surface that wraps, one goes under the other before its axis or its words are cut. */
-.kd-surf-hstack:where(:not(.kd-surf-frame *)) > :is(.kd-surf-chart, .kd-surf-flow) {
+.kd-surf-hstack:where(:not(.kd-surf-frame *)) > :is(.kd-surf-chart, .kd-surf-flow, .kd-surf-drawing) {
   flex-basis: var(--option-min);
 }
 .kd-surf-chart-head,
@@ -2796,8 +2804,58 @@ button.kd-surf-asks:focus-visible {
   font-family: var(--font-mono);
 }
 
-/* Charts, sparklines and diagrams are tiles outside a mockup too (see Tiles below), and nodes stand on tone. */
-:is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow):where(:not(.kd-surf-frame *)) {
+/* Drawing: its elements take the tile's words and colour unless they name their own. */
+.kd-surf-drawing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.kd-surf-drawing > figcaption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-surf-drawing > figcaption:empty {
+  display: none;
+}
+:where(.kd-surf-drawing > figcaption) > .kd-button {
+  flex: none;
+  margin-left: auto;
+}
+/* In a mockup a comment's pin stands in this corner. */
+:where(.kd-surf-frame .kd-surf-drawing > figcaption:has(> .kd-surf-pin)) > .kd-button {
+  margin-right: var(--control-sm);
+}
+.kd-surf-drawing .kd-surf-flow-scroll > svg {
+  display: block;
+  width: 100%;
+  margin-inline: auto;
+  height: auto;
+  fill: var(--fg);
+}
+.kd-surf-sandbox {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+.kd-surf-drawing-press {
+  /* All of its box, so a shape with no fill can be pressed in its middle. */
+  pointer-events: bounding-box;
+  outline-offset: var(--focus-offset);
+  cursor: pointer;
+}
+.kd-surf-drawing-press:hover {
+  outline: var(--rule) solid var(--line-control);
+}
+.kd-surf-drawing-press:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+}
+
+/* Charts, sparklines, diagrams and drawings are tiles outside a mockup too (see Tiles below), and nodes stand on tone. */
+:is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow, .kd-surf-drawing):where(:not(.kd-surf-frame *)) {
   --ground: var(--surface-raised);
   --title: var(--text-md);
   padding: var(--space-4);
@@ -2805,7 +2863,7 @@ button.kd-surf-asks:focus-visible {
   background: var(--ground);
 }
 :where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
-  :is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow):where(:not(.kd-surf-frame *)) {
+  :is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow, .kd-surf-drawing):where(:not(.kd-surf-frame *)) {
   --title: var(--text-base);
   padding: 0;
   border-radius: 0;
@@ -2815,9 +2873,13 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
   margin-inline: calc(-1 * var(--space-4));
 }
+.kd-surf-drawing > .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  padding-inline: var(--space-4);
+}
 :where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
-  .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  .kd-surf-flow-scroll.kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
   margin-inline: 0;
+  padding-inline: 0;
 }
 .kd-surf-chart .kd-surf-table-wrap:where(:not(.kd-surf-frame *)) {
   padding: 0;

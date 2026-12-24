@@ -45,6 +45,19 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.
 
+## Quote part of the conversation
+
+1. Select the text in the chat, Claude's or your own, and press **Note** (Q) under it.
+2. Write what you want to say about it and press **Add** (↵). ⇧↵ adds a line, and you can leave it empty to only quote.
+   The note goes to the message box as an attachment, and the text keeps a mark with the note's number.
+3. Add more notes if you like, write your message, and press **Send**. Claude gets your words, then each quote with what
+   you wrote about it.
+
+**Send now** (⌘↵) sends the note by itself instead, and leaves what is in the message box. To change a note before you
+send it, point at its mark and press **Edit** or **Remove**. Rewinding to a message puts its notes back in the box.
+
+Text on a surface isn't quoted this way: use its own **Comment**.
+
 ## Modes
 
 The mode decides which tools ask you first. You can change it later from the session menu.

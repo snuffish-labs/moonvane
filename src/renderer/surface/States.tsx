@@ -31,18 +31,20 @@ export function Empty({
   );
 }
 
-/** Says what went wrong, then why. */
+/** Says what went wrong, then why, and offers `action` beside it when something can be done. */
 export function Problem({
   title,
   children,
+  action,
   ...attrs
-}: { title: string; children: ReactNode } & Record<`data-${string}`, string | undefined>) {
+}: { title: string; children: ReactNode; action?: ReactNode } & Record<`data-${string}`, string | undefined>) {
   return (
     <div className="kd-surf-diag" role="alert" {...attrs}>
       <Icon name="triangle-alert" />
       <div>
         <strong>{title}</strong> {children}
       </div>
+      {action}
     </div>
   );
 }

@@ -134,7 +134,12 @@ describe("the handoff file", () => {
       commit: "a41c9e2",
       uncommitted: 3,
       tokens: 612_000,
-      tests: { passed: true, count: 212, at: Date.parse("2026-12-16T21:04:00Z"), command: "npm test -- --run · src" },
+      tests: {
+        result: "passed",
+        count: 212,
+        at: Date.parse("2026-12-16T21:04:00Z"),
+        command: "npm test -- --run · src",
+      },
       pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
     },
   };
@@ -149,17 +154,22 @@ describe("the handoff file", () => {
     expect(readHandoff(handoffMarkdown(bare))).toEqual(bare);
     const failed: Handoff = {
       ...handoff,
-      checks: { ...handoff.checks, tests: { passed: false, count: null, at: 0, command: "pytest" }, pull: "none" },
+      checks: { ...handoff.checks, tests: { result: "failed", count: null, at: 0, command: "pytest" }, pull: "none" },
     };
     expect(readHandoff(handoffMarkdown(failed))).toEqual(failed);
+    const unsure: Handoff = {
+      ...handoff,
+      checks: { ...handoff.checks, tests: { result: "ran", count: null, at: 0, command: "npm test | tail" } },
+    };
+    expect(readHandoff(handoffMarkdown(unsure))).toEqual(unsure);
   });
 
   it("keeps a test command over several lines, and a run without a time, on the checks' one line", () => {
-    const tests = { passed: true, count: null, at: Number.NaN, command: "npm test \\\n- Branch: main" };
+    const tests = { result: "passed" as const, count: null, at: Number.NaN, command: "npm test \\\n- Branch: main" };
     const md = handoffMarkdown({ ...handoff, checks: { ...handoff.checks, tests } });
     expect(readHandoff(md).checks).toMatchObject({
       branch: "checkout/payments",
-      tests: { passed: true, count: null, at: Number.NaN, command: "npm test \\ - Branch: main" },
+      tests: { result: "passed", count: null, at: Number.NaN, command: "npm test \\ - Branch: main" },
     });
   });
 

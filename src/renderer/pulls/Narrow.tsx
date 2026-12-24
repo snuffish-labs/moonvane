@@ -180,7 +180,7 @@ export function WalkSlot(props: {
 
 /**
  * The walkthrough over the diffs, until a file is picked, Esc (`onClose`) or the focus goes elsewhere (`onLeave`). It
- * takes the focus, so Esc closes it rather than the review.
+ * takes the focus, on its first stop for Tab, so Esc closes it rather than the review.
  */
 function WalkOver(props: { onClose: () => void; onLeave: () => void; children: ReactNode }) {
   const { onClose, onLeave, children } = props;
@@ -188,7 +188,8 @@ function WalkOver(props: { onClose: () => void; onLeave: () => void; children: R
   useEffect(() => {
     // The filter keeps the focus it was given as the panel opened.
     if (over.current?.contains(document.activeElement)) return;
-    over.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    const first = over.current?.querySelector<HTMLElement>('button:not([tabindex="-1"]), [tabindex="0"]');
+    first?.focus({ preventScroll: true });
   }, []);
   return (
     <section

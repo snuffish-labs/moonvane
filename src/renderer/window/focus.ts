@@ -65,6 +65,95 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
   }, [main, shown]);
 }
 
+/** What can take the focus in place of an element that is gone: a view's target, or the sidebar's row of the shown view. */
+const TAKES = `${TARGET}, .kd-sidebar [aria-current]`;
+
+/** What takes the focus itself when something in it that had it goes, and nothing nearer can. */
+const BACK = "[data-focus-back], main, [role=dialog]";
+
+/**
+ * What takes the focus of `gone` in `at`, or `at` itself. A message box does only from itself, drawn anew, and a part
+ * of a view that asks for it only when `gone` was in sight (`seen`): else it is a part you scrolled away from.
+ */
+function takerIn(at: HTMLElement, gone: HTMLElement, seen: boolean): HTMLElement | null {
+  const target = at.matches(TAKES) ? at : [...at.querySelectorAll<HTMLElement>(TAKES)].find(drawn);
+  if (target && (!typing(target) || (typing(gone) && gone.matches(TARGET)))) return target;
+  return at.matches(seen ? BACK : "main, [role=dialog]") ? at : null;
+}
+
+/**
+ * What takes the focus when `gone`, which had it, left the page: itself where it was only drawn in another place, else
+ * the nearest that can around where it stood. `around` is what it stood in, from the inside out.
+ */
+function takerOf(gone: HTMLElement, around: readonly HTMLElement[], seen: boolean): HTMLElement | null {
+  if (gone.isConnected) return gone;
+  for (const at of around) {
+    // A sheet or menu of its own, over the window: it says itself where the focus goes as it closes.
+    if (at === document.body) return null;
+    // Out of the sidebar or a bar, into the shown view.
+    const taker = at.isConnected ? takerIn(at.querySelector<HTMLElement>("main") ?? at, gone, seen) : null;
+    if (taker) return taker;
+  }
+  return null;
+}
+
+/**
+ * Brings the focus back when what had it leaves the page: a row that closed or moved to another group, a button that
+ * took itself away. The browser drops it on the page then, where J, K and ↵ do nothing. A view marks its picked row
+ * with `data-view-focus` and needs no repair of its own. Returns its own end.
+ */
+export function keepFocus(): () => void {
+  let had: HTMLElement | null = null;
+  let around: HTMLElement[] = [];
+  let seen = true;
+  // Where the page can't tell, everything counts as in sight.
+  const sight =
+    typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver((entries) => {
+          seen = entries.at(-1)?.isIntersecting ?? seen;
+        });
+  const hold = (el: EventTarget | null) => {
+    had = el instanceof HTMLElement && el !== document.body ? el : null;
+    // Read now: once it is gone, it stands in nothing.
+    around = [];
+    for (let at = had?.parentElement; at; at = at.parentElement) around.push(at);
+    seen = true;
+    sight?.disconnect();
+    if (had) sight?.observe(had);
+  };
+  /** Whether `changes` took what had the focus off the page, or to another place on it. */
+  const took = (changes: readonly MutationRecord[]) =>
+    changes.some((c) => [...c.removedNodes].some((n) => had !== null && n.contains(had)));
+  const bring = () => {
+    if (!had || document.activeElement !== document.body) return;
+    const to = takerOf(had, around, seen);
+    // A row stays in sight, unless you had scrolled away from it. What it stood in shows already, and may be long.
+    to?.focus({ preventScroll: !seen || around.includes(to) });
+  };
+  const removals = new MutationObserver((changes) => took(changes) && bring());
+  const onIn = (e: FocusEvent) => hold(e.target);
+  // Chromium says so too as it takes the element out. Let go by hand (a click on nothing), nothing is out yet, also when
+  // the element goes for that very reason, as a field does that closes when you leave it: then nothing takes the focus.
+  const onOut = () =>
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      if (took(removals.takeRecords())) bring();
+      else had = null;
+    });
+  // The view may have taken it before the window came to this.
+  hold(document.activeElement);
+  document.addEventListener("focusin", onIn);
+  document.addEventListener("blur", onOut, true);
+  removals.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    document.removeEventListener("focusin", onIn);
+    document.removeEventListener("blur", onOut, true);
+    removals.disconnect();
+    sight?.disconnect();
+  };
+}
+
 /** How soon the second letter of jk or jj must follow the first to leave the field rather than be typed. */
 const PAIR_MS = 300;
 
@@ -121,9 +210,14 @@ function leaveField(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings
 /** The keyboard's mode: typing into a field, code selected, or normal. Single keys act in the last two. */
 export type KeyMode = "normal" | "insert" | "visual";
 
-const modeNow = (): KeyMode => (typing(document.activeElement) ? "insert" : isSelecting() ? "visual" : "normal");
+const modeNow = (): KeyMode => {
+  const at = document.activeElement;
+  // A drawing with code gets every key while it has the focus.
+  if (typing(at) || at instanceof HTMLIFrameElement) return "insert";
+  return isSelecting() ? "visual" : "normal";
+};
 
-/** The mode, from where focus is: INSERT in a text field, VISUAL while code is selected in a review, NORMAL elsewhere. */
+/** The mode, from where focus is: INSERT in a text field or a drawing with code, VISUAL while code is selected in a review, NORMAL elsewhere. */
 export const useKeyMode = (): KeyMode => useCursor(modeNow);
 
 /** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-history-row"`). */

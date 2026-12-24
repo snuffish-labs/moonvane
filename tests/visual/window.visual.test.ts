@@ -25,6 +25,7 @@ import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
+import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
 
@@ -757,7 +758,7 @@ describe("what changed since you looked at a session", () => {
       await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
       // The rail of a narrow window has rings only.
       await page.setViewportSize({ width: 900, height: 900 });
-      expect(await diff.isVisible()).toBe(false);
+      await expect.poll(() => diff.isVisible()).toBe(false);
       await page.setViewportSize({ width: 1440, height: 900 });
       await diff.click();
       await expect
@@ -827,11 +828,11 @@ describe("sessions whose work would conflict", () => {
     } satisfies BridgeData);
     await page.goto(url);
     await windowReady(page);
-    const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: new RegExp(`^${name}`) });
-    const workspace = (name: string) =>
-      page.locator(".kd-sidebar .kd-workspace", {
-        has: page.locator(".kd-session", { hasText: new RegExp(`^${name}`) }),
-      });
+    const named = (name: string) => ({
+      has: page.locator(".kd-session-name", { hasText: new RegExp(`^${name}`) }),
+    });
+    const row = (name: string) => page.locator(".kd-sidebar .kd-session", named(name));
+    const workspace = (name: string) => page.locator(".kd-sidebar .kd-workspace", named(name));
     const line = (name: string) => workspace(name).locator(".kd-workspace-under .kd-session-clash");
     const words = (name: string) => row(name).locator(".kd-session-clash");
     await row("Sidebar counts").click();
@@ -855,7 +856,7 @@ describe("sessions whose work would conflict", () => {
     await page.screenshot({ path: resolve(shots, `window-would-conflict-${mode}.png`) });
     // On the rail nothing stands under a row: the row keeps its rule and its height, and says the line itself.
     await page.setViewportSize({ width: 900, height: 900 });
-    expect(await line("Needs you groups").isVisible()).toBe(false);
+    await expect.poll(() => line("Needs you groups").isVisible()).toBe(false);
     expect(await words("Needs you groups").textContent()).toBe(
       "Would conflict with Sidebar counts · needs-you.ts and 2 more",
     );
@@ -1014,6 +1015,50 @@ describe("a workspace laid out in panes", () => {
   );
 });
 
+describe("the title bar in a narrow window", () => {
+  it("keeps the session's name whole: the search gives way first, then the folder", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 800 }, reducedMotion: "reduce" });
+    const data: BridgeData = {
+      ...splitData(),
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/shop-web", state: "running", startedAt: Date.now() },
+      ],
+      waiting: [
+        {
+          sessionId: "1",
+          card: { id: "c1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+          since: Date.now(),
+        },
+      ],
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("ControlOrMeta+1");
+    const width = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
+    const [name, folder] = [await width(".kd-crumb-title"), await width(".kd-crumb-place")];
+    expect(await width(".kd-titlebar-search")).toBe(320);
+    for (const w of [960, 900, 640]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await expect.poll(() => width(".kd-crumb-title")).toBe(name);
+      expect(await width(".kd-titlebar-search")).toBeLessThan(320);
+      if (w > 640) expect(await width(".kd-crumb-place")).toBe(folder);
+      else expect(await width(".kd-crumb-place")).toBeLessThan(folder);
+      // Nothing runs into what stands beside it.
+      const edges = await page.evaluate(() =>
+        [".kd-crumb > :last-child", ".kd-titlebar-search", ".kd-titlebar-end"].map((s) => {
+          const { left, right } = document.querySelector(s)?.getBoundingClientRect() ?? new DOMRect();
+          return { left, right };
+        }),
+      );
+      expect(edges[1]?.left).toBeGreaterThanOrEqual(edges[0]?.right ?? Number.NaN);
+      expect(edges[2]?.left).toBeGreaterThanOrEqual(edges[1]?.right ?? Number.NaN);
+      expect(edges[2]?.right).toBeLessThanOrEqual(w);
+    }
+    await page.close();
+  }, 60_000);
+});
+
 describe("the sidebar's divider", () => {
   it("drags the sidebar wider, keeps it after a reload, and leaves the view its room in a narrow window", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
@@ -1047,6 +1092,88 @@ describe("the sidebar's divider", () => {
     expect(await widths()).toEqual([240, 1200]);
     await page.close();
     expect(errors).toEqual([]);
+  }, 60_000);
+
+  it("snaps to the rail by its edge or ⇧⌘B, keeps it after a reload, and gives the view the space", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    await page.addInitScript(installBridge, splitData());
+    await page.goto(url);
+    await windowReady(page);
+    const widths = () =>
+      page.evaluate(() =>
+        [".kd-sidebar", ".kd-window-main"].map((s) => document.querySelector(s)?.getBoundingClientRect().width),
+      );
+    const drag = async (from: number, to: number) => {
+      await page.mouse.move(from, 450);
+      await page.mouse.down();
+      await page.mouse.move(to, 450, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(240, 300);
+    await drag(300, 60);
+    await expect.poll(widths).toEqual([52, 1228]);
+    await page.reload();
+    await windowReady(page);
+    await expect.poll(widths).toEqual([52, 1228]);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({
+        path: resolve(shots, `window-rail-1280-${colorScheme === "dark" ? "mocha" : "latte"}.png`),
+      });
+    }
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(widths).toEqual([300, 980]);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await drag(52, 260);
+    await expect.poll(widths).toEqual([260, 1020]);
+    await page.close();
+  }, 60_000);
+
+  it("keeps what you read at the chat's top when the sidebar folds and unfolds", async () => {
+    const page = await browser.newPage({ viewport: { width: 960, height: 500 }, reducedMotion: "reduce" });
+    const now = Date.now();
+    const data: BridgeData = {
+      sessions: [{ id: "1", title: "checkout", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+      past: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [scrolledHello(now, false)] },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    const log = page.locator(".kd-chat:visible");
+    const marked = log.getByText("Every line is rounded down first.");
+    await marked.waitFor();
+    /** How far the marked line is under the log's top. */
+    const place = async () => ((await marked.boundingBox())?.y ?? 0) - ((await log.boundingBox())?.y ?? 0);
+    const chatWidth = () => log.evaluate((el) => el.clientWidth);
+    const by = (await place()) + 8;
+    await log.evaluate((el, by) => el.scrollBy(0, by), by);
+    await expect.poll(place).toBeCloseTo(-8, 0);
+    const narrow = await chatWidth();
+    const scrolled = await log.evaluate((el) => el.scrollTop);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(chatWidth).toBeGreaterThan(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // The lines over it wrapped anew, so staying at the top took a scroll.
+    expect(await log.evaluate((el) => el.scrollTop)).toBeLessThan(scrolled);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(chatWidth).toBe(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // A drag changes the width in frame after frame, each with a scroll of its own.
+    await page.setViewportSize({ width: 1120, height: 500 });
+    await page.mouse.move(240, 250);
+    await page.mouse.down();
+    for (let x = 240; x <= 400; x += 8) {
+      await page.mouse.move(x, 250);
+      await page.evaluate(() => new Promise((next) => requestAnimationFrame(next)));
+    }
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    await page.close();
   }, 60_000);
 });
 
@@ -1745,7 +1872,7 @@ describe("a review session", () => {
     const review2 = alone.page.getByRole("region", { name: "Review !1482", exact: true });
     await review2.waitFor();
     await alone.page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
-    await alone.page.waitForTimeout(200);
+    await drawn(alone.page);
     expect(await review2.isVisible()).toBe(true);
     await alone.page.close();
     expect([...errors, ...alone.errors]).toEqual([]);
@@ -1973,7 +2100,12 @@ describe("a review session", () => {
     await row(page).click({ button: "right" });
     await page.getByRole("menuitem", { name: /Archive/ }).waitFor();
     const items = await page.getByRole("menuitem").allTextContents();
-    expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual([
+      "Mark done",
+      "Place in this workspace",
+      "Pin workspace",
+      "Archive",
+    ]);
     await page.keyboard.press("Escape");
     expect(await page.getByRole("button", { name: "Hand off" }).count()).toBe(0);
     // The stub refuses to start, rename and hand off, which the status bar would say.
@@ -2571,6 +2703,7 @@ describe("Look at what a coordinator decided (CO6)", () => {
       await list.waitFor();
       // It goes there two frames after the chat is shown, and stays.
       await expect.poll(seen).toBeGreaterThan(0.99);
+      // Long enough for a late scroll of the chat to have moved it.
       await page.waitForTimeout(200);
       expect(await seen()).toBeGreaterThan(0.99);
       expect(await log.locator('.kd-fold[aria-expanded="true"]').count()).toBe(turn === "older" ? 1 : 0);
@@ -3376,7 +3509,7 @@ describe("what waits on you, over the message box (CT7)", () => {
     plan: null,
     file: "docs/plan.md",
     ticked: true,
-    tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },
+    tests: { command: "npm test", result: "ran", count: null, at: now - 60_000 },
     uncommitted: 0,
     pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
     tokens: 612_000,
@@ -3558,7 +3691,7 @@ describe("what moves in the chat (CT11)", () => {
         const place = () => log.evaluate((el) => Math.round(el.scrollTop));
         const first = await place();
         if (reducedMotion === "reduce") {
-          await page.waitForTimeout(100);
+          await drawn(page);
           landed.push(await place());
         } else {
           await expect.poll(place).toBe(landed[0]);
@@ -3736,7 +3869,7 @@ describe("a session that is starting", () => {
         commit: "a41c9e2",
         uncommitted: 0,
         tokens: 612_000,
-        tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+        tests: { command: "npm test", result: "passed", count: 212, at: now - 60_000 },
         pull: null,
       },
     },

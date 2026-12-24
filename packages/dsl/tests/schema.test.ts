@@ -40,8 +40,8 @@ describe("parseAndValidateSurface", () => {
       confidence: "medium",
       recommended: "b",
       choices: [
-        { id: "a", title: "Two-row header", recommended: false },
-        { id: "b", title: "Single compact bar", recommended: true },
+        { id: "a", title: "Two-row header", recommended: false, multi: false },
+        { id: "b", title: "Single compact bar", recommended: true, multi: false },
       ],
       parts: ["top", "meta"],
     });
@@ -86,6 +86,19 @@ describe("parseAndValidateSurface", () => {
     expect(codes).toContain("unexpected-children");
     expect(codes).toContain("duplicate-id");
     expect(codes).toContain("unknown-action");
+  });
+
+  it("takes a page with code, with a title and of a size an address can hold", () => {
+    const codes = (props: string) =>
+      parseAndValidateSurface(`surface "s" { sandbox ${props} }`).diagnostics.map((d) => d.code);
+    expect(codes('label="Sim" "<p>Hi</p>"')).toEqual([]);
+    expect(codes('label="Sim" value="<p>Hi</p>"')).toEqual([]);
+    expect(codes('label="Sim" value=$data.page')).toEqual(["invalid-sandbox"]);
+    expect(codes('"<p>Hi</p>"')).toEqual(["missing-label"]);
+    expect(codes('label=" " "<p>Hi</p>"')).toEqual(["missing-label"]);
+    expect(codes('label="Sim"')).toEqual(["invalid-sandbox"]);
+    expect(codes(`label="Sim" "${"x".repeat(100_001)}"`)).toEqual(["invalid-sandbox"]);
+    expect(codes('label="Sim" "<p/>" { text "in" }')).toEqual(["unexpected-children"]);
   });
 
   it.each(['card gap "8px"', 'card gap="8px"', "--radius 6px"])(

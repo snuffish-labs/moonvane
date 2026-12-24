@@ -174,3 +174,28 @@ it("shows a reply to the discussion that waits", async () => {
     await window.close();
   }
 });
+
+it("keeps the focus on the last discussion that waits as X moves it among the quiet ones", async () => {
+  const window = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await window.addInitScript(installBridge, {
+    past: [],
+    decisions: "[]",
+    sessions: [],
+    waiting: [],
+    inbox: { state: "signed-out" },
+    work,
+    discussions: discussions(THREADS.slice(2)),
+    diffs: [],
+  } satisfies BridgeData);
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Control+Shift+d");
+  await window.getByRole("tab", { name: /^Threads/ }).click();
+  await window.locator(".kd-thread-title", { hasText: "Alert on-call" }).click();
+  await window.keyboard.press("x");
+  await window.locator(".kd-threads-quiet + ul", { hasText: "Alert on-call" }).waitFor();
+  expect(await window.locator(".kd-thread-title:focus").textContent({ timeout: 2000 })).toContain("Alert on-call");
+  await window.keyboard.press("k");
+  expect(await window.locator(".kd-threads-quiet:focus").count()).toBe(1);
+  await window.close();
+});
