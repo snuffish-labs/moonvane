@@ -76,7 +76,7 @@ type FileDiffProps = {
 };
 
 /** What a file's diff tells the review it is in. */
-type FileActs = Pick<FileComments, "onWrite" | "onAdd" | "onDiscard"> & {
+export type FileActs = Pick<FileComments, "onWrite" | "onAdd" | "onDiscard"> & {
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;

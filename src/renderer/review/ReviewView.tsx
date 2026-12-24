@@ -8,18 +8,13 @@ import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { backToCode, goToTop, isSelecting, letGo, useCursor } from "./code-field.js";
+import { isSelecting, letGo, useCursor } from "./code-field.js";
 import { commentsByFile, type DraftComment, reviewMessage, type Spot, type Verdict } from "./comments.js";
-import { ReviewedFile, useFileActs } from "./FileDiffView.js";
+import { Diffs, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
-import { articleOf, pathAt } from "./file-at.js";
-import { useFileInView } from "./in-view.js";
 import { errorText } from "./menus.js";
-import { move } from "./move.js";
 import { ReviewBody } from "./panels.js";
-import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection } from "./range.js";
-import { SelectionComment } from "./SelectionComment.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { inListOrder } from "./tree.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
@@ -264,65 +259,38 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  const inView = useFileInView(files);
-
-  // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
-  const markWithKey = (target: Element) => {
-    const path = pathAt(target);
-    const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
-    if (file) toggle(file);
-  };
-
+  const diffs = useDiffs(files, viewed);
+  const { goToFile, pane, refocus } = diffs;
   const filter = useRef<HTMLInputElement>(null);
-  const diffs = useRef<HTMLElement>(null);
-  const selecting = useCursor(() => isSelecting() && diffs.current?.contains(document.activeElement) === true);
-  // A click in the file list: the file's top at the diffs' top, with the focus, so V marks it and [ ] go on from it.
-  const pick = (f: FileDiff) => {
-    const file = articleOf(diffs.current, f.path);
-    if (file) goToTop(file);
-  };
+  const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
-    const file = articleOf(diffs.current, goTo);
-    if (file) goToTop(file);
     // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
-    if (file || loaded.state === "error" || loaded.round === round) setGoTo(null);
-  }, [goTo, loaded, scope, round]);
+    if (goToFile(goTo) || loaded.state === "error" || loaded.round === round) setGoTo(null);
+  }, [goTo, loaded, scope, round, goToFile]);
 
   const write = (spot: Spot | null) => {
-    if (spot === null || !backToWriting(diffs.current)) setWriting(spot);
+    if (spot === null || !backToWriting(pane.current)) setWriting(spot);
     if (spot === null) refocus();
   };
-  // The box, or a draft's Discard, goes with the focus in it.
-  const refocus = () => backToCode(diffs.current) || diffs.current?.focus({ preventScroll: true });
   // Held down after ⌘↵ kept a comment, it would send the review too.
   const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
+  const toggleAt = (at: Element) => {
+    const file = diffs.fileForV(at);
+    if (file) toggle(file);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e) || commentOnSelection(e, diffs.current, write)) return;
+    if (letGo(e) || commentOnSelection(e, pane.current, write)) return;
     const key = keyOf(e);
     if (!key) return;
     e.preventDefault();
-    if (key === "viewed") markWithKey(e.target as Element);
+    if (key === "viewed") toggleAt(e.target as Element);
     else if (key === "filter") filter.current?.focus();
     else if (key === "approve" || key === "changes") finishWithKey(e, key);
-    else if (diffs.current) move(diffs.current, key.to, key.step, false);
+    else diffs.move(key.to, key.step, false);
   };
 
-  const acts = useFileActs({
-    onToggle: toggle,
-    onWrite: write,
-    onAdd: (d) => {
-      setDrafts([...drafts, d]);
-      write(null);
-    },
-    onDiscard: (d) => {
-      setDrafts(drafts.filter((x) => x !== d));
-      refocus();
-    },
-    lines: (f) => lines(sessionId, f.blob ?? ""),
-    onRead: inView.onRead,
-  });
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
     [revert, sessionId],
@@ -427,13 +395,13 @@ export function ReviewView(props: ReviewProps) {
           files={
             <FileList
               files={files}
-              here={inView.file?.path}
+              here={diffs.inView.file?.path}
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
               onMarkAll={mark}
               comments={commentsByFile(drafts)}
-              onPick={pick}
+              onPick={(f) => goToFile(f.path)}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
               mac={mac}
@@ -443,37 +411,33 @@ export function ReviewView(props: ReviewProps) {
           rail={null}
           railShown={false}
         >
-          <div ref={inView.onShown} className="kd-review-main">
-            <WithRuler file={inView.file} notes={drafts.map((d) => ({ ...d, kind: "draft" }))} whole={inView.whole}>
-              <section
-                ref={diffs}
-                className="kd-review-diffs"
-                aria-label="Diffs"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-                tabIndex={0}
-                data-view-focus
-                onScroll={inView.onScroll}
-                onFocus={inView.onFocus}
-              >
-                {files.map((f) => (
-                  <ReviewedFile
-                    key={f.path}
-                    file={f}
-                    folded={isViewed(viewed, f)}
-                    viewed={isViewed(viewed, f)}
-                    changed={isChanged(viewed, f)}
-                    drafts={drafts.filter((d) => d.path === f.path)}
-                    writing={writing?.path === f.path ? writing : null}
-                    acts={acts}
-                    revert={revertHunk}
-                    onOpen={openFile}
-                    split={split}
-                    mac={mac}
-                  />
-                ))}
-                <SelectionComment onWrite={write} />
-              </section>
-            </WithRuler>
+          <div className="kd-review-main">
+            <Diffs
+              of={diffs}
+              acts={{
+                onToggle: toggle,
+                onWrite: write,
+                onAdd: (d) => {
+                  setDrafts([...drafts, d]);
+                  write(null);
+                },
+                onDiscard: (d) => {
+                  setDrafts(drafts.filter((x) => x !== d));
+                  refocus();
+                },
+                lines: (f) => lines(sessionId, f.blob ?? ""),
+              }}
+              writing={writing}
+              notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
+              file={(f) => ({
+                folded: isViewed(viewed, f),
+                drafts: drafts.filter((d) => d.path === f.path),
+                revert: revertHunk,
+                onOpen: openFile,
+                split,
+                mac,
+              })}
+            />
             <footer className="kd-review-legend">
               {(selecting ? selectionKeys(mac) : legendOf(mac)).map(([keys, what]) => (
                 <span key={what}>
