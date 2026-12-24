@@ -129,6 +129,7 @@ import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import type { RowActions } from "./window/row-menu.js";
+import { useRowOrder } from "./window/row-order.js";
 import {
   ageOf,
   askedInChats,
@@ -698,6 +699,7 @@ function useRows(
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
+        activeAt: s.info.activeAt ?? 0,
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
@@ -1770,6 +1772,7 @@ function App({ views }: { views: SessionViews }) {
     [setPicked, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
+  const order = useRowOrder(rows, drag.session !== null);
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
   useLooked(sessions, selected, setNotice);
@@ -1952,7 +1955,8 @@ function App({ views }: { views: SessionViews }) {
   const content = (
     <Window
       mac={mac}
-      rows={rows}
+      rows={order.rows}
+      order={order}
       moved={movedSince(rows, now)}
       waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
       pulls={pullsCount(inbox)}
@@ -2240,8 +2244,8 @@ function App({ views }: { views: SessionViews }) {
         palette={{
           mac,
           queue: queue.waiting,
-          sessions: rows.flatMap((r) => r.sessions),
-          numbered: rows.map((r) => r.focus.id),
+          sessions: order.rows.flatMap((r) => r.sessions),
+          numbered: order.rows.map((r) => r.focus.id),
           visited,
           session: bare ? null : session,
           sessionName,

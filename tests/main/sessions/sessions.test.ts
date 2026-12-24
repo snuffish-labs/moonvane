@@ -412,7 +412,14 @@ describe("Sessions", () => {
     await sessions.stop("1");
     expect(last().killed).toBe(true);
     expect(sessions.list()).toEqual([
-      { id: "1", cwd: "/work/a", state: "stopped", startedAt: expect.any(Number), exitCode: 0 },
+      {
+        id: "1",
+        cwd: "/work/a",
+        state: "stopped",
+        startedAt: expect.any(Number),
+        activeAt: expect.any(Number),
+        exitCode: 0,
+      },
     ]);
     expect(sessions.send("1", { type: "plan" })).toBe(false);
     expect(sessions.connectTab("1", "port")).toBe(false);
@@ -545,6 +552,7 @@ describe("Sessions", () => {
         wakes: 0,
         link: null,
         brief: null,
+        activeAt: expect.any(Number),
       },
     ]);
   });
@@ -685,11 +693,50 @@ describe("Sessions", () => {
         wakes: 0,
         link: null,
         brief: null,
+        activeAt: expect.any(Number),
       },
     ]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
     expect(sessions.open()).toMatchObject([{ title: null }]);
+  });
+
+  it("keeps when a session was last active, a turn that starts or ends in it, across restarts and launches", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1000);
+    const { sessions, last } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const at = () => sessions.list()[0]?.activeAt;
+    expect(at()).toBe(1000);
+    vi.setSystemTime(2000);
+    // A host that connects says it is idle, though nothing ran.
+    last().emit("message", { type: "idle" });
+    expect(at()).toBe(1000);
+    last().emit("message", { type: "turn" });
+    expect(at()).toBe(2000);
+    vi.setSystemTime(3000);
+    last().emit("message", { type: "idle" });
+    expect(at()).toBe(3000);
+    vi.setSystemTime(4000);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(at()).toBe(3000);
+    // A process that dies in a turn ends it.
+    last().emit("message", { type: "turn" });
+    vi.setSystemTime(5000);
+    last().emit("exit", 1);
+    expect(at()).toBe(5000);
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ activeAt: 5000 }]);
+    // One saved before it was kept has none until its next turn.
+    const older = setup();
+    older.sessions.bringBack(sessions.open().map((s) => ({ ...s, activeAt: null })));
+    expect(older.sessions.list()[0]).not.toHaveProperty("activeAt");
   });
 
   it("marks a session done and not done, keeping the mark across restarts and launches", async () => {
@@ -994,6 +1041,7 @@ describe("Sessions", () => {
       wakes: 0,
       link: null,
       brief: null,
+      activeAt: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -1058,6 +1106,7 @@ describe("Sessions", () => {
       wakes: 0,
       link: null,
       brief: null,
+      activeAt: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
