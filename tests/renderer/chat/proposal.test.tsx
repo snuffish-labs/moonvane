@@ -77,7 +77,7 @@ describe("a coordinator's proposal", () => {
     ]);
     const band = screen.getByRole("region", { name: "Start 2 sessions?" });
     expect(band.textContent).toContain("The coordinator is waiting for you");
-    expect(band.textContent).toContain("Each gets a worktree of its own under");
+    expect(band.textContent).toContain("Each gets its own worktree of ");
     expect(band.textContent).toContain("in Accept edits mode on your default model, as you picked.");
     expect(band.textContent).not.toContain("queue");
     expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
@@ -99,7 +99,7 @@ describe("a coordinator's proposal", () => {
       expect.stringContaining("in /work/shop-web"),
     ]);
     const band = screen.getByRole("region", { name: "Start 3 sessions?" });
-    expect(band.textContent).toContain("of its own under /work/shop-web or /work/shop-api, in ");
+    expect(band.textContent).toContain("its own worktree of /work/shop-web or /work/shop-api, in ");
   });
 
   it("says that more than may run at a time wait in a queue", () => {

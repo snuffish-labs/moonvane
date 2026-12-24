@@ -81,7 +81,8 @@ same question with **Reply to** and **Make it a rule**, which starts a rule for 
 A coordinator may write to a session it started when something you typed to it, or answered to a question of its own, covers the case. The last group in Needs
 you, **Quiet · not counted**, says how often it did since you last looked at its conversation, and when the last time was.
 What you took back isn't counted. Press **Look** to open the conversation there, also when that turn is folded. The row goes once you have looked at the conversation for a few seconds.
-It isn't in the count, and it never notifies you.
+It isn't in the count, and it never notifies you. To end such a decision, see
+[Work with a coordinator](work-with-a-coordinator.md#see-what-it-decided-and-take-it-back).
 
 ## Failed builds on your branches
 

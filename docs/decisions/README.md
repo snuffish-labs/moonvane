@@ -106,6 +106,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1546. A cloud session is a row that takes its state from GitHub, and its chat stays on claude.ai](1546-cloud-sessions-show-their-state-from-github.md) | Accepted | 2026-12-24 |
 | [1539. Vitest runs every suite, and Playwright drives the browser](1539-vitest-runs-every-suite.md) | Accepted | 2026-12-24 |
 | [1572. A big feature lands in a few combined pull requests](1572-big-features-land-in-a-few-prs.md) | Accepted | 2026-12-24 |
+| [1611. Snuffish picks each design from three directions](1611-snuffish-picks-from-three-directions.md) | Accepted | 2026-12-24 |
 | [1601. A session can start in a worktree of its own, when you say so](1601-a-session-can-start-in-a-worktree-of-its-own.md) | Accepted | 2026-12-24 |
 
 ## Adding a record

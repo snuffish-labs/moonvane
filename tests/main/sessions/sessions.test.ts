@@ -14,6 +14,7 @@ import {
   type SessionProcess,
   type SessionStart,
   Sessions,
+  type WorktreeOf,
 } from "../../../src/main/sessions/sessions.js";
 
 /**
@@ -49,6 +50,8 @@ function setup() {
   const exited: string[] = [];
   const messages: [string, HostMsg][] = [];
   const badMessages: [string, unknown][] = [];
+  /** The folders MoonVane made as a worktree, each with the one it is of. */
+  const trees = new Map<string, WorktreeOf>();
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -63,6 +66,7 @@ function setup() {
       exited: (id) => exited.push(id),
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
+      worktreeOf: (cwd) => trees.get(cwd) ?? null,
     },
     {
       isTeammates: () => false,
@@ -81,6 +85,7 @@ function setup() {
     exited,
     messages,
     badMessages,
+    trees,
     last: () => forked.at(-1) as FakeProcess,
   };
 }
@@ -1522,6 +1527,36 @@ describe("starting from a handoff", () => {
     expect(sessions.list().map((s) => s.branch)).toEqual([undefined, branch, undefined]);
     sessions.noteBranch("/trees/a", null);
     expect(sessions.list()[1]).not.toHaveProperty("branch");
+  });
+
+  it("says which folder a session's worktree is of, as of each start, and names its branch", async () => {
+    const { sessions, trees, last } = setup();
+    const of = { checkout: "/work/web", folder: "/work/web" };
+    trees.set("/trees/web/dates", of);
+    const started = sessions.start("/trees/web/dates", null);
+    last().ready();
+    const id = await started;
+    const branch = { name: "dates", pushed: false };
+    sessions.noteBranch("/trees/web/dates", branch);
+    expect(sessions.list()).toMatchObject([{ worktreeOf: of, branch }]);
+    // Git no longer lists it as that repository's.
+    trees.clear();
+    last().emit("exit", 1);
+    void sessions.restart(id);
+    expect(sessions.list()[0]).not.toHaveProperty("worktreeOf");
+  });
+
+  it("ends with why when its worktree can't be read, and the others start", async () => {
+    const { sessions, trees, last } = setup();
+    trees.get = () => {
+      throw new Error("EACCES: .git");
+    };
+    await expect(sessions.start("/trees/web/dates", null)).rejects.toThrow("EACCES");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: "EACCES: .git" }]);
+    trees.get = () => undefined;
+    void sessions.start("/work/web", null);
+    last().ready();
+    expect(sessions.list()[1]).toMatchObject({ state: "running" });
   });
 
   it("notes no work left on a coordinator, whose folder other sessions change", () => {

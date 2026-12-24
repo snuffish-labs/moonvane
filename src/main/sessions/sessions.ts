@@ -119,6 +119,9 @@ export type WouldConflict = { files: string[] } & ({ session: string } | { branc
 /** The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push. */
 export type Branch = { name: string; pushed: boolean };
 
+/** The checkout a worktree was made from, and the folder there that is the same place as the session's. */
+export type WorktreeOf = { checkout: string; folder: string };
+
 export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
@@ -189,6 +192,8 @@ export type SessionInfo = {
   folders?: string[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
+  worktreeOf?: WorktreeOf;
   /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
   startedIn?: string;
   /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
@@ -203,7 +208,7 @@ export type SessionInfo = {
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
   decided?: QuietCount;
-  /** The branch in its folder, or the one a queued one gets, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
+  /** The branch in its folder, on a session in a worktree MoonVane made, or the one a queued one gets; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
   /** Its branch has a pull request that is open in Azure DevOps, on a session a coordinator started. */
   pullOpen?: true;
@@ -262,6 +267,8 @@ export type SessionEvents = {
   exited?(id: string): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
+  /** What the worktree `cwd` is in is of, when MoonVane made it; null for any other folder. */
+  worktreeOf?(cwd: string): WorktreeOf | null;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
@@ -399,6 +406,9 @@ const queuedOn = ({ state, branch }: SessionInfo): string | null => (state === "
  * a queued one has no folder yet.
  */
 export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator && s.state !== "queued";
+
+/** Whether a session's row names its branch: a coordinator started it, or it is in a worktree MoonVane made. */
+export const namesBranch = (s: SessionInfo): boolean => s.startedBy !== undefined || s.worktreeOf !== undefined;
 
 /**
  * Whether nothing in a session's folder holds its done mark back. The push of a session a coordinator started is the
@@ -1028,12 +1038,12 @@ export class Sessions {
     if (changed) this.changed();
   }
 
-  /** Notes on the sessions a coordinator started in `cwd` which branch is checked out there. */
+  /** Notes on the sessions in `cwd`, a worktree MoonVane made, which branch is checked out there. */
   noteBranch(cwd: string, branch: Branch | null): void {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { branch: before, ...info } = entry.info;
-      if (info.cwd !== cwd || info.startedBy === undefined || info.state === "queued") continue;
+      if (info.cwd !== cwd || !namesBranch(info) || info.state === "queued") continue;
       if (JSON.stringify(before ?? null) === JSON.stringify(branch)) continue;
       entry.info = branch ? { ...info, branch } : info;
       changed = true;
@@ -1231,7 +1241,7 @@ export class Sessions {
 
   private fresh(entry: Entry): Promise<void> {
     const { exitCode: _code, error: _error, stoppedAt: _at, ...before } = entry.info;
-    const { readingPush: _reading, asked: _asked, ...info } = before;
+    const { readingPush: _reading, asked: _asked, worktreeOf: _of, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
     entry.telling = null;
@@ -1242,6 +1252,8 @@ export class Sessions {
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
+      const of = this.events.worktreeOf?.(cwd);
+      if (of) entry.info.worktreeOf = of;
       // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
       if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
       this.refuse(cwd, entry.info.readOnly === true);

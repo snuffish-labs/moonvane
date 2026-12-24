@@ -68,7 +68,7 @@ export function droppedFolder(raw: unknown): string | null {
 
 /**
  * The folders main handed the page (picked, dropped, recent, fix worktrees or from History) and the ones its sessions
- * run in, or a coordinator works in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
+ * run in or were started in, or a coordinator works in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
  * that names any other folder is refused, even one that exists. A session's folder stays known once it was checked while
  * the session was listed, so a plan being written in it can still be saved after the session is archived. A teammate's
  * pull request (`readOnly`) isn't remembered.
@@ -76,7 +76,14 @@ export function droppedFolder(raw: unknown): string | null {
 export class KnownFolders {
   private handed = new Set<string>();
 
-  constructor(private running: () => readonly { cwd: string; folders?: string[]; readOnly?: boolean }[]) {}
+  constructor(
+    private running: () => readonly {
+      cwd: string;
+      folders?: string[];
+      worktreeOf?: { folder: string };
+      readOnly?: boolean;
+    }[],
+  ) {}
 
   /** Remembers folders as main hands them to the page. */
   hand(paths: readonly string[]): void {
@@ -95,7 +102,7 @@ export class KnownFolders {
   }
 
   private knows(path: string): boolean {
-    const here = this.running().filter((s) => foldersOf(s).includes(path));
+    const here = this.running().filter((s) => foldersOf(s).includes(path) || s.worktreeOf?.folder === path);
     // Main's own session list is the evidence, never the page's word for it.
     if (here.some((s) => !s.readOnly)) this.handed.add(path);
     return here.length > 0 || this.handed.has(path);
@@ -114,11 +121,17 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
  * launch does. `--coordinator` goes with every start of a coordinator (decision 0071), which runs in no mode and on a
  * model of its own, whatever the launch asked for. `--started-by-coordinator` goes with every start of a session one
  * started, which begins in its own worktree and not where the launch does. `worktreeOf` is the repository whose worktree MoonVane made the session's folder as; null for any other.
+ * `inWorktree` holds for a folder inside such a worktree too, which begins there as well.
  */
-export function sessionArgs(extra: readonly string[], start: SessionStart, worktreeOf: string | null): string[] {
+export function sessionArgs(
+  extra: readonly string[],
+  start: SessionStart,
+  worktreeOf: string | null,
+  inWorktree = worktreeOf !== null,
+): string[] {
   const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
-  const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || worktreeOf !== null;
+  const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || inWorktree;
   const drop = new Set([
     ...(ownStart ? START_FLAGS : []),
     ...(coordinator ? ["--permission-mode", "--model"] : []),

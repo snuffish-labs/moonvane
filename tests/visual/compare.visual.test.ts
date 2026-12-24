@@ -1209,7 +1209,14 @@ const planDraft = {
   ],
 };
 /** Opens home's menu of where the message goes. */
-const whereMenu = (p: Page) => p.getByRole("button", { name: /^Where it runs/ }).click();
+const whereMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /^Where it runs/ }).click();
+  // The menu shows a moment before it takes the focus, and a key pressed in between is lost.
+  await p
+    .locator('[role="menu"]:focus-within')
+    .getByRole("menuitem", { name: /^Coordinate/ })
+    .waitFor();
+};
 /** Home on shop-web, with the CO boards' goal written and Coordinate picked. */
 const coordinateOnHome = async (p: Page) => {
   // Home opens in the folder of the session shown last, shop-api.
@@ -1227,7 +1234,10 @@ const planMenu = async (p: Page) => {
   await p.getByRole("textbox", { name: "Message Claude" }).fill(PLAN_GOAL);
   await whereMenu(p);
   await p.keyboard.press("p");
-  await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+  await p
+    .locator('[role="menu"]:focus-within')
+    .getByRole("menuitem", { name: /^New plan/ })
+    .waitFor();
 };
 const planGoal = async (p: Page) => {
   await planMenu(p);

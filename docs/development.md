@@ -23,7 +23,8 @@ flowchart TD
 
 1. **Start from the plan.** Work comes from a step in [`design/plan.md`](design/plan.md), or a bug. A new idea goes
    on the redesign canvas and into [`design/README.md`](design/README.md) first, then into the plan. Nothing is built
-   that the design base doesn't describe.
+   that the design base doesn't describe. When the step may need a design decision, Snuffish picks from three drawn
+   directions first ([*Design decisions are Snuffish's*](../AGENTS.md#design-decisions-are-snuffishs)).
 2. **Branch from `main`.** One branch and one PR per step, or per part of a big step. When four or more would merge one
    after another, they [land in a few combined PRs](#land-a-big-feature-in-a-few-prs).
 3. **Open a draft PR early** with the template filled in: which step, what changes, what is left out.

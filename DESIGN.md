@@ -204,7 +204,7 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 
 - Height `--control-md`, inline padding `--space-3`, `--radius-1`, `--text-sm` weight 600, gap `--space-2` between icon, label and key chip.
 - **Primary:** `--primary` fill, `--on-primary` text; hover and active step to `--primary-hover` / `-active`; disabled `--primary-disabled` with `--fg-disabled`. One primary per card or dialog.
-- **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`. One that stays on until it is pressed again (`aria-pressed`, such as Coordinate on home) has a `--pick` edge on `--surface-high` while it is.
+- **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`. Home's button for where a session runs has a `--pick` edge on `--surface-high` while it says Coordinate.
 - **Quiet:** no edge, `--fg-2` text; hover fills `--surface-high`. For toolbars.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child, per visual-companion's `CLAUDE.md`. Hidden under a coarse pointer.
 - The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
@@ -289,8 +289,9 @@ What MoonVane adds under the newest turn while none runs (boards `CO-working` an
 
 A coordinator's view (board `CO-working`): the strip over it, and the overview where a session's [stage](#surfaces) stands.
 
-- The strip is the [plan strip](#plan-strip)'s bar with everything at its left: "WORKS IN" in mono `--text-xs` weight 600 caps, `--fg-2`, `--space-4` in from the bar's padding; a 14px folder in `--fg-2`; the folder's name in weight 600 `--text-base`; then `~/code/shop-web · main · Azure DevOps · 3 worktrees` in mono `--text-xs` `--fg-2`, `--space-2` apart. It stays on one line at every width: the last part is cut with an ellipsis and has the whole text on hover.
-- The view's tabs, Conversation, Landing and Rules, are the surfaces' tab list (`src/renderer/surface/TabList.tsx`), 28px high at the strip's right end, in line with the bar's padding.
+- The strip is the [plan strip](#plan-strip)'s bar with everything at its left: "WORKS IN" in mono `--text-xs` weight 600 caps, `--fg-2`, `--space-4` in from the bar's padding; a 14px folder in `--fg-2`; the folder's name in weight 600 `--text-base`; then `~/code/shop-web · main · Azure DevOps · 3 worktrees` in mono `--text-xs` `--fg-2`, `--space-2` apart. It stays on one line at every width: the last part is cut with an ellipsis and has the whole text on hover. With more folders (board `CO-two`) each has its own, without the path, which is on hover.
+- Add a folder (quiet, `⇧A`) stands after the folders and never narrows. Why one wasn't added stands under the strip in `--text-sm` `--error`.
+- The view's tabs, Conversation, Landing, Notes and Rules, are the surfaces' tab list (`src/renderer/surface/TabList.tsx`), 28px high at the strip's right end, in line with the bar's padding.
 - The overview is built from the surface parts: a title with what it is under it, then a tile per group, each a card with a list. Hide stage and Maximize stand beside the title and the line under it keeps the full width.
 - A row's 28px icon tile holds a 16px status ring. A session whose process ended by itself has the error ring.
 - "Sessions running" is a bar with a step for each session that may run at a time (Settings), which stays `--primary` when full: three at work is no finished work.
@@ -310,6 +311,7 @@ The page in place of the conversation and the overview (board `CO-rules`), on `-
 - A row is a surface list's row: what it says in weight 600, when under it in `--text-sm` `--fg-2`, and a plain badge at the right for how often it was used. Only "taken back" has a colour, the `warn` badge. A standing rule has Remove (quiet) after its badge. In the Limits card the badges are the numbers that hold now, with "today" after one you raised.
 - Add a rule (secondary, `A`) stands under the card on its left edge. It opens a last row in the card: a field, Discard (quiet) and Save rule (primary, `↵`), with why a rule can't be saved on a line of its own under them.
 - A draft from a session's question (board `CO-rule-draft`) is a row like the rules over it: its title is a field without an edge that grows with its text, on `--surface-sunken` under the pointer, and under it "draft, from #4215's question at 12:40" in `--text-sm` `--fg-2`. Discard (quiet) and Save rule (primary) have no key chip. The page opens with the row in focus, and its ring `--space-2` outside the words.
+- With several folders, Rules, Notes and Landing repeat their repository's cards and buttons per folder, `--space-3` apart, with its name in the card's title ("Standing rules for shop-api", "Order for shop-api"). Only the buttons of the folder you were in last show their key.
 
 ### A coordinator's Notes
 

@@ -158,11 +158,15 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("reads the branch of a coordinator's session only", async () => {
+  it("reads the branch of a session in a worktree MoonVane made only", async () => {
     const readBranch = vi.fn(async (cwd: string) => ({ name: `lanes${cwd}`, pushed: false }));
     const noteBranch = vi.fn();
     const left = new WorkLeft({
-      sessions: () => [session("1", "/a"), session("2", "/b", { startedBy: "9" })],
+      sessions: () => [
+        session("1", "/a"),
+        session("2", "/b", { startedBy: "9" }),
+        session("3", "/c", { worktreeOf: { checkout: "/a", folder: "/a" } }),
+      ],
       read: async () => ({ files: 0, commits: 0 }),
       note: vi.fn(),
       readBranch,
@@ -172,8 +176,11 @@ describe("WorkLeft", () => {
       inFront: () => false,
     });
     await left.look();
-    expect(readBranch.mock.calls).toEqual([["/b"]]);
-    expect(noteBranch.mock.calls).toEqual([["/b", { name: "lanes/b", pushed: false }]]);
+    expect(readBranch.mock.calls).toEqual([["/b"], ["/c"]]);
+    expect(noteBranch.mock.calls).toEqual([
+      ["/b", { name: "lanes/b", pushed: false }],
+      ["/c", { name: "lanes/c", pushed: false }],
+    ]);
   });
 
   it("reads once more when asked during a read, and has settled only after that", async () => {

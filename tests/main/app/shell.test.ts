@@ -139,6 +139,8 @@ describe("shell.ts", () => {
     const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false };
     const args = sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, "/work/shop-web");
     expect(args).toEqual(["--worktree-of", "/work/shop-web"]);
+    // In a subfolder of its worktree, which is no worktree itself.
+    expect(sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, null, true)).toEqual([]);
   });
 
   it("starts a session in the sheet's mode and model instead of the launch's, and passes the launch's on otherwise", () => {
@@ -224,6 +226,9 @@ describe("shell.ts", () => {
     for (const folder of [web, api]) mkdirSync(folder);
     const known = new KnownFolders(() => [{ cwd: web, folders: [api] }]);
     expect([web, api].map((folder) => known.check(folder, home))).toEqual([web, api]);
+    // The folder a session's worktree is of is where the next one starts.
+    const tree = new KnownFolders(() => [{ cwd: api, worktreeOf: { folder: web } }]);
+    expect(tree.check(web, home)).toBe(web);
   });
 
   it("keeps a session's folder after the session is archived, only when main saw the session run there", () => {
