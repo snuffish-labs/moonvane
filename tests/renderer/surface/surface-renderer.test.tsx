@@ -492,6 +492,36 @@ describe("SurfaceRenderer", () => {
     expect(onReply.mock.calls[0]![0]).toMatchObject({ surfaceId: "sidebar-header", pick: ["b"] });
   });
 
+  it("picks as many with the number keys as the options take, and takes a pick off again", () => {
+    const sent = (options: string, keys: string[], repeat = false) => {
+      const onReply = vi.fn();
+      const { unmount } = render(
+        <SurfaceRenderer
+          dsl={`surface "s" title="Steps" wait=true {
+            ${options} {
+              option "a" title="A"
+              option "b" title="B"
+            }
+          }`}
+          onReply={onReply}
+        />,
+      );
+      const surface = screen.getByRole("region", { name: "Steps" });
+      for (const key of keys) {
+        fireEvent.keyDown(surface, { key });
+        if (repeat) fireEvent.keyDown(surface, { key, repeat });
+      }
+      fireEvent.keyDown(surface, { key: "Enter", metaKey: true });
+      unmount();
+      return onReply.mock.calls[0]![0].pick;
+    };
+    expect(sent("options multi=true", ["1", "2"])).toEqual(["a", "b"]);
+    expect(sent("options multi=true", ["1", "2", "1"])).toEqual(["b"]);
+    expect(sent("options", ["1", "2"])).toEqual(["b"]);
+    // A key held down picks once, not on and off.
+    expect(sent("options multi=true", ["1", "2"], true)).toEqual(["a", "b"]);
+  });
+
   it("accepts the recommended option with Enter, and leaves a comment mode with Esc before anything else", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);
