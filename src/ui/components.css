@@ -317,6 +317,10 @@
 .kd-session .kd-kbd {
   color: var(--fg-2);
 }
+/* The words take the row's own columns; the sidebar's rail makes them a card beside it. */
+.kd-session-words {
+  display: contents;
+}
 .kd-session-name {
   overflow: hidden;
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);

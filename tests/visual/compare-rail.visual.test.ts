@@ -36,6 +36,8 @@ afterAll(async () => {
   await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
 });
 
+/** What the boards point at. */
+const POINTED = { 3: ".kd-sidebar-entry", 10: ".kd-session:has-text('Cart total')", 25: ".kd-workspace-row" };
 // Drawn before workspaces that need you came first: the boards have Date before Cart.
 const WORDS = {
   3: ["Login", "Cart", "Date"],
@@ -60,6 +62,7 @@ describe("the sidebar's rail beside its boards", () => {
         await windowReady(page);
         await page.keyboard.press("Meta+3");
         await page.locator('.kd-session[aria-current="true"]').waitFor();
+        await page.locator(`.kd-sidebar ${POINTED[count]}`).first().hover();
         const name = `SR-rail-${count}-${mode}`;
         const clip = { x: 0, y: 0, width: 400, height: 800 };
         const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
@@ -75,7 +78,7 @@ describe("the sidebar's rail beside its boards", () => {
           }),
         );
         for (const middle of middles) expect(Math.abs(middle - 25.5)).toBeLessThanOrEqual(1);
-        const waiting = page.locator(".kd-sidebar-count").first();
+        const waiting = page.locator(".kd-rail-count");
         expect(await waiting.textContent()).toBe("2");
         const { x = 0, width = 0 } = (await waiting.boundingBox()) ?? {};
         expect(x + width).toBeLessThanOrEqual(51);
@@ -96,4 +99,71 @@ describe("the sidebar's rail beside its boards", () => {
       });
     }
   }
+
+  it("shows what a row or an entry says while you point at it or reach it by key, and works from there", async () => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, reducedMotion: "reduce" });
+    await page.addInitScript(installBridge, railData(10));
+    await page.addInitScript(() => localStorage.setItem("moonvane.sidebar.rail", "true"));
+    await page.goto(url);
+    await windowReady(page);
+    const row = page.locator(".kd-sidebar .kd-session", { hasText: "Cart total rounding" });
+    const card = row.locator(".kd-session-words");
+    const width = (of = card) => of.evaluate((el) => (el as HTMLElement).offsetWidth);
+    expect(await width()).toBe(1);
+    // Clipped or not, a screen reader hears it all.
+    const heard = /^Cart total rounding (Ctrl|⌘)2 Question · now ~\/code\/shop-web$/;
+    expect(await page.getByRole("button", { name: heard }).count()).toBe(1);
+    await row.hover();
+    expect(await width()).toBe(240);
+    expect(await card.innerText()).toMatch(/^Cart total rounding\s+(Ctrl|⌘)2\s+Question · now\s+~\/code\/shop-web$/);
+    // The pointer gets to the card, and a click there opens the session.
+    await page.mouse.move(56, 337);
+    await card.hover();
+    await page.mouse.down();
+    await page.waitForTimeout(80);
+    await page.mouse.up();
+    expect(await row.getAttribute("aria-current")).toBe("true");
+    await page.mouse.move(700, 300);
+    await expect.poll(() => width()).toBe(1);
+    // It comes in each time, where motion isn't reduced.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const comesIn = () => card.evaluate((el) => el.getAnimations().length);
+    expect(await comesIn()).toBe(0);
+    await row.hover();
+    expect(await comesIn()).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.mouse.move(700, 300);
+    // By key: the card of the row in focus, and one card where the pointer is on another.
+    await row.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+Tab");
+    const focused = page.locator(".kd-sidebar button:focus > .kd-session-words");
+    await expect.poll(() => width(focused)).toBe(240);
+    await page.locator(".kd-sidebar-history").hover();
+    await expect.poll(() => width(focused)).toBe(1);
+    expect(await width(page.locator(".kd-sidebar-history > .kd-sidebar-words"))).toBe(240);
+    // Its right-click menu takes the card's place.
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^Rename/ }).waitFor();
+    expect(await width()).toBe(1);
+    await page.keyboard.press("Escape");
+    // Dragged: a drop place that fits the rail, and no card over the panes.
+    const from = await row.boundingBox();
+    if (!from) throw new Error("The row isn't drawn");
+    await page.mouse.move(from.x + 20, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
+    const own = page.getByText("Drop here for its own row");
+    await own.waitFor();
+    expect(await own.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= 44)).toBe(
+      true,
+    );
+    expect(await width()).toBe(1);
+    // The title bar says where it can go, also in a window this narrow.
+    const hint = page.locator(".kd-titlebar-drag");
+    expect(await hint.evaluate((el) => el.clientWidth)).toBeGreaterThan(150);
+    await page.screenshot({ path: resolve(out, "build", "SR-rail-drag.png") });
+    await page.mouse.up();
+    await page.close();
+  }, 60_000);
 });

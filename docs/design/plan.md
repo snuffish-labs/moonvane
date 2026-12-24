@@ -1354,7 +1354,7 @@ its name under its ring. Snuffish asked for it on 2026-12-24 and picked the draw
 - ✓ **SR3.** A word for each session on the rail, and the Needs you count
   ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
 
-- **SR4.** The name, status, folder and key of what you point at or focus on the rail
+- ✓ **SR4.** The name, status, folder and key of what you point at or focus on the rail
   ([#1435](https://github.com/snuffish-labs/moonvane/issues/1435)).
 
 ## PN · New plans

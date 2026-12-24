@@ -349,6 +349,10 @@ body,
   stroke-width: var(--stroke-3);
   stroke-linecap: round;
 }
+/* As a session row's words: on the rail a card. */
+.kd-sidebar-words {
+  display: contents;
+}
 .kd-sidebar-entry-name {
   flex: 1;
 }
@@ -1286,17 +1290,14 @@ body,
     margin: 0 0 var(--space-2);
   }
   /* How many wait stands beside the ring, which keeps its place over the others. */
-  .kd-sidebar-count[data-waiting] {
+  .kd-rail-count {
     position: absolute;
     left: calc(50% + var(--space-3));
     color: var(--waiting);
     font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   }
-  .kd-sidebar-count[data-waiting="0"] {
-    display: none;
-  }
   /* --waiting is under 4.5:1 on --surface-high in Latte: the ring keeps the colour. */
-  .kd-sidebar-entry:is(:hover, [aria-current="true"]) > .kd-sidebar-count[data-waiting] {
+  .kd-sidebar-entry:is(:hover, [aria-current="true"]) > .kd-rail-count {
     color: var(--fg);
   }
   /* A classic scrollbar would take a third of the rail. A row cut at the list's end says there is more. */
@@ -1316,15 +1317,92 @@ body,
     color: var(--fg);
   }
   /* Hidden from sight only: the row keeps its name and status for a screen reader. */
-  .kd-sidebar-entry > :not(.kd-ring, .kd-sidebar-plus, .kd-sidebar-count[data-waiting]),
-  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark, .kd-rail-word),
+  .kd-sidebar-words,
+  .kd-session-words,
   .kd-workspace-main > * {
+    /* Boxes of their own inside, so a screen reader hears a space between the name and the status. */
+    display: grid;
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /*
+   * What a row or an entry says, in a card beside it while you point at it or reach it with the keyboard. The card is
+   * in its button, so a click on it opens the same. Pressing the row itself hides it, so a drag's picture is of the
+   * row alone, and so does the row's right-click menu.
+   */
+  .kd-sidebar-entry,
+  .kd-session {
+    anchor-name: --kd-rail;
+    anchor-scope: --kd-rail;
+  }
+  .kd-sidebar
+    button:hover:not(:active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)), .kd-workspace[data-open] > *)
+    > :is(.kd-sidebar-words, .kd-session-words),
+  .kd-sidebar:not(:has(button:hover, [data-open]))
+    button:focus-visible:not(:active)
+    > :is(.kd-sidebar-words, .kd-session-words) {
+    position: fixed;
+    position-anchor: --kd-rail;
+    top: anchor(top);
+    left: calc(anchor(right) + var(--space-2));
+    /* A row low on the rail has its card upwards, so all of it stays on screen. */
+    position-try-fallbacks: flip-block;
+    z-index: var(--z-flyout);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+    align-items: center;
+    box-sizing: border-box;
+    width: var(--sidebar);
+    height: auto;
+    padding: var(--space-2) var(--space-3);
+    overflow: visible;
+    border: var(--rule) solid var(--line-pop);
+    border-radius: var(--radius-2);
+    background: var(--surface-raised);
+    color: var(--fg);
+    clip-path: none;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: kd-workspace-in var(--motion-state) ease-out;
+    }
+  }
+  /* Bridges the gap to the row, so the pointer keeps the row hovered on its way across. */
+  .kd-sidebar-words::before,
+  .kd-session-words::before {
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: var(--space-2);
+    content: "";
+  }
+  .kd-session-words > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path) {
+    grid-column: 1 / -1;
+  }
+  .kd-sidebar-count:not([data-line]) {
+    grid-area: 1 / 1;
+    justify-self: end;
+  }
+  .kd-sidebar-words > .kd-sidebar-entry-name {
+    grid-area: 1 / 1;
+    font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  }
+  /* How many wait is a line under the name, as a session's status is. */
+  .kd-sidebar-count[data-line] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    color: var(--fg-2);
+    font-size: var(--text-xs);
+  }
+  .kd-sidebar-own {
+    margin: var(--space-1);
+    padding: var(--space-2) 0;
+    font-size: var(--text-xs);
+    text-align: center;
   }
   .kd-sidebar .kd-session {
     grid-template-columns: minmax(0, 1fr);

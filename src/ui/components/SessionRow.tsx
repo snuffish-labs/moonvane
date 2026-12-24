@@ -196,7 +196,7 @@ export function RailWord({ word }: { word: string | undefined }) {
   );
 }
 
-/** Three lines in the sidebar: name, status and age, project path. */
+/** Three lines in the sidebar: name, status and age, project path. On its rail they are the row's card. */
 export function SessionRow(props: SessionRowProps) {
   const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, pinned, selected, kbd } =
     props;
@@ -210,23 +210,25 @@ export function SessionRow(props: SessionRowProps) {
     >
       <StatusRing state={state} size={14} />
       <RailWord word={props.word} />
-      <span className="kd-session-name">
-        {pinned && <PinIcon />}
-        {plan && (
-          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-session-plan">
-            <circle cx="3.5" cy="8" r="2" />
-            <circle cx="12.5" cy="8" r="2" />
-            <path d="M5.5 8h5" />
-          </svg>
-        )}
-        {pull && <PullIcon />}
-        {name}
+      <span className="kd-session-words">
+        <span className="kd-session-name">
+          {pinned && <PinIcon />}
+          {plan && (
+            <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-session-plan">
+              <circle cx="3.5" cy="8" r="2" />
+              <circle cx="12.5" cy="8" r="2" />
+              <path d="M5.5 8h5" />
+            </svg>
+          )}
+          {pull && <PullIcon />}
+          {name}
+        </span>
+        {kbd && <Kbd keys={kbd} />}
+        <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
+        <SinceLine since={since} />
+        <ClashLines clashes={clashes} />
+        <PathLine path={path} workLeft={workLeft} />
       </span>
-      {kbd && <Kbd keys={kbd} />}
-      <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
-      <SinceLine since={since} />
-      <ClashLines clashes={clashes} />
-      <PathLine path={path} workLeft={workLeft} />
     </button>
   );
 }

@@ -766,6 +766,52 @@ function Breadcrumb(props: {
   );
 }
 
+/** A sidebar entry's name, count and key, after its icon. On the rail they are its card, where a count in words has a line. */
+function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys: string }) {
+  return (
+    <span className="kd-sidebar-words">
+      <span className="kd-sidebar-entry-name">{name}</span>
+      {count !== undefined && (
+        <span className="kd-sidebar-count" data-line={typeof count === "string" || undefined}>
+          {count}
+        </span>
+      )}
+      <Kbd keys={keys} />
+    </span>
+  );
+}
+
+/** The sidebar's Needs you. On the rail how many wait also stands beside its ring, for the eye. */
+function NeedsYouEntry(props: {
+  waiting: number;
+  rail: boolean;
+  selected: string | null;
+  mac: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const { waiting, rail, selected, mac, onSelect } = props;
+  return (
+    <button
+      type="button"
+      className="kd-sidebar-entry"
+      aria-current={selected === NEEDS_YOU || undefined}
+      onClick={() => onSelect(NEEDS_YOU)}
+    >
+      <StatusRing state={waiting > 0 ? "waiting" : "idle"} size={14} />
+      {rail && waiting > 0 && (
+        <span className="kd-rail-count" aria-hidden="true">
+          {waiting}
+        </span>
+      )}
+      <EntryWords
+        name="Needs you"
+        count={rail ? `${waiting} ${waiting === 1 ? "waits" : "wait"}` : waiting}
+        keys={modKey(mac, "0")}
+      />
+    </button>
+  );
+}
+
 /** The sidebar's New session, marked while home shows. */
 function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; onNew: () => void }) {
   return (
@@ -774,8 +820,7 @@ function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; 
       <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
         <path d="M7 2v10M2 7h10" />
       </svg>
-      <span className="kd-sidebar-entry-name">New session</span>
-      <Kbd keys={modKey(mac, "N")} />
+      <EntryWords name="New session" keys={modKey(mac, "N")} />
     </button>
   );
 }
@@ -808,9 +853,7 @@ function DevOpsEntry(props: { selected: string | null; work: number; mac: boolea
         <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" fill="none" />
         <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
       </svg>
-      <span className="kd-sidebar-entry-name">DevOps</span>
-      {work > 0 && <span className="kd-sidebar-count">{work}</span>}
-      <Kbd keys={modKey(mac, "D", true)} />
+      <EntryWords name="DevOps" {...(work > 0 && { count: work })} keys={modKey(mac, "D", true)} />
     </button>
   );
 }
@@ -830,8 +873,7 @@ function SidebarSwitch({ sidebar: { rail, divider, toggle }, mac }: { sidebar: S
         <rect x="1.5" y="2" width="11" height="10" rx="1.5" fill="none" />
         <path d={rail ? "M5 2v10M7.8 5.2 9.6 7 7.8 8.8" : "M5 2v10M9.6 5.2 7.8 7 9.6 8.8"} fill="none" />
       </svg>
-      <span className="kd-sidebar-entry-name">{rail ? "Unfold sidebar" : "Fold sidebar"}</span>
-      <Kbd keys={modKey(mac, "B", true)} />
+      <EntryWords name={rail ? "Unfold sidebar" : "Fold sidebar"} keys={modKey(mac, "B", true)} />
     </button>
   );
 }
@@ -1047,19 +1089,7 @@ export function Window(props: WindowProps) {
         aria-label="Sessions"
         data-nav-list=".kd-sidebar-entry:not(.kd-sidebar-switch), .kd-workspace > .kd-session, .kd-workspace-main"
       >
-        <button
-          type="button"
-          className="kd-sidebar-entry"
-          aria-current={selected === NEEDS_YOU || undefined}
-          onClick={() => onSelect(NEEDS_YOU)}
-        >
-          <StatusRing state={waiting > 0 ? "waiting" : "idle"} size={14} />
-          <span className="kd-sidebar-entry-name">Needs you</span>
-          <span className="kd-sidebar-count" data-waiting={waiting}>
-            {waiting}
-          </span>
-          <Kbd keys={modKey(mac, "0")} />
-        </button>
+        <NeedsYouEntry waiting={waiting} rail={sidebar.rail} selected={selected} mac={mac} onSelect={onSelect} />
         <NewSessionEntry shown={selected === null} mac={mac} onNew={onNew} />
         <button
           type="button"
@@ -1074,9 +1104,7 @@ export function Window(props: WindowProps) {
             <circle cx="10.5" cy="11" r="1.5" fill="none" />
             <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" fill="none" />
           </svg>
-          <span className="kd-sidebar-entry-name">Pull requests</span>
-          {pulls > 0 && <span className="kd-sidebar-count">{pulls}</span>}
-          <Kbd keys={modKey(mac, "P", true)} />
+          <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={modKey(mac, "P", true)} />
         </button>
         <DevOpsEntry selected={selected} work={work} mac={mac} onSelect={onSelect} />
         <ListHead moved={props.moved} order={order} />
@@ -1110,8 +1138,7 @@ export function Window(props: WindowProps) {
             <circle cx="7" cy="7" r="5.5" fill="none" />
             <path d="M7 4v3l2 1.5" fill="none" />
           </svg>
-          <span className="kd-sidebar-entry-name">History</span>
-          <Kbd keys={modKey(mac, "Y")} />
+          <EntryWords name="History" keys={modKey(mac, "Y")} />
         </button>
         <SidebarSwitch sidebar={sidebar} mac={mac} />
         {setup}
