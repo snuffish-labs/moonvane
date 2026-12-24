@@ -3157,7 +3157,7 @@ describe("the pull request inbox", () => {
     expect(yours.textContent).toContain("1 of 2 files viewed");
   });
 
-  it("keeps the chapter you read on Show in Files of a file the diff doesn't have, and leaves it for another chapter's", async () => {
+  it("says why Show in Files can't show a file the diff doesn't have, keeps the chapter you read, and leaves it for another chapter's", async () => {
     const second: FileDiff = { ...changed, path: "src/other.ts", blob: "b2" };
     const threads = [
       thread(1, "src/gone.ts", 3, "Still needed?"),
@@ -3202,6 +3202,10 @@ describe("the pull request inbox", () => {
     };
     const files = () => screen.getAllByRole("article", { name: /^src/ }).map((a) => a.getAttribute("aria-label"));
     await showInFiles("gone.ts:3");
+    const why = "Couldn't open src/gone.ts in Files: this pull request doesn't change it.";
+    expect(screen.getByRole("alert").textContent).toBe(why);
+    expect(screen.getByRole("tab", { name: "Threads · 3" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
     expect(files()).toEqual(["src/pay.ts"]);
     await showInFiles("other.ts:3");
     expect(files()).toEqual(["src/pay.ts", "src/other.ts"]);

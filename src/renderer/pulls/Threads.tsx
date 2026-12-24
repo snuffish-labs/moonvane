@@ -212,10 +212,10 @@ const menuTop = (t: PullThread): MenuTop => ({
   ...(t.line ? { at: `line ${t.line}` } : {}),
 });
 
-/** The lines of the diff around the one a thread is on, as the pull request has them now. */
-function linesAround(files: FileDiff[], t: PullThread) {
+/** The lines of the diff around the one a thread is on, as the pull request has them now; none when it `isLost`. */
+function linesAround(files: FileDiff[], t: PullThread, isLost: (t: PullThread) => boolean) {
   const file = files.find((f) => f.path === t.path);
-  if (!file || t.line === null) return [];
+  if (!file || t.line === null || isLost(t)) return [];
   const line = t.line;
   return file.hunks
     .flatMap((h) => h.lines)
@@ -253,8 +253,10 @@ export function ThreadsTab(props: {
   settles: PostSettle[];
   /** Resolves or marks won't fix on Post, or takes that back (null). */
   onSettle: (t: PullThread, status: PostSettle["status"] | null) => void;
-  /** Files, at this file. */
-  /** Show in Files: the file, and the thread to bring forward where the threads sit in a sheet (below 960px). */
+  /**
+   * Show in Files: the file, and the thread to bring forward where the threads sit in a sheet (below 960px). Throws why
+   * Files doesn't show the file.
+   */
   onShow: (path: string, thread?: number) => void;
   /** Opens a file inside the repository's configured local checkout in Antigravity; undefined when unconfigured. */
   onOpenFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
@@ -272,6 +274,14 @@ export function ThreadsTab(props: {
   useEffect(() => root.current?.focus(), []);
 
   const openInEditor = openWithError(onOpenFile, setOpenError);
+  const show = (path: string, thread?: number) => {
+    setOpenError(null);
+    try {
+      onShow(path, thread);
+    } catch (err) {
+      setOpenError(`Couldn't open ${path} in Files: ${err instanceof Error ? err.message : String(err)}.`);
+    }
+  };
 
   const yours = (t: PullThread) => me !== null && t.comments.some((c) => c.author === me);
   const fits = (t: PullThread) => (filter === "all" || (filter === "open") === isOpen(t)) && (!mine || yours(t));
@@ -290,7 +300,7 @@ export function ThreadsTab(props: {
   const keys: Record<string, (target: Element) => void> = {
     j: () => move(1),
     k: () => move(-1),
-    enter: (target) => current?.path && !target.closest("button") && onShow(current.path, current.id),
+    enter: (target) => current?.path && !target.closest("button") && show(current.path, current.id),
     r: () => current && onReply(current),
     x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
   };
@@ -333,7 +343,7 @@ export function ThreadsTab(props: {
           : []),
       ],
       [
-        ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => onShow(path, t.id) }] : []),
+        ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => show(path, t.id) }] : []),
         ...(path && openInEditor ? [{ label: "Open in Antigravity", onSelect: () => openInEditor(path, t.line) }] : []),
         { label: "Reply", ...key("R"), onSelect: pick(() => onReply(t)) },
       ],
@@ -386,8 +396,13 @@ export function ThreadsTab(props: {
       </section>
     );
 
+  const error = openError && (
+    <p className="kd-review-error" role="alert">
+      {openError}
+    </p>
+  );
   const count = (f: Filter) => threads.filter((t) => f === "all" || (f === "open") === isOpen(t)).length;
-  const around = current && !props.isLost(current) ? linesAround(files, current) : [];
+  const around = current ? linesAround(files, current, props.isLost) : [];
   // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
   const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
   return (
@@ -432,7 +447,7 @@ export function ThreadsTab(props: {
             <ul>
               {newThreads.map((d) => (
                 <li key={`${d.path} ${linesOf(d)} ${d.text}`} className="kd-threads-menu">
-                  <button type="button" className="kd-threads-row" onClick={() => onShow(d.path)}>
+                  <button type="button" className="kd-threads-row" onClick={() => show(d.path)}>
                     <span className="kd-threads-row-head">
                       <span className="kd-threads-place">{placeOf(d.path, linesOf(d))}</span>
                       <span className="kd-pulls-tag" data-draft="">
@@ -451,6 +466,7 @@ export function ThreadsTab(props: {
           </section>
         )}
         {shown.length === 0 && newThreads.length === 0 && <p className="kd-pulls-note">No threads here.</p>}
+        {!current && error}
       </nav>
       {list.divider}
       {current && (
@@ -459,13 +475,9 @@ export function ThreadsTab(props: {
             <span className="kd-threads-open-place">{current.path ?? "The pull request"}</span>
             {current.line !== null && <span className="kd-threads-meta">line {current.line}</span>}
             {changedSince(current, pushes) && <ChangedSince />}
-            <OpenHeaderActions thread={current} onOpen={openInEditor} onShow={onShow} />
+            <OpenHeaderActions thread={current} onOpen={openInEditor} onShow={show} />
           </header>
-          {openError && (
-            <p className="kd-review-error" role="alert">
-              {openError}
-            </p>
-          )}
+          {error}
           {around.length > 0 && (
             <div
               className="kd-threads-lines"
