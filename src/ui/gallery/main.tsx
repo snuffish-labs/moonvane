@@ -1104,7 +1104,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-cards">
         <div>
           <FileRow
-            status="M"
+            status="modified"
             name="tokens.css"
             path="src/ui/tokens.css"
             title="src/ui/tokens.css"
@@ -1112,11 +1112,13 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             dels={3}
             viewed={false}
             changed
+            suggested
+            comments={2}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
           <FileRow
-            status="A"
+            status="added"
             name="Spark.tsx"
             path="src/ui/components/Spark.tsx"
             title="src/ui/components/Spark.tsx"
@@ -1124,6 +1126,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             dels={0}
             viewed
             changed={false}
+            comments={0}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
@@ -1778,6 +1781,21 @@ flowchart LR
   broker --> ui
   claude -->|retry| claude
 """
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
+            surface "diagram-pick" title="Pick a box" slot=stage wait=false {
+              state { step="check" }
+              diagram bind=$ui.step label="Where tests fail" """
+flowchart LR
+  pr([Pull request]) --> check{Checks pass?}
+  check -->|no| fix(Fix and push)
+  check -->|yes| queue[Merge queue]
+  queue --> log[(History)]
+"""
+              text $ui.step role=muted
             }
           `}
         />

@@ -35,6 +35,8 @@ type Props = {
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
+  /** How many comments you have drafted on each file, by path. */
+  comments: ReadonlyMap<string, number>;
   /** A click on a file: go to it in the diffs. */
   onPick: (f: FileDiff) => void;
   /** Opens the file in the editor, as the bridge's `moonvane.review.open` does. */
@@ -49,7 +51,8 @@ type Props = {
  * The review's file column (board FT-session): how many are viewed, a filter, and the files as a tree with the generated
  * ones folded at its end, with Hide viewed at its foot. A click goes to the file.
  */
-export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, onOpen, filter, mac = isMac() }: Props) {
+export function FileList(props: Props) {
+  const { files, isViewed, isChanged, onToggleViewed, comments, onPick, onOpen, filter, mac = isMac() } = props;
   const [query, setQuery] = useState("");
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -82,6 +85,7 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, o
           isViewed={isViewed}
           isChanged={isChanged}
           onToggleViewed={onToggleViewed}
+          comments={comments}
           onPick={onPick}
           around={(f, row) => (
             <ContextMenu

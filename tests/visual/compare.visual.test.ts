@@ -304,6 +304,25 @@ const nextHello = {
   usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
 };
 
+/** The I-Plan board: phase 3 under way, the first two done and handed off, with the context a fifth full. */
+const underWay = {
+  ...phasePlan,
+  current: 3,
+  handoffs: [...phasePlan.handoffs, { number: 2, file: "/Users/me/work/shop-web/docs/2-to-3.md", tokens: 612_000 }],
+};
+const planHello = {
+  ...phaseHello,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", content: "Do phase 3 of docs/plan.md: the checkout UI." }] },
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [{ type: "text", content: "The address and payment steps are on one page. Next I add its tests." }],
+    },
+  ],
+  usage: { ...phaseHello.usage, context: { tokens: 197_000, max: 1_000_000, percent: 19.7, autoCompact: 800_000 } },
+};
+
 /** The I-Handoff board's handoff, as main writes it from phase 2. */
 const handoff: WrittenHandoff = {
   title: "Checkout rewrite",
@@ -1339,9 +1358,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
-    board: "CO-session",
-    keys: ["Meta+2"],
+    board: "CO-working",
+    keys: ["Meta+1"],
     open: async (p) => {
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+    },
+    get data() {
+      return briefedSessions(Date.now());
+    },
+  },
+  {
+    board: "CO-session",
+    keys: [],
+    open: async (p) => {
+      // Its sessions have no number of their own: the row under the coordinator's opens it.
+      await p.getByRole("button", { name: /^#4211 Date filter/ }).click();
+      await p.mouse.move(0, 0);
       await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
       // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
       await p.clock.fastForward("17:02");
@@ -1940,6 +1974,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       said: { "1": [phaseHello] },
       plans: { "1": phasePlan },
       phasesDone: { "1": phaseDone },
+    },
+  },
+  {
+    board: "I-Plan",
+    keys: ["Meta+1"],
+    open: planShows,
+    data: {
+      past,
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [planHello] },
+      plans: { "1": underWay },
     },
   },
   {
