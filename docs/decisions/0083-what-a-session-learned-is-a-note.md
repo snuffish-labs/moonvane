@@ -43,6 +43,6 @@ sessions after it, for weeks, in words that no longer show where they came from.
 - A session you start yourself has no notes, and neither has a plan's or a handoff's.
 - Notes outlive the coordinator, the work and a quit. A repository that moves to another folder starts without any, as it
   does without standing rules ([0092](0092-standing-rules-are-yours-alone.md)).
-- A note can still say "always push". Only the prompts keep a session from doing it, and what it does then asks as its
-  permission mode says.
+- A note can still say "always push". A session that does asks you with a card first, whatever its mode
+  ([0090](0090-a-coordinators-session-asks-before-it-sends.md)). What else a note says only the prompts hold.
 - A session that asks for a subject gets all its lines, and there is no most of those.

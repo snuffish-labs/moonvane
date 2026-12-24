@@ -1,10 +1,19 @@
 // A coordinator's Notes (plan CO13, board CO-notes): what the sessions of its repository learned, which each session it
-// starts can read. They come from main, which reads their files each time; only this page rewords and removes one.
+// starts there can read. They come from main, which reads their files each time; only this page rewords and removes one.
 
-import { type FormEvent, Fragment, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  Fragment,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
-import type { Note, RepositoryNotes } from "../../shared/notes.js";
+import type { FolderNotes, Note, RepositoryNotes } from "../../shared/notes.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { useSingleKey } from "../chat/answer-key.js";
@@ -12,18 +21,18 @@ import { clockTime } from "../clock.js";
 import { RowWords } from "../surface/primitives.js";
 import { Empty, Problem } from "../surface/States.js";
 import { errorText } from "../window/actions.js";
-import { folderName } from "../window/sessions.js";
 import { Card } from "./Card.js";
-import type { NoteDrafts } from "./coordinator-tab.js";
+import { NO_NOTES, type NoteDrafts } from "./coordinator-tab.js";
+import { PerFolder } from "./PerFolder.js";
 import "./rules.css";
 import "./notes.css";
 
 /**
- * The notes, now, after each change of MoonVane's and when you come back to the window, as you may have edited a file;
- * or why they can't be read. Null for neither yet.
+ * The notes on each repository, now, after each change of MoonVane's and when you come back to the window, as you
+ * may have edited a file; or why they can't be read. Null for neither yet.
  */
 function useNotes(source: MoonVaneBridge["notes"], id: string) {
-  const [notes, setNotes] = useState<RepositoryNotes | null>(null);
+  const [notes, setNotes] = useState<FolderNotes[] | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
   useEffect(() => {
     const read = () =>
@@ -80,6 +89,7 @@ function NoteForm(props: {
   const { form, draft, subjects, onDraft, onSave, onClose } = props;
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const names = useId();
   const write = (part: Partial<Draft>) => {
     setProblem(null);
     onDraft({ ...draft, ...part });
@@ -112,11 +122,11 @@ function NoteForm(props: {
               type="text"
               aria-label="Subject"
               placeholder="Subject, such as Build and install"
-              list="kd-note-subjects"
+              list={names}
               value={draft.subject}
               onChange={(e) => write({ subject: e.target.value })}
             />
-            <datalist id="kd-note-subjects">
+            <datalist id={names}>
               {subjects.map((name) => (
                 <option key={name} value={name} />
               ))}
@@ -154,7 +164,9 @@ function NoteForm(props: {
 function Lines(props: {
   notes: RepositoryNotes;
   /** The repository's name. */
-  repository: string;
+  name: string;
+  /** `E` and `N` write here. */
+  keys: boolean;
   now: number;
   drafts: NoteDrafts;
   onDraft: (part: Partial<NoteDrafts>) => void;
@@ -163,7 +175,7 @@ function Lines(props: {
   onEdit: (note: string, text: string) => Promise<string>;
   onRemove: (note: string) => Promise<void>;
 }) {
-  const { notes, repository, now, drafts, onDraft, onAdd, onEdit, onRemove } = props;
+  const { notes, name, keys, now, drafts, onDraft, onAdd, onEdit, onRemove } = props;
   const { added, edited } = drafts;
   const list = newestFirst(notes);
   const editForm = useRef<HTMLFormElement>(null);
@@ -186,8 +198,8 @@ function Lines(props: {
     focusField(addForm.current);
   };
   const editLast = () => edit(list.find((n) => n.id === last.current) ?? list[0]);
-  useSingleKey(true, "e", editLast);
-  useSingleKey(true, "n", add);
+  useSingleKey(keys, "e", editLast);
+  useSingleKey(keys, "n", add);
   const remove = ({ id, text }: Note) => {
     setKept(null);
     // The button goes with its row. Another row's Remove would take a held ↵.
@@ -213,7 +225,7 @@ function Lines(props: {
   );
   return (
     <>
-      <Card title={`Notes for ${repository}`}>
+      <Card title={`Notes for ${name}`}>
         {list.length === 0 && !added && !edited && (
           <Empty icon="list">
             No notes yet. The coordinator writes one when a session reports something it learned.
@@ -270,11 +282,11 @@ function Lines(props: {
       {kept && <Problem title="Couldn't remove a note.">{kept}</Problem>}
       <div className="kd-notes-do">
         {(list.length > 0 || edited) && (
-          <Button ref={editButton} variant="secondary" kbd="E" onClick={editLast}>
+          <Button ref={editButton} variant="secondary" {...(keys ? { kbd: "E" } : {})} onClick={editLast}>
             Edit
           </Button>
         )}
-        <Button ref={addButton} variant="secondary" kbd="N" onClick={add}>
+        <Button ref={addButton} variant="secondary" {...(keys ? { kbd: "N" } : {})} onClick={add}>
           New note
         </Button>
       </div>
@@ -282,16 +294,31 @@ function Lines(props: {
   );
 }
 
+/** The subjects of one repository's notes, which a session that starts there is told. */
+function Index({ title, subjects }: { title: string; subjects: RepositoryNotes["subjects"] }) {
+  return (
+    <Card title={title} note="read at each start">
+      {subjects.map(({ name, notes: { length } }) => (
+        <div key={name} className="kd-surf-row">
+          <div className="kd-surf-row-main">
+            <RowWords title={name} subtitle={`${length} ${length === 1 ? "line" : "lines"}`} />
+          </div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export function NotesPage(props: {
-  /** The coordinator's session, and its folder. */
+  /** The coordinator's session. */
   id: string;
-  cwd: string;
   source: MoonVaneBridge["notes"];
-  drafts: NoteDrafts;
-  onDraft: (part: Partial<NoteDrafts>) => void;
+  /** By folder. */
+  drafts: Readonly<Record<string, NoteDrafts>>;
+  onDraft: (folder: string, part: Partial<NoteDrafts>) => void;
   now: number;
 }) {
-  const { id, cwd, source, drafts, onDraft, now } = props;
+  const { id, source, drafts, onDraft, now } = props;
   const { notes, unread } = useNotes(source, id);
   if (!notes && unread === null) return null;
   return (
@@ -303,30 +330,33 @@ export function NotesPage(props: {
           <p className="kd-surf-meta">One set per repository. Every session it starts reads the index first.</p>
         </header>
         {unread !== null && <Problem title="Couldn't read the notes.">{unread}</Problem>}
-        {notes?.unread.map((why) => (
-          <Problem key={why} title="Couldn't read a file of notes, so nothing here is from it.">
-            {why}
-          </Problem>
-        ))}
-        {notes && notes.subjects.length > 0 && (
-          <Card title="Index" note="read at each start">
-            {notes.subjects.map(({ name, notes: { length } }) => (
-              <div key={name} className="kd-surf-row">
-                <div className="kd-surf-row-main">
-                  <RowWords title={name} subtitle={`${length} ${length === 1 ? "line" : "lines"}`} />
-                </div>
-              </div>
-            ))}
-          </Card>
-        )}
         {notes && (
-          <Lines
-            {...{ notes, now, drafts, onDraft }}
-            repository={folderName(cwd)}
-            onAdd={({ subject, text }) => source.add(id, subject, text)}
-            onEdit={(note, text) => source.edit(id, note, text)}
-            onRemove={(note) => source.remove(id, note)}
-          />
+          <PerFolder folders={notes.map((n) => n.folder)}>
+            {({ folder, name, keys }) => {
+              const its = notes.find((n) => n.folder === folder);
+              if (!its) return null;
+              return (
+                <>
+                  {its.unread.map((why) => (
+                    <Problem key={why} title="Couldn't read a file of notes, so nothing here is from it.">
+                      {why}
+                    </Problem>
+                  ))}
+                  {its.subjects.length > 0 && (
+                    <Index title={notes.length === 1 ? "Index" : `Index for ${name}`} subjects={its.subjects} />
+                  )}
+                  <Lines
+                    {...{ notes: its, name, keys, now }}
+                    drafts={drafts[folder] ?? NO_NOTES}
+                    onDraft={(part) => onDraft(folder, part)}
+                    onAdd={({ subject, text }) => source.add(id, folder, subject, text)}
+                    onEdit={(note, text) => source.edit(id, folder, note, text)}
+                    onRemove={(note) => source.remove(id, folder, note)}
+                  />
+                </>
+              );
+            }}
+          </PerFolder>
         )}
       </div>
     </div>

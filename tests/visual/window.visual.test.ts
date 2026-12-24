@@ -2239,6 +2239,25 @@ describe("home's message box", () => {
     },
     30_000,
   );
+
+  it("goes from where it runs to New plan with the keyboard alone", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.getByRole("button", { name: /^Where it runs/ }).focus();
+    await page.keyboard.press("Enter");
+    const phases = page.getByRole("menuitem", { name: /^Run as phases/ });
+    await phases.waitFor();
+    await page.keyboard.press("ArrowUp");
+    expect(await phases.getAttribute("data-highlighted")).not.toBeNull();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+    await page.keyboard.press("n");
+    await page.getByRole("dialog", { name: "New plan" }).waitFor();
+    await page.close();
+  }, 30_000);
 });
 
 describe("a past decision picked in the palette", () => {

@@ -11,11 +11,13 @@ do.
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
+| Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
+| Cloud session | A session that claude.ai runs on a clone from GitHub. MoonVane shows it as a row that takes its state from GitHub alone, and its chat stays on claude.ai ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
 | Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
-| Coordinator | A session without file tools that plans and watches a repository's sessions for you. One per repository ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
+| Coordinator | A session without file tools that plans and watches a repository's sessions for you, or those of several repositories. A repository has at most one ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Decided without you | What a coordinator told a session under your word or a standing rule, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
@@ -67,6 +69,7 @@ do.
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is in the menu of where a session runs, and lists the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
+| Run in cloud | New session's switch that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
@@ -84,7 +87,7 @@ do.
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
 | Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). Your answer to a question the coordinator asks you itself is one too ([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)). |
-| Works in | The strip over a coordinator, in the plan strip's place: its folder, branch, remote and how many worktrees its sessions have. |
+| Works in | The strip over a coordinator, in the plan strip's place: each folder it works in, with its branch, remote and how many worktrees its sessions have there. Add a folder has it work in one more repository ([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). |
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

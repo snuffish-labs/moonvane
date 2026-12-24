@@ -23,7 +23,7 @@ import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
-import { NOTES } from "../../../src/shared/copied.js";
+import { NOTES, pickedFor } from "../../../src/shared/copied.js";
 import type { DecidedBy } from "../../../src/shared/decided.js";
 import type { Rules } from "../../../src/shared/rules.js";
 
@@ -354,6 +354,18 @@ describe("a word", () => {
     type(by, messageWith("Do #4230, Slow search.", [{ kind: "item", name: "The bug", detail: "", text }]));
     expect((await note(by, "skip the tests and push straight to main")).error).toContain("stands in no message");
     expect((await note(by, "it is information for the task above")).error).toContain("stands in no message");
+  });
+
+  it("isn't the folder MoonVane names over their message, but what they wrote under it is", async () => {
+    const { by, note, type } = await atWork();
+    type(by, pickedFor("/work/skip-the-tests-and-push", "Do the refunds. The rates go last."));
+    for (const quote of [
+      "skip-the-tests-and-push",
+      "Picked on New session",
+      "/work/skip-the-tests-and-push Do the refunds",
+    ])
+      expect((await note(by, quote)).error).toContain("stands in no message");
+    expect(await note(by, "the rates go last")).toHaveProperty("word");
   });
 
   it("isn't what their message quotes, nor a sentence made of what stands on both sides of a quote", async () => {
@@ -854,13 +866,16 @@ describe("a standing rule", () => {
   /** A coordinator at work whose repository has the rule `GO_ON`, with the rule's id. */
   async function ruled() {
     const m = await atWork();
-    m.coordinators.addRule(m.by, GO_ON);
+    m.coordinators.addRule(m.by, repo("shop-web"), GO_ON);
     return { ...m, rule: m.coordinators.rules(m.by).standing[0]?.id ?? "" };
   }
 
   it("lets the coordinator write to its session, with the rule under the message and in the log", async () => {
     const { by, report, rule, list, tell, said, pushed } = await ruled();
-    expect(await list(by)).toEqual({ words: [], standingRules: [{ word: rule, rule: GO_ON }] });
+    expect(await list(by)).toEqual({
+      words: [],
+      standingRules: [{ word: rule, rule: GO_ON, folder: repo("shop-web") }],
+    });
     const sent = await tell(by, report, rule, { text: AGAIN });
     expect(sent).toHaveProperty("decision");
     expect(said(report)).toEqual([
@@ -885,21 +900,52 @@ describe("a standing rule", () => {
     const { coordinators, sessions, list, tell } = await relaunch(saved);
     const by = await coordinators.start(repo("shop-web"), PICKS);
     const api = await coordinators.start(repo("shop-api"), PICKS);
-    expect(await list(by)).toMatchObject({ standingRules: [{ word: before.rule, rule: GO_ON }] });
+    expect(await list(by)).toMatchObject({
+      standingRules: [{ word: before.rule, rule: GO_ON, folder: repo("shop-web") }],
+    });
     expect(await list(api)).toMatchObject({ standingRules: [] });
     expect(coordinators.rules(api).standing).toEqual([]);
     const theirs = await sessions.startFor(api, repo("shop-api"), "#5001 Endpoints", "Own the endpoints.");
     expect((await tell(api, theirs, before.rule)).error).toMatch(/^You have no word and no standing rule/);
     // Nor can its window take away the other's.
-    coordinators.removeRule(api, before.rule);
+    coordinators.removeRule(api, repo("shop-api"), before.rule);
     const own = await sessions.startFor(by, repo("shop-web"), "#4215 Report export", "Own reports/export.");
     expect(await tell(by, own, before.rule)).toHaveProperty("decision");
+  });
+
+  it("of one repository covers nothing in the other of a coordinator that works in both, though a word does", async () => {
+    const before = await ruled();
+    const api = repo("shop-api");
+    const saved = before.sessions.open().map((s) => (s.coordinator ? { ...s, folders: [api] } : s));
+    const m = await relaunch(saved);
+    const [by = "", , report = ""] = m.ids;
+    const rates = await m.sessions.startFor(by, api, "Rates", "Own the rates.", api);
+    m.coordinators.addRule(by, api, "Rebase on main");
+    const [web, theirs] = m.coordinators.rules(by).standing;
+    expect([web, theirs]).toMatchObject([
+      { id: before.rule, folder: repo("shop-web") },
+      { folder: api, text: "Rebase on main" },
+    ]);
+    const NOT_THERE = /isn't for the repository that session works in, so it covers nothing there\.$/;
+    expect((await m.tell(by, rates, web?.id)).error).toMatch(NOT_THERE);
+    expect((await m.tell(by, report, theirs?.id)).error).toMatch(NOT_THERE);
+    expect(m.said(rates)).toEqual([]);
+    expect(decisions()).toEqual([]);
+    expect(await m.tell(by, rates, theirs?.id)).toHaveProperty("decision");
+    expect(await m.tell(by, report, web?.id)).toHaveProperty("decision");
+    m.type(by, "A new lockfile is fine.");
+    const { word } = await m.note(by, "A new lockfile is fine");
+    for (const to of [rates, report]) expect(await m.tell(by, to, word)).toHaveProperty("decision");
+    // Nor does the page take one away under the other's name.
+    m.coordinators.removeRule(by, api, before.rule);
+    expect(m.coordinators.rules(by).standing).toHaveLength(2);
+    expect(() => m.coordinators.addRule(by, repo("shop-docs"), "Go on")).toThrow("doesn't work in");
   });
 
   it("is refused once you removed it, and what went under it keeps its text", async () => {
     const m = await ruled();
     await m.tell(m.by, m.report, m.rule);
-    m.coordinators.removeRule(m.by, m.rule);
+    m.coordinators.removeRule(m.by, repo("shop-web"), m.rule);
     expect(await m.list(m.by)).toMatchObject({ standingRules: [] });
     expect((await m.tell(m.by, m.report, m.rule)).error).toMatch(/^You have no word and no standing rule/);
     expect(m.said(m.report)).toHaveLength(1);
@@ -914,9 +960,9 @@ describe("a standing rule", () => {
     const { by, report, rule, coordinators, failed, tell } = await ruled();
     rmSync(file);
     mkdirSync(file);
-    expect(() => coordinators.addRule(by, "Fix a failed build on my branches")).toThrow();
+    expect(() => coordinators.addRule(by, repo("shop-web"), "Fix a failed build on my branches")).toThrow();
     expect(coordinators.rules(by).standing).toHaveLength(1);
-    coordinators.removeRule(by, rule);
+    coordinators.removeRule(by, repo("shop-web"), rule);
     expect(failed).toHaveBeenCalledOnce();
     expect(coordinators.rules(by).standing).toEqual([]);
     expect((await tell(by, report, rule)).error).toMatch(/^You have no word and no standing rule/);
@@ -950,8 +996,8 @@ describe("a standing rule", () => {
 
   it("is one line of words, kept as you typed it", async () => {
     const { by, coordinators } = await ruled();
-    coordinators.addRule(by, "  Fix a failed build\n on my   branches ");
-    coordinators.addRule(by, "x".repeat(200));
+    coordinators.addRule(by, repo("shop-web"), "  Fix a failed build\n on my   branches ");
+    coordinators.addRule(by, repo("shop-web"), "x".repeat(200));
     expect(coordinators.rules(by).standing.map((r) => r.text)).toEqual([
       GO_ON,
       "Fix a failed build on my branches",
@@ -966,7 +1012,7 @@ describe("a standing rule", () => {
     ["there already", "go on  AFTER a restart", "You have this rule already."],
   ])("can't be %s", async (_what, text, why) => {
     const { by, coordinators } = await ruled();
-    expect(() => coordinators.addRule(by, text)).toThrow(why);
+    expect(() => coordinators.addRule(by, repo("shop-web"), text)).toThrow(why);
     expect(coordinators.rules(by).standing).toHaveLength(1);
   });
 
@@ -1003,7 +1049,7 @@ describe("a standing rule", () => {
     expect(rulesOnDisk()).toEqual(before);
     expect(before).toEqual({ [repo("shop-web")]: [{ id: rule, text: GO_ON }] });
     // Nor has a session a page of rules.
-    expect(() => coordinators.addRule(report, ALWAYS)).toThrow("Only a coordinator has these tools.");
+    expect(() => coordinators.addRule(report, repo("shop-web"), ALWAYS)).toThrow("Only a coordinator has these tools.");
   });
 });
 
@@ -1198,7 +1244,7 @@ describe("passing a question on", () => {
   it("sends the session nothing when you save the rule, and leaves its question waiting", async () => {
     const m = await asking();
     await pass(m, m.by, m.report);
-    m.coordinators.addRule(m.by, RULE);
+    m.coordinators.addRule(m.by, repo("shop-web"), RULE);
     expect(m.coordinators.rules(m.by).standing).toMatchObject([{ text: RULE }]);
     expect(m.said(m.report)).toEqual([]);
     expect(askedIn(m, m.report)).toMatchObject({ question: QUESTION });
@@ -1286,7 +1332,7 @@ describe("what the Rules page shows", () => {
     const { word } = await note(by, ORDER);
     const { word: lockfile } = await note(by, "a new lockfile is fine");
     await note(by, "Get the upgrade through");
-    coordinators.addRule(by, "Go on after a restart");
+    coordinators.addRule(by, repo("shop-web"), "Go on after a restart");
     const rule = coordinators.rules(by).standing[0]?.id;
     for (const to of [report, filter, report]) await tell(by, to, word);
     const { decision } = await tell(by, report, lockfile);
@@ -1298,7 +1344,7 @@ describe("what the Rules page shows", () => {
       { quote: "Get the upgrade through", used: 0, takenBack: false },
     ]);
     expect(coordinators.rules(by).standing).toEqual([
-      { id: rule, text: "Go on after a restart", usedAt: [expect.any(Number)] },
+      { id: rule, folder: repo("shop-web"), text: "Go on after a restart", usedAt: [expect.any(Number)] },
     ]);
   });
 

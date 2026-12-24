@@ -218,6 +218,14 @@ describe("shell.ts", () => {
     expect(() => known.check(42, home)).toThrow("A session's folder must be a string");
   });
 
+  it("knows each folder a coordinator works in, as home starts from the one a session of its is for", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-folders-")));
+    const [web, api] = [join(home, "shop-web"), join(home, "shop-api")];
+    for (const folder of [web, api]) mkdirSync(folder);
+    const known = new KnownFolders(() => [{ cwd: web, folders: [api] }]);
+    expect([web, api].map((folder) => known.check(folder, home))).toEqual([web, api]);
+  });
+
   it("keeps a session's folder after the session is archived, only when main saw the session run there", () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-archived-")));
     const folder = (name: string) => {

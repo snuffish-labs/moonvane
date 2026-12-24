@@ -125,6 +125,15 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
 - **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
 - **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
   While it has them, the window's own keys don't act. Esc gives them back.
+- **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It
+  works only in the few seconds after the user pressed something in the drawing, at most once a second, with a name of
+  letters, digits, `-` and `_` and a payload of at most 2,000 characters as JSON. A second action within the second is
+  dropped; any other call that breaks these rules throws.
+- **The surface's data:** `moonvane.onData(fn)` calls `fn` with `$data` now and each time Claude patches it. The page
+  isn't started over.
+- **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
+  to fix it sends the live action `fix-drawing` with `{ drawing, problem }`, where `drawing` is its `label`. The button is
+  there when MoonVane stopped the drawing too.
 - **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
   busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
 

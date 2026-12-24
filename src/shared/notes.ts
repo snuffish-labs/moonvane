@@ -18,3 +18,6 @@ export type RepositoryNotes = {
   /** The files that can't be read, each with why. */
   unread: string[];
 };
+
+/** The notes on the repository of one of a coordinator's folders. */
+export type FolderNotes = RepositoryNotes & { folder: string };

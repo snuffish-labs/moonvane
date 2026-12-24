@@ -113,7 +113,7 @@ describe("home", () => {
   it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
-      ...(cwd === DOTFILES ? { coordinator: "dotfiles" } : {}),
+      ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
     });
     const { onStart } = await home({ readFolder });
     write("Do #4211 and #4215");

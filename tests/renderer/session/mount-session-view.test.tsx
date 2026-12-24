@@ -139,8 +139,16 @@ const subagent: SubagentInfo = {
 };
 
 const PROPOSAL: ProposalCard = {
-  ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
-  sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+  ...{ id: "p", kind: "proposal", mode: null, model: null },
+  sessions: [
+    {
+      folder: "/work/shop-web",
+      name: "#4211 Date filter",
+      brief: "Fix it.",
+      branch: "lanes/4211",
+      owns: "reports/filters",
+    },
+  ],
 };
 
 describe("the mounted session view's message box", () => {

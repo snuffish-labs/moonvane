@@ -44,10 +44,10 @@ theirs is near to show what they meant. So who can make a rule matters more than
   and the message shown in the session.
 - MoonVane can't tell whether a rule covers the case. Only the prompt asks for that, as with a word. "Do what you think is
   best" is a rule MoonVane takes, and the user has then said so.
-- A rule may ask for something a session has to ask approval for. The session asks as its permission mode says, and in
-  Auto that isn't for every push. MoonVane takes "Push when the tests pass" as a rule. Only the prompts then hold a push
-  back: the coordinator's says never to ask a session for one, and the session's never to push on the coordinator's word.
-  The page says so under that row. A check in code is left for a later step.
+- A rule may ask for something a session has to ask approval for. The session then asks as its permission mode says. For a push,
+  a merge and anything sent to Azure DevOps or GitHub it asks in every mode
+  ([0090](0090-a-coordinators-session-asks-before-it-sends.md)). MoonVane takes "Push when the tests pass" as a rule, and it
+  lets nothing out without your card. The prompts still say never to ask for one, and never to push on the coordinator's word.
 - What the user types to the coordinator stays a word, also with "always" in it. The coordinator can say that a rule would
   help, and the user adds it on the page. A draft for them to save comes with CO8.
 - A repository that moves to another folder has no rules there, as it has no coordinator there.

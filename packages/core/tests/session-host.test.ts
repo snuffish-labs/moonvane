@@ -204,7 +204,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. What it was told back lands in
+ * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs. What it was told back lands in
  * the file `told`, a line each, and then the turn ends. Each user message lands in the file `got`.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
@@ -212,6 +212,7 @@ import { createInterface } from "node:readline";
 const say = (m) => console.log(JSON.stringify(m));
 const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
 let hooks = {};
+const done = () => say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
 const ask = (request) => say({ type: "control_request", request_id: "ask", request });
 const hook = (name, input) =>
   ask({ subtype: "hook_callback", callback_id: hooks[name][0].hookCallbackIds[0], input: { hook_event_name: name, session_id: id, transcript_path: "", cwd: "", ...input } });
@@ -219,7 +220,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   if (m.type === "control_response") {
     appendFileSync("told", JSON.stringify(m.response.response) + "\\n");
-    say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
+    done();
   } else if (m.type === "control_request") {
     if (m.request.subtype === "initialize") hooks = m.request.hooks;
     const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
@@ -231,6 +232,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (m.shouldQuery === false) return;
     const [, name, input] = /^(phase_done|work_done|report|read_notes) ?(.*)$/.exec(text) ?? [];
     if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
+    else if (text.startsWith("run ") && !hooks.PreToolUse) appendFileSync("told", '"as its mode says"\\n'), done();
+    else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
     else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
@@ -376,6 +379,31 @@ describe("Claude's report tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn(`report ${JSON.stringify(report)}`))).toContain("report not found");
     expect(reports(s)).toEqual([]);
+    await s.stop();
+  }, 20_000);
+});
+
+describe("a push", () => {
+  const cards = (s: ReturnType<typeof sessionOn>) => s.posted.flatMap((m) => (m.type === "card" ? [m.card] : []));
+
+  it("waits for you on a card in a session a coordinator started, in Auto too, and each time anew", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator", "--permission-mode", "auto"]);
+    for (const [i, decision] of (["allow", "deny"] as const).entries()) {
+      const told = s.turn("run git push");
+      await vi.waitFor(() => expect(cards(s)).toHaveLength(i + 1), { timeout: 10_000 });
+      expect(cards(s)[i]).toMatchObject({ kind: "approval", tool: "Bash", detail: "git push", rule: null });
+      s.fromMain({ type: "answer", id: cards(s)[i]?.id, answer: { decision } });
+      expect(await told).toMatchObject({ hookSpecificOutput: { permissionDecision: i === 0 ? "ask" : "deny" } });
+    }
+    expect(await s.turn("run git status")).toEqual({});
+    expect(cards(s)).toHaveLength(2);
+    await s.stop();
+  }, 20_000);
+
+  it("goes as its mode says in any other session", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--permission-mode", "auto"]);
+    expect(await s.turn("run git push")).toBe("as its mode says");
+    expect(cards(s)).toEqual([]);
     await s.stop();
   }, 20_000);
 });

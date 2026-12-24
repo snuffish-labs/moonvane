@@ -85,8 +85,16 @@ describe("the menu-bar answer panel's page", () => {
     const proposal: Waiting = {
       ...{ sessionId: "1", since: 0 },
       card: {
-        ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null, problem: "No git here." },
-        sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports" }],
+        ...{ id: "p", kind: "proposal", mode: null, model: null, problem: "No git here." },
+        sessions: [
+          {
+            folder: "/work/shop-web",
+            name: "#4211 Date filter",
+            brief: "Fix it.",
+            branch: "lanes/4211",
+            owns: "reports",
+          },
+        ],
       },
     };
     await open([proposal], answers(answer));

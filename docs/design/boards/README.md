@@ -60,3 +60,9 @@ that the build doesn't keep.
 The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
 over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They
 draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; the turn around them is filler.
+
+The `CL-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
+([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)): a cloud session from New session to Bring home, with
+the states [decision 1546](../../decisions/1546-cloud-sessions-show-their-state-from-github.md) gives its row. The
+first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states the
+record dropped; these win.

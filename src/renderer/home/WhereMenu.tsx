@@ -2,11 +2,11 @@
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
-import { shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 
 /** Plans that get a number key. */
 export const KEYED = 4;
@@ -30,7 +30,7 @@ export function WhereMenu(props: {
   folder: string | null;
   disabled: boolean;
   coordinate: boolean;
-  /** The repository's coordinator, when it has one. */
+  /** The folder of the repository's coordinator, when it has one. */
   coordinator: string | undefined;
   onCoordinate: (coordinate: boolean) => void;
   /** Home's message box has text, which the new plan starts from. */
@@ -50,6 +50,11 @@ export function WhereMenu(props: {
   // The menu ends at Send's edge, not this button's, so it stays over the message box.
   const [row, setRow] = useState<Element | null>(null);
   const plans = Array.isArray(shown) ? shown : null;
+  const menu = useRef<HTMLDivElement>(null);
+  // The plans take the place of the row that had the focus, and the menu's keys need it.
+  useEffect(() => {
+    if (plans) menu.current?.focus();
+  }, [plans]);
   const reading = useRef(0);
   const show = (next: typeof shown) => {
     // Plans still being read are for a menu that has changed since.
@@ -102,7 +107,7 @@ export function WhereMenu(props: {
     act();
   };
   const goes = coordinator
-    ? `${coordinator} already has a coordinator. Your message goes to it.`
+    ? `${folderName(coordinator)} already has a coordinator. Your message goes to it.`
     : "Your message goes to a coordinator for this folder, and it answers with a proposal.";
   const label = coordinate ? "Coordinate" : "This folder";
   return (
@@ -120,6 +125,7 @@ export function WhereMenu(props: {
         <span aria-hidden="true">▾</span>
       </MenuTrigger>
       <MenuContent
+        ref={menu}
         className="kd-ctx kd-home-folders"
         aria-label={plans ? "Run as phases" : "Where it runs"}
         anchor={row}

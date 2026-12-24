@@ -1,4 +1,5 @@
-// The order to push a coordinator's sessions in, as main works it out from git and gives it to its Landing page.
+// The order to push a coordinator's sessions in, one for each repository it works in, as main works it out from git and
+// gives it to its Landing page.
 
 /** Why a session stands where it does. A session is named by its id. */
 export type Why =
@@ -42,6 +43,8 @@ export type LandingRow = {
 };
 
 export type Landing = {
+  /** The coordinator's folder in the repository whose sessions these are. */
+  folder: string;
   /** The branch the work lands on, without the remote's name; null when it couldn't be read. */
   onto: string | null;
   /** You moved a session, so the order is yours. */
@@ -59,13 +62,13 @@ export type Landing = {
 };
 
 /** What stands on the page as you press Push in this order: main pushes nothing when any of it is no longer so. */
-export type Shown = Pick<Landing, "onto" | "to" | "pulls"> & {
+export type Shown = Pick<Landing, "folder" | "onto" | "to" | "pulls"> & {
   /** `opens`: a pull request is opened for it. */
   rows: (Pick<LandingRow, "session" | "branch" | "tip"> & { opens: boolean })[];
 };
 
-export const shownIn = ({ onto, to, pulls, rows }: Landing): Shown => ({
-  ...{ onto, to, pulls },
+export const shownIn = ({ folder, onto, to, pulls, rows }: Landing): Shown => ({
+  ...{ folder, onto, to, pulls },
   rows: rows.map((row) => ({
     ...{ session: row.session, branch: row.branch, tip: row.tip },
     opens: leftOf(row, { pulls }).open,

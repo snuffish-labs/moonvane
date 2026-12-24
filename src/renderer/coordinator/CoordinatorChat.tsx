@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { DecidedBy } from "../../shared/decided.js";
+import { startedInOf } from "../../shared/folders.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
@@ -162,9 +163,10 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   ];
   const [question] = questions;
   const makeRule = () => {
-    if (!question) return;
+    const asking = its.find((s) => s.info.id === question?.session);
+    if (!question || !asking || !self) return;
     const { session, name, at, passedOn } = question;
-    onDraft(drafts.begin(id, { session, name, at }, passedOn?.rule ?? ""));
+    onDraft(drafts.begin(id, startedInOf(asking.info, self), { session, name, at }, passedOn?.rule ?? ""));
   };
   /** Under a question about a conflict, while it waits: where that is from, and that there is time to choose. */
   const forecast = ({ user }: Turn) => {

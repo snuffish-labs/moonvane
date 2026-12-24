@@ -64,15 +64,22 @@ export type OpenSession = {
   item: SessionItem | null;
   /** It is its repository's coordinator (decision 0071), and what its sessions start with; null for any other session. */
   coordinator: StartsWith | null;
+  /** The folders a coordinator works in beside `cwd` (decision 0093); empty for any other session. */
+  folders: string[];
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
+  /** Which of that one's folders it is for; null for its `cwd`, and for any other session. */
+  startedIn: string | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
   /** When a turn in it last started or ended, or you started or reopened it; null in a file written before that was kept. */
   activeAt: number | null;
   /** When its coordinator started it; null for any other session. */
   begunAt: number | null;
-  /** It waits for a free place to start on this new branch, and `cwd` is its coordinator's until then; null for any other session. */
+  /**
+   * It waits for a free place to start on this new branch, and `cwd` is the coordinator's folder it is for until then;
+   * null for any other session.
+   */
   queued: string | null;
   /** The turns it has run, a `! <cmd>` too. */
   turns: number;
@@ -120,7 +127,10 @@ export type SessionInfo = {
   title?: string;
   /** What it is about, as Claude Code names its session (title, summary or first prompt); absent until it has one. */
   task?: string;
-  /** `queued`: a session its coordinator started that waits for a free place. It has no worktree yet, and `cwd` is its coordinator's. */
+  /**
+   * `queued`: a session its coordinator started that waits for a free place. It has no worktree yet, and `cwd` is the
+   * coordinator's folder it is for.
+   */
   state: "queued" | "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
@@ -175,8 +185,12 @@ export type SessionInfo = {
   item?: SessionItem;
   /** It is its repository's coordinator, kept across restarts and launches, and what its sessions start with; absent for any other session. */
   coordinator?: StartsWith;
+  /** The folders a coordinator works in beside `cwd`, one per repository, kept likewise; absent for none. */
+  folders?: string[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
+  startedIn?: string;
   /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
   begunAt?: number;
   /** The turns it has run, a `! <cmd>` too, kept across restarts and launches; absent for none. */
@@ -322,6 +336,20 @@ function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo,
   return { state: "queued", branch: { name: queued, pushed: false }, brief };
 }
 
+/** The folders a coordinator has beside its own, and which of them a session one started is for. */
+const worksIn = (folders: string[], startedIn: string | null): Pick<SessionInfo, "folders" | "startedIn"> => ({
+  ...(folders.length > 0 ? { folders } : {}),
+  ...(startedIn !== null ? { startedIn } : {}),
+});
+
+/** What a session has run, as it is kept. */
+const ranOf = ({ begunAt, turns = 0, tokens = 0, wakes = 0 }: SessionInfo) => ({
+  begunAt: begunAt ?? null,
+  turns,
+  tokens,
+  wakes,
+});
+
 /** A session whose process has ended, since when it stopped if Claude Code had ended before it. */
 function ended(info: SessionInfo): SessionInfo {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
@@ -347,7 +375,9 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   push: null,
   item: null,
   coordinator: null,
+  folders: [],
   startedBy: null,
+  startedIn: null,
   brief: null,
   activeAt: null,
   begunAt: null,
@@ -462,22 +492,31 @@ export class Sessions {
 
   /**
    * Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it, and says
-   * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch.
+   * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch. `folder` is the
+   * coordinator's folder it is for, when that isn't the one it runs in.
    */
-  async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
-    return this.begin({ ...this.startOf(by, title, brief), cwd }, null, by);
+  async startFor(by: string, cwd: string, title: string, brief: string, folder?: string): Promise<string> {
+    return this.begin({ ...this.startOf(by, title, brief, folder), cwd }, null, by);
   }
 
-  /** What a session of coordinator `by` starts with. */
-  private startOf(by: string, title: string, brief: string): OpenSession {
+  /** What a session of coordinator `by` for its `folder` starts with. */
+  private startOf(by: string, title: string, brief: string, folder?: string): OpenSession {
     const { cwd, coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return { ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() };
+    const startedIn = folder === undefined || folder === cwd ? null : folder;
+    return { ...FRESH, cwd: folder ?? cwd, title, ...coordinator, startedIn, brief, begunAt: Date.now() };
+  }
+
+  /** Coordinator `id` works in `folder` too from now on. Whether it may is `Coordinators.addFolder`'s to say. */
+  addFolder(id: string, folder: string): void {
+    const entry = this.entry(id);
+    entry.info = { ...entry.info, folders: [...(entry.info.folders ?? []), folder] };
+    this.changed();
   }
 
   /** Lists a session as `startFor` starts one, which waits for `startQueued`, also across launches. Gives its id. */
-  queue(by: string, branch: string, title: string, brief: string): string {
-    const { id } = this.register({ ...this.startOf(by, title, brief), queued: branch }, null, by).info;
+  queue(by: string, branch: string, title: string, brief: string, folder?: string): string {
+    const { id } = this.register({ ...this.startOf(by, title, brief, folder), queued: branch }, null, by).info;
     this.changed();
     return id;
   }
@@ -625,6 +664,8 @@ export class Sessions {
       push,
       item,
       coordinator,
+      folders,
+      startedIn,
       brief,
       activeAt,
       begunAt,
@@ -654,6 +695,7 @@ export class Sessions {
         ...(push ? { push } : {}),
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
+        ...worksIn(folders, startedIn),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
@@ -814,14 +856,13 @@ export class Sessions {
       push: e.info.push ?? null,
       item: e.info.item ?? null,
       coordinator: e.info.coordinator ?? null,
+      folders: e.info.folders ?? [],
       startedBy: placeOf(e.info.startedBy),
+      startedIn: e.info.startedIn ?? null,
       brief: e.brief,
       activeAt: e.info.activeAt ?? null,
-      begunAt: e.info.begunAt ?? null,
+      ...ranOf(e.info),
       queued: queuedOn(e.info),
-      turns: e.info.turns ?? 0,
-      tokens: e.info.tokens ?? 0,
-      wakes: e.info.wakes ?? 0,
       link: e.info.link ?? null,
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
@@ -1100,7 +1141,7 @@ export class Sessions {
     entry.child?.kill();
     // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
     for (const other of [...this.entries.values()]) {
-      const { startedBy, asked, ...info } = other.info;
+      const { startedBy, startedIn: _, asked, ...info } = other.info;
       if (startedBy !== id) continue;
       // Nothing would start this one any more.
       if (info.state === "queued") this.entries.delete(info.id);
