@@ -54,6 +54,9 @@ settled for good, press **Rules** at the top right, then **Add a rule** (A), typ
 press **Save rule** (↵). It holds for all its work in the repository until you press **Remove**. The same page shows the
 words of yours it may act under now, and what is always yours to decide.
 
+**Notes**, beside it, has what its sessions learned about the repository, such as how long the tests take. The sessions it
+starts later can read them. Press **New note** (N) to write one yourself, or a note's words to change it.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 
