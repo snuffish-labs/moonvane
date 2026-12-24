@@ -815,8 +815,7 @@ function PlanSide(props: {
   context: { tokens: number } | null | undefined;
   maximized: boolean;
   onMaximize: () => void;
-  onScreens: () => void;
-  onReview: () => void;
+  onHide: () => void;
   onOpenHandoff: (file: string) => void;
   split: boolean;
   starting: boolean;
@@ -1100,7 +1099,7 @@ function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean)
       setOver(null);
       setOpen(false);
     },
-    /** The strip's plan file: from behind a maximized stage it brings the plan back, else shows or hides it. */
+    /** The strip's plan: from behind a maximized stage it brings the plan back, else shows or hides it. */
     toggle: () => {
       const behind = session !== null && stageShows(session, true);
       uncoverChat();
@@ -2331,8 +2330,7 @@ function App({ views }: { views: SessionViews }) {
             maximized={planSide.maximized}
             onMaximize={planSide.maximize}
             context={shown?.usage.context}
-            onScreens={planSide.close}
-            onReview={() => setReviewing(true)}
+            onHide={planSide.close}
             onOpenHandoff={(file) => viewHandoff.current(file)}
             starting={Boolean(shown?.starting)}
           />

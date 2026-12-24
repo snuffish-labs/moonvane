@@ -1,0 +1,22 @@
+/* The filter over a review's file list (boards FT-filter and FT-no-match): how many files it keeps, and where it has none. */
+.kd-tree-count {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+}
+.kd-tree-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* Nothing under it but the words that it is empty. */
+.kd-tree:empty {
+  padding-bottom: 0;
+}

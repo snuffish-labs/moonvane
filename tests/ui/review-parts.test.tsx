@@ -148,18 +148,20 @@ describe("SessionRow", () => {
 });
 
 describe("diff parts", () => {
-  it("toggles a file's viewed box, named after the file, and picks the file on a click beside it", () => {
+  it("toggles a file's viewed ring, a checkbox named after the file, and picks the file on a click beside it", () => {
     const onToggleViewed = vi.fn();
     const onPick = vi.fn();
     const on = { onToggleViewed, onPick };
-    render(<FileRow status="M" name="tokens.css" adds={3} dels={1} viewed={false} changed {...on} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed tokens.css" }));
+    const file = { name: "tokens.css", path: "src/tokens.css", title: "src/tokens.css" };
+    render(<FileRow status="modified" {...file} adds={3} dels={0} comments={0} viewed={false} changed {...on} />);
+    // A count of nothing says nothing.
+    expect(screen.getByRole("button").textContent).toBe("tokens.css+3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/tokens.css" }));
     expect(onToggleViewed).toHaveBeenCalledTimes(1);
     expect(onPick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("tokens.css"));
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onToggleViewed).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("changed")).toBeDefined();
   });
 
   it("sends nothing from a draft comment until Add", () => {
