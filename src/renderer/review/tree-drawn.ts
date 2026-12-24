@@ -43,26 +43,26 @@ function measure(list: HTMLElement | null) {
 export function useDrawn(list: RefObject<HTMLElement | null>, rows: readonly Row[]) {
   // Enough for most windows, until the list is measured before it is first seen.
   const [part, setPart] = useState({ from: 0, to: 6 * BLOCK });
-  const was = useRef({ rows, scrolled: 0 });
+  const was = useRef(rows);
+  // Read before the rows change: a list that gets shorter has been scrolled to its new end by the time an effect runs.
+  const scrolled = list.current?.parentElement?.scrollTop ?? 0;
   const look = useCallback(() => {
     const at = measure(list.current);
     if (!at) return;
-    was.current.scrolled = at.box.scrollTop;
     const next = partOf(at.box.scrollTop, at.box.clientHeight, at.height);
     setPart((now) => (now.from === next.from && now.to === next.to ? now : next));
   }, [list]);
   useLayoutEffect(() => {
     const last = was.current;
-    was.current = { rows, scrolled: last.scrolled };
+    was.current = rows;
     const at = measure(list.current);
     if (at && at.box.scrollTop > 0) {
-      // From where it was: a list that got shorter has been scrolled to its new end by now.
-      const from = Math.floor(last.scrolled / at.height);
-      const moved = movedBy(last.rows, rows, { from, to: from + Math.ceil(at.box.clientHeight / at.height) });
-      if (moved !== 0) at.box.scrollTop = last.scrolled + moved * at.height;
+      const from = Math.floor(scrolled / at.height);
+      const moved = movedBy(last, rows, { from, to: from + Math.ceil(at.box.clientHeight / at.height) });
+      if (moved !== 0) at.box.scrollTop = scrolled + moved * at.height;
     }
     look();
-  }, [list, rows, look]);
+  }, [list, rows, scrolled, look]);
   useLayoutEffect(() => {
     const box = list.current?.parentElement;
     if (!box) return;

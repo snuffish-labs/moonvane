@@ -175,6 +175,15 @@ describe("a list of 1,000 files", () => {
     expect(says(document.querySelector('[data-at="190"]'))).toBe("area-10");
   });
 
+  it("keeps them there when the list scrolled in the same frame", () => {
+    const { container } = show();
+    act(() => rows()[0]?.focus());
+    // Its scroll event is still to come.
+    container.scrollTop = 4 + 210 * ROW;
+    press("Enter");
+    expect(container.scrollTop).toBe(4 + 190 * ROW);
+  });
+
   it("draws its first rows again after a filter that kept none", () => {
     const { container, scroll, rerender } = show();
     scroll(900);
