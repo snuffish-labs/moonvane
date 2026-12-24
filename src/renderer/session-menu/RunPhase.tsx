@@ -7,7 +7,8 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { KEYED, PlanWords } from "../home/WhereMenu.js";
+import { KEYED_PLANS } from "../home/choices.js";
+import { PlanWords } from "../home/WhereItems.js";
 import { isMac, modKey } from "../keys.js";
 import { errorText } from "../window/actions.js";
 import { RunIn, type RunPlace } from "./RunIn.js";
@@ -76,7 +77,7 @@ export function RunPhase(props: {
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || busy) return;
-    const keyed = plans?.slice(0, KEYED)[Number(e.key) - 1];
+    const keyed = plans?.slice(0, KEYED_PLANS)[Number(e.key) - 1];
     const others = new Map([
       ["n", () => onNew(where)],
       ["o", () => start(null)],

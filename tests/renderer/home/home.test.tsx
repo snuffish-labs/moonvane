@@ -58,7 +58,8 @@ async function folders() {
 /** The menu of where the message goes. */
 async function where() {
   fireEvent.click(button(/^Where it runs/));
-  return screen.findByRole("menu", { name: "Where it runs" });
+  await screen.findByRole("menuitem", { name: /^Coordinate/ });
+  return screen.getByRole("menu", { name: "Where it runs" });
 }
 const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
 
@@ -288,7 +289,8 @@ describe("home", () => {
     const openPlans = vi.fn(async () => [plan("Checkout rewrite", 3), plan("Move to Node 26", 1)]);
     const menu = async () => {
       fireEvent.keyDown(await where(), { key: "p" });
-      return screen.findByRole("menu", { name: "Run as phases" });
+      await screen.findByRole("menuitem", { name: /^New plan/ });
+      return screen.getByRole("menu", { name: "Run as phases" });
     };
 
     it("lists the folder's unfinished plans and runs the one picked, with the message", async () => {
