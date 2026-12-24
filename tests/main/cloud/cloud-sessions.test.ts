@@ -76,7 +76,7 @@ describe("the saved cloud sessions", () => {
 
   it("keeps what GitHub had of a row's branch across a launch, and how this launch's reads went", async () => {
     const { sessions, onChange, file } = store();
-    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const read = { readAt: 1_001, failed: null, unread: null };
     await sessions.saw(one.id, { pushed: null, pull: { pull: null } });
     expect(sessions.list()).toEqual([{ ...one, ...read }]);
