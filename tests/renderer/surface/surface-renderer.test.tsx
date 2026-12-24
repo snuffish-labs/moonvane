@@ -522,6 +522,30 @@ describe("SurfaceRenderer", () => {
     expect(sent("options multi=true", ["1", "2"], true)).toEqual(["a", "b"]);
   });
 
+  it("takes the keys from the option you clicked, but not from a text field", () => {
+    const onReply = vi.fn();
+    const dsl = (options: string) =>
+      `surface "nav" title="Nav" wait=true { ${options} { option "a" title="Tabs" { } option "b" title="Rail" recommended=true { } } }`;
+    const { rerender } = render(<SurfaceRenderer dsl={dsl("options")} onReply={onReply} />);
+    const press = (on: HTMLElement, key: string) => {
+      on.focus();
+      fireEvent.keyDown(on, { key });
+    };
+    fireEvent.click(screen.getByRole("radio", { name: /Tabs/ }));
+    // It would send Rail, the recommended one, in place of the one you clicked.
+    press(screen.getByRole("radio", { name: /Tabs/ }), "Enter");
+    expect(onReply).not.toHaveBeenCalled();
+    press(screen.getByRole("radio", { name: /Tabs/ }), "2");
+    expect(screen.getByRole("radio", { name: /Rail/ })).toHaveProperty("checked", true);
+    press(screen.getByLabelText("Note to Claude"), "1");
+    expect(screen.getByRole("radio", { name: /Rail/ })).toHaveProperty("checked", true);
+
+    rerender(<SurfaceRenderer key="multi" dsl={dsl("options multi=true")} onReply={onReply} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tabs/ }));
+    press(screen.getByRole("checkbox", { name: /Tabs/ }), "2");
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  });
+
   it("accepts the recommended option with Enter, and leaves a comment mode with Esc before anything else", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);

@@ -301,7 +301,7 @@ describe("Alerts notifications and card actions", () => {
 
   it("names a surface's choices on its notice, up to four, and answers with the one pressed", () => {
     const h = harness();
-    const surface = (ids: string[], confidence: "high" | null): Ask => ({
+    const surface = (ids: string[], confidence: "high" | null, multi = false): Ask => ({
       kind: "surface",
       id: "s1",
       title: "Pick a layout",
@@ -310,6 +310,7 @@ describe("Alerts notifications and card actions", () => {
       confidence,
       recommended: null,
       choices: ids.map((id) => ({ id, title: `Layout ${id}` })),
+      multi,
       openedAt: 0,
     });
     const two = surface(["a", "b"], "high");
@@ -323,6 +324,11 @@ describe("Alerts notifications and card actions", () => {
     h.notices[0]?.spec.onAction?.(1);
     expect(h.answers).toEqual([["1", { type: "surface-reply", id: "s1", reply: expect.stringContaining('"b"') }]]);
     expect(answerFor(two, 2)).toBeNull();
+    // One press would leave out the other picks.
+    const several = surface(["a", "b"], null, true);
+    h.alerts.onCardOpened(waiting("1", several), false);
+    expect(h.notices.at(-1)?.spec.actions).toEqual([]);
+    expect(answerFor(several, 0)).toBeNull();
   });
 
   it("denies with an approval's second button, and has no third", () => {

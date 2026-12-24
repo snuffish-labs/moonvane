@@ -94,13 +94,15 @@ function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | nu
   if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
     return null;
   if (e.shiftKey && (e.key === "R" || e.key === "r")) return surface.recommended;
-  if (!e.shiftKey && e.key >= "1" && e.key <= "9") return surface.choices[Number(e.key) - 1]?.id ?? null;
+  if (!surface.multi && !e.shiftKey && e.key >= "1" && e.key <= "9")
+    return surface.choices[Number(e.key) - 1]?.id ?? null;
   return null;
 }
 
 /**
  * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, Shift+R accept recommended, or
- * opening the full interactive surface inside its session.
+ * opening the full interactive surface inside its session. A surface that takes several picks lists none here, since one
+ * press would send the answer.
  */
 function SurfaceAskView({
   surface,
@@ -131,7 +133,9 @@ function SurfaceAskView({
         {surface.asker}
         {surface.confidence && ` · ${surface.confidence} confidence`}
       </p>
-      {surface.choices.length > 0 ? (
+      {surface.multi ? (
+        <p className="kd-card-note">You can pick more than one, in its session.</p>
+      ) : surface.choices.length > 0 ? (
         <Choices choices={surface.choices} recommended={surface.recommended} keys onPick={onPick} />
       ) : (
         <p className="kd-card-note">Open the surface in its session to review or reply.</p>
@@ -310,7 +314,12 @@ function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] 
   if (item?.card.kind === "proposal") return proposalLegend(mac);
   if (item && "mention" in item) return MENTION_LEGEND;
   // With no card open there is nothing to accept (board CO-needs-quiet).
-  return item ? [...legendOf(mac), [["⇧R"], "accept recommended"]] : legendOf(mac);
+  if (!item) return legendOf(mac);
+  const keys =
+    item.card.kind === "surface" && item.card.multi
+      ? legendOf(mac).filter(([, does]) => does !== "pick")
+      : legendOf(mac);
+  return [...keys, [["⇧R"], "accept recommended"]];
 }
 
 /** Needs you's filter chips. Trust prompts count as approvals: both ask leave to go on. */

@@ -121,6 +121,7 @@ function toWaitingSurface(entry: LiveEntry): WaitingSurface {
     confidence: entry.summary.confidence,
     recommended: entry.summary.recommended,
     choices: entry.summary.choices.map((c) => ({ id: c.id, title: c.title })),
+    multi: entry.summary.choices.some((c) => c.multi),
     openedAt: entry.openedAt,
   };
 }

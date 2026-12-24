@@ -42,7 +42,7 @@ const surface: Waiting = {
   since: 0,
   card: {
     ...{ kind: "surface", id: "pr", title: "Feedback", slot: "stage", asker: "Main", confidence: null },
-    ...{ recommended: null, choices: [{ id: "a", title: "Build it now" }], openedAt: 0 },
+    ...{ recommended: null, choices: [{ id: "a", title: "Build it now" }], multi: false, openedAt: 0 },
   },
 } as Waiting;
 const comment: NewComment = {
