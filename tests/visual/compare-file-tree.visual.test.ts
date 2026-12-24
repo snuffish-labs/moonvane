@@ -815,9 +815,9 @@ describe("a file list ten times as tall as its box", () => {
   }, 60_000);
 
   it("labels only the rows in sight for the hints, not those past its edges or under the line over it", async () => {
-    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
+    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
     // At its top, where a row is half under the line, where one is wholly, and at its end.
-    for (const top of [0, 4 + 22 * 5 + 9, 4 + 22 * 40, 9000, 99_999]) {
+    for (const top of [0, 4 + 22 * 5 + 9, 4 + 22 * 40, 5123, 99_999]) {
       await drawnAt(page, top);
       await page.locator(".kd-review-diffs").focus();
       await page.keyboard.press("f");
