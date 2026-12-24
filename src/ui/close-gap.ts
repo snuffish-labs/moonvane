@@ -13,20 +13,30 @@ function widthOfEllipsis(el: Element): number {
   return canvas.measureText("…").width;
 }
 
+/** The text in `el` that its first `letters` end in, and where: a filter's marks split a name into several. */
+function placeOf(el: Element, letters: number): [Node, number] {
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let left = letters;
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    const { length } = text.textContent ?? "";
+    if (left <= length) return [text, left];
+    left -= length;
+  }
+  throw new Error(`The name has no ${letters} letters`);
+}
+
 /** How wide `start` is with the letters that fit it and the ellipsis; null when it holds all of its text. */
 function cutWidth(start: HTMLElement): number | null {
-  const text = start.firstChild;
-  if (!text) return null;
   const range = document.createRange();
   range.selectNodeContents(start);
   const room = start.getBoundingClientRect().width;
   if (range.getBoundingClientRect().width <= room) return null;
   const ellipsis = widthOfEllipsis(start);
   const upTo = (letters: number) => {
-    range.setEnd(text, letters);
+    range.setEnd(...placeOf(start, letters));
     return range.getBoundingClientRect().width + ellipsis;
   };
-  let letters = text.textContent?.length ?? 0;
+  let letters = start.textContent?.length ?? 0;
   while (letters > LEAST && upTo(letters) > room) letters--;
   const width = upTo(letters);
   // Up to a whole pixel, so rounding doesn't cost a letter, but never past the room, which would cut the ending.

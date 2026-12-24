@@ -166,6 +166,7 @@ const phasePlan = {
 const phaseDone = {
   phase: 2,
   name: "Payment service",
+  plan: null,
   file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -2295,6 +2296,7 @@ const buildApproval: Card = {
 const receiptsDone: PhaseDone = {
   phase: 2,
   name: "Receipts",
+  plan: null,
   file: "docs/plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -2345,6 +2347,12 @@ describe("the chat's states beside their boards", () => {
       said: cartPhaseHello(now),
       phasesDone: { "1": receiptsDone },
       open: (p: Page) => p.getByRole("button", { name: /^Write the handoff/ }).waitFor(),
+    },
+    {
+      state: "plan-done",
+      said: cartPhaseHello(now),
+      phasesDone: { "1": { ...receiptsDone, plan: "Receipts by email" } },
+      open: (p: Page) => p.getByRole("button", { name: /^Review the changes/ }).waitFor(),
     },
     { state: "error", said: endedHello(now, "error"), open: (p: Page) => p.getByText("Ended with an error").waitFor() },
     { state: "stopped", said: endedHello(now, "stopped"), open: (p: Page) => p.getByText("You stopped it").waitFor() },

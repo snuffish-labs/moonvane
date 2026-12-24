@@ -43,7 +43,7 @@ do.
 | Peek | A small read-only window over a pull request's diff with the code around a name's definition. Rest the pointer on the name, or press gd ([decision 0049](decisions/0049-search-the-clone-for-definitions.md)). |
 | Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
-| Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. |
+| Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. After the last phase it says the plan is done. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, the plan's name and which phase it is on. |

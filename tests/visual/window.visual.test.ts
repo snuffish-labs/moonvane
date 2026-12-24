@@ -3302,6 +3302,7 @@ describe("what waits on you, over the message box (CT7)", () => {
   const phaseDone: PhaseDone = {
     phase: 2,
     name: "Receipts",
+    plan: null,
     file: "docs/plan.md",
     ticked: true,
     tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },

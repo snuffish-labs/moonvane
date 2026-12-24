@@ -3,6 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
 import { type ListChapter, rowsOf } from "../review/tree.js";
@@ -11,6 +12,8 @@ type Props = {
   pull: InboxPull;
   /** The files shown, in the order of the list. */
   files: FileDiff[];
+  /** What `files` is filtered by, kept in the review so it lasts while the list is hidden or moves. */
+  filter: Filter;
   /** The path of the file in view in the diffs, which the list marks and follows. */
   here: string | undefined;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
@@ -40,14 +43,17 @@ type Props = {
 };
 
 /**
- * The review's left column (boards FT-suggested and FT-folders): how many files you have viewed, and the file tree, under
- * Claude's chapters or by folder. A click goes to the file.
+ * The review's left column (boards FT-suggested and FT-folders): how many files you have viewed, a filter, and the file
+ * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
-  const { pull, files, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
+  const { pull, files, filter, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } =
+    props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const rows = rowsOf(files, chapters, { turned, at });
+  // While it filters every row is open, so a match shows wherever it is.
+  const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
+  const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
       <div className="kd-review-files-head">
@@ -83,14 +89,17 @@ export function Walkthrough(props: Props) {
           </p>
         )}
         <FilesProgress files={files} isViewed={isViewed} />
+        <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
       </div>
       <div className="kd-review-files-list">
         <FileTree
           // Another order is another list, so it opens on the file in view.
           key={chapters ? "suggested" : "folders"}
           rows={rows}
+          query={filter.query}
           here={here}
           onTurn={(row) => {
+            if (filter.query !== "") return;
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
             else onTurn(row.id);
           }}
@@ -102,6 +111,7 @@ export function Walkthrough(props: Props) {
           comments={comments}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
+        <NoMatch filter={filter} />
       </div>
       <div className="kd-pull-walk-foot">
         <fieldset className="kd-review-scopes">
