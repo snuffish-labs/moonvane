@@ -15,6 +15,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   `3 panes`. Both are named after the session they focus, with `+n` for the others.
 - Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
   H or Esc back out, and ↵ or a click opens one.
+- A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row.
+  [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
 - ⌘1–9 opens the session a row focuses.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
   Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
@@ -27,7 +29,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions
-  aren't told, so which one gives way is yours to say. Pick the line to see what that session's branch did to the
+  aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see what that session's branch did to the
   file, in Review. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
   README.md". That is `main` as you last fetched it, since MoonVane doesn't fetch on its own.
 

@@ -150,8 +150,8 @@ Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-w
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
 asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
-resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`) posts `coordinate` to main with an `ask` number and waits for the
-`coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit. An error in it reaches Claude as a tool error, so main decides what each
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`, `read_notes`, `write_note`, `ask_user`) posts `coordinate` to main with an `ask` number and waits for the
+`coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
@@ -236,7 +236,7 @@ work that isn't committed or pushed, ignored files that are only there, files gi
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
 
-With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
 marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
@@ -435,6 +435,12 @@ Needs you, and each process that ended, and holds a fact for:
 
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
   held once, after a session had work, and dropped when it no longer holds as the wake goes;
+
+- a queued session that started, or that couldn't, with why;
+
+- a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
+
+- what you took back (`Wakes.tookBack`);
 
 - MoonVane having opened again, and each session that was cut off (below).
 

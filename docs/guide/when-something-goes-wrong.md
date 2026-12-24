@@ -81,7 +81,7 @@ again** (R), or write a message: both start it again in the same conversation.
   reach Needs you, but nothing watches them and nothing is decided until you start it again. MoonVane then tells it what
   happened meanwhile. If the band says you've reached your limit, start it after the limit resets.
 - **A coordinator says one of its sessions stopped.** It can't start a session itself, so press **Start it again** (R) under
-  its answer, or open the session (↵) and look first.
+  its answer, or open the session (↵) and look first. [Work with a coordinator](work-with-a-coordinator.md) has the rest.
 
 ## Review or a handoff says the folder isn't a git repository
 

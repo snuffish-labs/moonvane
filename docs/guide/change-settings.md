@@ -34,7 +34,7 @@ Under **Sessions**:
 2. Pick what happens **At the end of a phase** of a plan, and when to **Suggest a handoff at**, as
    [run a plan as phases](run-a-plan-as-phases.md) explains.
 3. Under **Coordinator**, pick how many **Sessions at a time** run of those a coordinator started. The others wait their
-   turn, as [start a session](start-a-session.md#hand-the-work-to-a-coordinator) explains. Pick too past which share of
+   turn, as [work with a coordinator](work-with-a-coordinator.md#set-the-limits) explains. Pick too past which share of
    your plan's 5-hour window no new one starts, after how many **Turns per session** a coordinator can't write to one any
    more, and how many **Dollars per day** a coordinator and its sessions may cost.
 
