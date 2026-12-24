@@ -53,8 +53,8 @@ export type SessionClientState = {
   commands: SlashCommandInfo[];
   stopped: boolean;
   error: string | null;
-  /** The `!` command the session refused, until the message box takes it back. */
-  refused: string | null;
+  /** The `!` commands the session refused, until the message box takes them back. */
+  refused: readonly string[];
   resumable: boolean;
   settings: SessionSettings | null;
   subagents: SubagentInfo[];
@@ -112,7 +112,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   commands: [],
   stopped: false,
   error: null,
-  refused: null,
+  refused: [],
   resumable: false,
   settings: null,
   subagents: [],
@@ -273,6 +273,12 @@ function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unkn
   return null;
 }
 
+function reduceError(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
+  if (typeof msg.message !== "string") return state;
+  const { message, command } = msg;
+  return { ...state, error: message, ...(typeof command === "string" && { refused: [...state.refused, command] }) };
+}
+
 function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   switch (msg.type) {
     case "context":
@@ -287,9 +293,7 @@ function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknow
     case "stopped":
       return { ...state, stopped: true, busy: false, resumable: Boolean(msg.resumable) };
     case "error":
-      return typeof msg.message === "string"
-        ? { ...state, error: msg.message, refused: typeof msg.command === "string" ? msg.command : state.refused }
-        : state;
+      return reduceError(state, msg);
     case "project-settings":
       return typeof msg.loaded === "boolean" ? { ...state, projectSettings: msg.loaded } : state;
     default:
@@ -394,11 +398,11 @@ export class SessionClient {
     this.outbox.push({ msg, thread: this.thread });
   }
 
-  /** Hands over the command the session refused, once. */
-  takeRefused(): string | null {
-    const { refused } = this.snap.state;
-    if (refused !== null) this.patchState({ refused: null });
-    return refused;
+  /** Hands over the first command the session refused, once; undefined for none. */
+  takeRefused(): string | undefined {
+    const [first, ...refused] = this.snap.state.refused;
+    if (first !== undefined) this.patchState({ refused });
+    return first;
   }
 
   /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */

@@ -87,6 +87,19 @@ function stageRange(width: number): PanelRange {
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 
+/** What stands in the message box, which takes back the `!` commands the session refused. */
+function useDraft(client: SessionClient, refused: boolean) {
+  const [draft, setDraft] = useState("");
+  // Only into an empty box: joined to another `!` line, the two would run as one command.
+  const givesBack = refused && draft === "";
+  useEffect(() => {
+    if (!givesBack) return;
+    const command = client.takeRefused();
+    if (command !== undefined) setDraft(`! ${command}`);
+  }, [givesBack, client]);
+  return [draft, setDraft] as const;
+}
+
 export function SessionView({
   sessionId,
   client,
@@ -113,7 +126,7 @@ export function SessionView({
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(client, snap.state.refused.length > 0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
   const [stageHidden, setStageHidden] = useState(false);
@@ -220,13 +233,6 @@ export function SessionView({
     },
     [attachments, client, sendChat],
   );
-
-  const { refused } = snap.state;
-  useEffect(() => {
-    if (refused === null) return;
-    const command = client.takeRefused();
-    if (command) setDraft((now) => [now, `! ${command}`].filter(Boolean).join("\n\n"));
-  }, [refused, client]);
 
   const hostActions = useMemo(
     () => ({

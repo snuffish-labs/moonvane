@@ -272,12 +272,20 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("");
   });
 
-  it("puts a refused command after what you wrote since", async () => {
-    await mount();
-    type("Look at the footer");
-    // Its refusal can come late: a command sent while Claude Code starts is held until it has.
-    act(() => client?.handleInbound({ type: "error", message: "Claude Code has stopped.", command: "npm test" }));
-    expect(box().value).toBe("Look at the footer\n\n! npm test");
+  it("gives refused commands back one at a time, once the box is empty", async () => {
+    const { sent } = await mount();
+    type("! git push");
+    // A refusal can come late: a command sent while Claude Code starts is held until it has.
+    for (const command of ["npm test", "npm run lint"])
+      act(() => client?.handleInbound({ type: "error", message: "Claude Code has stopped.", command }));
+    expect(box().value).toBe("! git push");
+    type("");
+    expect(box().value).toBe("! npm test");
+    type("");
+    expect(box().value).toBe("! npm run lint");
+    type("");
+    expect(box().value).toBe("");
+    expect(sent).toEqual([]);
   });
 
   it("gives a `!` line with notes to Claude, and brings back only its words with ↑", async () => {
