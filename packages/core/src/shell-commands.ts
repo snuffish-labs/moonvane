@@ -9,13 +9,11 @@ export type ShellCommand = {
   words: string[];
   /** Its words and what a heredoc gives it. */
   text: string;
-  /** It reads what the command before it writes. */
-  piped: boolean;
 };
 
 type Heredoc = { end: string; tabs: boolean; quoted: boolean; to: ShellCommand | null };
 /** The command being read. `word` is null between words. */
-type Line = { words: string[]; word: string | null; dropNext: boolean; piped: boolean; heredocs: Heredoc[] };
+type Line = { words: string[]; word: string | null; dropNext: boolean; heredocs: Heredoc[] };
 
 const LEADING = new Set(["{", "!", "if", "then", "else", "elif", "while", "until", "do"]);
 
@@ -26,17 +24,21 @@ class Reader {
   private at = 0;
   /** Those whose text starts after the next line break. */
   private heredocs: Heredoc[] = [];
+  /** How many double brackets it is in, where `<<` shifts bits. */
+  private sums = 0;
+  /** How many backticks it is in. */
+  private ticks = 0;
 
   constructor(private readonly source: string) {}
 
   /** Reads up to `close`, or to the end for null. */
-  script(close: ")" | "`" | null, piped = false): void {
-    const line: Line = { words: [], word: null, dropNext: false, piped, heredocs: [] };
+  script(close: ")" | "`" | null): void {
+    const line: Line = { words: [], word: null, dropNext: false, heredocs: [] };
     while (this.at < this.source.length) {
       const c = this.source[this.at] ?? "";
       if (c === close) {
         this.at += 1;
-        this.endCommand(line, false);
+        this.endCommand(line);
         // A pattern of `case` ends in the same bracket, so where this one ends isn't known.
         if (this.commands.some((one) => one.words[0] === "case")) throw new Unreadable();
         return;
@@ -44,7 +46,15 @@ class Reader {
       if (!this.between(c, line)) this.inWord(c, line);
     }
     if (close !== null) throw new Unreadable();
-    this.endCommand(line, false);
+    this.endCommand(line);
+  }
+
+  /** After a `(`. */
+  private group(): void {
+    const sum = this.source[this.at] === "(" ? 1 : 0;
+    this.sums += sum;
+    this.script(")");
+    this.sums -= sum;
   }
 
   /** Takes what stands between words and commands; false when `c` belongs to a word. */
@@ -54,16 +64,15 @@ class Reader {
       this.endWord(line);
     } else if (c === "\n") {
       this.at += 1;
-      this.endCommand(line, false);
+      this.endCommand(line);
       for (const heredoc of this.heredocs.splice(0)) this.body(heredoc);
     } else if (";&|)".includes(c)) {
-      const or = this.source.startsWith("||", this.at);
-      this.at += or ? 2 : 1;
-      this.endCommand(line, c === "|" && !or);
+      this.at += 1;
+      this.endCommand(line);
     } else if (c === "(") {
       this.at += 1;
-      this.endCommand(line, false);
-      this.script(")", line.piped);
+      this.endCommand(line);
+      this.group();
     } else if (c === "<" || c === ">") this.redirect(c, line);
     else if (c === "#" && line.word === null) this.at = this.until("\n", this.at);
     else return false;
@@ -74,8 +83,7 @@ class Reader {
     this.at += 1;
     line.word ??= "";
     if (c === "\\") {
-      const next = this.source[this.at] ?? "";
-      this.at += 1;
+      const next = this.afterBackslash();
       // A line that goes on in the next one.
       if (next !== "\n") line.word += next;
       else if (line.word === "") line.word = null;
@@ -83,6 +91,14 @@ class Reader {
     else if (c === '"') line.word += this.doubleQuoted();
     else if (c === "$" || c === "`") line.word += this.expansion(c);
     else line.word += c;
+  }
+
+  private afterBackslash(): string {
+    const next = this.source[this.at] ?? "";
+    this.at += 1;
+    // Backticks in backticks: commands of their own, with a level of backslashes that isn't read here.
+    if (this.ticks > 0 && next === "`") throw new Unreadable();
+    return next;
   }
 
   private quoted(): string {
@@ -107,8 +123,7 @@ class Reader {
 
   /** After a backslash in double quotes, which stays unless it stands before one of these. */
   private escaped(): string {
-    const next = this.source[this.at] ?? "";
-    this.at += 1;
+    const next = this.afterBackslash();
     if (next === "\n") return "";
     return '"\\$`'.includes(next) ? next : `\\${next}`;
   }
@@ -116,13 +131,15 @@ class Reader {
   /** After a `$` or a backtick: reads the commands in it, and gives what stands for it in the word. */
   private expansion(c: string): string {
     if (c === "`") {
+      this.ticks += 1;
       this.script("`");
+      this.ticks -= 1;
       return UNKNOWN;
     }
     const next = this.source[this.at] ?? "";
     if (next === "(") {
       this.at += 1;
-      this.script(")");
+      this.group();
       return UNKNOWN;
     }
     if (next === "{") return this.braces();
@@ -146,6 +163,8 @@ class Reader {
       this.at += 1;
       if (c === "}") return UNKNOWN + this.source.slice(from, this.at);
       if (c === "$" || c === "`") this.expansion(c);
+      // Whether a quote counts here depends on what is around it.
+      else if ("'\"\\".includes(c)) throw new Unreadable();
     }
     throw new Unreadable();
   }
@@ -161,11 +180,11 @@ class Reader {
     if (line.word !== null && /^\d+$/.test(line.word)) line.word = null;
     this.endWord(line);
     if (this.source.startsWith("<<<", this.at)) this.at += 3;
-    else if (this.source.startsWith("<<", this.at)) this.heredoc(line);
+    else if (this.source.startsWith("<<", this.at) && this.sums === 0) this.heredoc(line);
     else {
       this.at += 1;
       if (c === ">" && this.source[this.at] === "|") this.at += 1;
-      while (">&".includes(this.source[this.at] ?? " ")) this.at += 1;
+      while ("<>&".includes(this.source[this.at] ?? " ")) this.at += 1;
       line.dropNext = true;
     }
   }
@@ -185,7 +204,7 @@ class Reader {
     let to = from;
     while (to < this.source.length) {
       const next = this.until("\n", to);
-      const row = this.source.slice(to, next);
+      const row = this.source.slice(to, next).replace(/\r$/, "");
       if ((heredoc.tabs ? row.replace(/^\t+/, "") : row) === heredoc.end) break;
       to = next + 1;
     }
@@ -211,15 +230,14 @@ class Reader {
     line.word = null;
   }
 
-  private endCommand(line: Line, pipes: boolean): void {
+  private endCommand(line: Line): void {
     this.endWord(line);
-    const { words, heredocs, piped } = line;
+    const { words, heredocs } = line;
     while (LEADING.has(words[0] ?? "")) words.shift();
-    const command = { words, text: words.join(" "), piped };
+    const command = { words, text: words.join(" ") };
     if (words.length > 0) this.commands.push(command);
     for (const heredoc of heredocs) this.heredocs.push({ ...heredoc, to: command });
-    // A pipe goes on over a line break, and into a group.
-    Object.assign(line, { words: [], dropNext: false, piped: pipes || (words.length === 0 && piped), heredocs: [] });
+    Object.assign(line, { words: [], dropNext: false, heredocs: [] });
   }
 }
 

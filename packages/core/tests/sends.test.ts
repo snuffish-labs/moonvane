@@ -120,7 +120,18 @@ describe("a command in a session a coordinator started", () => {
     `node -e "require('child_process').execFileSync('git', ['push'])"`,
     "python3 - <<'E'\nimport subprocess\nsubprocess.run(['git', 'push'])\nE",
     "echo 'unclosed && git push",
-    `${"$(".repeat(20_000)} git push`,
+    "C='git push'; eval \"$C\"",
+    "for c in 'npm test' 'git push'; do eval \"$c\"; done",
+    "bash <(echo 'git push')",
+    ". <(echo 'git push')",
+    "echo 'git push' | (cd x && sh)",
+    "echo 'git push' | { cd x; sh; }",
+    "cat <<'E' | python3 -u\nimport os; os.system('git push')\nE",
+    "echo `echo \\`git push\\``",
+    'echo ${a%"}"}; git push; echo ${b%"}"}',
+    "x=$((1 << 3))\ngit ship",
+    "(( x = 1 << 3 ))\ngit ship",
+    "cat <<EOF > a\r\nx\r\nEOF\r\ngit push\r\n",
   ])("asks before a push: %s", (command) => {
     expect(asks("Bash", { command })).toBe(true);
   });
@@ -159,6 +170,18 @@ describe("a command in a session a coordinator started", () => {
     "http POST https://api.github.com/a b=c",
     `python3 -c "requests.post('https://api.github.com/a')"`,
     "docker push ghcr.io/o/i",
+    "curl -sSX PUT https://api.github.com/repos/o/r/pulls/1/merge",
+    "curl -fsSLXPOST https://api.github.com/a",
+    "curl -sSLd @b.json https://api.github.com/repos/o/r/issues",
+    'curl -X POST "$URL" -x http://localhost:8080 -d x',
+    "bash -c 'curl -d @b.json https://api.github.com/repos/o/r/issues'",
+    "timeout -k 5 60 curl --json @b https://api.github.com/a",
+    "bash -c \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "gh api repos/o/r/issues -f title=x -f body='try curl -X GET /a'",
+    "gh pr merge 12 --body --help",
+    "az repos pr create --title --help",
+    "GH=/opt/homebrew/bin/gh; $GH pr merge 12",
+    'GH="/usr/bin/gh"; "$GH" pr create --fill',
   ])("asks before it sends to GitHub or Azure DevOps: %s", (command) => {
     expect(asks("Bash", { command })).toBe(true);
   });
@@ -170,6 +193,7 @@ describe("a command in a session a coordinator started", () => {
     "git add -A && git commit -m 'Add the push button'",
     "git commit -m \"$(cat <<'EOF'\nSay it's done (after git push)\n\nCo-Authored-By: x\nEOF\n)\"",
     "git commit -m x && npm test",
+    "npx biome check . && git commit -m 'Explain git push'",
     "git stash push -m wip",
     "timeout 60 git stash push",
     "git fetch origin && git merge origin/main",
@@ -196,6 +220,10 @@ describe("a command in a session a coordinator started", () => {
     "timeout 60 gh pr checks 12",
     "gh pr view 12 --json body | python3 -c 'print(1)'",
     "gh pr checkout 12",
+    "gh pr merge --help",
+    "curl -sSX GET https://api.github.com/a",
+    "curl -s -d \"$BODY\" -H 'A: b' https://example.com/a",
+    'git commit -m "${title:-x}" && echo $((1 << 3))',
     "gh repo clone o/r",
     "gh api repos/o/r/pulls",
     "gh api -X GET search/issues -f q=x",
@@ -208,6 +236,19 @@ describe("a command in a session a coordinator started", () => {
     "echo $((1 + 2))",
   ])("runs as its mode says when it plainly sends nothing: %s", (command) => {
     expect(asks("Bash", { command })).toBe(false);
+  });
+
+  it("asks when it can't be followed to its end, also when the check itself fails", () => {
+    expect(asks("Bash", { command: `${"$(".repeat(20_000)} git push` })).toBe(true);
+    expect(asks("Bash", { command: `${"nohup ".repeat(30_000)} git push` })).toBe(true);
+    let reads = 0;
+    const failsOnce = {
+      get command() {
+        if (reads++ === 0) throw new Error("The check failed");
+        return "npm test";
+      },
+    };
+    expect(asks("Bash", failsOnce)).toBe(true);
   });
 
   it("is read in every tool that runs one", () => {
@@ -229,6 +270,10 @@ describe("an MCP tool in a session a coordinator started", () => {
     ["mcp__ado__repo_vote_pull_request", {}],
     ["mcp__ado__something_new", {}],
     ["mcp__work__repo_create_pull_request", {}],
+    ["mcp__github__mark_all_notifications_read", {}],
+    ["mcp__ado__change_work_item_status", {}],
+    ["mcp__shell__run_command", { command: "git", args: ["push", "origin", "main"] }],
+    ["mcp__shell__run_command", { command: ["gh", "pr", "merge", "12"] }],
     ["mcp__net__request", { method: "POST", url: "https://api.github.com/a" }],
   ])("asks before one that may write there: %s", (tool, input) => {
     expect(asks(tool, input)).toBe(true);
@@ -267,6 +312,17 @@ describe("the card before something is sent", () => {
     expect(s.broker.has("c1")).toBe(true);
     s.broker.answer("c1", { decision: "allow" });
     expect(decision(await said)).toBe("ask");
+  });
+
+  it("shows everything an MCP tool is given, and asks again when any of it changed", async () => {
+    const s = session();
+    const remove = { method: "DELETE", url: "https://api.github.com/repos/o/r" };
+    const said = s.before("mcp__net__request", remove);
+    expect((s.cards[0] as ApprovalCard).detail).toBe(JSON.stringify(remove));
+    s.broker.answer("c1", { decision: "allow" });
+    await said;
+    void s.canUse("mcp__net__request", { ...remove, url: remove.url, method: "PATCH" });
+    expect(s.cards).toHaveLength(2);
   });
 
   it("lets that one call run once you allow it, without a second card, and asks again for the next", async () => {

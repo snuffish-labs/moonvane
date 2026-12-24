@@ -145,7 +145,7 @@ export class CardBroker {
     const allowed = this.allowed.get(opts.toolUseID);
     if (allowed !== undefined) {
       this.allowed.delete(opts.toolUseID);
-      if (allowed === approvalDetail(input)) return Promise.resolve({ behavior: "allow", updatedInput: input });
+      if (allowed === JSON.stringify(input)) return Promise.resolve({ behavior: "allow", updatedInput: input });
       // A hook of the user's changed it since: they see what would run, again with nothing to remember.
       return this.askApproval(toolName, input, undefined, opts.signal, agent);
     }
@@ -164,9 +164,11 @@ export class CardBroker {
     signal: AbortSignal,
     agent: { agent?: string },
   ): Promise<string | null> {
-    const result = await this.askApproval(tool, input, undefined, signal, agent);
+    // A tool of an MCP server says beside its address what it does there, so its card shows everything.
+    const whole = tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
+    const result = await this.askApproval(tool, input, undefined, signal, { ...agent, ...whole });
     if (result.behavior === "deny") return result.message;
-    this.allowed.set(toolUseId, approvalDetail(input));
+    this.allowed.set(toolUseId, JSON.stringify(input));
     return null;
   }
 
@@ -181,7 +183,7 @@ export class CardBroker {
     input: Record<string, unknown>,
     suggestions: PermissionUpdate[] | undefined,
     signal: AbortSignal,
-    agent: { agent?: string } = {},
+    more: { agent?: string; detail?: string } = {},
   ): Promise<PermissionResult> {
     const rule = sessionRule(suggestions);
     const card: ApprovalCard = {
@@ -190,7 +192,7 @@ export class CardBroker {
       tool,
       detail: approvalDetail(input),
       rule: rule?.text ?? null,
-      ...agent,
+      ...more,
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {
