@@ -1657,7 +1657,7 @@ issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
 - ✓ **QT1.** Show notes attached to a sent message, and never take what they quote for the user's words
   ([#1535](https://github.com/snuffish-labs/moonvane/issues/1535)).
 
-- **QT2.** Write a note on a selection in the chat, and attach it to the message
+- ✓ **QT2.** Write a note on a selection in the chat, and attach it to the message
   ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
 
 ## Docs

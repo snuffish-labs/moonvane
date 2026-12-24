@@ -26,6 +26,8 @@ import { isMac, modKey } from "../keys.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
 import { slideOut } from "./motion.js";
+import { NoteCard } from "./NoteCard.js";
+import type { AttachedNote } from "./notes.js";
 import { PastedImage } from "./PastedImage.js";
 
 const MENU_MAX = 8;
@@ -89,6 +91,13 @@ function useRecall(history: readonly string[], value: string, show: (text: strin
   return { step, forget: () => (recall.current = null) };
 }
 
+interface WaitingNotes {
+  notes: readonly AttachedNote[];
+  lit: string | null;
+  setLit: (id: string | null) => void;
+  remove: (id: string) => void;
+}
+
 interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -121,12 +130,14 @@ interface ComposerProps {
   onRemoveAttachment: (id: string) => void;
   /** Puts the image drawn on a pasted one in its place. */
   onReplaceAttachment: (id: string, file: File) => void;
+  /** Notes on parts of the conversation, waiting to go with the next message; `lit` is the one you point at. */
+  notes?: WaitingNotes | undefined;
   /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
   focusSignal: number;
   mac?: boolean;
 }
 
-function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
+function Hint({ shell, bare }: { shell: boolean; bare: boolean }) {
   return (
     <div className="kd-composer-hint">
       {shell ? (
@@ -134,7 +145,7 @@ function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
       ) : (
         <>
           <span>/ commands</span>
-          {imageless && <span>! shell</span>}
+          {bare && <span>! shell</span>}
           <span className="kd-composer-hint-wide">↑ earlier messages</span>
           <span>paste images</span>
         </>
@@ -143,8 +154,57 @@ function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
   );
 }
 
-const canSend = ({ disabled, held, value, attachments }: ComposerProps) =>
-  !disabled && !held && (value.trim() !== "" || attachments.length > 0);
+/** Something goes with the message besides its words. */
+const carries = ({ attachments, notes }: ComposerProps) => attachments.length > 0 || Boolean(notes?.notes.length);
+
+const canSend = (props: ComposerProps) =>
+  !props.disabled && !props.held && (props.value.trim() !== "" || carries(props));
+
+/** Under the text: the notes, then the pasted images, each with × to remove it. */
+function Attachments(props: ComposerProps) {
+  const { notes } = props;
+  return (
+    <div className="kd-attachments">
+      {notes && notes.notes.length > 0 && (
+        <ul className="kd-notes" aria-label="Notes">
+          {notes.notes.map((note, i) => (
+            <NoteCard
+              key={note.id}
+              n={i + 1}
+              note={note}
+              folded
+              data-lit={note.id === notes.lit || undefined}
+              onPointerEnter={() => notes.setLit(note.id)}
+              onPointerLeave={() => notes.setLit(null)}
+              onFocus={() => notes.setLit(note.id)}
+              onBlur={() => notes.setLit(null)}
+            >
+              <Button variant="quiet" aria-label={`Remove note ${i + 1}`} onClick={() => notes.remove(note.id)}>
+                ×
+              </Button>
+            </NoteCard>
+          ))}
+        </ul>
+      )}
+      {props.attachments.map((a, i) => (
+        <span key={a.id} className="kd-attachment">
+          <PastedImage
+            src={dataUrl(a)}
+            alt={`Pasted image ${i + 1}`}
+            onDrawn={(file) => props.onReplaceAttachment(a.id, file)}
+          />
+          <Button
+            variant="quiet"
+            aria-label={`Remove pasted image ${i + 1}`}
+            onClick={() => props.onRemoveAttachment(a.id)}
+          >
+            ×
+          </Button>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** Under the text: the hints, or what stands in their place, and Send. */
 function Foot(props: { tools: ReactNode; hint: ReactNode; send: string; disabled: boolean; onSend: () => void }) {
@@ -192,7 +252,7 @@ function Queued(props: {
 /**
  * The message box, in a band on your colour under the chat. Enter and Send send, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
  * block. `/` at the start opens the command menu; `!` at the start runs the line in the session's shell,
- * unless an image is attached.
+ * unless an image or a note is attached.
  */
 export function Composer(props: ComposerProps) {
   const {
@@ -204,7 +264,6 @@ export function Composer(props: ComposerProps) {
     disabled,
     commands,
     history,
-    attachments,
     onAttach,
     mac = isMac(),
   } = props;
@@ -222,9 +281,9 @@ export function Composer(props: ComposerProps) {
     recall.forget();
     onSend(value);
   };
-  // A line with an image goes to Claude as a message, `!` or not.
-  const imageless = attachments.length === 0;
-  const shell = imageless && /^\s*!/.test(value);
+  // A line with an image or a note goes to Claude as a message, `!` or not.
+  const bare = !carries(props);
+  const shell = bare && /^\s*!/.test(value);
   const sendable = canSend(props);
 
   useEffect(() => {
@@ -312,8 +371,8 @@ export function Composer(props: ComposerProps) {
         ref={setFrame}
         className="kd-composer-frame"
         data-shell={shell || undefined}
-        // Shell mode says in words what will happen, and images need their row.
-        data-line={(props.oneLine && !shell && imageless) || undefined}
+        // Shell mode says in words what will happen, and what goes with the message needs its row.
+        data-line={(props.oneLine && !shell && bare) || undefined}
       >
         <TriggerMenu
           triggers={triggersFor(commands)}
@@ -357,29 +416,10 @@ export function Composer(props: ComposerProps) {
             </TriggerMenuList>
           </TriggerMenuContent>
         </TriggerMenu>
-        {attachments.length > 0 && (
-          <div className="kd-attachments">
-            {attachments.map((a, i) => (
-              <span key={a.id} className="kd-attachment">
-                <PastedImage
-                  src={dataUrl(a)}
-                  alt={`Pasted image ${i + 1}`}
-                  onDrawn={(file) => props.onReplaceAttachment(a.id, file)}
-                />
-                <Button
-                  variant="quiet"
-                  aria-label={`Remove pasted image ${i + 1}`}
-                  onClick={() => props.onRemoveAttachment(a.id)}
-                >
-                  ×
-                </Button>
-              </span>
-            ))}
-          </div>
-        )}
+        {!bare && <Attachments {...props} />}
         <Foot
           tools={props.tools}
-          hint={<Hint shell={shell} imageless={imageless} />}
+          hint={<Hint shell={shell} bare={bare} />}
           send={shell ? "Run" : "Send"}
           disabled={!sendable}
           onSend={() => {

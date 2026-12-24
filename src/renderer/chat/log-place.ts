@@ -63,6 +63,8 @@ function readOn({ block, share, over, width }: Reading, log: Element): void {
 interface PlaceProps {
   /** An empty session scrolls as one, message box and all, so following the log's end would take the box out of view. */
   follows: boolean;
+  /** You write on what the log shows: it stays there, and follows again after. */
+  holds: boolean;
   messages: readonly unknown[];
   /** What else moves the bottom when it changes. */
   cards: unknown;
@@ -74,14 +76,14 @@ interface PlaceProps {
 }
 
 /** The log's scrolling. `missed`: the newest turn ended, or waits, under the older ones you are reading. */
-export function useLogPlace({ follows, messages, cards, working, waits, news }: PlaceProps) {
+export function useLogPlace({ follows, holds, messages, cards, working, waits, news }: PlaceProps) {
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const reading = useRef<Reading | null>(null);
-  const now = useRef({ messages, working, waits });
-  now.current = { messages, working, waits };
+  const now = useRef({ messages, working, waits, holds });
+  now.current = { messages, working, waits, holds };
   const [missed, setMissed] = useState(false);
 
   /** Keeps what you read at the top if the log's width has changed since you got there. */
@@ -131,12 +133,12 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
   const landed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (!follows) return;
+    if (!follows || holds) return;
     const first = !landed.current && messages.length > 0;
     if (first) landed.current = true;
     if (first && !working && !waits) land();
     else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
-  }, [messages, cards, working]);
+  }, [messages, cards, working, holds]);
 
   // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom. A
   // session you switch away from is hidden, so its log has no height until you come back.
@@ -155,7 +157,7 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
       else if (left) {
         comeBack(left);
         left = null;
-      } else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+      } else if (pinned.current && !now.current.holds) end.current?.scrollIntoView({ block: "end" });
       else goOn();
     });
     if (log.current) resized.observe(log.current);
