@@ -1376,9 +1376,9 @@ export class AzureDevOps {
     return this.viewed.of(this.pull(key));
   }
 
-  /** You marked a file viewed, or not any more; rejects when that couldn't be kept for the next launch. */
-  async markViewed(key: PullKey, file: ViewedFile, on: boolean): Promise<void> {
-    const kept = this.viewed.mark(this.pull(key), file, on);
+  /** You marked files viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  async markViewed(key: PullKey, files: readonly ViewedFile[], on: boolean): Promise<void> {
+    const kept = this.viewed.mark(this.pull(key), files, on);
     this.tell(null);
     try {
       await kept;

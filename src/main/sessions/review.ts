@@ -23,7 +23,7 @@ import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 
-/** This turn, Since I looked (what the row last counted), Since my review, Whole session, Branch vs main, or Not committed. */
+/** This turn, Since I looked (what the row last counted, or your review after it), Since my review, Whole session, Branch vs main, or Not committed. */
 export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
@@ -49,10 +49,12 @@ export class Reviews {
       cwd: string;
       start: Promise<Kept>;
       turn?: Promise<Kept>;
-      review?: Promise<Kept>;
-      looked?: Promise<Kept>;
-      /** Where the last count that found changes began: what Since I looked shows from. */
-      counted?: Promise<Kept>;
+      /** The folder as Review last read it: what the user sees, though Claude may have gone on since. */
+      read?: Point;
+      review?: Point;
+      looked?: Promise<Kept> | Point;
+      /** Where the last count that found changes began, or the review sent after it: what Since I looked shows from. */
+      counted?: Promise<Kept> | Point;
     }
   >();
 
@@ -82,12 +84,17 @@ export class Reviews {
     await session.turn;
   }
 
-  /** Keeps the folder as it is when the user sends a review, for Since my review. Resolves once it is kept. */
+  /**
+   * Keeps the folder as Review last read it when the user sends a review: for Since my review, for the row's count,
+   * and for Since I looked until that count finds changes. Resolves once it is kept.
+   */
   async reviewed(id: string): Promise<void> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
-    session.review = pointOf(session.cwd);
-    await session.review;
+    const point = session.read ?? (await pointNow(session.cwd));
+    session.review = point;
+    session.looked = point;
+    session.counted = point;
   }
 
   /** Keeps the folder as it is when the user stops looking at a session, for what changed since. Never rejects. */
@@ -106,6 +113,7 @@ export class Reviews {
   async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    const { counted } = session;
     const from = session.looked ?? session.start;
     const point = await from;
     if ("error" in point) throw point.error;
@@ -113,7 +121,8 @@ export class Reviews {
     const read = files.filter((f) => !isGenerated(f));
     const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
     // Since I looked stays on what was counted while you read it, though looking away moves the mark.
-    if (count.added + count.removed > 0) session.counted = from;
+    // A review sent while this counted has settled it.
+    if (count.added + count.removed > 0 && session.counted === counted) session.counted = from;
     return count;
   }
 
@@ -145,7 +154,18 @@ export class Reviews {
     return revertHunk(session.cwd, path, hunk);
   }
 
+  /** What Review shows in `scope`. */
   async diff(id: string, scope: ReviewScope): Promise<FileDiff[]> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
+    const read = await pointNow(session.cwd);
+    const files = await this.changes(id, scope);
+    session.read = read;
+    return files;
+  }
+
+  private async changes(id: string, scope: ReviewScope): Promise<FileDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     if (scope === "branch")
@@ -164,7 +184,7 @@ export class Reviews {
 
   /** The files session `id` has changed since it started, without their diffs. */
   async changed(id: string): Promise<ChangedFile[]> {
-    const files = await this.diff(id, "session");
+    const files = await this.changes(id, "session");
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     const root = await repoRoot(session.cwd);

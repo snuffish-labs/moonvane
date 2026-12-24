@@ -21,7 +21,7 @@ export type SuggestedComment = { path: string; line: number; text: string };
 export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boolean };
 
 /**
- * One part of the pull request to read as a whole (board PRV-Chapters): what it is, its story in one line, what to
+ * One part of the pull request to read as a whole: what it is, its story in one line, what to
  * check in it, its files, and about how many minutes it takes (0: skim it).
  */
 export type Chapter = { title: string; story: string; note: string; paths: string[]; minutes: number };

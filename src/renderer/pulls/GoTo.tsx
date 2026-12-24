@@ -216,11 +216,10 @@ export function useGoTo(props: {
   /** Whether this is the review the window's keys act on: a session's may be hidden, or quiet beside another. */
   active: boolean;
   tab: ReviewTab;
-  lens: "files" | "chapters";
   show: (place: Place) => void;
   go: (place: Place, keep: boolean) => void;
 }) {
-  const { active, tab, lens, show, go } = props;
+  const { active, tab, show, go } = props;
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<string | null>(null);
   const [going, setGoing] = useState<{ place: Place; keep: boolean } | null>(null);
@@ -236,10 +235,10 @@ export function useGoTo(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, [active]);
   useEffect(() => {
-    if (tab !== "files" || lens !== "files" || going === null) return;
+    if (tab !== "files" || going === null) return;
     go(going.place, going.keep);
     setGoing(null);
-  }, [tab, lens, going, go]);
+  }, [tab, going, go]);
   const onGo = (place: Place, keep: boolean) => {
     if (!keep) setOpen(false);
     show(place);
