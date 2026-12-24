@@ -588,7 +588,7 @@ describe("Plans", () => {
       await h.sessions.start(h.cwd, null, OTHER);
       for (const claude of [CLAUDE, OTHER]) writeTranscript(h.projects, claude, h.cwd, 1000);
       await runAndSend(h);
-      const refused = 'Phase 2 already runs in the session "Checkout work". Run it there.';
+      const refused = 'Phase 2 already runs in the session "Checkout work". Run it there, or archive that one first.';
       await expect(runAndSend(h, "2")).rejects.toThrow(refused);
       expect(h.plans.view("2")).toBeNull();
       expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
@@ -603,6 +603,105 @@ describe("Plans", () => {
       await h.sessions.archive("2");
       await runAndSend(h);
       expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
+      await h.cleanup();
+    });
+
+    it("starts no new session on a phase that an open session still works on, until that one ends it or stops", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null, CLAUDE, "Checkout work");
+      writeTranscript(h.projects, CLAUDE, h.cwd, 1000);
+      await runAndSend(h);
+      const refused = 'Phase 2 already runs in the session "Checkout work". Run it there, or archive that one first.';
+      await expect(h.plans.run({ cwd: h.cwd })).rejects.toThrow(refused);
+      expect(h.started).toHaveLength(1);
+
+      const first = h.live.get("1") as FakeSession;
+      first.info.state = "stopped";
+      expect((await h.plans.run({ cwd: h.cwd }))?.id).toBe("2");
+      await h.learn("2", OTHER);
+      // Started again, the first has lost the phase to the second.
+      first.info.state = "running";
+      await expect(runAndSend(h)).rejects.toThrow("Phase 2 already runs in the session");
+
+      await h.sessions.archive("2");
+      // The first is open again, so the phase is its own once more until it closes.
+      await expect(h.plans.run({ cwd: h.cwd })).rejects.toThrow('runs in the session "Checkout work"');
+      await h.sessions.archive("1");
+      expect((await h.plans.run({ cwd: h.cwd }))?.id).toBe("3");
+      await h.learn("3", THIRD);
+      // Said done but never ticked, the phase runs again, and its new session holds it as the first did.
+      h.plans.calledDone("3");
+      expect((await h.plans.run({ cwd: h.cwd }))?.id).toBe("4");
+      await expect(h.plans.run({ cwd: h.cwd })).rejects.toThrow("Phase 2 already runs in the session");
+      await h.cleanup();
+    });
+
+    it("ends a phase run again only for the session that has it now", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      h.plans.calledDone("1");
+      await h.untilPhaseDones(1);
+      await h.plans.run({ cwd: h.cwd });
+      // Also before the new session's first turn.
+      expect(h.plans.calledDone("1")).toBe(false);
+      await h.learn("2", OTHER);
+      await expect(h.plans.run({ cwd: h.cwd })).rejects.toThrow("Phase 2 already runs in the session");
+      writeFileSync(h.plan, TICKED);
+      await h.untilPhaseDones(3);
+      // The first's card goes when the phase starts again.
+      expect(h.phaseDones).toMatchObject([
+        ["1", { phase: 2 }],
+        ["1", null],
+        ["2", { phase: 2, ticked: true }],
+      ]);
+      await h.cleanup();
+    });
+
+    it("lets a new session run a phase whose session's Claude Code ended by itself", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      (h.live.get("1") as FakeSession).info.stoppedAt = 1;
+      expect((await h.plans.run({ cwd: h.cwd }))?.id).toBe("2");
+      await h.cleanup();
+    });
+
+    it("gives a phase back to its first session once the one that took it over is closed", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const { file } = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(file, null, null);
+      await h.learn("2", OTHER);
+      expect(h.plans.calledDone("1")).toBe(false);
+      await h.sessions.archive("2");
+      expect(h.plans.calledDone("1")).toBe(true);
+      await h.cleanup();
+    });
+
+    it("leaves a phase to the later session when the first one's first turn comes after it", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      const first = h.live.get("1") as FakeSession;
+      first.info.state = "stopped";
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("2", OTHER);
+      first.info.state = "running";
+      await h.learn("1", CLAUDE);
+      expect(await saved(h)).toEqual([[[2, OTHER]]]);
+      expect(h.plans.calledDone("1")).toBe(false);
+      expect(h.plans.calledDone("2")).toBe(true);
+      await h.cleanup();
+    });
+
+    it("starts one session when the same phase is run twice at once", async () => {
+      const h = makeHarness();
+      const runs = await Promise.allSettled([h.plans.run({ cwd: h.cwd }), h.plans.run({ cwd: h.cwd })]);
+      expect(runs.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(runs.find((r) => r.status === "rejected")?.reason.message).toBe(
+        "A session for phase 2 is starting already.",
+      );
+      expect(h.started).toHaveLength(1);
       await h.cleanup();
     });
 

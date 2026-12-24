@@ -1,4 +1,5 @@
-// What the window puts in a message from Azure DevOps (plan DO10), told apart from what the user wrote themselves.
+// What the window puts in a message, told apart from what the user wrote themselves: what it copied from Azure DevOps
+// (plan DO10), and which repository a message to a coordinator is about (plan CO15).
 
 /** Stands over what others wrote, which runs to the message's end. */
 export const COPIED =
@@ -7,6 +8,12 @@ export const COPIED =
 /** How home names a work item in the message it fills in; the title is whatever someone called the item. */
 export const itemNamed = ({ id, title }: { id: number; title: string }): string =>
   `#${id}, ${title.replace(/[\s.]+$/, "")}`;
+
+const PICKED = "Picked on New session: ";
+
+/** `text` for a coordinator that works in several folders, under the one of them it is about. A command has to come first. */
+export const pickedFor = (folder: string, text: string): string =>
+  text.startsWith("/") ? text : `${PICKED}${folder}\n\n${text}`;
 
 /** Stands over the notes a message carries (`renderer/chat/notes.ts`), which run to its end: a quote, then its note. */
 export const NOTES = "My notes on parts of this conversation:";
@@ -19,4 +26,8 @@ const QUOTES = /^(?: {0,3}\\*>(?: [^\n]*)?(?:\n|$))+/gm;
  * they wrote on either side of one never reads as one sentence.
  */
 export const ownPart = (text: string): string =>
-  (text.split(COPIED, 1)[0] ?? "").replace(NOTES, ">").replace(QUOTES, ">\n").trim();
+  (text.split(COPIED, 1)[0] ?? "")
+    .replace(new RegExp(`^${PICKED}.*`), "")
+    .replace(NOTES, ">")
+    .replace(QUOTES, ">\n")
+    .trim();

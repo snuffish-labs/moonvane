@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clockTime } from "../../../src/renderer/clock.js";
 import type { NoteDrafts } from "../../../src/renderer/coordinator/coordinator-tab.js";
 import { NotesPage } from "../../../src/renderer/coordinator/Notes.js";
-import type { Note, RepositoryNotes } from "../../../src/shared/notes.js";
+import type { FolderNotes, Note, RepositoryNotes } from "../../../src/shared/notes.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = new Date(2026, 11, 23, 14).getTime();
@@ -28,32 +28,38 @@ const some: RepositoryNotes = {
 };
 const none: RepositoryNotes = { subjects: [], unread: [] };
 
+const WEB = "/work/shop-web";
+const EMPTY: NoteDrafts = { added: null, edited: null };
+
 /** The page, with the window keeping what you type. */
 function Page({ source, from }: { source: Parameters<typeof NotesPage>[0]["source"]; from: Partial<NoteDrafts> }) {
-  const [drafts, setDrafts] = useState<NoteDrafts>({ added: null, edited: null, ...from });
-  const onDraft = (part: Partial<NoteDrafts>) => setDrafts((all) => ({ ...all, ...part }));
-  return <NotesPage {...{ source, drafts, onDraft }} id="co" cwd="/work/shop-web" now={NOW} />;
+  const [drafts, setDrafts] = useState<Record<string, NoteDrafts>>({ [WEB]: { ...EMPTY, ...from } });
+  const onDraft = (folder: string, part: Partial<NoteDrafts>) =>
+    setDrafts((all) => ({ ...all, [folder]: { ...(all[folder] ?? EMPTY), ...part } }));
+  return <NotesPage {...{ source, drafts, onDraft }} id="co" now={NOW} />;
 }
+/** What main says of notes on shop-web alone, or as it is. */
+const inWeb = (notes: RepositoryNotes | FolderNotes[]) => (Array.isArray(notes) ? notes : [{ folder: WEB, ...notes }]);
 
 /** Draws the page of the coordinator in shop-web; `push` is main's next word on its notes. */
-function show(first: RepositoryNotes | Error, drafts: Partial<NoteDrafts> = {}) {
-  let push: (notes: RepositoryNotes) => void = () => undefined;
+function show(first: RepositoryNotes | FolderNotes[] | Error, drafts: Partial<NoteDrafts> = {}) {
+  let push: (notes: FolderNotes[]) => void = () => undefined;
   let last = first;
   const source = {
-    on: vi.fn((_id: string, fn: (notes: RepositoryNotes) => void, onError: (err: Error) => void) => {
+    on: vi.fn((_id: string, fn: (notes: FolderNotes[]) => void, onError: (err: Error) => void) => {
       push = fn;
       if (last instanceof Error) onError(last);
-      else fn(last);
+      else fn(inWeb(last));
       return () => undefined;
     }),
-    add: vi.fn(async (_id: string, _subject: string, _text: string) => undefined),
-    edit: vi.fn(async (_id: string, _note: string, text: string) => `id of ${text}`),
-    remove: vi.fn(async (_id: string, _note: string) => undefined),
+    add: vi.fn(async (_id: string, _folder: string, _subject: string, _text: string) => undefined),
+    edit: vi.fn(async (_id: string, _folder: string, _note: string, text: string) => `id of ${text}`),
+    remove: vi.fn(async (_id: string, _folder: string, _note: string) => undefined),
   };
   render(<Page source={source} from={drafts} />);
   return {
     ...source,
-    push: (notes: RepositoryNotes) => act(() => push(notes)),
+    push: (notes: RepositoryNotes) => act(() => push(inWeb(notes))),
     /** What the files say when they are read next. */
     onDisk: (notes: RepositoryNotes) => {
       last = notes;
@@ -70,6 +76,40 @@ const field = (name: string) =>
   screen.queryByRole<HTMLInputElement>(name === "Subject" ? "combobox" : "textbox", { name });
 const type = (name: string, text: string) => fireEvent.change(field(name) as HTMLElement, { target: { value: text } });
 const key = (name: string, at: Element | Window = window) => fireEvent.keyDown(at, { key: name });
+
+describe("the notes on two repositories", () => {
+  const API = "/work/shop-api";
+  const twice = (): FolderNotes[] => [
+    { folder: WEB, ...some },
+    // A line that both have is a note of each, with the same id.
+    { folder: API, subjects: [{ name: "Rates", notes: [LOCKFILE] }], unread: ["rates.md: no such file"] },
+  ];
+
+  it("stand apart, with an index each, and what can't be read by the repository it is of", () => {
+    show(twice());
+    expect(rows("Index for shop-web")).toEqual(["Build and install1 line", "Reports2 lines"]);
+    expect(rows("Index for shop-api")).toEqual(["Rates1 line"]);
+    expect(rows(NOTES)).toHaveLength(3);
+    expect(rows("Notes for shop-api")).toEqual([expect.stringMatching(/^Make a new lockfile\./)]);
+    expect(screen.getByRole("group", { name: "shop-api" }).textContent).toContain("rates.md: no such file");
+    expect(screen.getByRole("group", { name: "shop-web" }).textContent).not.toContain("rates.md");
+  });
+
+  it("are written and removed each in its own, with the keys for the one you were in last", async () => {
+    const page = show(twice());
+    const theirs = within(screen.getByRole("region", { name: "Notes for shop-api" }));
+    const remove = theirs.getByRole("button", { name: /^Remove/ });
+    act(() => remove.focus());
+    key("n", remove);
+    expect(screen.getByRole("region", { name: "Notes for shop-api" }).contains(field("Note"))).toBe(true);
+    type("Subject", "Rates");
+    type("Note", "They are in cents.");
+    await act(async () => void fireEvent.submit(field("Note")?.closest("form") as HTMLElement));
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", API, "Rates", "They are in cents.");
+    await act(async () => void fireEvent.click(theirs.getByRole("button", { name: /^Remove/ })));
+    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", API, LOCKFILE.id);
+  });
+});
 
 describe("a coordinator's Notes", () => {
   it("counts each subject's lines and lists the notes, newest first, with where and when they are from", () => {
@@ -126,7 +166,7 @@ describe("a note of yours", () => {
     type("Subject", "Reports");
     type("Note", "Its fixtures are in UTC.");
     await act(async () => void key("Enter", field("Note") as Element));
-    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Reports", "Its fixtures are in UTC.");
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", WEB, "Reports", "Its fixtures are in UTC.");
     expect(field("Note")).toBeNull();
     expect(document.activeElement).toBe(button(/^New note/));
     key("e");
@@ -172,7 +212,7 @@ describe("a note that is there", () => {
     expect(field("Subject")).toBeNull();
     type("Note", "It takes 5 minutes.");
     await click(/^Save note/);
-    expect(page.edit).toHaveBeenCalledExactlyOnceWith("co", MINUTES.id, "It takes 5 minutes.");
+    expect(page.edit).toHaveBeenCalledExactlyOnceWith("co", WEB, MINUTES.id, "It takes 5 minutes.");
     expect(document.activeElement).toBe(button(/^Edit/));
     // It is another line now, and still the one you are on.
     page.push({ ...some, subjects: [{ name: "Reports", notes: [LOCKFILE, note("It takes 5 minutes.")] }] });
@@ -207,7 +247,7 @@ describe("a note that is there", () => {
     const page = show(some);
     page.remove.mockRejectedValueOnce(new Error("main said no"));
     await click("Remove “Make a new lockfile.”");
-    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", LOCKFILE.id);
+    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", WEB, LOCKFILE.id);
     expect(document.activeElement).toBe(button(/^New note/));
     expect(screen.getByRole("alert").textContent).toContain("“Make a new lockfile.” is still there: main said no");
     await click("Remove “Typed by hand.”");

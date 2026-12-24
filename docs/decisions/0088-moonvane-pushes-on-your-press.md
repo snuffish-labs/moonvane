@@ -52,4 +52,5 @@ be taken back, so the question is who may start one, and what exactly it sends.
   names on the proposal card.
 - A session can change where `origin` points while it works. The page has the address as the line's tooltip, and a change
   after you saw it stops the push.
-- Whether a session may push by itself is up to its own mode and your words, not to this.
+- A session of a coordinator's that pushes by itself asks you with a card first, whatever its mode
+  ([0090](0090-a-coordinators-session-asks-before-it-sends.md)).
