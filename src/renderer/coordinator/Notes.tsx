@@ -49,7 +49,7 @@ function useNotes(source: MoonVaneBridge["notes"], id: string) {
   return { notes, unread };
 }
 
-/** `from #4220 · 11:05`; `from you` for a line you typed in the file. */
+/** Which session it is from, by its work item, and when; `from you` for a note of yours. */
 const originOf = ({ from, at }: Note, now: number) =>
   [`from ${from === null ? "you" : shortName(from)}`, at !== null && clockTime(at, now)].filter(Boolean).join(" · ");
 
