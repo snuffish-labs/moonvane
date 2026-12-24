@@ -20,7 +20,7 @@ For UI changes:
 
 - [ ] Role tokens only; no new sizes, radii or spacing outside `DESIGN.md`
 - [ ] Shortcuts shown as key chips; works with the keyboard alone; reduced motion handled
-- [ ] Design decisions (if any) picked by Snuffish from three drawn directions, linked here: <!-- or "none": the approved board settles it -->
+- [ ] Design decisions (if any) picked by the user from three drawn directions, linked here: <!-- or "none": the approved board settles it -->
 - [ ] Canvas board(s) named here: <!-- e.g. *Review a screen* -->
 - [ ] Mockup-vs-build side-by-side in Mocha and Latte at 1440×900 attached, with the board's example data
 - [ ] Every remaining difference from the board listed under Follow-ups

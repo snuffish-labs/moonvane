@@ -20,6 +20,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
@@ -90,7 +91,8 @@ function ScreenView({ screen, onOpen }: { screen: ScreenAsk; onOpen: () => void 
 }
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
-  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return null;
+  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
+    return null;
   if (e.shiftKey && (e.key === "R" || e.key === "r")) return surface.recommended;
   if (!surface.multi && !e.shiftKey && e.key >= "1" && e.key <= "9")
     return surface.choices[Number(e.key) - 1]?.id ?? null;
@@ -248,7 +250,9 @@ function OpenBody(props: {
 }) {
   const { item, skip, onOpenItem, onNotNow, onFix, ...rest } = props;
   if ("build" in item)
-    return <BuildView build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />;
+    return (
+      <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
+    );
   if ("mention" in item)
     return (
       <MentionView
@@ -588,7 +592,8 @@ export function NeedsYou(props: NeedsYouProps) {
         e.ctrlKey ||
         e.altKey ||
         typing(e.target) ||
-        inList(e.target)
+        inList(e.target) ||
+        sheetOpen()
       )
         return;
       e.preventDefault();

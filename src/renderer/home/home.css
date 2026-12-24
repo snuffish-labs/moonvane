@@ -7,10 +7,10 @@
   height: 100%;
   flex-direction: column;
 }
+/* Always one row: in a narrow window its buttons cut their words rather than wrap. */
 .kd-home-tools {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -20,12 +20,24 @@
 }
 /* A long folder name is cut, so the row keeps its shape; the button's title has the path. */
 .kd-home-folder {
+  /* It gives way first, as the question over the box names it too, but its icon and key chip stay whole. */
+  flex-shrink: 9999;
+  min-width: calc(var(--space-16) + var(--space-12));
   max-width: calc(3 * var(--space-16));
 }
-.kd-home-folder > span {
+.kd-home-folder > span,
+.kd-home-where > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-home-where,
+.kd-home-tools > .kd-select {
+  min-width: 0;
+}
+.kd-home-where[data-on] {
+  border-color: var(--pick);
+  background: var(--surface-high);
 }
 .kd-home-folder-icon {
   flex: none;
@@ -75,6 +87,7 @@
 }
 /* Mode and model, drawn like the secondary buttons beside them. */
 .kd-home-pick {
+  min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-2);
   border: var(--rule) solid var(--line-control);
@@ -82,6 +95,7 @@
   background: transparent;
   color: var(--fg);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .kd-home-pick:hover {

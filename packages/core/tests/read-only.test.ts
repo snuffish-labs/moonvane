@@ -33,14 +33,14 @@ const baseRequest: ReadOnlyRequest = {
 };
 
 describe("runReadOnly", () => {
-  it("enforces read-only tools, no persistence, no settings, dontAsk and subscription check for plain text", async () => {
+  it("enforces read-only tools, no persistence, no settings, no memory of the folder, dontAsk and subscription check for plain text", async () => {
     const { query, asked } = fake([init, result({ result: "Short answer." })]);
     const done = await runReadOnly(baseRequest, cfg(query));
     expect(done).toEqual({ result: "Short answer." });
     expect(asked[0]?.prompt).toBe("Summarize this repo.");
     expect(asked[0]?.options).toMatchObject({
       pathToClaudeCodeExecutable: "/usr/local/bin/claude",
-      env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" },
+      env: { CLAUDE_CODE_OAUTH_TOKEN: "tok", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
       cwd: "/work/shop-web",
       persistSession: false,
       settingSources: [],

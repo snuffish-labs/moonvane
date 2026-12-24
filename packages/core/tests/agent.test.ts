@@ -187,7 +187,7 @@ describe("agent.ts buildOptions", () => {
 });
 
 describe("agent.ts read-only session", () => {
-  it("has only the read tools and the one that suggests a comment, no settings and dontAsk, whatever else the session was given", () => {
+  it("has only the read tools and the one that suggests a comment, no settings, no memory of the folder and dontAsk, whatever else the session was given", () => {
     const o = buildOptions(
       config({
         readOnly: true,
@@ -202,6 +202,7 @@ describe("agent.ts read-only session", () => {
       tools: ["Read", "Grep", "Glob"],
       allowedTools: ["Read", "Grep", "Glob", "mcp__moonvane_review__suggest_comment"],
       settingSources: [],
+      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
       strictMcpConfig: true,
       permissionMode: "dontAsk",
       // Only how to cite a line: nothing of the feature's prompt.
