@@ -1,6 +1,6 @@
 # 1611. Snuffish picks each design from three directions
 
-- **Status:** Accepted
+- **Status:** Accepted; any user picks, not only Snuffish, since [1614](1614-any-user-picks-the-design.md)
 - **Date:** 2026-12-24
 
 ## Context
@@ -16,7 +16,7 @@ lets them pick. Mocka was picked from drawn directions the same way.
 
 A design decision is Snuffish's. When work may need one, the agent proposes three drawn directions with its
 recommendation, and builds none of them until Snuffish has picked. Meanwhile it carries on with whatever doesn't depend
-on the pick. [`AGENTS.md`](../../AGENTS.md#design-decisions-are-snuffishs) says what counts and how to ask.
+on the pick. [`AGENTS.md`](../../AGENTS.md#design-decisions-are-the-users) says what counts and how to ask.
 
 Every other choice is still the agent's to make.
 
