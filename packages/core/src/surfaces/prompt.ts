@@ -68,6 +68,35 @@ export const SURFACE_PROMPT_EXAMPLES = {
 </svg>
 """
 }`,
+  code: `surface "queue" title="How a queue grows" slot=stage wait=false {
+  sandbox label="Crates waiting at the dock" """
+<style>
+  label { display: grid; gap: 4px; margin-bottom: 12px }
+  input { accent-color: var(--accent) }
+  rect { fill: var(--series-1) }
+  text { fill: var(--fg-2); font-size: 13px }
+</style>
+<label><span>Trucks an hour: <output id="rate">6</output></span><input id="trucks" type="range" min="1" max="12" value="6"></label>
+<svg id="hours" viewBox="0 0 480 180" role="img" aria-label="Crates waiting, hour by hour"></svg>
+<script>
+  const draw = () => {
+    rate.value = trucks.value;
+    let bars = "";
+    let waiting = 0;
+    for (let h = 0; h < 8; h++) {
+      waiting = Math.max(0, waiting + trucks.value * 4 - 20);
+      const tall = Math.min(140, waiting);
+      const x = h * 60;
+      bars += '<rect x="' + x + '" y="' + (160 - tall) + '" width="44" height="' + tall + '" rx="4"/>';
+      bars += '<text x="' + (x + 22) + '" y="176" text-anchor="middle">' + (h + 1) + ' h</text>';
+    }
+    hours.innerHTML = bars;
+  };
+  trucks.oninput = draw;
+  draw();
+</script>
+"""
+}`,
 } as const;
 
 export const SURFACE_PROMPT = `## MoonVane Surfaces (DSL over AG-UI)
@@ -152,3 +181,18 @@ ${SURFACE_PROMPT_EXAMPLES.mockup}
 ### Replies & Live Actions
 - Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; score <option>.<criterion>=n; edit @id "old" -> "new"; comment @id "..."; pin @frame "..." x=40 y=12.5; token --k "v"; source @id "path:line"; note "..." }\` block. A name that isn't plain, such as one with a space, is quoted: \`mix "Side bar" "a"\`, \`score "<option>" "<criterion>" n\`, \`token "<name>" "v"\`, \`comment "a.Side bar" "..."\` (no \`@\`; \`edit\` and \`source\` too). Follow every pick, edit, mix, comment, and pin directly. A \`pin\` is a note on one spot of a frame: \`x\` and \`y\` are percentages of its width and height, from its top left. \`source\` names the file behind a changed node: make the change there. For \`token\` it's each frame's, and for \`mix\` the picked option's part, where the change goes, and the part mixed in, where its design comes from. \`score\` lists only the matrix scores the user changed: the rest stand as you set them, and 0 means they cleared one. A comment on a node inside \`each\` names the item by its \`$index\`: \`comment @snippet[1] "..."\` (nested loops: \`@snippet[0][2]\`; a code line range: \`@snippet[1]:4-6\`).
 - Live \`emit("name", payload?)\` clicks on open surfaces arrive as \`surface-event "<id>" { action "<name>" payload=... ui=... }\`; handle the action and update the open surface in place with \`surface_patch\`. A click on a blocking surface ends its \`surface_open\` call with that event, and the surface stays open without blocking.`;
+
+/** Follows `SURFACE_PROMPT` in a session where drawings with code are on (decision 0095). */
+export const CODE_DRAWING_PROMPT = `### Drawings with code
+\`sandbox\` (leaf; \`label\`, a short title above it, required; positional \`"""..."""\` body, never \`$data\`) holds a page you write: HTML, CSS, SVG or canvas, and script. Use it only when the picture has to compute: a value worked out from a slider, a simulation, something to drag, shapes made in a loop. All else stays a \`drawing\`, \`diagram\`, \`chart\` or other primitive, which the user can comment on.
+- **Sealed:** no network, storage, clipboard or links, so no library, font or picture from elsewhere. Write all of it out, in the body: no \`<html>\` or \`<head>\`.
+- **Look:** it stands on a tile, \`surface-raised\`, under its \`label\`: no title, card or background of its own. The colours of a \`drawing\` are CSS variables, \`var(--fg-2)\`; use no others. Text is 13px in \`--font-ui\` already; numbers that change are \`tabular-nums\`. A canvas reads the variables with \`getComputedStyle\`, and draws again on the window's \`moonvane-look\` event.
+- **Size:** about 470px wide, and as tall as its content up to 900px. Give an \`svg\` a \`viewBox\` about 480 wide, so its words keep their size, and never size by \`vh\`. Keep room around what moves: check the smallest and largest value of each control.
+- **Controls:** real \`input\`, \`button\` and \`select\` elements with a label and the value beside it, so they work by keyboard. Start with a picture worth seeing, not an empty one.
+- **Motion:** only while something happens, then stop asking for frames: a page that keeps a processor core busy for 10 seconds is ended. When \`moonvane.reducedMotion\` is true, go straight to the end.
+- **Talking:** \`moonvane.onData(fn)\` calls \`fn\` with \`$data\`, now and after each \`surface_patch\` of it. \`moonvane.emit("name", payload)\` in a click handler sends you a \`surface-event\`; use it when the user picks something you act on, not for each change.
+- **Mistakes:** the action \`fix-drawing\` means that its script failed or that it was ended, with why in \`problem\`. Open the surface again under the same id, with the page put right.
+
+\`\`\`kdl
+${SURFACE_PROMPT_EXAMPLES.code}
+\`\`\``;
