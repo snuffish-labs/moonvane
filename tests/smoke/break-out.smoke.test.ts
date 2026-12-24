@@ -178,6 +178,48 @@ describe("a drawing with code that tries to get out", () => {
     await expect.poll(typed).toEqual(["not yours", "ac"]);
   }, 30_000);
 
+  it("tells Claude only what the user pressed, and hears the surface's data and its own mistakes", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const talker = `<button id="go">Go</button><output id="vans"></output><script>
+const tries = [];
+const told = (what, payload) => { try { moonvane.emit(what, payload); tries.push("sent"); } catch (e) { tries.push(e.message); } };
+told("on-its-own");
+parent.postMessage({ emit: "behind-its-back", payload: "" }, "*");
+moonvane.onData((data) => { vans.textContent = data.vans ?? "none"; });
+go.onclick = () => { told("not a name"); told("too-long", "x".repeat(2000)); told("pick-route", { stops: [2, 1] }); told("and-more"); };
+setTimeout(() => missing(), 0);
+</script>`;
+    await page.evaluate(`{
+      const post = smokePort.postMessage.bind(smokePort);
+      window.told = [];
+      smokePort.postMessage = (m, ...rest) => { if (m.includes?.("surface-action")) told.push(JSON.parse(m)); post(m, ...rest); };
+    }`);
+    const body = `sandbox label="Talker" """\n${talker}\n"""`;
+    const drawing = await open("talker", body);
+    await expect.poll(() => drawing.locator("#vans").textContent()).toBe("none");
+    await page.getByRole("figure").getByRole("alert").waitFor();
+    expect(await page.getByRole("figure").getByRole("alert").textContent()).toContain(
+      "This drawing has a mistake: ReferenceError: missing is not defined (line 8)",
+    );
+    const told = () => page.evaluate("told.map(({ action, payload }) => [action, payload])");
+    expect(await told()).toEqual([]);
+
+    await drawing.locator("#go").click();
+    await expect.poll(told).toEqual([["pick-route", { stops: [2, 1] }]]);
+    const frame = page.frames().find((f) => f.url().startsWith("drawing://"));
+    expect(await frame?.evaluate("tries")).toEqual([
+      "moonvane.emit works only when the user pressed something",
+      "moonvane.emit needs a name of letters, digits, - and _",
+      "moonvane.emit sends at most 2000 characters",
+      "sent",
+      "sent",
+    ]);
+    await open("talker", body, { vans: 4 });
+    await expect.poll(() => drawing.locator("#vans").textContent()).toBe("4");
+    expect(await frame?.evaluate("tries.length")).toBe(5);
+  }, 30_000);
+
   it("is ended when it runs away, alone, while the window goes on", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);

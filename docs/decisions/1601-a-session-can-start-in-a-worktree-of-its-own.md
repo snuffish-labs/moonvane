@@ -50,13 +50,13 @@ settles the rest.
 
 ### Where the choice applies
 
-- **New worktree, Coordinate and Run in cloud exclude each other.** A coordinator works in the repository's own folder and
+- **New worktree, Coordinate and Run in cloud exclude each other**, as places in one picker. A coordinator works in the repository's own folder and
   a cloud session in none of yours.
 - **Run as phases runs in the folder itself**, also with the setting on. A new plan is saved there and not committed, so a
   worktree wouldn't have it. The menu says so.
 - **Hand off, Review and Continue stay in the folder they are in.** They go on with work that is there.
 - **New session in this folder means that very folder**, so in a worktree MoonVane made, the setting doesn't apply. You can
-  still turn the switch on.
+  still pick New worktree.
 - **A session from a work item** goes through New session, so the choice and the setting apply.
 - **The setting is MoonVane's own**, in its `settings.json`, kept by the repository's folder. Claude Code wouldn't know it
   in `.claude/settings.local.json`.
@@ -66,7 +66,7 @@ settles the rest.
 ### When there can't be one
 
 A folder without git, a repository without a commit, and a submodule or a clone whose git folder is elsewhere (0072 says
-why) can't have a worktree. The switch looks off, and pressing it, or having the setting on, says why and that the
+why) can't have a worktree. The choice looks off, and picking it, or having the setting on, says why and that the
 session works in the folder itself. When making the worktree fails after Send, the session doesn't start and the window
 says why. It never starts in your folder instead, since you asked for the opposite.
 

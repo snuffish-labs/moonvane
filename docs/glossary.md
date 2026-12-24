@@ -11,7 +11,9 @@ do.
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
+| Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
+| Cloud session | A session that claude.ai runs on a clone from GitHub. MoonVane shows it as a row that takes its state from GitHub alone, and its chat stays on claude.ai ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
 | Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
@@ -39,7 +41,7 @@ do.
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | New plan sheet | The sheet, opened from home or a session, where Claude drafts a plan from a goal, or you write it by hand, then save it or start its phase 1. The plan is a new file in the folder's `docs/plans/`, out of git ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). |
-| New worktree | New session's switch (⌘T) that starts the session in a worktree of its own, on a new branch named after your message ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). |
+| New worktree | New session's choice (⌘T) that starts the session in a worktree of its own, on a new branch named after your message ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in, and VISUAL while code is selected in a review. |
 | Notes | What the sessions of a repository learned, a line each, kept by its coordinator for the sessions it starts later. They order nothing ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
@@ -68,6 +70,7 @@ do.
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is a menu of the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
+| Run in cloud | New session's switch that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |

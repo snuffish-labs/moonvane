@@ -42,8 +42,10 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
   return { home, env, profileDir };
 }
 
+type SurfaceOpener = (id: string, body: string, data?: Record<string, unknown>) => Promise<FrameLocator>;
+
 /** Reloads the page and keeps its session's port, so a test can say what the session would when Claude opens a surface. */
-export async function surfaceOpener(page: Page): Promise<(id: string, body: string) => Promise<FrameLocator>> {
+export async function surfaceOpener(page: Page): Promise<SurfaceOpener> {
   // String scripts: tests typecheck without the DOM lib.
   await page.addInitScript(`addEventListener("message", (e) => {
     if (e.data?.type === "moonvane:session-port" && e.data.port) window.smokePort = e.data.port;
@@ -51,14 +53,14 @@ export async function surfaceOpener(page: Page): Promise<(id: string, body: stri
   await page.reload();
   await expect.poll(() => page.evaluate("!!window.smokePort"), { timeout: 15_000 }).toBe(true);
   /** Opens a surface on the stage, and answers with the first drawing with code in it. */
-  return async (id, body) => {
+  return async (id, body, data = {}) => {
     const dsl = `surface "${id}" title="Code" slot=stage wait=false {\n${body}\n}`;
     const { surface, summary, diagnostics } = parseAndValidateSurface(dsl);
     expect(diagnostics).toEqual([]);
-    const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: Date.now() };
+    const value = { id, rev: 1, surface, summary, data, asker: { kind: "main" }, openedAt: Date.now() };
     const chunk = { type: "CUSTOM", name: "moonvane.surface.open", value, timestamp: value.openedAt };
-    const data = JSON.stringify(JSON.stringify({ type: "chunk", chunk }));
-    await page.evaluate(`smokePort.dispatchEvent(new MessageEvent("message", { data: ${data} }))`);
+    const sent = JSON.stringify(JSON.stringify({ type: "chunk", chunk }));
+    await page.evaluate(`smokePort.dispatchEvent(new MessageEvent("message", { data: ${sent} }))`);
     return page.frameLocator("iframe").first();
   };
 }

@@ -1644,7 +1644,7 @@ says how far. In order, after DR3.
 - ✓ **SB5.** Keep focus with the user, and end a drawing that runs away, board `SB-stopped`
   ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
 
-- **SB6.** Let a drawing with code talk back, and teach Claude to use it
+- **SB6.** Let a drawing with code talk back, board `SB-mistake` (✓), and teach Claude to use it
   ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
 
 ## QT · Quote text in a session
@@ -1672,7 +1672,7 @@ on it is one lane, in order.
 - **CL1.** Measure how often a cloud session reports on its pull request, and fix the brief's words
   ([#1550](https://github.com/snuffish-labs/moonvane/issues/1550)).
 
-- **CL2.** Boards and words for cloud sessions, boards `CL-*`
+- ✓ **CL2.** Boards and words for cloud sessions, boards `CL-*`
   ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)).
 
 - **CL3.** Run in cloud on New session opens claude.ai, boards `CL-new` and `CL-cant`
@@ -1704,10 +1704,10 @@ Several sessions in one repository without sharing files and a branch: New workt
 project, and a suggestion when another session works in the folder. Asked for by Snuffish on 2026-12-24; what each part
 does is in [decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md), and the tracking issue is
 [#1591](https://github.com/snuffish-labs/moonvane/issues/1591). One lane, in order, landing as three pull requests: WT2
-and WT3, then WT4 to WT6, then WT7 and WT8. WT4 waits for CL3, and for Snuffish's
-pick of how New session's buttons stand on one row.
+and WT3, then WT4 to WT6, then WT7 and WT8. WT4 waits for
+the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 
-- **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, once that row is picked
+- **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, on that picker
   ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)).
 
 - **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
