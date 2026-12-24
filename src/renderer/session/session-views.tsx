@@ -6,6 +6,7 @@ import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
 import type { Decisions } from "../coordinator/CoordinatorChat.js";
+import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
@@ -141,10 +142,12 @@ export class SessionViews {
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
   private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
-  private sessionOpeners = new Set<(id: string) => void>();
+  private sessionOpeners = new Set<(id: string, reply: boolean) => void>();
+  private rulesOpeners = new Set<(coordinator: string, draft: string) => void>();
   private ownStoppers = new Set<(id: string, edit: boolean) => void>();
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
+  readonly ruleDrafts = new RuleDrafts();
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -234,10 +237,19 @@ export class SessionViews {
     return () => this.surfaceReopeners.delete(fn);
   }
 
-  /** Calls `fn` with the id of a session, or `NEEDS_YOU`, that is to be shown: it was picked in a coordinator's view. */
-  onOpenSession(fn: (id: string) => void): () => void {
+  /**
+   * Calls `fn` with the id of a session, or `NEEDS_YOU`, that is to be shown: it was picked in a coordinator's view.
+   * With `reply` you are to write to it next.
+   */
+  onOpenSession(fn: (id: string, reply: boolean) => void): () => void {
     this.sessionOpeners.add(fn);
     return () => this.sessionOpeners.delete(fn);
+  }
+
+  /** Calls `fn` with a coordinator's id and the key of one of its `ruleDrafts` when its Rules are to open at that. */
+  onOpenRules(fn: (coordinator: string, draft: string) => void): () => void {
+    this.rulesOpeners.add(fn);
+    return () => this.rulesOpeners.delete(fn);
   }
 
   /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
@@ -456,8 +468,8 @@ export class SessionViews {
     const review = (ask: ReviewAsk) => {
       for (const fn of this.reviewers) fn(id, ask);
     };
-    const show = (what: string) => {
-      for (const fn of this.sessionOpeners) fn(what);
+    const show = (what: string, reply = false) => {
+      for (const fn of this.sessionOpeners) fn(what, reply);
     };
     const empty: EmptyActions = {
       cwd: view.snap.info.cwd,
@@ -512,6 +524,11 @@ export class SessionViews {
               decided={decided}
               onOpen={show}
               onNeedsYou={() => show(NEEDS_YOU)}
+              onReply={(session) => show(session, true)}
+              drafts={this.ruleDrafts}
+              onDraft={(draft) => {
+                for (const fn of this.rulesOpeners) fn(id, draft);
+              }}
             />
           ) : (
             <SessionChat {...props} views={this} id={id} />

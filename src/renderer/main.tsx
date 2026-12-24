@@ -73,6 +73,7 @@ import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import { startedBy } from "./coordinator/overview-words.js";
+import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
@@ -873,9 +874,10 @@ function StageStrip({
 function CoordinatorPage(props: {
   coordinator: SessionSnapshot | undefined;
   pages: ReturnType<typeof useCoordinatorTab>;
+  drafts: RuleDrafts;
   now: number;
 }) {
-  const { coordinator, pages, now } = props;
+  const { coordinator, pages, drafts, now } = props;
   if (!coordinator || pages.tab !== "Rules") return null;
   return (
     <Suspense fallback={null}>
@@ -883,8 +885,8 @@ function CoordinatorPage(props: {
         key={coordinator.info.id}
         coordinator={coordinator}
         source={bridge().rules}
-        draft={pages.draft}
-        onDraft={pages.setDraft}
+        drafts={drafts}
+        at={pages.draft}
         now={now}
       />
     </Suspense>
@@ -1619,7 +1621,15 @@ function App({ views }: { views: SessionViews }) {
       }),
     [views, setPicked, setReviewing],
   );
-  useEffect(() => views.onOpenSession(setPicked), [views, setPicked]);
+  // What a coordinator's conversation asks for, which is made anew on each render.
+  const asksFor = useRef<{ reply: (session: string) => void; rules: (coordinator: string, draft: string) => void }>(
+    null,
+  );
+  useEffect(
+    () => views.onOpenSession((id, reply) => (reply ? asksFor.current?.reply(id) : setPicked(id))),
+    [views, setPicked],
+  );
+  useEffect(() => views.onOpenRules((id, draft) => asksFor.current?.rules(id, draft)), [views]);
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -1955,6 +1965,13 @@ function App({ views }: { views: SessionViews }) {
     uncoverChat();
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
+  };
+  asksFor.current = {
+    reply: answerInChat,
+    rules: (id, draft) => {
+      setPicked(id);
+      pages.showDraft(id, draft);
+    },
   };
   const lookAtDecided = (id: string) => {
     flushSync(() => showChat(id));
@@ -2362,7 +2379,7 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage coordinator={shown} pages={pages} now={now} />
+        <CoordinatorPage coordinator={shown} pages={pages} drafts={views.ruleDrafts} now={now} />
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}

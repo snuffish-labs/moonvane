@@ -852,7 +852,7 @@ function mayDecide(): Rules {
 /** Its Rules then (board CO-rules). */
 export const itsRules = (): BridgeData => ({ ...takenBack(), rules: { "2": mayDecide() } });
 
-/** #4215 ended its turn at 12:40 with a question no word covers, and the coordinator left it to you (board CO-needs-asked). */
+/** #4215 ended its turn at 12:40 with a question no word covers, and the coordinator left it to you (boards CO-passes-on, CO-rule-draft and CO-needs-asked). */
 export function passesOn(): BridgeData {
   const before = briefedSessions();
   const question = "The PDF library is not in the project. Should I add it?";

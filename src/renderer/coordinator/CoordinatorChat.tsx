@@ -2,7 +2,7 @@
 // it stands between two turns, which its sessions decide.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import type { Waiting } from "../../shared/cards.js";
+import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { DecidedBy } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
@@ -17,6 +17,7 @@ import { errorText } from "../window/actions.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
 import { ringOf, startedBy, stoppedAlone } from "./overview-words.js";
+import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 
 /** Tells what waits in Needs you, now and on each change; returns an unsubscribe. */
@@ -37,14 +38,24 @@ interface CoordinatorChatProps extends ChatColumnProps {
   /** Shows a session. */
   onOpen: (session: string) => void;
   onNeedsYou: () => void;
+  /** Shows a session to write to it. */
+  onReply: (session: string) => void;
+  /** The rules you are writing on its Rules page. */
+  drafts: RuleDrafts;
+  /** Opens that page at one of them. */
+  onDraft: (key: string) => void;
 }
 
+/** What of its sessions waits for you, in the order it is told in. */
+type Waits = { session: string; what: "card" | "screen" | "question"; since: number };
+
+const kindOf = ({ card }: Waiting): Waits["what"] =>
+  card.kind === "screen" || card.kind === "surface" ? "screen" : "card";
+
 /** `on #42's card and 1 more`. */
-function onWhat(waits: readonly Waiting[], nameIn: (session: string) => string): string {
-  const [first, ...more] = waits;
+function onWhat([first, ...more]: readonly Waits[], nameIn: (session: string) => string): string {
   if (!first) return "";
-  const what = first.card.kind === "screen" || first.card.kind === "surface" ? "screen" : "card";
-  return `on ${shortName(nameIn(first.sessionId))}'s ${what}${more.length > 0 ? ` and ${more.length} more` : ""}`;
+  return `on ${shortName(nameIn(first.session))}'s ${first.what}${more.length > 0 ? ` and ${more.length} more` : ""}`;
 }
 
 /** What goes on without a coordinator that stopped, and that nothing is decided. `n` of its sessions haven't stopped. */
@@ -55,7 +66,7 @@ function withoutIt(n: number): string {
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, decided, onOpen, onNeedsYou, ...chat } = props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, drafts, onDraft, ...chat } = props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
@@ -77,7 +88,21 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   };
   const its = startedBy(sessions, id);
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
-  const waited = useWaited(waits[0]?.since);
+  // Of a session whose card waits, that is the ask to answer, as in Needs you.
+  const questions = its
+    .flatMap(({ info }) =>
+      waitsForReply(info) && !waits.some((w) => w.sessionId === info.id)
+        ? [{ session: info.id, name: shortName(nameOf(info)), ...info.asked }]
+        : [],
+    )
+    .toSorted((a, b) => a.at - b.at);
+  // A card stops its session's turn, so it is told first.
+  const waiting: Waits[] = [
+    ...waits.map((w) => ({ session: w.sessionId, what: kindOf(w), since: w.since })),
+    ...questions.map((q) => ({ session: q.session, what: "question" as const, since: q.at })),
+  ];
+  const waited = useWaited(waiting[0]?.since);
+  const kept = useSyncExternalStore(drafts.subscribe, () => drafts.of(id));
   const find = useCallback(
     (link: string) => {
       const session = sessions.find((s) => s.info.link === link);
@@ -103,17 +128,23 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
       : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
   const rest = (endedAt: number): TurnWords =>
-    waits.length > 0
+    waiting.length > 0
       ? {
           ring: "waiting",
           title: "Waiting for you",
-          detail: [waited, onWhat(waits, nameIn)].filter(Boolean).join(", "),
+          detail: [waited, onWhat(waiting, nameIn)].filter(Boolean).join(", "),
         }
       : asleep(endedAt);
   const problems = [
     ...(failed === null ? [] : [`Couldn't start it again: ${failed}`]),
     ...(problem === null ? [] : [problem]),
   ];
+  const [question] = questions;
+  const makeRule = () => {
+    if (!question) return;
+    const { session, name, at, passedOn } = question;
+    onDraft(drafts.begin(id, { session, name, at }, passedOn?.rule ?? ""));
+  };
   /** What a turn decided. Its keys act on the newest turn alone, whose rows you see. */
   const did = ({ rest: messages }: Turn, newest: boolean) => {
     const made = decidedIn(messages, own);
@@ -123,8 +154,8 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       <Decided
         decided={made}
         sessions={sessions.map((s) => s.info)}
-        // ↵ opens the session that stopped where there is one.
-        keys={{ takeBack: keys, open: keys && (stopped.ended !== undefined || !again) }}
+        // ↵ replies to a session that asks, and else opens the one that stopped, where there is one.
+        keys={{ takeBack: keys, open: keys && !question && (stopped.ended !== undefined || !again) }}
         onTakeBack={takeBack}
         onOpen={onOpen}
       />
@@ -141,7 +172,16 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
         rest={stopped.ended ? undefined : rest}
         under={
           <UnderTurn
-            waits={waits}
+            cards={waits.length > 0}
+            question={
+              question && {
+                name: question.name,
+                onReply: () => onReply(question.session),
+                // One that is saved already would only be refused as there.
+                onRule: kept.saved.includes(draftKey(question)) ? null : makeRule,
+              }
+            }
+            drafted={kept.drafts.some((d) => d.from !== null)}
             stopped={stopped.ended ? undefined : again}
             messages={stopped.ended ? [] : chat.messages}
             decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}

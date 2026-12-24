@@ -281,6 +281,7 @@ What MoonVane adds under the newest turn while none runs (boards `CO-working` an
 - The caption, mono `--text-xs` `--fg-2`: "Last woken 08:58, when #4220 ended a turn." A turn that [decided something](#decided-without-you) has none.
 - While a card of its sessions waits, a row of buttons in place of the caption, `--space-2` apart: Answer in Needs you (primary, `⌘0`).
 - While a session of it has stopped by itself, the same row has Start it again (primary, `R`) and Open #4215 (secondary, `↵`), after Answer in Needs you when a card waits too, which is then the only primary one (board `CO-session-stopped`).
+- While a session of it asks in its chat, the row has Reply to #4215 (`↵`) and Make it a rule (secondary, `⇧R`), after Answer in Needs you and before those of a stopped session, whose Open then has no key (board `CO-passes-on`). Only the first button is primary. A caption `--space-4` under the row says what became of the rule: "A draft rule is waiting in Rules." or "Saved as a standing rule. It covers the next time, not this one."
 
 ### A coordinator's strip and overview
 
@@ -299,6 +300,7 @@ The page in place of the conversation and the overview (board `CO-rules`), on `-
 - One centred column as wide as the message box (`--composer`), `--space-6` from the top: "Rules" in `--text-md` weight 600, what it is about in `--text-sm` `--fg-2` `--space-1` under it, then the overview's cards. A card's note stands beside its title in `--text-sm` `--fg-2`.
 - A row is a surface list's row: what it says in weight 600, when under it in `--text-sm` `--fg-2`, and a plain badge at the right for how often it was used. Only "taken back" has a colour, the `warn` badge. A standing rule has Remove (quiet) after its badge.
 - Add a rule (secondary, `A`) stands under the card on its left edge. It opens a last row in the card: a field, Discard (quiet) and Save rule (primary, `↵`), with why a rule can't be saved on a line of its own under them.
+- A draft from a session's question (board `CO-rule-draft`) is a row like the rules over it: its title is a field without an edge that grows with its text, on `--surface-sunken` under the pointer, and under it "draft, from #4215's question at 12:40" in `--text-sm` `--fg-2`. Discard (quiet) and Save rule (primary) have no key chip. The page opens with the row in focus, and its ring `--space-2` outside the words.
 
 ### Status pill
 
