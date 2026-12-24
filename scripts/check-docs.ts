@@ -110,7 +110,7 @@ function indexProblems(root: string, files: readonly string[]): string[] {
     });
 }
 
-/** Two PRs can each take the next free number, and a union merge of the index can leave a row in twice. */
+/** Two PRs can each take the same number, and a union merge of the index can leave a row in twice. */
 function decisionProblems(root: string, files: readonly string[]): string[] {
   const byNumber = new Map<string, string[]>();
   for (const file of files) {
@@ -119,7 +119,10 @@ function decisionProblems(root: string, files: readonly string[]): string[] {
   }
   const shared = [...byNumber]
     .filter(([, pages]) => pages.length > 1)
-    .map(([number, pages]) => `docs/decisions: ${pages.join(" and ")} share ${number}; renumber the newer one`);
+    .map(
+      ([number, pages]) =>
+        `docs/decisions: ${pages.join(" and ")} share ${number}; give the newer one its pull request's number`,
+    );
   if (!files.includes("docs/decisions/README.md")) return shared;
   const counts = new Map<string, number>();
   const rows = withoutCode(readFileSync(join(root, "docs/decisions/README.md"), "utf8")).match(/^\|.*$/gm) ?? [];

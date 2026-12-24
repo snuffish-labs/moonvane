@@ -31,7 +31,8 @@ flowchart TD
 5. **Build the smallest thing that does the step.** The rules in `AGENTS.md` say how.
 6. **Check it.** Run `npm run check`. For anything visible, put the build beside its board, as
    [Compare a view with its board](#compare-a-view-with-its-board) says, and use what you added with the keyboard
-   only. Every difference you see is fixed or listed under *Follow-ups*.
+   only. Every difference you see is fixed or listed under *Follow-ups*. A view marks its picked row with
+   `data-view-focus`, and the window then brings a lost focus back to it: don't write a repair for that in the view.
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also run `/design-review` on the
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges

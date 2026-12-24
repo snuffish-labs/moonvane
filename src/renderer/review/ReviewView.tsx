@@ -1159,6 +1159,7 @@ export function FileDiffView(props: FileDiffProps) {
     <article
       ref={article}
       className="kd-review-file"
+      data-focus-back
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}

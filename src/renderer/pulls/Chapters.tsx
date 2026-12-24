@@ -1,6 +1,6 @@
 import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { isGenerated } from "../review/generated.js";
@@ -103,21 +103,16 @@ export function useChapterInView(props: {
   chapters: Chapter[] | null;
   file: FileDiff | undefined;
   open: (at: number) => void;
-  root: RefObject<HTMLElement | null>;
 }) {
-  const { chapters, file, open, root } = props;
-  const [was, setWas] = useState<{ place?: string | undefined; focused: boolean }>({ focused: false });
-  // The rows of a chapter that folds go, and the focus with them: the review takes it, so its keys still work.
-  useLayoutEffect(() => {
-    if (was.focused && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
-  }, [was, root]);
+  const { chapters, file, open } = props;
+  const [was, setWas] = useState<string>();
   // The list has the generated files in a row of their own, whatever chapter names them.
   const at = file && !isGenerated(file) ? (chapters?.findIndex((c) => c.paths.includes(file.path)) ?? -1) : -1;
   // Without a read there is nothing to open. A push's new read can put the same file in another chapter.
-  const place = chapters && file ? `${file.path} in ${chapters[at]?.title}` : was.place;
-  if (place === was.place) return;
+  const place = chapters && file ? `${file.path} in ${chapters[at]?.title}` : was;
+  if (place === was) return;
   // As it draws, so the list never shows the file's mark on a chapter that is about to open.
-  setWas({ place, focused: root.current?.contains(document.activeElement) === true });
+  setWas(place);
   if (at >= 0) open(at);
 }
 

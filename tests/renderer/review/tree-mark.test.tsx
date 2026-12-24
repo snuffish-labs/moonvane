@@ -2,11 +2,15 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { rowsOf } from "../../../src/renderer/review/tree.js";
 import { rowOf, scrollFor } from "../../../src/renderer/review/tree-mark.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { open, pull, readTo, row, rows } from "./open-review.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 afterEach(() => {
   cleanup();
@@ -176,6 +180,7 @@ describe("the open chapter", () => {
     await open("pull");
     row("Clock.cs").focus();
     readTo("HarvestMapper.cs");
+    await Promise.resolve();
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !2104" }));
   });
 });
