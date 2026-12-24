@@ -2917,15 +2917,21 @@ describe("a session's dividers", () => {
 });
 
 describe("what is maximized", () => {
-  /** The board whose data shows it, its Maximize button, what then fills, and the box it fills. */
+  /** The board whose data shows it, how many chats it shows, its Maximize button, what then fills, and the box it fills. */
   const CASES = [
-    { board: "Workspace", button: "Maximize the webhooks pane", part: ".kd-workspace-pane", all: ".kd-window-body" },
-    { board: "CT-open", button: "Maximize", part: ".kd-session-stage-pane", all: ".kd-session-view" },
-    { board: "I-Phase", button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
+    {
+      ...{ board: "Workspace", chats: 3, button: "Maximize the webhooks pane" },
+      ...{ part: ".kd-workspace-pane", all: ".kd-window-body" },
+    },
+    {
+      ...{ board: "CT-open", chats: 1, button: "Maximize" },
+      ...{ part: ".kd-session-stage-pane", all: ".kd-session-view" },
+    },
+    { board: "I-Phase", chats: 1, button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
   ];
   it.each(CASES.flatMap((c) => (["mocha", "latte"] as const).map((mode) => ({ ...c, mode }))))(
     "fills with $part in $mode, and gives the rest its place back on Esc",
-    async ({ board, button, part, all, mode }) => {
+    async ({ board, chats, button, part, all, mode }) => {
       const from = BOARDS.find((b) => b.board === board);
       if (!from) throw new Error(`No ${board} board to take the data from`);
       const page = await browser.newPage({
@@ -2942,12 +2948,14 @@ describe("what is maximized", () => {
       for (const key of from.keys) await page.keyboard.press(key);
       await from.open(page);
       const boxes = () =>
-        page.locator(`${part}, .kd-session-chat, .kd-workspace-divider`).evaluateAll((els) =>
+        page.locator(`:is(${part}, .kd-session-chat, .kd-workspace-divider):visible`).evaluateAll((els) =>
           els.map((el) => {
             const { x, y, width, height } = el.getBoundingClientRect();
             return [x, y, width, height];
           }),
         );
+      // Each session draws its chat on its own, some after the window is ready.
+      await expect.poll(() => page.locator(".kd-session-chat:visible").count(), { timeout: 10_000 }).toBe(chats);
       const before = await boxes();
       await page.getByRole("button", { name: button, exact: true }).click();
       await page.screenshot({ path: resolve(out, "build", `maximized-${board}-${mode}.png`) });
