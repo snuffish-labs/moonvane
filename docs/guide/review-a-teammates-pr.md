@@ -140,7 +140,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
    after that. To browse the files as in a file explorer instead, press **Folders** over the list:
-   every file by folder, with the diffs in the same order. MoonVane remembers which one you use. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
+   every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
+   Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
+   to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
 2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
    (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.

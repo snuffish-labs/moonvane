@@ -4,6 +4,7 @@ import { CutName } from "../../ui/components/CutName.js";
 import { FileRow } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Chevron } from "../list/ListGroup.js";
+import { foundInFolder, foundInName } from "./filter.js";
 import type { Holder, Row } from "./tree.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
@@ -18,11 +19,18 @@ function generatedLine(files: FileDiff[]): string {
 }
 
 /** What a row that holds others says, and what stands at its end. */
-function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactNode; title?: string; end?: string } {
+function headOf(
+  row: Holder,
+  query: string,
+  isViewed: (f: FileDiff) => boolean,
+): { says: ReactNode; title?: string; end?: string } {
   if (row.kind === "folder") {
     const { name, path } = row.folder;
     // The folder its files are in stays; the ones over it give way.
-    return { says: <CutName name={name} cut={name.lastIndexOf("/") + 1} />, title: path };
+    return {
+      says: <CutName name={name} cut={name.lastIndexOf("/") + 1} found={foundInFolder(query, row.folder)} />,
+      title: path,
+    };
   }
   if (row.kind === "generated")
     return {
@@ -45,6 +53,8 @@ function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactN
 
 type Props = {
   rows: Row[];
+  /** What the list is filtered by, "" for nothing: its letters are marked in the names. */
+  query: string;
   /** The path of the file in view in the diffs: its row is marked, or the folded one that holds it. */
   here: string | undefined;
   /** A press on a row that holds others: open or fold it. */
@@ -70,7 +80,8 @@ type Props = {
  * in view.
  */
 export function FileTree(props: Props) {
-  const { rows, here, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, comments, why, around } = props;
+  const { rows, query, here, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, comments, why, around } =
+    props;
   const list = useRef<HTMLUListElement>(null);
   const at = rowOf(rows, here);
   useKeptInSight(list, at, here);
@@ -81,6 +92,7 @@ export function FileTree(props: Props) {
       <FileRow
         status={f.status}
         name={nameOf(f.path)}
+        found={foundInName(query, f.path) ?? undefined}
         oldName={f.oldPath && nameOf(f.oldPath)}
         path={f.path}
         title={because ? `${path}: ${because}` : path}
@@ -98,7 +110,7 @@ export function FileTree(props: Props) {
     return around ? around(f, row) : row;
   };
   const holder = (row: Holder, current: boolean) => {
-    const { says, title, end } = headOf(row, isViewed);
+    const { says, title, end } = headOf(row, query, isViewed);
     return (
       <button
         type="button"
