@@ -55,6 +55,11 @@ async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
 }
+/** The menu of where the message goes. */
+async function where() {
+  fireEvent.click(button(/^Where it runs/));
+  return screen.findByRole("menu", { name: "Where it runs" });
+}
 const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
 
 describe("home", () => {
@@ -105,38 +110,41 @@ describe("home", () => {
     );
   });
 
-  it("sends to the folder's coordinator while Coordinate is on, and says when the repository has one", async () => {
+  it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
       ...(cwd === DOTFILES ? { coordinator: "dotfiles" } : {}),
     });
     const { onStart } = await home({ readFolder });
-    const coordinate = button("Coordinate");
-    expect([coordinate.getAttribute("aria-pressed"), coordinate.title]).toEqual([
-      "false",
-      "Your message goes to a coordinator for this folder, and it answers with a proposal.",
-    ]);
     write("Do #4211 and #4215");
-    fireEvent.click(coordinate);
-    expect(coordinate.getAttribute("aria-pressed")).toBe("true");
-    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
-    expect(button("Coordinate").title).toBe(
-      "dotfiles already has a coordinator. With this on, your message goes to it.",
+    const ways = within(await where()).getAllByRole("menuitem");
+    expect(ways.map((w) => [w.textContent, w.getAttribute("aria-current")])).toEqual([
+      ["This foldera session in ~/Projects/kladler1", "true"],
+      ["Coordinatea coordinator splits up the work2", null],
+      ["Run as phases…one session per phase of a planP", null],
+    ]);
+    fireEvent.click(ways[1] as HTMLElement);
+    expect(button("Where it runs: Coordinate").title).toBe(
+      "Your message goes to a coordinator for this folder, and it answers with a proposal.",
     );
-    fireEvent.click(button("Coordinate"));
-    expect(button("Coordinate").getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(button("Coordinate"));
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    expect(button("Where it runs: Coordinate").title).toBe(
+      "dotfiles already has a coordinator. Your message goes to it.",
+    );
+    fireEvent.keyDown(await where(), { key: "1" });
+    expect(button("Where it runs: This folder")).toBeTruthy();
+    fireEvent.keyDown(await where(), { key: "2" });
     fireEvent.keyDown(box(), { key: "Enter" });
     const first = { text: "Do #4211 and #4215", images: [] };
     await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, true));
   });
 
-  it("keeps a ! line while Coordinate is on, and says how to run it", async () => {
+  it("keeps a ! line while Coordinate is picked, and says how to run it", async () => {
     const { onStart } = await home();
     write("! npm test");
-    fireEvent.click(button("Coordinate"));
+    fireEvent.keyDown(await where(), { key: "2" });
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Turn Coordinate off to run this in a session.");
+    expect(screen.getByRole("alert").textContent).toContain("Pick This folder to run this in a session.");
     expect(onStart).not.toHaveBeenCalled();
     expect((box() as HTMLTextAreaElement).value).toBe("! npm test");
   });
@@ -169,7 +177,7 @@ describe("home", () => {
     expect(readFolder).not.toHaveBeenCalled();
     write("Fix the build");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect([button(/^Send/).disabled, button("Run as phases").disabled]).toEqual([true, true]);
+    expect([button(/^Send/).disabled, button(/^Where it runs/).disabled]).toEqual([true, true]);
     // With no folder to list, the key goes straight to the system's picker.
     await press("o", { ctrlKey: true });
     expect(pickFolder).toHaveBeenCalledOnce();
@@ -279,7 +287,7 @@ describe("home", () => {
     });
     const openPlans = vi.fn(async () => [plan("Checkout rewrite", 3), plan("Move to Node 26", 1)]);
     const menu = async () => {
-      fireEvent.click(button("Run as phases"));
+      fireEvent.keyDown(await where(), { key: "p" });
       return screen.findByRole("menu", { name: "Run as phases" });
     };
 
@@ -332,7 +340,8 @@ describe("home", () => {
     it("opens no menu for a folder left before its plans were read", async () => {
       let read = (_plans: OpenPlan[]) => {};
       await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
-      fireEvent.click(button("Run as phases"));
+      fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Run as phases/ }));
+      await press("Escape");
       fireEvent.click(await within(await folders()).findByRole("menuitem", { name: /^dotfiles/ }));
       expect(title()).toBe("What’s next in dotfiles?");
       await act(async () => read([plan("Checkout rewrite", 3)]));
@@ -341,7 +350,7 @@ describe("home", () => {
 
     it("says when the plans can't be read, and opens no menu", async () => {
       await home({ openPlans: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
-      fireEvent.click(button("Run as phases"));
+      fireEvent.keyDown(await where(), { key: "p" });
       expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the folder's plans: EACCES");
       expect(screen.queryByRole("menu")).toBeNull();
     });

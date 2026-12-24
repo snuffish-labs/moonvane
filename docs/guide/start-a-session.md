@@ -7,8 +7,8 @@ row under `WORKSPACES` in the sidebar once you send the first message.
 
 Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
 
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
 
 1. Check the folder in the message box. It is the one of the session you looked at last. To change it, press it (⌘O)
    and pick one from your Claude Code history (1–4 pick the first four), or press **Choose another folder…** (⌘O
@@ -30,7 +30,8 @@ A coordinator is a Claude that watches the sessions of one repository and can't 
 piece of work, or how the sessions are doing.
 
 1. On home, pick a folder of the repository and type what you want.
-2. Press **Coordinate** in the message box. It stays marked while it is on.
+2. Press **This folder** in the message box and choose **Coordinate** (2). The button says Coordinate until you pick
+   another way.
 3. Press **Send** (↵). The repository's coordinator opens with your message. If there is none yet, MoonVane starts one.
 
 It runs on Sonnet at low effort, which you can change from the session menu.

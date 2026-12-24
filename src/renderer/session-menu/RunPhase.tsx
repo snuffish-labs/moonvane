@@ -7,7 +7,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { KEYED, PlanWords } from "../home/PlanMenu.js";
+import { KEYED, PlanWords } from "../home/WhereMenu.js";
 import { isMac, modKey } from "../keys.js";
 import { errorText } from "../window/actions.js";
 import { RunIn, type RunPlace } from "./RunIn.js";

@@ -7,21 +7,13 @@
   height: 100%;
   flex-direction: column;
 }
-/* Two rows: what the session starts with, then how the message goes, which Send ends. */
-.kd-home .kd-composer-foot {
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-.kd-home-row {
+/* Always one row: in a narrow window its buttons cut their words rather than wrap. */
+.kd-home-tools {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-}
-.kd-home-row[data-first] {
-  flex-basis: 100%;
 }
 .kd-home-gap {
   flex: 1;
@@ -30,10 +22,24 @@
 .kd-home-folder {
   max-width: calc(3 * var(--space-16));
 }
-.kd-home-folder > span {
+.kd-home-folder > span,
+.kd-home-where > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-home-folder,
+.kd-home-where,
+.kd-home-tools > .kd-select {
+  min-width: 0;
+}
+/* The folder gives way first: the question over the box names it too. */
+.kd-home-folder {
+  flex-shrink: 9999;
+}
+.kd-home-where[data-on] {
+  border-color: var(--pick);
+  background: var(--surface-high);
 }
 .kd-home-folder-icon {
   flex: none;
@@ -83,6 +89,7 @@
 }
 /* Mode and model, drawn like the secondary buttons beside them. */
 .kd-home-pick {
+  min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-2);
   border: var(--rule) solid var(--line-control);
@@ -90,6 +97,7 @@
   background: transparent;
   color: var(--fg);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .kd-home-pick:hover {

@@ -23,7 +23,8 @@ flowchart TD
 You say what should be done, and Claude splits the work into phases for you to edit.
 
 1. Open a new plan in one of two places:
-   - On home, pick a folder, press **Run as phases** and choose **New plan…** (N). What you typed on home is the goal.
+   - On home, pick a folder, press **This folder** in the message box, choose **Run as phases…** (P), then **New plan…**
+     (N). What you typed on home is the goal.
    - From a session you have worked in, choose **Run as phases…** in the session menu at the status bar's right end, or
      right-click the session's row, then press **New plan…** (N). The goal starts empty.
 2. Say what should be done at the end.
@@ -56,8 +57,8 @@ The plan is a new file in the folder's `docs/plans/`, which git ignores
 MoonVane starts the next phase on its own by default, as [When a phase is done](#when-a-phase-is-done) says. To run one
 yourself:
 
-- **From home**, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and
-  the phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you
+- **From home**, pick a folder, press **This folder** in the message box and choose **Run as phases…** (P). The menu then
+  lists the folder's plans with a phase left to do and the phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you
   typed in the box goes after the line that names the phase.
 - **From a session**, choose **Run as phases…** in the session menu or in the menu of the session's row. **Run a phase**
   opens with the folder's first plan picked: press a number for another, choose where to run it, and press **Run phase
