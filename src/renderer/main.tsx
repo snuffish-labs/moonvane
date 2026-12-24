@@ -63,7 +63,15 @@ import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import {
+  buildsTrouble,
+  cardsOf,
+  counted,
+  type Entry,
+  type PastAsk,
+  type Waiting,
+  waitingBuilds,
+} from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -91,7 +99,7 @@ import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { type Filter, fits, type Listed, landingCard, listed, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -138,7 +146,6 @@ import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
   ageOf,
-  askedInChats,
   cloudRows,
   commentsOn,
   folderName,
@@ -153,7 +160,6 @@ import {
   reviewRow,
   shortPath,
   stageOf,
-  waitingPushes,
   waitsAloud,
   withClashes,
   workspaceRows,
@@ -365,9 +371,9 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
   return comments;
 }
 
-type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[]; order: QueueOrder };
+type Queue = { waiting: readonly Entry[]; sending: readonly Waiting[]; order: QueueOrder };
 
-/** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
+/** Needs you's list as main keeps it: all it shows, and the cards whose answer is in the outbox. */
 function useQueue(): Queue {
   const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [], order: DEFAULT_SETTINGS.queueOrder });
   useEffect(
@@ -1798,18 +1804,13 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
-  const mentions = newMentions(discussions);
   const buildsRead = useBuilds(setNotice);
   const builds = waitingBuilds(buildsRead);
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
       .discussions.setAside({ organization, id, comment: comment.id, aside })
       .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
-  const pushes = waitingPushes(sessions.map((s) => s.info));
-  const asked = askedInChats(
-    sessions.map((s) => s.info),
-    [...queue.waiting, ...queue.sending],
-  );
+  const cards = cardsOf(queue.waiting);
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
     ask: 0,
@@ -1856,32 +1857,29 @@ function App({ views }: { views: SessionViews }) {
   );
   const [filter, setFilter] = useState<Filter>("all");
   // A card the filter hides opens under All, rather than another card opening in its place.
-  const reveal = (card: Entry["card"]) => {
+  const reveal = (card: Listed["card"]) => {
     if (!fits(card, filter)) setFilter("all");
     setOpenCard(card.id);
   };
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
-  // A card named from outside (the menu bar) opens itself while it waits.
+  // A card named from outside (a notification, the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
-    // What Claude asked in a chat is quiet: it never brings you here from another app.
-    const entries = entriesOf(queue.waiting, mentions, builds, fromElsewhere ? [] : asked);
+    // A review already shown is where its push is seen, and coming back to the window has just done so.
+    const seen = queue.waiting.find((e) => "push" in e && e.push.sessionId === selected);
+    if (seen && seen.card.id === cardId) return;
+    const unseen = queue.waiting.filter((e) => e !== seen);
+    // Nothing quiet brings you here from another app.
+    const entries = listed(fromElsewhere ? counted(unseen) : unseen);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
       : nextCard(entries, filter, openCard, selected === NEEDS_YOU);
-    // A push or a comment can be what waits (YP10): with no card to open, Needs you still shows it. A review already
-    // shown is where its push is seen, and coming back to the window has just taken it out of Needs you.
-    if (!to) {
-      const here = pushes.some((p) => p.sessionId === selected);
-      if (fromElsewhere && !here && pushes.length + comments.length > 0) setPicked(NEEDS_YOU);
-      return;
-    }
+    if (!to) return;
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
-  const land = (id: string | null) =>
-    id !== null && sessions.some((s) => s.info.id === id) ? setPicked(id) : next(true, id);
+  const land = (id: string | null) => next(true, id);
   const jump = useRef(land);
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
@@ -2206,7 +2204,7 @@ function App({ views }: { views: SessionViews }) {
       rows={order.rows}
       order={order}
       moved={movedSince(rows, now)}
-      waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
+      waiting={counted(queue.waiting).length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
@@ -2367,12 +2365,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
-          pushes={pushes}
-          mentions={mentions}
-          builds={builds}
-          asked={asked}
           onAnswerInChat={answerInChat}
-          decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
           onLook={lookAtDecided}
           buildsTrouble={buildsTrouble(buildsRead)}
           onFix={(build, step) => startFix(build, step, null)}
@@ -2382,7 +2375,6 @@ function App({ views }: { views: SessionViews }) {
             setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
             setPicked(DEVOPS);
           }}
-          comments={comments}
           onOpenComment={(c) => {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
             setPicked(PULLS);
@@ -2498,7 +2490,7 @@ function App({ views }: { views: SessionViews }) {
         folder={last.project}
         palette={{
           mac,
-          queue: queue.waiting,
+          queue: cards,
           sessions: order.rows.flatMap((r) => r.sessions),
           numbered: order.rows.map((r) => r.focus.id),
           visited,

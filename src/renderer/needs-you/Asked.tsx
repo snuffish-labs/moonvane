@@ -1,17 +1,9 @@
-import type { AskedInChat } from "../../shared/cards.js";
+import { type AskedEntry, wordsOf } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { clockTime } from "../clock.js";
 import { ageOf } from "../window/sessions.js";
 import "./asked.css";
-
-/** A question Claude asked in a session's chat, walked with the same keys as the cards (board 5A, plan AW2). */
-export type AskedEntry = { asked: AskedInChat; card: { id: string; kind: "asked" } };
-
-export const askedEntry = (asked: AskedInChat): AskedEntry => ({
-  asked,
-  card: { id: `asked:${asked.sessionId}/${asked.at}`, kind: "asked" },
-});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -44,7 +36,7 @@ function Row({ entry, session, now }: { entry: AskedEntry; session: string; now:
         <path d="M1.5 2.5 H12.5 V9.5 H6 L3 12.5 V9.5 H1.5 Z" />
       </svg>
       <span className="kd-needs-asked-words">
-        <span className="kd-needs-asked-question">“{entry.asked.question}”</span>
+        <span className="kd-needs-asked-question">{wordsOf(entry).row}</span>
         <span className="kd-needs-asked-when">
           {session} · {passedOn && <PassedOn why={passedOn.why} />}
           {whenOf(entry.asked.at, now)}
@@ -54,7 +46,10 @@ function Row({ entry, session, now }: { entry: AskedEntry; session: string; now:
   );
 }
 
-/** The quiet group under the cards: what Claude asked in the chats. The open row has Answer, which goes to its chat. */
+/**
+ * The quiet group under the cards (board 5A, plan AW2): what Claude asked in the chats, walked with the same keys as the
+ * cards. The open row has Answer, which goes to its chat.
+ */
 export function Asked(props: {
   entries: readonly AskedEntry[];
   /** The open row's id, when the open card is one of these. */

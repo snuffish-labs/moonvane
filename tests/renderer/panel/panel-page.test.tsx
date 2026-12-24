@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion } from "@moonvane/azure-devops/protocol";
 import "../../helpers/setup-ui-sdk.js";
 import { act, fireEvent, screen } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import { quickSurfaceReply, type Waiting } from "../../../src/shared/cards.js";
+import { type Entry, mentionEntry, quickSurfaceReply, type Waiting } from "../../../src/shared/cards.js";
 import { installBridge } from "../../visual/bridge.js";
 
 // The panel's page as `src/renderer/panel/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -45,20 +45,16 @@ const surface: Waiting = {
     ...{ recommended: null, choices: [{ id: "a", title: "Build it now" }], multi: false, openedAt: 0 },
   },
 } as Waiting;
-const comment: NewComment = {
-  ...{ organization: "acme", repositoryId: "r1", pull: 42, title: "Fix billing", thread: 7, comment: 1 },
-  ...{ author: "Mina", text: "Handle empty input", path: null, line: null, published: "2026-12-17T10:00:00Z" },
-};
-const mention = (id: number, state: Discussion["mention"]): Discussion => ({
-  ...{ organization: "shop", project: "Payments", id, type: "Task", title: "Retry", comments: [], url: "" },
+const mention: Discussion = {
+  ...{ organization: "shop", project: "Payments", id: 1, type: "Task", title: "Retry", comments: [], url: "" },
   waits: "you",
   with: { name: "Anna" },
-  comment: { id: 1, author: { name: "Anna" }, text: `About ${id}`, created: "2026-12-20T09:00:00Z" },
-  mention: state,
-});
+  comment: { id: 1, author: { name: "Anna" }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
+  mention: "new",
+};
 
 /** Opens the page with `waiting` in the queue; `change` sets what else main answers. */
-async function open(waiting: Waiting[], change: (bridge: Window["moonvane"]) => void = () => undefined) {
+async function open(waiting: Entry[], change: (bridge: Window["moonvane"]) => void = () => undefined) {
   installBridge({ past: [], sessions: [session], waiting, inbox: { state: "signed-out" }, diffs: [] });
   change(window.moonvane);
   document.body.innerHTML = '<div id="root"></div>';
@@ -124,42 +120,11 @@ describe("the menu-bar answer panel's page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("lists new mentions, comments and pushes, and opens the window on the one you click", async () => {
+  it("shows what else waits under the card, and opens the window on the one you click", async () => {
     const opened = vi.fn(async () => undefined);
-    const push = { iteration: 3, answered: 2, threads: 4 };
-    await open([], (bridge) => {
-      bridge.sessions = (fn) => {
-        fn([{ ...session, push }]);
-        return () => undefined;
-      };
-      bridge.pulls.onComments = (fn) => {
-        fn([comment]);
-        return () => undefined;
-      };
-      bridge.discussions.onChange = (fn) => {
-        fn({ state: "synced", items: [mention(1, "new"), mention(2, "old")] } as Parameters<typeof fn>[0]);
-        return () => undefined;
-      };
-      bridge.needsYou.open = opened;
-    });
-    expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
-    expect(screen.queryByText("About 2")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /About 1/ }));
+    await open([approval, mentionEntry(mention)], (bridge) => void (bridge.needsYou.open = opened));
+    expect(screen.getByText("1 more waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /In which language\?/ }));
     expect(opened).toHaveBeenCalledExactlyOnceWith("mention:shop/1/1");
-  });
-
-  it.each([
-    ["Couldn't read PR comments: no answer", "pulls", "onComments"],
-    ["Couldn't read your mentions: no answer", "discussions", "onChange"],
-  ] as const)("says: %s", async (words, part, on) => {
-    await open([], (bridge) => {
-      Object.assign(bridge[part], {
-        [on]: (_: unknown, failed: (err: Error) => void) => {
-          failed(new Error("no answer"));
-          return () => undefined;
-        },
-      });
-    });
-    expect(screen.getByRole("alert").textContent).toBe(words);
   });
 });

@@ -76,3 +76,8 @@ and `WT-setting` is Settings › Projects, at 1120×800. The first is for the ro
 Five are New session at 1440×900, over the picker of where a session runs that `CO-where` has: `WT-off` has its menu
 open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder, `WT-cant` a folder without a commit, and
 `WT-phases` Run as phases while New worktree is picked. Run in cloud is in their menus for its place only.
+
+The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
+direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
+Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
+two cards and their rows; the title and the chips are filler, and the column is 648px wide in the app.

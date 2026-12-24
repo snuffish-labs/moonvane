@@ -16,7 +16,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
-import { type BridgeData, installBridge } from "../visual/bridge.js";
+import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -76,7 +76,7 @@ type Changes = {
  */
 async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   const sessions = [...(data.sessions ?? [])];
-  installBridge({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions });
+  installBridge(withEntries({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions }));
   const bridge = window.moonvane;
   const heard: [string, Record<string, unknown>][] = [];
   const ports = new Map<string, MessagePort>();
@@ -590,10 +590,8 @@ describe("starting a session", () => {
     it("starts phase 1 for the work item home had as it opened, though home has forgotten it since", async () => {
       const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
       const save = vi.fn(async () => "/work/shop/docs/plans/checkout.md");
-      let jump: (id: string | null) => void = () => undefined;
-      const needsYou = { onJump: (fn: typeof jump) => ((jump = fn), () => undefined) };
       const items = { read: async () => TASK, start: async () => ({ folder: "/work/shop", discussions: true }) };
-      await open({ sessions: two, work: withTask }, { plan: { run, save }, items, needsYou });
+      await open({ sessions: two, work: withTask }, { plan: { run, save }, items });
       await press("k", { ctrlKey: true });
       const search = await screen.findByRole("combobox");
       fireEvent.change(search, { target: { value: "#9108" } });
@@ -603,7 +601,7 @@ describe("starting a session", () => {
       await writeMyself();
       fireEvent.change(line("Plan name"), { target: { value: "Checkout" } });
       fireEvent.change(line("Phase 1"), { target: { value: "Map the cart" } });
-      await act(async () => jump("b"));
+      await act(async () => void fireEvent.click(row("Session b")));
       const entry = [...document.querySelectorAll(".kd-sidebar-entry")].find((e) =>
         e.textContent?.includes("New session"),
       );
@@ -1152,18 +1150,44 @@ describe("a card in Needs you", () => {
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("hands over to main's jump: a session in the window shows, and a card opens in Needs you", async () => {
-    let jump: (id: string | null) => void = () => undefined;
-    const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
-      jump = fn;
-      return () => undefined;
+  describe("with a push to a review and a comment on your own pull request waiting", () => {
+    const push = { iteration: 3, answered: 1, threads: 1, by: "Anna L.", at };
+    const comment = {
+      ...{ organization, repositoryId: "r1", pull: 7, title: "Retry a payment", thread: 1, comment: 1 },
+      ...{ author: "Jonas B", text: "Why retry?", path: null, line: null, published: at },
     };
-    await open({ sessions: two, waiting: [approval] }, { needsYou: { onJump } });
-    act(() => jump("b"));
-    expect(front()).toBe("Session b");
-    act(() => jump("q1"));
-    await screen.findByRole("heading", { name: "Needs you" });
-    await screen.findByText("npm test");
+    const opened = () => document.querySelector(".kd-needs-card-head .kd-needs-kind")?.textContent;
+    let jump: (id: string | null) => void = () => undefined;
+    const waiting = () =>
+      open(
+        { sessions: [info("a"), info("b", { push })], comments: [comment] },
+        { needsYou: { onJump: (fn) => ((jump = fn), () => undefined) } },
+      );
+
+    it("counts both, walks them with Ctrl+J, and stays on them from another app", async () => {
+      await waiting();
+      expect(within(sidebar()).getByRole("button", { name: /^Needs you/ }).textContent).toContain("2");
+      await press("j", { ctrlKey: true });
+      await screen.findByRole("heading", { name: "Needs you" });
+      expect(opened()).toBe("Push · Session b");
+      await press("j", { ctrlKey: true });
+      expect(opened()).toBe("Comment · !7");
+      await act(async () => jump(null));
+      expect(opened()).toBe("Comment · !7");
+    });
+
+    it("opens the one main names, but leaves a review that is already shown where it is", async () => {
+      await waiting();
+      act(() => jump("push:b/3"));
+      await screen.findByRole("heading", { name: "Needs you" });
+      expect(opened()).toBe("Push · Session b");
+      await act(async () => void fireEvent.click(row("Session b")));
+      act(() => jump("push:b/3"));
+      expect(front()).toBe("Session b");
+      act(() => jump(`comments:${organization}/r1/7`));
+      await screen.findByRole("heading", { name: "Needs you" });
+      expect(opened()).toBe("Comment · !7");
+    });
   });
 });
 

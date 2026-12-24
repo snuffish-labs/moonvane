@@ -226,6 +226,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
   note, then the answers right-aligned with the primary (Allow, Trust) last, in Needs you with its ⌘↵
   chip. Deny… swaps the row for a note field, Back and Deny.
 
+### New comments on your pull request
+
+The card in Needs you for several new comments on one pull request of yours (board `NY-comments`): how many and from whom as its title, then a line for each.
+
+- A line has a `--line` rule over it and `--space-1` plus `--space-half` above and below: where the comment is in mono `--text-xs` `--fg-2`, who wrote it in `--text-sm` `--fg-2`, and what in `--text-base`, on one baseline.
+- The columns stand `--space-6` apart. The first two are as wide as their longest line, up to 28% and 18% of the card. A long path, name or comment wraps; none is cut.
+
 ### Asked in the chat
 
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.
@@ -804,7 +811,7 @@ Something moves in the chat only when Claude or you did something, once, and nev
 ## App icon and Dock
 
 - **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark, with a dot at its lower right while something waits: the count is in its tooltip, since a number beside it makes it wider and macOS hides an item that no longer fits. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px in Mocha and in Latte (`-latte`, the Latte state colours), `trayTemplate.png` and `trayWaitingTemplate.png` at 16 and 32px), made by `npm run icons` from the Spark geometry; set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.
-- **Menu bar:** the Spark with the count of waiting items beside it (macOS; the tooltip elsewhere). A click opens the answer panel under it: the oldest waiting card, answered in place, with how many more wait and Open MoonVane. Its menu (right-click on macOS, the only menu on Linux) lists every waiting card with its one-click answers.
+- **Menu bar:** the Spark with the count of waiting items beside it (macOS; the tooltip elsewhere). A click opens the answer panel under it: the oldest waiting card, answered in place, then a row for each thing that waits and isn't a card (its kind and what it is about in mono `--text-xs`, over what it says), with how many more wait and Open MoonVane. Its menu (right-click on macOS, the only menu on Linux) lists every waiting card with its one-click answers.
 - **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
 | State | Dock icon | Badge | Bounce |

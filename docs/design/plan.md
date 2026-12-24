@@ -1575,19 +1575,19 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
   ([#1501](https://github.com/snuffish-labs/moonvane/issues/1501)).
 
-- **NL1.** The screen cards nothing sends any more go
+- ✓ **NL1.** The screen cards nothing sends any more go
   ([#1502](https://github.com/snuffish-labs/moonvane/issues/1502)).
 
-- **NL2.** Main keeps mentions and failed builds in the one list
+- ✓ **NL2.** Main keeps mentions and failed builds in the one list
   ([#1504](https://github.com/snuffish-labs/moonvane/issues/1504)).
 
-- **NL3.** Pushes and comments count, open and step like everything else that waits, board *Answer from the queue*
+- ✓ **NL3.** Pushes and comments count, open and step like everything else that waits, boards `NY-push` and `NY-comments`
   ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)).
 
-- **NL4.** The window, the answer panel and the menu bar read the one list
+- ✓ **NL4.** The window, the answer panel and the menu bar read the one list
   ([#1506](https://github.com/snuffish-labs/moonvane/issues/1506)).
 
-- **NL5.** The quiet rows join it, marked as not counted
+- ✓ **NL5.** The quiet rows join it, marked as not counted
   ([#1507](https://github.com/snuffish-labs/moonvane/issues/1507)).
 
 - **RO1.** The session views are drawn in the window's own tree

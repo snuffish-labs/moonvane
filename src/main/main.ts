@@ -58,7 +58,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { newMentions, waitingBuilds } from "../shared/cards.js";
+import { waitingBuilds } from "../shared/cards.js";
 import { costs } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
@@ -97,6 +97,7 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
+import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
@@ -633,6 +634,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        entries.onSessions(list);
         coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
@@ -818,7 +820,6 @@ const alerts = new Alerts({
   bounceDock: (type) => app.dock?.bounce(type),
   chime: () => win?.webContents.send(NEEDS_YOU_CHIME),
   updateTray: (count, entries) => showTray(count, entries),
-  showWindow,
   jumpTo,
   windowState: () =>
     win ? { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() } : null,
@@ -830,15 +831,19 @@ const alerts = new Alerts({
   answerCard: (sessionId, msg) => needsYou.answer(sessionId, msg),
 });
 
+const entries = new Entries(
+  (change) => {
+    alerts.onEntriesChanged(change);
+    const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
+    win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
+    panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
+  },
+  (id) => sessionMeta(id).sessionName,
+);
+
 const needsYou = new NeedsYou(
   {
-    opened: (item, first) => alerts.onCardOpened(item, first),
-    closed: (item) => alerts.onCardClosed(item),
-    changed(waiting, sending) {
-      alerts.onQueueChanged(waiting, sending);
-      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
-      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
-    },
+    changed: (...cards) => entries.onCards(...cards),
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) =>
@@ -1363,21 +1368,18 @@ devOps.onChange((inbox, added) => {
   if (added) {
     const comments = devOps.comments();
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
-    panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
-    alerts.onCommentsChanged(comments, added);
+    entries.onComments(comments, added);
   }
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
 devOps.onDiscussions((discussions, added) => {
   win?.webContents.send(DISCUSSIONS_CHANGED, discussions);
-  panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
-  alerts.onMentionsChanged(newMentions(discussions), added);
+  entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
 devOps.onBuilds((builds) => {
   win?.webContents.send(BUILDS_CHANGED, builds);
-  panel?.webContents.send(BUILDS_CHANGED, builds);
-  alerts.onBuildsChanged(builds);
+  entries.onBuilds(builds);
 });
 
 const setMenu = (): void => windows.setMenu();
@@ -1579,6 +1581,7 @@ app.whenReady().then(async () => {
       fromPage: isPage,
       fromPanel,
       needsYou,
+      entries,
       queueOrder: () => settingsStore.current.queueOrder,
       hidePanel: () => panel?.hide(),
       jumpTo,
@@ -1614,14 +1617,8 @@ app.whenReady().then(async () => {
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
-    ipcMain.handle(DISCUSSIONS_GET, (e) => {
-      if (!isPage(e) && !fromPanel(e)) throw new Error(`${DISCUSSIONS_GET} is only for MoonVane's page`);
-      return devOps.discussionsState();
-    });
-    ipcMain.handle(BUILDS_GET, (e) => {
-      if (!isPage(e) && !fromPanel(e)) throw new Error(`${BUILDS_GET} is only for MoonVane's page`);
-      return devOps.buildsState();
-    });
+    handle(DISCUSSIONS_GET, () => devOps.discussionsState());
+    handle(BUILDS_GET, () => devOps.buildsState());
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(OUTBOX_GET, () => devOps.waiting());
@@ -1660,10 +1657,7 @@ app.whenReady().then(async () => {
       return moved;
     });
     servePulls({
-      ipcMain: ipc,
       handle,
-      fromPage: isPage,
-      fromPanel,
       devOps,
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>

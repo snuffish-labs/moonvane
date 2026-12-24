@@ -1,18 +1,10 @@
 import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol";
-import { buildId } from "../../shared/cards.js";
+import { buildWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useAnswerKey } from "../chat/answer-key.js";
 import { modKey } from "../keys.js";
 import "./build.css";
-
-/** A failed build on a branch of yours, in the queue after the mentions (board needs-you-build, plan DO17). */
-export type BuildEntry = { build: ExplainedBuild; card: { id: string; kind: "build" } };
-
-export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
-  build,
-  card: { id: buildId(build), kind: "build" },
-});
 
 /** The lines of the log shown: those before its first error, which say what went wrong, and that error with the ones after. */
 const BEFORE = 9;
@@ -30,10 +22,6 @@ function excerpt(log: string): { text: string; error: boolean }[] {
     .slice(Math.max(0, first - BEFORE), first + AFTER)
     .map((l) => ({ text: l.replace(MARK, ""), error: ERROR.test(l) }));
 }
-
-/** The build in one line: what went wrong once Claude has read its log. */
-export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
-  cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
 
 /** Why it failed, or why that isn't known. */
 export function whyOf({ step, cause }: ExplainedBuild): string {

@@ -78,14 +78,13 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `needs-you:get` | ask | `needsYou.onQueue(fn)` | The cards waiting and the answers in the outbox, once. |
-| `needs-you:queue` | push | `needsYou.onQueue(fn)` | Both again after each change. |
+| `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that Needs you lists, in its order (the sessions' cards, then mentions, failed builds, questions from the chats, pushes, your pull requests with new comments and what coordinators decided), the answers in the outbox and Settings' order, once. The answer panel asks this and nothing else about what waits. |
+| `needs-you:queue` | push | `needsYou.onQueue(fn)` | The same again after each change. |
 | `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
 | `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
 | `needs-you:undo` | ask | `needsYou.undo(cardId)` | Takes an answer back out of the outbox. |
-| `needs-you:open` | ask | `needsYou.open(id)` | From the menu-bar panel: the window forward on Needs you, or on the card or review session `id`. |
-| `needs-you:next` | ask | `needsYou.next(cardId)` | ⌘J: the card after this one. |
-| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for a card or a review session when it names one. |
+| `needs-you:open` | ask | `needsYou.open(id)` | From the menu-bar panel: the window forward on Needs you, or on the entry `id` in it. |
+| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for an entry of Needs you when it names one. |
 | `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |

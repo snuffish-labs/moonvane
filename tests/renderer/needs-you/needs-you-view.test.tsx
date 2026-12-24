@@ -7,11 +7,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
+  askedEntry,
+  buildEntry,
+  commentEntries,
+  decidedEntry,
+  type Entry,
+  mentionEntry,
   type PastAsk,
+  pushEntry,
   quickSurfaceReply,
   summaryOf,
   type Waiting,
-  type WaitingPush,
 } from "../../../src/shared/cards.js";
 import "../../helpers/setup-ui-sdk.js";
 import {
@@ -23,7 +29,6 @@ import {
   NeedsYou as View,
 } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
-import type { QuietDecisions } from "../../../src/renderer/needs-you/Quiet.js";
 
 afterEach(cleanup);
 
@@ -66,36 +71,24 @@ function NeedsYou(
     | "onHandOff"
     | "onNewSession"
     | "mac"
-    | "mentions"
-    | "builds"
-    | "asked"
     | "onAnswerInChat"
-    | "decided"
     | "onLook"
     | "buildsTrouble"
     | "onFix"
     | "onOpenItem"
     | "onNotNow"
-    | "pushes"
-    | "comments"
     | "onOpenComment"
     | "earlier"
     | "onReopen"
   > & {
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
-    mentions?: Discussion[];
-    builds?: ExplainedBuild[];
-    asked?: AskedInChat[];
     onAnswerInChat?: (sessionId: string) => void;
-    decided?: QuietDecisions[];
     onLook?: (sessionId: string) => void;
     buildsTrouble?: string | null;
     onFix?: (b: ExplainedBuild) => void;
     onOpenItem?: (d: Discussion) => void;
     onNotNow?: (d: Discussion) => void;
-    pushes?: WaitingPush[];
-    comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
     onShowSession?: (id: string) => void;
     onHandOff?: (id: string) => void;
@@ -110,18 +103,12 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
-      mentions={[]}
-      builds={[]}
-      asked={[]}
       onAnswerInChat={() => undefined}
-      decided={[]}
       onLook={() => undefined}
       buildsTrouble={null}
       onFix={() => undefined}
       onOpenItem={() => undefined}
       onNotNow={() => undefined}
-      pushes={[]}
-      comments={[]}
       onOpenComment={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
@@ -339,17 +326,13 @@ describe("Needs you", () => {
     );
   });
 
-  it("lists a screen that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
+  it("lists a surface that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
     const shot: Waiting = {
       sessionId: "4",
       since: NOW - 11 * 60_000,
       card: {
-        kind: "screen",
-        id: "sc",
-        file: "account-header-v3.html",
-        asker: "Main",
-        confidence: "medium",
-        openedAt: 0,
+        ...{ kind: "surface", id: "sc", title: "Account header", slot: "stage", asker: "Main" },
+        ...{ confidence: "medium", recommended: null, choices: [], multi: false, openedAt: 0 },
       },
     };
     const onShowSession = vi.fn();
@@ -366,7 +349,7 @@ describe("Needs you", () => {
         onShowSession={onShowSession}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Screen\s*account-header-v3\.html\s*session 4 · 11m$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Surface\s*Account header\s*session 4 · 11m$/ })).toBeTruthy();
     // ↵ opens the open card's session, a question's too; on a button it stays the button's.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Answer/ }), { key: "Enter" });
     expect(onShowSession).not.toHaveBeenCalled();
@@ -375,9 +358,9 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"]]);
     fireEvent.click(screen.getByRole("radio", { name: "Screens 1" }));
-    const card = screen.getByRole("region", { name: "account-header-v3.html" });
+    const card = screen.getByRole("region", { name: "Account header" });
     expect(card.textContent).toContain("Main · medium confidence");
-    expect(screen.getByText("Screen · session 4").nextElementSibling?.textContent).toBe("11m");
+    expect(screen.getByText("Surface · session 4").nextElementSibling?.textContent).toBe("11m");
     fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
@@ -485,7 +468,12 @@ describe("Needs you", () => {
         onOpen={vi.fn()}
         answer={vi.fn()}
         undo={vi.fn()}
-        earlier={[past("q", "question", "c1"), past("a", "approval", "c2"), past("t", "trust", null)]}
+        earlier={[
+          past("q", "question", "c1"),
+          past("a", "approval", "c2"),
+          past("t", "trust", null),
+          past("s", "screen", "c3"),
+        ]}
         onReopen={onReopen}
       />,
     );
@@ -497,6 +485,7 @@ describe("Needs you", () => {
       "QuestionWhich layout?Answered: Rail rightkladler1m",
       "ApproveApprove Bash?Denied: use a temp dirkladler1m",
       "TrustWhich layout?Answered: Rail rightkladler1m",
+      "ScreenWhich layout?Answered: Rail rightkladler1m",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
     expect(onReopen).toHaveBeenCalledWith("c2");
@@ -504,6 +493,8 @@ describe("Needs you", () => {
     expect(screen.getByRole("button", { name: /^Trust/ }).hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
     expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
+    fireEvent.click(screen.getByRole("radio", { name: /Screens/ }));
+    expect(rows()).toEqual(["ScreenWhich layout?Answered: Rail rightkladler1m"]);
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
@@ -657,14 +648,13 @@ it("leaves a question, and the queue around it, alone while Send feedback is ope
 
 /** The view, opening whichever card it is told to. */
 function Queue(props: {
-  mentions?: Discussion[];
-  builds?: ExplainedBuild[];
   buildsTrouble?: string;
   onFix?: (b: ExplainedBuild) => void;
-  queue: Waiting[];
+  queue: Entry[];
   onNotNow?: (d: Discussion) => void;
   onOpenItem?: (d: Discussion) => void;
   onShowSession?: () => void;
+  onOpenComment?: (c: NewComment) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
@@ -687,13 +677,12 @@ describe("mentions on work items (plan DO8)", () => {
   });
   const first = mention(9012, "In which language?");
   const second = mention(9052, "Can I clean the logs?");
+  const mentions = [first, second].map(mentionEntry);
 
   it("stand after the cards, and J, S and ↵ work on them as on a card", () => {
     const onOpenItem = vi.fn();
     const onShowSession = vi.fn();
-    render(
-      <Queue mentions={[first, second]} queue={[question]} onOpenItem={onOpenItem} onShowSession={onShowSession} />,
-    );
+    render(<Queue queue={[question, ...mentions]} onOpenItem={onOpenItem} onShowSession={onShowSession} />);
     expect(screen.getByRole("button", { name: /Mention.*Anna L\.: In which language\?.*2h/ })).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
@@ -708,7 +697,7 @@ describe("mentions on work items (plan DO8)", () => {
 
   it("take Not now, by its key or its button", () => {
     const onNotNow = vi.fn();
-    render(<Queue mentions={[first, second]} queue={[question]} onNotNow={onNotNow} />);
+    render(<Queue queue={[question, ...mentions]} onNotNow={onNotNow} />);
     // On a session's card the key does nothing.
     fireEvent.keyDown(window, { key: "x" });
     expect(onNotNow).not.toHaveBeenCalled();
@@ -721,14 +710,14 @@ describe("mentions on work items (plan DO8)", () => {
   });
 
   it("are what the DevOps chip shows", () => {
-    render(<Queue mentions={[first, second]} queue={[question]} />);
+    render(<Queue queue={[question, ...mentions]} />);
     fireEvent.click(screen.getByRole("radio", { name: "DevOps 2" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
   });
 
   it("are something that needs you, with no card", () => {
-    render(<Queue mentions={[first, second]} queue={[]} />);
+    render(<Queue queue={mentions} />);
     expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
 });
@@ -762,7 +751,7 @@ describe("failed builds on your branches (plan DO17)", () => {
 
   it("say what went wrong after the cards, with the log around the error, and O opens it", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    render(<Queue queue={[question]} builds={[read]} />);
+    render(<Queue queue={[question, buildEntry(read)]} />);
     fireEvent.keyDown(window, { key: "o" });
     expect(opened).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Build.*The build failed: a test found.*mask-logs · 25m/ }));
@@ -783,7 +772,7 @@ describe("failed builds on your branches (plan DO17)", () => {
     const onFix = vi.fn();
     const hidden = { ...build, id: 6 };
     vi.setSystemTime(NOW);
-    render(<Queue queue={[]} builds={[read, hidden]} onFix={onFix} />);
+    render(<Queue queue={[read, hidden].map(buildEntry)} onFix={onFix} />);
     fireEvent.keyDown(window, { key: "Enter", metaKey: true });
     // It just came: nobody has read it yet.
     expect(onFix).not.toHaveBeenCalled();
@@ -804,7 +793,7 @@ describe("failed builds on your branches (plan DO17)", () => {
   it("leave the keys to Send feedback while it is open over them", () => {
     vi.setSystemTime(NOW);
     const onFix = vi.fn();
-    const card = <Queue queue={[]} builds={[read]} onFix={onFix} />;
+    const card = <Queue queue={[buildEntry(read)]} onFix={onFix} />;
     const { rerender } = render(card);
     const { send, drawing } = feedbackOver((sheet) =>
       rerender(
@@ -832,7 +821,7 @@ describe("failed builds on your branches (plan DO17)", () => {
     ["the log didn't come", { step: { error: "404" } }, /log couldn't be read: 404/],
     ["no step failed", { step: null }, /None of its steps failed/],
   ])("say why there is no cause when %s", (_, over, why) => {
-    render(<Queue queue={[]} builds={[{ ...build, ...over }]} />);
+    render(<Queue queue={[buildEntry({ ...build, ...over })]} />);
     expect(screen.getByRole("heading", { name: "The build failed: web" })).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
   });
@@ -858,72 +847,77 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     published: new Date(NOW - 5 * 60_000).toISOString(),
   };
 
-  it("lists each under Your pull requests, outside the cards' count, and opens its pull request on a click", () => {
+  it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
     const onOpenComment = vi.fn();
-    render(
-      <NeedsYou
-        queue={[question]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        comments={[comment]}
-        onOpenComment={onOpenComment}
-      />,
-    );
+    render(<Queue queue={[question, ...commentEntries([comment])]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
-    const row = screen.getByRole("button", { name: /Jonas B\.: Chrome, at 1280px\./ });
-    expect(pulls.contains(row)).toBe(true);
+    const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
-    // The cards' count stays the cards': All counts the one question.
-    expect(document.querySelector(".kd-needs-chip .kd-needs-count")?.textContent).toBe("1");
-    fireEvent.click(row);
-    expect(onOpenComment).toHaveBeenCalledWith(comment);
+    const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
+    expect(counts).toEqual(["2", "1", "0", "0", "1"]);
+    fireEvent.keyDown(window, { key: "j" });
+    within(pulls).getByText("Jonas B. on Retry status");
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
+    expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
   });
 
-  it("isn't empty while a comment waits, even with no cards", () => {
-    render(
-      <NeedsYou
-        queue={[]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        comments={[comment]}
-      />,
-    );
-    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+  it("share one card when they are on the same pull request, which lists them and opens at the first", () => {
+    const wide = { ...comment, thread: 5, text: "Cut off at 1280.", line: 72 };
+    const whole = { ...comment, thread: 6, author: "Mira K.", text: "Good to go otherwise.", path: null, line: null };
+    const other = { ...comment, pull: 1510, title: "Refund mails" };
+    const onOpenComment = vi.fn();
+    const all = commentEntries([comment, wide, whole, other]);
+    render(<Queue queue={[question, ...all]} onOpenComment={onOpenComment} />);
+    const pulls = screen.getByRole("region", { name: "Your pull requests" });
+    const [row, alone] = within(pulls).getAllByRole("button");
+    expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
+    expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
+    const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
+    expect(counts).toEqual(["3", "1", "0", "0", "2"]);
+    fireEvent.keyDown(window, { key: "j" });
+    expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
+    within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
+    expect(
+      within(pulls)
+        .getAllByRole("listitem")
+        .map((li) => [...li.children].map((c) => c.textContent)),
+    ).toEqual([
+      ["AdminTable.tsx:48", "Jonas B.", "Chrome, at 1280px."],
+      ["AdminTable.tsx:72", "Jonas B.", "Cut off at 1280."],
+      ["The pull request", "Mira K.", "Good to go otherwise."],
+    ]);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpenComment).toHaveBeenCalledExactlyOnceWith(comment);
   });
 });
 
 describe("pushes to the pull requests you review", () => {
-  it("lists each under Your reviews, and opens its session on a click", () => {
+  const push = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: new Date(NOW - 5 * 60_000).toISOString() };
+
+  it("wait under Your reviews, and the open one says what came, from whom, and opens its review on ↵", () => {
     const onShowSession = vi.fn();
     render(
-      <NeedsYou
-        queue={[]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        pushes={[{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }]}
-        onShowSession={onShowSession}
-      />,
+      <Queue queue={[pushEntry({ sessionId: "2", name: "Retry payments", push })]} onShowSession={onShowSession} />,
     );
-    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
-    const row = screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ });
-    expect(screen.getByRole("region", { name: "Your reviews" }).contains(row)).toBe(true);
+    const reviews = screen.getByRole("region", { name: "Your reviews" });
+    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments5m");
+    within(reviews).getByText("Pushed by Anna L.");
+    within(reviews).getByText("Push 3 answers 2 of 4 threads");
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.click(within(reviews).getByRole("button", { name: /^Open the review/ }));
+    expect(onShowSession.mock.calls).toEqual([["2"], ["2"]]);
+  });
+
+  it("say no more than is known of one from before a review kept who pushed and when", () => {
+    const old = { sessionId: "2", name: "Retry payments", push: { ...push, by: null, at: null } };
+    render(<Queue queue={[question, pushEntry(old)]} />);
+    const reviews = screen.getByRole("region", { name: "Your reviews" });
+    const row = within(reviews).getByRole("button", { name: /^Push.*Push 3 answers 2 of 4 threads/ });
+    expect(row.textContent).toContain("Retry payments · —");
     fireEvent.click(row);
-    expect(onShowSession).toHaveBeenCalledExactlyOnceWith("2");
+    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments—");
+    expect(screen.queryByText(/Pushed by/)).toBeNull();
   });
 });
 
@@ -1036,16 +1030,18 @@ const firstAsked: AskedInChat = {
 const secondAsked: AskedInChat = { sessionId: "2", question: "A setting or a constant?", at: NOW - 34 * MINUTE };
 
 /** Needs you with the open card held as the window holds it. */
-function Held(props: { queue: Waiting[]; asked?: AskedInChat[]; onAnswerInChat: (sessionId: string) => void }) {
+function Held(props: { queue: Entry[]; onAnswerInChat: (sessionId: string) => void }) {
   const [card, setCard] = useState<string | null>(null);
   const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
-  return <NeedsYou asked={[firstAsked, secondAsked]} sending={[]} said="" open={card} {...calls} {...props} />;
+  return <NeedsYou sending={[]} said="" open={card} {...calls} {...props} />;
 }
 
 describe("Asked in the chat", () => {
   function open(queue: Waiting[]) {
     const onAnswerInChat = vi.fn();
-    render(<Held queue={queue} onAnswerInChat={onAnswerInChat} />);
+    render(
+      <Held queue={[...queue, askedEntry(firstAsked), askedEntry(secondAsked)]} onAnswerInChat={onAnswerInChat} />,
+    );
     return onAnswerInChat;
   }
   const group = () => screen.getByRole("region", { name: "Asked in the chat" });
@@ -1065,7 +1061,8 @@ describe("Asked in the chat", () => {
 
   it("says of one that a coordinator left to you that it did, and why", () => {
     const passedOn = { question: firstAsked.question, why: "nothing you said names one", rule: null };
-    render(<Held queue={[]} asked={[{ ...firstAsked, passedOn }, secondAsked]} onAnswerInChat={vi.fn()} />);
+    const asked = [{ ...firstAsked, passedOn }, secondAsked].map(askedEntry);
+    render(<Held queue={asked} onAnswerInChat={vi.fn()} />);
     expect(group().textContent).toMatch(
       /session 1 · passed on by the coordinator: nothing you said names one · asked .+ · waits 2h 10m/,
     );
@@ -1094,15 +1091,16 @@ describe("Asked in the chat", () => {
 });
 
 const decidedAt = new Date(NOW).setHours(11, 5, 0, 0);
-const decisions: QuietDecisions[] = [
+const decisions = [
   { sessionId: "1", count: 2, at: decidedAt },
   { sessionId: "2", count: 1, at: decidedAt },
 ];
 
 describe("what coordinators decided without you", () => {
-  function open(queue: Waiting[], decided = decisions) {
+  function open(cards: Waiting[]) {
     const calls = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), onLook: vi.fn() };
-    render(<NeedsYou queue={queue} sending={[]} said="" open={null} sessionName={name} decided={decided} {...calls} />);
+    const queue = [...cards, ...decisions.map(decidedEntry)];
+    render(<NeedsYou queue={queue} sending={[]} said="" open={null} sessionName={name} {...calls} />);
     return calls;
   }
   const group = () => screen.getByRole("region", { name: "Quiet, not counted" });

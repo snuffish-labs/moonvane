@@ -32,8 +32,16 @@ export type BranchNews = {
   push: ReviewPush | null;
 };
 
-/** A push to a pull request under review: how many of the open threads Claude judged it answers; null when it couldn't read it. */
-export type ReviewPush = { iteration: number; answered: number | null; threads: number };
+/** A push to a pull request under review. */
+export type ReviewPush = {
+  iteration: number;
+  /** How many of the open threads Claude judged it answers; null when it couldn't read it. */
+  answered: number | null;
+  threads: number;
+  /** Who made it and when (ISO); null when Azure DevOps doesn't say, and in a file from before MoonVane kept them. */
+  by: string | null;
+  at: string | null;
+};
 
 /** What Claude is told about your own pull request (YP5): its branches, changed files and the reviewers' open threads. */
 export type ThreadsAsk = Pick<FirstReadAsk, "title" | "source" | "target" | "files"> & { threads: AskThread[] };

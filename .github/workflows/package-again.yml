@@ -1,0 +1,29 @@
+name: Package again
+
+# GitHub often has no macOS runner free and gives the job up before its first step, which turns the Package run red
+# though nothing is wrong. A workflow can't forgive that itself: a job without a runner fails its run whatever
+# `continue-on-error` says. So this runs the job again, up to four times.
+on:
+  workflow_run:
+    workflows: [Package]
+    types: [completed]
+
+# To run a job again. No code is checked out or run here, only the script below.
+permissions:
+  actions: write
+
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "$RUN/jobs")
+          broke=$(jq '[.jobs[] | select(.conclusion == "failure")] | length' <<< "$jobs")
+          unstarted=$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
+          echo "Jobs that failed: $broke. Jobs that never got a runner: $unstarted."
+          if [ "$broke" = 0 ] && [ "$unstarted" != 0 ]; then gh api -X POST "$RUN/rerun-failed-jobs"; fi
