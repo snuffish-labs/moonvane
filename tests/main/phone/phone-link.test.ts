@@ -44,6 +44,7 @@ beforeEach(async () => {
     page: {
       shown: () => ({ waiting: [], sessions: [], session: null, card: null }),
       sends: {},
+      pushKey: async () => "",
       onOpen: () => undefined,
     },
     onChange: (state) => shown.push(state),

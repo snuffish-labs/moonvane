@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phone-messages.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -1140,6 +1140,14 @@ and a surface's single choice. Undo takes an answer back out of the outbox. A me
 before a turn ends, so the page can't hold it as the window does. Until the host says `wrote`, `phone-messages.json` keeps
 it, and the session's next process gets it again. A phone names a session by its link, since ids start again at each
 launch and an open page can outlast one.
+
+**Notifications.** Something new in Needs you goes to each phone that takes
+notifications, outside your quiet hours: at once while the window isn't in front or nobody is at the computer, and
+else as soon as you leave it waiting there. `phone-pushes.ts` says the session's name and what a tap opens, and
+`web-push.ts` encrypts that for the one phone (RFC 8291) and signs it with MoonVane's own key (RFC 8292), so Apple
+carries it without reading it. A phone gives its address at `/api/push`, and only one of Apple's push service is taken:
+MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
+worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
 
 **Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

@@ -330,3 +330,105 @@ it("keeps what you type on while a message goes", async () => {
   await act(async () => arrive(new Response(null, { status: 204 })));
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("and the linter");
 });
+
+/** A browser that can take notifications, where you answer iOS's question with `answer`. */
+function canNotify(answer: NotificationPermission, permission: NotificationPermission = "default") {
+  const Notes = { permission, requestPermission: async () => (Notes.permission = answer) };
+  vi.stubGlobal("Notification", Notes);
+  vi.stubGlobal("PushManager", class {});
+  const keys: unknown[] = [];
+  const old = { unsubscribe: vi.fn(async () => true) };
+  const pushManager = {
+    getSubscription: async () => old,
+    subscribe: async ({ applicationServerKey }: PushSubscriptionOptionsInit) => {
+      keys.push(applicationServerKey);
+      if (tied && old.unsubscribe.mock.calls.length === 0) throw new Error("Another key");
+      return { endpoint: "https://web.push.apple.com/x" };
+    },
+  };
+  const worker = new EventTarget();
+  Object.assign(worker, { register: vi.fn(async () => undefined), ready: Promise.resolve({ pushManager }) });
+  Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+  const answers = fetch;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    path === "/api/push" && !init ? Promise.resolve(text("the key", 200)) : answers(path, init),
+  );
+  paired = true;
+  return { worker, keys, old };
+}
+let tied = false;
+beforeEach(() => {
+  tied = false;
+  localStorage.clear();
+});
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "serviceWorker");
+  history.replaceState(null, "", "/");
+});
+const GIVEN = ["/api/push", { push: { endpoint: "https://web.push.apple.com/x" } }];
+
+it("asks over the list whether to notify you, and gives MoonVane this phone's address once you allow it", async () => {
+  const { keys } = canNotify("granted");
+  render(<PhonePage />);
+  await screen.findByRole("heading", { name: "Hear when something needs you" });
+  expect(posted).toEqual([]);
+  await press("Turn on");
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  expect(keys).toEqual(["the key"]);
+  await waitFor(() => expect(screen.queryByText("Hear when something needs you")).toBeNull());
+  expect(screen.queryByText("Turn on notifications")).toBeNull();
+});
+
+it("keeps to a link at the end after Not now, also when the page opens again", async () => {
+  canNotify("denied");
+  render(<PhonePage />);
+  await screen.findByText("Hear when something needs you");
+  await press("Not now");
+  cleanup();
+  render(<PhonePage />);
+  await screen.findByRole("button", { name: "Turn on notifications" });
+  expect(screen.queryByText("Hear when something needs you")).toBeNull();
+  await press("Turn on notifications");
+  expect(screen.getByRole("alert").textContent).toContain("Allow them in the iPhone's Settings");
+  expect(screen.queryByText("Turn on notifications")).toBeNull();
+  expect(posted).toEqual([]);
+  // Allowed there meanwhile.
+  Object.assign(Notification, { permission: "granted" });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("gives its address again each time it opens, also after it was tied to another computer", async () => {
+  tied = true;
+  const { old } = canNotify("granted", "granted");
+  render(<PhonePage />);
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  expect(old.unsubscribe).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Hear when something needs you")).toBeNull();
+});
+
+it("says why notifications couldn't be turned on, and lets you try again", async () => {
+  canNotify("granted");
+  refusal = "MoonVane can only send notifications to an iPhone.";
+  render(<PhonePage />);
+  await screen.findByText("Hear when something needs you");
+  await press("Turn on");
+  expect((await screen.findByRole("alert")).textContent).toBe(`Notifications aren't on. ${refusal}`);
+  expect(screen.getByRole("button", { name: "Turn on notifications" })).toBeDefined();
+});
+
+it("opens what a tapped notification is about, whether the page was open or not", async () => {
+  history.replaceState(null, "", "/?session=1&card=c1");
+  const { worker } = canNotify("granted", "denied");
+  render(<PhonePage />);
+  await waitFor(() => expect(streams.at(-1)?.path).toBe("/api/list?session=1&card=c1"));
+  expect(location.search).toBe("");
+  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "2", card: null } })));
+  await waitFor(() => expect(streams.at(-1)?.path).toBe("/api/list?session=2"));
+  act(() => streams.at(-1)?.say({ ...LIST, session: SESSION }));
+  type("Message Claude", "Then this");
+  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "2", card: null } })));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this");
+  expect(streams.filter((s) => s.path === "/api/list?session=2")).toHaveLength(1);
+});

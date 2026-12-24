@@ -50,6 +50,7 @@ import {
   nativeImage,
   nativeTheme,
   type OpenDialogOptions,
+  powerMonitor,
   protocol,
   safeStorage,
   screen,
@@ -105,8 +106,9 @@ import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
-import { phoneShownOf, takesMessages } from "./phone/phone-list.js";
+import { linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
+import { PhonePushes } from "./phone/phone-pushes.js";
 import { phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
@@ -832,6 +834,9 @@ const fromPanel = (e: IpcMainInvokeEvent): boolean => windows.fromPanel(e);
 const holdJump = (): boolean => windows.holdJump();
 const applyJump = (): void => windows.applyJump();
 
+/** Nobody at the computer for this long isn't looking at the window in front there. */
+const LEFT_ALONE_S = 120;
+
 const alerts = new Alerts({
   showNotice(spec) {
     if (!Notification.isSupported()) return null;
@@ -852,6 +857,13 @@ const alerts = new Alerts({
   setDockIcon: (file) => app.dock?.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", file))),
   bounceDock: (type) => app.dock?.bounce(type),
   chime: () => win?.webContents.send(NEEDS_YOU_CHIME),
+  leftAlone: () => powerMonitor.getSystemIdleState(LEFT_ALONE_S) !== "active",
+  tellPhones: (e) => {
+    if (!settingsStore.current.phone) return;
+    const id = sessionOf(e);
+    const session = linkOf(id, { sessions: sessions?.list() ?? [] });
+    void phonePushes.tell(id === null ? null : sessionMeta(id).sessionName, { session, card: e.card.id });
+  },
   updateTray: (count, entries) => showTray(count, entries),
   jumpTo,
   windowState: () =>
@@ -1349,6 +1361,9 @@ function sendTo(link: string, msg: FollowMsg | WriteMsg): void {
   const info = byLink(link);
   if (info) sessions?.send(info.id, msg);
 }
+const phonePushes = new PhonePushes(join(app.getPath("userData"), "phone-push.json"), phones, (err) =>
+  log.error("sending a notification to your phone", err),
+);
 const phoneFollows = new PhoneFollows(sendTo, () => phoneLink.listChanged());
 const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-messages.json"), {
   send: sendTo,
@@ -1385,6 +1400,7 @@ const phoneLink = new PhoneLink({
       sessionOf: (link) => byLink(link)?.id ?? null,
       write: writeTo,
     }),
+    pushKey: () => phonePushes.key(),
     onOpen: (links) => phoneFollows.want(links),
   },
   onChange: (state) => settingsWin?.webContents.send("phone:changed", state),

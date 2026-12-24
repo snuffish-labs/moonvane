@@ -113,6 +113,9 @@ function inQuietHours(quiet: QuietHours, at: Date): boolean {
   return start <= end ? now >= start && now < end : now >= start || now < end;
 }
 
+/** How often it looks whether you left an entry waiting in front of you. */
+const LOOK_AGAIN_MS = 30_000;
+
 export type WindowState = { visible: boolean; minimized: boolean; focused: boolean };
 
 /** An entry notifies unless the user is looking at the window, where it already shows. */
@@ -144,6 +147,10 @@ export type AlertsHost = {
   setDockIcon(file: string): void;
   bounceDock(type: "informational" | "critical"): void;
   chime(): void;
+  /** The computer is locked, or nobody has touched it for a while. */
+  leftAlone(): boolean;
+  /** Something came that needs you, for the phones that want to know. */
+  tellPhones(entry: Counted): void;
   updateTray(count: number, entries: readonly TrayEntry[]): void;
   /** Opens an entry of Needs you by its id. */
   jumpTo(id: string): void;
@@ -189,7 +196,10 @@ export class Alerts {
     this.entries = counted(entries);
     for (const e of gone) this.closeNotice(entryKey(e));
     this.syncChrome();
-    for (const [i, e] of news.entries()) if (this.alert(fills && i === 0)) this.notify(e);
+    for (const [i, e] of news.entries()) {
+      this.phone(e);
+      if (this.alert(fills && i === 0)) this.notify(e);
+    }
   }
 
   /** A session's turn started or ended, for the Dock icon; `own` for one it took by itself, whose end is no news. */
@@ -262,6 +272,23 @@ export class Alerts {
     this.clearNotices();
   }
 
+  /** Tells your phones of an entry once you aren't at the window: now, or when you leave it waiting there. */
+  private phone(e: Counted): void {
+    const w = this.host.windowState();
+    // With no window open you aren't looking at one either.
+    if (!w || shouldNotify(w) || this.host.leftAlone()) {
+      if (!this.quiet()) this.host.tellPhones(e);
+      return;
+    }
+    setTimeout(() => {
+      if (this.entries.some((now) => entryKey(now) === entryKey(e))) this.phone(e);
+    }, LOOK_AGAIN_MS);
+  }
+
+  private quiet(): boolean {
+    return inQuietHours(this.host.readSettings().quietHours, this.host.now ? this.host.now() : new Date());
+  }
+
   /**
    * What a new item in Needs you sets off while the window is out of sight, by Settings › Needs you & alerts: the
    * chime and one bounce when the queue fills (`first`), unless quiet hours keep it to the badge. True when a
@@ -272,7 +299,7 @@ export class Alerts {
     if (!w || !shouldNotify(w)) return false;
     const s = this.host.readSettings();
     // Quiet hours: the badge only.
-    if (inQuietHours(s.quietHours, this.host.now ? this.host.now() : new Date())) return false;
+    if (this.quiet()) return false;
     if (s.sound === "chime") this.host.chime();
     // One bounce when the queue fills, not one per card. An unsigned dev build gets no notifications on macOS
     // (UNErrorDomain error 1), so the bounce is what reaches the user there.
