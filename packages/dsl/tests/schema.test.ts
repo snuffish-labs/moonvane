@@ -40,8 +40,8 @@ describe("parseAndValidateSurface", () => {
       confidence: "medium",
       recommended: "b",
       choices: [
-        { id: "a", title: "Two-row header", recommended: false },
-        { id: "b", title: "Single compact bar", recommended: true },
+        { id: "a", title: "Two-row header", recommended: false, multi: false },
+        { id: "b", title: "Single compact bar", recommended: true, multi: false },
       ],
       parts: ["top", "meta"],
     });

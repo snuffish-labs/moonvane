@@ -75,12 +75,8 @@ export function lastTestRun(transcript: string): TestRun | null {
     if (command !== null) commands.set(block.id, command);
     const ran = block.type === "tool_result" ? commands.get(block.tool_use_id) : undefined;
     if (ran === undefined) continue;
-    last = {
-      command: ran,
-      passed: block.is_error !== true,
-      count: testCounts(textOf(block.content))?.passed ?? null,
-      at,
-    };
+    const end = endOf(block);
+    last = { command: ran, result: ranOf(end).tests, count: end.failed ? null : end.count, at };
   }
   return last;
 }
@@ -108,8 +104,8 @@ function endOf(result: Block): { failed: boolean; count: number | null } {
   return { failed: result.is_error === true || (counts?.failed ?? 0) > 0, count: counts?.passed ?? null };
 }
 
-/** What a row says of the last test run that started after the last edit. */
-function ranOf({ failed, count }: { failed: boolean; count: number | null }): Checked {
+/** What MoonVane says of a test run: a done row, the Phase done card and a handoff all go by this. */
+function ranOf({ failed, count }: { failed: boolean; count: number | null }): Exclude<Checked, { tests: "none" }> {
   if (failed) return { tests: "failed" };
   // Exit 0 alone isn't a pass: a pipe hides the runner's own exit code.
   return count === null ? { tests: "ran" } : { tests: "passed", count };

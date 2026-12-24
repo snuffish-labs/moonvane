@@ -323,6 +323,9 @@
 .kd-phase-done-checks > li[data-ok="false"] > [aria-hidden] {
   color: var(--error);
 }
+.kd-phase-done-checks > li[data-ok="unsure"] > [aria-hidden] {
+  color: var(--fg-2);
+}
 .kd-phase-done-actions {
   position: sticky;
   bottom: 0;
