@@ -170,24 +170,24 @@ it("tells Settings when a phone paired and when a code ran out", async () => {
   expect(shown.at(-1)?.code).toBeNull();
 });
 
-it("answers only the Settings window, and opens only Tailscale's pages", async () => {
+it("answers only MoonVane's page, and opens only Tailscale's pages", async () => {
   const handlers = new Map<string, (e: string, ...args: unknown[]) => unknown>();
   const openExternal = vi.fn(async (_url: string) => undefined);
   servePhone<string>({
     ipcMain: { handle: (channel, fn) => void handlers.set(channel, fn) },
-    fromSettings: (e) => e === "settings",
+    fromSettings: (e) => e === "page",
     link,
     openExternal,
   });
   await link.turn(true);
-  for (const [channel, fn] of handlers) expect(() => fn("page")).toThrow(`${channel} is only for the Settings window`);
+  for (const [channel, fn] of handlers) expect(() => fn("panel")).toThrow(`${channel} is only for MoonVane's page`);
   expect(link.state().code).toBeNull();
-  handlers.get("phone:offer")?.("settings");
+  handlers.get("phone:offer")?.("page");
   expect(link.state().code).not.toBeNull();
-  await handlers.get("phone:open-tailscale")?.("settings", "https://evil.example");
+  await handlers.get("phone:open-tailscale")?.("page", "https://evil.example");
   served = { state: "consent", url: "https://login.tailscale.com/f/serve?node=n1" };
-  await handlers.get("phone:look")?.("settings");
-  await handlers.get("phone:open-tailscale")?.("settings");
+  await handlers.get("phone:look")?.("page");
+  await handlers.get("phone:open-tailscale")?.("page");
   expect(openExternal.mock.calls.flat()).toEqual([
     "https://tailscale.com/download",
     "https://login.tailscale.com/f/serve?node=n1",

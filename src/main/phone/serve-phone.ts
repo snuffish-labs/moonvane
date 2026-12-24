@@ -1,4 +1,4 @@
-// Settings › Phone's IPC (decision 1651): only the Settings window sees a code, asks for one or removes a phone.
+// Settings › Phone's IPC (decision 1651): only MoonVane's page sees a code, asks for one or removes a phone.
 
 import type { PhoneLink } from "./phone-link.js";
 
@@ -13,7 +13,7 @@ export function servePhone<E>(deps: {
   const { ipcMain, fromSettings, link, openExternal } = deps;
   const handle = (channel: string, fn: (arg: unknown) => unknown) =>
     ipcMain.handle(channel, (e, arg) => {
-      if (!fromSettings(e)) throw new Error(`${channel} is only for the Settings window`);
+      if (!fromSettings(e)) throw new Error(`${channel} is only for MoonVane's page`);
       return fn(arg);
     });
 

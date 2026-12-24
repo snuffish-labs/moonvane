@@ -1142,6 +1142,29 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
 });
 
 describe("openSettings, fromSettings, and setMenu", () => {
+  it("lets the main window's page use the settings by its exact address, and no frame in it or other page", () => {
+    const h = createHarness();
+    const w = h.windows.createWindow(PAGE_URL);
+    const panel = h.windows.createPanel();
+    const from = (senderFrame: { url: string } | null, sender: unknown = w.webContents) =>
+      h.windows.fromSettings({ sender, senderFrame });
+    expect(from(w.mainFrame)).toBe(true);
+
+    expect(from({ url: PAGE_URL })).toBe(false);
+    expect(from({ url: "drawing://one/" })).toBe(false);
+    expect(from(null)).toBe(false);
+    expect(from(w.mainFrame, {})).toBe(false);
+    expect(from(panel.mainFrame, panel.webContents)).toBe(false);
+
+    for (const url of [PANEL_URL, SETTINGS_URL, `${PAGE_URL}other.html`, "https://example.com/"]) {
+      w.mainFrame.url = url;
+      expect(from(w.mainFrame)).toBe(false);
+    }
+    w.mainFrame.url = PAGE_URL;
+    w.emitWindow("closed");
+    expect(from(w.mainFrame)).toBe(false);
+  });
+
   it("opens one Settings window with split preload, forwards find queries, refreshes on focus, and guards senders", async () => {
     const h = createHarness();
     h.windows.openSettings("theme");

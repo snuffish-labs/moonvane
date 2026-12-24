@@ -618,7 +618,8 @@ sandbox label="Another" "<p>Beside it</p>"`,
     };
     try {
       expect(run.id).toBeTruthy();
-      await page.locator(".kd-sidebar").getByText("plan-repo").click({ timeout: 5_000 });
+      // Until the row has the plan's name it is called after its folder, which its path line says too.
+      await page.locator(".kd-sidebar").getByText("plan-repo").first().click({ timeout: 5_000 });
       await page.getByRole("button", { name: /^Smoke Plan Phase 1\/2/ }).waitFor({ timeout: 5_000 });
       await page.getByRole("region", { name: "Plan pane" }).getByText("Setup").waitFor({ timeout: 5_000 });
       // Main refuses to read arbitrary handoff paths it didn't write or start from.
@@ -647,10 +648,6 @@ sandbox label="Another" "<p>Beside it</p>"`,
 
   it("opens Settings from the menu, saves the theme to settings.json and applies it to the app", async () => {
     const page = await app.firstWindow();
-    // The main window's page can't change settings: only the Settings window's own page can.
-    await expect(page.evaluate(`moonvane.settings.set("theme", "mocha")`)).rejects.toThrow(
-      /only for the Settings window/,
-    );
     // A rule from the CLI, for the Permissions section to list and remove.
     const claude = join(home, ".claude", "settings.json");
     writeFileSync(claude, JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }));
@@ -761,8 +758,8 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
-    // Projects reads Claude Code's history in main, for the Settings window only.
-    await expect(page.evaluate("moonvane.settings.projects()")).rejects.toThrow(/only for the Settings window/);
+    // Projects reads Claude Code's history in main, for the main window's page too.
+    expect(JSON.stringify(await page.evaluate("moonvane.settings.projects()"))).toContain("past-project");
     await settings.getByRole("button", { name: "Projects" }).click();
     await settings.getByText(/^Projects · \d+$/).waitFor();
     // A project's own mode goes to its local file; the window can't name a folder that isn't a project.
@@ -797,9 +794,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     // The bounce is its own pick now, kept apart from the badge.
     await settings.getByText("Until seen", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
-    // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
-    await expect(page.evaluate("moonvane.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
-    await expect(page.evaluate("moonvane.settings.about()")).rejects.toThrow(/only for the Settings window/);
+    // Advanced copies the same diagnostics as Help's menu.
     await app.evaluate(({ clipboard }) => clipboard.writeText(""));
     await settings.getByRole("button", { name: "Advanced" }).click();
     await settings.getByRole("button", { name: "Copy diagnostics" }).click();
