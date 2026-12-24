@@ -59,6 +59,8 @@ function Terms({ card }: { card: ProposalCard }) {
       {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
       <code className="kd-card-rule">{shortPath(card.folder)}</code>, in {mode} mode on {model ?? "your default model"},
       as you picked.
+      {card.atATime !== undefined &&
+        ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
     </p>
   );
 }

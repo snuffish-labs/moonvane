@@ -77,6 +77,9 @@ export const HL_PANES = ["after-space", "always"] as const;
 export type HlPanes = (typeof HL_PANES)[number];
 
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
+/** Settings › Sessions' Sessions at a time, of those a coordinator started. */
+export const COORDINATOR_SESSIONS = [1, 2, 3, 4, 5, 6] as const;
+export type CoordinatorSessions = (typeof COORDINATOR_SESSIONS)[number];
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
 /** What a sprint's items are grouped by; progress is what stands still, moves and is done. */
@@ -132,6 +135,8 @@ export type Settings = {
   phaseEnd: PhaseEnd;
   /** Settings › Sessions' Suggest a handoff at, in percent of the context (plan HO4a). */
   handoffAt: HandoffAt;
+  /** Settings › Sessions' Sessions at a time (decision 0087): how many of a coordinator's sessions run at once. */
+  coordinatorSessions: CoordinatorSessions;
   /**
    * Settings › Accounts' Per-repo opt out: Azure DevOps repositories Claude never reads, by "organization/repository
    * id", each with its name as the inbox showed it when added.
@@ -222,6 +227,7 @@ export const DEFAULT_SETTINGS: Settings = {
   undoWindow: 8,
   phaseEnd: "auto",
   handoffAt: 60,
+  coordinatorSessions: 3,
   archivedSessions: [],
   hintLetters: "home-row",
   leaveField: "esc",
@@ -260,6 +266,7 @@ export async function readSettings(file: string): Promise<Settings> {
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
     handoffAt = DEFAULT_SETTINGS.handoffAt,
+    coordinatorSessions = DEFAULT_SETTINGS.coordinatorSessions,
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
@@ -298,6 +305,7 @@ export async function readSettings(file: string): Promise<Settings> {
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
     handoffAt: handoffAtOf(handoffAt),
+    coordinatorSessions: coordinatorSessionsOf(coordinatorSessions),
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
@@ -386,6 +394,7 @@ function numberOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "usageWarning") return { usageWarning: usageWarningOf(value === "off" ? null : Number(value)) };
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
   if (key === "handoffAt") return { handoffAt: handoffAtOf(Number(value)) };
+  if (key === "coordinatorSessions") return { coordinatorSessions: coordinatorSessionsOf(Number(value)) };
   if (key === "leaderPause") return { leaderPause: leaderPauseOf(value === "off" ? 0 : Number(value)) };
   return null;
 }
@@ -581,6 +590,12 @@ function phaseEndOf(value: unknown): PhaseEnd {
 function handoffAtOf(value: unknown): HandoffAt {
   const known = HANDOFF_ATS.find((n) => n === value);
   if (known === undefined) throw new Error(`Suggest a handoff at must be one of ${HANDOFF_ATS.join(", ")}%`);
+  return known;
+}
+
+function coordinatorSessionsOf(value: unknown): CoordinatorSessions {
+  const known = COORDINATOR_SESSIONS.find((n) => n === value);
+  if (known === undefined) throw new Error(`Sessions at a time must be one of ${COORDINATOR_SESSIONS.join(", ")}`);
   return known;
 }
 

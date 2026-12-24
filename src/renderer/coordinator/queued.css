@@ -1,0 +1,12 @@
+/* A queued session's chat. It covers the message box under it, which has nothing to write to yet. */
+.kd-queue-chat {
+  box-sizing: border-box;
+  align-self: stretch;
+  width: 100%;
+  background: var(--surface);
+}
+.kd-queue-why {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-md) / var(--leading-md) var(--font-ui);
+}

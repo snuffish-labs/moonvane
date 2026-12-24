@@ -175,6 +175,7 @@ export function rowStatus(
   const ended = endedWords(info);
   const over = ended !== null && { ring: "idle" as const, status: ended };
   if (info.state === "stopped" || info.stoppedAt !== undefined) return over || { ring: "idle", status: "Stopped" };
+  if (info.state === "queued") return { ring: "idle", status: "Queued" };
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
   if (status.status !== "Idle") return status;

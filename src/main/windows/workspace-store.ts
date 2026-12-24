@@ -169,8 +169,9 @@ export class WorkspaceStore {
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
     if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled() };
     const cwd = projectFolder(opts.dir, opts.baseDir);
-    // A coordinator there can't work in the folder, so it is no session to open the launch on.
-    const there = back.find((s, i) => s.cwd === cwd && !saved.sessions[i]?.coordinator);
+    // A coordinator there can't work in the folder, and a queued one doesn't yet, so neither opens the launch.
+    const works = (s: OpenSession | undefined) => s && !s.coordinator && s.queued === null;
+    const there = back.find((s, i) => s.cwd === cwd && works(saved.sessions[i]));
     if (there) {
       // Should it not come back, the launch folder gets a new session all the same.
       const fresh = there.back.then((ok) =>
@@ -232,6 +233,8 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const list = sessions.map((item: unknown) => openSessionOf(item, file));
   if (list.some((s) => s.startedBy !== null && !list[s.startedBy]?.coordinator))
     throw new Error(`${file}: a session was started by one that is no coordinator`);
+  if (list.some((s) => s.queued !== null && (s.startedBy === null || s.brief === null)))
+    throw new Error(`${file}: a queued session has no coordinator or no brief`);
   try {
     return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), layoutError: null };
   } catch (err) {
@@ -280,6 +283,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy = null,
     brief = null,
     begunAt = null,
+    queued = null,
     turns = 0,
     tokens = 0,
     wakes = 0,
@@ -316,6 +320,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
     ...ranOf(begunAt, turns, tokens, wakes, file),
+    // Files written before sessions waited in a queue have none that do.
+    queued: textOf(queued, "queued is not a branch", file),
     // Files written before a coordinator's links kept across launches have none.
     link: textOf(link, "link is not text", file),
     lookedAt: lookedAtOf(lookedAt, file),

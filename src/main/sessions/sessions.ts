@@ -70,6 +70,8 @@ export type OpenSession = {
   brief: string | null;
   /** When its coordinator started it; null for any other session. */
   begunAt: number | null;
+  /** It waits for a free place to start on this new branch, and `cwd` is its coordinator's until then; null for any other session. */
+  queued: string | null;
   /** The turns it has run, a `! <cmd>` too. */
   turns: number;
   /** The tokens its turns took. */
@@ -111,12 +113,16 @@ export type SessionInfo = {
   title?: string;
   /** What it is about, as Claude Code names its session (title, summary or first prompt); absent until it has one. */
   task?: string;
-  state: "starting" | "running" | "stopped";
+  /** `queued`: a session its coordinator started that waits for a free place. It has no worktree yet, and `cwd` is its coordinator's. */
+  state: "queued" | "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
   /** How the process last ended; absent while it runs. */
   exitCode?: number;
-  /** Why it stopped, when it was not asked to: the end of its stderr, or what ended Claude Code or a coordinator's turn. */
+  /**
+   * Why it stopped, when it was not asked to: the end of its stderr, or what ended Claude Code or a coordinator's turn.
+   * Of a queued one, why it couldn't start at its turn: it then waits for you to try again.
+   */
   error?: string;
   /**
    * When it stopped, until it starts again: its process ended, or Claude Code in it. Or an error ended a coordinator's
@@ -171,8 +177,10 @@ export type SessionInfo = {
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
   decided?: QuietCount;
-  /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
+  /** The branch in its folder, or the one a queued one gets, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
+  /** What it is told first, while it is queued. */
+  brief?: string;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -287,6 +295,12 @@ function marked(done: boolean): { done?: true } {
   return done ? { done } : {};
 }
 
+/** The state a session is listed in, and what a queued one waits with. */
+function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo, "state" | "branch" | "brief"> {
+  if (queued === null || brief === null) return { state: "starting" };
+  return { state: "queued", branch: { name: queued, pushed: false }, brief };
+}
+
 /** A session whose process has ended, since when it stopped if Claude Code had ended before it. */
 function ended(info: SessionInfo): SessionInfo {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
@@ -311,6 +325,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   startedBy: null,
   brief: null,
   begunAt: null,
+  queued: null,
   turns: 0,
   tokens: 0,
   wakes: 0,
@@ -319,8 +334,11 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   passedOn: null,
 };
 
-/** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
-export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator;
+/**
+ * Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file, and
+ * a queued one has no folder yet.
+ */
+export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator && s.state !== "queued";
 
 /**
  * Whether nothing in a session's folder holds its done mark back. The push of a session a coordinator started is the
@@ -417,9 +435,36 @@ export class Sessions {
    * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch.
    */
   async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
-    const { coordinator } = this.entry(by).info;
+    return this.begin({ ...this.startOf(by, title, brief), cwd }, null, by);
+  }
+
+  /** What a session of coordinator `by` starts with. */
+  private startOf(by: string, title: string, brief: string): OpenSession {
+    const { cwd, coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() }, null, by);
+    return { ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() };
+  }
+
+  /** Lists a session as `startFor` starts one, which waits for `startQueued`, also across launches. Gives its id. */
+  queue(by: string, branch: string, title: string, brief: string): string {
+    const { id } = this.register({ ...this.startOf(by, title, brief), queued: branch }, null, by).info;
+    this.changed();
+    return id;
+  }
+
+  /** Starts queued session `id` in its worktree `cwd`, now that it has one. Rejects as `start` does. */
+  async startQueued(id: string, cwd: string): Promise<void> {
+    const entry = this.entry(id);
+    const { brief: _, ...info } = entry.info;
+    entry.info = { ...info, cwd, state: "starting", begunAt: Date.now() };
+    await this.spawn(entry);
+  }
+
+  /** Queued session `id` couldn't start: it keeps its place in the list, and Restart puts it back in the queue. */
+  noteCantStart(id: string, error: string): void {
+    const entry = this.entry(id);
+    entry.info = { ...entry.info, error };
+    this.changed();
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -453,7 +498,7 @@ export class Sessions {
     const all = [...this.entries.values()];
     // Of several there, one that runs: a stopped one started beside it would edit the same files.
     // Nor a coordinator, which can't edit them at all.
-    const here = all.filter((e) => e.info.cwd === cwd && !e.info.coordinator);
+    const here = all.filter((e) => e.info.cwd === cwd && !e.info.coordinator && e.info.state !== "queued");
     const running = here.findLast((e) => e.child || e.info.state !== "stopped");
     const open = all.find((e) => samePull(e.info.own, pull)) ?? running ?? here.at(-1);
     if (open && !open.info.own) {
@@ -502,7 +547,7 @@ export class Sessions {
   /**
    * Starts again the sessions `open` listed when MoonVane last ran, without waiting for them: registers and spawns
    * every entry before emitting one `changed` event, answering at once with each one's id and folder and `ready`,
-   * which resolves once it is ready and rejects as `start` does.
+   * which resolves once it is ready and rejects as `start` does. A queued one is only listed, and is ready as it is.
    */
   bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
@@ -516,7 +561,7 @@ export class Sessions {
       return batch.map((entry) => ({
         id: entry.info.id,
         cwd: entry.info.cwd,
-        ready: this.spawn(entry).then(() => entry.info.id),
+        ready: (entry.info.state === "queued" ? entry.ready : this.spawn(entry)).then(() => entry.info.id),
       }));
     } finally {
       this.batching = false;
@@ -552,6 +597,7 @@ export class Sessions {
       coordinator,
       brief,
       begunAt,
+      queued,
       turns,
       tokens,
       wakes,
@@ -564,7 +610,6 @@ export class Sessions {
       info: {
         id,
         cwd,
-        state: "starting",
         startedAt: 0,
         ...titled(title),
         ...(handoff ? { handoff } : {}),
@@ -582,6 +627,7 @@ export class Sessions {
         ...(tokens > 0 ? { tokens } : {}),
         ...(wakes > 0 ? { wakes } : {}),
         ...(link !== null ? { link } : {}),
+        ...atFirst(queued, brief),
       },
       child: null,
       stopping: false,
@@ -736,6 +782,7 @@ export class Sessions {
       startedBy: placeOf(e.info.startedBy),
       brief: e.brief,
       begunAt: e.info.begunAt ?? null,
+      queued: (e.info.state === "queued" && e.info.branch?.name) || null,
       turns: e.info.turns ?? 0,
       tokens: e.info.tokens ?? 0,
       wakes: e.info.wakes ?? 0,
@@ -793,6 +840,7 @@ export class Sessions {
   /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
+    if (entry.info.state === "queued") throw new Error("It hasn't started. Archive it to take it out of the queue.");
     const { done: _old, doneByClaude: _by, checked: _how, push: _seen, ...info } = entry.info;
     entry.claimed = false;
     entry.info = { ...info, ...marked(done) };
@@ -896,7 +944,7 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { branch: before, ...info } = entry.info;
-      if (info.cwd !== cwd || info.startedBy === undefined) continue;
+      if (info.cwd !== cwd || info.startedBy === undefined || info.state === "queued") continue;
       if (JSON.stringify(before ?? null) === JSON.stringify(branch)) continue;
       entry.info = branch ? { ...info, branch } : info;
       changed = true;
@@ -988,9 +1036,11 @@ export class Sessions {
     entry.stopping = true;
     entry.child?.kill();
     // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
-    for (const other of this.entries.values()) {
+    for (const other of [...this.entries.values()]) {
       const { startedBy, asked, ...info } = other.info;
       if (startedBy !== id) continue;
+      // Nothing would start this one any more.
+      if (info.state === "queued") this.entries.delete(info.id);
       other.passedOn = null;
       other.info = asked ? { ...info, asked: { question: asked.question, at: asked.at } } : info;
     }
@@ -1027,10 +1077,17 @@ export class Sessions {
 
   /**
    * Stops a session if it runs and starts it again in the same folder, under the same id. Its conversation goes on
-   * where it was, also after its process died (plan 7b).
+   * where it was, also after its process died (plan 7b). A queued one that couldn't start waits for its turn again.
    */
   async restart(id: string): Promise<void> {
     const entry = this.entry(id);
+    if (entry.info.state === "queued") {
+      const { error, ...info } = entry.info;
+      if (error === undefined) throw new Error("It waits in the queue, and MoonVane starts it at its turn.");
+      entry.info = info;
+      this.changed();
+      return;
+    }
     // A review waiting for its branch starts once that is there; a second start now would run in half a checkout.
     if (!entry.child && entry.info.state === "starting") throw new Error(`Session ${id} is still starting`);
     if (entry.child) await this.stop(id);
@@ -1049,6 +1106,7 @@ export class Sessions {
     const entry = this.entry(id);
     if (entry.stopping && entry.child) await this.stop(id);
     if (this.entries.get(id) !== entry) throw new Error(`Session ${id} was archived`);
+    if (entry.info.state === "queued") throw new Error("It waits in the queue, and MoonVane starts it at its turn.");
     // With its process gone it forks at once, so a second call finds it starting and waits for that same start.
     if (entry.info.state === "stopped" || entry.info.stoppedAt !== undefined) await this.restart(id);
     else await entry.ready;

@@ -135,6 +135,25 @@ describe("the rows of a coordinator and its sessions", () => {
     ]);
   });
 
+  it("says of a queued one how many run, which a stopped or done one doesn't, and when it couldn't start", () => {
+    const its = (id: string, more: Partial<SessionInfo> = {}) => info(id, { startedBy: "c", ...more });
+    const queued = { state: "queued" as const, branch: { name: "lanes/1", pushed: false } };
+    const waits = (id: string) => row(id, { status: "Queued", stopped: true });
+    const works = row("a", { ring: "working", status: "Working" });
+    const rows = coordinatorRows(
+      [own, works, row("s", { status: "Stopped", stopped: true }), row("d", { ring: "done" }), waits("q"), waits("f")],
+      [
+        coordinator,
+        ...[its("a"), its("s", { state: "stopped" }), its("d", { done: true })],
+        ...[its("q", queued), its("f", { ...queued, error: "There is already a branch lanes/1." })],
+      ],
+    );
+    expect(rows[0]).toMatchObject({ ring: "error", status: "1 stopped · 1 working · 1 done · 2 queued" });
+    expect(rows[4]).toMatchObject({ ring: "idle", status: "Queued · 1 running", path: "shop-web @ lanes/1" });
+    expect(rows[5]).toMatchObject({ ring: "error", status: "Queued · can't start" });
+    expect(coordinatorRows([own, waits("q")], [coordinator, its("q", queued)])[1]?.status).toBe("Queued");
+  });
+
   it("counts a session that goes on in the next phase's, which has the row", () => {
     const next = row("n", { ring: "working", earlierPhases: [row("a", { ring: "done" })] });
     const rows = coordinatorRows([own, next], [coordinator, info("a", { startedBy: "c" }), info("n")]);

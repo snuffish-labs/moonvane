@@ -106,7 +106,9 @@ function setup() {
       },
       () => undefined,
     ),
+    limits: () => ({ sessions: 3 }),
     tookBack: () => undefined,
+    leftQueue: () => undefined,
     failed: () => undefined,
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
@@ -367,33 +369,6 @@ describe("a proposal", () => {
       error: "Only a coordinator has these tools.",
     });
     expect(c.cards()).toEqual([]);
-  });
-
-  it("is refused past three open sessions, says how many are free, and counts none that is done or archived", async () => {
-    const c = await coordinator();
-    const third = { ...EXPORT, name: "#4220 Dependency upgrade", branch: "lanes/4220" };
-    const fourth = { ...EXPORT, name: "#4231 Totals", branch: "lanes/4231" };
-    const refused = (free: string) => ({
-      error: `A coordinator may have 3 sessions open at a time, and ${free} free.`,
-    });
-    await c.propose(FILTER, EXPORT, third, fourth);
-    expect(c.heard().at(-1)).toMatchObject(refused("3 of those are"));
-    await c.propose(FILTER, EXPORT, third);
-    c.press("1", "2", "3");
-    await c.result();
-    await c.propose(fourth);
-    expect(c.heard().at(-1)).toMatchObject(refused("0 of those are"));
-    c.sessions.markDone("2", true);
-    await c.propose(fourth, FILTER);
-    expect(c.heard().at(-1)).toMatchObject(refused("1 of those is"));
-    await c.sessions.archive("3");
-    await c.propose(fourth, { ...FILTER, branch: "lanes/4212" });
-    expect(c.cards().at(-1)?.sessions).toHaveLength(2);
-    // One is taken up again while the card waits.
-    c.sessions.markDone("2", false);
-    c.press("4", "5");
-    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toBe(refused("1 of those is").error));
-    expect(c.sessions.list()).toHaveLength(3);
   });
 
   it("tells the coordinator that nothing started once its turn is stopped, and Start then does nothing", async () => {

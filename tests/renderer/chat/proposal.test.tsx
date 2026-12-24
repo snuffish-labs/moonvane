@@ -67,10 +67,19 @@ describe("a coordinator's proposal", () => {
     expect(band.textContent).toContain("The coordinator is waiting for you");
     expect(band.textContent).toContain("Each gets a worktree of its own under");
     expect(band.textContent).toContain("in Accept edits mode on your default model, as you picked.");
+    expect(band.textContent).not.toContain("queue");
     expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Edit a briefE",
       "Start 2 sessions⌘↵",
     ]);
+  });
+
+  it("says that more than may run at a time wait in a queue", () => {
+    chat(proposal({ atATime: 3 }));
+    expect(screen.getByText(/3 sessions run at a time\. One without a free place waits in a queue\.$/)).toBeTruthy();
+    cleanup();
+    chat(proposal({ atATime: 1 }));
+    expect(screen.getByText(/One session runs at a time\./)).toBeTruthy();
   });
 
   it("starts with ⌘↵ from anywhere, once, and only in the shown session", () => {

@@ -292,7 +292,14 @@ A coordinator's view (board `CO-working`): the strip over it, and the overview w
 - The view's tabs, Conversation, Landing and Rules, are the surfaces' tab list (`src/renderer/surface/TabList.tsx`), 28px high at the strip's right end, in line with the bar's padding.
 - The overview is built from the surface parts: a title with what it is under it, then a tile per group, each a card with a list. Hide stage and Maximize stand beside the title and the line under it keeps the full width.
 - A row's 28px icon tile holds a 16px status ring. A session whose process ended by itself has the error ring.
-- "Sessions running" is a bar in three steps that stays `--primary` when full: three at work is no finished work.
+- "Sessions running" is a bar with a step for each session that may run at a time (Settings), which stays `--primary` when full: three at work is no finished work.
+
+### A queued session
+
+The chat of a coordinator's session that waits for a free place, over the message box it has no use for yet.
+
+- One turn fills the height: the brief as any message of the coordinator's, on `--surface-high`, with the idle ring and "Queued" under it. Claude's side says what it waits for in `--text-md` `--fg-2`.
+- When it couldn't start, the ring is the error ring with "Couldn't start", and Claude's side has the band of a turn that ended with an error, with why and Try again (secondary).
 
 ### A coordinator's Rules
 

@@ -194,7 +194,9 @@ function launch() {
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
+    limits: () => ({ sessions: 3 }),
     tookBack: (id) => wakes.tookBack(id),
+    leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
   });
   const wakes: Wakes = new Wakes({

@@ -26,9 +26,11 @@ export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapsh
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
-const GROUPS = ["Needs you", "Stopped", "Ready for review", "Working", "Idle"] as const;
+const GROUPS = ["Needs you", "Stopped", "Ready for review", "Working", "Queued", "Idle"] as const;
 
-function groupOf({ ring, status }: SessionSnapshot): (typeof GROUPS)[number] {
+function groupOf({ ring, status, info }: SessionSnapshot): (typeof GROUPS)[number] {
+  // Only you can have one that couldn't start try again.
+  if (info.state === "queued") return info.error === undefined ? "Queued" : "Stopped";
   if (ring === "waiting") return "Needs you";
   if (status === "Stopped") return "Stopped";
   if (ring === "done") return "Ready for review";
@@ -48,9 +50,12 @@ export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
 /** Whether a stopped session was stopped by you. Main lists one whose Claude Code ended by itself as running still. */
 const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped" && error === undefined;
 
+/** Whether a queued session couldn't start at its turn, so that you have to have it try again. */
+export const cannotStart = ({ state, error }: SessionSnapshot["info"]) => state === "queued" && error !== undefined;
+
 /** A session's ring, with the cross a row in the sidebar has no room to explain: it stopped by itself. */
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
-  status === "Stopped" && !byYou(info) ? "error" : ring;
+  (status === "Stopped" && !byYou(info)) || cannotStart(info) ? "error" : ring;
 
 /** Whether a session is done and nothing of its is only in its folder. */
 const isDone = ({ ring, status, info }: SessionSnapshot) =>
@@ -81,6 +86,7 @@ function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
 }
 
 function stoppedWords({ info, unreachable }: SessionSnapshot): string {
+  if (cannotStart(info)) return `It couldn't start: ${cut(info.error ?? "")}`;
   if (byYou(info)) return "You stopped it";
   if (info.state === "stopped" && info.exitCode === undefined) return "The session didn't start";
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
@@ -108,6 +114,7 @@ export function lineOf(session: SessionSnapshot): string {
       turns,
     ],
     Working: () => [task, changed && `${changed} since you looked`, turns],
+    Queued: () => ["Starts when one of the others is done", "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
   }[groupOf(session)]();
   return parts.filter(Boolean).join(" · ");

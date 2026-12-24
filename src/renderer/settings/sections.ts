@@ -2,7 +2,7 @@
 // Settings UI into the main window's initial bundle.
 
 import type { SettingKey } from "../../shared/ipc.js";
-import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../shared/settings.js";
+import { COORDINATOR_SESSIONS, LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../shared/settings.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
 export type Row = {
@@ -224,6 +224,17 @@ export const SECTIONS: Section[] = [
               { value: "60", label: "60%" },
               { value: "70", label: "70%" },
             ],
+          },
+        ],
+      },
+      {
+        title: "Coordinator",
+        rows: [
+          {
+            key: "coordinatorSessions",
+            label: "Sessions at a time",
+            note: "How many of the sessions a coordinator started run at once. One marked done doesn't count, and more wait in a queue.",
+            options: COORDINATOR_SESSIONS.map((n) => ({ value: String(n), label: String(n) })),
           },
         ],
       },

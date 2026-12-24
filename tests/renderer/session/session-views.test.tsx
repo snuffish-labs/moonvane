@@ -106,6 +106,7 @@ const flush = async () => {
     import("../../../src/renderer/session/mount-session-view.js"),
     import("../../../src/renderer/session/SessionChat.js"),
     import("../../../src/renderer/window/Starting.js"),
+    import("../../../src/renderer/coordinator/Queued.js"),
     import("../../../src/renderer/coordinator/CoordinatorChat.js"),
     import("../../../src/renderer/coordinator/Overview.js"),
   ]);

@@ -263,6 +263,34 @@ export function briefedSessions(): BridgeData {
   };
 }
 
+/** The three work, and two more wait for a place: one in the queue, and one that couldn't start at its turn. */
+export function queuedSessions(): BridgeData {
+  const before = briefedSessions();
+  const queued = { cwd: WEB, state: "queued" as const, startedAt: 0, startedBy: "2", begunAt: clockAt(8, 41) };
+  const branch = (name: string) => ({ name, pushed: false });
+  return {
+    ...before,
+    sessions: [
+      ...before.sessions,
+      {
+        ...{ ...queued, id: "6", title: "Fix build 1223.4", link: "5f0e9a64", branch: branch("lanes/build-1223-4") },
+        brief:
+          "Build 1223.4 on main fails in the test step. Read its log, fix what broke it, and add a test.\n\nYou own ci: change nothing else. Report when you are done or stuck.",
+      },
+      {
+        ...{ ...queued, id: "7", title: "#4231 Totals", link: "77aa01c3", branch: branch("lanes/4231-totals") },
+        brief:
+          "Show a total under each column, work item #4231.\n\nYou own reports/totals: change nothing else. Report when you are done or stuck.",
+        error: "There is already a branch lanes/4231-totals.",
+      },
+    ],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6", "7"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
+  };
+}
+
 const proposal: ProposalCard = {
   ...{ id: "proposal", kind: "proposal", folder: WEB, mode: null, model: null },
   sessions: [

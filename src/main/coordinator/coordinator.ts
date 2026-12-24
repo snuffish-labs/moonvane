@@ -12,7 +12,6 @@ import {
   type CoordinateCall,
   type HostMsg,
   MESSAGE_CHARS,
-  OPEN_SESSIONS,
   type ProposalCard,
   type ProposedSession,
   REPORT_TOOL,
@@ -23,6 +22,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import type { Limits } from "../../shared/limits.js";
 import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -41,8 +41,22 @@ type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
     Sessions,
-    "list" | "start" | "startFor" | "ensureRunning" | "send" | "say" | "working" | "claudeSession" | "linkOf" | "passOn"
+    | "list"
+    | "start"
+    | "startFor"
+    | "queue"
+    | "startQueued"
+    | "noteCantStart"
+    | "ensureRunning"
+    | "send"
+    | "say"
+    | "working"
+    | "claudeSession"
+    | "linkOf"
+    | "passOn"
   > | null;
+  /** The limits as Settings has them now. */
+  limits: () => Limits;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
@@ -57,12 +71,21 @@ type CoordinatorsDeps = {
   notes: Notes;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
+  /** Queued session `id` started at its turn, or couldn't and why. */
+  leftQueue: (id: string, error?: string) => void;
   /** What session `id` did since it got a message couldn't be read; the window says so too. */
   failed: (id: string, err: unknown) => void;
 };
 
-/** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
-type StartedSession = { name: string; folder: string; branch: string } & ({ id: string } | { error: string });
+/**
+ * A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. One
+ * that waits has no folder yet, and `queued` says what for.
+ */
+type StartedSession = { name: string; branch: string } & (
+  | { id: string; folder: string }
+  | { error: string; folder: string }
+  | { id: string; queued: string }
+);
 
 type Call<T extends CoordinateCall["tool"]> = Extract<CoordinateCall, { tool: T }>;
 
@@ -86,7 +109,7 @@ type SessionNow = {
   branch: string | null;
   /** Why the branch couldn't be read; absent when it could. */
   branchError?: string;
-  state: "starting" | "working" | "idle" | "stopped";
+  state: "queued" | "starting" | "working" | "idle" | "stopped";
   /** What it is about; null before its first turn. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
@@ -165,8 +188,13 @@ export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   return text === undefined ? null : cut(text);
 }
 
-/** The sessions coordinator `id` started that are open: one marked done isn't, also while it still runs. */
-const openOf = (list: readonly SessionInfo[], id: string) => list.filter((s) => s.startedBy === id && !s.done);
+/** The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs. */
+const openOf = (list: readonly SessionInfo[], id: string) =>
+  list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
+
+/** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
+const queueOf = (list: readonly SessionInfo[], id: string) =>
+  list.filter((s) => s.startedBy === id && s.state === "queued" && s.error === undefined);
 
 /**
  * Whether nothing more goes to a session. One done by its own word with commits that aren't pushed can still be written
@@ -203,6 +231,10 @@ export class Coordinators {
   #proposals = new Map<string, Proposal>();
   /** How many processes of each coordinator have ended: the next one counts its calls from 1 again. */
   #ended = new Map<string, number>();
+  /** The places each coordinator's sessions have taken whose worktrees are being made, by the coordinator's id. */
+  #making = new Map<string, number>();
+  /** The queued sessions whose worktrees are being made. */
+  #leaving = new Set<string>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -385,7 +417,10 @@ export class Coordinators {
     this.follow(this.#sessions().list());
   }
 
-  /** The sessions as they are now: a coordinator's words end once nothing more goes to any of its own. */
+  /**
+   * The sessions as they are now: a coordinator's words end once nothing more goes to any of its own, and the queue
+   * moves up when one of them is done or gone.
+   */
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number][] =>
       s.coordinator && s.link !== undefined
@@ -393,6 +428,61 @@ export class Coordinators {
         : [],
     );
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
+    this.startWaiting();
+  }
+
+  /** Starts the queued sessions there is a place for now, oldest first. For each change of the sessions or a limit. */
+  startWaiting(): void {
+    const list = this.#deps.sessions()?.list() ?? [];
+    for (const { id } of list.filter((s) => s.coordinator)) {
+      const next = queueOf(list, id).filter((s) => !this.#leaving.has(s.id));
+      for (const session of next.slice(0, this.#freeOf(id))) void this.#leaveQueue(id, session);
+    }
+  }
+
+  /** How many more sessions of coordinator `id` may run. */
+  #freeOf(id: string): number {
+    const taken = openOf(this.#sessions().list(), id).length + (this.#making.get(id) ?? 0);
+    return Math.max(0, this.#deps.limits().sessions - taken);
+  }
+
+  /** Holds `places` for coordinator `id`, or with a number below 0 gives them back. */
+  #hold(id: string, places: number): void {
+    this.#making.set(id, (this.#making.get(id) ?? 0) + places);
+  }
+
+  /** Starts a queued session of coordinator `id` in a new worktree. Why it can't is on its row, and the next one goes. */
+  async #leaveQueue(id: string, { id: session, cwd, title, branch }: SessionInfo): Promise<void> {
+    this.#hold(id, 1);
+    this.#leaving.add(session);
+    const waits = () =>
+      this.#sessions()
+        .list()
+        .some((s) => s.id === session);
+    const wanted = { name: title ?? "The session", folder: cwd, branch: branch?.name ?? "" };
+    const made = await this.#deps.worktrees
+      .make([wanted], () => {
+        if (!waits()) throw new Error("It was archived.");
+      })
+      .then(
+        ([tree]) => tree?.folder ?? "",
+        // Its row and the coordinator's fact name it already.
+        (err: unknown) => ({ error: errorOf(err).replace(`${wanted.name}: `, "") }),
+      );
+    this.#leaving.delete(session);
+    this.#hold(id, -1);
+    if (!waits()) return this.startWaiting();
+    if (typeof made !== "string") {
+      this.#sessions().noteCantStart(session, made.error);
+      this.#deps.leftQueue(session, made.error);
+      return;
+    }
+    await this.#sessions()
+      .startQueued(session, made)
+      .then(
+        () => this.#deps.leftQueue(session),
+        (err: unknown) => this.#deps.leftQueue(session, errorOf(err)),
+      );
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
@@ -418,14 +508,16 @@ export class Coordinators {
     const { cwd, coordinator } = this.#coordinator(id);
     if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
-    this.#checkFree(id, wanted.length);
     for (const w of wanted) {
       checkWhole(w);
       if (onDisk(w.folder) !== onDisk(cwd))
         throw new Error(`${w.name}: ${w.folder} isn't your folder, which is ${cwd}.`);
     }
     const sessions = wanted.map(({ folder: _, ...session }) => session);
-    const card: ProposalCard = { id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions };
+    const card: ProposalCard = {
+      ...{ id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions },
+      ...(wanted.length > this.#placesFor(id) ? { atATime: this.#deps.limits().sessions } : {}),
+    };
     const proposal = { ...asked, card };
     this.#proposals.set(id, proposal);
     this.#show(id, proposal);
@@ -435,34 +527,46 @@ export class Coordinators {
     this.#sessions().send(id, { type: "proposed", ask, card });
   }
 
-  /** Throws when coordinator `id` may not have `count` more of its sessions open. */
-  #checkFree(id: string, count: number): void {
-    const open = openOf(this.#sessions().list(), id).length;
-    const free = Math.max(0, OPEN_SESSIONS - open);
-    if (count <= free) return;
-    throw new Error(
-      `A coordinator may have ${OPEN_SESSIONS} sessions open at a time, and ${free} of those ${free === 1 ? "is" : "are"} free.`,
-    );
+  /** How many new sessions of coordinator `id` would start now, after those that wait already. */
+  #placesFor(id: string): number {
+    return Math.max(0, this.#freeOf(id) - queueOf(this.#sessions().list(), id).length);
+  }
+
+  /** Throws when one of `wanted` asks for the branch that a queued session of any coordinator starts on. */
+  #checkBranches(wanted: readonly ProposedSession[]): void {
+    const queued = this.#sessions()
+      .list()
+      .filter((s) => s.state === "queued");
+    for (const { name, branch } of wanted) {
+      const other = queued.find((s) => s.branch?.name === branch);
+      if (other) throw new Error(`${name}: ${this.#deps.nameOf(other.id)} waits to start on the branch ${branch}.`);
+    }
   }
 
   /**
    * Starts what `proposal` of coordinator `id` shows now, each session in a new worktree, in the Mode and on the Model
-   * kept with the coordinator, and tells the coordinator what started. When one can't have its worktree none is left,
+   * kept with the coordinator, and tells the coordinator what started. Those there is no place for wait in the queue,
+   * where each gets its worktree at its turn. When one can't have its worktree none is left,
    * and the card says why. One whose process then fails doesn't stop the others: it stays in the list with its brief,
    * where Restart tries again.
    */
   async #start(id: string, proposal: Proposal): Promise<void> {
     const { starting: _, ...card } = proposal.card;
     const dropped = () => this.#proposals.get(id) !== proposal;
+    const places = Math.min(this.#placesFor(id), card.sessions.length);
+    this.#hold(id, places);
     let made: { folder: string }[];
     try {
-      this.#checkFree(id, card.sessions.length);
       for (const s of card.sessions) checkWhole(s);
+      this.#checkBranches(card.sessions);
       const wanted = card.sessions.map(({ name, branch }) => ({ name, branch, folder: card.folder }));
-      made = await this.#deps.worktrees.make(wanted, () => {
+      const stillWanted = () => {
         if (dropped()) throw new Error(NOTHING_STARTED);
-      });
+      };
+      made = await this.#deps.worktrees.make(wanted.slice(0, places), stillWanted, wanted.slice(places));
     } catch (err) {
+      this.#hold(id, -places);
+      this.startWaiting();
       if (dropped()) {
         proposal.reply({ error: errorOf(err) });
         return;
@@ -475,14 +579,26 @@ export class Coordinators {
     // Nothing takes it back from here on: a Stop now ends the coordinator's turn and leaves its sessions.
     this.#proposals.delete(id);
     this.#sessions().send(id, { type: "started", id: card.id, start: card.sessions.map((s) => s.brief) });
-    const sessions = await Promise.all(
-      card.sessions.flatMap((session, i) => {
-        const folder = made[i]?.folder;
-        return folder === undefined ? [] : [this.#startIn(id, folder, session)];
-      }),
-    );
+    const starting = made.flatMap(({ folder }, i) => {
+      const session = card.sessions[i];
+      return session ? [this.#startIn(id, folder, session)] : [];
+    });
+    // They are listed now, and count by that.
+    this.#hold(id, -places);
+    const queued = card.sessions.slice(places).map((session) => this.#queue(id, session));
+    const sessions = [...(await Promise.all(starting)), ...queued];
     // When, for the chat, which has the call and its result and no other time of it.
     proposal.reply({ value: { startedAt, sessions } });
+  }
+
+  #queue(id: string, session: ProposedSession): StartedSession {
+    const { name, branch } = session;
+    const queued = this.#sessions().queue(id, branch, name, briefOf(session));
+    const at = this.#deps.limits().sessions;
+    return {
+      ...{ name, branch, id: this.#sessions().linkOf(queued) },
+      queued: `It starts when one of your sessions is done: the person has ${counted(at, "session")} run at a time.`,
+    };
   }
 
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
@@ -686,7 +802,7 @@ export class Coordinators {
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
-      ...(await branchOf(s.cwd)),
+      ...(s.state === "queued" ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
       state: stateOf(s, working),
       task: s.task ?? null,
       waits: [
@@ -695,7 +811,7 @@ export class Coordinators {
       ],
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
-      left: s.workLeft === null ? null : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
+      left: s.workLeft === null || s.state === "queued" ? null : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
     };
   }
 

@@ -256,6 +256,7 @@ function createHarness(
     },
     sessions: sessions as unknown as Sessions,
     coordinators,
+    limits: () => ({ sessions: 3 }),
     words: { decided: () => decided },
     landings,
     worktrees,

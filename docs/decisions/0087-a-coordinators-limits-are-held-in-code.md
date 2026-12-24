@@ -1,0 +1,43 @@
+# 0087. A coordinator's limits are held in code, and only Settings changes them
+
+- **Status:** Accepted
+- **Date:** 2026-12-24
+
+## Context
+
+A coordinator proposes sessions, and each one you start spends your plan while you may be away. CO2 let three be open at
+a time and refused a proposal for more, so the coordinator had to remember what it couldn't propose yet. A number in its
+prompt is a request: a model can miscount, forget it after a compact, or be talked out of it by what a session wrote.
+
+## Decision
+
+- **MoonVane holds the limits in the main process**, where the session would start. The coordinator is told in its
+  prompt that there are limits and that no tool of its changes one. It hears of a limit from what a call returns and
+  from a wake.
+- **You set them in Settings › Sessions › Coordinator**, one number for every coordinator. A limit per repository or per
+  coordinator would be more to keep in mind than the four numbers are worth.
+- **Sessions at a time: 3**, from 1 to 6. It is what CO2 allowed. Three pieces of work are as many as you can review in
+  a sitting, and each session has a checkout and a Claude Code of its own on your computer.
+- **Past the limit a session waits in a queue; the proposal isn't refused.** You press Start once for the whole piece of
+  work. MoonVane starts the oldest queued one when a session of that coordinator is marked done or archived. It costs no
+  turn, and it doesn't need the coordinator to be awake or to run at all.
+- **A queued session is in the list from the start**, with its brief and its branch's name, but no process and no
+  worktree. Making the worktree at its turn has it begin at the repository's HEAD of then, with what landed meanwhile.
+- **A session that stopped keeps its place.** Its work is half done and you may start it again. Mark done or Archive
+  gives the place to the next.
+- **The queue is kept across a quit and goes on by itself.** You pressed Start on those sessions already. The rule about
+  going on after a restart is about a turn that was cut off, which may have been halfway through something.
+- **One that can't start waits for you, and the next one goes.** Its row says so, its chat says why and has Try again,
+  and the coordinator is told.
+- **Lowering the number stops nothing.** The sessions that run go on, and the next one starts once enough are done.
+
+## Consequences
+
+- A coordinator can propose more than run at a time, so a card can hold more than three briefs to read. The card says
+  how many run at a time.
+- Archiving a coordinator takes its queued sessions out of the list, as nothing would start them. Their briefs are still
+  in its conversation.
+- A branch that a queued session will be on is checked when you press Start. One you make by that name afterwards keeps
+  that session from starting, which its row then says.
+- Marking a session done starts the next one at once. Mark not done brings the first back, so more can run than the
+  number says until one of them is done.

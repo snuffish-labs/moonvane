@@ -50,6 +50,8 @@ export type ProposalCard = {
   mode: PermissionMode | null;
   model: string | null;
   sessions: ProposedSession[];
+  /** How many of a coordinator's sessions run at a time, when more are proposed than there are places free. */
+  atATime?: number;
   /** Start was pressed, and main is making the worktrees. */
   starting?: true;
   /** Why the last Start started nothing. */
@@ -806,9 +808,6 @@ export function previewDoc(html: string): string {
     `</head><body>${html}</body></html>`
   );
 }
-
-/** How many of the sessions a coordinator started may be open at a time; one marked done doesn't count. */
-export const OPEN_SESSIONS = 3;
 
 /** The most characters a standing rule may have, and what a coordinator suggests as one: it is one case, not a page of them. */
 export const RULE_CHARS = 200;

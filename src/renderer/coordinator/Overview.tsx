@@ -1,8 +1,8 @@
 // A coordinator's overview (plan CO3): MoonVane's own view where a session's stage stands, drawn with the surface
 // primitives. Its sessions in groups, and the figures of the piece of work.
 
-import { OPEN_SESSIONS } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import type { Limits } from "../../shared/limits.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
@@ -17,7 +17,7 @@ import "./overview.css";
 const TICK_MS = 30_000;
 
 interface CoordinatorOverviewProps {
-  views: Pick<SessionViews, "subscribe" | "getSnapshot">;
+  views: Pick<SessionViews, "subscribe" | "getSnapshot" | "limits">;
   /** The coordinator's session. */
   id: string;
   /** Hide stage and Maximize. */
@@ -40,13 +40,15 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
     <section className="kd-stage" aria-label="Overview">
       <div className="kd-stage-primary">
         <div className="kd-surf kd-coordinator-overview">
-          <header>
-            <div className="kd-coordinator-overview-head">
-              <h2 className="kd-surf-title">Overview</h2>
-              <div className="kd-surf-header-tools">{tools}</div>
-            </div>
-            <p className="kd-surf-meta">Built by MoonVane from each session's row, so it costs no tokens</p>
-          </header>
+          <div className="kd-surf-top">
+            <header>
+              <div className="kd-coordinator-overview-head">
+                <h2 className="kd-surf-title">Overview</h2>
+                <div className="kd-surf-header-tools">{tools}</div>
+              </div>
+              <p className="kd-surf-meta">Built by MoonVane from each session's row, so it costs no tokens</p>
+            </header>
+          </div>
           {members.length === 0 && <p className="kd-surf-meta">{emptyWords(coordinator)}</p>}
           {groupsOf(members).map(({ title, members: its }) => (
             <Card key={title} title={`${title} · ${its.length}`}>
@@ -63,7 +65,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
               ))}
             </Card>
           ))}
-          <PieceOfWork coordinator={coordinator} members={members} all={sessions} now={now} />
+          <PieceOfWork {...{ coordinator, members, now }} all={sessions} limits={views.limits} />
         </div>
       </div>
     </section>
@@ -75,9 +77,10 @@ function PieceOfWork(props: {
   coordinator: SessionSnapshot;
   members: readonly SessionSnapshot[];
   all: readonly SessionSnapshot[];
+  limits: Limits | null;
   now: number;
 }) {
-  const { coordinator, members, all, now } = props;
+  const { coordinator, members, all, limits, now } = props;
   const { info, usage, settings } = coordinator;
   const window = planReading(
     all.map((s) => s.usage),
@@ -100,13 +103,15 @@ function PieceOfWork(props: {
           />
         </div>
       </div>
-      <div className="kd-surf-progress">
-        <ProgressBar
-          label="Sessions running"
-          value={members.filter((s) => s.ring === "working").length}
-          max={OPEN_SESSIONS}
-        />
-      </div>
+      {limits && (
+        <div className="kd-surf-progress">
+          <ProgressBar
+            label="Sessions running"
+            value={members.filter((s) => s.ring === "working").length}
+            max={limits.sessions}
+          />
+        </div>
+      )}
       {window?.utilization != null && (
         <div className="kd-surf-progress">
           <ProgressBar label="5-hour window, percent" value={Math.round(window.utilization)} max={100} />

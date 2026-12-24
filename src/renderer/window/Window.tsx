@@ -87,6 +87,8 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
+  /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
+  queued?: boolean;
   /** The work item it was started from. */
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
@@ -234,7 +236,7 @@ type KeyProps = Pick<
 > & {
   /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
   pull: boolean;
-  /** The selected session is a coordinator, so Review and Hand off don't act on it. */
+  /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
   coordinator: boolean;
 };
 
@@ -328,14 +330,14 @@ function afterLeader(
 /**
  * The sessions with a place in a row; `all`, with plans' earlier phases, which have no row of their own; and the one
  * shown: a review session (`pull`), or an `ordinary` one, with a message box and a folder to start in, and a Review tab
- * unless it is a coordinator.
+ * unless it is a `coordinator` or queued.
  */
 function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, review: boolean | null) {
   const sessions = rows.flatMap((r) => r.sessions);
   const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
   const shown = all.find((s) => s.id === selected);
   const pull = shown?.pull === true;
-  const coordinator = shown?.coordinator === true;
+  const coordinator = shown?.coordinator === true || shown?.queued === true;
   const ordinary = review !== null && !pull;
   return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
 }
@@ -733,7 +735,7 @@ function Breadcrumb(props: {
       )}
       <CrumbTabs
         {...{ mac, over, review, onReview, pullView, onPullView }}
-        reviewable={!shown?.pull && !shown?.coordinator}
+        reviewable={!shown?.pull && !shown?.coordinator && !shown?.queued}
       />
     </nav>
   );

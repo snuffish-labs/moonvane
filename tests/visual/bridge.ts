@@ -250,6 +250,10 @@ export function installBridge(data: BridgeData): void {
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    limits: (fn) => {
+      fn({ sessions: 3 });
+      return () => {};
+    },
     decided: (fn) => {
       fn(data.decided ?? {});
       return () => {};

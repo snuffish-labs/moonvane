@@ -40,7 +40,12 @@ export type Landing = {
 };
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */
-export function goesOnIn<T extends { cwd: string; handoff?: { at: number } }>(s: T, all: readonly T[]): T {
+export function goesOnIn<T extends { cwd: string; state: string; handoff?: { at: number } }>(
+  s: T,
+  all: readonly T[],
+): T {
+  // It has no worktree yet, and its folder is its coordinator's.
+  if (s.state === "queued") return s;
   const from = (one: T) => (one.cwd === s.cwd && one.handoff?.at) || 0;
   return all.reduce((last, one) => (from(one) > from(last) ? one : last), s);
 }

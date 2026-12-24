@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(() => {
@@ -31,11 +32,17 @@ const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
 
 /** Draws the overview of the coordinator `co` among `sessions`. */
-function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}, tokens = 0, wakes = 0) {
+function show(
+  sessions: readonly SessionSnapshot[],
+  co: Partial<SessionSnapshot> = {},
+  tokens = 0,
+  wakes = 0,
+  limits: Limits | null = { sessions: 3 },
+) {
   vi.useFakeTimers({ now: NOW });
   const all = [snap("co", { coordinator: { mode: null, model: null }, tokens, wakes }, co), ...sessions];
   const onOpen = vi.fn();
-  const views = { subscribe: () => () => undefined, getSnapshot: () => all };
+  const views = { subscribe: () => () => undefined, getSnapshot: () => all, limits };
   render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
   return onOpen;
 }
@@ -77,6 +84,26 @@ describe("CoordinatorOverview", () => {
     fireEvent.click(within(group).getByRole("button", { name: /^Works too/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("6");
     expect(screen.queryByText("Not its own")).toBeNull();
+  });
+
+  it("has those that wait for a free place in a group of their own, and one that couldn't start under Stopped", () => {
+    const queued = { state: "queued" as const };
+    show([
+      lane("1", { title: "Idles" }),
+      lane("2", { title: "Waits", ...queued }, { status: "Queued" }),
+      lane("3", { title: "Can't", ...queued, error: "There is already a branch lanes/1." }, { status: "Queued" }),
+    ]);
+    expect(titles()).toEqual(["Stopped · 1", "Queued · 1", "Idle · 1", "Today"]);
+    expect(line("Waits")).toBe("Starts when one of the others is done · not started");
+    expect(line("Can't")).toBe("It couldn't start: There is already a branch lanes/1.");
+  });
+
+  it("shows how many sessions run of as many as Settings lets, and none before that is known", () => {
+    show([lane("1", { title: "Works" }, working)], {}, 0, 0, { sessions: 5 });
+    expect(screen.getByRole("progressbar", { name: "Sessions running" }).getAttribute("max")).toBe("5");
+    cleanup();
+    show([lane("1", { title: "Works" }, working)], {}, 0, 0, null);
+    expect(screen.queryByRole("progressbar", { name: "Sessions running" })).toBeNull();
   });
 
   it("says under each name what the session does, or how it was checked, and its counts", () => {

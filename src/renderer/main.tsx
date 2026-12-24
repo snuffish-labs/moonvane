@@ -235,8 +235,8 @@ function droppedPath(folder: File, notice: (message: string) => void): string | 
 function connection(shown: SessionSnapshot | undefined): string | null {
   // A review goes on without its session, and says itself when that has stopped.
   if (!shown || shown.connected || shown.info.pull) return null;
-  // Nothing connects to one that stopped, which the status bar says as its row does.
-  if (shown.info.stoppedAt !== undefined) return null;
+  // Nothing connects to one that stopped or waits in the queue, which the status bar says as its row does.
+  if (shown.info.stoppedAt !== undefined || shown.info.state === "queued") return null;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -271,6 +271,18 @@ function useWorkingSpinner(onError: (message: string) => void): void {
         (err) => onError(`Couldn't read the working spinner: ${err.message}`),
       ),
     [onError],
+  );
+}
+
+/** The limits coordinators' sessions are held to, for `views` and the rows; main pushes each change. */
+function useLimits(views: SessionViews, onError: (message: string) => void): void {
+  useEffect(
+    () =>
+      bridge().limits(
+        (limits) => views.setLimits(limits),
+        (err) => onError(`Couldn't read the limits of coordinators' sessions: ${err.message}`),
+      ),
+    [views, onError],
   );
 }
 
@@ -719,6 +731,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
+        queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
@@ -862,7 +875,8 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id, cwd } = shown.info;
-    const place = { id, cwd, worktrees: startedBy(sessions, id).length, starting: strip.starting };
+    const worktrees = startedBy(sessions, id).filter((s) => s.info.state !== "queued").length;
+    const place = { id, cwd, worktrees, starting: strip.starting };
     return <WorksIn {...place} tab={tab} onTab={onTab} />;
   }
   if (!bare) return <PlanStrip {...strip} />;
@@ -1289,8 +1303,12 @@ function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewin
   return [reviews, onReviewing];
 }
 
-/** Whether a session has no Review tab, plan or Hand off: a review of a teammate's pull request, or a coordinator. */
-const isBare = (info: SessionInfo | undefined) => info?.pull !== undefined || info?.coordinator !== undefined;
+/**
+ * Whether a session has no Review tab, plan or Hand off: a review of a teammate's pull request, a coordinator, or one
+ * that is queued, which has no folder yet.
+ */
+const isBare = (info: SessionInfo | undefined) =>
+  info?.pull !== undefined || info?.coordinator !== undefined || info?.state === "queued";
 
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
@@ -1664,6 +1682,7 @@ function App({ views }: { views: SessionViews }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
+  useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
   const mentions = newMentions(discussions);
   const buildsRead = useBuilds(setNotice);

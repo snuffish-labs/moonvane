@@ -2,6 +2,7 @@ import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou, type Waiting } from "../../shared/cards.js";
+import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
@@ -23,6 +24,7 @@ interface ViewBundle {
   Starting: typeof import("../window/Starting.js").Starting;
   CoordinatorChat: typeof import("../coordinator/CoordinatorChat.js").CoordinatorChat;
   CoordinatorOverview: typeof import("../coordinator/Overview.js").CoordinatorOverview;
+  Queued: typeof import("../coordinator/Queued.js").Queued;
 }
 
 export type First = { text: string; images: ImageInput[] };
@@ -149,6 +151,8 @@ export class SessionViews {
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
   readonly ruleDrafts = new RuleDrafts();
+  /** What coordinators' sessions are held to; null until main says. */
+  limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
   private stage: HTMLElement | null = null;
   private shown: string | null = null;
@@ -185,6 +189,12 @@ export class SessionViews {
     }
     this.sendFirsts();
     this.place();
+    this.emit();
+  }
+
+  /** Follows the limits main holds coordinators' sessions to. */
+  setLimits(limits: Limits): void {
+    this.limits = limits;
     this.emit();
   }
 
@@ -384,9 +394,17 @@ export class SessionViews {
       import("../window/Starting.js"),
       import("../coordinator/CoordinatorChat.js"),
       import("../coordinator/Overview.js"),
+      import("../coordinator/Queued.js"),
     ]).then(
-      ([{ mountSessionView }, { SessionChat }, { Starting }, { CoordinatorChat }, { CoordinatorOverview }]) => {
-        this.bundle = { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview };
+      ([
+        { mountSessionView },
+        { SessionChat },
+        { Starting },
+        { CoordinatorChat },
+        { CoordinatorOverview },
+        { Queued },
+      ]) => {
+        this.bundle = { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview, Queued };
         this.loading = false;
         this.place();
       },
@@ -450,7 +468,7 @@ export class SessionViews {
   }
 
   private mount(view: View, host: HTMLElement, bundle: ViewBundle): void {
-    const { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview } = bundle;
+    const { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview, Queued } = bundle;
     const el = this.box(view, host);
     const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
@@ -545,7 +563,11 @@ export class SessionViews {
           );
         },
         // The name as it is now: a task Claude Code names later changes it.
-        (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
+        (props) => (
+          <Queued views={this} id={id} retry={() => bridge().restart(id)}>
+            <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />
+          </Queued>
+        ),
         (path) => review(path === undefined ? "turn" : { path }),
         view.snap.info.cwd,
         async (message) => {

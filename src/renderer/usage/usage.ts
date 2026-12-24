@@ -30,6 +30,9 @@ function newer(a: RateLimit, b: RateLimit): boolean {
   return (a.utilization ?? -1) > (b.utilization ?? -1);
 }
 
+/** "42%", or a dash with no reading. */
+export const percent = (r: RateLimit | null) => (r?.utilization == null ? "—" : `${r.utilization}%`);
+
 /** "in 2h 10m", "in 3d 4h", "in 12m": how long until a window resets, from its unix seconds. */
 export function resetsIn(resetsAt: number, now: number): string {
   const minutes = Math.max(1, Math.ceil((resetsAt * 1000 - now) / 60_000));

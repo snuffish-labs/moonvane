@@ -23,7 +23,7 @@ import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
-import { decidedInTurn } from "./coordinator-data.js";
+import { decidedInTurn, queuedSessions } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
@@ -2585,6 +2585,78 @@ describe("Look at what a coordinator decided (CO6)", () => {
       await look();
     }
     expect(errors).toEqual([]);
+    await page.close();
+  });
+});
+
+describe("a session that waits in the queue (CO10)", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "shows its brief and what it waits for, with no serious or critical axe issues, in %s",
+    async (mode, scheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      await page.addInitScript(installBridge, queuedSessions());
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("region", { name: /^Queued · 1/ }).waitFor();
+      await page.screenshot({ path: resolve(shots, `queue-overview-${mode}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      for (const [name, says] of [
+        ["Fix build 1223.4", "Nothing has run yet. MoonVane starts this session when one of the others is done."],
+        ["#4231 Totals", "MoonVane couldn't start this session at its turn."],
+      ] as const) {
+        await page
+          .locator(".kd-coordinator-overview")
+          .getByRole("button", { name: new RegExp(`^${name}`) })
+          .click();
+        const chat = page.getByRole("region", { name: "Queued session" }).filter({ visible: true });
+        await chat.getByText(says).waitFor();
+        await page.screenshot({ path: resolve(shots, `queued-${says.length}-${mode}.png`) });
+        // Nothing can be written to it, so it covers the message box: this is what a click there would hit.
+        const covered = await page
+          .getByRole("textbox", { name: "Message Claude" })
+          .filter({ visible: true })
+          .evaluate((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return document.elementFromPoint(x + width / 2, y + height / 2)?.closest(".kd-queue-chat") !== null;
+          });
+        expect(covered).toBe(true);
+        const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+        expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+        await page.keyboard.press("Meta+1");
+      }
+      await page.close();
+    },
+  );
+
+  it("keeps the overview's header in view while its cards scroll", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 420 }, reducedMotion: "reduce" });
+    await page.addInitScript(installBridge, queuedSessions());
+    await page.goto(url);
+    await windowReady(page);
+    await page.locator(".kd-sidebar").getByText("Coordinator · shop-web").click();
+    const tools = page.getByRole("button", { name: "Maximize", exact: true });
+    await tools.waitFor();
+    const scrolled = await page.locator(".kd-session-stage-pane:visible").evaluate((pane) => {
+      pane.scrollTo(0, pane.scrollHeight);
+      return pane.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(100);
+    await page.screenshot({ path: resolve(shots, "overview-scrolled.png") });
+    // What a click on it would hit.
+    const hit = await tools.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    expect(hit).toBe(true);
     await page.close();
   });
 });

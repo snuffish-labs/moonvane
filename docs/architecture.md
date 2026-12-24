@@ -162,8 +162,8 @@ a coordinator of its own repository's sessions and refuses every other session t
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
-**A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (at most three of the
-coordinator's sessions open, one proposal at a time), makes a proposal card and sends it to the session's host as
+**A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (one proposal at a
+time, each session whole and in the coordinator's folder), makes a proposal card and sends it to the session's host as
 `proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
 chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
 `Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
@@ -178,6 +178,15 @@ the coordinator is archived or MoonVane quits meanwhile, it takes back those it 
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
 `open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
 one whose host failed gets its brief when it is restarted, or on the next launch.
+
+**A coordinator's limits.** `coordinatorSessions` in `settings.json` says how many of a coordinator's sessions run at a time
+([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). `src/shared/limits.ts` has the shape main gives the
+window over `coordinator:limits`. When there are more to start than free places, `Coordinators` puts the rest in the list with `Sessions.queue`: state
+`queued`, with the brief and the branch's name, no process, and the coordinator's own folder until it has a worktree. `startWaiting`
+runs on every change of the sessions and of the setting. It starts the oldest queued ones there is a place for, each in a worktree
+made then (`Sessions.startQueued`). A place counts as taken from before its worktree is made. A session that can't have
+its worktree keeps its row with the error, and `Sessions.restart` puts it back in the queue. `Wakes.leftQueue` tells the
+coordinator either way. `queued` in `open-sessions.json` is the branch, so the queue is there again after a relaunch.
 
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and

@@ -58,6 +58,7 @@ import {
   utilityProcess,
 } from "electron";
 import { newMentions, waitingBuilds } from "../shared/cards.js";
+import type { Limits } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -197,6 +198,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
+const LIMITS_CHANGED = "coordinator:limits-changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
@@ -948,6 +950,8 @@ const worktrees = new Worktrees(worktreesDir());
 const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
+/** What a coordinator's sessions are held to (decision 0087): only Settings changes it. */
+const limits = (): Limits => ({ sessions: settingsStore.current.coordinatorSessions });
 /** What each coordinator may act under without you, and what it sent (decision 0078). */
 const words = new Words(
   join(app.getPath("userData"), "coordinators.json"),
@@ -973,6 +977,7 @@ const coordinators = new Coordinators({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
+  limits,
   worktrees,
   words,
   notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
@@ -985,6 +990,7 @@ const coordinators = new Coordinators({
       }
   }),
   tookBack: (id) => wakes.tookBack(id),
+  leftQueue: (id, error) => wakes.leftQueue(id, error),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });
 /** What happened in a coordinator's sessions, and when it is told (decision 0077). */
@@ -1151,6 +1157,10 @@ const settingsStore = new MainSettings({
     keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
+    limits: () => {
+      win?.webContents.send(LIMITS_CHANGED, limits());
+      coordinators.startWaiting();
+    },
   },
   onSettingsChanged: () => {
     alerts.onSettingsChanged();
@@ -1382,6 +1392,7 @@ app.whenReady().then(async () => {
       makeChannel: () => new MessageChannelMain(),
       sessions,
       coordinators,
+      limits,
       landings,
       words,
       worktrees,

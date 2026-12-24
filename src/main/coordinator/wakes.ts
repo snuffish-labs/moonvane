@@ -251,7 +251,7 @@ export class Wakes {
       // It can go on with the work of a coordinator's session, in that one's worktree.
       const by = this.#sessions()
         ?.list()
-        .find((s) => s.cwd === session.cwd && s.startedBy !== undefined)?.startedBy;
+        .find((s) => s.cwd === session.cwd && s.startedBy !== undefined && s.state !== "queued")?.startedBy;
       if (by !== undefined) this.#unfinished.add(by);
     }
   }
@@ -334,6 +334,20 @@ export class Wakes {
         ? "Nothing waits"
         : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
     return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which only the person does.`;
+  }
+
+  /** A session that waited in the queue started at its turn, or couldn't and why. */
+  leftQueue(id: string, error?: string): void {
+    const session = this.#session(id);
+    if (session?.startedBy === undefined) return;
+    if (error === undefined) this.#note(session, session.startedBy, "started", "started: a place came free.");
+    else
+      this.#note(
+        session,
+        session.startedBy,
+        "couldn't start",
+        `couldn't start when a place came free: ${quote(error)}. Only the person can try again.`,
+      );
   }
 
   /** A session's process ended. */
