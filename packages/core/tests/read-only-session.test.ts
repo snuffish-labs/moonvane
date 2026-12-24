@@ -179,6 +179,7 @@ describe("a read-only session", () => {
     writeFileSync(marks, "a file where the folder goes");
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const session = spawn(["--resume", ID]);
+    // Long enough for Claude Code to have started.
     await new Promise((r) => setTimeout(r, 500));
     session.stop();
     err.mockRestore();

@@ -326,6 +326,7 @@ describe("a review session", () => {
     await new Promise((done) => setTimeout(done, 500));
     read.text = "!7 Take card payments";
     sessions.tellFirstReads();
+    // Long enough for the read to have been told.
     await new Promise((done) => setTimeout(done, 200));
     expect(sessions.list()).toMatchObject([{ state: "running" }]);
     expect(told()).toEqual([]);
@@ -471,6 +472,7 @@ describe("a review session", () => {
       await sessions.restart(id);
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
       early({ ...news, head: "c9", text: "An answer from before", push: { ...push, iteration: 9 } });
+      // Long enough for the late answer to have been taken.
       await new Promise((done) => setTimeout(done, 300));
       expect(told().map((t) => t.text)).not.toContain("An answer from before");
       expect(sessions.list()).toMatchObject([{ push }]);
@@ -486,6 +488,7 @@ describe("a review session", () => {
       await expectReadOnlyStart(2);
       branch.news.mockResolvedValue(news);
       pushed("c2", "2");
+      // Long enough for the push to have been told.
       await new Promise((done) => setTimeout(done, 500));
       expect(sessions.list()[0]).not.toHaveProperty("push");
       expect(sessions.open()).toMatchObject([{ head: "c1" }]);

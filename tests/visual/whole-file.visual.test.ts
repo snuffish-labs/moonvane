@@ -136,6 +136,7 @@ describe("the cursor in a definition's whole file", () => {
     await expect.poll(() => cursorPlace(page)).toMatch(/^Ln 400, Col 2 · /);
     await peek.locator(".kd-peek-code").evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
     await peek.locator('[data-no="250"]').waitFor();
+    // The rest of the lines near it are drawn and coloured in this time.
     await page.waitForTimeout(200);
     await page.keyboard.press("Control+c");
     expect(await clipboard(page)).toBe(REGISTRY.join("\n"));

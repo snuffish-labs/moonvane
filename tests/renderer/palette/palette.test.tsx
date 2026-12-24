@@ -842,6 +842,7 @@ describe("work items in the palette", () => {
     rerender(palette());
     await screen.findByText("Export refunds");
     rerender(palette());
+    // Past the 250 ms the palette waits before it asks.
     await new Promise((r) => setTimeout(r, 300));
     expect(devOps.read).toHaveBeenCalledTimes(1);
   });

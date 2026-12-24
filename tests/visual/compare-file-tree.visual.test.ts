@@ -4,6 +4,7 @@ import { type Browser, chromium, type Locator, type Page } from "playwright-core
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { drawn } from "./drawn.js";
 import { CHANGED, DRAFTS, names, orchard, SPACED, states, tall, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -234,7 +235,7 @@ describe("the file tree beside its boards", () => {
       // With the mouse itself: a locator's click first scrolls the list to where the line would be unstuck.
       const name = await over.getByRole("button", { name: "Orchard.Api" }).boundingBox();
       await page.mouse.move((name?.x ?? 0) + 5, (name?.y ?? 0) + 5);
-      await page.waitForTimeout(50);
+      await drawn(page);
       expect(await list.evaluate((el) => el.scrollTop)).toBe(at);
       await page.mouse.down();
       await page.mouse.up();
@@ -256,7 +257,7 @@ describe("the file tree beside its boards", () => {
       const edge = page.getByRole("separator", { name: /file/i });
       await edge.focus();
       for (let width = 300; width > 220; width -= 16) await page.keyboard.press("ArrowLeft");
-      await page.waitForTimeout(100);
+      await drawn(page);
       expect(await measured(page, 8)).toEqual({ heights: [22], steps: [14] });
       const narrow = await gaps(page);
       expect(narrow.length).toBeGreaterThan(wide.length);
@@ -273,7 +274,7 @@ describe("the file tree beside its boards", () => {
       // The marked letters are wider, so a cut name's gap is closed anew when they come and when others take their place.
       for (const typed of ["harv", "endpoint", "harv"]) {
         await page.getByRole("searchbox", { name: "Filter files" }).fill(typed);
-        await page.waitForTimeout(100);
+        await drawn(page);
         const left = await gaps(page);
         expect(left.length).toBeGreaterThan(0);
         expect(Math.max(...left)).toBeLessThan(1);
@@ -511,7 +512,7 @@ describe("the mark on the file in view", () => {
       // A list you scroll yourself stays there, until the diffs move to another file.
       await page.locator(".kd-review-files-list").evaluate((list) => list.scrollTo(0, 0));
       await scrollDiffs(page, 12_001);
-      await page.waitForTimeout(100);
+      await drawn(page);
       expect((await marked(page)).scrolled).toBe(0);
       await scrollDiffs(page, 0);
       await expect.poll(() => marked(page)).toEqual({ name: FIRST[kind], inSight: true, scrolled: 0, off: [0, 0, 0] });
@@ -534,8 +535,7 @@ describe("the mark on the file in view", () => {
       while (list.scrollTop < 40) await new Promise(requestAnimationFrame);
       docs?.click();
     });
-    await page.waitForTimeout(1000);
-    expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    await expect.poll(() => marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
   });
 
@@ -643,7 +643,7 @@ async function scrollTo(page: Page, row: Locator) {
       el.scrollTop = y;
       return el.scrollTop < y;
     }, top);
-    await page.waitForTimeout(20);
+    await drawn(page);
     if (end && (await row.count()) === 0) throw new Error("The list has no such row");
   }
 }
@@ -683,7 +683,7 @@ describe("the keys in a file list", () => {
     for (const key of ["[", "]"])
       for (let i = 0; i < 50; i++) {
         await page.keyboard.press(key);
-        await page.waitForTimeout(50);
+        await drawn(page);
         const at = await marked(page);
         expect(at, `${key} ${i}`).toMatchObject({ inSight: true });
         files.add(at.name);

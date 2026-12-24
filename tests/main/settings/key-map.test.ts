@@ -52,6 +52,7 @@ describe("the key map", () => {
       writeFileSync(f, "");
       writeFileSync(f, '{"leader":","}');
       await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+      // Past the 200 ms the writes have to settle.
       await new Promise((r) => setTimeout(r, 300));
       expect(saved).toHaveBeenCalledOnce();
       expect(await readKeyMap(f)).toEqual({ ...DEFAULT_KEY_MAP, leader: "," });

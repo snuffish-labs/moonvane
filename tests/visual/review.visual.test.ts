@@ -638,6 +638,7 @@ describe.each([
       mode === "mocha" ? "rgb(137, 180, 250)" : "rgb(2, 79, 221)",
     );
     await page.mouse.move((opened?.x ?? 0) + 60, (opened?.y ?? 0) + 60, { steps: 5 });
+    // Longer than the 300 ms a peek waits before it closes.
     await page.waitForTimeout(500);
     expect(await peek.isVisible()).toBe(true);
     // The review's header, clear of the peek.
@@ -712,6 +713,7 @@ describe.each([
     await page.keyboard.press("Enter");
     await peek.waitFor({ state: "detached" });
     await expect.poll(() => cursorPlace(page)).toMatch(/^Ln 48,/);
+    // The opened lines are drawn and coloured in this time, which must not move the cursor.
     await page.waitForTimeout(300);
     expect(await cursorPlace(page)).toMatch(/^Ln 48,/);
 
