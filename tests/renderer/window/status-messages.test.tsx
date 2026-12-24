@@ -68,6 +68,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
+      onNotice={vi.fn()}
       vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
       messages={messages}
     >
