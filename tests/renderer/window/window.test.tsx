@@ -1345,6 +1345,17 @@ describe("hints", () => {
     expect([clicks.mock.calls, labels(), mode()]).toEqual([[["two"]], [], "NORMAL"]);
   });
 
+  it("labels a radio button of under a pixel, as a zoomed window draws one that its label stands for", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 0.99, 0.99));
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <input type="radio" aria-label="approve" />
+      </div>,
+    );
+    press("f", screen.getByRole("main"));
+    expect(labels()).toEqual(["a"]);
+  });
+
   it("labels the whole window without a sheet, and a session row's label picks it", () => {
     const { onSelect } = hintWin(<p>stage</p>);
     press("f", screen.getByRole("main"));

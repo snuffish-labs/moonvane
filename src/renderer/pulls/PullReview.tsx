@@ -21,19 +21,28 @@ import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
-import { commentsByFile, lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
+import {
+  commentsByFile,
+  type DraftComment,
+  lastLine,
+  linesOf,
+  placeKey,
+  type Spot,
+  suggestionOf,
+} from "../review/comments.js";
 import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
   type FileComments,
   type FileDiffHandle,
-  FileDiffView,
   isChanged,
   isViewed,
   Quote,
+  ReviewedFile,
   SuggestedChange,
   selectionKeys,
+  useFileActs,
   type Viewed,
 } from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
@@ -96,6 +105,9 @@ const notShown = (state: string, stale: boolean, range: PushRange | null) => {
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
 const askAlone = (box: ReactNode, tab: string, files: number, state: string) =>
   tab === "files" && files === 0 && state !== "loading" ? box : null;
+
+/** What a suggested change of yours says of where it goes. */
+const SUGGESTED_NOTE = "the author can apply it in Azure DevOps";
 
 /** Azure DevOps counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
 const isLost = (spot: Spot | null, range: PushRange | null) => spot?.removed === true && (range?.from ?? 0) > 0;
@@ -696,16 +708,19 @@ export function PullReview({
     ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
   ];
-  const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
-    drafts: on,
-    writing: writing?.path === path ? writing : null,
+  const commentActs = {
     onWrite: setWriting,
-    onAdd: (d) => {
+    onAdd: (d: DraftComment) => {
       setDrafts([...drafts, { ...d, head }]);
       setWriteSpot(null);
     },
-    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-    suggestedNote: "the author can apply it in Azure DevOps",
+    onDiscard: (d: DraftComment) => setDrafts(drafts.filter((x) => x !== d)),
+  };
+  const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
+    drafts: on,
+    writing: writing?.path === path ? writing : null,
+    ...commentActs,
+    suggestedNote: SUGGESTED_NOTE,
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
@@ -727,12 +742,24 @@ export function PullReview({
       {askLines.under(spot, linesAt)}
     </>
   );
+  /** Whether `notesAt` has something for a line of the file. */
+  const hasNotes = (path: string) =>
+    askLines.at?.path === path ||
+    suggestions.paths.has(path) ||
+    narrow.inline(all).some((t) => t.path === path && underOf(t) !== undefined);
   const markAll = (marked: FileDiff[], on: boolean) => {
     mark(marked, on);
     // Marked viewed where the palette went: it folds as any other does.
     for (const f of marked) goTo.leave(f.path);
   };
   const toggle = (f: FileDiff) => markAll([f], !isViewed(viewed, f));
+
+  const acts = useFileActs({
+    onToggle: toggle,
+    ...commentActs,
+    lines: (f) => lines(f.blob ?? ""),
+    onRead: rail.onRead,
+  });
 
   const asks = useAskPlaces({
     root,
@@ -1083,39 +1110,31 @@ export function PullReview({
                 onFocus={rail.onFocus}
               >
                 {aboveFiles}
-                {listed.map((f) => (
-                  <FileDiffView
-                    key={f.path}
-                    ref={(view) => {
-                      if (view) diffViews.current.set(f.path, view);
-                      else diffViews.current.delete(f.path);
-                    }}
-                    file={f}
-                    folded={isFolded(f)}
-                    shut={motions.shut.get(f.path)}
-                    lines={() => lines(f.blob ?? "")}
-                    onRead={(count) => rail.onRead(f, count)}
-                    notesAt={notesAt}
-                    markAt={suggestions.mark}
-                    keepDrawn={
-                      goTo.at === f.path ||
-                      askLines.at?.path === f.path ||
-                      suggestions.paths.has(f.path) ||
-                      narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
-                      drafts.some((d) => d.path === f.path && inlineDraft(d))
-                    }
-                    comments={{
-                      ...commentsOn(
-                        f.path,
-                        drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                      ),
-                      asked: askLines.at?.path === f.path ? askLines.at : null,
-                    }}
-                    {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
-                    split={split}
-                    viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
-                  />
-                ))}
+                {listed.map((f) => {
+                  const noted = hasNotes(f.path);
+                  const inline = drafts.filter((d) => d.path === f.path && inlineDraft(d));
+                  return (
+                    <ReviewedFile
+                      key={f.path}
+                      file={f}
+                      views={diffViews}
+                      folded={isFolded(f)}
+                      viewed={isViewed(viewed, f)}
+                      changed={isChanged(viewed, f)}
+                      shut={motions.shut.get(f.path)}
+                      drafts={inline}
+                      writing={writing?.path === f.path ? writing : null}
+                      asked={askLines.at?.path === f.path ? askLines.at : null}
+                      suggestedNote={SUGGESTED_NOTE}
+                      acts={acts}
+                      onOpen={openInCheckout}
+                      keepDrawn={noted || goTo.at === f.path || inline.length > 0}
+                      split={split}
+                      // They are other ones at each draw, so only a file that has notes takes them.
+                      {...(noted && { notesAt, markAt: suggestions.mark })}
+                    />
+                  );
+                })}
                 <SelectionComment onWrite={setWriting} />
               </section>
             </WithRuler>
