@@ -74,7 +74,10 @@ it("says why it couldn't start, and has it wait for its turn again", async () =>
 it("says until when it waits while the 5-hour window holds it back", () => {
   const resetsAt = new Date().setHours(15, 0, 0, 0);
   const at = new Date(resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  show({ brief: "Fix it." }, { sessions: 3, share: 80, raisedAt: null, window: { used: 80, resetsAt } });
+  show(
+    { brief: "Fix it." },
+    { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: { used: 80, resetsAt } },
+  );
   expect(
     screen.getByText(`Nothing has run yet. MoonVane starts this session when the 5-hour window resets at ${at}.`),
   ).toBeTruthy();

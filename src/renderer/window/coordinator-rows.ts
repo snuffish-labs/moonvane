@@ -1,5 +1,5 @@
 import { goesOnIn } from "../../shared/landing.js";
-import { hasPlace, heldByWindow, type Limits } from "../../shared/limits.js";
+import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { counted, folderName, shortPath } from "./sessions.js";
@@ -35,6 +35,8 @@ interface CoordinatorNow {
   })[];
   /** The 5-hour window while it alone keeps one of them from starting. */
   paused?: Limits["window"];
+  /** What it and they spent today, once that is all they may. */
+  spent?: number | null;
   /** It has a question of its own for you, on a card. */
   asks?: boolean;
 }
@@ -49,6 +51,7 @@ export function coordinatorStatus({
   proposes,
   its,
   paused,
+  spent = null,
   asks = false,
 }: CoordinatorNow): Pick<SessionEntry, "ring" | "status" | "age"> {
   // The window keeps the cards of a process that ended, so before its proposal.
@@ -61,8 +64,9 @@ export function coordinatorStatus({
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
   const conflicts = its.filter((s) => s.conflicts).length;
   if (asks && conflicts > 0) return { ring: "waiting", status: `${conflicts} would conflict · asks you` };
-  if (its.length === 0 || own.ring === "waiting") return own;
-  return itsStatus(its, own.ring === "working", paused);
+  if (own.ring === "waiting") return own;
+  if (its.length === 0) return aloneStatus(own, spent);
+  return itsStatus(its, own.ring === "working", spent === null ? paused && windowWords(paused) : spentWords(spent));
 }
 
 /** What of its sessions' work no remote has, once all are done, else how many of their pull requests are open. */
@@ -75,16 +79,22 @@ function pushedWords(its: CoordinatorNow["its"]): string | false {
 }
 
 /** Until when none of its queued ones starts. */
-const pausedWords = ({ used, resetsAt }: NonNullable<Limits["window"]>) =>
-  `Paused · window at ${used}% · on at ${clockTime(resetsAt, Date.now())}`;
+const windowWords = ({ used, resetsAt }: NonNullable<Limits["window"]>) =>
+  `window at ${used}% · on at ${clockTime(resetsAt, Date.now())}`;
+
+const spentWords = (usd: number) => `$${usd} spent today`;
+
+/** What one without sessions says: it can have spent the day's dollars alone, or with ones you archived since. */
+const aloneStatus = (own: SessionEntry, spent: number | null): Pick<SessionEntry, "ring" | "status" | "age"> =>
+  spent !== null && own.ring === "idle" ? { ring: "idle", status: `Paused · ${spentWords(spent)}` } : own;
 
 const some = (n: number, does: string) => n > 0 && `${n} ${does}`;
 
-/** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
+/** How a coordinator's sessions do, or what it is `paused` by, and the ring for it; `turning` while its own turn runs. */
 function itsStatus(
   its: CoordinatorNow["its"],
   turning: boolean,
-  paused: CoordinatorNow["paused"],
+  paused: string | null | undefined,
 ): Pick<SessionEntry, "ring" | "status"> {
   const stopped = its.filter((s) => s.stopped).length;
   const stuck = its.filter((s) => s.queued && s.ring === "error").length;
@@ -103,10 +113,10 @@ function itsStatus(
   const going = working > 0 || turning ? "working" : resting;
   // Only you can start one again, so it comes before what works.
   const yours = its.some((s) => s.ring === "error") ? "error" : going;
-  const waits = paused && !asking && stopped + stuck === 0;
+  const waits = paused && !asking && !allDone && stopped + stuck === 0;
   return {
     ring: asking ? "waiting" : yours,
-    status: waits ? pausedWords(paused) : parts.filter(Boolean).join(" · "),
+    status: waits ? `Paused · ${paused}` : parts.filter(Boolean).join(" · "),
   };
 }
 
@@ -149,10 +159,11 @@ export function coordinatorRows(
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
   const infos = sessions.map((s) => s.info);
-  /** What a queued one waits for: the window, or how many run. */
+  /** The first a queued one waits for: how many run, the day's dollars or the window. */
   const waitsOf = ({ id, startedBy: by = "" }: SessionSnapshot["info"]) => {
-    const paused = limits && heldByWindow(infos, by, limits);
-    if (paused && hasPlace(infos, by, id, limits)) return ` · window at ${paused.used}%`;
+    const [wait] = limits ? waitsFor(infos, by, id, limits) : [];
+    if (wait?.for === "day") return ` · ${spentWords(wait.spent)}`;
+    if (wait?.for === "window") return ` · window at ${wait.window.used}%`;
     const running = infos.filter((s) => s.startedBy === by && takesPlace(goesOnIn(s, infos))).length;
     return running > 0 ? ` · ${running} running` : "";
   };
@@ -189,6 +200,7 @@ export function coordinatorRows(
       proposes,
       its,
       paused: limits && heldByWindow(infos, row.id, limits),
+      spent: limits && spentUpBy(infos, row.id, limits),
       asks: card?.kind === "question",
     });
     return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };

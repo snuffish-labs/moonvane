@@ -10,7 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
-import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, RUNS_AGAIN, STOPPED } from "../../src/shared/facts.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE, RUNS_AGAIN, STOPPED } from "../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
@@ -706,7 +706,7 @@ export function windowFull(raised: boolean): BridgeData {
   return {
     ...before,
     limits: {
-      ...{ sessions: 3, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
       window: { used, resetsAt: clockAt(15, 0) },
     },
     sessions: [
@@ -1167,7 +1167,9 @@ function untilAllDone(): UIMessage[] {
   const at = clockAt(8, 5);
   const opened: Wake = {
     ...{ at, headline: "MoonVane opened", closedAt: yesterday(17, 40), more: 0, decided: ["go-on"] },
-    text: "08:05 MoonVane opened. The person had quit it yesterday, so it was closed for 14 hours.",
+    // The board draws no wake for the session that started once you raised the share, so this one tells it.
+    text: `${buildLeft(yesterday(14, 11))}
+08:05 MoonVane opened. The person had quit it yesterday, so it was closed for 14 hours.`,
     answer: "Two sessions were cut mid-turn, and I sent both on.",
   };
   const last = wakeAt(
@@ -1188,13 +1190,13 @@ function untilAllDone(): UIMessage[] {
   const stopped = itStopped(yesterday(13, 45), "#4215 stopped with an error.");
   return [
     ...conversation([stopped]),
-    ...buildStarted(yesterday(14, 8), yesterday(14, 11)),
+    ...buildStarted(yesterday(14, 8)),
     ...conversation([after(ranAgain(stopped.at), opened), last]).slice(2),
   ];
 }
 
-/** You asked for a fix of build 1223.4, which was answered at `at` and started at `startedAt`. */
-const buildStarted = (at: number, startedAt: number): UIMessage[] => [
+/** You asked for a fix of build 1223.4, which was answered at `at` and waited for the 5-hour window. */
+const buildStarted = (at: number): UIMessage[] => [
   asked("build", "Also fix build 1223.4 on main.", { startedAt: at - MINUTE, endedAt: at, end: "done" }),
   {
     ...{ id: "build-answer", role: "assistant" },
@@ -1203,11 +1205,20 @@ const buildStarted = (at: number, startedAt: number): UIMessage[] => [
       ...did(
         ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
         { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
-        JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
+        JSON.stringify({
+          startedAt: at,
+          sessions: [
+            { name: "Fix build 1223.4", id: "e41b7a60", queued: "It starts once the 5-hour window resets at 15:00." },
+          ],
+        }),
       ),
     ],
   },
 ];
+
+/** What a wake says of that session, which left the queue at `at`. */
+const buildLeft = (at: number) =>
+  `${new Date(at).toLocaleDateString("sv-SE")} ${new Date(at).toTimeString().slice(0, 5)} [Fix build 1223.4](session:e41b7a60) ${LEFT_QUEUE}.`;
 
 /** All four sessions are done, with nothing pushed, and the order they land in (boards CO-done and CO-landing). */
 export function allFourDone(): BridgeData {
@@ -1304,7 +1315,8 @@ export function backAfterQuit(): BridgeData {
   const opened: Wake = {
     ...{ at: REOPENED_AT, headline: "MoonVane opened", closedAt: clockAt(17, 40), more: 0 },
     decided: ["a1c5e2f0", "b7d03e94"],
-    text: `08:05 MoonVane opened. The person had quit it at ${new Date(clockAt(17, 40)).toLocaleDateString("sv-SE")} 17:40, so it was closed for 14 hours.
+    text: `${buildLeft(clockAt(14, 11))}
+08:05 MoonVane opened. The person had quit it at ${new Date(clockAt(17, 40)).toLocaleDateString("sv-SE")} 17:40, so it was closed for 14 hours.
 08:05 [#4215 Report export](session:3b60ae15) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Edit.
 08:05 [Fix build 1223.4](session:e41b7a60) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Bash.`,
     answer: `MoonVane was closed for 14 hours. Two sessions were cut mid-turn, and I sent both on.
@@ -1325,7 +1337,10 @@ export function backAfterQuit(): BridgeData {
   const hello = (id: string) => ({ ...restingHello(id, 6), usage });
   return {
     ...before,
-    limits: { sessions: 3, share: 80, raisedAt: null, window: { used: 6, resetsAt: REOPENED_AT + 4 * 3_600_000 } },
+    limits: {
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null },
+      window: { used: 6, resetsAt: REOPENED_AT + 4 * 3_600_000 },
+    },
     decided: {
       [own]: [
         goOn("a1c5e2f0", "3b60ae15", "Told #4215 to go on with what it was doing when MoonVane quit."),
@@ -1351,7 +1366,7 @@ export function backAfterQuit(): BridgeData {
           ...{ ...loginHello, ...coordinatorHello(6), usage: { ...usage, model: "claude-sonnet-5-5" } },
           messages: [
             ...withConflict(stopped),
-            ...buildStarted(clockAt(14, 8), clockAt(14, 11)),
+            ...buildStarted(clockAt(14, 8)),
             ...conversation([after(ranAgain(stopped.at), opened)]).slice(2),
           ],
         },

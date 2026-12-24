@@ -3,7 +3,7 @@
 
 import { summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
-import { hasPlace, type Limits, pausedBy } from "../../shared/limits.js";
+import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -88,19 +88,27 @@ function stoppedWords({ info, unreachable }: SessionSnapshot): string {
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }
 
+/** What has to be so for a queued session to start: alone after "when", and with others after "once". */
+function waitWords(wait: Wait): { when: string; once: string } {
+  if (wait.for === "place") return { when: "when one of the others is done", once: "one of the others is done" };
+  if (wait.for === "day") return { when: `at midnight, as $${wait.spent} is spent today`, once: "the day is over" };
+  const at = clockTime(wait.window.resetsAt, Date.now());
+  return { when: `when the 5-hour window resets at ${at}`, once: `the 5-hour window has reset at ${at}` };
+}
+
 /** When the queued session `info`, one of `all`, starts, as things are now. */
 export function startsWhen(
   { id, startedBy = "" }: SessionSnapshot["info"],
   all: readonly SessionSnapshot[],
   limits: Limits | null,
 ): string {
-  const paused = limits && pausedBy(limits);
-  if (!paused) return "when one of the others is done";
-  const at = clockTime(paused.resetsAt, Date.now());
   const infos = all.map((s) => s.info);
-  return hasPlace(infos, startedBy, id, limits)
-    ? `when the 5-hour window resets at ${at}`
-    : `once one of the others is done and the 5-hour window has reset at ${at}`;
+  const waits = limits ? waitsFor(infos, startedBy, id, limits).map(waitWords) : [];
+  const [last, ...before] = waits.toReversed();
+  if (!last) return "when one of the others is done";
+  if (before.length === 0) return last.when;
+  const first = before.toReversed().map((w) => w.once);
+  return `once ${first.join(", ")} and ${last.once}`;
 }
 
 /** The line under the name of a session, one of `all`: what it does, asks or how it ended, then its counts. */
@@ -108,7 +116,8 @@ export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[]
   const { info, card, status } = session;
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
-  const turns = info.turns ? counted(info.turns, "turn") : null;
+  const full = limits && info.startedBy !== undefined && atItsLimit(info, limits) ? " · at its limit" : "";
+  const turns = info.turns ? `${counted(info.turns, "turn")}${full}` : null;
   const task = taskOf(info);
   const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
   const done = () => [checkedWords(info), changed, left?.commits ? counted(left.commits, "commit") : null, turns];

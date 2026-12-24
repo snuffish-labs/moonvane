@@ -58,7 +58,7 @@ import {
   utilityProcess,
 } from "electron";
 import { newMentions, waitingBuilds } from "../shared/cards.js";
-import { pausedBy } from "../shared/limits.js";
+import { costs } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -491,7 +491,11 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
-  if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "spent") {
+    spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+    const by = costs(all.list(), id);
+    if (by) limits.spent(all.linkOf(by.id), msg.usd);
+  }
   if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
@@ -959,15 +963,16 @@ const limits = new CoordinatorLimits({
   file: join(app.getPath("userData"), "coordinator-limits.json"),
   settings: () => ({
     sessions: settingsStore.current.coordinatorSessions,
+    turns: settingsStore.current.coordinatorTurns,
+    dollars: settingsStore.current.coordinatorDollars,
     share: settingsStore.current.coordinatorShare,
   }),
   changed: (now, before) => {
     win?.webContents.send(LIMITS_CHANGED, now);
-    const paused = pausedBy(now);
-    if (paused && !pausedBy(before)) wakes.windowReached(paused);
+    wakes.limitsChanged(now, before);
     coordinators.startWaiting();
   },
-  failed: showFailure("MoonVane can't keep how full the 5-hour window is", "saving coordinator-limits.json"),
+  failed: showFailure("MoonVane can't keep what your coordinators are held to", "saving coordinator-limits.json"),
 });
 /** What each coordinator may act under without you, and what it sent (decision 0078). */
 const words = new Words(
@@ -1072,8 +1077,8 @@ function loadCoordinators(): void {
   load(
     limits,
     "coordinator-limits.json",
-    "MoonVane can't read how full the 5-hour window was",
-    "It goes by what the next session's turn reports, and a raise for today no longer holds.",
+    "MoonVane can't read what your coordinators were held to",
+    "It goes by the 5-hour window the next turn reports and counts today's dollars from nothing. A raise for today no longer holds.",
   );
   load(
     landings.landed,

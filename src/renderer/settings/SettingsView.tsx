@@ -129,7 +129,14 @@ const AS_IS = [
 ] as const;
 const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k) => k === key);
 /** Settings the rows pick as text but the file keeps as numbers. */
-const AS_TEXT = ["textSize", "handoffAt", "coordinatorSessions", "coordinatorShare"] as const;
+const AS_TEXT = [
+  "textSize",
+  "handoffAt",
+  "coordinatorSessions",
+  "coordinatorTurns",
+  "coordinatorDollars",
+  "coordinatorShare",
+] as const;
 const isAsText = (key: SettingKey): key is (typeof AS_TEXT)[number] => AS_TEXT.some((k) => k === key);
 
 /** A number a row offers Off for: 0 is Off. */

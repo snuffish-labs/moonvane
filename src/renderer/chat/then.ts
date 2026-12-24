@@ -7,13 +7,15 @@ import {
   GOT_ANSWER,
   GOT_MESSAGE,
   IS_DONE,
+  LEFT_QUEUE,
   PUT_UP,
   RUNS_AGAIN,
   STOPPED,
 } from "../../shared/facts.js";
-import { clockTime } from "../clock.js";
+import { clock, clockTime } from "../clock.js";
 import { againWords, saidBy } from "./said.js";
 import type { Turn } from "./turn.js";
+import { queuedIn } from "./turn-steps.js";
 import { textOf } from "./UserMessage.js";
 
 /** A fact of a wake that begins with a session's link: the day unless it was that of the wake, the time, and what of whom. */
@@ -90,4 +92,20 @@ export function thenYou(turn: Turn, later: readonly Turn[], now: number): string
   if (begins(next, [GOT_MESSAGE])) return `You replied at ${clockTime(next.at, now)}`;
   if (!begins(next, [GOT_ANSWER])) return undefined;
   return answeredWords(next.at, pickedIn(next.what.slice(`${GOT_ANSWER}: `.length)), now);
+}
+
+/**
+ * `started at 14:11`, of the one session you started in `turn` where it waited in the queue first, as a later wake says
+ * it; undefined until it left the queue. The day only where that isn't the turn's own, which its row has.
+ */
+export function thenStarted({ rest, info }: Turn, later: readonly Turn[], now: number): string | undefined {
+  const link = queuedIn(rest);
+  if (link === undefined) return undefined;
+  for (const t of later) {
+    const left = factsIn(t).find((f) => f.session === link && begins(f, [LEFT_QUEUE]));
+    if (!left) continue;
+    const sameDay = info?.endedAt !== undefined && clock(left.at, info.endedAt).day === "";
+    return `started at ${sameDay ? clock(left.at, now).time : clockTime(left.at, now)}`;
+  }
+  return undefined;
 }

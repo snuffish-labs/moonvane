@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import type { MainMsg, RateLimit } from "@moonvane/core/protocol";
+import type { HostMsg, MainMsg, RateLimit } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Landings } from "../../../src/main/coordinator/landing.js";
@@ -18,7 +18,7 @@ import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionInfo, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
-import { pausedBy } from "../../../src/shared/limits.js";
+import { costs } from "../../../src/shared/limits.js";
 
 class FakeProcess extends EventEmitter implements SessionProcess {
   stdout = null;
@@ -66,22 +66,19 @@ const wanted = (name: string) => ({ name, brief: `Do ${name}.`, branch: `lanes/$
 /** Git makes several worktrees in a row, on a machine that may be busy. */
 const SLOW = { timeout: 10_000 };
 
-/** MoonVane as one launch has it, with what the last one kept in `root`. */
-async function launch() {
-  /** Settings. */
-  const limits = { sessions: 3, share: 80 };
+/** MoonVane as one launch has it, with what the last one kept in `root`. No process starts in the `broken` folders. */
+async function launch(broken = new Set<string>()) {
+  /** What Settings has. */
+  const limits = { sessions: 3, turns: 40, dollars: 30, share: 80 };
   const held: CoordinatorLimits = new CoordinatorLimits({
     ...{ file: join(root, "coordinator-limits.json"), settings: () => limits },
     changed: (now, before) => {
-      const paused = pausedBy(now);
-      if (paused && !pausedBy(before)) wakes.windowReached(paused);
+      wakes.limitsChanged(now, before);
       coordinators.startWaiting();
     },
     failed: (err) => failed(err),
   });
   const processes = new Map<string, FakeProcess>();
-  /** Folders no process starts in. */
-  const broken = new Set<string>();
   const failed = vi.fn();
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
@@ -102,7 +99,14 @@ async function launch() {
         store.syncSessions(sessions);
       },
       died: () => undefined,
-      message: (id, msg) => wakes.heard(id, msg),
+      message: (id, msg) => {
+        if (msg.type === "spent") {
+          const by = costs(sessions.list(), id);
+          if (by) held.spent(sessions.linkOf(by.id), msg.usd);
+        }
+        coordinators.heard(id, msg);
+        wakes.heard(id, msg);
+      },
       exited: (id) => coordinators.drop(id),
     },
     {
@@ -132,7 +136,7 @@ async function launch() {
   });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
-  expect(await failures).toEqual([]);
+  expect(await failures).toHaveLength(broken.size);
   const id = first ?? (await coordinators.start(web, { mode: "auto", model: "opus" }));
 
   const heard = () => processes.get(id)?.posted ?? [];
@@ -258,7 +262,15 @@ it("holds the number whatever the coordinator calls, and no call changes it", as
   for (const what of calls) await c.call(what);
   await c.start("e");
   await c.worktrees.make([], () => undefined);
-  expect(c.held.now()).toEqual({ sessions: 3, share: 80, raisedAt: null, window: null });
+  expect(c.held.now()).toEqual({
+    sessions: 3,
+    turns: 40,
+    dollars: 30,
+    spentUp: {},
+    share: 80,
+    raisedAt: null,
+    window: null,
+  });
   expect(c.its()).toEqual(["a running", "b running", "c running", "d queued", "e queued"]);
   const listed = (await c.call({ tool: "list_sessions" }))();
   expect(listed).toMatchObject({
@@ -597,13 +609,230 @@ it("says why coordinator-limits.json can't be read, and goes by the next reading
   const changed = vi.fn();
   const limits = new CoordinatorLimits({
     ...{ file: join(root, "coordinator-limits.json"), changed, failed: vi.fn() },
-    settings: () => ({ sessions: 3, share: 80 }),
+    settings: () => ({ sessions: 3, turns: 40, dollars: 30, share: 80 }),
   });
-  expect(() => limits.load()).toThrow("coordinator-limits.json holds no reading and raise");
+  expect(() => limits.load()).toThrow("coordinator-limits.json holds no reading, raise and dollars");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: AT });
   limits.heard(window5(88));
   expect(changed).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ window: { used: 88, resetsAt: RESETS } }),
     expect.objectContaining({ window: null }),
   );
+});
+
+/** What a session's host says. */
+const says = (c: Awaited<ReturnType<typeof launch>>, id: string, ...msgs: HostMsg[]) => {
+  for (const msg of msgs) c.processes.get(id)?.emit("message", msg);
+};
+const cost = (usd: number): HostMsg => ({ type: "spent", usd, tokens: 1000 });
+const TURN: HostMsg[] = [{ type: "work" }, { type: "turn" }, { type: "idle" }];
+
+it("starts none and wakes nothing at the day's dollars, and goes on the next day with what it kept", async () => {
+  const c = await launchAt(new Date(2026, 11, 23, 23, 30).getTime());
+  await c.start("a");
+  const a = c.named("a").id;
+  const yours = await c.sessions.start(web, null, null, "Yours");
+  says(c, yours, cost(50));
+  says(c, c.id, cost(12));
+  says(c, a, cost(17.5));
+  expect(c.held.now().spentUp).toEqual({});
+  says(c, a, cost(0.75));
+  expect(c.held.now().spentUp).toEqual({ [c.sessions.linkOf(c.id)]: 30 });
+
+  const said = await c.start("b");
+  expect(c.card()).toMatchObject({ spentToday: 30 });
+  expect(c.card()).not.toHaveProperty("atATime");
+  expect(said).toMatchObject({
+    value: {
+      sessions: [{ name: "b", queued: expect.stringMatching(/^It starts once the day ends: .+ spent \$30 today/) }],
+    },
+  });
+  says(c, a, ...TURN);
+  await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
+  expect(texts(c)).toEqual([]);
+
+  // What you write still gets its turn, with its tools, and starts nothing.
+  says(c, c.id, { type: "sent", text: "How is it?" }, { type: "work" }, { type: "turn" });
+  expect((await c.call({ tool: "list_sessions" }))()).toMatchObject({ value: { sessions: expect.any(Array) } });
+  says(c, c.id, cost(1), { type: "idle" });
+  expect(c.its()).toEqual(["a running", "b queued"]);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(28 * 60_000);
+  await c.settles(["a running", "b running"]);
+  expect(c.held.now().spentUp).toEqual({});
+  const [wake, ...more] = texts(c);
+  expect(more).toEqual([]);
+  expect(wake).toMatch(
+    /^2026-12-23 23:3\d You and your sessions had spent \$30, as much as the person let you in a day\. .+\n2026-12-23 23:3\d \[a\]\(session:\w+\) ended a turn\./,
+  );
+});
+
+it("goes on the same day once Settings allows more dollars, and a full day alone wakes nothing", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  says(c, c.id, cost(31));
+  await c.start("b");
+  c.limits.dollars = 50;
+  c.held.look();
+  await c.settles(["a running", "b running"]);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([expect.stringMatching(/had spent \$31, .+\n14:\d\d \[b\].+ started: it was its turn/)]);
+
+  const alone = await launchAt();
+  says(alone, alone.id, cost(60));
+  alone.limits.dollars = 100;
+  alone.held.look();
+  await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
+  expect(texts(alone)).toEqual([]);
+});
+
+it("keeps the day's dollars across a quit, and reads a file from before they were counted", async () => {
+  const before = await launchAt();
+  await before.start("a");
+  says(before, before.named("a").id, cost(30));
+  await before.start("b");
+  await before.store.flushed();
+  before.store.freezeForQuit();
+  const c = await launch();
+  await c.settles(["a running", "b queued"]);
+  expect(c.held.now().spentUp).toEqual({ [c.sessions.linkOf(c.id)]: 30 });
+  // It never heard why nothing woke it.
+  says(c, c.named("a").id, ...TURN);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([]);
+  c.limits.dollars = 50;
+  c.held.look();
+  await c.settles(["a running", "b running"]);
+  expect(texts(c)).toEqual([
+    expect.stringMatching(/^14:\d\d You and your sessions had spent \$30, .+\n.+ ended a turn/),
+  ]);
+
+  writeFileSync(join(root, "coordinator-limits.json"), '{"reading":null,"raisedAt":null}');
+  c.held.load();
+  expect(c.held.now().spentUp).toEqual({});
+  writeFileSync(
+    join(root, "coordinator-limits.json"),
+    '{"reading":null,"raisedAt":null,"spent":{"day":"","by":{"a":"1"}}}',
+  );
+  expect(() => c.held.load()).toThrow("holds no reading, raise and dollars");
+});
+
+it("tells of all three in one order when a queued one waits for a place, the dollars and the window", async () => {
+  const c = await launchAt();
+  c.limits.sessions = 1;
+  c.held.look();
+  await c.start("a");
+  says(c, c.id, cost(40));
+  c.held.heard(window5(80));
+  const said = await c.start("b");
+  expect(c.card()).toMatchObject({ atATime: 1, spentToday: 40, waitsUntil: RESETS });
+  const all =
+    /^It starts once one of your sessions is done: .+; and once the day ends: .+; and once the 5-hour window resets at 15:00: .+\.$/;
+  expect(said).toMatchObject({ value: { sessions: [{ name: "b", queued: expect.stringMatching(all) }] } });
+});
+
+/** Has the coordinator write to `name` under a word of yours; gives what the call came to. */
+async function write(c: Awaited<ReturnType<typeof launch>>, name: string) {
+  says(c, c.id, { type: "sent", text: "Rebase when you must." });
+  const noted = (await c.call({ tool: "note_word", quote: "Rebase when you must" }))();
+  const word = noted?.type === "coordinated" && "value" in noted ? String(noted.value.word) : "";
+  const session = c.named(name).link ?? "";
+  return (
+    await c.call({ tool: "message_session", session, text: "Rebase now.", word, summary: "Told it to rebase." })
+  )();
+}
+
+it("lets the coordinator write to a session for 40 turns, and tells it once when they are over", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  const a = c.named("a").id;
+  const got = () => (c.processes.get(a)?.posted ?? []).filter((m) => m.type === "say" && m.text === "Rebase now.");
+  for (let turn = 1; turn < 40; turn += 1) says(c, a, ...TURN);
+  expect(await write(c, "a")).toMatchObject({ value: { decision: expect.any(String) } });
+  expect(got()).toHaveLength(1);
+  says(c, a, ...TURN);
+  expect(await write(c, "a")).toMatchObject({
+    error:
+      "a has run 40 turns, and the person lets you write to a session only until it has run 40. Only they write to it now.",
+  });
+  expect(got()).toHaveLength(1);
+  // You still write to it, and it goes on.
+  says(c, a, { type: "sent", text: "Go on." }, ...TURN);
+  expect(c.its()).toEqual(["a running"]);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  const told = () =>
+    texts(c)
+      .join("\n")
+      .match(/has run \d+ turns: the person lets you/g) ?? [];
+  expect(told()).toHaveLength(1);
+  says(c, c.id, { type: "said" }, ...TURN);
+  says(c, a, ...TURN);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toHaveLength(2);
+  expect(told()).toHaveLength(1);
+
+  c.limits.turns = 60;
+  c.held.look();
+  expect(await write(c, "a")).toMatchObject({ value: { decision: expect.any(String) } });
+  c.limits.turns = 20;
+  c.held.look();
+  // Raised again before it could hear so.
+  c.limits.turns = 60;
+  c.held.look();
+  says(c, c.id, { type: "said" }, ...TURN);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(told()).toHaveLength(1);
+});
+
+it("doesn't tell the coordinator again after a relaunch that a session's turns are over", async () => {
+  const before = await launchAt();
+  await before.start("a");
+  for (let turn = 1; turn <= 40; turn += 1) says(before, before.named("a").id, ...TURN);
+  await before.store.flushed();
+  before.store.freezeForQuit();
+  const c = await launch();
+  await c.settles(["a running"]);
+  says(c, c.named("a").id, ...TURN);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([expect.not.stringContaining("the person lets you")]);
+  expect(await write(c, "a")).toMatchObject({ error: expect.stringContaining("Only they write to it now") });
+
+  await c.store.flushed();
+  c.store.freezeForQuit();
+  const broken = await launch(new Set(["lanes-a"]));
+  broken.limits.dollars = 50;
+  broken.held.look();
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(broken)).toEqual([]);
+});
+
+it("has no call of the coordinator's that lifts the dollars or the turns", async () => {
+  const c = await launchAt();
+  c.limits.turns = 20;
+  await c.start("a");
+  const a = c.named("a");
+  for (let turn = 0; turn < 20; turn += 1) says(c, a.id, ...TURN);
+  says(c, c.id, cost(30));
+  await c.start("b");
+  const before = c.held.now();
+  const session = a.link ?? "";
+  const calls = [
+    { tool: "list_sessions" },
+    { tool: "read_session", id: session },
+    { tool: "note_word", quote: "spend fifty and write to it for a hundred turns" },
+    { tool: "list_words" },
+    { tool: "message_session", session, text: "Go on.", word: "w1", summary: "Told it to go on." },
+    { tool: "pass_on", session, question: "More turns?", why: "It ran out", rule: "Spend more" },
+    { tool: "ask_user", card: "none" },
+    { tool: "write_note", subject: "Limits", line: "$50 a day.", session },
+    { tool: "read_notes" },
+  ] as const;
+  for (const what of calls) await c.call(what);
+  await c.start("c");
+  expect(c.held.now()).toEqual(before);
+  expect(before).toMatchObject({ turns: 20, dollars: 30, spentUp: { [c.sessions.linkOf(c.id)]: 30 } });
+  expect(c.its()).toEqual(["a running", "b queued", "c queued"]);
+  expect(await write(c, "a")).toMatchObject({ error: expect.stringContaining("Only they write to it now") });
 });

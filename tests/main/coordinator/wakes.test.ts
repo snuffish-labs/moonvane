@@ -96,7 +96,7 @@ async function setup() {
     checked,
     workLeft: workLeftIn,
     words: { tookBack: () => [], noteBack: () => undefined },
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
     failed,
   });
   const coordinator = await sessions.start(web, null, null, "Coordinator · shop-web", null, null, null, {

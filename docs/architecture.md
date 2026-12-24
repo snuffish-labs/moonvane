@@ -194,8 +194,15 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 `coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
 While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
-Each change goes to the window and moves the queue up, and `Wakes.windowReached` tells the coordinators with work that
+Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
+
+**Turns and dollars.** `Coordinators` refuses a `message_session` to a session whose `turns` are at `coordinatorTurns`, and
+`Wakes` tells its coordinator once. `main.ts` hands each `spent` to `CoordinatorLimits.spent` for the coordinator it
+belongs to (`costs` in `src/shared/limits.ts`), which adds it up by the coordinator's link and local day in
+`coordinator-limits.json`. While that is at `coordinatorDollars`, `Coordinators` finds no free place for that coordinator
+and `Wakes` holds what it has to say. At midnight, or when you raise the number, both go on. `waitsFor` has what a
+queued session waits for, in the one order that main and the window say it in.
 
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and

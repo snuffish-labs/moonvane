@@ -3,8 +3,10 @@
 
 import type { SettingKey } from "../../shared/ipc.js";
 import {
+  COORDINATOR_DOLLARS,
   COORDINATOR_SESSIONS,
   COORDINATOR_SHARES,
+  COORDINATOR_TURNS,
   LEADER_PAUSES,
   UNDO_WINDOWS,
   USAGE_WARNINGS,
@@ -241,6 +243,18 @@ export const SECTIONS: Section[] = [
             label: "Sessions at a time",
             note: "How many of the sessions a coordinator started run at once. One marked done doesn't count, and more wait in a queue.",
             options: COORDINATOR_SESSIONS.map((n) => ({ value: String(n), label: String(n) })),
+          },
+          {
+            key: "coordinatorTurns",
+            label: "Turns per session",
+            note: "A coordinator can't write to a session of its that ran this many. You still can.",
+            options: COORDINATOR_TURNS.map((n) => ({ value: String(n), label: String(n) })),
+          },
+          {
+            key: "coordinatorDollars",
+            label: "Dollars per day",
+            note: "What a coordinator and its sessions cost, at API prices. Then none starts and nothing wakes it until midnight. The running ones go on.",
+            options: COORDINATOR_DOLLARS.map((n) => ({ value: String(n), label: `$${n}` })),
           },
           {
             key: "coordinatorShare",
