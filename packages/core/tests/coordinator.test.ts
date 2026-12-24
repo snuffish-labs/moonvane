@@ -175,7 +175,7 @@ describe("a coordinator's host", () => {
     expect(argv).not.toContain("--permission-prompt-tool");
     const initialize = rest.find((m) => m.request?.subtype === "initialize")?.request;
     expect(initialize?.sdkMcpServers).toEqual(["moonvane-coordinator"]);
-    expect(JSON.stringify(initialize?.systemPrompt)).toContain("You are the coordinator of one repository");
+    expect(JSON.stringify(initialize?.systemPrompt)).toContain("You are a coordinator in MoonVane");
     expect(JSON.stringify(initialize?.systemPrompt)).toContain("take back what you told a session");
     expect(JSON.stringify(initialize?.systemPrompt)).toContain("Never tell a session to push, merge");
     expect(host.posted.some((m) => m.type === "card")).toBe(false);
@@ -267,11 +267,10 @@ describe("a coordinator's host", () => {
 
   it("shows a proposal until main starts it, whatever a window answers, then gives Claude what started", async () => {
     const host = coordinator();
-    const { folder, ...session } = WANTED;
     host.call("start_sessions", { sessions: [WANTED] });
     await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
     expect(host.asks()).toEqual([{ type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [WANTED] } }]);
-    const card = { id: "p1", kind: "proposal", folder, mode: null, model: null, sessions: [session] };
+    const card = { id: "p1", kind: "proposal", mode: null, model: null, sessions: [WANTED] };
     host.answer({ type: "proposed", ask: 1, card });
     host.send({ type: "answer", id: "p1", answer: { start: [WANTED.brief] } });
     host.answer({ type: "answer", id: "p1", answer: { start: [WANTED.brief] } });
@@ -297,7 +296,7 @@ describe("a coordinator's host", () => {
 
   it("cancels a proposal when the turn is stopped, also one main shows only after that", async () => {
     const host = coordinator();
-    const card = { id: "p1", kind: "proposal", folder: "/shop-web", mode: null, model: null, sessions: [] };
+    const card = { id: "p1", kind: "proposal", mode: null, model: null, sessions: [] };
     const cancelled = { type: "card-closed", id: "p1", outcome: { cancelled: STOPPED_WAITING } };
     host.call("start_sessions", { sessions: [WANTED] });
     await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });

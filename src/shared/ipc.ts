@@ -95,7 +95,7 @@ import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
-import type { RepositoryNotes } from "./notes.js";
+import type { FolderNotes } from "./notes.js";
 import type { Rules } from "./rules.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -500,8 +500,13 @@ export type MoonVaneBridge = {
   seePush(id: string): Promise<void>;
   /** The session the window shows while it has the focus; null when it shows none, or isn't in front. */
   look(id: string | null): Promise<void>;
-  /** Where a coordinator works, for the strip over its view: its folder's branch and what `origin` is; rejects with why. */
-  worksIn(id: string): Promise<WorksIn>;
+  /** Where a coordinator works, for the strip over its view: in each of its folders the branch and what `origin` is, or why not. */
+  worksIn(id: string): Promise<WorksIn[]>;
+  /**
+   * Opens the system's folder picker, and has coordinator `id` work in the repository of the folder you pick too.
+   * Rejects with why it can't. Only you can: no coordinator has a tool for it.
+   */
+  addFolder(id: string): Promise<void>;
   /** Calls `fn` with the limits coordinators' sessions are held to, then after each change, until the returned function is called. */
   limits(fn: (limits: Limits) => void, onError: (err: Error) => void): () => void;
   /** Lets coordinators' sessions start up to 90% of the 5-hour window until midnight: only you can. Rejects when that lets none start. */
@@ -514,31 +519,32 @@ export type MoonVaneBridge = {
   rules: {
     /** Calls `fn` with them, then after each change, until the returned function is called. */
     on(id: string, fn: (rules: Rules) => void, onError: (err: Error) => void): () => void;
-    /** Adds a standing rule for its repository; rejects with why it can't be one. */
-    add(id: string, text: string): Promise<void>;
-    remove(id: string, rule: string): Promise<void>;
+    /** Adds a standing rule for the repository of `folder`, one of its; rejects with why it can't be one. */
+    add(id: string, folder: string, text: string): Promise<void>;
+    remove(id: string, folder: string, rule: string): Promise<void>;
   };
-  /** The order a coordinator's sessions, by its session's id, land in, and the push that only you start. */
+  /** The orders a coordinator's sessions, by its session's id, land in, and the push that only you start. */
   landing: {
-    /** Calls `fn` with it, then after each change, until the returned function is called. */
-    on(id: string, fn: (landing: Landing) => void, onError: (err: Error) => void): () => void;
+    /** Calls `fn` with the order of each of its folders, then after each change, until the returned function is called. */
+    on(id: string, fn: (landings: Landing[]) => void, onError: (err: Error) => void): () => void;
     /** Moves `session` one place later (1) or earlier (-1), which makes the order yours; rejects with why it isn't kept. */
     move(id: string, session: string, by: 1 | -1): Promise<void>;
     /**
-     * You pressed Push in this order on a page that had `shown`: pushes each session's branch to `origin`, in order.
-     * Resolves once all are pushed or one failed, which its row says; rejects with why when nothing may be pushed.
+     * You pressed Push in this order at the order of one folder, as `shown`: pushes the branch of each of its sessions to
+     * `origin`, in order, and none of another folder's. Resolves once all are pushed or one failed, which its row says;
+     * rejects with why when nothing may be pushed.
      */
     push(id: string, shown: Shown): Promise<void>;
   };
-  /** The notes of a coordinator's repository, by its session's id, and what you write, reword and remove there. */
+  /** The notes on each of a coordinator's repositories, by its session's id, and what you write, reword and remove there. */
   notes: {
     /** Calls `fn` with them, then after each change of MoonVane's, until the returned function is called. */
-    on(id: string, fn: (notes: RepositoryNotes) => void, onError: (err: Error) => void): () => void;
+    on(id: string, fn: (notes: FolderNotes[]) => void, onError: (err: Error) => void): () => void;
     /** Rejects with why it can't be one, as `edit` does. */
-    add(id: string, subject: string, text: string): Promise<void>;
+    add(id: string, folder: string, subject: string, text: string): Promise<void>;
     /** The id the note then has. */
-    edit(id: string, note: string, text: string): Promise<string>;
-    remove(id: string, note: string): Promise<void>;
+    edit(id: string, folder: string, note: string, text: string): Promise<string>;
+    remove(id: string, folder: string, note: string): Promise<void>;
   };
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;

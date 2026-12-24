@@ -12,12 +12,12 @@ import { useUncovered } from "../window/maximize.js";
 export const COORDINATOR_TABS = ["Conversation", "Landing", "Notes", "Rules"] as const;
 export type CoordinatorTab = (typeof COORDINATOR_TABS)[number];
 
-/** What you began to type on the Notes page; null for what you didn't. */
+/** What you began to type on the Notes page for one repository; null for what you didn't. */
 export type NoteDrafts = {
   added: { subject: string; text: string } | null;
   edited: { note: string; text: string } | null;
 };
-const NO_NOTES: NoteDrafts = { added: null, edited: null };
+export const NO_NOTES: NoteDrafts = { added: null, edited: null };
 
 /**
  * The tab shown of the session `shown`, when it is a coordinator: its conversation, until you pick another. Whatever
@@ -31,8 +31,8 @@ export function useCoordinatorTab(
   onWrite: (id: string) => void,
 ) {
   const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab; draft?: string } | null>(null);
-  /** A note you began to type, by the coordinator's session: it waits there while you look at something else. */
-  const [notes, setNotes] = useState<Readonly<Record<string, NoteDrafts>>>({});
+  /** The notes you began to type, by the coordinator's session and folder: they wait there while you look elsewhere. */
+  const [notes, setNotes] = useState<Readonly<Record<string, Readonly<Record<string, NoteDrafts>>>>>({});
   const id = shown?.info.id;
   // What a start asks of you, such as a folder's trust, is in the conversation.
   const starting = shown?.starting === true;
@@ -55,8 +55,9 @@ export function useCoordinatorTab(
   }, [onPage, id, mac]);
   const showOf = useCallback((of: string, next: CoordinatorTab) => setOpen({ id: of, tab: next }), []);
   const draftNote = useCallback(
-    (part: Partial<NoteDrafts>) =>
-      id !== undefined && setNotes((all) => ({ ...all, [id]: { ...(all[id] ?? NO_NOTES), ...part } })),
+    (folder: string, part: Partial<NoteDrafts>) =>
+      id !== undefined &&
+      setNotes((all) => ({ ...all, [id]: { ...all[id], [folder]: { ...(all[id]?.[folder] ?? NO_NOTES), ...part } } })),
     [id],
   );
   return {
@@ -71,7 +72,7 @@ export function useCoordinatorTab(
     showDraft: (coordinator: string, draft: string) => setOpen({ id: coordinator, tab: "Rules", draft }),
     /** The key of the draft Rules opened at. */
     draft: tab === "Rules" ? open?.draft : undefined,
-    notes: (id === undefined ? undefined : notes[id]) ?? NO_NOTES,
+    notes: (id === undefined ? undefined : notes[id]) ?? {},
     draftNote,
   };
 }

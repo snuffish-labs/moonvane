@@ -137,6 +137,17 @@ describe("the rows of a coordinator and its sessions", () => {
     expect(rows[3]).toEqual(row("x"));
   });
 
+  it("says which of its coordinator's repositories a session works in", () => {
+    const branch = { name: "lanes/4211-date-filter", pushed: false };
+    const both = { ...coordinator, info: { ...coordinator.info, folders: ["/home/me/code/shop-api"] } };
+    const theirs = info("a", { startedBy: "c", startedIn: "/home/me/code/shop-api", branch });
+    const rows = coordinatorRows([own, row("a"), row("b")], [both, theirs, info("b", { startedBy: "c", branch })]);
+    expect(rows.slice(1).map(({ path, project }) => [path, project])).toEqual([
+      ["shop-api @ lanes/4211-date-filter", "~/code/shop-api"],
+      ["shop-web @ lanes/4211-date-filter", "~/code/shop-web"],
+    ]);
+  });
+
   it("says that sessions of its would conflict while it asks you about that, and what they do otherwise", () => {
     const card: SessionSnapshot["card"] = { id: "q", kind: "question", questions: [], coordinator: true };
     const clash = (id: string, session: string) =>

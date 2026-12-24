@@ -20,6 +20,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
+import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
 import type { OpenAt } from "../../shared/settings.js";
@@ -39,7 +40,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import { FIND_MAX } from "../settings/main-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import type { Looked } from "./looked.js";
-import { repositoryOf } from "./repository.js";
+import { repositoryIn, repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { sessionFolder, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
@@ -63,6 +64,7 @@ const SESSION_FOLDER = "session:folder";
 const SESSION_WORKS_IN = "session:works-in";
 /** The limits coordinators' sessions are held to (main.ts pushes the changes). */
 const COORDINATOR_LIMITS = "coordinator:limits";
+const COORDINATOR_ADD_FOLDER = "coordinator:add-folder";
 const COORDINATOR_RAISE = "coordinator:raise";
 /** What coordinators decided without the user, and taking one of those back (main.ts pushes the changes). */
 const COORDINATOR_DECIDED = "coordinator:decided";
@@ -180,16 +182,25 @@ export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
 
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 
+/** The folder of a coordinator's that the page acts on; whether it is one of its is main's to look up. */
+function itsFolderOf(folder: unknown): string {
+  if (typeof folder !== "string") throw new Error("A coordinator's folder must be a string");
+  return folder;
+}
+
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { onto, to, pulls, rows } = recordOf(arg);
+  const { folder, onto, to, pulls, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
     const { session, branch, tip, opens } = recordOf(row);
     return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
   if (!isWhere || !Array.isArray(rows) || !rows.every(isRow)) throw new Error("A push takes the order the page had");
-  return { onto, to, pulls, rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })) };
+  return {
+    ...{ folder: itsFolderOf(folder), onto, to, pulls },
+    rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
+  };
 }
 
 export function parseSettingsFind(find: unknown): string | undefined {
@@ -260,7 +271,7 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
+  coordinators: Pick<Coordinators, "addFolder" | "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
@@ -299,7 +310,8 @@ export interface MainSessionsDeps<
   savedPlans: Pick<SavedPlans, "save" | "ending">;
   drafts: Pick<PlanDrafts, "draft" | "change" | "cancel">;
   flushNeedsYou: (sessionId: string) => Promise<void>;
-  pickFolder: () => Promise<string | null>;
+  /** Opens the system's folder picker, headed `title`. */
+  pickFolder: (title: string) => Promise<string | null>;
   openSettings: (find?: string) => void;
   controlWindow: (action: WindowControlAction) => void;
   openExternal: (url: string) => Promise<void>;
@@ -547,7 +559,16 @@ export function serveSessions<
     if (!session) throw new Error(`No session ${sessionId}`);
     return session;
   };
-  handle(SESSION_WORKS_IN, async (id) => worksIn(listed(id).cwd));
+  handle(SESSION_WORKS_IN, (id) => Promise.all(itsFolders(listed(id)).map(worksIn)));
+  handle(COORDINATOR_ADD_FOLDER, async (id) => {
+    const coordinator = idOf(id);
+    // Main opens the picker, so the page can't name a folder you didn't pick.
+    const picked = await pickFolder("Add a folder to the coordinator");
+    if (picked === null) return;
+    if (isTeammates(picked))
+      throw new Error(`${basename(picked)} holds a teammate's pull request, so no coordinator works there.`);
+    await coordinators.addFolder(coordinator, picked);
+  });
   handle(COORDINATOR_LIMITS, () => limits.now());
   handle(COORDINATOR_RAISE, () => limits.raise());
   handle(COORDINATOR_DECIDED, () => words.decided());
@@ -557,30 +578,30 @@ export function serveSessions<
   });
   handle(COORDINATOR_RULES, (id) => coordinators.rules(idOf(id)));
   handle(COORDINATOR_ADD_RULE, (arg) => {
-    const { id, text } = recordOf(arg);
+    const { id, folder, text } = recordOf(arg);
     if (typeof text !== "string") throw new Error("A rule must be a string");
-    coordinators.addRule(idOf(id), text);
+    coordinators.addRule(idOf(id), itsFolderOf(folder), text);
   });
   handle(COORDINATOR_REMOVE_RULE, (arg) => {
-    const { id, rule } = recordOf(arg);
+    const { id, folder, rule } = recordOf(arg);
     if (typeof rule !== "string") throw new Error("A rule's id must be a string");
-    coordinators.removeRule(idOf(id), rule);
+    coordinators.removeRule(idOf(id), itsFolderOf(folder), rule);
   });
   handle(COORDINATOR_NOTES, (id) => coordinators.notes(idOf(id)));
   handle(COORDINATOR_ADD_NOTE, (arg) => {
-    const { id, subject, text } = recordOf(arg);
+    const { id, folder, subject, text } = recordOf(arg);
     if (typeof subject !== "string" || typeof text !== "string") throw new Error("A note must be a string");
-    coordinators.addNote(idOf(id), subject, text);
+    coordinators.addNote(idOf(id), itsFolderOf(folder), subject, text);
   });
   handle(COORDINATOR_EDIT_NOTE, (arg) => {
-    const { id, note, text } = recordOf(arg);
+    const { id, folder, note, text } = recordOf(arg);
     if (typeof note !== "string" || typeof text !== "string") throw new Error("A note must be a string");
-    return coordinators.editNote(idOf(id), note, text);
+    return coordinators.editNote(idOf(id), itsFolderOf(folder), note, text);
   });
   handle(COORDINATOR_REMOVE_NOTE, (arg) => {
-    const { id, note } = recordOf(arg);
+    const { id, folder, note } = recordOf(arg);
     if (typeof note !== "string") throw new Error("A note's id must be a string");
-    coordinators.removeNote(idOf(id), note);
+    coordinators.removeNote(idOf(id), itsFolderOf(folder), note);
   });
   handle(COORDINATOR_LANDING, (id) => landings.of(idOf(id)));
   handle(COORDINATOR_MOVE, (arg) => {
@@ -603,7 +624,9 @@ export function serveSessions<
     const read = await readAt(folder);
     const coordinator = coordinators.of(folder);
     const cloud = await readCloudStart(folder);
-    return { ...read, cloud, ...(coordinator ? { coordinator: basename(coordinator.cwd) } : {}) };
+    if (!coordinator) return { ...read, cloud };
+    const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
+    return { ...read, cloud, coordinator: its ?? coordinator.cwd };
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);
@@ -658,7 +681,7 @@ export function serveSessions<
 
   // --- Folders, setup checks, launch, settings/theme shortcuts, Claude defaults ---
   handle(FOLDERS_PICK, async () => {
-    const picked = await pickFolder();
+    const picked = await pickFolder("Start a session in");
     if (picked) knownFolders.hand([picked]);
     return picked;
   });

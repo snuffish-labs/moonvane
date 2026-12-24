@@ -167,8 +167,16 @@ describe("Needs you", () => {
       sessionId: "5",
       since: NOW - 60_000,
       card: {
-        ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
-        sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+        ...{ id: "p", kind: "proposal", mode: null, model: null },
+        sessions: [
+          {
+            folder: "/work/shop-web",
+            name: "#4211 Date filter",
+            brief: "Fix it.",
+            branch: "lanes/4211",
+            owns: "reports/filters",
+          },
+        ],
       },
     };
     const { answer, onOpen } = view([proposal, question]);

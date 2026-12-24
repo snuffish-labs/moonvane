@@ -1085,7 +1085,7 @@ const landings = new Landings({
   cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
   landed: join(app.getPath("userData"), "landed.json"),
-  changed: (id, landing) => win?.webContents.send(LANDING_CHANGED, id, landing),
+  changed: (id, landings) => win?.webContents.send(LANDING_CHANGED, id, landings),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
   pulls: landingPulls(() => devOps),
   brief: async (id) => {
@@ -1530,9 +1530,9 @@ app.whenReady().then(async () => {
       savedPlans,
       drafts,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
-      pickFolder: async () => {
+      pickFolder: async (title) => {
         const options: OpenDialogOptions = {
-          title: "Start a session in",
+          title,
           properties: ["openDirectory", "createDirectory"],
         };
         const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);

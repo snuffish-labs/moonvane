@@ -23,7 +23,10 @@ const word = (id: string, more: Partial<WordOfYours> = {}): WordOfYours => ({
   ...{ id, quote: `do ${id}`, saidAt: EIGHT, used: 0, takenBack: false },
   ...more,
 });
-const rule = (text: string, usedAt: number[] = []): StandingRule => ({ id: `id of ${text}`, text, usedAt });
+const WEB = "/work/shop-web";
+const rule = (text: string, usedAt: number[] = [], folder = WEB): StandingRule => ({
+  ...{ id: `id of ${text}`, folder, text, usedAt },
+});
 
 /**
  * Draws the page of the coordinator in shop-web, with a rule you began to type as `draft`, or `drafts` opened `at` one;
@@ -36,8 +39,9 @@ function show(
   drafts = new RuleDrafts(),
   at?: string,
   limits: Limits | null = null,
+  folders: string[] = [],
 ) {
-  if (draft !== null) drafts.begin("co", null, draft);
+  if (draft !== null) drafts.begin("co", WEB, null, draft);
   let push: (rules: Rules) => void = () => undefined;
   const source = {
     on: vi.fn((_id: string, fn: (rules: Rules) => void, onError: (err: unknown) => void) => {
@@ -46,12 +50,12 @@ function show(
       else fn(first);
       return () => undefined;
     }),
-    add: vi.fn(async (_id: string, _text: string) => undefined),
-    remove: vi.fn(async (_id: string, _rule: string) => undefined),
+    add: vi.fn(async (_id: string, _folder: string, _text: string) => undefined),
+    remove: vi.fn(async (_id: string, _folder: string, _rule: string) => undefined),
   };
   const coordinator: SessionSnapshot = {
     info: {
-      ...{ id: "co", cwd: "/work/shop-web", state: "running", startedAt: 1 },
+      ...{ id: "co", cwd: WEB, folders, state: "running", startedAt: 1 },
       coordinator: { mode: null, model: null, ...itself },
     },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
@@ -114,7 +118,7 @@ describe("a coordinator's Rules", () => {
     expect(rows("Always yours")).toEqual([
       "Every approval and question card",
       "Trust for a folder, and a session's permission mode",
-      "Push, merge, and anything sent to Azure DevOps or GitHubThe coordinator can't. Its sessions ask you as their permission mode says.",
+      "Push, merge, and anything sent to Azure DevOps or GitHub",
     ]);
   });
 
@@ -172,7 +176,7 @@ describe("a standing rule", () => {
     type("Go on after a restart");
     // The field's Enter submits its form.
     await act(async () => void fireEvent.submit(field() as HTMLElement));
-    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Go on after a restart");
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", WEB, "Go on after a restart");
     expect(field()).toBeNull();
     expect(document.activeElement).toBe(add());
     await click(/^Add a rule/);
@@ -216,11 +220,48 @@ describe("a standing rule", () => {
     const page = show({ words: [], standing: [rule("Go on"), rule("Rebase")] });
     page.remove.mockRejectedValueOnce(new Error("main said no"));
     await click("Remove “Go on”");
-    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", "id of Go on");
+    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", WEB, "id of Go on");
     expect(document.activeElement).toBe(add());
     expect(screen.getByText("“Go on” is still there: main said no")).toBeTruthy();
     await click("Remove “Rebase”");
     expect(screen.queryByText(/is still there/)).toBeNull();
+  });
+});
+
+describe("the standing rules of two repositories", () => {
+  const API = "/work/shop-api";
+  const ITS = "Standing rules for shop-api";
+  const both: Rules = { words: [], standing: [rule("Rebase on main"), rule("Go on after a restart", [], API)] };
+  const showBoth = (drafts = new RuleDrafts()) => show(both, {}, null, drafts, undefined, null, [API]);
+  const adds = () => screen.getAllByRole("button", { name: /^Add a rule/ });
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New standing rule" });
+
+  it("stand on a card each, and the coordinator's own card names both folders", () => {
+    showBoth();
+    expect(rows(STANDING)).toEqual([expect.stringMatching(/^Rebase on main/)]);
+    expect(rows(ITS)).toEqual([expect.stringMatching(/^Go on after a restart/)]);
+    expect(card("Coordinator").textContent).toContain(`Folders${WEB}${API}`);
+  });
+
+  it("are added and removed each for their own, also a draft you leave", async () => {
+    const page = showBoth();
+    await click("Remove “Go on after a restart”");
+    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", API, "id of Go on after a restart");
+    fireEvent.click(adds()[1] as HTMLElement);
+    expect(card(ITS).contains(field())).toBe(true);
+    fireEvent.change(field(), { target: { value: "Fix a failed build" } });
+    fireEvent.submit(field().closest("form") as HTMLElement);
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", API, "Fix a failed build");
+    await act(async () => undefined);
+  });
+
+  it("take A for the repository you were in last, whose button alone shows it", () => {
+    showBoth();
+    expect(adds().map((b) => b.textContent)).toEqual(["Add a ruleA", "Add a rule"]);
+    act(() => screen.getByRole("button", { name: "Remove “Go on after a restart”" }).focus());
+    expect(adds().map((b) => b.textContent)).toEqual(["Add a rule", "Add a ruleA"]);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "a" });
+    expect(card(ITS).contains(field())).toBe(true);
   });
 });
 
@@ -229,7 +270,7 @@ describe("a draft from a session's question", () => {
   const at = new Date(2026, 11, 23, 12, 40).getTime();
   const draftIn = (text = RULE) => {
     const drafts = new RuleDrafts();
-    return { drafts, key: drafts.begin("co", { session: "3", name: "#4215", at }, text) };
+    return { drafts, key: drafts.begin("co", WEB, { session: "3", name: "#4215", at }, text) };
   };
   const text = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "Draft of a standing rule" });
   const GO_ON = { words: [], standing: [rule("Go on after a restart")] };
@@ -264,7 +305,7 @@ describe("a draft from a session's question", () => {
     expect(fireEvent.keyDown(save, { key: "Enter", repeat: true })).toBe(false);
     expect(fireEvent.keyDown(save, { key: "Enter" })).toBe(true);
     await click("Save rule");
-    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Add a small dependency");
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", WEB, "Add a small dependency");
     expect(text()).toBeNull();
     expect(drafts.of("co")).toEqual({ drafts: [], saved: [key] });
     expect(document.activeElement).toBe(add());
@@ -282,7 +323,7 @@ describe("a draft from a session's question", () => {
 
   it("goes with Discard and saves nothing, and leaves the others", async () => {
     const { drafts, key } = draftIn();
-    drafts.begin("co", { session: "4", name: "#4230", at }, "Rebase on main");
+    drafts.begin("co", WEB, { session: "4", name: "#4230", at }, "Rebase on main");
     const page = show(none, {}, null, drafts, key);
     fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[0] as HTMLElement);
     expect(text()?.value).toBe("Rebase on main");

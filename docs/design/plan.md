@@ -1510,7 +1510,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO14.** Landing: the order to push in, and the push, boards `CO-landing`, `CO-landed` and `CO-done`
   ([#1348](https://github.com/snuffish-labs/moonvane/issues/1348)).
 
-- **CO15.** A coordinator on two repositories, board `CO-two`
+- ✓ **CO15.** A coordinator on two repositories, board `CO-two`
   ([#1349](https://github.com/snuffish-labs/moonvane/issues/1349)).
 
 - **CO16.** The guide page and its pictures
