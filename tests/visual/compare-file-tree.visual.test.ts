@@ -215,6 +215,35 @@ describe("the file tree beside its boards", () => {
       await compare(page, "session", "FT-folded", mode, { focused: true });
     }, 60_000);
 
+    it(`shoots FT-scrolled in ${mode}, a press on a folder over the list goes to its row`, async () => {
+      const page = await open("session", mode);
+      const list = page.locator(".kd-review-files-list");
+      const over = page.getByRole("navigation", { name: "Folders scrolled away" });
+      expect(await over.count()).toBe(0);
+      // As the board: the row over DashboardTotals.cs is behind the line.
+      await list.evaluate((el) => {
+        const rows = [...el.querySelectorAll(".kd-tree-row")];
+        el.scrollTop = (rows.findIndex((row) => row.textContent?.startsWith("DashboardTotals.cs")) - 1) * 22;
+      });
+      await expect.poll(() => over.innerText()).toBe("server\n›\nsrc\n›\nOrchard.Api\n›\nFeatures");
+      const at = await list.evaluate((el) => el.scrollTop);
+      // With the mouse itself: a locator's click first scrolls the list to where the line would be unstuck.
+      const name = await over.getByRole("button", { name: "Orchard.Api" }).boundingBox();
+      await page.mouse.move((name?.x ?? 0) + 5, (name?.y ?? 0) + 5);
+      await page.waitForTimeout(50);
+      expect(await list.evaluate((el) => el.scrollTop)).toBe(at);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(() => over.innerText()).toBe("server\n›\nsrc");
+      const row = await page.getByRole("button", { name: "Orchard.Api", exact: true }).boundingBox();
+      const line = await over.boundingBox();
+      expect(line?.height).toBe(22);
+      expect(row?.y).toBeCloseTo((line?.y ?? 0) + 22, 1);
+      await list.evaluate((el, top) => el.scrollTo(0, top), at);
+      await expect.poll(() => over.innerText()).toContain("Features");
+      await compare(page, "session", "FT-scrolled", mode);
+    }, 60_000);
+
     it(`shoots FT-narrow in ${mode}, with nothing between a cut name and its ending`, async () => {
       const page = await open("session", mode);
       const wide = await gaps(page);
@@ -253,6 +282,44 @@ describe("the file tree beside its boards", () => {
       await compare(none, "session", "FT-no-match", mode);
     }, 60_000);
   }
+
+  it("shows the row the focus or the mark goes to under the line over the list, not behind it", async () => {
+    const page = await open("session", "mocha");
+    const list = page.locator(".kd-review-files-list");
+    const row = page.getByRole("treeitem", { name: /^DashboardTotals\.cs/ });
+    const line = page.getByRole("navigation", { name: "Folders scrolled away" });
+    const behind = async () => {
+      await list.evaluate((el) => {
+        const rows = [...el.querySelectorAll(".kd-tree-row")];
+        el.scrollTop = rows.findIndex((row) => row.textContent?.startsWith("DashboardTotals.cs")) * 22;
+      });
+      await line.waitFor();
+      expect(await under()).toBeLessThan(5);
+    };
+    const under = async () => ((await row.boundingBox())?.y ?? 0) - ((await list.boundingBox())?.y ?? 0);
+    await behind();
+    await row.focus();
+    await expect.poll(under).toBeGreaterThanOrEqual(22);
+    await behind();
+    await page.getByRole("article", { name: /\/DashboardTotals\.cs$/ }).focus();
+    await page.locator(".kd-tree-row[data-here]", { hasText: "DashboardTotals.cs" }).waitFor();
+    // With the row over it whole, and no edge of the one the line covers.
+    await expect.poll(under).toBeCloseTo(44, 0);
+    // In a list with room for little more than the line and one row, from above and from below.
+    await list.evaluate((el) => {
+      el.style.flex = "0 0 50px";
+    });
+    for (const from of [0, 9999]) {
+      await page.getByRole("article").first().focus();
+      await page.locator(".kd-tree-row[data-here]", { hasText: "DashboardTotals.cs" }).waitFor({ state: "detached" });
+      await list.evaluate((el, top) => el.scrollTo(0, top), from);
+      await page.getByRole("article", { name: /\/DashboardTotals\.cs$/ }).focus();
+      await page.locator(".kd-tree-row[data-here]", { hasText: "DashboardTotals.cs" }).waitFor();
+      await expect.poll(under).toBeGreaterThanOrEqual(22);
+      expect(await under()).toBeLessThanOrEqual(28);
+    }
+    await page.close();
+  }, 60_000);
 
   it("keeps a space where a name is cut, and hides an old name that has no room", async () => {
     const page = await open("session", "mocha", { data: names, viewed: [], changed: [] });
@@ -295,17 +362,18 @@ describe("the file tree beside its boards", () => {
 const scrollDiffs = (page: Page, top: number) =>
   page.locator(".kd-review-diffs").evaluate((diffs, y) => diffs.scrollTo(0, y), top);
 
-/** Where the marked row is in the list, how far the list is scrolled, and how far the mark is from the row. */
+/** Where the marked row is in the list, clear of the line over it and of its foot or not, how far the list is scrolled, and how far the mark is from the row. */
 const marked = (page: Page) =>
   page.locator(".kd-tree-row[data-here]").evaluate((row) => {
     const rows = row.parentElement as HTMLElement;
     const list = rows.parentElement as HTMLElement;
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
     const mark = getComputedStyle(rows, "::before");
+    const over = list.querySelector(".kd-tree-over")?.getBoundingClientRect().bottom ?? box.top;
     const top = rows.getBoundingClientRect().top + Number.parseFloat(mark.top) + new DOMMatrix(mark.transform).m42;
     return {
       name: row.querySelector(".kd-cut-name, .kd-tree-name")?.textContent,
-      inSight: at.top >= box.top && at.bottom <= box.bottom,
+      inSight: at.top >= over && at.bottom <= box.bottom,
       scrolled: list.scrollTop,
       off: [top - at.top, Number.parseFloat(mark.height) - at.height, Number.parseFloat(mark.width) - at.width],
     };
@@ -424,16 +492,19 @@ describe("the mark on the file in view", () => {
   });
 });
 
-/** The row with the focus: whether the list shows all of it, its ring, and how far the diffs are read. */
+/** The row with the focus: whether the list shows all of it, clear of the line over it, its ring, and how far the diffs are read. */
 const keyed = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    // The line over the list answers to the scroll, a frame later.
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     const row = document.activeElement as HTMLElement;
     const list = row.closest(".kd-review-files-list") as HTMLElement;
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+    const over = list.querySelector(".kd-tree-over")?.getBoundingClientRect().bottom ?? box.top;
     const { outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(row);
     return {
       row: row.getAttribute("role"),
-      inSight: at.top >= box.top && at.bottom <= box.bottom,
+      inSight: at.top >= over && at.bottom <= box.bottom,
       wide: at.width === list.clientWidth,
       ring: [outlineWidth, outlineStyle, outlineOffset].join(" "),
       read: document.querySelector(".kd-review-diffs")?.scrollTop,
@@ -455,10 +526,43 @@ describe("the keys in a file list", () => {
       expect(await page.evaluate(() => document.activeElement === document.querySelector(".kd-tree")?.lastChild)).toBe(
         true,
       );
+      // Up again, where the line that names the folders scrolled away lies over the list.
+      for (let i = rows - 1; i >= 0; i--) {
+        expect(await keyed(page), `row ${i}, going up`).toEqual(seen);
+        await page.keyboard.press("ArrowUp");
+      }
+      await page.keyboard.press("End");
       await page.keyboard.press("Home");
       expect(await keyed(page)).toEqual(seen);
       await page.close();
     }, 60_000);
+
+  it("leave the row they go to clear of the line over the list, from the review's keys and the filter's", async () => {
+    const page = await open("session", "mocha");
+    await page.setViewportSize({ width: 1440, height: 500 });
+    const line = page.getByRole("navigation", { name: "Folders scrolled away" });
+    await page.getByRole("article").last().focus();
+    await expect.poll(async () => (await marked(page)).name).toContain("Generated");
+    const files = new Set<string | null | undefined>();
+    let lines = 0;
+    for (const key of ["[", "]"])
+      for (let i = 0; i < 50; i++) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(50);
+        const at = await marked(page);
+        expect(at, `${key} ${i}`).toMatchObject({ inSight: true });
+        files.add(at.name);
+        lines += await line.count();
+      }
+    expect(files.size).toBeGreaterThan(40);
+    expect(lines).toBeGreaterThan(40);
+    await filterBy(page, "session", "o");
+    await page.locator(".kd-review-files-list").evaluate((list) => list.scrollTo(0, 9999));
+    await line.waitFor();
+    await page.keyboard.press("ArrowDown");
+    expect(await keyed(page)).toMatchObject({ row: "treeitem", inSight: true });
+    await page.close();
+  }, 60_000);
 
   it("keep a chapter in sight as it opens and the one over it folds", async () => {
     const page = await open("pull", "mocha");

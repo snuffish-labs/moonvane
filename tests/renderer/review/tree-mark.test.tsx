@@ -5,7 +5,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { rowsOf } from "../../../src/renderer/review/tree.js";
-import { rowOf } from "../../../src/renderer/review/tree-mark.js";
+import { rowOf, scrollFor } from "../../../src/renderer/review/tree-mark.js";
 import { open, pull, readTo, row, rows } from "./open-review.js";
 
 afterEach(() => {
@@ -37,6 +37,31 @@ describe("rowOf", () => {
     const chapters = [chapter("One", "src/a.ts"), chapter("Two", "src/c.ts")];
     expect(names(["chapter 0: src/"], 0, chapters, "src/c.ts")).toBe("chapter 1");
     expect(names(["chapter 0: src/"], 0, chapters, "src/a.ts")).toBe("chapter 0: src/");
+  });
+});
+
+describe("scrollFor", () => {
+  // Rows of 20 under 4 of room: row 5 is at 104.
+  const to = (scrolled: number, tall: number, held: boolean) =>
+    scrollFor({ scrolled, tall }, { top: 104, height: 20, held }, 4);
+
+  it("stays while the row shows, which a held one doesn't behind the line over the list", () => {
+    expect([to(100, 200, false), to(100, 200, true)]).toEqual([null, 64]);
+    expect([to(84, 200, true), to(0, 124, true)]).toEqual([null, null]);
+  });
+
+  it("shows one more row past it, whole and right under the line when it's held", () => {
+    expect([to(300, 200, false), to(300, 200, true)]).toEqual([80, 64]);
+    expect([to(0, 100, false), to(0, 100, true)]).toEqual([48, 48]);
+  });
+
+  it("shows the row itself in a list with no room for more", () => {
+    for (const from of [0, 300]) {
+      const at = to(from, 45, true) ?? from;
+      // Between the line and the list's bottom.
+      expect(104 - at).toBeGreaterThanOrEqual(20);
+      expect(124 - at).toBeLessThanOrEqual(45);
+    }
   });
 });
 

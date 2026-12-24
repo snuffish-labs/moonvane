@@ -4,7 +4,8 @@ import { CutName } from "../../ui/components/CutName.js";
 import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
-import { branchOf, type Holder, type Row } from "./tree.js";
+import { ScrolledPath } from "./ScrolledPath.js";
+import { branchOf, chapterName, type Holder, type Row } from "./tree.js";
 import { useTreeFocus } from "./tree-focus.js";
 import { placesOf } from "./tree-keys.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
@@ -42,8 +43,6 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
     end: minutes > 0 ? `${minutes} min` : "skim",
   };
 }
-
-const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
 
 type Props = {
   rows: Row[];
@@ -86,7 +85,7 @@ export function FileTree(props: Props) {
   const branch = branchOf(rows, here);
   const list = useRef<HTMLDivElement>(null);
   const at = rowOf(rows, here);
-  useKeptInSight(list, at, here);
+  useKeptInSight(list, rows, at, here);
   const places = placesOf(rows);
   const named = useId();
   /** Marks all a row holds as viewed, or takes that back once all of it is. */
@@ -191,37 +190,40 @@ export function FileTree(props: Props) {
     return { "aria-checked": checked, "aria-description": `${seen} of ${files.length} viewed` };
   };
   return (
-    // The mark is the list's own, at its row's place, so it can glide from one row to the next.
-    <div
-      ref={list}
-      className="kd-tree"
-      data-marked={at >= 0 || undefined}
-      role="tree"
-      aria-label="Files"
-      style={{ "--here": at } as CSSProperties}
-      {...keys}
-    >
-      {rows.map((row, i) => (
-        <div
-          key={row.id}
-          className="kd-tree-row"
-          data-kind={row.kind}
-          data-here={i === at || undefined}
-          role="treeitem"
-          tabIndex={i === stop ? 0 : -1}
-          aria-labelledby={`${named}-${i}`}
-          {...seenOf(row)}
-          aria-level={row.depth + 1}
-          aria-posinset={places[i]?.place}
-          aria-setsize={places[i]?.of}
-          aria-expanded={row.kind === "file" ? undefined : row.open}
-          aria-current={i === at || undefined}
-          data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
-          style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
-        >
-          {row.kind === "file" ? file(row.file, `${named}-${i}`) : holder(row, `${named}-${i}`)}
-        </div>
-      ))}
-    </div>
+    <>
+      <ScrolledPath rows={rows} list={list} />
+      {/* The mark is the list's own, at its row's place, so it can glide from one row to the next. */}
+      <div
+        ref={list}
+        className="kd-tree"
+        data-marked={at >= 0 || undefined}
+        role="tree"
+        aria-label="Files"
+        style={{ "--here": at } as CSSProperties}
+        {...keys}
+      >
+        {rows.map((row, i) => (
+          <div
+            key={row.id}
+            className="kd-tree-row"
+            data-kind={row.kind}
+            data-here={i === at || undefined}
+            role="treeitem"
+            tabIndex={i === stop ? 0 : -1}
+            aria-labelledby={`${named}-${i}`}
+            {...seenOf(row)}
+            aria-level={row.depth + 1}
+            aria-posinset={places[i]?.place}
+            aria-setsize={places[i]?.of}
+            aria-expanded={row.kind === "file" ? undefined : row.open}
+            aria-current={i === at || undefined}
+            data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
+            style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
+          >
+            {row.kind === "file" ? file(row.file, `${named}-${i}`) : holder(row, `${named}-${i}`)}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

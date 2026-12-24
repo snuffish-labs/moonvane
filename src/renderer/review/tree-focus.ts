@@ -58,7 +58,7 @@ export function useTreeFocus(
   });
   const go = (to: number) => {
     (list.current?.children[to] as HTMLElement | undefined)?.focus({ preventScroll: true });
-    if (list.current) showRow(list.current, to, false);
+    if (list.current) showRow(list.current, rows, to, false);
   };
   return {
     stop: held >= 0 ? held : Math.max(at, 0),
