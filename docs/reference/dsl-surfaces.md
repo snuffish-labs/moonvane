@@ -100,10 +100,13 @@ own width, where it starts to scroll sideways, up to half again.
 What isn't on the list is an `invalid-drawing` error with its line in the drawing, up to eight at a time. In a drawing
 from `$data`, the reason stands where the drawing would.
 
-While what a drawing shows can move, it has a button beside its title: *Pause* while it plays, *Play* when it stands still and *Play again*
-once every animation has ended. With reduced motion, and while Claude writes it, it stands still, as it is without its
-animations; *Play* starts it all the same. When a `show` brings another part into view, that part plays from its start,
-or stands still too after *Pause*.
+While what a drawing shows can move, it has a button beside its title: *Pause* while it plays, *Play* when it stands
+still and *Play again* once every animation has ended. With reduced motion, and while Claude writes it, it stands still,
+as it is without its animations; *Play* starts it all the same. When a `show` brings another part into view, that part
+plays from its start, or stands still too after *Pause*.
+
+`SURFACE_PROMPT` has a section on drawings: when to draw rather than use a `diagram` or `chart`, how large, and the
+tokens by what they are for. Claude draws 480 to 560 wide, because the stage beside the chat is about that wide.
 
 ## Actions and expressions
 
