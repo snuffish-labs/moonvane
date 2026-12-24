@@ -1569,10 +1569,10 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **DF2.** A review's file is found in one place
   ([#1499](https://github.com/snuffish-labs/moonvane/issues/1499)).
 
-- **DF3.** Both reviews draw their diffs with one pane
+- ✓ **DF3.** Both reviews draw their diffs with one pane
   ([#1500](https://github.com/snuffish-labs/moonvane/issues/1500)).
 
-- **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
+- ✓ **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
   ([#1501](https://github.com/snuffish-labs/moonvane/issues/1501)).
 
 - **NL1.** The screen cards nothing sends any more go

@@ -185,7 +185,10 @@ export async function windowReady(page: Page): Promise<void> {
 
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
 export function installBridge(data: BridgeData): void {
-  const { past, sessions, waiting, inbox, diffs } = data;
+  const { past, waiting, inbox, diffs } = data;
+  // Main gives every session a link.
+  const linked = (s: SessionInfo): SessionInfo => ({ link: `link-${s.id}`, ...s });
+  const sessions = data.sessions.map(linked);
   const off = () => () => {};
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
@@ -221,7 +224,7 @@ export function installBridge(data: BridgeData): void {
   // Asked again, main shows the session there is.
   const pullSession = (info: SessionInfo | undefined): string | null => {
     if (!info) return null;
-    if (!sessions.some((s) => s.id === info.id)) sessions.push(info);
+    if (!sessions.some((s) => s.id === info.id)) sessions.push(linked(info));
     pushSessions([...sessions]);
     pushWorkspaces(data.workspaces ?? ownRows());
     return info.id;

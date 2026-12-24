@@ -181,6 +181,6 @@ describe("the open chapter", () => {
     row("Clock.cs").focus();
     readTo("HarvestMapper.cs");
     await Promise.resolve();
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !2104" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Diffs" }));
   });
 });

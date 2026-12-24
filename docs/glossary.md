@@ -19,6 +19,7 @@ do.
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you, or those of several repositories. A repository has at most one ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Decided without you | What a coordinator told a session under your word or a standing rule, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| Diffs | The part of a review that shows its files one under another, with their lines, comments and drafts. Beside it stand the file list and, in a pull request's review, the context rail. |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
 | Drawing with code | A page with its own script that Claude puts on a surface as a `sandbox`, sealed off in a frame of its own ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)). |

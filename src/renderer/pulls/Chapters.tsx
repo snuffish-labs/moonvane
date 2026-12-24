@@ -74,9 +74,10 @@ export function useChapters(
     },
     /** Read this chapter: only its files; null brings all of them back. */
     narrow,
-    /** Makes sure `path` is in Files: a file outside the chapter being read brings every file back. */
+    /** Makes sure `path` is in Files: one of the files outside the chapter being read brings them all back. */
     show: (path: string) => {
-      if (!listed.some((f) => f.path === path)) setOnly(null);
+      const isIn = (among: readonly FileDiff[]) => among.some((f) => f.path === path);
+      if (isIn(files) && !isIn(listed)) setOnly(null);
     },
     listed,
     reading,
