@@ -4,6 +4,7 @@
 
 import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
 import {
+  Activity,
   type ComponentProps,
   type ReactNode,
   StrictMode,
@@ -77,6 +78,7 @@ import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js
 import type { Limits } from "../shared/limits.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
+import { sheetOpen } from "../ui/sheet-open.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -1686,6 +1688,11 @@ function OwnPullOver({
   );
 }
 
+/** The view behind Settings, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
+function Behind({ settings, children }: { settings: boolean; children: ReactNode }) {
+  return <Activity mode={settings ? "hidden" : "visible"}>{children}</Activity>;
+}
+
 /** Settings, while the window shows it. */
 function SettingsPlace({ route, change, back }: { route: Route } & ReturnType<typeof useRoute>["settings"]) {
   if (route.view !== "settings") return null;
@@ -1713,6 +1720,8 @@ function App({ views }: { views: SessionViews }) {
   const { route, behind, go, change, settings, landed } = useWhere(sessions, entries, cloud, setNotice);
   const session = sessionOf(route);
   const over = overOf(route);
+  // The session whose review stays open, with what you were writing in it, while Settings shows.
+  const kept = sessions.find((s) => s.info.id === sessionOf(behind));
   const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
   const last = useLastSession(session, views, go);
   const visited = useVisited(session);
@@ -1763,9 +1772,16 @@ function App({ views }: { views: SessionViews }) {
   });
   const calls = { ...pullCalls, post: together.post };
   const openSettings = useCallback((find?: string) => go({ view: "settings", ...settingsAt(find) }), [go]);
-  useEffect(() => bridge().settings.onOpen(() => openSettings()), [openSettings]);
+  // The application menu asks also while something is over the window, where Settings would open unseen.
+  const openFromMenu = () => {
+    setOverlay(null);
+    if (overlay === null && sheetOpen()) setNotice("Close what is open here first, then open Settings.");
+    else openSettings();
+  };
+  const fromMenu = useRef(openFromMenu);
+  fromMenu.current = openFromMenu;
+  useEffect(() => bridge().settings.onOpen(() => fromMenu.current()), []);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
-  const link = shown?.info.link;
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
     {
@@ -2162,142 +2178,163 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      {route.view === "pulls" && (
-        <ErrorBoundary view="Pull requests">
-          <Suspense fallback={null}>
-            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-              <PullsView
-                inbox={inbox}
+      <SettingsPlace route={route} {...settings} />
+      <Behind settings={route.view === "settings"}>
+        {behind.view === "pulls" && (
+          <ErrorBoundary view="Pull requests">
+            <Suspense fallback={null}>
+              <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+                <PullsView
+                  inbox={inbox}
+                  now={now}
+                  onSignIn={openSettings}
+                  onSyncNow={syncPulls}
+                  {...calls}
+                  merge={merge}
+                  onMergeFailed={setNotice}
+                  at={route.pulls}
+                  onAt={change.pulls}
+                  onOpen={openPull}
+                  {...steps}
+                  onReviewing={setPullOpen}
+                  onTogether={together.start}
+                  wrap={vim.listWrap}
+                  yours={yours}
+                />
+              </ReadAvatar>
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        <ShownCloud
+          cloud={cloud}
+          row={rowOf(behind)}
+          now={now}
+          sessions={sessions}
+          onRemove={removeCloud}
+          onHome={bringHome}
+          onShowSession={goToSession}
+          onError={setNotice}
+        />
+        {behind.view === "devops" && (
+          <ErrorBoundary view="DevOps">
+            <Suspense fallback={null}>
+              <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+                <DevOpsView
+                  work={work}
+                  discussions={discussions}
+                  onSetAside={setAside}
+                  now={now}
+                  onStandUp={bridge().work.standUp}
+                  keeping={bridge().work}
+                  builds={builds}
+                  onFix={startFix}
+                  sprint={bridge().sprint}
+                  search={bridge().search}
+                  outbox={bridge().outbox}
+                  onWords={setTabWords}
+                  onError={setNotice}
+                  items={bridge().items}
+                  claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
+                  at={route.devops}
+                  onAt={change.devops}
+                  onSignIn={openSettings}
+                  onReadNow={() =>
+                    void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
+                      .readNow()
+                      .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
+                  }
+                />
+              </ReadAvatar>
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {behind.view === "history" && (
+          <ErrorBoundary key={route.history.asked} view="History">
+            <Suspense fallback={null}>
+              <HistoryView
+                at={route.history}
+                onAt={change.history}
+                history={bridge().history}
+                handoff={bridge().handoff}
+                mac={mac}
                 now={now}
-                onSignIn={openSettings}
-                onSyncNow={syncPulls}
-                {...calls}
-                merge={merge}
-                onMergeFailed={setNotice}
-                at={route.pulls}
-                onAt={change.pulls}
-                onOpen={openPull}
-                {...steps}
-                onReviewing={setPullOpen}
-                onTogether={together.start}
-                wrap={vim.listWrap}
-                yours={yours}
+                project={last.project}
+                synced={inbox.state === "synced" && !inbox.kept}
+                last={last.running}
+                start={(cwd) => bridge().start(cwd)}
+                onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
               />
-            </ReadAvatar>
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      <ShownCloud
-        cloud={cloud}
-        row={rowOf(route)}
-        now={now}
-        sessions={sessions}
-        onRemove={removeCloud}
-        onHome={bringHome}
-        onShowSession={goToSession}
-        onError={setNotice}
-      />
-      {route.view === "devops" && (
-        <ErrorBoundary view="DevOps">
-          <Suspense fallback={null}>
-            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-              <DevOpsView
-                work={work}
-                discussions={discussions}
-                onSetAside={setAside}
-                now={now}
-                onStandUp={bridge().work.standUp}
-                keeping={bridge().work}
-                builds={builds}
-                onFix={startFix}
-                sprint={bridge().sprint}
-                search={bridge().search}
-                outbox={bridge().outbox}
-                onWords={setTabWords}
-                onError={setNotice}
-                items={bridge().items}
-                claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
-                at={route.devops}
-                onAt={change.devops}
-                onSignIn={openSettings}
-                onReadNow={() =>
-                  void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
-                    .readNow()
-                    .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
-                }
-              />
-            </ReadAvatar>
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      {route.view === "history" && (
-        <ErrorBoundary key={route.history.asked} view="History">
-          <Suspense fallback={null}>
-            <HistoryView
-              at={route.history}
-              onAt={change.history}
-              history={bridge().history}
-              handoff={bridge().handoff}
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {behind.view === "needs-you" && (
+          <ErrorBoundary view="Needs you">
+            <NeedsYou
+              go={go}
+              buildsTrouble={buildsTrouble(buildsRead)}
+              onFix={(build, step) => startFix(build, step, null)}
+              onNotNow={(d) => setAside(d, true)}
+              onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
+              onOpenCloud={openCloudWith(setNotice)}
+              earlier={earlier}
+              onReopen={reopen}
+              queue={queue.waiting}
+              sending={queue.sending}
+              order={queue.order}
+              said={outbox.said}
+              at={route["needs-you"]}
+              onAt={change.needsYou}
+              answer={outbox.put}
+              undo={(id) => {
+                const item = queue.sending.find((w) => w.card.id === id);
+                void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
+              }}
+              covered={overlay !== null}
+              sessionName={sessionName}
+              onHandOff={(id) => handOff.start(id)}
+              onNewSession={() => openHome()}
               mac={mac}
               now={now}
-              project={last.project}
-              synced={inbox.state === "synced" && !inbox.kept}
-              last={last.running}
-              start={(cwd) => bridge().start(cwd)}
-              onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
             />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-      <SettingsPlace route={route} {...settings} />
-      {route.view === "needs-you" && (
-        <ErrorBoundary view="Needs you">
-          <NeedsYou
-            go={go}
-            buildsTrouble={buildsTrouble(buildsRead)}
-            onFix={(build, step) => startFix(build, step, null)}
-            onNotNow={(d) => setAside(d, true)}
-            onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
-            onOpenCloud={openCloudWith(setNotice)}
-            earlier={earlier}
-            onReopen={reopen}
-            queue={queue.waiting}
-            sending={queue.sending}
-            order={queue.order}
-            said={outbox.said}
-            at={route["needs-you"]}
-            onAt={change.needsYou}
-            answer={outbox.put}
-            undo={(id) => {
-              const item = queue.sending.find((w) => w.card.id === id);
-              void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
-            }}
-            covered={overlay !== null}
-            sessionName={sessionName}
-            onHandOff={(id) => handOff.start(id)}
-            onNewSession={() => openHome()}
-            mac={mac}
-            now={now}
-          />
-        </ErrorBoundary>
-      )}
-      {session !== null && link !== undefined && (
-        <ReviewTab key={session} shown={over === "review"}>
-          <ReadImage value={(blob) => reviewImage(session, blob)}>
+          </ErrorBoundary>
+        )}
+        {behind.view === "home" && (
+          <ErrorBoundary view="Home">
+            <HomeView
+              draft={homeDraft}
+              lastFolder={last.folder}
+              covered={overlay !== null}
+              newPlan={newPlan}
+              onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
+              now={now}
+              views={views}
+              onStarted={started}
+              onCloud={(id) => go({ view: "cloud", id })}
+              onReview={(id) => go(reviewOf(id, "uncommitted"))}
+              onContinue={continuePast}
+              onResume={() => go({ view: "history" })}
+              onError={setNotice}
+            />
+          </ErrorBoundary>
+        )}
+      </Behind>
+      {kept?.info.link !== undefined && (
+        <ReviewTab key={kept.info.id} shown={over === "review"}>
+          <ReadImage value={(blob) => reviewImage(kept.info.id, blob)}>
             <ReviewView
-              sessionId={session}
-              link={link}
+              sessionId={kept.info.id}
+              link={kept.info.link}
               diff={reviewDiff}
               reviewed={reviewSent}
-              send={(text) => views.send(session, text)}
+              send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}
               open={reviewOpen}
               ask={askIn(route.session)}
               onAskShown={landed}
-              approvalWaiting={shown?.approval ?? null}
+              approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
-              workLeft={shown?.info.workLeft}
+              workLeft={kept.info.workLeft}
             />
           </ReadImage>
         </ReviewTab>
@@ -2305,7 +2342,7 @@ function App({ views }: { views: SessionViews }) {
       <OwnPullOver
         {...pullCalls}
         post={refused.post(post)}
-        info={session === null ? undefined : shown?.info}
+        info={kept?.info}
         over={over}
         own={route.session.own}
         views={views}
@@ -2319,25 +2356,6 @@ function App({ views }: { views: SessionViews }) {
         onBack={backToPulls}
         wrap={vim.listWrap}
       />
-      {route.view === "home" && (
-        <ErrorBoundary view="Home">
-          <HomeView
-            draft={homeDraft}
-            lastFolder={last.folder}
-            covered={overlay !== null}
-            newPlan={newPlan}
-            onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
-            now={now}
-            views={views}
-            onStarted={started}
-            onCloud={(id) => go({ view: "cloud", id })}
-            onReview={(id) => go(reviewOf(id, "uncommitted"))}
-            onContinue={continuePast}
-            onResume={() => go({ view: "history" })}
-            onError={setNotice}
-          />
-        </ErrorBoundary>
-      )}
       <NewPlan
         from={newPlan}
         draft={homeDraft}

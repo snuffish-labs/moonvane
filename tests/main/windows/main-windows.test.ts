@@ -47,6 +47,8 @@ interface FakeWindow extends WindowHandle {
   readonly sent: { channel: string; args: unknown[] }[];
   readonly loadedUrls: string[];
   bounds: WindowRect;
+  /** Its page. */
+  loading: boolean;
   destroyed: boolean;
   minimized: boolean;
   maximized: boolean;
@@ -63,6 +65,7 @@ interface FakeWindow extends WindowHandle {
   windowOpenHandler: ((details: { url: string }) => { action: "deny" }) | null;
   emitWindow(event: "ready-to-show" | "leave-full-screen" | "closed" | "focus" | "blur"): void;
   emitClose(): { defaultPrevented: boolean };
+  finishLoad(): void;
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
   emitInput(input: WindowInputEvent): void;
@@ -83,6 +86,7 @@ interface FakeWindow extends WindowHandle {
 function createFakeWindow(options: WindowCreationOptions): FakeWindow {
   const winOnce = new Map<string, (() => void)[]>();
   const winOn = new Map<string, ((...args: unknown[]) => void)[]>();
+  const wcOnce = new Map<string, (() => void)[]>();
   const wcOn = new Map<string, ((...args: unknown[]) => void)[]>();
   const sent: { channel: string; args: unknown[] }[] = [];
   const loadedUrls: string[] = [];
@@ -102,6 +106,13 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
   const webContents: WebContentsHandle = {
     mainFrame,
     session: { addWordToSpellCheckerDictionary: actions.addWord },
+    isLoading: () => win.loading,
+    once(event, listener) {
+      const list = wcOnce.get(event) ?? [];
+      list.push(listener);
+      wcOnce.set(event, list);
+      return webContents;
+    },
     send(channel, ...args) {
       sent.push({ channel, args });
     },
@@ -129,6 +140,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     sent,
     loadedUrls,
     bounds: { x: 0, y: 0, width: options.width, height: options.height },
+    loading: false,
     destroyed: false,
     minimized: false,
     maximized: false,
@@ -227,6 +239,11 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
       };
       for (const fn of winOn.get("close") ?? []) fn(e);
       return { defaultPrevented };
+    },
+    finishLoad() {
+      win.loading = false;
+      for (const fn of wcOnce.get("did-finish-load") ?? []) fn();
+      wcOnce.delete("did-finish-load");
     },
     emitContextMenu(params) {
       for (const fn of wcOn.get("context-menu") ?? []) fn({}, params);
@@ -1144,6 +1161,16 @@ describe("openSettings, fromSettings, and setMenu", () => {
     h.windows.openSettings();
     expect(w.sent).toHaveLength(2);
     expect(h.createdWindows).toHaveLength(1);
+  });
+
+  it("asks for Settings once the page has loaded, when it is chosen while the page still loads", () => {
+    const h = createHarness();
+    const w = h.windows.createWindow(PAGE_URL);
+    w.loading = true;
+    h.windows.openSettings();
+    expect(w.sent).toEqual([]);
+    w.finishLoad();
+    expect(w.sent).toEqual([{ channel: "settings:open", args: [] }]);
   });
 
   const submenuOf = (item: MenuItemSpec | undefined): MenuItemSpec[] =>

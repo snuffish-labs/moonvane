@@ -322,6 +322,8 @@ export function normalKey(
 function panes(main: HTMLElement): HTMLElement[] {
   const side =
     document.querySelector<HTMLElement>(".kd-settings-nav") ?? document.querySelector<HTMLElement>(".kd-sidebar");
+  const rows = main.querySelector<HTMLElement>(".kd-settings-main");
+  if (side && rows) return [side, rows];
   // vc's rail (the chat) and pane (the screen) side by side; a pane nested in another isn't one of its own.
   const inner = [...main.querySelectorAll<HTMLElement>(".rail, .pane")].filter(
     (p) => drawn(p) && p.parentElement?.closest(".rail, .pane") === null,

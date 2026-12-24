@@ -28,6 +28,7 @@ import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
+import { settingsStub } from "./settings-bridge.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -2051,6 +2052,36 @@ describe("a review session", () => {
     await page.close();
     expect(errors).toEqual([]);
   }, 30_000);
+
+  // The first is open in Pull requests, the second over its session: Settings must keep both.
+  it.each([
+    ["Pull requests", undefined],
+    ["its session", data.review],
+  ] as const)("keeps what you are writing in a review in %s while you are in Settings", async (_, review) => {
+    const comment = { id: 1, author: "Jonas B.", text: "Why three?", published: new Date(now).toISOString() };
+    const { page, errors } = await open({
+      review,
+      threads: [
+        { id: 7, status: "active", path: "src/a.ts", line: 1, removed: false, iteration: 1, comments: [comment] },
+      ],
+    });
+    await start(page);
+    const region = page.getByRole("region", { name: "Review !1482" });
+    await region.getByRole("button", { name: "Reply" }).click();
+    await page.keyboard.type("Azure asks for it");
+    await page.evaluate(settingsStub);
+    await page.locator(".kd-sidebar-settings").click();
+    await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
+    expect(await region.isVisible()).toBe(false);
+    // Keys are Settings' now: j walks its sections, and moves nothing in the review behind.
+    await page.keyboard.press("j");
+    expect(await page.evaluate("document.activeElement.textContent")).toBe("Appearance");
+    await page.keyboard.press("Escape");
+    await region.waitFor();
+    expect(await region.getByRole("textbox", { name: "Reply in thread 7" }).inputValue()).toBe("Azure asks for it");
+    await page.close();
+    expect(errors).toEqual([]);
+  });
 
   it("toggles zen mode in a pane that only the hidden sidebar makes wide, and ⌘L leaves it for Ask Claude", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });

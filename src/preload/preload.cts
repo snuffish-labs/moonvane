@@ -391,9 +391,12 @@ const bridge: MoonVaneBridge = {
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
     onOpen(fn) {
-      const listener = () => fn();
-      ipcRenderer.on("settings:open", listener);
-      return () => ipcRenderer.off("settings:open", listener);
+      openSettings = fn;
+      if (settingsAsked) fn();
+      settingsAsked = false;
+      return () => {
+        openSettings = null;
+      };
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
@@ -432,6 +435,14 @@ const bridge: MoonVaneBridge = {
     },
   },
 };
+// Settings asked for before the page listens waits for it.
+let openSettings: (() => void) | null = null;
+let settingsAsked = false;
+ipcRenderer.on("settings:open", () => {
+  if (openSettings) openSettings();
+  else settingsAsked = true;
+});
+
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
 
 // No port means main refused; the page then counts a failed connect and tries again.

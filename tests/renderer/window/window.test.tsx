@@ -1256,6 +1256,28 @@ describe("the Space leader", () => {
     expect([document.activeElement, (box as HTMLTextAreaElement).selectionStart]).toEqual([box, 5]);
   });
 
+  it("moves focus between Settings' sections and its rows with h and l", () => {
+    leaderWin(
+      <div className="kd-settings">
+        <nav className="kd-settings-nav">
+          <button type="button" aria-current="page">
+            Vim
+          </button>
+        </nav>
+        <div className="kd-settings-main">
+          <button type="button">Wrap</button>
+        </div>
+      </div>,
+      { route: moved(onSession("a"), { view: "settings" }) },
+    );
+    const to = (key: string) => {
+      press(" ");
+      press(key);
+      return document.activeElement?.textContent;
+    };
+    expect([to("h"), to("l"), to("l"), to("h")]).toEqual(["Vim", "Wrap", "Wrap", "Vim"]);
+  });
+
   it("asks the shown session's subagents to open, and dims the session's keys while none is shown", () => {
     const opened = vi.fn();
     window.addEventListener(OPEN_SUBAGENTS, opened);

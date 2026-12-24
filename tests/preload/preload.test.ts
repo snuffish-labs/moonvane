@@ -591,6 +591,11 @@ describe("preload settings.onOpen and errors.dismiss", () => {
     stop();
     env.emit("settings:open");
     expect(opened).toHaveBeenCalledTimes(1);
+    // Asked before the page listens: told once it does.
+    env.bridge.settings.onOpen(opened)();
+    expect(opened).toHaveBeenCalledTimes(2);
+    env.bridge.settings.onOpen(opened)();
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 
   it("invokes errors:dismiss with the error id", () => {
