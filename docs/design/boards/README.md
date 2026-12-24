@@ -106,3 +106,8 @@ The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude
 direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
 Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
 two cards and their rows; the title and the chips are filler, and the column is 648px wide in the app.
+
+The `SE-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
+([#1661](https://github.com/snuffish-labs/moonvane/issues/1661)), after direction *2 · Settings takes the sidebar's place*
+that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is for the Settings entry at the sidebar's foot;
+the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.

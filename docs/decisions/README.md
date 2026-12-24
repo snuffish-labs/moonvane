@@ -111,6 +111,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1614. Any user picks the design, not only Snuffish](1614-any-user-picks-the-design.md) | Accepted | 2026-12-24 |
 | [1651. The phone page comes from MoonVane itself, over Tailscale](1651-the-phone-page-comes-from-moonvane-over-tailscale.md) | Accepted | 2026-12-24 |
 | [1639. A cloud session on Azure DevOps clones it itself, and reports in its commits](1639-a-cloud-session-on-azure-devops-reports-in-its-commits.md) | Accepted | 2026-12-24 |
+| [NNNN. The main window changes the settings, and only its own page can](NNNN-the-main-window-changes-the-settings.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 

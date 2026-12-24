@@ -368,7 +368,11 @@ describe("servePulls IPC handlers", () => {
     const ask = { ...VALID_PULL_KEY, name: "retry", path: "use.ts" };
     await expect(h.invoke("pulls:definitions", ask)).rejects.toThrow("isn't in the inbox any more");
 
-    await devOps.signIn({ kind: "token", token: "good" });
+    // The answers go to the page, where Claude's text shows: they name the account and never hold the token.
+    const secret = "good-token";
+    const answers = [await devOps.signIn({ kind: "token", token: secret }), await devOps.account()];
+    expect(answers.map((a) => a.state)).toEqual(["signed-in", "signed-in"]);
+    expect(JSON.stringify(answers)).not.toContain(secret);
     sync.emit("message", { type: "ready" });
     await vi.waitFor(() => expect(sync.postMessage).toHaveBeenCalled());
     sync.emit("message", {
@@ -397,7 +401,7 @@ describe("servePulls IPC handlers", () => {
 });
 
 describe("serveDevOps IPC handlers", () => {
-  it("allows only the Settings window and validates devops:sign-in payloads", async () => {
+  it("allows only MoonVane's page and validates devops:sign-in payloads", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const devOps = {
       account: vi.fn(async () => ({ state: "signed-out" as const })),
@@ -407,22 +411,22 @@ describe("serveDevOps IPC handlers", () => {
     };
     serveDevOps<FakeEvent>({
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
-      fromSettings: (e) => e.role === "settings",
+      fromSettings: (e) => e.role === "page",
       devOps: devOps as never,
     });
 
     for (const ch of ["devops:account", "devops:sign-in", "devops:sign-out", "devops:teams"]) {
       const fn = handlers.get(ch);
       expect(fn).toBeDefined();
-      for (const role of ["page", "panel", "other"] as const) {
-        expect(() => fn?.(makeEvent(role), { kind: "cli" })).toThrow(`${ch} is only for the Settings window`);
+      for (const role of ["panel", "other"] as const) {
+        expect(() => fn?.(makeEvent(role), { kind: "cli" })).toThrow(`${ch} is only for MoonVane's page`);
       }
     }
 
-    await handlers.get("devops:account")?.(makeEvent("settings"));
+    await handlers.get("devops:account")?.(makeEvent("page"));
     expect(devOps.account).toHaveBeenCalledTimes(1);
 
-    await handlers.get("devops:sign-in")?.(makeEvent("settings"), {
+    await handlers.get("devops:sign-in")?.(makeEvent("page"), {
       kind: "token",
       token: " pat-secret ",
       organization: "shop",
@@ -430,15 +434,15 @@ describe("serveDevOps IPC handlers", () => {
     expect(devOps.signIn).toHaveBeenCalledWith({ kind: "token", token: "pat-secret", organization: "shop" });
 
     expect(() =>
-      handlers.get("devops:sign-in")?.(makeEvent("settings"), { kind: "token", token: "   ", organization: "shop" }),
+      handlers.get("devops:sign-in")?.(makeEvent("page"), { kind: "token", token: "   ", organization: "shop" }),
     ).toThrow();
 
-    await handlers.get("devops:sign-out")?.(makeEvent("settings"));
+    await handlers.get("devops:sign-out")?.(makeEvent("page"));
     expect(devOps.signOut).toHaveBeenLastCalledWith(0);
-    await handlers.get("devops:sign-out")?.(makeEvent("settings"), 2);
+    await handlers.get("devops:sign-out")?.(makeEvent("page"), 2);
     expect(devOps.signOut).toHaveBeenLastCalledWith(2);
 
-    expect(await handlers.get("devops:teams")?.(makeEvent("settings"))).toEqual([]);
+    expect(await handlers.get("devops:teams")?.(makeEvent("page"))).toEqual([]);
   });
 });
 
@@ -486,7 +490,7 @@ describe("serveSprint IPC handlers", () => {
 });
 
 describe("serveClaudeAccount IPC handlers", () => {
-  it("allows only the Settings window and validates claude:set-token payloads", async () => {
+  it("allows only MoonVane's page and validates claude:set-token payloads", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const claudeAccount = {
       account: vi.fn(async () => ({ state: "signed-out" as const })),
@@ -499,7 +503,7 @@ describe("serveClaudeAccount IPC handlers", () => {
     };
     serveClaudeAccount<FakeEvent>({
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
-      fromSettings: (e) => e.role === "settings",
+      fromSettings: (e) => e.role === "page",
       claudeAccount,
     });
 
@@ -507,20 +511,20 @@ describe("serveClaudeAccount IPC handlers", () => {
     for (const ch of ["claude:account", "claude:set-token", "claude:clear-token"]) {
       const fn = handlers.get(ch);
       expect(fn).toBeDefined();
-      for (const role of ["page", "panel", "other"] as const) {
-        expect(() => fn?.(makeEvent(role), token)).toThrow(`${ch} is only for the Settings window`);
+      for (const role of ["panel", "other"] as const) {
+        expect(() => fn?.(makeEvent(role), token)).toThrow(`${ch} is only for MoonVane's page`);
       }
     }
 
-    await handlers.get("claude:account")?.(makeEvent("settings"));
+    await handlers.get("claude:account")?.(makeEvent("page"));
     expect(claudeAccount.account).toHaveBeenCalledTimes(1);
 
-    await handlers.get("claude:set-token")?.(makeEvent("settings"), `  ${token}  `);
+    await handlers.get("claude:set-token")?.(makeEvent("page"), `  ${token}  `);
     expect(claudeAccount.setToken).toHaveBeenCalledWith(token);
 
-    expect(() => handlers.get("claude:set-token")?.(makeEvent("settings"), "short")).toThrow(/claude setup-token/);
+    expect(() => handlers.get("claude:set-token")?.(makeEvent("page"), "short")).toThrow(/claude setup-token/);
 
-    await handlers.get("claude:clear-token")?.(makeEvent("settings"));
+    await handlers.get("claude:clear-token")?.(makeEvent("page"));
     expect(claudeAccount.clearToken).toHaveBeenCalledTimes(1);
   });
 });
@@ -735,7 +739,7 @@ describe("serveNeedsYou IPC handlers", () => {
 });
 
 describe("serveSettings IPC handlers", () => {
-  it("allows only the Settings window across all 11 channels and validates repo keys before picking", async () => {
+  it("allows only MoonVane's page across all 11 channels and validates repo keys before picking", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const callOrder: string[] = [];
     let nextPick: string | null = "/work/web";
@@ -767,7 +771,7 @@ describe("serveSettings IPC handlers", () => {
     const pull = samplePull({ organization: "contoso", project: "proj", repository: "web", repositoryId: "repo-1" });
     serveSettings<FakeEvent>({
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
-      fromSettings: (e) => e.role === "settings",
+      fromSettings: (e) => e.role === "page",
       settingsStore: settingsStore as never,
       repositories: () => [pull],
       revealLogs,
@@ -792,56 +796,56 @@ describe("serveSettings IPC handlers", () => {
     for (const ch of allChannels) {
       const fn = handlers.get(ch);
       expect(fn).toBeDefined();
-      for (const role of ["page", "panel", "other"] as const) {
+      for (const role of ["panel", "other"] as const) {
         if (ch === "settings:pick-repo-checkout") {
           await expect(fn?.(makeEvent(role), "contoso/repo-1")).rejects.toThrow(
-            `${ch} is only for the Settings window`,
+            `${ch} is only for MoonVane's page`,
           );
         } else {
-          expect(() => fn?.(makeEvent(role), "k", "v")).toThrow(`${ch} is only for the Settings window`);
+          expect(() => fn?.(makeEvent(role), "k", "v")).toThrow(`${ch} is only for MoonVane's page`);
         }
       }
     }
 
-    handlers.get("settings:reveal-logs")?.(makeEvent("settings"));
+    handlers.get("settings:reveal-logs")?.(makeEvent("page"));
     expect(revealLogs).toHaveBeenCalledTimes(1);
 
-    handlers.get("settings:about")?.(makeEvent("settings"));
+    handlers.get("settings:about")?.(makeEvent("page"));
     expect(showAbout).toHaveBeenCalledTimes(1);
 
-    await handlers.get("settings:copy-diagnostics")?.(makeEvent("settings"));
+    await handlers.get("settings:copy-diagnostics")?.(makeEvent("page"));
     expect(writeDiagnostics).toHaveBeenCalledTimes(1);
 
-    await handlers.get("settings:projects")?.(makeEvent("settings"));
+    await handlers.get("settings:projects")?.(makeEvent("page"));
     expect(settingsStore.projects).toHaveBeenCalledTimes(1);
 
-    await handlers.get("settings:set-project")?.(makeEvent("settings"), { cwd: "/a" });
+    await handlers.get("settings:set-project")?.(makeEvent("page"), { cwd: "/a" });
     expect(settingsStore.setProject).toHaveBeenCalledWith({ cwd: "/a" });
 
-    await handlers.get("settings:open-keys")?.(makeEvent("settings"));
+    await handlers.get("settings:open-keys")?.(makeEvent("page"));
     expect(settingsStore.openKeyMap).toHaveBeenCalledTimes(1);
 
-    await handlers.get("settings:get")?.(makeEvent("settings"));
+    await handlers.get("settings:get")?.(makeEvent("page"));
     expect(settingsStore.snapshot).toHaveBeenCalledTimes(1);
 
-    expect(handlers.get("settings:take-find")?.(makeEvent("settings"))).toBe("Vim");
+    expect(handlers.get("settings:take-find")?.(makeEvent("page"))).toBe("Vim");
 
-    expect(handlers.get("settings:repos")?.(makeEvent("settings"))).toEqual([
+    expect(handlers.get("settings:repos")?.(makeEvent("page"))).toEqual([
       { key: "contoso/repo-1", name: "contoso / proj / web" },
     ]);
 
-    await handlers.get("settings:set")?.(makeEvent("settings"), "theme", "dark");
+    await handlers.get("settings:set")?.(makeEvent("page"), "theme", "dark");
     expect(settingsStore.set).toHaveBeenCalledWith("theme", "dark");
 
     // Invalid repo key rejects BEFORE opening the folder picker.
-    await expect(handlers.get("settings:pick-repo-checkout")?.(makeEvent("settings"), "invalid")).rejects.toThrow(
+    await expect(handlers.get("settings:pick-repo-checkout")?.(makeEvent("page"), "invalid")).rejects.toThrow(
       /bad repo key/,
     );
     expect(pickRepoCheckout).not.toHaveBeenCalled();
 
     // Valid repo key checks, picks, and persists.
     callOrder.length = 0;
-    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("settings"), "contoso/repo-1")).toBe(
+    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("page"), "contoso/repo-1")).toBe(
       "/work/web",
     );
     expect(callOrder).toEqual(["check:contoso/repo-1", "pick", "set:contoso/repo-1:/work/web"]);
@@ -849,7 +853,7 @@ describe("serveSettings IPC handlers", () => {
     // Cancelling the dialog skips persistence.
     nextPick = null;
     callOrder.length = 0;
-    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("settings"), "contoso/repo-1")).toBeNull();
+    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("page"), "contoso/repo-1")).toBeNull();
     expect(callOrder).toEqual(["check:contoso/repo-1", "pick"]);
   });
 });

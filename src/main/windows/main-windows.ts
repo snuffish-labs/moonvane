@@ -15,6 +15,7 @@ import {
   PAGE_CSP,
   PANEL_URL,
   pageFile,
+  PAGE_URL,
   SETTINGS_URL,
   staysInSubframe,
   staysInWindow,
@@ -858,15 +859,18 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.loadWindow(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
   }
 
-  /** Only the Settings window's own page reads and changes the settings. */
+  /**
+   * Who may read and change the settings, sign-ins and paired phones: the top frame of the main window on MoonVane's
+   * page or of the Settings window on its own, by exact address, so no frame in them and no other page can (decision NNNN).
+   */
   fromSettings(e: IpcSenderEvent): boolean {
-    return (
-      this.settings !== null &&
-      e.sender === this.settings.webContents &&
+    const isPageOf = (w: Win | null, url: string) =>
+      w !== null &&
+      e.sender === w.webContents &&
       e.senderFrame !== null &&
-      e.senderFrame === this.settings.webContents.mainFrame &&
-      e.senderFrame.url === SETTINGS_URL
-    );
+      e.senderFrame === w.webContents.mainFrame &&
+      e.senderFrame.url === url;
+    return isPageOf(this.main, PAGE_URL) || isPageOf(this.settings, SETTINGS_URL);
   }
 
   /** Installs MoonVane's application menu. */
