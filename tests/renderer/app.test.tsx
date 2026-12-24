@@ -2169,6 +2169,31 @@ describe("a cloud session", () => {
     expect(screen.getByRole("heading", { name: "Nothing on Azure DevOps yet." })).toBeTruthy();
   });
 
+  it("names the pull request of a session on Azure DevOps, or says why it can't (plan CA3)", async () => {
+    const at = Date.now() - 12 * 60_000;
+    const said = { what: "done" as const, text: "The list exports as CSV." };
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at, ahead: null, said };
+    const url = "https://dev.azure.com/contoso/shop/_git/shop-web/pullrequest/482";
+    const azure = { ...csv, repository: "dev.azure.com/contoso/shop/shop-web", pushed };
+    const unread = { kind: "failed" as const, why: "MoonVane is not signed in to Azure DevOps" };
+    const ahead = { commits: 4, added: 1, removed: 0 };
+    const main = cloud([
+      { ...azure, pull: { number: 482, url, draft: true, said: null } },
+      { ...azure, id: "cloud-out", name: "Signed out", pushed: { sha: "9a40c57", subject: "Test", at, ahead }, unread },
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    expect(row("CSV export for reports").textContent).toContain("Done · draft PR 482");
+    // Its commits say what it does, so the row loses nothing.
+    expect(row("Signed out").textContent).toContain("Pushed · 4 commits · 12m");
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByText(/^From Claude’s newest commit, pushed at \d/)).toBeTruthy();
+    await click("Open pull request 482");
+    expect(main.pull).toHaveBeenCalledOnce();
+    await act(async () => void fireEvent.click(row("Signed out")));
+    expect(screen.getByText("MoonVane is not signed in to Azure DevOps")).toBeTruthy();
+    expect(screen.getByText(/your Azure DevOps sign-in, in Settings › Accounts\.$/)).toBeTruthy();
+  });
+
   it("lists what its branch holds under Claude's last word, and opens its pull request (plan CL8)", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };

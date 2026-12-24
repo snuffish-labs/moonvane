@@ -824,12 +824,14 @@ with the token of the claude.ai environment, and where the REST API is
 token. The branch is read as for GitHub, with git and the sign-in the folder's clone has, and `gh` isn't asked. The task
 has Claude end a commit's message with one of the brief's two lines: `readPushed` reads the newest commit's message,
 `saidInCommit` in `src/main/cloud/cloud-pull.ts` finds the line, and the row saves what stood before it. `cloudSaid` takes a comment
-newer than the newest commit first, and else what that commit says.
+newer than the newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
+asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
+in `packages/azure-devops/src/branch-pull.ts`). It reads no comments, since the commits have Claude's word.
 
 **What a cloud session's branch holds.** The open session lists the files and commits its branch has over the one it
 started from. `readWork` in `src/main/cloud/cloud-watch.ts` reads them for `cloud:work` from the folder's clone, as
 the last look at GitHub left it, so opening a row asks the network nothing; the view asks again when the row has a new
-commit. `cloud:pull` opens the pull request in the browser, and only at an address on `github.com`
+commit. `cloud:pull` opens the pull request in the browser, and only at an address on `github.com` or `dev.azure.com`, as the repository is
 (`cloudPullLink`), since the address was read from `gh` and kept in a file.
 
 **Review of a cloud session.** `src/renderer/cloud/OpenCloud.tsx` holds the picked session's view and its Review, and

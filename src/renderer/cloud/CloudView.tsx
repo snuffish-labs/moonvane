@@ -48,7 +48,7 @@ type CloudViewProps = {
   onCheck: () => void;
   /** The bridge's `moonvane.cloud.work`: what the session's branch holds. */
   readWork: (id: string) => Promise<CloudWork | null>;
-  /** Opens the session's pull request on GitHub. */
+  /** Opens the session's pull request in the browser. */
   onOpenPull: () => void;
   /** Shows Review of the branch; null while there is nothing to compare. */
   onReview: (() => void) | null;
@@ -192,14 +192,15 @@ const UNREAD_NEXT = {
 };
 
 /** Why the pull request couldn't be read (board CL-no-gh), and what that leaves the row without. */
-function PullNotRead({ unread, onCheck }: { unread: Unread; onCheck: () => void }) {
+function PullNotRead({ unread, host, onCheck }: { unread: Unread; host: string; onCheck: () => void }) {
   return (
     <div className="kd-ended-error">
       <h4 className="kd-ended-title">MoonVane can’t read the pull request.</h4>
       <p className="kd-ended-text">{unread.why}</p>
       <p>
-        So this row stops at Pushed, and can’t say when Claude asks you something or is done.
-        {UNREAD_NEXT[unread.kind]}
+        {host === "GitHub"
+          ? `So this row stops at Pushed, and can’t say when Claude asks you something or is done.${UNREAD_NEXT[unread.kind]}`
+          : "So this view can’t show whether there is one. MoonVane reads it with your Azure DevOps sign-in, in Settings › Accounts."}
       </p>
       <Button variant="secondary" onClick={onCheck}>
         Check again
@@ -210,9 +211,9 @@ function PullNotRead({ unread, onCheck }: { unread: Unread; onCheck: () => void 
 
 /** The band over what was last read: the branch that couldn't be read, else the pull request that couldn't. */
 function bandOf({ session, onCheck }: CloudViewProps) {
-  if (session.failed !== null)
-    return <NotRead why={session.failed} host={cloudHost(session.repository)} onCheck={onCheck} />;
-  return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
+  const host = cloudHost(session.repository);
+  if (session.failed !== null) return <NotRead why={session.failed} host={host} onCheck={onCheck} />;
+  return session.unread && <PullNotRead unread={session.unread} host={host} onCheck={onCheck} />;
 }
 
 /**

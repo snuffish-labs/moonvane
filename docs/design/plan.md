@@ -1710,13 +1710,13 @@ Run in cloud for a repository on Azure DevOps, with a token in the claude.ai env
 - ✓ **CA2.** The row reads Asks you and Done from the branch's commits, board `CL-azure-done`
   ([#1632](https://github.com/snuffish-labs/moonvane/issues/1632)).
 
-- **CA3.** Follow the session's pull request on Azure DevOps
+- ✓ **CA3.** Follow the session's pull request on Azure DevOps, board `CL-azure-pull`
   ([#1633](https://github.com/snuffish-labs/moonvane/issues/1633)).
 
 - **CA4.** Open the pull request of a session's branch from MoonVane
   ([#1634](https://github.com/snuffish-labs/moonvane/issues/1634)).
 
-- **CA5.** What the cloud environment needs, and the guide
+- ✓ **CA5.** What the cloud environment needs, and the guide
   ([#1635](https://github.com/snuffish-labs/moonvane/issues/1635)).
 
 ## WT · Sessions in their own worktree

@@ -1562,6 +1562,18 @@ const csvOnAzure: BridgeData = {
   },
 };
 
+/** The same once Claude opened the pull request it was asked for, on board CL-azure-pull. */
+const csvPullOnAzure: BridgeData = {
+  ...csvOnAzure,
+  cloud: (csvOnAzure.cloud ?? []).map((s) => ({
+    ...s,
+    pull: {
+      ...{ number: 482, draft: true, said: null },
+      url: "https://dev.azure.com/contoso/shop/_git/shop-web/pullrequest/482",
+    },
+  })),
+};
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 /** Opens History with a list that throws, so it can't be drawn. */
 const failHistory = async (p: Page) => {
@@ -1722,6 +1734,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvOnAzure,
+  },
+  {
+    board: "CL-azure-pull",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Open pull request 482" }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvPullOnAzure,
   },
   {
     board: "CL-home",

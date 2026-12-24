@@ -85,8 +85,9 @@ import {
   sessionHost,
   staysInWindow,
 } from "./app/shell.js";
+import { readAzurePull } from "./cloud/cloud-azure.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
-import { CloudWatch, readGitHub } from "./cloud/cloud-watch.js";
+import { CloudWatch, readOrigin } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -383,10 +384,10 @@ const cloudSessions = new CloudSessions({
     entries.onCloud(next);
   },
 });
-/** Reads their branches on GitHub; a read that fails is on the row, in git's words. */
+/** Reads their branches on GitHub and Azure DevOps; a read that fails is on the row, in git's words. */
 const cloudWatch = new CloudWatch({
   sessions: () => cloudSessions.list(),
-  read: (session) => readGitHub(session),
+  read: (session) => readOrigin(session, (its) => readAzurePull(devOps, its)),
   saw: (id, seen) => cloudSessions.saw(id, seen),
   failed: (id, err) => cloudSessions.failed(id, err instanceof Error ? err.message : String(err)),
 });

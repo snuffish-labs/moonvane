@@ -244,4 +244,16 @@ describe("cloudPullLink", () => {
         `The pull request's address isn't on GitHub: ${url}`,
       );
   });
+
+  it("is the page on Azure DevOps for a repository there", async () => {
+    const { sessions } = store();
+    const repository = "dev.azure.com/contoso/shop/shop-web";
+    const one = await sessions.add({ repository, folder: "/work/shop-web", from: "main" }, TASK, []);
+    const url = "https://dev.azure.com/contoso/shop/_git/shop-web/pullrequest/482";
+    const pull = { number: 482, url, draft: true, said: null };
+    expect(cloudPullLink({ ...one, pull })).toBe(url);
+    expect(() =>
+      cloudPullLink({ ...one, pull: { ...pull, url: "https://github.com/acme/shop-web/pull/482" } }),
+    ).toThrow("isn't on Azure DevOps");
+  });
 });

@@ -1,11 +1,15 @@
 # Run work in the cloud
 
-A cloud session is Claude Code running on claude.ai, on a clone of the repository from GitHub, so the work goes on with
-this computer closed. It runs on your claude.ai plan. MoonVane fills in the task, keeps a row for the session and shows
-what it puts on GitHub. You write to it on claude.ai.
+A cloud session is Claude Code running on claude.ai, on a clone of the repository, so the work goes on with this computer
+closed. It runs on your claude.ai plan. MoonVane fills in the task, keeps a row for the session and shows what it pushes.
+You write to it on claude.ai.
 
 You need a folder whose `origin` is on GitHub and a claude.ai account that can reach that repository. To see when Claude
 asks you something or is done, you also need GitHub's CLI, `gh`, signed in.
+
+A folder whose `origin` is on Azure DevOps works too, once your claude.ai environment
+[has a token for it](#set-up-azure-devops). This page says GitHub throughout;
+[what differs on Azure DevOps](#what-differs-on-azure-devops) has the rest.
 
 ## Send the work
 
@@ -92,13 +96,58 @@ worktree, with what GitHub has since and with what you did there. The branch in 
 If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
 and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
 
+## Set up Azure DevOps
+
+claude.ai can't clone from Azure DevOps, so Claude does it in the session, with a token you keep in your claude.ai
+environment. You do this once for each environment. MoonVane never sees the token.
+
+1. In Azure DevOps, open **User settings** › **Personal access tokens** and make a token for the organization the
+   repository is in, with the scope **Code (Read & write)**. A cloud session can do on Azure DevOps whatever its token may
+   do, in your name, so give it no more than that.
+2. On [claude.ai/code](https://claude.ai/code), open the environment selector under the message box, point at the
+   environment and press its settings icon.
+3. Press **Network secrets**, then **Add secret**, and fill in the form for the host `dev.azure.com`. claude.ai adds the
+   secret to requests outside the session, so commands there never see it. Azure DevOps takes a token as a password with
+   an empty user name:
+   - In the form with **Custom headers**, keep `Authorization` as the header name and write `Basic` as the prefix. For
+     the value, run the command below, paste the token, press ↵ and copy what it prints. The command doesn't show the
+     token, and your shell's history doesn't keep it.
+
+     ```sh
+     read -rs T; printf ':%s' "$T" | base64 | tr -d '\n'; echo; unset T
+     ```
+
+   - In the shorter form, which some Team and Enterprise members get, pick **Username and password** and put the token in
+     as the password. If it asks for a user name, any will do.
+4. If you can't add a secret, press **Environment variables** instead, add the line `AZURE_DEVOPS_PAT=` with the token
+   after it, and press **Save changes**. Everyone who uses the environment, and every command in its sessions, can read it
+   there.
+5. Start a small session with **Run in cloud** and pick that environment on claude.ai before you press send.
+
+The steps on claude.ai are from its
+[documentation](https://code.claude.com/docs/en/cloud-environments#add-network-secrets) as of 2026-12-24. That a push goes
+through with a network secret is not yet checked.
+
+## What differs on Azure DevOps
+
+- **The link has no repository.** The task that MoonVane fills in tells Claude what to clone, and how to sign in.
+- **Claude opens no pull request by itself.** Ask for one in the task or in its chat on claude.ai, as for comments and
+  anything else on Azure DevOps. Once there is one, the row names it.
+- **Asks you** and **Done** come from Claude's newest commit instead of a comment, so you don't need `gh`. When there is
+  nothing to commit, that commit is empty.
+- **The pull request** is read with MoonVane's own Azure DevOps sign-in, in Settings › Accounts. Without it the row works
+  the same but can't name the pull request.
+
+When nothing is pushed for long, see
+[a cloud session pushes nothing to Azure DevOps](when-something-goes-wrong.md#a-cloud-session-pushes-nothing-to-azure-devops).
+
 ## What it can't do
 
-- **Other hosts than GitHub.** claude.ai clones only from GitHub. In a folder that isn't a git repository, or whose
+- **Other hosts.** A cloud session clones from GitHub or Azure DevOps. In a folder that isn't a git repository, or whose
   `origin` is elsewhere, **Run in cloud** can't be picked, and its row in the menu says why.
-- **Work that isn't on GitHub yet.** The session starts from the default branch on GitHub. Commits you haven't pushed
+- **Work that isn't pushed yet.** The session starts from the default branch on GitHub or Azure DevOps. Commits you haven't pushed
   and files you haven't committed aren't in it.
 - **Everything you can send a session here.** A `!` command, pasted images and a task too long for a link don't go to
   a cloud session. MoonVane says so and keeps what you wrote.
-- **The conversation.** MoonVane shows what the session puts on GitHub, not its chat. You answer it, approve what it
+- **The conversation.** MoonVane shows what the session pushes, not its chat. You answer it, approve what it
   asks and pick its environment and model on claude.ai.

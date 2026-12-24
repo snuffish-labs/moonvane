@@ -284,7 +284,9 @@ function cloudStatus(s: CloudRow, now: number): Pick<SessionEntry, "ring" | "sta
     const done = { ring: "done" as const, status: `Done${s.pull ? ` · ${pullName(s.pull)}` : commits}` };
     return s.pushed.ahead ? { ...done, pushed: s.pushed.ahead } : done;
   }
-  if (s.unread) return { ring: "idle", status: `Pushed · ${UNREAD_WORDS[s.unread.kind]}` };
+  // On Azure DevOps the commits say it all, so a pull request that can't be read costs the row nothing.
+  if (s.unread && cloudHost(s.repository) === "GitHub")
+    return { ring: "idle", status: `Pushed · ${UNREAD_WORDS[s.unread.kind]}` };
   const since = Math.max(0, now - s.pushed.at);
   if (since > NO_NEWS_MS) return { ring: "idle", status: `Pushed · no news since ${clockTime(s.pushed.at, now)}` };
   return { ring: "idle", status: `Pushed${commits}`, age: ageOf(since) };
