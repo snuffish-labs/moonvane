@@ -1417,7 +1417,8 @@ describe("a cloud session", () => {
       "Session b",
     ]);
     expect(front()).toBe("Session a");
-    expect(row("CSV export for reports").textContent).toContain("Opened on claude.ai · 1m");
+    // A minute or two: the row was made when this file was read, and a slow run gets here later.
+    expect(row("CSV export for reports").textContent).toMatch(/Opened on claude\.ai · [12]m/);
     expect(row("CSV export for reports").textContent).toContain("cloud · shop-web @ csv-export");
 
     await press("1", { ctrlKey: true });
@@ -1436,6 +1437,8 @@ describe("a cloud session", () => {
     const main = cloud([csv, { ...csv, id: "cloud-old", name: "Upgrade the linter" }]);
     await open({ sessions: two }, { cloud: main });
     await act(async () => void fireEvent.click(row("CSV export for reports")));
+    // The view is loaded when a cloud row is first picked.
+    await screen.findByRole("region", { name: "Runs on" });
     await click("Remove the row");
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     expect(front()).toBe("Session a");
@@ -1463,6 +1466,6 @@ describe("a cloud session", () => {
     await click(/^Open on claude\.ai/, home);
     await waitFor(() => expect(main.start).toHaveBeenCalledExactlyOnceWith("/work/a", "Add a CSV export."));
     await waitFor(() => expect(front()).toBe("CSV export for reports"));
-    expect(screen.getByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
   });
 });
