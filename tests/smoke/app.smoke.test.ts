@@ -618,7 +618,8 @@ sandbox label="Another" "<p>Beside it</p>"`,
     };
     try {
       expect(run.id).toBeTruthy();
-      await page.locator(".kd-sidebar").getByText("plan-repo").click({ timeout: 5_000 });
+      // Until the row has the plan's name it is called after its folder, which its path line says too.
+      await page.locator(".kd-sidebar").getByText("plan-repo").first().click({ timeout: 5_000 });
       await page.getByRole("button", { name: /^Smoke Plan Phase 1\/2/ }).waitFor({ timeout: 5_000 });
       await page.getByRole("region", { name: "Plan pane" }).getByText("Setup").waitFor({ timeout: 5_000 });
       // Main refuses to read arbitrary handoff paths it didn't write or start from.
