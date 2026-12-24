@@ -536,6 +536,22 @@ describe("what a coordinator decided without you", () => {
     ]);
   });
 
+  it("comes into view when you take one back, not when you open the chat later", () => {
+    const seen: (string | null)[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      if (this.getAttribute("role") === "status") seen.push(this.textContent);
+    });
+    const { decide } = chat(deciding("a", "d1", "d2"), { decided: [decision("d1", WOKEN, { told: "never" }), two] });
+    expect(seen).toEqual([]);
+    decide([decision("d1", WOKEN, { told: "never" }), decision("d2", WOKEN, { at: NOW + 1 })]);
+    const since = { turns: 1, commits: 0, subject: null, files: 0 };
+    decide([decision("d1", WOKEN, { told: "never" }), decision("d2", WOKEN, { at: NOW + 1, since })]);
+    expect(seen).toEqual([
+      expect.stringContaining("#4220 was told"),
+      expect.stringContaining("There is nothing to revert."),
+    ]);
+  });
+
   it("opens the session of the one taken back last by ↵, unless a session that stopped has that key", () => {
     const back = [decision("d1", WOKEN, { at: NOW }), { ...decision("d2", WOKEN, {}), session: "9f2c41d7" }];
     const [first, last] = [back[0] as Decided, { ...back[1], back: { at: NOW + 1, told: "told" } } as Decided];

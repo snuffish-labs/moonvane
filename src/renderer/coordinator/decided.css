@@ -32,6 +32,7 @@
   padding: var(--space-3) var(--space-4);
   border-left: var(--focus-width) solid var(--waiting);
   background: var(--waiting-surface);
+  scroll-margin: var(--space-4);
 }
 .kd-decided-notice > p {
   margin: 0;

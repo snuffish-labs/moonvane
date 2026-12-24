@@ -2,6 +2,7 @@
 // what it told which session, your word for it, and Take back, which only you can press.
 
 import type { UIMessage } from "@tanstack/ai";
+import { type Ref, useEffect, useRef } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Decided as Decision, Since, TakenBack } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
@@ -46,12 +47,13 @@ function Notice(props: {
   session: SessionInfo | undefined;
   keys: boolean;
   onOpen: (id: string) => void;
+  ref: Ref<HTMLDivElement> | undefined;
 }) {
   const { taken, session, keys, onOpen } = props;
   const open = () => session && onOpen(session.id);
   useSingleKey(keys && session !== undefined, "Enter", open);
   return (
-    <div className="kd-decided-notice" role="status">
+    <div className="kd-decided-notice" role="status" ref={props.ref}>
       <p>
         <strong>Taken back.</strong>{" "}
         {[toldWords(taken.back, session), sinceWords(taken.back.since)].filter(Boolean).join(" ")}
@@ -105,6 +107,14 @@ export function Decided(props: {
   const newest = decided.findLast((d) => !d.back);
   const taken = decided.flatMap((d): Taken[] => (d.back ? [{ ...d, back: d.back }] : []));
   const last = taken.toSorted((a, b) => a.back.at - b.back.at).at(-1);
+  // You take one back at the log's end, and its notice comes under that, with a line more once it is counted.
+  const notice = useRef<HTMLDivElement>(null);
+  const before = useRef(taken.length);
+  const isCounted = last?.back.since !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the count makes the notice taller.
+  useEffect(() => {
+    if (taken.length > before.current) notice.current?.scrollIntoView({ block: "nearest" });
+  }, [taken.length, isCounted]);
   useSingleKey(keys.takeBack && newest !== undefined, "u", () => newest && onTakeBack(newest.id));
   return (
     <section className="kd-decided" aria-label="Decided without you" data-decided="">
@@ -121,6 +131,7 @@ export function Decided(props: {
           session={sessions.find((s) => s.link === one.session)}
           keys={keys.open && one === last}
           onOpen={onOpen}
+          ref={one === last ? notice : undefined}
         />
       ))}
     </section>
