@@ -93,7 +93,8 @@ export type SessionServerMsg =
   | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "agui"; chunk: StreamChunk }
   | { type: "chunk"; chunk: StreamChunk }
-  | { type: "error"; message: string };
+  /** `command` is the `! <cmd>` that was refused, for the message box to give back. */
+  | { type: "error"; message: string; command?: string };
 
 export type SessionHubOptions = {
   context: SessionContext;
@@ -651,14 +652,16 @@ export class SessionHub {
   }
 
   private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    const refuse = (message: string) =>
+      client.send({ type: "error", message, ...(typeof msg.command === "string" && { command: msg.command.trim() }) });
     // The command would run in the user's shell, past Claude Code's own permissions.
     if (this.settings.current().readOnly) {
-      client.send({ type: "error", message: READ_ONLY_REASON });
+      refuse(READ_ONLY_REASON);
       return;
     }
     const checked = checkMessage(msg.command, false);
     if (!checked.ok) {
-      client.send({ type: "error", message: checked.error });
+      refuse(checked.error);
       return;
     }
     if (!this.agent) {
@@ -667,7 +670,7 @@ export class SessionHub {
       return;
     }
     if (this.agent.isClosed) {
-      client.send({ type: "error", message: AGENT_STOPPED });
+      refuse(AGENT_STOPPED);
       return;
     }
     if (this.openTurns[0] !== undefined && this.openTurns[0] === this.saidTurn) {
@@ -676,7 +679,7 @@ export class SessionHub {
       return;
     }
     if (this.busy) {
-      client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
+      refuse("Wait for Claude to finish, or stop the turn, before running a command.");
       return;
     }
     void this.runBash(checked.value.trim()).catch((e) => replyError(client, e));

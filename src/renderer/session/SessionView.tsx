@@ -87,6 +87,15 @@ function stageRange(width: number): PanelRange {
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 
+/** Puts a `!` command the session refused back in the message box. */
+function useRefused(client: SessionClient, refused: string | null, draft: string, setDraft: (text: string) => void) {
+  useEffect(() => {
+    if (refused === null) return;
+    const command = client.takeRefused(draft === "");
+    if (command !== null) setDraft(`! ${command}`);
+  }, [client, refused, draft, setDraft]);
+}
+
 export function SessionView({
   sessionId,
   client,
@@ -114,6 +123,7 @@ export function SessionView({
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
   const [draft, setDraft] = useState("");
+  useRefused(client, snap.state.refused, draft, setDraft);
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
   const [stageHidden, setStageHidden] = useState(false);
