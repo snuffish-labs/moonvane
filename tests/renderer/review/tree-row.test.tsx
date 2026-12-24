@@ -34,6 +34,7 @@ const show = (f: FileDiff, look: Look = {}) =>
       onToggleViewed={vi.fn()}
       onPick={vi.fn()}
       comments={new Map()}
+      query=""
       {...look}
     />,
   );
