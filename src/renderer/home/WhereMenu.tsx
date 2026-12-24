@@ -4,6 +4,7 @@
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, Suspense, useLayoutEffect, useRef, useState } from "react";
+import type { CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
@@ -23,7 +24,7 @@ const LABELS: Record<Place, string> = {
   cloud: "Run in cloud",
 };
 
-const CLOUD_DOES = "claude.ai runs the session on a clone from GitHub, so it goes on with this computer closed.";
+const CLOUD_DOES = "claude.ai runs the session, so it goes on with this computer closed.";
 
 // The window opens on home, so what the menu shows isn't in its first scripts.
 const WhereItems = lazyView(async () => (await import("./WhereItems.js")).WhereItems);
@@ -36,8 +37,8 @@ export function WhereMenu(props: {
   coordinator: string | undefined;
   /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
   noWorktree: string | undefined;
-  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
-  noCloud: string | undefined;
+  /** Whether a cloud session can start from the folder, and why not; undefined until that is read. */
+  start: CloudStart | undefined;
   onWhere: (where: Place) => void;
   /** Home's message box has text, which the new plan starts from. */
   written: boolean;
@@ -48,7 +49,7 @@ export function WhereMenu(props: {
   /** Opens the New plan sheet. */
   onNew: () => void;
 }) {
-  const { folder, where, coordinator, noWorktree, onWhere, read, onError, onRun, onNew } = props;
+  const { folder, where, coordinator, noWorktree, start, onWhere, read, onError, onRun, onNew } = props;
   const [shown, setShown] = useState<"where" | OpenPlan[] | null>(null);
   // A pick goes on to the message or the sheet, so the closing menu leaves the focus alone; Esc goes back to the button.
   const [went, setWent] = useState(false);
@@ -118,7 +119,7 @@ export function WhereMenu(props: {
           "1": () => pick("folder"),
           "2": () => pick("coordinate"),
           ...(noWorktree === undefined && { "3": () => pick("worktree") }),
-          ...(props.noCloud === undefined && { "4": () => pick("cloud") }),
+          ...(!(start && "refused" in start) && { "4": () => pick("cloud") }),
           p: phases,
         };
     return keys[key];
@@ -177,7 +178,7 @@ export function WhereMenu(props: {
           <WhereItems
             {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
             cloud={CLOUD_DOES}
-            noCloud={props.noCloud}
+            start={start}
             onPick={pick}
             onPhases={phases}
             onRun={run}

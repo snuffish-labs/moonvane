@@ -708,7 +708,7 @@ describe("a worktree on a branch that came from GitHub", () => {
     git(web, "checkout", "-q", "main");
     push("more.csv");
     await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
-      `Your ${BRANCH} in ${web} and GitHub's each have commits the other lacks.`,
+      `Your ${BRANCH} in ${web} and origin's each have commits the other lacks.`,
     );
     expect(git(web, "rev-parse", BRANCH)).toBe(mine);
     expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
@@ -717,7 +717,7 @@ describe("a worktree on a branch that came from GitHub", () => {
   it("says why when the folder doesn't have the branch yet, or has it checked out itself", async () => {
     pushed();
     await expect(worktrees.makeOn(web, "claude/error-texts")).rejects.toThrow(
-      `${web} doesn't have GitHub's claude/error-texts yet.`,
+      `${web} doesn't have origin's claude/error-texts yet.`,
     );
     git(web, "checkout", "-q", "--track", `origin/${BRANCH}`);
     await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(/^git worktree failed in /);

@@ -719,16 +719,9 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(
       /isn't a folder you picked/,
     );
-    execFileSync("git", [
-      "-C",
-      h.repoA,
-      "remote",
-      "set-url",
-      "origin",
-      "https://dev.azure.com/contoso/shop/_git/shop-api",
-    ]);
+    execFileSync("git", ["-C", h.repoA, "remote", "set-url", "origin", "https://gitlab.com/acme/shop-api.git"]);
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Look" })).rejects.toThrow(
-      "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
+      "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.",
     );
     expect(h.openExternal).toHaveBeenCalledTimes(1);
   });
@@ -755,8 +748,8 @@ describe("serveSessions IPC handlers", () => {
     // Without a worktree there is no session, and the row isn't said to be home.
     h.sessions.list.mockReturnValue([]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" });
-    h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have GitHub's claude/another-task yet."));
-    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have GitHub's claude/another-task yet");
+    h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have origin's claude/another-task yet."));
+    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have origin's claude/another-task yet");
     expect(h.sessions.start).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
     await expect(h.invoke("cloud:home", "cloud-9")).rejects.toThrow("No cloud session cloud-9");
@@ -885,7 +878,9 @@ describe("serveSessions IPC handlers", () => {
     });
     expect(await h.invoke("folders:read", h.repoB)).toEqual({
       ...Object(await h.invoke("session:folder", "1")),
-      cloud: { refused: "claude.ai clones from GitHub, and this folder isn't a git repository." },
+      cloud: {
+        refused: "A cloud session clones from GitHub or Azure DevOps, and this folder isn't a git repository.",
+      },
       worktree: { always: false, beside: [], brings: { names: [], more: 0 }, misses: { names: [], more: 0 } },
     });
     await expect(h.invoke("folders:read", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);

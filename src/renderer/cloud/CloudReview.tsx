@@ -5,6 +5,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { errorText } from "../error-text.js";
@@ -143,7 +144,8 @@ export function CloudReview(props: {
         </span>
       </header>
       <p className="kd-review-note">
-        This is what GitHub has of the branch. You write to the session on claude.ai, so this review takes no comments.
+        This is what {cloudHost(session.repository)} has of the branch. You write to the session on claude.ai, so this
+        review takes no comments.
       </p>
       {viewedError && (
         <p className="kd-review-error" role="alert">

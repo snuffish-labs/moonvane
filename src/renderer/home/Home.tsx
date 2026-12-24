@@ -7,6 +7,7 @@ import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, u
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
+import { cloudHost } from "../../shared/cloud-host.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -282,7 +283,7 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
 
 /** Where a cloud session runs, in place of the folder's path. */
 const cloudPlace = ({ repository, from }: CloudRepository) =>
-  `github.com/${repository}${from ? ` at ${from.branch}` : ""} · runs on claude.ai`;
+  `${cloudHost(repository) === "GitHub" ? "github.com/" : ""}${repository}${from ? ` at ${from.branch}` : ""} · runs on claude.ai`;
 
 /** The folder as a place a cloud session can start from; null while it is read and where claude.ai can't clone it. */
 const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
@@ -310,8 +311,7 @@ function placeIn(picked: Place | null, folder: SessionFolder | null) {
   const start = picked === "cloud" ? cloudOf(folder?.cloud) : null;
   // What home shows in place of the folder's own while the message goes to claude.ai.
   const cloud = start && { runs: cloudPlace(start), send: "Open on claude.ai", shown: "cloud" as const };
-  const refused = folder?.cloud && "refused" in folder.cloud ? folder.cloud.refused : undefined;
-  return { where, wanted, noWorktree, cloud, noCloud: refused };
+  return { where, wanted, noWorktree, cloud };
 }
 
 /** What home says under its buttons of where the session goes: of the cloud while that is picked, else of a worktree. */
@@ -516,7 +516,7 @@ export function Home(props: HomeProps) {
                 where={place.cloud?.shown ?? place.where}
                 coordinator={state?.coordinator}
                 noWorktree={place.noWorktree}
-                noCloud={place.noCloud}
+                start={state?.cloud}
                 onWhere={pickWhere}
                 read={props.openPlans}
                 onError={setError}

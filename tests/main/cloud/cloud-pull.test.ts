@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ASKS_LINE, DONE_LINE, readPull, saidIn } from "../../../src/main/cloud/cloud-pull.js";
+import { ASKS_LINE, DONE_LINE, readPull, saidIn, saidInCommit } from "../../../src/main/cloud/cloud-pull.js";
 
 describe("saidIn", () => {
   it("reads the brief's two lines, however Claude sets them", () => {
@@ -26,6 +26,25 @@ describe("saidIn", () => {
     expect(saidIn("I will comment `MoonVane: done` when the tests pass.")).toBeNull();
     expect(saidIn("Notes\nMoonVane: asks you\nWhich separator?")).toBeNull();
     expect(saidIn("MoonVane: donet")).toBeNull();
+  });
+});
+
+describe("saidInCommit", () => {
+  it("takes the message before the brief's line, whatever trailers follow it", () => {
+    expect(
+      saidInCommit(
+        "Include archived reports?\n\nThey are 40% of the rows.\n\nMoonVane: asks you\n\nCo-Authored-By: Claude",
+      ),
+    ).toEqual({ what: "asks", text: "Include archived reports?\n\nThey are 40% of the rows." });
+    expect(saidInCommit("The list exports as CSV.\nmoonvane: Done.\n")).toEqual({
+      what: "done",
+      text: "The list exports as CSV.",
+    });
+  });
+
+  it("leaves an ordinary commit alone, also one that is about the line", () => {
+    expect(saidInCommit("Add the CSV writer\n\nWith tests.")).toBeNull();
+    expect(saidInCommit('Read the line "MoonVane: done" from a commit')).toBeNull();
   });
 });
 

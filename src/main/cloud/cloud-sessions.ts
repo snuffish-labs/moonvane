@@ -3,7 +3,8 @@
 // import, so tests run against real temp folders.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { ASKS_LINE, DONE_LINE, type Pull, type PullRead, type Unread } from "./cloud-pull.js";
+import { azureUrls, cloudHost } from "../../shared/cloud-host.js";
+import { ASKS_LINE, DONE_LINE, type Pull, type PullRead, type Said, type Unread } from "./cloud-pull.js";
 import { cloudLink } from "./cloud-start.js";
 
 /** What GitHub has of a session's branch: its newest commit, and what the start branch doesn't have. */
@@ -14,6 +15,8 @@ export type Pushed = {
   at: number;
   /** Its commits, and the lines they add and remove; null where the clone didn't know the branch it started from. */
   ahead: { commits: number; added: number; removed: number } | null;
+  /** What its message tells MoonVane, when it does (plan CA2). */
+  said?: Pick<Said, "what" | "text">;
 };
 
 /** What reading GitHub for a session found: its branch, and its pull request or why that couldn't be read. */
@@ -29,7 +32,7 @@ export type CloudSession = {
   name: string;
   /** What you asked for, as you wrote it. */
   task: string;
-  /** `owner/name` on GitHub. */
+  /** `owner/name` on GitHub, or `dev.azure.com/organization/project/repository` (`cloudHost`). */
   repository: string;
   /** The folder on this computer it was opened from, whose clone reads the branch and takes the work home. */
   folder: string;
@@ -88,7 +91,8 @@ export function cloudBranch(task: string, taken: readonly string[]): string {
  * The task as claude.ai gets it: your words, then how to report. MoonVane follows the session from GitHub alone, so
  * the brief asks for a branch it knows, an early draft pull request and a comment whenever Claude waits or is done.
  */
-function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): string {
+function cloudTask(session: CloudSession): string {
+  if (cloudHost(session.repository) === "Azure DevOps") return azureTask(session);
   return [
     session.task.trim(),
     "",
@@ -98,6 +102,28 @@ function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): str
     `3. Before you stop to ask me anything or wait for me, first comment on the pull request. Start the comment with the line "${ASKS_LINE}", then the question.`,
     `4. When the work is done, comment on the pull request. Start the comment with the line "${DONE_LINE}", then one sentence on the result.`,
     "5. If the repository is public, keep private details out of the pull request and its comments.",
+  ].join("\n");
+}
+
+/**
+ * The same for a repository on Azure DevOps, which claude.ai can't clone (plan CA1): how to reach it with the token of
+ * the environment, and the branch's commits as where to report. It limits nothing: a pull request is there to ask for.
+ */
+function azureTask({ task, repository, branch, from }: CloudSession): string {
+  const { clone, api } = azureUrls(repository);
+  return [
+    task.trim(),
+    "",
+    "Where the code is. The repository is on Azure DevOps, so claude.ai hasn't cloned it.",
+    `1. Clone ${clone} first, and work on the branch ${branch}, made from ${from ?? "its default branch"}.`,
+    "2. This environment has a token for dev.azure.com. A network secret signs requests in by itself. Else an environment variable such as AZURE_DEVOPS_PAT holds the token, for basic sign-in with an empty user name. Never print the token, and never save it in a file, a remote's address or a commit.",
+    "3. If neither works, stop and tell me here what Azure DevOps answered.",
+    `4. When I ask for a pull request, a comment or anything else on Azure DevOps, use its REST API at ${api} with the same token.`,
+    "",
+    "How to report. I follow this session from its branch, not from this chat.",
+    "1. Push your first commit to the branch early.",
+    `2. Before you stop to ask me anything or wait for me, first push a commit whose message is the question, with "${ASKS_LINE}" as a line of its own after it. Use git commit --allow-empty when there is nothing to commit.`,
+    `3. When the work is done, push a commit in the same way. Its message is one sentence on the result, then the line "${DONE_LINE}".`,
   ].join("\n");
 }
 
@@ -121,12 +147,21 @@ export function cloudPullLink({ name, pull }: CloudSession): string {
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
   if (v === undefined || v === null) return null;
-  const { sha, subject, at, ahead } = isObject(v) ? v : {};
+  const { sha, subject, at, ahead, said } = isObject(v) ? v : {};
+  const { what, text } = isObject(said) ? said : {};
+  const says = (what === "asks" || what === "done") && typeof text === "string";
   const { commits, added, removed } = isObject(ahead) ? ahead : {};
   const counted = typeof commits === "number" && typeof added === "number" && typeof removed === "number";
-  if (typeof sha !== "string" || typeof subject !== "string" || typeof at !== "number" || (ahead !== null && !counted))
+  const named = typeof sha === "string" && typeof subject === "string" && typeof at === "number";
+  if (!named || (ahead !== null && !counted) || (said !== undefined && !says))
     throw new Error("What a cloud session pushed needs a commit, its first line, when and what is new in it");
-  return { sha, subject, at, ahead: typeof commits === "number" && counted ? { commits, added, removed } : null };
+  return {
+    sha,
+    subject,
+    at,
+    ahead: counted ? { commits, added, removed } : null,
+    ...(says && { said: { what, text } }),
+  };
 }
 
 function pullOf(v: unknown): Pull | null {

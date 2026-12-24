@@ -2130,6 +2130,33 @@ describe("a cloud session", () => {
     expect(screen.getByText(/^its comment at \d/)).toBeTruthy();
   });
 
+  it("follows a session on Azure DevOps by its commits, which say that it asks you or is done (plan CA2)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const azure = { ...csv, repository: "dev.azure.com/contoso/shop/shop-web" };
+    const ahead = { commits: 3, added: 184, removed: 12 };
+    const done = { what: "done" as const, text: "The list exports as CSV." };
+    const asks = { what: "asks" as const, text: "Include archived reports?" };
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead };
+    const rows = [
+      { ...azure, pushed: { ...pushed, said: done }, readAt: minutes(1) },
+      { ...azure, id: "cloud-asks", name: "Asks", pushed: { ...pushed, said: asks } },
+      { ...azure, id: "cloud-new", name: "Texts" },
+      { ...azure, id: "cloud-off", name: "Off", failed: "Authentication failed" },
+    ];
+    await open({ sessions: two }, { cloud: cloud(rows) });
+    expect(row("CSV export for reports").textContent).toContain("Done · 3 commits");
+    expect(row("Asks").textContent).toContain("Asks you");
+    expect(row("Off").textContent).toContain("Can’t read Azure DevOps");
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByRole("heading", { name: "The list exports as CSV." })).toBeTruthy();
+    expect(screen.getByText(/^From Claude’s newest commit, pushed at \d/)).toBeTruthy();
+    expect(screen.getByText(/^its commit at \d/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /pull request/ })).toBeNull();
+    await act(async () => void fireEvent.click(row("Texts")));
+    expect(screen.getByRole("heading", { name: "Nothing on Azure DevOps yet." })).toBeTruthy();
+  });
+
   it("lists what its branch holds under Claude's last word, and opens its pull request (plan CL8)", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };

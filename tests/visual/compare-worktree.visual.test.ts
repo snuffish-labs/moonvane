@@ -119,7 +119,9 @@ const WINDOW: { board: string; data: BridgeData; open: (page: Page) => Promise<v
       ...data,
       folder: {
         ...{ ...clean, earlier: 0, last: null, worktree: { ...offer, cant: "notes-app has no commit yet." } },
-        cloud: { refused: "claude.ai clones from GitHub, and this folder has no origin." },
+        cloud: {
+          refused: "A cloud session clones from GitHub or Azure DevOps, and this folder has no origin.",
+        },
       },
     },
     open: async (page) => {

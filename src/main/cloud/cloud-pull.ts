@@ -47,6 +47,18 @@ export function saidIn(body: string): Pick<Said, "what" | "text"> | null {
   return { what, text: [line[2] ?? "", ...rest].join("\n").trim() };
 }
 
+/**
+ * What a commit's message tells MoonVane, for a session whose brief asks for it there (plan CA2): the message ends with
+ * the line, and trailers may follow it. Null for an ordinary commit.
+ */
+export function saidInCommit(message: string): Pick<Said, "what" | "text"> | null {
+  const lines = message.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^\s*moonvane: (asks you|done)[\s.]*$/i.test(line));
+  if (at < 0) return null;
+  const what = /done/i.test(lines[at] ?? "") ? "done" : "asks";
+  return { what, text: lines.slice(0, at).join("\n").trim() };
+}
+
 const loginOf = (v: unknown) => (isObject(v) && typeof v.login === "string" ? v.login : null);
 
 function pullOf(v: unknown): Pull {

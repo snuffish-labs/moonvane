@@ -103,6 +103,21 @@ describe("readPushed", () => {
     });
   });
 
+  it("has what Claude says in its newest commit, until it pushes another", async () => {
+    const { cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Include archived reports?\n\nMoonVane: asks you", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const asks = await readPushed(session);
+    expect(asks).toMatchObject({
+      subject: "Include archived reports?",
+      said: { what: "asks", text: "Include archived reports?" },
+    });
+    commit(cloud, "Leave them out", 400);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readPushed({ ...session, pushed: asks })).not.toHaveProperty("said");
+  });
+
   it("keeps what the branch had once it is gone from GitHub", async () => {
     const { cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);
@@ -146,7 +161,7 @@ describe("readPushed", () => {
     git(work, "remote", "set-url", "origin", `git://127.0.0.1:${port}/shop-web.git`);
     const asked = new Promise((connected) => silent.once("connection", connected));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const gaveUp = expect(readPushed(session)).rejects.toThrow("git ls-remote got no answer from GitHub in 30 seconds");
+    const gaveUp = expect(readPushed(session)).rejects.toThrow("git ls-remote got no answer from origin in 30 seconds");
     await asked;
     vi.advanceTimersByTime(GITHUB_WAIT_MS);
     await gaveUp;
@@ -228,6 +243,14 @@ describe("readGitHub", () => {
       pull: { pull },
     });
     expect(readPull).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repository: "acme/shop-web" }));
+
+    // gh knows nothing of Azure DevOps.
+    const azure = { ...row, pull: null, repository: "dev.azure.com/contoso/shop/shop-web" };
+    expect(await readGitHub(azure, readPull)).toMatchObject({
+      pushed: { ahead: { commits: 1 } },
+      pull: { pull: null },
+    });
+    expect(readPull).toHaveBeenCalledOnce();
   });
 });
 

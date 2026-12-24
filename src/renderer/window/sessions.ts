@@ -4,6 +4,7 @@ import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { asksYou, cloudSaid, pushWords } from "../../shared/cards.js";
+import { cloudHost } from "../../shared/cloud-host.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -272,20 +273,20 @@ export const pullName = (pull: Pull) => `${pull.draft ? "draft PR" : "PR"} ${pul
 /** Why a row stops at Pushed, in a few words. */
 export const UNREAD_WORDS = { missing: "gh is missing", "signed-out": "gh isn’t signed in", failed: "gh failed" };
 
-/** What a cloud session's row says GitHub shows, and for how long it has. */
+/** What a cloud session's row says its repository shows, and for how long it has. */
 function cloudStatus(s: CloudRow, now: number): Pick<SessionEntry, "ring" | "status" | "age" | "pushed"> {
-  if (s.failed !== null) return { ring: "idle", status: "Can’t read GitHub" };
+  if (s.failed !== null) return { ring: "idle", status: `Can’t read ${cloudHost(s.repository)}` };
   if (!s.pushed) return { ring: "idle", status: "Opened on claude.ai", age: ageOf(Math.max(0, now - s.openedAt)) };
   const said = cloudSaid(s);
   if (said?.what === "asks") return { ring: "waiting", status: "Asks you", age: ageOf(Math.max(0, now - said.at)) };
-  if (said && s.pull) {
-    const done = { ring: "done" as const, status: `Done · ${pullName(s.pull)}` };
+  const commits = s.pushed.ahead ? ` · ${counted(s.pushed.ahead.commits, "commit")}` : "";
+  if (said) {
+    const done = { ring: "done" as const, status: `Done${s.pull ? ` · ${pullName(s.pull)}` : commits}` };
     return s.pushed.ahead ? { ...done, pushed: s.pushed.ahead } : done;
   }
   if (s.unread) return { ring: "idle", status: `Pushed · ${UNREAD_WORDS[s.unread.kind]}` };
   const since = Math.max(0, now - s.pushed.at);
   if (since > NO_NEWS_MS) return { ring: "idle", status: `Pushed · no news since ${clockTime(s.pushed.at, now)}` };
-  const commits = s.pushed.ahead ? ` · ${counted(s.pushed.ahead.commits, "commit")}` : "";
   return { ring: "idle", status: `Pushed${commits}`, age: ageOf(since) };
 }
 
