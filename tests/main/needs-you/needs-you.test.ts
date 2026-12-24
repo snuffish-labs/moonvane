@@ -12,8 +12,16 @@ import {
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerFor } from "../../../src/main/needs-you/alerts.js";
+import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../../../src/main/needs-you/needs-you.js";
-import { type Ask, type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../../../src/shared/cards.js";
+import {
+  type Ask,
+  type Entry,
+  type PastAsk,
+  quickSurfaceReply,
+  summaryOf,
+  type Waiting,
+} from "../../../src/shared/cards.js";
 
 const OUTBOX_MS = 8000;
 const NOW = Date.UTC(2026, 11, 17, 9);
@@ -56,7 +64,8 @@ const surface = (id: string, confidence: WaitingSurface["confidence"] = "medium"
   multi: false,
   openedAt,
 });
-const ids = (q: readonly Waiting[]) => q.map((w) => `${w.sessionId}/${w.card.id}`);
+const name = (e: Entry) => ("sessionId" in e ? `${e.sessionId}/${e.card.id}` : e.card.id);
+const ids = (q: readonly Waiting[]) => q.map(name);
 
 const pastAsk = (id: string, at: number, claudeSession: string | null = "c1"): PastAsk => ({
   id,
@@ -88,11 +97,14 @@ function needsYou(
   const sent: [string, QueueReplyMsg][] = [];
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
+  // `-` for each card that left the list, `+` for each that is news in it.
+  const entries = new Entries(({ news, gone }) =>
+    log.push(...gone.map((e) => `-${name(e)}`), ...news.map((e) => `+${name(e)}`)),
+  );
   const q = new NeedsYou(
     {
-      opened: (w, first) => log.push(`+${w.sessionId}/${w.card.id}${first ? " first" : ""}`),
-      closed: (w) => log.push(`-${w.sessionId}/${w.card.id}`),
-      changed: (waiting, held) => {
+      changed: (waiting, held, opened) => {
+        entries.onCards(waiting, opened);
         queue = waiting;
         sending = held;
       },
@@ -162,7 +174,7 @@ describe("needs-you.ts", () => {
     vi.useRealTimers();
   });
 
-  it("keeps every session's cards in one queue, oldest first, and marks only the card that fills an empty queue", () => {
+  it("keeps every session's cards in one queue, oldest first", () => {
     const { log, queue, openCard, closeCard } = needsYou();
     openCard("s1", "x");
     openCard("s2", "y");
@@ -172,7 +184,7 @@ describe("needs-you.ts", () => {
     closeCard("s2", "y");
     closeCard("s1", "z");
     openCard("s2", "w");
-    expect(log).toEqual(["+s1/x first", "+s2/y", "+s1/z", "-s1/x", "-s2/y", "-s1/z", "+s2/w first"]);
+    expect(log).toEqual(["+s1/x", "+s2/y", "+s1/z", "-s1/x", "-s2/y", "-s1/z", "+s2/w"]);
     expect(queue()).toEqual(["s2/w"]);
   });
 
@@ -199,7 +211,7 @@ describe("needs-you.ts", () => {
 
     expect(queue()).toEqual(["s1/s2", "s1/c"]);
     expect(q.waiting.find((w) => w.card.id === "s2")?.card).toMatchObject({ kind: "surface", title: "Surface s2" });
-    expect(log).toEqual(["+s1/a first", "+s1/b", "+s1/s1", "+s1/s2", "-s1/a", "-s1/b", "+s1/c", "-s1/s1"]);
+    expect(log).toEqual(["+s1/a", "+s1/b", "+s1/s1", "+s1/s2", "-s1/a", "-s1/b", "+s1/c", "-s1/s1"]);
     expect(q.earlier.map((a) => [a.id, a.outcome, a.said])).toEqual([
       ["s1", "dismissed", "Closed in its session"],
       ["b", "dismissed", "Closed in its session"],
@@ -238,7 +250,7 @@ describe("needs-you.ts", () => {
     q.recount();
     expect(queue()).toEqual(["s1/ask"]);
     openSurface("later", "low", 6000);
-    expect(log).toEqual(["+s1/sure first", "+s1/ask", "+s1/unsure", "-s1/sure", "-s1/unsure"]);
+    expect(log).toEqual(["+s1/sure", "+s1/ask", "+s1/unsure", "-s1/sure", "-s1/unsure"]);
     now.screens = true;
     q.recount();
     expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask", "s1/later"]);
@@ -412,7 +424,7 @@ describe("the outbox", () => {
     h.openCard("s1", "p1", proposal({ problem: "There is already a branch lanes/4211." }));
     expect(h.queue()).toEqual(["s1/p1", "s2/a1"]);
     expect(h.q.waiting[0]).toMatchObject({ since: NOW, card: { problem: "There is already a branch lanes/4211." } });
-    expect(h.log).toEqual(["+s1/p1 first", "+s2/a1", "-s1/p1", "+s1/p1"]);
+    expect(h.log).toEqual(["+s1/p1", "+s2/a1", "-s1/p1", "+s1/p1"]);
   });
 
   it("waits, when quitting, for a proposal's start to be past taking back", async () => {
@@ -728,9 +740,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
     let toHost: ((e: { data: unknown }) => void) | undefined;
     const queue = new NeedsYou(
       {
-        opened: (w) => opened.push(w.card),
-        closed: () => {},
-        changed: () => {},
+        changed: (_waiting, _sending, just) => opened.push(...just.map((w) => w.card)),
         earlierChanged: () => {},
       },
       (_sessionId, msg) => {
@@ -857,7 +867,7 @@ describe("NeedsYou DSL surfaces", () => {
     expect(h.queue()).toEqual(["s1/plan", "s2/plan"]);
     h.q.onHostMessage("s1", { type: "surface", surface: { ...surface("plan"), title: "Plan, revised" } });
     expect(h.queue()).toEqual(["s1/plan", "s2/plan"]);
-    expect(h.log).toEqual(["+s1/plan first", "+s2/plan"]);
+    expect(h.log).toEqual(["+s1/plan", "+s2/plan"]);
     expect(h.q.card("s1", "plan")).toMatchObject({ title: "Plan, revised" });
     expect(h.q.card("s2", "plan")).toMatchObject({ title: "Surface plan" });
   });

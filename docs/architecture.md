@@ -72,7 +72,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
-- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you)
+- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/main/needs-you/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you, where mentions and failed builds stand after the cards. [Needs you](#needs-you)
 
 - **Notifications.** `src/main/needs-you/alerts.ts`, `src/shared/settings.ts`, `src/preload/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
 
@@ -762,8 +762,8 @@ maximise.
 Each host connects its parent port to `SessionHub` as one more tab and posts its open cards and blocking surfaces to
 main as typed `HostMsg`s (`@moonvane/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
 `NeedsYou` (`src/main/needs-you/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
-`src/shared/cards.ts` holds only the browser-safe data types (`Ask`, `SurfaceAsk`, `Waiting`, `Outcome`, `PastAsk`) and
-`summaryOf` shared with the renderer and IPC. When a session exits or restarts under the same id,
+`src/shared/cards.ts` holds the browser-safe data types (`Ask`, `SurfaceAsk`, `Waiting`, `Entry`, `Outcome`, `PastAsk`) shared
+with the renderer and IPC, and one table (`WORDS`) of what each kind is called in its row, the menu bar and its notification. When a session exits or restarts under the same id,
 `NeedsYou.onSessionEnded` closes its open cards and surfaces as ended.
 
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
@@ -783,10 +783,14 @@ name, folder and Claude Code session, and when. The file keeps 30 days and at mo
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-Pushes to the pull requests you review, new mentions of you on work items, failed builds on your
-branches, and comments from reviewers on your own, join
-the queue's counts and alerts too: `Alerts` reads a session's waiting `push` from the session list, and main passes it
-the `AzureDevOps` class's new mentions, failed builds and `comments()`; see [Azure DevOps](#azure-devops).
+`Entries` (`src/main/needs-you/entries.ts`) is the one list of what waits on you: the queue's cards, then the new mentions of
+you on work items, then the failed builds on your branches ([Azure DevOps](#azure-devops)). Each source hands it all it
+has, and says which are news: a card that just opened, a mention the read just found, a build that failed after the
+first read. The list tells `Alerts` what is news and what no longer waits. Only cards make a session busy, so quitting,
+updating and "waits in this session" look at cards alone.
+
+Pushes to the pull requests you review and comments from reviewers on your own join the counts and alerts beside the
+list: `Alerts` reads a session's waiting `push` from the session list, and main passes it the `AzureDevOps` class's `comments()`.
 
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
@@ -794,18 +798,19 @@ and the window lists it from there, so no count or alert sees it ([decision 0064
 
 ### Alerts
 
-`Alerts` (`src/main/needs-you/alerts.ts`) turns the queue, pushes to reviews, mentions, reviewer PR comments and session turns into what the
+`Alerts` (`src/main/needs-you/alerts.ts`) turns the list, pushes to reviews, reviewer PR comments and session turns into what the
 OS shows behind a narrow adapter from main:
 
-- **Notifications.** A card, a push, a mention, a build that fails after the first read or a PR comment notifies unless the main window is shown and focused. A card gets buttons
+- **Notifications.** An entry that is news, a push or a PR comment notifies unless the main window is shown and focused. A card gets buttons
   only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
-  most four. Clicking opens the window (Needs you for a mention or a PR comment, the review for a push); `Alerts` tracks the notifications
-  together, closing a card's notice when it leaves or enters the outbox, a push's once its session is opened, a
-  comment's once its pull request is seen, a mention's once it is answered or set aside, a failed build's once a later one passes, and every notice on main-window focus or quit.
+  most four. Clicking opens the entry in Needs you (Needs you itself for a PR comment, the review for a push); `Alerts` tracks the notifications
+  together, closing an entry's once it no longer waits (a card also when its answer is in the outbox), a push's once its session is opened, a
+  comment's once its pull request is seen, and every notice on main-window focus or quit.
 
-- **Dock.** One waiting count (cards, pushes, mentions, failed builds and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
+- **Dock.** One waiting count (entries, pushes and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
-  working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
+  working. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
+  builds waited before: those can wait for days.
 
 - **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring

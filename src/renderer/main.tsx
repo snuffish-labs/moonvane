@@ -90,7 +90,7 @@ import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { entriesOf, type Filter, fits, type Listed, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -1788,7 +1788,7 @@ function App({ views }: { views: SessionViews }) {
   );
   const [filter, setFilter] = useState<Filter>("all");
   // A card the filter hides opens under All, rather than another card opening in its place.
-  const reveal = (card: Entry["card"]) => {
+  const reveal = (card: Listed["card"]) => {
     if (!fits(card, filter)) setFilter("all");
     setOpenCard(card.id);
   };

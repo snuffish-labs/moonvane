@@ -3,6 +3,11 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type AskedInChat,
+  aboutOf,
+  buildEntry,
+  type Entry,
+  type MentionEntry,
+  mentionEntry,
   type PastAsk,
   pushWords,
   quickSurfaceReply,
@@ -10,6 +15,7 @@ import {
   summaryOf,
   type Waiting,
   type WaitingPush,
+  wordsOf,
 } from "../../shared/cards.js";
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
@@ -25,9 +31,9 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { Asked, type AskedEntry, askedEntry } from "./Asked.js";
-import { type BuildEntry, BuildView, buildEntry, buildWords, fixable, logUrl } from "./Build.js";
+import { BuildView, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
-import { type MentionEntry, MentionView, mentionEntry } from "./Mention.js";
+import { MentionView } from "./Mention.js";
 import type { QueueAnswer } from "./outbox.js";
 import { Quiet, type QuietDecisions } from "./Quiet.js";
 
@@ -41,31 +47,22 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
 const placeOf = (c: NewComment) =>
   c.path === null ? "" : c.line ? `${c.path.slice(c.path.lastIndexOf("/") + 1)}:${c.line}` : c.path;
 
-type CardEntry = Waiting | MentionEntry | BuildEntry;
-/** What Needs you walks through: the sessions' cards, then the mentions, the failed builds and what Claude asked in the chats. */
-export type Entry = CardEntry | AskedEntry;
-const isAsked = (item: Entry): item is AskedEntry => "asked" in item;
-type Kind = Entry["card"]["kind"];
+/** What Needs you walks through: what waits on you, then what Claude asked in the chats. */
+export type Listed = Entry | AskedEntry;
+const isAsked = (item: Listed): item is AskedEntry => "asked" in item;
+type Kind = Listed["card"]["kind"];
 
 export const entriesOf = (
   waiting: readonly Waiting[],
   mentions: readonly Discussion[],
   builds: readonly ExplainedBuild[],
   asked: readonly AskedInChat[],
-): readonly Entry[] => [...waiting, ...mentions.map(mentionEntry), ...builds.map(buildEntry), ...asked.map(askedEntry)];
-
-/** What a card asks for, as its row and the open card's head name it (board C-queue). */
-const KIND: Record<Kind, string> = {
-  question: "Question",
-  approval: "Approve",
-  trust: "Trust",
-  compact: "Compact",
-  proposal: "Proposal",
-  surface: "Surface",
-  mention: "Mention",
-  build: "Build",
-  asked: "Asked",
-};
+): readonly Listed[] => [
+  ...waiting,
+  ...mentions.map(mentionEntry),
+  ...builds.map(buildEntry),
+  ...asked.map(askedEntry),
+];
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
   if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
@@ -200,7 +197,7 @@ function OpenAskBody({
 
 /** The open card, by what it is; `skip` is null with nothing to skip to. */
 function OpenBody(props: {
-  item: CardEntry;
+  item: Entry;
   covered: boolean;
   mac: boolean;
   skip: (() => void) | null;
@@ -271,7 +268,7 @@ const legendOf = (mac: boolean): [string[], string][] => [
   [["U"], "undo"],
 ];
 
-function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] {
+function legendFor(item: Listed | undefined, mac: boolean): [string[], string][] {
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
   if (item?.card.kind === "proposal") return proposalLegend(mac);
@@ -314,12 +311,12 @@ export const fits = (card: { kind: Kind | PastAsk["kind"] }, filter: Filter) =>
   filter === "all" || CHIP[card.kind] === filter;
 
 /** The cards the filter shows, in the queue's order. */
-function filtered(queue: readonly Entry[], filter: Filter): readonly Entry[] {
+function filtered(queue: readonly Listed[], filter: Filter): readonly Listed[] {
   return filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
 }
 
 /** The card Needs you opens on: the open one among those the filter shows, else the oldest waiting card. */
-export function landingCard(waiting: readonly Entry[], filter: Filter, open: string | null): Entry | undefined {
+export function landingCard(waiting: readonly Listed[], filter: Filter, open: string | null): Listed | undefined {
   const fitting = filtered(waiting, filter);
   // A filter that shows nothing shows no card either.
   return fitting.length === 0 ? waiting[0] : shownCard(fitting, open);
@@ -330,11 +327,11 @@ export function landingCard(waiting: readonly Entry[], filter: Filter, open: str
  * filter shows, or the oldest waiting card when it shows none.
  */
 export function nextCard(
-  waiting: readonly Entry[],
+  waiting: readonly Listed[],
   filter: Filter,
   open: string | null,
   inView: boolean,
-): Entry | undefined {
+): Listed | undefined {
   const fitting = filtered(waiting, filter);
   if (fitting.length === 0) return waiting[0];
   const showing = inView ? shownCard(fitting, open) : undefined;
@@ -342,7 +339,7 @@ export function nextCard(
 }
 
 /** The card Needs you shows open: the picked one while it waits, else the oldest. */
-export function shownCard(queue: readonly Entry[], open: string | null): Entry | undefined {
+export function shownCard(queue: readonly Listed[], open: string | null): Listed | undefined {
   return queue.find((w) => w.card.id === open) ?? queue[0];
 }
 
@@ -409,25 +406,14 @@ interface NeedsYouProps {
   onReopen: (claudeSession: string) => void;
 }
 
-function wordsOf(item: CardEntry): string {
-  if ("build" in item) return buildWords(item.build);
-  return "mention" in item ? `${item.mention.comment.author.name}: ${item.mention.comment.text}` : summaryOf(item.card);
-}
-
 /** What the card's way out of Needs you is called, and its key. */
-function wayOf(item: CardEntry): { label: string; keys: string } {
+function wayOf(item: Entry): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
   return { label: "mention" in item ? "Open the item" : "Show session", keys: "↵" };
 }
 
-/** When the card began to wait. */
-function sinceOf(item: CardEntry): number {
-  if ("build" in item) return Date.parse(item.build.finished);
-  return "mention" in item ? Date.parse(item.mention.comment.created) : item.since;
-}
-
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
-function step(list: readonly Entry[], from: Entry | undefined, by: 1 | -1, wrap: boolean): Entry | undefined {
+function step(list: readonly Listed[], from: Listed | undefined, by: 1 | -1, wrap: boolean): Listed | undefined {
   if (from === undefined) return undefined;
   const at = list.indexOf(from) + by;
   if (wrap) return list[(at + list.length) % list.length];
@@ -475,13 +461,10 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
-  const waited = (item: CardEntry) => ageOf(Math.max(0, now - sinceOf(item)));
-  const about = (item: CardEntry) => {
-    if ("build" in item) return item.build.branch;
-    return "mention" in item ? `#${item.mention.id}` : sessionName(item.sessionId);
-  };
+  const waited = (item: Entry) => ageOf(Math.max(0, now - item.since));
+  const about = (item: Entry) => aboutOf(item, sessionName);
   const goTo = useCallback(
-    (item: Entry) => {
+    (item: Listed) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("mention" in item) onOpenItem(item.mention);
       else if (isAsked(item)) onAnswerInChat(item.asked.sessionId);
@@ -491,7 +474,7 @@ export function NeedsYou(props: NeedsYouProps) {
   );
   const entries = useMemo(() => entriesOf(queue, mentions, builds, asked), [queue, mentions, builds, asked]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
-  const cards = shown.filter((item): item is CardEntry => !isAsked(item));
+  const cards = shown.filter((item): item is Entry => !isAsked(item));
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
   // J, K and S open a card in place without moving focus, so nothing else would bring it into sight.
@@ -503,7 +486,7 @@ export function NeedsYou(props: NeedsYouProps) {
     if (after && after !== current) onOpen(after.card.id);
   };
   const setAside = useCallback(
-    (item: Entry & { mention: Discussion }) => {
+    (item: Listed & { mention: Discussion }) => {
       // The next card takes its place, for the last one the one before; without it the oldest would open.
       const at = shown.indexOf(item);
       const next = shown[at + 1] ?? shown[at - 1];
@@ -515,7 +498,7 @@ export function NeedsYou(props: NeedsYouProps) {
   useEffect(() => {
     if (covered) return;
     const inList = (t: EventTarget | null) => t instanceof Element && t.closest("[data-nav-list]") !== null;
-    const go = (to: Entry | undefined) => {
+    const go = (to: Listed | undefined) => {
       if (to && to !== current) onOpen(to.card.id);
     };
     // With no card open, the quiet rows are all there is to walk: J and K move the focus between their buttons.
@@ -641,7 +624,7 @@ export function NeedsYou(props: NeedsYouProps) {
           <ContextMenu
             key={item.card.id}
             className="kd-needs-menu"
-            top={{ kind: "none", label: `${KIND[item.card.kind]} · ${about(item)}` }}
+            top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
             groups={[
               [
                 { ...("build" in item ? wayOf(item) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
@@ -653,7 +636,7 @@ export function NeedsYou(props: NeedsYouProps) {
               <p className="kd-needs-card-head">
                 <StatusRing state="waiting" size={12} />
                 <span className="kd-needs-kind">
-                  {KIND[item.card.kind]} · {about(item)}
+                  {wordsOf(item).kind} · {about(item)}
                 </span>
                 <span className="kd-needs-age">{waited(item)}</span>
               </p>
@@ -675,7 +658,7 @@ export function NeedsYou(props: NeedsYouProps) {
           <ContextMenu
             key={item.card.id}
             className="kd-needs-menu"
-            top={{ kind: "none", label: `${KIND[item.card.kind]} · ${about(item)}` }}
+            top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
             groups={[
               [
                 { label: "Open", onSelect: () => onOpen(item.card.id) },
@@ -688,8 +671,8 @@ export function NeedsYou(props: NeedsYouProps) {
           >
             <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
               <StatusRing state="waiting" size={12} />
-              <span className="kd-needs-kind">{KIND[item.card.kind]}</span>
-              <span className="kd-needs-row-text">{wordsOf(item)}</span>
+              <span className="kd-needs-kind">{wordsOf(item).kind}</span>
+              <span className="kd-needs-row-text">{wordsOf(item).row}</span>
               <span className="kd-needs-row-session">
                 {about(item)} · {waited(item)}
               </span>

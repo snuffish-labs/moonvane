@@ -162,7 +162,7 @@ describe("the menu-bar answer panel", () => {
     const pushes = [{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }];
     const { onOpen } = panel([], "", true, { mentions: [mention], pushes, comments: [prComment(1)] });
     expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /#9012 · Anna L\..*In which language\?/ }));
+    fireEvent.click(screen.getByRole("button", { name: /#9012.*Anna L\.: In which language\?/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("mention:shop/9012/1");
   });
 

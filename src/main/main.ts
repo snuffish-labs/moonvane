@@ -57,7 +57,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { newMentions, waitingBuilds } from "../shared/cards.js";
+import { waitingBuilds } from "../shared/cards.js";
 import { costs } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
@@ -95,6 +95,7 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
+import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
@@ -807,7 +808,6 @@ const alerts = new Alerts({
   bounceDock: (type) => app.dock?.bounce(type),
   chime: () => win?.webContents.send(NEEDS_YOU_CHIME),
   updateTray: (count, entries) => showTray(count, entries),
-  showWindow,
   jumpTo,
   windowState: () =>
     win ? { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused() } : null,
@@ -819,12 +819,12 @@ const alerts = new Alerts({
   answerCard: (sessionId, msg) => needsYou.answer(sessionId, msg),
 });
 
+const entries = new Entries((change) => alerts.onEntriesChanged(change));
+
 const needsYou = new NeedsYou(
   {
-    opened: (item, first) => alerts.onCardOpened(item, first),
-    closed: (item) => alerts.onCardClosed(item),
-    changed(waiting, sending) {
-      alerts.onQueueChanged(waiting, sending);
+    changed(waiting, sending, opened) {
+      entries.onCards(waiting, opened);
       win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
       panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
     },
@@ -1360,13 +1360,13 @@ devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
 devOps.onDiscussions((discussions, added) => {
   win?.webContents.send(DISCUSSIONS_CHANGED, discussions);
   panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
-  alerts.onMentionsChanged(newMentions(discussions), added);
+  entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
 devOps.onBuilds((builds) => {
   win?.webContents.send(BUILDS_CHANGED, builds);
   panel?.webContents.send(BUILDS_CHANGED, builds);
-  alerts.onBuildsChanged(builds);
+  entries.onBuilds(builds);
 });
 
 const setMenu = (): void => windows.setMenu();

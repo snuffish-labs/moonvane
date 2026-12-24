@@ -141,12 +141,11 @@ const inOrder = (items: readonly Waiting[], order: QueueRules["order"]) =>
   [...items].sort((a, b) => (order === "least-sure" ? sureness(a) - sureness(b) : 0) || a.since - b.since);
 
 export type NeedsYouEvents = {
-  /** A card joined the queue. `first` when the queue was empty before it: the one time the Dock bounces. */
-  opened(item: Waiting, first: boolean): void;
-  /** A card left the queue: answered here or in the window, denied by its session, or its process ended. */
-  closed(item: Waiting): void;
-  /** After each change: the cards still waiting (least sure first, then oldest), and the answered ones in the outbox. */
-  changed(waiting: readonly Waiting[], sending: readonly Waiting[]): void;
+  /**
+   * After each change: the cards still waiting (least sure first, then oldest), the answered ones in the outbox, and
+   * which of the waiting ones just opened: a new card, one the settings count again, a proposal whose Start failed.
+   */
+  changed(waiting: readonly Waiting[], sending: readonly Waiting[], opened: readonly Waiting[]): void;
   /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
   earlierChanged(asks: readonly PastAsk[]): void;
 };
@@ -250,20 +249,12 @@ export class NeedsYou {
   }
 
   /**
-   * After a setting changed what counts or its order: cards that stopped counting close as if they left, and cards
+   * After a setting changed what counts or its order: cards that stopped counting are gone from the queue, and cards
    * that started counting alert as if they just arrived.
    */
   recount(): void {
     const before = this.counted;
-    const now = this.waiting;
-    for (const item of before) if (!now.includes(item)) this.events.closed(item);
-    let first = before.length === 0;
-    for (const item of now)
-      if (!before.includes(item)) {
-        this.events.opened(item, first);
-        first = false;
-      }
-    this.changed();
+    this.changed(this.waiting.filter((item) => !before.includes(item)));
   }
 
   /** The answered cards in the outbox, oldest answer first. */
@@ -388,10 +379,7 @@ export class NeedsYou {
     const item = { ...open, card };
     this.items = this.items.map((w) => (w === open ? item : w));
     for (const { pending } of this.flushWaiters) if (pending.delete(open)) pending.add(item);
-    const [was, is] = [starting(open.card), starting(card)];
-    if (is && !was) this.events.closed(item);
-    if (was && !is) this.events.opened(item, this.waiting.length === 1);
-    this.changed();
+    this.changed(starting(open.card) && !starting(card) ? [item] : []);
   }
 
   /** As for cards: the list is the whole set of waiting blocking surfaces. */
@@ -418,11 +406,9 @@ export class NeedsYou {
   }
 
   private add(item: Waiting): void {
-    const first = this.waiting.length === 0;
     this.items = [...this.items, item];
     // A surface that doesn't count is still followed, so it can count again, but it never alerts.
-    if (this.waiting.includes(item)) this.events.opened(item, first);
-    this.changed();
+    this.changed(this.waiting.includes(item) ? [item] : []);
   }
 
   private remove(sessionId: string, id: string, group: "card" | "surface", how: Closing): void {
@@ -441,7 +427,6 @@ export class NeedsYou {
       clearTimeout(h.timer);
       this.held.delete(key);
     }
-    this.events.closed(item);
     if (counted) this.recordEarlier(item, how);
     this.changed();
     for (const waiter of [...this.flushWaiters]) {
@@ -484,8 +469,8 @@ export class NeedsYou {
     return run;
   }
 
-  private changed(): void {
+  private changed(opened: readonly Waiting[] = []): void {
     this.counted = this.waiting;
-    this.events.changed(this.counted, this.sending);
+    this.events.changed(this.counted, this.sending, opened);
   }
 }

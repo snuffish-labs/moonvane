@@ -25,6 +25,7 @@ do.
 | Drawing with code | A page with its own script that Claude puts on a surface as a `sandbox`, sealed off in a frame of its own ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)). |
 | Drawing | A free picture Claude puts on a surface, written as SVG and drawn by MoonVane in role tokens ([decision 0094](decisions/0094-drawings-are-checked-svg.md)). |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
+| Entry | One thing Needs you lists because it waits on you: a session's card, a mention or a failed build. Each has a kind, says since when it waits and what it is about, and is called the same in the queue, the menu bar and its notification. |
 | Feed | Live data MoonVane reads itself for an open surface, such as the folder's git status, without a turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). |
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
 | First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in, suggested comments, and a walkthrough: the change explained in at most eight steps with the lines that matter. |

@@ -1,14 +1,5 @@
 import type { Discussion } from "@moonvane/azure-devops/protocol";
-import { mentionId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
-
-/** A mention in a work item's discussion, in the queue beside the sessions' cards (board needs-you, plan DO8). */
-export type MentionEntry = { mention: Discussion; card: { id: string; kind: "mention" } };
-
-export const mentionEntry = (mention: Discussion): MentionEntry => ({
-  mention,
-  card: { id: mentionId(mention), kind: "mention" },
-});
 
 /** The open mention: the item, what was said, and the way to it. An answer is written on the item in Azure DevOps. */
 export function MentionView(props: {

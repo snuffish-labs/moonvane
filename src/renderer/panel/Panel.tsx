@@ -2,18 +2,21 @@ import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-dev
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
 import {
-  buildId,
-  mentionId,
+  type BuildEntry,
+  buildEntry,
+  itemOf,
+  type MentionEntry,
+  mentionEntry,
   pushWords,
   quickSurfaceReply,
   type Waiting,
   type WaitingPush,
+  wordsOf,
 } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
-import { buildWords } from "../needs-you/Build.js";
 import type { QueueAnswer } from "../needs-you/outbox.js";
 
 export type PanelSession = { name: string; cwd: string };
@@ -52,32 +55,20 @@ function PanelPushes({ pushes, onOpen }: { pushes: readonly WaitingPush[]; onOpe
   );
 }
 
-function PanelMentions({ mentions, onOpen }: { mentions: readonly Discussion[]; onOpen: (id: string) => void }) {
-  if (mentions.length === 0) return null;
+function PanelEntries(props: {
+  title: string;
+  entries: readonly (MentionEntry | BuildEntry)[];
+  onOpen: (id: string) => void;
+}) {
+  const { title, entries, onOpen } = props;
+  if (entries.length === 0) return null;
   return (
-    <section className="kd-panel-comments" aria-label="Mentions">
-      <h2 className="kd-panel-caps">Mentions</h2>
-      {mentions.map((d) => (
-        <button key={mentionId(d)} type="button" className="kd-panel-comment" onClick={() => onOpen(mentionId(d))}>
-          <span className="kd-panel-comment-meta">
-            #{d.id} · {d.comment.author.name}
-          </span>
-          <span className="kd-panel-comment-text">{d.comment.text}</span>
-        </button>
-      ))}
-    </section>
-  );
-}
-
-function PanelBuilds({ builds, onOpen }: { builds: readonly ExplainedBuild[]; onOpen: (id: string) => void }) {
-  if (builds.length === 0) return null;
-  return (
-    <section className="kd-panel-comments" aria-label="Failed builds">
-      <h2 className="kd-panel-caps">Failed builds</h2>
-      {builds.map((b) => (
-        <button key={buildId(b)} type="button" className="kd-panel-comment" onClick={() => onOpen(buildId(b))}>
-          <span className="kd-panel-comment-meta">{b.branch}</span>
-          <span className="kd-panel-comment-text">{buildWords(b)}</span>
+    <section className="kd-panel-comments" aria-label={title}>
+      <h2 className="kd-panel-caps">{title}</h2>
+      {entries.map((e) => (
+        <button key={e.card.id} type="button" className="kd-panel-comment" onClick={() => onOpen(e.card.id)}>
+          <span className="kd-panel-comment-meta">{itemOf(e)}</span>
+          <span className="kd-panel-comment-text">{wordsOf(e).row}</span>
         </button>
       ))}
     </section>
@@ -214,8 +205,8 @@ export function Panel(props: {
         onOpen={onOpen}
       />
       <PanelPushes pushes={pushes} onOpen={onOpen} />
-      <PanelMentions mentions={mentions} onOpen={onOpen} />
-      <PanelBuilds builds={builds} onOpen={onOpen} />
+      <PanelEntries title="Mentions" entries={mentions.map(mentionEntry)} onOpen={onOpen} />
+      <PanelEntries title="Failed builds" entries={builds.map(buildEntry)} onOpen={onOpen} />
       <PanelComments comments={comments} onOpen={() => onOpen(null)} />
       {problem && (
         <p className="kd-panel-note" role="alert">
