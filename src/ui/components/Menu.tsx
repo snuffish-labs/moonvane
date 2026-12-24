@@ -100,7 +100,15 @@ export function ContextMenu({
       >
         {children}
       </MenuContextTrigger>
-      <MenuContent className="kd-ctx" aria-label={topName(top)} sideOffset={0}>
+      {/* React passes the menu's keys on to the view it opens in, where Esc and single keys act too. */}
+      <MenuContent
+        className="kd-ctx"
+        aria-label={topName(top)}
+        sideOffset={0}
+        onKeyDown={(e) => {
+          if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
+        }}
+      >
         {top.kind === "header" && (
           <div className="kd-ctx-head" role="presentation">
             <StatusRing state={top.ring} size={14} />

@@ -174,6 +174,7 @@ describe("a drawing with code that tries to get out", () => {
       before.focus();
     }`);
     await page.keyboard.press("Tab");
+    await mode.getByText("INSERT").waitFor();
     await page.keyboard.type("c");
     await expect.poll(typed).toEqual(["not yours", "ac"]);
   }, 30_000);

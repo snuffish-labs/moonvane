@@ -53,6 +53,26 @@ describe("the right-click menu", () => {
     expect(within(open).getByText("⌘R")).toBeTruthy();
   });
 
+  it("keeps its own keys from the view it opens in, but not the window's", () => {
+    const view = vi.fn();
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands in for a view with keys of its own
+      <div onKeyDown={(e) => view(e.key)}>
+        <ContextMenu top={{ kind: "none", label: "Line" }} groups={[[{ label: "Copy line", onSelect: vi.fn() }]]}>
+          <button type="button">line</button>
+        </ContextMenu>
+      </div>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "line" }), { button: 2 });
+    const open = screen.getByRole("menu", { name: "Line" });
+    fireEvent.keyDown(open, { key: "v" });
+    fireEvent.keyDown(open, { key: "k", ctrlKey: true });
+    expect(view.mock.calls).toEqual([["k"]]);
+    fireEvent.keyDown(open, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(view).toHaveBeenCalledOnce();
+  });
+
   it("opens for the focused row on ⇧F10, moves with ↑↓ and runs the item ↵ is on", async () => {
     const run = menu();
     row().focus();
