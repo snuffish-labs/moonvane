@@ -30,7 +30,7 @@ do.
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
-| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). |
+| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests in Azure DevOps ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
 | Merge forecast | Whether a session's folder would merge with another session's, or with the branch it lands on as last fetched, if merged now, asked of git at each turn's end. A row says "Would conflict with" when not ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). |

@@ -7,6 +7,7 @@ import { dirname } from "node:path/posix";
 import { git, landingBranch, madeIn, mergeTree, onBase, snapshot } from "@moonvane/core/diff";
 import type { LandingRow, Why } from "../../shared/landing.js";
 import { checkoutOf, onDisk } from "../sessions/repository.js";
+import { isMadeFor } from "./worktrees.js";
 
 /** A session to land. */
 export type Member = { id: string; cwd: string; dirty: boolean };
@@ -24,9 +25,13 @@ export type Read = {
   home: string;
   ids: string[];
   works: Work[];
+  origin: Origin;
   /** What git said of the folders it couldn't read, by session. */
   unread: Map<string, string>;
 };
+
+/** Where `origin` pushes to, and the commit each branch of `members` is at there, as last fetched or pushed. */
+export type Origin = { to: string | null; tips: Map<string, string> };
 
 type Merged = { tree: string; conflicts: string[] };
 
@@ -64,6 +69,29 @@ async function checkouts(home: string): Promise<Map<string, { head: string; bran
   );
 }
 
+/** An address without the sign-in one can hold, for the page. Over ssh the name in it is part of the address. */
+const bare = (address: string) =>
+  address.replace(/^(https?:\/\/)[^/@]*@/i, "$1").replace(/^(\w+:\/\/[^/@:]*):[^/@]*@/, "$1@");
+
+/** Where a push to `origin` goes from `folder`; null without an `origin`. A worktree can have an address of its own. */
+export async function addressIn(folder: string): Promise<string | null> {
+  if (!list(await git(folder, ["remote"]), "\n").includes("origin")) return null;
+  const to = list(await git(folder, ["remote", "get-url", "--push", "--all", "origin"]), "\n");
+  return to.map(bare).join(", ");
+}
+
+async function originIn(home: string, branches: readonly string[]): Promise<Origin> {
+  const to = await addressIn(home);
+  if (to === null) return { to, tips: new Map() };
+  const refs = branches.map((branch) => `refs/remotes/origin/${branch}`);
+  const format = "--format=%(objectname) %(refname:lstrip=3)";
+  const tips = refs.length === 0 ? [] : list(await git(home, ["for-each-ref", format, ...refs]), "\n");
+  return {
+    to,
+    tips: new Map(tips.map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))])),
+  };
+}
+
 /** Where `members` stand now, in a few quick commands: the same as before means that nothing moved. */
 export async function standing(home: string, members: readonly Member[]) {
   const onto = await landingBranch(home);
@@ -74,13 +102,17 @@ export async function standing(home: string, members: readonly Member[]) {
     at: existsSync(m.cwd) ? (all.get(onDisk(checkoutOf(m.cwd))) ?? null) : null,
   }));
   const own = all.get(onDisk(checkoutOf(home)))?.head ?? onto.commit;
-  return { onto, home: own, heads };
+  const origin = await originIn(
+    home,
+    heads.flatMap(({ at }) => at?.branch ?? []),
+  );
+  return { onto, home: own, heads, origin };
 }
 
 type Standing = Awaited<ReturnType<typeof standing>>;
 
 /** Reads the folders that hold what isn't committed, one after the other. */
-export async function readWorks({ onto, home, heads }: Standing, signal: AbortSignal): Promise<Read> {
+export async function readWorks({ onto, home, heads, origin }: Standing, signal: AbortSignal): Promise<Read> {
   const works: Work[] = [];
   const unread = new Map<string, string>();
   for (const { id, cwd, dirty, at } of heads) {
@@ -92,7 +124,7 @@ export async function readWorks({ onto, home, heads }: Standing, signal: AbortSi
       unread.set(id, saidBy(err, signal));
     }
   }
-  return { onto, home, ids: heads.map((h) => h.id), works, unread };
+  return { onto, home, origin, ids: heads.map((h) => h.id), works, unread };
 }
 
 /** What git said of one session's folder, which leaves the others their places; no time left is a matter of them all. */
@@ -252,11 +284,23 @@ class Order {
     const whys = await this.#whys(ids, changed);
     for (const why of whys.values())
       if (why.is === "conflict") why.with.sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
-    const branches = new Map(this.#read.works.map((w) => [w.id, w.branch]));
-    return {
-      own,
-      rows: ids.map((id) => ({ session: id, branch: branches.get(id) ?? null, why: whys.get(id) ?? null })),
-    };
+    const rows: LandingRow[] = [];
+    for (const id of ids) {
+      const work = this.#read.works.find((w) => w.id === id);
+      const { branch = null, head: tip = null } = work ?? {};
+      const row = { session: id, branch, tip, why: whys.get(id) ?? null };
+      const strayed = work?.branch != null && !isMadeFor(work.cwd, work.branch);
+      const pushed = work !== undefined && (await this.#isPushed(work));
+      rows.push({ ...row, ...(strayed && { strayed }), ...(pushed && { pushed: { at: null } }) });
+    }
+    return { own, rows };
+  }
+
+  /** Whether `origin` has the commit `work` is at on its branch, which can hold more by now. */
+  async #isPushed({ branch, head }: Work): Promise<boolean> {
+    const there = branch === null ? undefined : this.#read.origin.tips.get(branch);
+    if (there === undefined || there === head) return there !== undefined;
+    return (await this.#git("rev-list", "--count", head, "--not", there)).trim() === "0";
   }
 }
 
