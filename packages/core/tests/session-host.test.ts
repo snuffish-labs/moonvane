@@ -7,6 +7,7 @@ import { trustFingerprint } from "../src/folder-settings.js";
 import type { HostPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { SESSION_CAPS } from "../src/session/caps.js";
+import { MOONVANE_AUTO_ALLOWED_TOOLS } from "../src/session/hub.js";
 import { runSession } from "../src/session/session-host.js";
 import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
@@ -192,8 +193,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done", "work_done" or "report {…}" calls that tool. What it was told back lands in
- * the file `told`, a line each, and then the turn ends.
+ * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. What it was told back lands in
+ * the file `told`, a line each, and then the turn ends. Each user message lands in the file `got`.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -215,7 +216,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (m.type === "user") {
     say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
     const text = m.message.content;
-    const [, name, input] = /^(phase_done|work_done|report) ?(.*)$/.exec(text) ?? [];
+    appendFileSync("got", JSON.stringify(text) + "\\n");
+    if (m.shouldQuery === false) return;
+    const [, name, input] = /^(phase_done|work_done|report|read_notes) ?(.*)$/.exec(text) ?? [];
     if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
@@ -362,6 +365,42 @@ describe("Claude's report tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn(`report ${JSON.stringify(report)}`))).toContain("report not found");
     expect(reports(s)).toEqual([]);
+    await s.stop();
+  }, 20_000);
+});
+
+describe("the coordinator's notes", () => {
+  it("are main's to give, to a session a coordinator started, and need no card", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator"]);
+    const asks = () => s.posted.filter((m) => m.type === "coordinate");
+    const read = s.turn('read_notes {"subject":"Reports"}');
+    await vi.waitFor(() => expect(asks()).toHaveLength(1), { timeout: 10_000 });
+    expect(asks()).toEqual([{ type: "coordinate", ask: 1, call: { tool: "read_notes", subject: "Reports" } }]);
+    s.fromMain({ type: "coordinated", ask: 1, value: { subject: "Reports", notes: [] } });
+    expect(JSON.stringify(await read)).toContain("Reports");
+    expect(MOONVANE_AUTO_ALLOWED_TOOLS.has("mcp__kladler-phase__read_notes")).toBe(true);
+    expect(JSON.stringify(await s.turn('write_note {"subject":"a"}'))).not.toContain("coordinated");
+    expect(asks()).toHaveLength(1);
+    await s.stop();
+  }, 20_000);
+
+  it("can't be read in any other session", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    expect(JSON.stringify(await s.turn("read_notes"))).toContain("read_notes not found");
+    expect(s.posted.filter((m) => m.type === "coordinate")).toEqual([]);
+    await s.stop();
+  }, 20_000);
+
+  it("reach Claude before the brief", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator"]);
+    const by = { who: "moonvane", label: "notes" };
+    s.fromMain({ type: "context", id: "notes", text: "- Reports: 1 line", by });
+    s.fromMain({ type: "say", text: "Fix it.", by: { who: "coordinator", label: "brief" } });
+    const got = join(s.project, "got");
+    await vi.waitFor(() => expect(readFileSync(got, "utf8").trim().split("\n")).toHaveLength(2), { timeout: 10_000 });
+    const [first, second] = readFileSync(got, "utf8").trim().split("\n");
+    expect(first).toContain("- Reports: 1 line");
+    expect(second).toContain("Fix it.");
     await s.stop();
   }, 20_000);
 });

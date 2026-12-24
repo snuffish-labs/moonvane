@@ -9,6 +9,7 @@ import { TOKEN_REJECTED } from "./agui.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import { isObject } from "./json-file.js";
 import {
+  NOTES_LEAD,
   NOTICE_FLAG,
   type PreviewLine,
   type RecentFolder,
@@ -44,7 +45,9 @@ export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionI
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
-  unattributed(s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
+  [s.customTitle, s.summary, s.firstPrompt]
+    .map((text) => unattributed(text ?? "").slice(0, TITLE_LIMIT))
+    .find((text) => text && !text.startsWith(NOTES_LEAD)) ?? null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
 const agentSdk = () => import("@anthropic-ai/claude-agent-sdk");
@@ -677,7 +680,10 @@ export async function historyPreview(
   read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<SessionPreview> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY)).flatMap((m) => previewLine(m) ?? []);
+  const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY))
+    .flatMap((m) => previewLine(m) ?? [])
+    // What Claude was given to know isn't what the session was asked.
+    .filter((line) => line.by?.label !== "notes");
   // A session whose first stored message is Claude's (a resumed or compacted one) has no message it started with.
   const started = lines[0]?.role === "user" ? lines[0] : null;
   return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };

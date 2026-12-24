@@ -80,6 +80,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
+import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
@@ -574,6 +575,15 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         wakes.exited(id);
         void workLeft.look();
       },
+      beforeBrief(id) {
+        try {
+          return coordinators.notesFor(id);
+        } catch (err) {
+          // Without them it still has its brief, and can start.
+          showFailure("A session started without the coordinator's notes", `reading the notes for session ${id}`)(err);
+          return null;
+        }
+      },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
         for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
@@ -958,6 +968,7 @@ const coordinators = new Coordinators({
   conversation: (claude) => historyMessages(claude),
   worktrees,
   words,
+  notes: new Notes(join(app.getPath("userData"), "coordinator-notes")),
   tookBack: (id) => wakes.tookBack(id),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });

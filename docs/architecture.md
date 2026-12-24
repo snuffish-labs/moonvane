@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, and take one back when you say so. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`); core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, and take one back when you say so. Keep the notes of a repository. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -252,6 +252,25 @@ and `passedOn` in `open-sessions.json`) for as long as that same question waits.
 to `Words`: the rule is a text until you save it. In the window a draft is a copy of that text in `RuleDrafts`
 (`src/renderer/coordinator/rule-drafts.ts`, on `SessionViews`), which the page and the conversation both read. `Wakes`
 tells the question with the end of the session's turn.
+
+**Notes.** `Notes` (`src/main/coordinator/notes.ts`) keeps what the sessions of a repository learned, a markdown file per
+subject in the profile's `coordinator-notes` ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). It
+holds nothing in memory: every call reads the files, since you may edit them, and all of it is synchronous, so two writes
+don't cross.
+
+- `write_note` is a coordinator's alone. `Coordinators` writes the name of the session with it, which has to be an open one
+  of the repository.
+
+- `read_notes` is the one `CoordinateCall` that a session a coordinator started makes too: core's `startedTools` puts it
+  beside `report`. `Coordinators` answers it for `startedBy` sessions and coordinators, from the repository of the session's
+  own folder.
+
+- `Sessions` asks `beforeBrief` for the list of subjects each time it is about to say a brief, and posts it before that as
+  a `context` message with a `SaidBy`. Claude Code answers such a message with an `init` and a `result` of its own. `Agent`
+  ends no turn on that result, and holds the session's id back until the brief's turn, since main drops the brief once
+  it hears the id. That text starts with `NOTES_LEAD`, by which `history.ts` never names a session after it.
+
+- A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
 **Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
@@ -1075,7 +1094,7 @@ packages load from their built `dist` (`npm run core:build`, part of `npm run bu
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools (and `report`, for a coordinator's session) and the `PreCompact` hooks.
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools (and `report` and `read_notes`, for a coordinator's session) and the `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
