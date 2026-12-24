@@ -82,6 +82,10 @@ describe("a coordinator's words", () => {
 
   it("keeps its own words with no sessions, while it waits for you and while it doesn't run", () => {
     expect(coordinatorStatus({ own, proposes: null, its: [] })).toBe(own);
+    const spent = { proposes: null, its: [], spent: 31 };
+    expect(coordinatorStatus({ own, ...spent })).toEqual({ ring: "idle", status: "Paused · $31 spent today" });
+    const works = row("c", { ring: "working", status: "Working" });
+    expect(coordinatorStatus({ own: works, ...spent })).toBe(works);
     const asks = row("c", { ring: "waiting", status: "Trust" });
     expect(coordinatorStatus({ own: asks, proposes: null, its: its("ww") })).toBe(asks);
     const starting = row("c", { status: "Starting", stopped: true });

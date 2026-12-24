@@ -66,8 +66,8 @@ const wanted = (name: string) => ({ name, brief: `Do ${name}.`, branch: `lanes/$
 /** Git makes several worktrees in a row, on a machine that may be busy. */
 const SLOW = { timeout: 10_000 };
 
-/** MoonVane as one launch has it, with what the last one kept in `root`. */
-async function launch() {
+/** MoonVane as one launch has it, with what the last one kept in `root`. No process starts in the `broken` folders. */
+async function launch(broken = new Set<string>()) {
   /** What Settings has. */
   const limits = { sessions: 3, turns: 40, dollars: 30, share: 80 };
   const held: CoordinatorLimits = new CoordinatorLimits({
@@ -79,8 +79,6 @@ async function launch() {
     failed: (err) => failed(err),
   });
   const processes = new Map<string, FakeProcess>();
-  /** Folders no process starts in. */
-  const broken = new Set<string>();
   const failed = vi.fn();
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
@@ -135,7 +133,7 @@ async function launch() {
   const wakes: Wakes = new Wakes({ ...about, checked: async () => null, workLeft });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
-  expect(await failures).toEqual([]);
+  expect(await failures).toHaveLength(broken.size);
   const id = first ?? (await coordinators.start(web, { mode: "auto", model: "opus" }));
 
   const heard = () => processes.get(id)?.posted ?? [];
@@ -697,6 +695,16 @@ it("keeps the day's dollars across a quit, and reads a file from before they wer
   const c = await launch();
   await c.settles(["a running", "b queued"]);
   expect(c.held.now().spentUp).toEqual({ [c.sessions.linkOf(c.id)]: 30 });
+  // It never heard why nothing woke it.
+  says(c, c.named("a").id, ...TURN);
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([]);
+  c.limits.dollars = 50;
+  c.held.look();
+  await c.settles(["a running", "b running"]);
+  expect(texts(c)).toEqual([
+    expect.stringMatching(/^14:\d\d You and your sessions had spent \$30, .+\n.+ ended a turn/),
+  ]);
 
   writeFileSync(join(root, "coordinator-limits.json"), '{"reading":null,"raisedAt":null}');
   c.held.load();
@@ -787,6 +795,14 @@ it("doesn't tell the coordinator again after a relaunch that a session's turns a
   await vi.advanceTimersByTimeAsync(WAKE_MS);
   expect(texts(c)).toEqual([expect.not.stringContaining("the person lets you")]);
   expect(await write(c, "a")).toMatchObject({ error: expect.stringContaining("Only they write to it now") });
+
+  await c.store.flushed();
+  c.store.freezeForQuit();
+  const broken = await launch(new Set(["lanes-a"]));
+  broken.limits.dollars = 50;
+  broken.held.look();
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(broken)).toEqual([]);
 });
 
 it("has no call of the coordinator's that lifts the dollars or the turns", async () => {

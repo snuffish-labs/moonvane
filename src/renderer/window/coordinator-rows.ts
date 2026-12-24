@@ -64,7 +64,8 @@ export function coordinatorStatus({
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
   const conflicts = its.filter((s) => s.conflicts).length;
   if (asks && conflicts > 0) return { ring: "waiting", status: `${conflicts} would conflict · asks you` };
-  if (its.length === 0 || own.ring === "waiting") return own;
+  if (own.ring === "waiting") return own;
+  if (its.length === 0) return aloneStatus(own, spent);
   return itsStatus(its, own.ring === "working", spent === null ? paused && windowWords(paused) : spentWords(spent));
 }
 
@@ -82,6 +83,10 @@ const windowWords = ({ used, resetsAt }: NonNullable<Limits["window"]>) =>
   `window at ${used}% · on at ${clockTime(resetsAt, Date.now())}`;
 
 const spentWords = (usd: number) => `$${usd} spent today`;
+
+/** What one without sessions says: it can have spent the day's dollars alone, or with ones you archived since. */
+const aloneStatus = (own: SessionEntry, spent: number | null): Pick<SessionEntry, "ring" | "status" | "age"> =>
+  spent !== null && own.ring === "idle" ? { ring: "idle", status: `Paused · ${spentWords(spent)}` } : own;
 
 const some = (n: number, does: string) => n > 0 && `${n} ${does}`;
 

@@ -456,7 +456,8 @@ export class Wakes {
     const { id, turns = 0, done } = session;
     const limits = this.#deps.limits();
     if (!atItsLimit(session, limits)) this.#ranOut.delete(id);
-    else if (!done && !this.#ranOut.has(id)) {
+    // Of one that hasn't run since the launch it may have heard so before that.
+    else if (!done && this.#seen.has(id) && !this.#ranOut.has(id)) {
       this.#ranOut.add(id);
       const text = `has run ${counted(turns, "turn")}: the person lets you write to a session only until it has run ${limits.turns}, so nothing more of yours goes to it. They still can.`;
       this.#note(session, by, `reached ${turns} turns`, text, { ranOut: true });
@@ -558,7 +559,12 @@ export class Wakes {
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
     if (msg.type === "idle") this.#hadWake(id);
-    if (msg.type === "ready") this.tookBack(id);
+    if (msg.type === "ready") {
+      this.tookBack(id);
+      // Nothing woke it since, so what it was to be told of that before a quit it never heard.
+      const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
+      if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
+    }
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
   }

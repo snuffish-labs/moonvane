@@ -61,7 +61,8 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 - The coordinator is woken once when the window is full, which costs it a turn. Without that it would promise that a
   session starts soon.
 - A day's dollars that are spent don't wake the coordinator by themselves, as that would cost what they save. Its next
-  wake begins with it, so it knows why nothing came.
+  wake begins with it, so it knows why nothing came, after a quit too. What happened before that quit is gone, as with
+  every wake: it reads its sessions to know how they stand.
 - A turn's cost is known when it ends, so a day can end above the number by what ran then.
 - A coordinator that you archive takes its count with it: a new one in that repository starts from nothing.
 - A coordinator can propose more than run at a time, so a card can hold more than three briefs to read. The card says
