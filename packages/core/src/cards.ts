@@ -147,7 +147,7 @@ export class CardBroker {
       this.allowed.delete(opts.toolUseID);
       if (allowed === JSON.stringify(input)) return Promise.resolve({ behavior: "allow", updatedInput: input });
       // A hook of the user's changed it since: they see what would run, again with nothing to remember.
-      return this.askApproval(toolName, input, undefined, opts.signal, agent);
+      return this.askWhole(toolName, input, opts.signal, agent);
     }
     if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
     return this.askApproval(toolName, input, opts.suggestions, opts.signal, agent);
@@ -164,12 +164,16 @@ export class CardBroker {
     signal: AbortSignal,
     agent: { agent?: string },
   ): Promise<string | null> {
-    // A tool of an MCP server says beside its address what it does there, so its card shows everything.
-    const whole = tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
-    const result = await this.askApproval(tool, input, undefined, signal, { ...agent, ...whole });
+    const result = await this.askWhole(tool, input, signal, agent);
     if (result.behavior === "deny") return result.message;
     this.allowed.set(toolUseId, JSON.stringify(input));
     return null;
+  }
+
+  /** An approval without a rule. A tool of an MCP server says beside its address what it does there, so it shows it all. */
+  private askWhole(tool: string, input: Record<string, unknown>, signal: AbortSignal, agent: { agent?: string }) {
+    const whole = tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
+    return this.askApproval(tool, input, undefined, signal, { ...agent, ...whole });
   }
 
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */

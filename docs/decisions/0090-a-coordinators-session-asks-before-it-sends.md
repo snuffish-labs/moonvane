@@ -33,14 +33,15 @@ answer does was tried on Claude Code 2.1.355, with a `git push` and a made-up AP
 - **What can't be read plainly asks when it names a push, `gh`, `az` or a write to one of their hosts,** as in `bash -c "git push"`
   or a Python script in a heredoc. An ordinary command such as `git status`, `npm test` or `git commit -m "Add the push button"`
   never does. Some harmless ones ask too, such as `sed` with "git push" in its text.
-- **An MCP tool asks when its name or what it is given points to GitHub or Azure DevOps,** unless its name says that it only reads.
+- **An MCP tool asks when its name or what it is given points to GitHub or Azure DevOps,** unless its name says that it only reads. Its
+  card shows everything it is given.
 - **A command that a skill runs while it loads is refused** instead, since Claude Code offers no card there. Claude can then run it as a
   command of its own, with the card.
 
 ## Consequences
 
 - **What it can't see still goes as the permission mode says:**
-  - a script, a task or a git hook of the repository that pushes, such as `npm run release`
+  - a script, a task or a git hook of the repository that pushes, such as a release script
   - a command hidden on purpose, such as one put together from parts or read from a file
   - an MCP tool whose name says neither where it sends nor what
   - a program that sends by itself without `git`, `gh`, `az` or their hosts in the command

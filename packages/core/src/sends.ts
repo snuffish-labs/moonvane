@@ -30,8 +30,8 @@ const HARMLESS = new Set(
 );
 /** Programs that run the command after them. */
 const WRAPPERS = new Set(["command", "env", "exec", "nice", "nohup", "sudo", "time", "timeout", "xargs"]);
-/** Programs that run what they read or are given, which can stand anywhere in the command line. */
-const RUNS_TEXT = /^((ba|da|fi|k|z)?sh|source|eval|xargs|parallel)$/;
+/** Programs that run a script file, or the text they are given or read. */
+const SHELL = /^((ba|da|fi|k|z)?sh|source|eval)$/;
 const INTERPRETER = /^(python[\d.]*|node|perl|ruby)$/;
 
 const GH_READS = new Set(["checkout", "checks", "diff", "download", "list", "status", "view", "watch"]);
@@ -39,17 +39,24 @@ const GH_PLAIN = new Set(["browse", "completion", "help", "search", "status", "v
 const AZ_READS = /^(checkout|list|list-[a-z-]+|query|show|version)$/;
 
 const HOSTS = /github\.com|ghcr\.io|dev\.azure\.com|visualstudio\.com/i;
-const ELSEWHERE = /^(https?:\/\/[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:\d+)?([/?#]|$)/i;
-const WRITES = /\b(delete|merge|patch|post|publish|push|put|upload)\b/i;
-const FETCH_WRITES = /^(-[A-Za-z\d#]*[dFKT]|--(body|config|data|form|json|post|upload)[\w-]*)/;
-/** Options of `curl` and `wget` whose value is the next word; after any other, that may be the address. */
+const ELSEWHERE = new RegExp(
+  String.raw`^(https?://[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:(\d+|${UNKNOWN}))?([/?#]|$)`,
+  "i",
+);
+const WRITES = /\b(delete|merge|patch|post|publish|push|put|upload)\b|\b(body|data|json)\s*[=:]/i;
+const CURL_WRITES = /^(-[A-Za-z\d#]*[dFKT]|--(config|data|form|json|upload)[\w-]*)/;
+const WGET_WRITES = /^--(body|post)/;
+/** Options of theirs whose value is the next word; after any other, that may be the address. */
 const FETCH_VALUES =
-  /^(-[A-Za-z\d#]*[AbdeFHmouwxX]|--(body|connect-timeout|cookie|data|form|header|json|max-time|method|output|post|proxy|referer|request|retry|user|write-out)[\w-]*)$/;
+  /^(-[A-Za-z\d#]*[AbcdDeEFHmouwxX]|--(body|ca|cert|connect-timeout|cookie|data|dump-header|form|header|json|key|max-time|method|output|post|proxy|referer|request|retry|user|write-out)[\w-]*)$/;
+/** Options that say where it goes, or hide it. */
+const FETCH_ADDRESS = /^(--(config|connect-to|resolve|url)|-[A-Za-z\d#]*K)/;
 const METHOD = /^(?:-[A-Za-z\d#]*X|--(?:method|request))(?:=?(.+))?$/;
 
 const NAMES_GIT = /(^|[^\w.])git(\.exe)?(?=["'`,\s)\]]|$)/i;
 const NAMES_PUSH = /(^|[^\w.-])(push|send-pack)(?![\w.-])/i;
-const NAMES_GIT_PUSH = /(^|[^\w.-])git-push(?=["'`\s]|$)|\bgit\.push\b/i;
+const NAMES_GIT_PUSH = /(^|[^\w.-])git-push(?=["'`\s]|$)/i;
+const NAMES_GIT_LIBRARY = /\b(import|from|require)\b.*\bgit\b/;
 const NAMES_CLI =
   /(^|[\s;|&('"`=,[]|[/\\]bin[/\\])(gh|az)(\.exe)?(?=["'`\s,;|&)\]]|$)|[/\\](gh|az)(\.exe)?["'`]?\s+[\w-]/i;
 const NAMES_FETCH = /\b(curl|wget)(\.exe)?\b/i;
@@ -58,9 +65,10 @@ const NAMES_FETCH = /\b(curl|wget)(\.exe)?\b/i;
 const names = (text: string): boolean =>
   (NAMES_GIT.test(text) && NAMES_PUSH.test(text)) ||
   NAMES_GIT_PUSH.test(text) ||
+  (NAMES_GIT_LIBRARY.test(text) && text.includes(".push(")) ||
   NAMES_CLI.test(text) ||
   (HOSTS.test(text) &&
-    (WRITES.test(text) || (NAMES_FETCH.test(text) && text.split(/["'`\s]+/).some((word) => FETCH_WRITES.test(word)))));
+    (WRITES.test(text) || (NAMES_FETCH.test(text) && text.split(/["'`\s]+/).some((word) => CURL_WRITES.test(word)))));
 
 /** A program's name without its folder, in small letters, as a Mac finds it in any. */
 const programOf = (word: string): string => (/[^/]*$/.exec(word)?.[0] ?? "").toLowerCase().replace(/\.exe$/, "");
@@ -113,11 +121,12 @@ function azSends(args: string[]): boolean {
 }
 
 /** `curl` and `wget`: a write, unless it plainly goes to another host. */
-function fetchSends(args: string[]): boolean {
-  if (!(readsOnly(args) === false || args.some((arg) => FETCH_WRITES.test(arg)))) return false;
+function fetchSends(args: string[], writes: RegExp): boolean {
+  const reads = readsOnly(args) ?? (args.some((arg) => /^(-[A-Za-z\d#]*G|--get)$/.test(arg)) || null);
+  if (reads || (reads === null && !args.some((arg) => writes.test(arg)))) return false;
   const targets = args.filter((arg, i) => !arg.startsWith("-") && !FETCH_VALUES.test(args[i - 1] ?? ""));
-  const elsewhere = targets.length > 0 && targets.every((target) => ELSEWHERE.test(target));
-  return !elsewhere || HOSTS.test(args.join(" ")) || args.some((arg) => arg.startsWith("--url"));
+  const elsewhere = targets.length > 0 && targets.every((target) => ELSEWHERE.test(target) && !HOSTS.test(target));
+  return !elsewhere || args.some((arg) => FETCH_ADDRESS.test(arg));
 }
 
 /** The command that wrappers run, or null when there is none or an option of theirs stands in the way. */
@@ -142,7 +151,7 @@ function plainly(words: string[], text: string): boolean | undefined {
   if (program.startsWith("git-")) return gitSends([program.slice(4), ...args], text);
   if (program === "gh") return ghSends(args);
   if (program === "az") return azSends(args);
-  if (program === "curl" || program === "wget") return fetchSends(args);
+  if (program === "curl" || program === "wget") return fetchSends(args, program === "curl" ? CURL_WRITES : WGET_WRITES);
   if (HARMLESS.has(program) || (program === "command" && /^-[vV]$/.test(args[0] ?? ""))) return false;
   const inner = unwrapped(words);
   return inner ? plainly(inner, text) : undefined;
@@ -156,16 +165,22 @@ function sends(command: ShellCommand, source: string): boolean {
   if (known !== undefined) return known;
   // The program itself is a variable, set anywhere before.
   if (words[0]?.includes(UNKNOWN)) return names(source) || NAMES_PUSH.test(command.text);
-  return names(runsOther(words) ? source : command.text);
+  return names(runsOther(words, source) ? source : command.text);
 }
 
-/** Whether it runs a text that its own words don't show: what a pipe brings it, or a variable holds. */
-function runsOther(words: string[]): boolean {
-  if (words[0] === "." || words.some((word) => RUNS_TEXT.test(programOf(word)))) return true;
-  const at = words.findIndex((word) => INTERPRETER.test(programOf(word)));
-  if (at < 0) return false;
+/** Whether it runs a text its own words don't show: from a pipe, a variable, or a file the same command line names twice. */
+function runsOther(words: string[], source: string): boolean {
+  if (words.some((word) => /^(xargs|parallel)$/.test(programOf(word)))) return true;
+  const twice = (file: string) => source.split(file).length > 2;
+  const at =
+    words[0] === "." ? 0 : words.findIndex((word) => SHELL.test(programOf(word)) || INTERPRETER.test(programOf(word)));
+  if (at < 0) return words[0]?.includes("/") === true && twice(words[0]);
   const args = words.slice(at + 1);
-  return args.some((arg) => arg.includes(UNKNOWN)) || !args.some((arg) => !arg.startsWith("-") || /^-[cem]/.test(arg));
+  if (args.some((arg) => arg.includes(UNKNOWN) || arg === "-s")) return true;
+  const given = INTERPRETER.test(programOf(words[at] ?? "")) ? /^-[cem]/ : /^-[a-z]*c$/;
+  if (args.some((arg) => given.test(arg))) return false;
+  const file = args.find((arg) => !arg.startsWith("-"));
+  return file === undefined || twice(file);
 }
 
 /** Whether the command line pushes, merges, or sends something to Azure DevOps or GitHub, as far as its text says. */
@@ -178,8 +193,8 @@ const TOOL_NAMES = /github|azure|devops|pull_?request|work_?item|(^|_)(ado|gh|me
 /** A name that starts by saying it reads, after the area at most, or GitHub's `pull_request_read`. */
 const TOOL_READS =
   /^([a-z\d]+_)?(describe|download|fetch|find|get|list|my|navigate|query|read|search|show|view|whoami)(_|$)|^pull_request_read$/;
-const TOOL_WRITES =
-  /(^|_)(add|approve|assign|cancel|change|close|complete|create|delete|disable|dismiss|dispatch|edit|enable|fork|link|lock|mark|merge|move|post|publish|push|remove|rename|reopen|reply|request_review|rerun|resolve|run|send|set|submit|transfer|trigger|unlock|update|upload|vote|write)(_|$)/;
+/** What isn't an area, or does something more. */
+const TOOL_WRITES = /^(add|change|create|delete|edit|mark|remove|set|update|write)_|_(and|or|then)_/;
 
 /** A tool of an MCP server: only its name and what it is given say where it sends. */
 function toolSends(tool: string, input: unknown): boolean {
@@ -188,9 +203,10 @@ function toolSends(tool: string, input: unknown): boolean {
       .replace(/([a-z\d])([A-Z])/g, "$1_$2")
       .replace(/[^A-Za-z\d]+/g, "_")
       .toLowerCase();
-  if (!TOOL_NAMES.test(plain(tool)) && !HOSTS.test(JSON.stringify(input) ?? "")) return false;
+  const given = JSON.stringify(input) ?? "";
+  if (!TOOL_NAMES.test(plain(tool)) && !HOSTS.test(given)) return false;
   const own = plain(tool.split("__").slice(2).join("__"));
-  return !TOOL_READS.test(own) || TOOL_WRITES.test(own);
+  return !TOOL_READS.test(own) || TOOL_WRITES.test(own) || /"method":"(?!get"|head")/i.test(given);
 }
 
 /** The command line a tool is given: a text, or a list of words, with those in `args` after it. */

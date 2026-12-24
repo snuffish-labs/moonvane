@@ -1,8 +1,8 @@
 // The commands a shell text runs, as far as they can be read without running it: enough to say what a command line does
 // for `sends.ts`, not a shell.
 
-/** Stands in a word for what only the shell knows: a variable, a command's output. */
-export const UNKNOWN = "\0";
+/** Stands in a word for what only the shell knows: a variable, a command's output. No text of a user's has it. */
+export const UNKNOWN = "\uE000";
 
 export type ShellCommand = {
   /** Without quotes, redirections and the shell's own words before it, such as `then`. */
@@ -115,7 +115,7 @@ class Reader {
       const c = this.source[this.at] ?? "";
       this.at += 1;
       if (c === '"') return text;
-      if (c === "$" || c === "`") text += this.expansion(c);
+      if (c === "$" || c === "`") text += this.expansion(c, true);
       else text += c === "\\" ? this.escaped() : c;
     }
     throw new Unreadable();
@@ -129,7 +129,7 @@ class Reader {
   }
 
   /** After a `$` or a backtick: reads the commands in it, and gives what stands for it in the word. */
-  private expansion(c: string): string {
+  private expansion(c: string, quoted = false): string {
     if (c === "`") {
       this.ticks += 1;
       this.script("`");
@@ -143,7 +143,8 @@ class Reader {
       return UNKNOWN;
     }
     if (next === "{") return this.braces();
-    if (next === "'") {
+    // In double quotes, as in a pattern "x$'", that is no quote.
+    if (next === "'" && !quoted) {
       const [text] = /^'(?:\\[\s\S]|[^'\\])*'/.exec(this.source.slice(this.at)) ?? [];
       if (text === undefined) throw new Unreadable();
       this.at += text.length;
@@ -162,7 +163,7 @@ class Reader {
       const c = this.source[this.at] ?? "";
       this.at += 1;
       if (c === "}") return UNKNOWN + this.source.slice(from, this.at);
-      if (c === "$" || c === "`") this.expansion(c);
+      if (c === "$" || c === "`") this.expansion(c, true);
       // Whether a quote counts here depends on what is around it.
       else if ("'\"\\".includes(c)) throw new Unreadable();
     }
@@ -213,7 +214,7 @@ class Reader {
     while (!heredoc.quoted && this.at < end) {
       const c = this.source[this.at] ?? "";
       this.at += c === "\\" ? 2 : 1;
-      if (c === "$" || c === "`") this.expansion(c);
+      if (c === "$" || c === "`") this.expansion(c, true);
     }
     this.at = this.until("\n", end) + 1;
   }
