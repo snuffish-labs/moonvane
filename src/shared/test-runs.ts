@@ -2,13 +2,46 @@
 // so the window can use it too.
 
 /**
- * A command that runs tests: a package script named test or check, or a test runner by name. The rule is the
+ * What starts a run of tests: a package script named test or check, or a test runner by name. The rule is the
  * runner's own name, so a script with another name (`npm run verify`) isn't taken for one.
  */
-const TEST_COMMAND =
-  /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|check)\b|(?:npx\s+)?(?:vitest|jest|pytest|rspec|phpunit)\b|node\s+--test\b|go\s+test\b|cargo\s+test\b|dotnet\s+test\b|mvn\s+test\b|gradle\s+test\b|playwright\s+test\b)/;
+const TEST_RUN =
+  /^(?:(?:npm|pnpm|yarn|bun) (?:run )?(?:test|check)\b|(?:\S*\/)?(?:vitest|jest|pytest|rspec|phpunit)(?:@\S*)?(?= |$)|node --test\b|(?:\S*\/)?(?:go|cargo|dotnet|mvn|gradle|playwright) test\b)/;
 
-export const isTestCommand = (command: string) => TEST_COMMAND.test(command);
+/**
+ * A word that may stand before the runner: a variable, an option, a time or a count, the shell's own words, and what
+ * runs another command.
+ */
+const BEFORE =
+  /^(?:\w+=.*|-.*|\d.*|!|if|then|else|do|while|until|time|timeout|nice|env|exec|command|sudo|xargs|xvfb-run|npx|bunx|npm|pnpm|yarn|bun|run|dlx|cross-env|dotenv|c8|nyc|(?:\S*\/)?python[\d.]*|uv|poetry|pipenv|bundle)$/;
+
+/** A container's command, up to the one it runs in there. */
+const CONTAINER = /^docker(?:-compose| compose)? (?:exec|run)(?: -\S+)* \S+ /;
+/** A shell told to run what is quoted after it. */
+const SHELL = /\b(?:ba|z)?sh -\w*c (["'])([\s\S]*?)\1/g;
+/** What only looks like a command: the text of a here-document, what is quoted, a comment. */
+const HERE_DOCUMENT = /<<-?\s*(["']?)(\w+)\1(.*\n)(?:.*\n)*?\s*\2\b/g;
+const TEXT = /"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<=^|\s)#.*/gm;
+
+function startsTests(part: string): boolean {
+  const words = part.trim().replace(CONTAINER, "").split(/\s+/);
+  for (const [at, word] of words.entries()) {
+    if (TEST_RUN.test(words.slice(at).join(" "))) return true;
+    // The word after an option can be its value: `npx -w web vitest`.
+    if (!BEFORE.test(word) && !words[at - 1]?.startsWith("-")) return false;
+  }
+  return false;
+}
+
+/** Whether a command runs tests: one of the commands in it starts a run, and doesn't only name a runner. */
+export const isTestCommand = (command: string) =>
+  command
+    .replaceAll("\\\n", " ")
+    .replace(HERE_DOCUMENT, "$3")
+    .replace(SHELL, ";$2;")
+    .replace(TEXT, '""')
+    .split(/[\n;&|(){}]/)
+    .some(startsTests);
 
 /** The line a run ends with; lines for one file or one test don't match. */
 const SUMMARY = [

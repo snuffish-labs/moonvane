@@ -62,4 +62,38 @@ describe("testCounts", () => {
     );
     expect(["npm run typecheck", "npm run verify", "git status"].some(isTestCommand)).toBe(false);
   });
+
+  it.each([
+    "cd app && CI=1 npx vitest run",
+    "timeout 60 npm test",
+    "npm run build; npx -w web vitest run | tail -5",
+    "npm run build 2>&1 && (cd api; python -m pytest -q)",
+    "for f in a b; do npx jest $f; done",
+    "# It's slow, so only the cart\nnpx vitest run cart",
+    "NODE_OPTIONS='--max-old-space-size=4096' ./node_modules/.bin/vitest run",
+    "npx playwright test --grep \\\n  cart && echo done",
+    "npm run test:unit",
+    "cat > a.test.ts <<'EOF' && npx vitest run a.test.ts\nit(1)\nEOF",
+    "git diff --name-only | xargs npx vitest related",
+    "npx cross-env CI=1 jest",
+    "docker compose exec -T web npm test",
+    ".venv/bin/python3.12 -m pytest",
+    'bash -lc "cd app && npm test"',
+  ])("takes it for a test run where a command starts: %s", (command) => {
+    expect(isTestCommand(command)).toBe(true);
+  });
+
+  it.each([
+    'git commit -m "Move the cart tests to vitest"',
+    "git commit -m 'Run them all\n\nnpm test passes; vitest too'",
+    "git commit -F - <<'EOF'\nMove the tests\n\nvitest runs them now\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nnpm test passes\nEOF\n)\"",
+    "cat vitest.config.ts",
+    "npx prettier --check vitest.config.ts",
+    "npm install -D vitest jest",
+    "grep -rn vitest src | head",
+    "ls # npm test comes later",
+  ])("doesn't take it for a test run where it only names a runner: %s", (command) => {
+    expect(isTestCommand(command)).toBe(false);
+  });
 });
