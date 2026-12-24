@@ -33,7 +33,7 @@ function ReadHead({ read }: { read: FirstRead }) {
     <>
       <header className="kd-overview-head">
         <Spark size={16} />
-        <h2 className="kd-chapter-title">Claude's first read</h2>
+        <h2 className="kd-pull-part-title">Claude's first read</h2>
         <span className="kd-threads-meta">read-only session</span>
       </header>
       <p className="kd-overview-summary">{read.summary}</p>
@@ -61,12 +61,12 @@ function ReadBody(props: { read: FirstRead; files: FileDiff[]; onShow: (path: st
     <>
       <div className="kd-overview-boxes">
         {read.comments.length > 0 && (
-          <section className="kd-chapter-files" aria-label="Where to look">
+          <section className="kd-pull-part-files" aria-label="Where to look">
             <h3 className="kd-pulls-caps">Where to look</h3>
             <ul>
               {read.comments.map((c) => (
                 <li key={`${c.path}:${c.line}`}>
-                  <span className="kd-chapter-file">
+                  <span className="kd-pull-part-file">
                     <code className="kd-post-where">
                       {c.path.slice(c.path.lastIndexOf("/") + 1)}:{c.line}
                     </code>
@@ -84,7 +84,7 @@ function ReadBody(props: { read: FirstRead; files: FileDiff[]; onShow: (path: st
           </section>
         )}
         {read.chapters && (
-          <section className="kd-chapter-files" aria-label="What changed">
+          <section className="kd-pull-part-files" aria-label="What changed">
             <h3 className="kd-pulls-caps">What changed</h3>
             <ul>
               {read.chapters.map((c) => {

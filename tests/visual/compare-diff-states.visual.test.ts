@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { diffPages, dragOver, lineWith, placeOf } from "./diff-page.js";
+import { diffPages, dragOver, lineWith, pixel, placeOf } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -24,22 +24,6 @@ async function compare(page: Page, name: string, mode: string) {
 /** To the top, as the boards are. */
 const toTop = (article: Locator) => article.locator("..").evaluate((diffs) => diffs.scrollTo(0, 0));
 
-/** The colour of the pixel at a place in the window, as the eye gets it: grounds, bands and marks drawn over each other. */
-async function pixel(page: Page, at: { x: number; y: number }): Promise<string> {
-  const shot = await page.screenshot({ clip: { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 } });
-  return page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = new OffscreenCanvas(1, 1).getContext("2d");
-    canvas?.drawImage(image, 0, 0);
-    return `#${[...(canvas?.getImageData(0, 0, 1, 1).data ?? [])]
-      .slice(0, 3)
-      .map((v) => v.toString(16).padStart(2, "0"))
-      .join("")}`;
-  }, shot.toString("base64"));
-}
-
 /** A place `x` along a line's code and near its top, clear of the letters: what stands there is ground alone. */
 async function groundOf(line: Locator, x: number) {
   const box = await line.first().locator(".kd-diff-code").boundingBox();
@@ -57,6 +41,7 @@ const GROUNDS = {
     writing: { add: "#545668", del: "#694c6b" },
     commented: { add: "#3f464e", del: "#573b52" },
     uses: { add: "#31433c", del: "#4c3740" },
+    split: { del: "#694c6b", ctx: "#584c72", cursor: "#6f5475", rest: "#412a32" },
   },
   latte: {
     hover: { line: "#e6e8ed", name: "#d1c1ed", guide: "#dce0e8", number: "rgb(92, 95, 119)" },
@@ -65,6 +50,7 @@ const GROUNDS = {
     writing: { add: "#bfb6e6", del: "#d6a8e9" },
     commented: { add: "#c9cde3", del: "#e5bee7" },
     uses: { add: "#c8dfd0", del: "#e6ced4" },
+    split: { del: "#d6a8e9", ctx: "#cbb2f3", cursor: "#cda2e3", rest: "#f2d9dc" },
   },
 };
 
@@ -189,6 +175,29 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
       del: await at(lineWith(article, "Chunk(40)")),
     }).toEqual(GROUNDS[mode].uses);
     await compare(page, "DX-uses", mode);
+    await page.close();
+  });
+
+  it("holds a selection on one side of Split as DX-split", async () => {
+    const { page, article } = await open(mode);
+    await page.getByRole("button", { name: "Split" }).click();
+    const old = (no: number) => article.locator(`.kd-review-row:has(.kd-diff-line[data-old="${no}"]:not([data-new]))`);
+    // To where the board stands: line 20 under the class line.
+    await old(20).evaluate((row) => {
+      const diffs = row.closest(".kd-review-diffs");
+      const down = row.getBoundingClientRect().top - (diffs?.getBoundingClientRect().top ?? 0);
+      diffs?.scrollBy(0, down - 67);
+    });
+    const [from, to] = [await placeOf(old(20), "pallets"), await placeOf(old(25), "room")];
+    await dragOver(page, { x: from.left, y: from.y }, { x: to.right, y: to.y });
+    await page.getByText("old line 25, Col 21 · 182 selected").waitFor();
+    expect({
+      del: await pixel(page, { x: from.left + 1, y: from.top + 1 }),
+      ctx: await pixel(page, await groundOf(old(24), 16)),
+      cursor: await pixel(page, await groundOf(old(25), 16)),
+      rest: await pixel(page, await groundOf(old(25), -8)),
+    }).toEqual(GROUNDS[mode].split);
+    await compare(page, "DX-split", mode);
     await page.close();
   });
 });

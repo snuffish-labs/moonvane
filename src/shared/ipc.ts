@@ -418,6 +418,8 @@ export type WorkspacesBridge = {
   move(session: string, to: Target): Promise<void>;
   /** Shows a session in its pane and focuses it in its workspace. */
   activate(session: string): Promise<void>;
+  /** Pins a session's workspace, or takes its pin off. */
+  pin(session: string, on: boolean): Promise<void>;
   /** Sets a divider: the split's first side takes `ratio` of the space. */
   resize(split: string, ratio: number): Promise<void>;
   /** Gives every split in a workspace an even share. */
@@ -783,8 +785,12 @@ export type PullsBridge = {
   ): Promise<PostOutcome>;
   /** The files you marked viewed in a pull request in the inbox, each with the version you saw (PL8). */
   viewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ViewedFile[]>;
-  /** Marks a file of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */
-  markViewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">, file: ViewedFile, on: boolean): Promise<void>;
+  /** Marks files of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  markViewed(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    files: readonly ViewedFile[],
+    on: boolean,
+  ): Promise<void>;
   /**
    * Opens `path` inside the local checkout configured for `repoKey` ("organization/repository id") in Antigravity, at
    * `line` (null: the top). Rejects when no checkout is configured or the path leads outside it.

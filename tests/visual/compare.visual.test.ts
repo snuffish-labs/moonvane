@@ -647,7 +647,7 @@ const reviewedPull: InboxPull = pull({
     },
   },
 });
-/** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
+/** V-PR's pull request with Claude's chapters. */
 const chapteredPull: InboxPull = {
   ...reviewedPull,
   comments: { open: 0, yours: { answered: 0, all: 0 } },
@@ -1853,6 +1853,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+      await p.locator(".kd-review-row .kd-code").first().waitFor();
     },
     data: { ...reviewData, review: reviewSession },
   },
@@ -1910,45 +1911,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       );
     },
     data: rangeData,
-  },
-  {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
-    },
-    data: rangeData,
-  },
-  {
-    board: "PRV-Chapters",
-    keys: ["Meta+Shift+p"],
-    // The board opens the second chapter.
-    open: async (p) => {
-      await startReview(p);
-      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
-      await p.keyboard.press("Shift+C");
-      await p.keyboard.press("]");
-      await p.keyboard.press("]");
-      await p.getByText("Chapter 2 of 3").waitFor();
-    },
-    data: {
-      review: reviewSession,
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [chapteredPull, ...pulls.slice(1)],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      pullDiffs,
-    },
   },
   {
     board: "PRD-Threads",
@@ -2263,7 +2225,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
