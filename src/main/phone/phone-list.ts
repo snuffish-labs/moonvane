@@ -26,7 +26,10 @@ type Sources = {
   nameOf: (id: string) => string;
   working: (id: string) => boolean;
   doing: ReadonlyMap<string, Doing>;
-  latest: (id: string) => LatestTurn | null;
+  /** Of a session by its link, as a phone names it: ids start again at 1 each launch, and a page can outlast one. */
+  latest: (link: string) => LatestTurn | null;
+  /** What you wrote on a phone that Claude in that session doesn't have yet. */
+  unread: (link: string) => string[];
 };
 
 /** An entry's line: an approval's says what it would run, as you decide by that. */
@@ -69,9 +72,16 @@ const waitingOf = ({ cards, entries }: Sources): Counted[] => [
   ...counted(entries).filter((e) => !("sessionId" in e)),
 ];
 
-function waitingRow(entry: Counted, { nameOf, answered }: Sources): PhoneRow {
-  const row = { id: entry.card.id, session: sessionOf(entry), name: aboutOf(entry, nameOf), at: entry.since };
-  const sent = answered.find(({ item }) => item === entry);
+const linkOf = (id: string | null, { sessions }: Sources) => sessions.find((s) => s.id === id)?.link ?? null;
+
+/** The answer to a card that is in the outbox. By its ids: a surface that Claude changes meanwhile is another object. */
+const answerOf = (entry: Counted, { answered }: Sources) =>
+  answered.find(({ item }) => item.card.id === entry.card.id && item.sessionId === sessionOf(entry));
+
+function waitingRow(entry: Counted, from: Sources): PhoneRow {
+  const session = linkOf(sessionOf(entry), from);
+  const row = { id: entry.card.id, session, name: aboutOf(entry, from.nameOf), at: entry.since };
+  const sent = answerOf(entry, from);
   return sent
     ? { ...row, ring: "done", line: answeredWord(sent), until: sent.until }
     : { ...row, ring: "waiting", line: lineOf(entry) };
@@ -79,7 +89,7 @@ function waitingRow(entry: Counted, { nameOf, answered }: Sources): PhoneRow {
 
 const sessionRow = (s: SessionInfo, from: Sources): PhoneRow => ({
   id: s.id,
-  session: s.id,
+  session: s.link ?? null,
   name: from.nameOf(s.id),
   ...stateOf(s, from),
   at: s.activeAt ?? s.startedAt,
@@ -107,9 +117,9 @@ function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
 }
 
 function cardOf({ session, card }: PhoneAt, from: Sources): PhoneCard | null {
-  const entry = waitingOf(from).find((e) => e.card.id === card && sessionOf(e) === session);
-  if (!entry || from.answered.some(({ item }) => item === entry)) return null;
-  const { cwd } = from.sessions.find((s) => s.id === session) ?? {};
+  const entry = waitingOf(from).find((e) => e.card.id === card && linkOf(sessionOf(e), from) === session);
+  if (!entry || answerOf(entry, from)) return null;
+  const { cwd } = from.sessions.find((s) => s.link === session) ?? {};
   const title = wordsOf(entry).row;
   return {
     id: entry.card.id,
@@ -122,16 +132,14 @@ function cardOf({ session, card }: PhoneAt, from: Sources): PhoneCard | null {
 }
 
 /** Whether a message would reach Claude: not once Claude Code ended in it, though its process may still run. */
-export const takesMessages = ({ state, stoppedAt, coordinator }: SessionInfo): boolean =>
-  // A coordinator that an error stopped goes on when you write to it.
-  state === "running" && (stoppedAt === undefined || coordinator !== undefined);
+export const takesMessages = ({ state, gone }: SessionInfo): boolean => state === "running" && !gone;
 
-function openSession(id: string | null, from: Sources): PhoneSession | null {
-  const info = from.sessions.find((s) => s.id === id);
-  if (!info) return null;
-  const waits = waitingOf(from).find((e) => sessionOf(e) === id && !from.answered.some(({ item }) => item === e));
+function openSession(link: string | null, from: Sources): PhoneSession | null {
+  const info = from.sessions.find((s) => s.link === link);
+  if (!info || link === null) return null;
+  const waits = waitingOf(from).find((e) => sessionOf(e) === info.id && !answerOf(e, from));
   const { session: _, ...row } = waits ? waitingRow(waits, from) : sessionRow(info, from);
-  return { ...row, id: info.id, running: takesMessages(info), latest: from.latest(info.id) };
+  return { ...row, id: link, running: takesMessages(info), latest: from.latest(link), unread: from.unread(link) };
 }
 
 /** What a phone shows that has `at` open. */

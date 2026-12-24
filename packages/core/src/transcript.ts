@@ -31,6 +31,8 @@ const lastPart = (m: UIMessage) =>
  */
 export class Transcript {
   private proc = new StreamProcessor();
+  /** The user messages by id that MoonVane gave Claude to know. */
+  private given = new Set<string>();
 
   /** `history` seeds the transcript with a past session's messages (a switch to that session). */
   constructor(history: UIMessage[] = []) {
@@ -73,6 +75,11 @@ export class Transcript {
   /** User message `id` was written by someone else. */
   markSaid(id: string, by: SaidBy): void {
     this.flag(id, SAID_FLAG, by);
+  }
+
+  /** User message `id` is what MoonVane gave Claude to know, in nobody's name. */
+  markGiven(id: string): void {
+    this.given.add(id);
   }
 
   /** The turn that user message `id` asked for starts. */
@@ -196,11 +203,12 @@ export class Transcript {
   }
 
   /** The last turn's words, in the order they were said: the user's own, those sent into it, and Claude's. */
-  latest(): Omit<LatestTurn, "waiting"> {
+  latest(): LatestTurn {
     const all = this.proc.getMessages();
-    const from = all.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    // What Claude was given to know between turns starts none.
+    const from = all.findLastIndex((m) => m.role === "user" && m.metadata?.[TURN_FLAG]);
     const words = all.slice(Math.max(from, 0)).flatMap((m): LatestTurn["words"] => {
-      if (m.role === "system" || m.metadata?.[SAID_FLAG]) return [];
+      if (m.role === "system" || m.metadata?.[SAID_FLAG] || this.given.has(m.id)) return [];
       const text = m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : []));
       return text.length > 0 ? [{ from: m.role === "user" ? "you" : "claude", text: text.join("\n\n") }] : [];
     });

@@ -33,7 +33,7 @@ export type PhoneState = {
  */
 export type PhoneRow = {
   id: string;
-  /** The session it opens, or whose card it is; null for what comes from no session. */
+  /** The link of the session it opens, or whose card it is, which a relaunch keeps; null for what comes from no session. */
   session: string | null;
   name: string;
   line: string;
@@ -46,11 +46,13 @@ export type PhoneRow = {
 /** What a paired phone shows first: what needs you, in Needs you's order, then the other sessions, the latest first. */
 export type PhoneList = { computer: string; waiting: PhoneRow[]; sessions: PhoneRow[] };
 
-/** A session's page: its row, and its last turn once its process has told it. */
+/** A session's page: its row, with its link as the id, and its last turn once its process has told it. */
 export type PhoneSession = Omit<PhoneRow, "session"> & {
   /** It can take a message. */
   running: boolean;
   latest: LatestTurn | null;
+  /** What you wrote on a phone that Claude doesn't have yet. */
+  unread: string[];
 };
 
 /** A card's page; `elsewhere` is one that a phone can't answer. */

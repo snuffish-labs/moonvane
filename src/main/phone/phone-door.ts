@@ -111,12 +111,12 @@ export class PhoneDoor {
       });
     });
     this.server = server;
-    this.beat = setInterval(() => this.tell(true), BEAT_MS);
     return new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(port, "127.0.0.1", () => {
         server.off("error", reject);
         server.on("error", this.deps.onError);
+        this.beat = setInterval(() => this.tell(true), BEAT_MS);
         const address = server.address();
         if (address && typeof address === "object") resolve(address.port);
         else reject(new Error("The phone's port has no number"));

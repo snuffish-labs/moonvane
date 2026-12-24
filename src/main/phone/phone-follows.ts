@@ -1,4 +1,5 @@
-// The last turns of the sessions that phones show (decision 1651): a session tells it only while one does.
+// The last turns of the sessions that phones show (decision 1651), by their links: a session tells it only while one
+// does.
 
 import type { FollowMsg, HostMsg, LatestTurn } from "@moonvane/core/protocol";
 

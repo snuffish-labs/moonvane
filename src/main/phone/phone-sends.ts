@@ -12,8 +12,10 @@ export type Refusal = { status: 400 | 409; why: string };
 
 type Deps = {
   needsYou: Pick<NeedsYou, "card" | "hold" | "undo">;
-  /** Gives a session a message of the user's; false when it doesn't run. */
-  write: (session: string, text: string) => boolean;
+  /** The session a phone names by its link; null once it is archived. */
+  sessionOf: (link: string) => string | null;
+  /** Gives a session, by its link, a message of the user's; false when it doesn't run. */
+  write: (link: string, text: string) => boolean;
 };
 
 const GONE = "This no longer waits. It was answered on your computer, or its session went on without it.";
@@ -50,18 +52,22 @@ function answerTo(card: Ask, answer: unknown): AnswerMsg | SurfaceReplyMsg | nul
 }
 
 /** What each path does with what a phone sent it: null once done. */
-export function phoneSends({ needsYou, write }: Deps): Record<keyof PhoneSends, (sent: unknown) => Refusal | null> {
+export function phoneSends({
+  needsYou,
+  sessionOf,
+  write,
+}: Deps): Record<keyof PhoneSends, (sent: unknown) => Refusal | null> {
   /** The card a request names. */
   const named = (sent: unknown) =>
     isObject(sent) && typeof sent.session === "string" && typeof sent.card === "string"
-      ? { session: sent.session, card: sent.card, answer: sent.answer }
+      ? { session: sessionOf(sent.session), card: sent.card, answer: sent.answer }
       : null;
   return {
     "/api/answer": (sent) => {
       const to = named(sent);
       if (!to) return { status: 400, why: "MoonVane got an answer it can't read." };
-      const card = needsYou.card(to.session, to.card);
-      if (!card) return { status: 409, why: GONE };
+      const card = to.session === null ? undefined : needsYou.card(to.session, to.card);
+      if (!card || to.session === null) return { status: 409, why: GONE };
       const msg = answerTo(card, to.answer);
       if (!msg) return { status: 400, why: NOT_HERE };
       return needsYou.hold(to.session, msg) === null ? { status: 409, why: GONE } : null;
@@ -69,7 +75,7 @@ export function phoneSends({ needsYou, write }: Deps): Record<keyof PhoneSends, 
     "/api/undo": (sent) => {
       const to = named(sent);
       if (!to) return { status: 400, why: "MoonVane got an undo it can't read." };
-      return needsYou.undo(to.card, to.session)
+      return to.session !== null && needsYou.undo(to.card, to.session)
         ? null
         : { status: 409, why: "Too late to undo: that answer has left." };
     },

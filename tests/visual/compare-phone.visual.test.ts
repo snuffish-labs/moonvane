@@ -103,7 +103,8 @@ const card: PhoneCard = {
 };
 const asking: PhoneSession = {
   ...{ id: "a", name: "Refund table", line: "Approve Bash", ring: "waiting", at: ago(4), running: true },
-  latest: { words: [said("Tests pass. I want to push the branch so the pull request updates.")], waiting: [] },
+  latest: { words: [said("Tests pass. I want to push the branch so the pull request updates.")] },
+  unread: [],
 };
 const options = [
   { label: "All of them", description: "The list looks as you left it" },
@@ -124,8 +125,8 @@ const rounding: PhoneSession = {
       wrote("Round once, on the order, not on every line."),
       said("The total is rounded once now. I am running the tests to see that the receipt lines still add up."),
     ],
-    waiting: [],
   },
+  unread: [],
 };
 const OPEN = {
   a: { card, session: asking },
@@ -279,7 +280,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
         onError: (e) => errors.push(e),
       },
     );
-    const running: SessionInfo = { id: "1", cwd: "/work/shop-web", state: "running", startedAt: ago(9) };
+    const running: SessionInfo = { id: "1", cwd: "/work/shop-web", state: "running", startedAt: ago(9), link: "1" };
     deps.shown = (at) =>
       phoneShownOf(at, {
         ...{ cards: queue.listed, answered: queue.answered, entries: queue.waiting, sessions: [running] },
@@ -287,9 +288,11 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
         working: () => false,
         doing: new Map(),
         latest: () => null,
+        unread: () => [],
       });
     deps.sends = phoneSends({
       needsYou: queue,
+      sessionOf: (link) => link,
       write: (session, text) => {
         sent.push([session, text]);
         return true;

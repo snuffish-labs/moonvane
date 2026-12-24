@@ -46,6 +46,7 @@ beforeEach(() => {
   );
   sends = phoneSends({
     needsYou: queue,
+    sessionOf: (link) => (link === "gone" ? null : link),
     write: (session, text) => {
       if (session === "stopped") return false;
       got.push([session, text]);
@@ -92,6 +93,8 @@ it("refuses an answer to a card that was answered on the computer meanwhile, and
   const refused = sends["/api/answer"]({ session: "1", card: "c1", answer: { decision: "deny" } });
   expect(refused).toMatchObject({ status: 409, why: expect.stringContaining("This no longer waits") });
   expect(got).toHaveLength(1);
+  expect(answer("c1", { decision: "allow" }, "gone")).toBe(409);
+  expect(sends["/api/undo"]({ session: "gone", card: "c1" })?.status).toBe(409);
 });
 
 it("refuses Always, trust and whatever else a card's page doesn't offer", () => {

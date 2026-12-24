@@ -3,6 +3,8 @@ import { errorText } from "../error-text.js";
 
 /** How long the page waits before it asks again. */
 const AGAIN_MS = 3000;
+/** How long it waits to hear why: a request into a network that is gone can hang for minutes. */
+const WHY_MS = 5000;
 /** Two beats missed: the network can drop without the browser noticing. */
 const QUIET_MS = 2.5 * BEAT_MS;
 
@@ -17,10 +19,11 @@ export type Heard = {
 /** Why the list can't be followed, or null when this phone isn't paired; an event stream doesn't say. */
 async function trouble(): Promise<string | null> {
   try {
-    const reply = await fetch("/api/computer");
+    const reply = await fetch("/api/computer", { signal: AbortSignal.timeout(WHY_MS) });
     if (reply.ok) return "MoonVane stopped answering.";
     return reply.status === 401 ? null : await reply.text();
   } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") return "Your computer doesn't answer.";
     return errorText(err);
   }
 }

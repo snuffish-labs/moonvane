@@ -30,6 +30,7 @@ import {
   type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
+  type WriteMsg,
 } from "../protocol.js";
 import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
@@ -200,7 +201,7 @@ export class SessionHub {
   private bashRun: AbortController | null = null;
   private held: (() => void)[] = [];
   /** What MoonVane says next, and what the user wrote on a phone (without `by`), once nothing runs. */
-  private unsaid: (Omit<SayMsg, "type"> | { text: string; by?: never; id?: never })[] = [];
+  private unsaid: (Omit<SayMsg, "type"> | (Omit<WriteMsg, "type"> & { by?: never }))[] = [];
   /** Main follows the last turn, and the timer that tells it of a change. */
   private followed = false;
   private telling: unknown = null;
@@ -558,6 +559,7 @@ export class SessionHub {
     this.setBusy(false);
     this.broadcast(this.hello());
     this.tellAsked();
+    this.tellLatest();
   }
 
   /** Handles an inbound client or host message. */
@@ -766,6 +768,7 @@ export class SessionHub {
     if (this.openTurns.length > 0) this.transcript.addSteered(text, [], id);
     else this.transcript.addContext(text, id);
     if (by) this.transcript.markSaid(id, by);
+    else this.transcript.markGiven(id);
     this.broadcastSnapshot();
   }
 
@@ -794,7 +797,7 @@ export class SessionHub {
     if (this.stopped || this.agent?.isClosed) {
       this.runNextCommand();
       const said = this.unsaid.flatMap(({ by }) => (by ? [by] : []));
-      // What the user wrote stays: the phone they wrote it on puts it back in its field.
+      // What the user wrote waits for Claude to go on, as their phone says.
       this.unsaid = this.unsaid.filter(({ by }) => !by);
       for (const by of said) this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
       return;
@@ -806,13 +809,15 @@ export class SessionHub {
     }
     const next = this.unsaid.shift();
     if (next?.by) this.submit(next.text, undefined, [], next);
-    else if (next) this.submitSent(next.text, undefined, []);
+    else if (next) {
+      this.submitSent(next.text, undefined, []);
+      this.opts.onHostMsg?.({ type: "wrote", id: next.id });
+    }
   }
 
   /** A message of the user's from a phone, which can't hold it until the turn ends as the window does. */
-  write(text: string): void {
-    this.unsaid.push({ text });
-    this.tellLatest();
+  write({ id, text }: Omit<WriteMsg, "type">): void {
+    this.unsaid.push({ id, text });
     this.sayNext();
   }
 
@@ -827,8 +832,7 @@ export class SessionHub {
     if (!this.followed || this.telling !== null) return;
     this.telling = this.clock.setTimeout(() => {
       this.telling = null;
-      const waiting = this.unsaid.filter((m) => !m.by).map((m) => m.text);
-      if (this.followed) this.opts.onHostMsg?.({ type: "latest", turn: { ...this.transcript.latest(), waiting } });
+      if (this.followed) this.opts.onHostMsg?.({ type: "latest", turn: this.transcript.latest() });
     }, LATEST_MS);
   }
 

@@ -80,7 +80,8 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   await door.close();
-  rmSync(dir, { recursive: true, force: true });
+  // It may still write when a phone was seen.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 it("lets a paired phone in, also after a restart, and keeps no secret it could be paired with", async () => {
@@ -277,4 +278,18 @@ it("takes what a paired phone sends from its own page alone, and says why someth
   expect(await ask("/api/answer", cookie, "not JSON")).toMatchObject({ status: 409, body: "This no longer waits." });
   await ask("/api/answer", cookie, `"${"x".repeat(130_000)}"`);
   expect(received).toEqual([{ pick: "å" }, null, null]);
+});
+
+it("leaves nothing running when another program has the port", async () => {
+  const timers = vi.spyOn(globalThis, "setInterval");
+  const second = new PhoneDoor(phones, {
+    host: () => null,
+    webDist: dir,
+    shown: () => list,
+    sends: {},
+    onOpen: () => undefined,
+    onError: () => undefined,
+  });
+  await expect(second.open(port)).rejects.toThrow("EADDRINUSE");
+  expect(timers).not.toHaveBeenCalled();
 });

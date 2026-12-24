@@ -6,6 +6,7 @@ import type { Entry, Waiting } from "../../../src/shared/cards.js";
 
 const session = (id: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
+  link: `link-${id}`,
   cwd: "/work/shop-web",
   state: "running",
   startedAt: 1,
@@ -24,8 +25,8 @@ const sources = (sessions: SessionInfo[], entries: Entry[] = [], busy: string[] 
     ["b", { name: "mcp__github__get_issue" }],
     ["c", { name: "mcp__kladler-phase__report" }],
   ]),
-  latest: (id: string) =>
-    id === "1" ? { words: [{ from: "claude" as const, text: "Tests pass." }], waiting: [] } : null,
+  latest: (id: string) => (id === "link-1" ? { words: [{ from: "claude" as const, text: "Tests pass." }] } : null),
+  unread: (id: string) => (id === "link-a" ? ["Then this"] : []),
 });
 const from = (...args: Parameters<typeof sources>) => phoneListOf(sources(...args));
 
@@ -39,10 +40,10 @@ it("puts what needs you on top in Needs you's order, and lists its session once"
   ] as unknown as Entry[];
   const { waiting, sessions } = from([session("1"), session("2"), session("3")], entries);
   expect(waiting).toEqual([
-    { id: "c2", session: "2", name: "Session 2", line: "Which layout?", ring: "waiting", at: 5 },
+    { id: "c2", session: "link-2", name: "Session 2", line: "Which layout?", ring: "waiting", at: 5 },
     {
       id: "c1",
-      session: "1",
+      session: "link-1",
       name: "Session 1",
       line: "Approve Bash: git push origin refund-table",
       ring: "waiting",
@@ -89,24 +90,28 @@ it("keeps an answered card's row where it was until its answer goes, with what y
   const waits = ["s", "waiting", "Which layout?", undefined];
   expect(said({ decision: "allow" })).toEqual([["c1", "done", "Allowed", 99], waits]);
   expect(said({ decision: "deny" })).toEqual([["c1", "done", "Denied", 99], waits]);
+  // Claude revised the surface after you picked: the queue has a new one, and the answer the one you saw.
+  const reply = { type: "surface-reply", id: "s", reply: "" };
+  const picked = [{ item: { ...layout }, msg: reply, until: 99 } as unknown as Answered];
+  expect(from([session("2")], [entries[1] as Entry], [], picked).waiting[0]).toMatchObject({ ring: "done", until: 99 });
 });
 
 it("shows an open card with all it asks and its session's last words, and none once it is answered or gone", () => {
   const entries = [approval, layout] as unknown as Entry[];
   const all = sources([session("1", { state: "running" }), session("2")], entries);
-  const shown = phoneShownOf({ session: "1", card: "c1" }, all);
+  const shown = phoneShownOf({ session: "link-1", card: "c1" }, all);
   expect(shown.card).toEqual({
     ...{ id: "c1", name: "Session 1", folder: "shop-web", title: "Approve Bash?", at: 9 },
     ask: { kind: "approval", detail: "git push" },
   });
   expect(shown.session?.latest?.words).toEqual([{ from: "claude", text: "Tests pass." }]);
-  expect(phoneShownOf({ session: "2", card: "s" }, all).card?.ask).toEqual({
+  expect(phoneShownOf({ session: "link-2", card: "s" }, all).card?.ask).toEqual({
     kind: "pick",
     choices: [{ id: "a", title: "Compact" }],
   });
-  expect(phoneShownOf({ session: "2", card: "c1" }, all).card).toBeNull();
+  expect(phoneShownOf({ session: "link-2", card: "c1" }, all).card).toBeNull();
   const answered = [{ item: entries[0], msg: { type: "answer", id: "c1", answer: {} }, until: 99 } as Answered];
-  expect(phoneShownOf({ session: "1", card: "c1" }, { ...all, answered }).card).toBeNull();
+  expect(phoneShownOf({ session: "link-1", card: "c1" }, { ...all, answered }).card).toBeNull();
 });
 
 it("leaves to the computer what isn't one answer, or comes from no session", () => {
@@ -121,8 +126,8 @@ it("leaves to the computer what isn't one answer, or comes from no session", () 
   ] as unknown as Entry[];
   const all = sources([session("1"), session("2")], entries);
   const asks = [
-    { session: "1", card: "t" },
-    { session: "2", card: "s" },
+    { session: "link-1", card: "t" },
+    { session: "link-2", card: "s" },
     { session: null, card: "m" },
   ].map((at) => phoneShownOf(at, all).card?.ask.kind);
   expect(asks).toEqual(["elsewhere", "elsewhere", "elsewhere"]);
@@ -130,12 +135,15 @@ it("leaves to the computer what isn't one answer, or comes from no session", () 
 
 it("says of an open session whether it can take a message", () => {
   const all = sources([session("1", { state: "stopped" }), session("a")], [], ["a"]);
-  expect(phoneShownOf({ session: "1", card: null }, all).session).toMatchObject({ running: false, line: "Stopped" });
-  expect(phoneShownOf({ session: "a", card: null }, all).session).toMatchObject({
-    ...{ running: true, ring: "working", line: "Run the tests", latest: null },
+  expect(phoneShownOf({ session: "link-1", card: null }, all).session).toMatchObject({
+    running: false,
+    line: "Stopped",
   });
-  const ended = sources([session("1", { stoppedAt: 5 }), session("2", { stoppedAt: 5, coordinator: {} as never })]);
-  expect(["1", "2"].map((id) => phoneShownOf({ session: id, card: null }, ended).session?.running)).toEqual([
+  expect(phoneShownOf({ session: "link-a", card: null }, all).session).toMatchObject({
+    ...{ running: true, ring: "working", line: "Run the tests", latest: null, unread: ["Then this"] },
+  });
+  const ended = sources([session("1", { stoppedAt: 5, gone: true }), session("2", { stoppedAt: 5 })]);
+  expect(["1", "2"].map((id) => phoneShownOf({ session: `link-${id}`, card: null }, ended).session?.running)).toEqual([
     false,
     true,
   ]);

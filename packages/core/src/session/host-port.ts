@@ -70,7 +70,7 @@ function speaks(hub: SessionHub, data: unknown): boolean {
   if (unsay) hub.unsay(unsay);
   // What a phone asks for through main: a message of the user's, or the session's last turn.
   const write = writeMsgOf(data);
-  if (write) hub.write(write.text);
+  if (write) hub.write(write);
   const follow = followMsgOf(data);
   if (follow) hub.follow(follow.on);
   return [say, unsay, write, follow].some((msg) => msg !== null);

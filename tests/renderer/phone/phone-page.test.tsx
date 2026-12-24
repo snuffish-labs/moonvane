@@ -23,7 +23,8 @@ const words = (text: string) => [{ from: "claude" as const, text }];
 const SESSION: NonNullable<PhoneShown["session"]> = {
   ...{ id: "2", name: "Checkout copy", ring: "working", line: "Run the tests", at: Date.now() - 6 * 60_000 },
   running: true,
-  latest: { words: [{ from: "you", text: "Round once" }, ...words("It is **rounded** once.")], waiting: [] },
+  latest: { words: [{ from: "you", text: "Round once" }, ...words("It is **rounded** once.")] },
+  unread: [],
 };
 const CARD: NonNullable<PhoneShown["card"]> = {
   ...{ id: "c1", name: "Refund table", folder: "shop-web", title: "Approve Bash?", at: Date.now() - 4 * 60_000 },
@@ -147,9 +148,19 @@ it("notices a computer that went silent, and asks again at once when the page is
   paired = true;
   render(<PhonePage />);
   await screen.findByText("Refund table");
-  vi.stubGlobal("fetch", () => new Promise(() => undefined));
+  vi.stubGlobal("fetch", (_: string, { signal }: RequestInit) => {
+    return new Promise((_ok, fail) => signal?.addEventListener("abort", () => fail(signal.reason)));
+  });
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const gone = new AbortController();
+    setTimeout(() => gone.abort(new DOMException("Too long", "TimeoutError")), ms);
+    return gone.signal;
+  });
   await act(() => vi.advanceTimersByTimeAsync(40_000));
   expect(streams.at(-1)?.closed).toBe(true);
+  expect(streams).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByText(/^Can't reach studio-mac/)).toBeDefined();
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
   await waitFor(() => expect(streams).toHaveLength(2));
 });
@@ -281,8 +292,7 @@ it("shows a session's last turn and sends it what you write, which waits while t
   await press("Send");
   expect(posted).toEqual([["/api/message", { session: "2", text: "Then this" }]]);
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("");
-  const latest = { words: words("Working on it."), waiting: ["Then this"] };
-  act(() => streams.at(-1)?.say({ ...LIST, session: { ...SESSION, latest } }));
+  act(() => streams.at(-1)?.say({ ...LIST, session: { ...SESSION, unread: ["Then this"] } }));
   expect(screen.getByText("Then this").nextSibling?.textContent).toBe("Goes to Claude when this turn ends");
 });
 
@@ -299,14 +309,24 @@ it("keeps what you wrote when it can't be sent, also while you look elsewhere", 
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this");
 });
 
-it("says that a session stopped, and gives back what still waited for its turn", async () => {
+it("says that a session stopped, and when what still waits goes", async () => {
   await open("Checkout copy", { session: SESSION });
   type("Message Claude", "And this");
-  const latest = { words: words("Working on it."), waiting: ["Then this"] };
-  const stopped = { ...SESSION, ring: "idle" as const, line: "Stopped", running: false, latest };
+  const stopped = { ...SESSION, ring: "idle" as const, line: "Stopped", running: false, unread: ["Then this"] };
   act(() => streams.at(-1)?.say({ ...LIST, session: stopped }));
-  act(() => streams.at(-1)?.say({ ...LIST, session: { ...stopped } }));
   expect(screen.getByText("Stopped. It can't take a message until it runs on your computer.")).toBeDefined();
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this\n\nAnd this");
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("And this");
+  expect(screen.getByText("Then this").nextSibling?.textContent).toBe("Goes to Claude when it runs again");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+});
+
+it("keeps what you type on while a message goes", async () => {
+  await open("Checkout copy", { session: SESSION });
+  type("Message Claude", "Run the tests");
+  let arrive: (reply: Response) => void = () => undefined;
+  vi.stubGlobal("fetch", () => new Promise<Response>((ok) => (arrive = ok)));
+  await press("Send");
+  type("Message Claude", "Run the tests and the linter");
+  await act(async () => arrive(new Response(null, { status: 204 })));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("and the linter");
 });

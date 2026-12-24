@@ -478,14 +478,15 @@ describe("a session as a phone follows it", () => {
     const { hub, tab, calls, main, posted, latest } = following();
     hub.handle(tab, { type: "send", text: "First this" });
     main({ type: "follow", on: true });
-    main({ type: "write", text: "Then this" });
+    main({ type: "write", id: "w1", text: "Then this" });
     expect(calls).toMatchObject({ sent: ["First this"], steered: [] });
-    expect(latest()).toEqual([{ words: [{ from: "you", text: "First this" }], waiting: ["Then this"] }]);
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "First this" }] }]);
     hub.setBusy(false);
     hub.onAgentChunk(ended);
     expect(calls.sent).toEqual(["First this", "Then this"]);
     expect(posted).toContainEqual({ type: "sent", text: "Then this" });
-    expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }], waiting: [] }]);
+    expect(posted).toContainEqual({ type: "wrote", id: "w1" });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }] }]);
   });
 
   it("tells the last turn's words in their order, gathered, and only while main follows", () => {
@@ -507,21 +508,42 @@ describe("a session as a phone follows it", () => {
       { from: "claude", text: "It is rounded once now." },
       { from: "you", text: "And the tests?" },
     ];
-    expect(latest()).toEqual([{ words: turn, waiting: [] }]);
+    expect(latest()).toEqual([{ words: turn }]);
     main({ type: "follow", on: false });
     hub.onAgentChunk(ended);
     expect(latest()).toEqual([]);
   });
 
-  it("keeps what still waits when the session stops, so the phone has it back", () => {
-    const { hub, tab, sent, calls, main, latest } = following();
+  it("doesn't say that Claude has what still waits when the session stops", () => {
+    const { hub, tab, sent, calls, main, posted } = following();
     hub.handle(tab, { type: "send", text: "First this" });
     main({ type: "follow", on: true });
-    main({ type: "write", text: "Then this" });
+    main({ type: "write", id: "w1", text: "Then this" });
     hub.onAgentExit();
     expect(calls.sent).toEqual(["First this"]);
-    expect(latest().at(-1)?.waiting).toEqual(["Then this"]);
+    expect(posted).not.toContainEqual({ type: "wrote", id: "w1" });
     expect(notices(sent)).toEqual([]);
+  });
+
+  it("leaves out what MoonVane gave Claude to know, and keeps the turn before it", () => {
+    const { hub, tab, main, latest } = following();
+    const agent = { append: () => undefined };
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "Round once" });
+    hub.addContext(agent, "In a turn");
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    hub.addContext(agent, "Kim pushed 2 commits");
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Round once" }] }]);
+  });
+
+  it("tells the conversation that a rewind leaves", () => {
+    const { hub, tab, main, latest } = following();
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "Round once" });
+    latest();
+    hub.reset({ cwd: "/w", sessionId: null, forkOf: null });
+    expect(latest()).toEqual([{ words: [] }]);
   });
 });
 

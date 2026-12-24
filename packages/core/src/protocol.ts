@@ -106,6 +106,8 @@ export type HostMsg =
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
   | { type: "rate-limits"; rateLimits: RateLimit[] }
+  /** Claude has the message of the user's that a `WriteMsg` with this `id` brought. */
+  | { type: "wrote"; id: string }
   /** The tool call under way that Claude began last, whenever that changes; null while none is. */
   | { type: "doing"; call: Doing | null }
   /** The last turn, soon after each change to it, while main follows the session (`FollowMsg`). */
@@ -148,8 +150,6 @@ export type LatestTurn = {
   words: { from: "you" | "claude"; text: string }[];
   /** What broke the turn, where an error ended it. */
   failed?: string;
-  /** What you wrote from a phone that Claude gets once nothing runs. */
-  waiting: string[];
 };
 
 /** What a session tells the coordinator that started it; only `done` always says something. */
@@ -243,7 +243,7 @@ export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidB
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
 /** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
-export type WriteMsg = { type: "write"; text: string };
+export type WriteMsg = { type: "write"; id: string; text: string };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
 /**
@@ -346,7 +346,7 @@ function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | nu
   return whole ? { type: "failed", error, tries, gone } : null;
 }
 
-function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
+function namedOf(type: "session" | "told" | "wrote", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
 }
@@ -545,14 +545,12 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 /** The messages of one type each, by that type. */
 function latestOf(turn: unknown): HostMsg | null {
   if (typeof turn !== "object" || turn === null) return null;
-  const { words, waiting, failed } = turn as Record<string, unknown>;
+  const { words, failed } = turn as Record<string, unknown>;
   const ok =
     Array.isArray(words) &&
     words.every(
       (w: LatestTurn["words"][number] | null) => (w?.from === "you" || w?.from === "claude") && isText(w.text),
     ) &&
-    Array.isArray(waiting) &&
-    waiting.every(isText) &&
     (failed === undefined || isText(failed));
   return ok ? { type: "latest", turn: turn as LatestTurn } : null;
 }
@@ -583,7 +581,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
-  if (t === "session" || t === "told") return namedOf(t, m.id);
+  if (t === "session" || t === "told" || t === "wrote") return namedOf(t, m.id);
   return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }
 
@@ -738,8 +736,8 @@ export function sayMsgOf(data: unknown): SayMsg | null {
 /** What the user wrote on a phone, checked where it enters the host; null for anything else. */
 export function writeMsgOf(data: unknown): WriteMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, text } = data as Record<string, unknown>;
-  return type === "write" && typeof text === "string" ? { type, text } : null;
+  const { type, id, text } = data as Record<string, unknown>;
+  return type === "write" && isText(id) && typeof text === "string" ? { type, id, text } : null;
 }
 
 /** Whether main follows the last turn, checked where it enters the host; null for anything else. */

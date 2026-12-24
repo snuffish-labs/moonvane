@@ -176,7 +176,7 @@ body {
 /* Stays while a long turn scrolls under it. */
 .kp-top {
   position: sticky;
-  z-index: 1;
+  z-index: var(--z-raised);
   top: calc(-1 * var(--space-2));
   display: flex;
   flex: none;
@@ -234,10 +234,10 @@ body {
   line-height: var(--leading-read);
   overflow-wrap: anywhere;
 }
-.kp-said > * {
+.kp .kp-said > * {
   margin: 0;
 }
-.kp-said > * + * {
+.kp .kp-said > * + * {
   margin-top: var(--space-3);
 }
 .kp-said :is(h1, h2, h3, h4, h5, h6) {
@@ -247,7 +247,7 @@ body {
   line-height: var(--leading-base);
 }
 .kp-said :is(ul, ol) {
-  padding-left: var(--space-5);
+  padding-left: var(--space-6);
 }
 .kp-said a {
   color: var(--accent);

@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phone-messages.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -1128,7 +1128,9 @@ answer goes through Needs you's outbox as one from the window does, so it can be
 card is answered only by what its page offered, and main refuses Always, trust and every kind but an approval, a question
 and a surface's single choice. Undo takes an answer back out of the outbox. A message goes to the session's host as a
 `WriteMsg`, which holds it until nothing runs and then gives it to Claude as the user's own: a phone is put away long
-before a turn ends, so the page can't hold it as the window does.
+before a turn ends, so the page can't hold it as the window does. Until the host says `wrote`, `phone-messages.json` keeps
+it, and the session's next process gets it again. A phone names a session by its link, since ids start again at each
+launch and an open page can outlast one.
 
 **Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

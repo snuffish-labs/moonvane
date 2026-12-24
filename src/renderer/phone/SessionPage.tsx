@@ -27,7 +27,7 @@ function State({ session, now }: { session: PhoneSession; now: number }) {
 
 /** Board PH-session: its latest turn, and a field to write to it. */
 export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props) {
-  const { id, name, ring, running, latest } = session;
+  const { id, name, ring, running, latest, unread } = session;
   const now = useNow(heard, 30_000);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,13 +37,9 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
   // biome-ignore lint/correctness/useExhaustiveDependencies: new words are what moves the end.
   useEffect(() => {
     if (atEnd.current && body.current) body.current.scrollTop = body.current.scrollHeight;
-  }, [latest, problem]);
-  const kept = running ? "" : (latest?.waiting.join("\n\n") ?? "");
-  // It stopped before it took these: they are yours again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when they come back.
-  useEffect(() => {
-    if (kept && !draft.includes(kept)) onDraft([kept, draft].filter(Boolean).join("\n\n"));
-  }, [kept]);
+  }, [latest, unread, problem]);
+  const typed = useRef(draft);
+  typed.current = draft;
   const write = async () => {
     setBusy(true);
     const why = await send("/api/message", { session: id, text: draft });
@@ -51,7 +47,8 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
     setProblem(why);
     if (why === null) {
       atEnd.current = true;
-      onDraft("");
+      // You may have typed on while it went.
+      onDraft(typed.current.startsWith(draft) ? typed.current.slice(draft.length).trimStart() : typed.current);
     }
   };
   return (
@@ -77,14 +74,13 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
           );
         })}
         <State session={session} now={now} />
-        {running &&
-          latest?.waiting.map((text, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: they go in this order, and two can be the same.
-            <div key={i} className="kp-waits">
-              <p className="kp-mine">{text}</p>
-              <p className="kp-note">Goes to Claude when this turn ends</p>
-            </div>
-          ))}
+        {unread.map((text, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: they go in this order, and two can be the same.
+          <div key={i} className="kp-waits">
+            <p className="kp-mine">{text}</p>
+            <p className="kp-note">Goes to Claude when {running ? "this turn ends" : "it runs again"}</p>
+          </div>
+        ))}
         {problem && <Problem>{problem}</Problem>}
       </div>
       <form

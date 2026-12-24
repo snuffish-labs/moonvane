@@ -33,7 +33,7 @@ import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
-import type { Doing, HostMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -104,6 +104,7 @@ import { NeedsYou } from "./needs-you/needs-you.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
 import { phoneShownOf, takesMessages } from "./phone/phone-list.js";
+import { PhoneMessages } from "./phone/phone-messages.js";
 import { phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
@@ -1336,12 +1337,29 @@ function onDoing(id: string, call: Doing | null): void {
 /** What a phone shows of a session: the call under way, and its last turn while one has it open. */
 function tellPhones(id: string, msg: HostMsg): void {
   if (msg.type === "doing") onDoing(id, msg.call);
-  phoneFollows.heard(id, msg);
+  const link = sessions?.linkOf(id);
+  if (link === undefined) return;
+  phoneFollows.heard(link, msg);
+  phoneMessages.heard(link, msg);
 }
-const phoneFollows = new PhoneFollows(
-  (id, msg) => sessions?.send(id, msg),
-  () => phoneLink.listChanged(),
-);
+const byLink = (link: string) => sessions?.list().find((s) => s.link === link);
+function sendTo(link: string, msg: FollowMsg | WriteMsg): void {
+  const info = byLink(link);
+  if (info) sessions?.send(info.id, msg);
+}
+const phoneFollows = new PhoneFollows(sendTo, () => phoneLink.listChanged());
+const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-messages.json"), {
+  send: sendTo,
+  changed: () => phoneLink.listChanged(),
+  onError: (err) => log.error("keeping what you wrote on your phone", err),
+});
+/** Takes what you wrote on a phone to a session; false when it doesn't run. */
+function writeTo(link: string, text: string): boolean {
+  const info = byLink(link);
+  if (!info || !takesMessages(info)) return false;
+  phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
+  return true;
+}
 const phoneLink = new PhoneLink({
   phones,
   tailscale: new Tailscale(),
@@ -1357,15 +1375,15 @@ const phoneLink = new PhoneLink({
         nameOf: (id) => sessionMeta(id).sessionName,
         working: (id) => sessions?.working(id) ?? false,
         doing,
-        latest: (id) => phoneFollows.latest(id),
+        latest: (link) => phoneFollows.latest(link),
+        unread: (link) => phoneMessages.waiting(link),
       }),
     sends: phoneSends({
       needsYou,
-      write: (id, text) =>
-        (sessions?.list().some((s) => s.id === id && takesMessages(s)) && sessions.send(id, { type: "write", text })) ??
-        false,
+      sessionOf: (link) => byLink(link)?.id ?? null,
+      write: writeTo,
     }),
-    onOpen: (ids) => phoneFollows.want(ids),
+    onOpen: (links) => phoneFollows.want(links),
   },
   onChange: (state) => settingsWin?.webContents.send("phone:changed", state),
   onError: (what, err) => log.error(what, err),
@@ -1522,6 +1540,13 @@ app.whenReady().then(async () => {
         reportError(
           "MoonVane can't read your paired phones",
           withErrorId(`Pair them again in Settings › Phone. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
+      phoneMessages.load().catch((err: unknown) => {
+        const id = log.error("reading phone-messages.json", err);
+        reportError(
+          "MoonVane can't read what you wrote on your phone",
+          withErrorId(`Claude won't get it. ${err instanceof Error ? err.message : String(err)}`, id),
         );
       }),
       claudeAccount.load(),

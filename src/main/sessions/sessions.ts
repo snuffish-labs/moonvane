@@ -154,6 +154,8 @@ export type SessionInfo = {
    * turn, until its next one: nothing but you or a wake has it take one, and it gets no wake.
    */
   stoppedAt?: number;
+  /** Claude Code ended in it, so it needs a restart to go on, though its process may still run. */
+  gone?: true;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
@@ -601,7 +603,7 @@ export class Sessions {
     }
     const { cwd, resume } = start;
     const entry = open ?? this.register({ ...start, activeAt: Date.now() }, null);
-    const { exitCode: _code, error: _error, stoppedAt: _at, ...info } = entry.info;
+    const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
     if (info.cwd !== cwd) entry.resume = null;
     entry.resume ??= resume;
@@ -995,13 +997,13 @@ export class Sessions {
   /** Claude Code ended in a session, or an error ended a coordinator's turn. An ordinary session's waits for you either way. */
   private onFailed(entry: Entry, { error, gone }: Extract<HostMsg, { type: "failed" }>): void {
     if (!gone && !entry.info.coordinator) return;
-    entry.info = { ...entry.info, error, stoppedAt: Date.now() };
+    entry.info = { ...entry.info, error, stoppedAt: Date.now(), ...(gone && { gone }) };
     this.changed();
   }
 
   /** A coordinator that stopped goes on: you wrote to it, or rewound it to before the turn that failed. */
   private goesOn(entry: Entry): void {
-    const { stoppedAt, error: _, ...going } = entry.info;
+    const { stoppedAt, error: _, gone: _gone, ...going } = entry.info;
     if (stoppedAt === undefined) return;
     entry.info = going;
     this.changed();
@@ -1240,7 +1242,7 @@ export class Sessions {
   }
 
   private fresh(entry: Entry): Promise<void> {
-    const { exitCode: _code, error: _error, stoppedAt: _at, ...before } = entry.info;
+    const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...before } = entry.info;
     const { readingPush: _reading, asked: _asked, worktreeOf: _of, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
