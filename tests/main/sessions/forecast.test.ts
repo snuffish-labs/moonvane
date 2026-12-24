@@ -316,7 +316,7 @@ describe("which sessions' work would conflict", () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(failed).toHaveBeenCalledExactlyOnceWith(main, expect.any(Error));
     expect(String(failed.mock.calls[0]?.[1])).toMatch(
-      /git merge-tree failed .*usage: git merge-tree.*\. A merge forecast needs git 2\.38 or newer$/,
+      /git merge-tree failed .*usage: git merge-tree.*\. This needs git 2\.38 or newer$/,
     );
     await said({});
   });

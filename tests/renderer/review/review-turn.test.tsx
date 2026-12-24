@@ -51,6 +51,20 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
   });
 
+  it("switches to Branch vs main when a finished plan asks, or to the session when the work is on main itself", async () => {
+    const file = { path: "a.ts", status: "added" as const, binary: false, added: 1, removed: 0, blob: "1", hunks: [] };
+    diff.mockResolvedValue([file]);
+    render(view("branch"));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));
+    const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+    expect(pressed("Branch vs main")).toBe("true");
+    cleanup();
+    diff.mockResolvedValue([]);
+    render(view("branch"));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
+    expect(pressed("Whole session")).toBe("true");
+  });
+
   it("switches to Branch vs main for a file the session's work would conflict in", async () => {
     render(view({ path: "src/needs-you.ts", branch: true }));
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));

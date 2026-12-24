@@ -10,11 +10,13 @@ import { type Checked, isTestCommand, testCounts } from "../../shared/test-runs.
 
 /**
  * A phase that ended, with MoonVane's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
- * the pull request (null when nothing could tell), and the tokens the session's context holds.
+ * the pull request (null when nothing could tell), and the tokens the session's context holds. `plan` names the plan
+ * when every other phase of it is done too, so the plan is; null while one is left.
  */
 export type PhaseDone = {
   phase: number;
   name: string;
+  plan: string | null;
   file: string;
   ticked: boolean;
   tests: TestRun | null;

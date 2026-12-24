@@ -460,6 +460,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
           />
@@ -971,6 +972,18 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     writeText.mockRejectedValueOnce(new Error("The clipboard is busy"));
     fireEvent.click(screen.getByRole("button", { name: "Copy DSL" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't copy the DSL: The clipboard is busy");
+  });
+
+  it("sends the surface with ⌘↵ in it, but not from the buttons after it", () => {
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "checks" wait=true { text "Hi" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    const onReply = vi.fn();
+    render(<SurfaceStage store={store} onReply={onReply} onAction={() => undefined} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Copy DSL" }), { key: "Enter", metaKey: true });
+    expect(onReply).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByText("Hi"), { key: "Enter", metaKey: true });
+    expect(onReply).toHaveBeenCalledOnce();
   });
 
   it("saves the shown surface as a template in the session's folder, and says when it couldn't", async () => {

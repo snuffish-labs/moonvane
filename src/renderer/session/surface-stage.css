@@ -39,7 +39,8 @@
   flex: 1 1 0;
 }
 /* It takes focus only to be read and scrolled, so it shows no ring. */
-.kd-session-stage-pane:focus {
+.kd-session-stage-pane:focus,
+.kd-stage-primary:focus {
   outline: none;
 }
 
@@ -67,7 +68,9 @@
   position: relative;
 }
 
+/* Its height is known to the header, which stays in view only where there is room. */
 .kd-session-stage-pane {
+  container: kd-stage-scroll / size;
   box-sizing: border-box;
   flex: 0 0 var(--kd-stage-width);
   min-width: var(--stage-min);
@@ -97,6 +100,38 @@
 .kd-stage-primary .kd-surf-title {
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
+}
+/*
+ * The header stays in view while its surface scrolls, so Hide stage and Restore are always at hand. Where what scrolls
+ * is lower than this it would cover most of the surface, so there it scrolls away.
+ */
+@container kd-stage-scroll (min-height: 240px) {
+  .kd-stage-primary .kd-surf-top {
+    container-type: scroll-state;
+    position: sticky;
+    top: 0;
+    z-index: var(--z-raised);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-bottom: calc(-1 * var(--space-3));
+    padding-bottom: var(--space-3);
+    background: var(--surface);
+  }
+  /* Focus lands under the header, not behind it: a title, who asked and a row of buttons. */
+  .kd-stage-primary .kd-surf-top ~ * :is(a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-top: calc(2 * var(--control-md) + 3 * var(--space-4));
+  }
+}
+@container scroll-state(stuck: top) {
+  /* It sticks under the pane's padding; this covers what scrolls through that, and draws the line under the header. */
+  .kd-surf-top::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-4)) 0 0;
+    border-bottom: var(--rule) solid var(--line);
+    background: var(--surface);
+  }
 }
 
 .kd-stage-strip {
@@ -199,14 +234,18 @@
   min-height: 0;
 }
 
-/* Split with the expanded dock, the stage fills its pane and each side scrolls on its own, at its share of it. */
-.kd-stage[data-split] {
+/* Over a dock the stage fills its pane and the primary surface scrolls on its own, so its header stays to the end. */
+.kd-stage[data-docked="true"] {
   flex: 1 1 0;
   min-height: 0;
 }
-.kd-stage[data-split] > .kd-stage-primary {
-  flex: var(--kd-split) 1 0;
+.kd-stage[data-docked="true"] > .kd-stage-primary {
   overflow-y: auto;
+}
+/* Split with the expanded dock, each side scrolls at its share of the stage. */
+.kd-stage[data-split] > .kd-stage-primary {
+  container: kd-stage-scroll / size;
+  flex: var(--kd-split) 1 0;
 }
 .kd-stage[data-split] > .kd-stage-dock {
   flex: calc(1 - var(--kd-split)) 1 0;
@@ -346,11 +385,12 @@
   .kd-divider.kd-stage-divider {
     display: none;
   }
-  .kd-stage[data-split] {
+  .kd-stage[data-docked="true"] {
     flex: none;
   }
-  .kd-stage[data-split] > .kd-stage-primary,
+  .kd-stage[data-docked="true"] > .kd-stage-primary,
   .kd-stage[data-split] .kd-stage-dock-body {
+    container: none;
     flex: none;
     overflow-y: visible;
   }
