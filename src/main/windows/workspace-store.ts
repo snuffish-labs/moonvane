@@ -29,8 +29,11 @@ import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
 
-/** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026). */
-type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
+/**
+ * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
+ * `quitAt` is when MoonVane quit; null while it runs, so also after a crash.
+ */
+type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[]; quitAt: number | null };
 
 /** What a launch reads: the file, and why its workspaces were left out, when they were. */
 type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
@@ -50,11 +53,13 @@ export type RestoreOptions = {
 export type RestoreResult = {
   first: string | null;
   failures: Promise<string[]>;
+  /** When MoonVane quit last; null when it ended without a quit. */
+  quitAt: number | null;
 };
 
 /**
  * Owns the live sidebar workspaces, their serialized persistence in `open-sessions.json`, and launch restore.
- * Call `freezeForQuit()` before `sessions.stopAll()` so quitting keeps the last open set intact on disk.
+ * Call `freezeForQuit()` before the sessions stop, so quitting keeps the last open set intact on disk.
  */
 export class WorkspaceStore {
   private workspaces: Workspace[] = [];
@@ -76,8 +81,10 @@ export class WorkspaceStore {
     return this.saving;
   }
 
-  /** Freezes persistence for quitting, so stopping every session leaves the last open set intact on disk. */
+  /** Keeps when MoonVane quits, then freezes persistence, so stopping every session leaves the last open set intact on disk. */
   freezeForQuit(): void {
+    // Without a session there is nothing to tell, and the file may be one that couldn't be read.
+    if (!this.frozen && this.sessions && this.sessions.list().length > 0) this.save(this.sessions, Date.now());
     this.frozen = true;
   }
 
@@ -141,8 +148,9 @@ export class WorkspaceStore {
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
-      return { sessions: [], workspaces: [], layoutError: null };
+      return { sessions: [], workspaces: [], quitAt: null, layoutError: null };
     });
+    const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
@@ -178,22 +186,23 @@ export class WorkspaceStore {
     }));
     const settled = (...more: Promise<unknown>[]) =>
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-    if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled() };
+    if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled(), quitAt };
     const cwd = projectFolder(opts.dir, opts.baseDir);
-    // A coordinator there can't work in the folder, so it is no session to open the launch on.
-    const there = back.find((s, i) => s.cwd === cwd && !saved.sessions[i]?.coordinator);
+    // A coordinator there can't work in the folder, and a queued one doesn't yet, so neither opens the launch.
+    const works = (s: OpenSession | undefined) => s && !s.coordinator && s.queued === null;
+    const there = back.find((s, i) => s.cwd === cwd && works(saved.sessions[i]));
     if (there) {
       // Should it not come back, the launch folder gets a new session all the same.
       const fresh = there.back.then((ok) =>
         ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
       );
-      return { first: there.id, failures: settled(fresh) };
+      return { first: there.id, failures: settled(fresh), quitAt };
     }
     try {
-      return { first: await sessions.start(cwd, null), failures: settled() };
+      return { first: await sessions.start(cwd, null), failures: settled(), quitAt };
     } catch (err) {
       fail(`Starting a session in ${cwd}`, err);
-      return { first: back[0]?.id ?? null, failures: settled() };
+      return { first: back[0]?.id ?? null, failures: settled(), quitAt };
     }
   }
 
@@ -213,8 +222,9 @@ export class WorkspaceStore {
     if (!this.frozen && this.sessions) this.save(this.sessions);
   }
 
-  private save(sessions: Sessions): void {
-    const open: OpenSessions = { sessions: sessions.open(), workspaces: toSaved(this.workspaces, sessions.openIds()) };
+  private save(sessions: Sessions, quitAt: number | null = null): void {
+    const workspaces = toSaved(this.workspaces, sessions.openIds());
+    const open: OpenSessions = { sessions: sessions.open(), workspaces, quitAt };
     this.saving = this.saving
       .then(() => writeOpenSessions(this.deps.file, open))
       .catch((err: unknown) => {
@@ -232,9 +242,13 @@ export class WorkspaceStore {
  */
 async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return { sessions: [], workspaces: [], layoutError: null };
+  if (data === undefined) return { sessions: [], workspaces: [], quitAt: null, layoutError: null };
   // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
-  const { sessions, workspaces = [] } = Array.isArray(data)
+  const {
+    sessions,
+    workspaces = [],
+    quitAt = null,
+  } = Array.isArray(data)
     ? { sessions: data }
     : typeof data === "object" && data !== null
       ? (data as Record<string, unknown>)
@@ -243,10 +257,14 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const list = sessions.map((item: unknown) => openSessionOf(item, file));
   if (list.some((s) => s.startedBy !== null && !list[s.startedBy]?.coordinator))
     throw new Error(`${file}: a session was started by one that is no coordinator`);
+  if (list.some((s) => s.queued !== null && (s.startedBy === null || s.brief === null)))
+    throw new Error(`${file}: a queued session has no coordinator or no brief`);
+  if (quitAt !== null && typeof quitAt !== "number") throw new Error(`${file}: quitAt is not a time`);
   try {
-    return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), layoutError: null };
+    return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), quitAt, layoutError: null };
   } catch (err) {
-    return { sessions: list, workspaces: [], layoutError: err instanceof Error ? err : new Error(String(err)) };
+    const layoutError = err instanceof Error ? err : new Error(String(err));
+    return { sessions: list, workspaces: [], quitAt, layoutError };
   }
 }
 
@@ -292,12 +310,14 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     brief = null,
     activeAt = null,
     begunAt = null,
+    queued = null,
     turns = 0,
     tokens = 0,
     wakes = 0,
     link = null,
     lookedAt = null,
     passedOn = null,
+    cut = false,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -307,6 +327,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (activeAt !== null && typeof activeAt !== "number") throw new Error(`${file}: a session's activeAt is not a time`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
+  if (typeof cut !== "boolean") throw new Error(`${file}: a session's cut is not true or false`);
   // Files written before the model picker have no model.
   return {
     cwd,
@@ -330,10 +351,13 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     brief: textOf(brief, "brief is not text", file),
     activeAt,
     ...ranOf(begunAt, turns, tokens, wakes, file),
+    // Files written before sessions waited in a queue have none that do.
+    queued: textOf(queued, "queued is not a branch", file),
     // Files written before a coordinator's links kept across launches have none.
     link: textOf(link, "link is not text", file),
     lookedAt: lookedAtOf(lookedAt, file),
     passedOn: passedOnOf(passedOn, file),
+    cut,
   };
 }
 

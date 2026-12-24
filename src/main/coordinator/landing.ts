@@ -379,7 +379,7 @@ export class Landings {
     const list = this.#list();
     const home = list.find((s) => s.id === id)?.cwd;
     if (home === undefined) return;
-    const its = list.filter((s) => s.startedBy === id);
+    const its = list.filter((s) => s.startedBy === id && s.state !== "queued");
     const known = this.#of(id);
     const kept = this.#idsOf(id);
     const yours = kept.length > 0;

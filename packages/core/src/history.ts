@@ -353,6 +353,27 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
   return all.length > limit ? all.slice(all.length - limit) : all;
 }
 
+/** Whether an entry holds words of the user's, or in their place, that begin a turn. */
+function beginsTurn(m: SessionMessage, blocks: Block[]): boolean {
+  if (m.type !== "user" || userEntryKind(blocks) !== "wake") return false;
+  const { isCompactSummary, isQueuedCommand } = m as StoredFacts;
+  return !isCompactSummary && !isQueuedCommand && blocks.some((b) => userPart(b, null)?.type === "text");
+}
+
+/** The tool Claude called last in the last turn of the stored session `id`; null when it called none there. */
+export async function lastTool(id: string, read?: MessagesFn): Promise<string | null> {
+  let tool: string | null = null;
+  for (const m of await storedMessages(id, read)) {
+    // A subagent's calls are its own.
+    if (m.parent_tool_use_id) continue;
+    const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
+    if (beginsTurn(m, blocks)) tool = null;
+    const call = m.type === "assistant" ? blocks.findLast((b) => b.type === "tool_use") : undefined;
+    if (call) tool = String(call.name);
+  }
+  return tool;
+}
+
 /** The words of a user message, without image placeholders, for matching a live message to a stored one. */
 export function promptText(m: UIMessage): string {
   return m.parts

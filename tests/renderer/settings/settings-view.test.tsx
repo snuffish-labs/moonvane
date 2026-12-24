@@ -231,11 +231,33 @@ describe("the Settings window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
     expect(checked("Start the next on its own")).toEqual([true]);
-    expect(checked("60%")).toEqual([true]);
+    const at = within(screen.getByRole("radiogroup", { name: "Suggest a handoff at" }));
+    expect(at.getByRole("radio", { name: "60%" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByText("Ask"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("phaseEnd", "ask"));
-    fireEvent.click(screen.getByText("70%"));
+    fireEvent.click(at.getByText("70%"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("handoffAt", "70"));
+  });
+
+  it("picks what a coordinator is held to, each with the default picked at first", async () => {
+    const onChange = view();
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    const row = (name: string) => within(screen.getByRole("radiogroup", { name }));
+    const sessions = row("Sessions at a time");
+    const share = row("No new sessions past this share of the 5-hour window");
+    expect(sessions.getByRole("radio", { name: "3" }).getAttribute("aria-checked")).toBe("true");
+    expect(share.getByRole("radio", { name: "80%" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sessions.getByText("4"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("coordinatorSessions", "4"));
+    fireEvent.click(share.getByText("70%"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("coordinatorShare", "70"));
+    const [turns, dollars] = [row("Turns per session"), row("Dollars per day")];
+    expect(turns.getByRole("radio", { name: "40" }).getAttribute("aria-checked")).toBe("true");
+    expect(dollars.getByRole("radio", { name: "$30" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(turns.getByText("60"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("coordinatorTurns", "60"));
+    fireEvent.click(dollars.getByText("$50"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("coordinatorDollars", "50"));
   });
 
   it("finds the handoff rows by search", () => {

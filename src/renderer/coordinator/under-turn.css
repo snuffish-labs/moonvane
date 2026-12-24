@@ -4,6 +4,21 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* As the notice over what it decided (decided.css). */
+.kd-under-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: var(--chat-text);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--focus-width) solid var(--waiting);
+  background: var(--waiting-surface);
+}
+.kd-under-notice > p {
+  margin: 0;
+}
 .kd-under-caption {
   max-width: var(--chat-text);
   margin: 0;

@@ -8,6 +8,7 @@ import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";
+import type { LimitNotice } from "./limit-words.js";
 import "./under-turn.css";
 
 /** `Last woken 08:58, when #42 ended a turn.`; null for one that never was. */
@@ -78,6 +79,23 @@ function ruleWords(drafted: boolean, question: AskingOne | undefined): string | 
   return question?.onRule === null ? "Saved as a standing rule. It covers the next time, not this one." : null;
 }
 
+/** What the 5-hour window holds back, with Raise for today where that helps (board CO-limit), or that you raised it. */
+function Limit({ notice, keys, onRaise }: { notice: LimitNotice; keys: boolean; onRaise: () => void }) {
+  useSingleKey(keys && notice.raise, "⇧l", onRaise);
+  return (
+    <div className="kd-under-notice" role="status">
+      <p>
+        <strong>{notice.title}</strong> {notice.text}
+      </p>
+      {notice.raise && (
+        <Button variant="secondary" kbd="⇧L" onClick={onRaise}>
+          Raise for today
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function UnderTurn(props: {
   /** A card or screen of its sessions waits for you in Needs you. */
   cards: boolean;
@@ -86,6 +104,8 @@ export function UnderTurn(props: {
   drafted: boolean;
   /** The session that stopped first; undefined for none. */
   stopped: StoppedOne | undefined;
+  /** What the 5-hour window does to its sessions; null for nothing. */
+  limit: LimitNotice | null;
   /** Its conversation, which holds each wake. */
   messages: readonly UIMessage[];
   /** What the turn decided without you stands over this, and says enough of when. */
@@ -93,15 +113,18 @@ export function UnderTurn(props: {
   /** The view is the shown one, so R, ↵ and ⌘↵ act on it. */
   keys: boolean;
   onNeedsYou: () => void;
+  /** Lets new sessions start past the share of the 5-hour window, for today. */
+  onRaise: () => void;
   /** Shows its Landing; undefined while there is nothing to land. */
   onLanding: (() => void) | undefined;
 }) {
-  const { cards, question, drafted, stopped, messages, decided, keys, onNeedsYou, onLanding } = props;
+  const { cards, question, drafted, stopped, limit, messages, decided, keys, onNeedsYou, onRaise, onLanding } = props;
   const acts = cards || question !== undefined || stopped !== undefined;
-  const caption = ruleWords(drafted, question) ?? (acts || decided ? null : wokenWords(messages, Date.now()));
+  const caption = ruleWords(drafted, question) ?? (acts || decided || limit ? null : wokenWords(messages, Date.now()));
   if (!acts && onLanding) return <ToLanding keys={keys} onLanding={onLanding} />;
   return (
     <>
+      {limit && <Limit notice={limit} keys={keys} onRaise={onRaise} />}
       {acts && (
         <div className="kd-under-actions">
           {cards && (

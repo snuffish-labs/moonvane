@@ -37,14 +37,14 @@ describe("UsageMeters", () => {
     const trigger = screen.getByRole("button", { name: /^Usage and limits/ });
     expect(trigger.textContent).toBe("Usage and limits:5h limit 42%week —");
     fireEvent.click(trigger);
-    expect(screen.getByRole("meter", { name: "5-hour limit used" }).getAttribute("aria-valuenow")).toBe("42");
+    expect((await screen.findByRole("meter", { name: "5-hour limit used" })).getAttribute("aria-valuenow")).toBe("42");
     expect(screen.getByText("Resets in 2h 10m")).toBeTruthy();
     const rows = screen.getAllByRole("row").map((r) => r.textContent);
     expect(rows).toEqual(["shop1.5k tokens≈$1.25", "kladler1.5k tokens≈$0.40"]);
     expect(await screen.findByText("Nothing spent this week.")).toBeTruthy();
   });
 
-  it("says when no plan limits have been reported and no turns have run", () => {
+  it("says when no plan limits have been reported and no turns have run", async () => {
     render(
       <UsageMeters
         sessions={[{ id: "1", name: "a", usage: EMPTY_USAGE }]}
@@ -54,22 +54,22 @@ describe("UsageMeters", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
-    expect(screen.getByText(/No plan limits reported yet/)).toBeTruthy();
+    expect(await screen.findByText(/No plan limits reported yet/)).toBeTruthy();
     expect(screen.getByText("No turns yet.")).toBeTruthy();
   });
 });
 
 describe("UsageMeters warning level", () => {
-  it("turns a meter amber at the level from Settings, and says where to change it", () => {
+  it("turns a meter amber at the level from Settings, and says where to change it", async () => {
     const usage = spent(1, 1, [{ window: "five_hour", utilization: 85, resetsAt: inHours(1), status: "allowed" }]);
     render(<UsageMeters sessions={[{ id: "1", name: "a", usage }]} now={NOW} spendByDay={noDays} warnAt={80} />);
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
-    expect(screen.getByRole("meter", { name: "5-hour limit used" }).dataset.status).toBe("allowed_warning");
+    expect((await screen.findByRole("meter", { name: "5-hour limit used" })).dataset.status).toBe("allowed_warning");
     expect(screen.getByText("Warns at 80%. Change it in Settings, Needs you & alerts.")).toBeTruthy();
     cleanup();
     render(<UsageMeters sessions={[{ id: "1", name: "a", usage }]} now={NOW} spendByDay={noDays} warnAt={null} />);
     fireEvent.click(screen.getByRole("button", { name: /^Usage and limits/ }));
-    expect(screen.getByRole("meter", { name: "5-hour limit used" }).dataset.status).toBe("allowed");
+    expect((await screen.findByRole("meter", { name: "5-hour limit used" })).dataset.status).toBe("allowed");
   });
 });
 

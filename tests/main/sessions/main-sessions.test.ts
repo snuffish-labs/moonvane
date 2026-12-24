@@ -135,6 +135,10 @@ function createHarness(
       removeNote: vi.fn(),
     },
   };
+  const limits = {
+    now: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
+    raise: vi.fn(),
+  };
   const landings = {
     of: vi.fn(async () => ({ onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false, rows: [] })),
     move: vi.fn(async () => undefined),
@@ -269,6 +273,7 @@ function createHarness(
     },
     sessions: sessions as unknown as Sessions,
     coordinators,
+    limits,
     words: { decided: () => decided },
     landings,
     worktrees,
@@ -339,6 +344,7 @@ function createHarness(
     coordinators,
     decided,
     landings,
+    limits,
     workspaceStore,
     knownFolders,
     reviews,
@@ -704,6 +710,9 @@ const OLD = "22222222-2222-2222-2222-222222222222";
 describe("what coordinators decided", () => {
   it("is read and taken back by the window's page", async () => {
     const h = createHarness();
+    expect(await h.invoke("coordinator:limits")).toEqual(h.limits.now());
+    await h.invoke("coordinator:raise");
+    expect(h.limits.raise).toHaveBeenCalledExactlyOnceWith();
     expect(await h.invoke("coordinator:decided")).toEqual(h.decided);
     await h.invoke("coordinator:take-back", "d1");
     expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1");

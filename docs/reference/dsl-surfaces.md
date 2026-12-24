@@ -136,7 +136,7 @@ Action props (`on-click`) accept calls from `ACTION_VERBS` in `packages/dsl/src/
 
 | Action | Arguments | Effect |
 | --- | --- | --- |
-| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. A key starts with a letter or `_`; any other is rejected (`invalid-ui-key`), here and in `bind`. |
+| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. A variable gives what it stands for where the button is, such as `$item.id` on its row, and null when it stands for nothing. A key starts with a letter or `_`; any other is rejected (`invalid-ui-key`), here and in `bind`. |
 | `toggle` | `$ui.<key>` | Flips a boolean `$ui` field. |
 | `emit` | `name`, optional payload | Sends an action back to Claude (immediately on non-blocking surfaces, or as the blocking reply). |
 | `open-file` | `"path"` or `"path:line"` | Opens the file in the user's editor through the host bridge: a relative path inside the session's folder, an absolute path anywhere on the disk. |

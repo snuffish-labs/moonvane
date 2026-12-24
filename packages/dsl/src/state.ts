@@ -10,6 +10,7 @@ import type {
   PatchOp,
   SurfacePatch,
 } from "./ast.js";
+import { type EvalScope, resolveVarPath } from "./expr.js";
 import { expandMacros, type MacroSet, NO_MACROS } from "./macros.js";
 import { parseDsl } from "./parser.js";
 import { BLOCKED_KEYS, explicitNodeId, PRIMITIVE_SPECS, sectionOwner, validateSurface, walkTree } from "./schema.js";
@@ -169,16 +170,25 @@ function readUiPath(ui: JsonObject, path: readonly string[]): JsonValue | undefi
   return cur;
 }
 
-/** Applies a local `$ui` mutation (`set` or `toggle` call value) immutably. */
-export function applyUiAction(ui: JsonObject, action: Extract<DslValue, { kind: "call" }>): JsonObject {
+/**
+ * Applies a local `$ui` mutation (`set` or `toggle` call value) immutably. A variable `set` is given is read where the
+ * action stands, in `scope`; one that stands for nothing sets null.
+ */
+export function applyUiAction(
+  ui: JsonObject,
+  action: Extract<DslValue, { kind: "call" }>,
+  scope: Omit<EvalScope, "ui"> = { data: {} },
+): JsonObject {
   const target = action.args[0];
   if (!target || target.kind !== "var" || target.root !== "ui" || target.path.length === 0) return ui;
   if (target.path.some((s) => BLOCKED_KEYS.has(s))) return ui;
 
-  let value: JsonValue | undefined;
+  const given = action.args[1];
+  let value: JsonValue;
   if (action.name === "toggle") value = !readUiPath(ui, target.path);
-  else if (action.name === "set" && action.args[1]) value = dslValueToJson(action.args[1]);
-  else return ui;
+  else if (action.name !== "set" || !given) return ui;
+  else if (given.kind === "var") value = resolveVarPath({ ...scope, ui }, given.root, given.path) ?? null;
+  else value = dslValueToJson(given);
 
   const next = setAtSegments(ui, target.path, value, "replace");
   return next && typeof next === "object" && !Array.isArray(next) ? next : ui;

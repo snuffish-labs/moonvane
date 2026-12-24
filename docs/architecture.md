@@ -164,8 +164,8 @@ a coordinator of its own repository's sessions and refuses every other session t
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
-**A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (at most three of the
-coordinator's sessions open, one proposal at a time), makes a proposal card and sends it to the session's host as
+**A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (one proposal at a
+time, each session whole and in the coordinator's folder), makes a proposal card and sends it to the session's host as
 `proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
 chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
 `Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
@@ -180,6 +180,31 @@ the coordinator is archived or MoonVane quits meanwhile, it takes back those it 
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
 `open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
 one whose host failed gets its brief when it is restarted, or on the next launch.
+
+**A coordinator's limits.** `coordinatorSessions` in `settings.json` says how many of a coordinator's sessions run at a time
+([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). `src/shared/limits.ts` has the shape main gives the
+window over `coordinator:limits`. When there are more to start than free places, `Coordinators` puts the rest in the list with `Sessions.queue`: state
+`queued`, with the brief and the branch's name, no process, and the coordinator's own folder until it has a worktree. `startWaiting`
+runs on every change of the sessions and of the setting. It starts the oldest queued ones there is a place for, each in a worktree
+made then (`Sessions.startQueued`). A place counts as taken from before its worktree is made. A session that can't have
+its worktree keeps its row with the error, and `Sessions.restart` puts it back in the queue. `Wakes.leftQueue` tells the
+coordinator either way. `queued` in `open-sessions.json` is the branch, so the queue is there again after a relaunch.
+
+**The 5-hour window.** Each session's host forwards the plan windows it reads as `rate-limits`, beside `spent`.
+`CoordinatorLimits` in `src/main/coordinator/limits.ts` keeps the latest reading of the 5-hour one in
+`coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
+`coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
+only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
+While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
+Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
+isn't done when no new session may start any more.
+
+**Turns and dollars.** `Coordinators` refuses a `message_session` to a session whose `turns` are at `coordinatorTurns`, and
+`Wakes` tells its coordinator once. `main.ts` hands each `spent` to `CoordinatorLimits.spent` for the coordinator it
+belongs to (`costs` in `src/shared/limits.ts`), which adds it up by the coordinator's link and local day in
+`coordinator-limits.json`. While that is at `coordinatorDollars`, `Coordinators` finds no free place for that coordinator
+and `Wakes` holds what it has to say. At midnight, or when you raise the number, both go on. `waitsFor` has what a
+queued session waits for, in the one order that main and the window say it in.
 
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
@@ -377,12 +402,17 @@ Needs you, and each process that ended, and holds a fact for:
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;
 
+- you starting such a session again. That wakes nobody: it goes with the next wake (`aside`), which the
+  turn the session then has brings. The window reads from it when you did;
+
 - what the merge forecast found (`Wakes.compared`, after each one): a pair of its sessions once, one of them with a session
   of yours, or with the branch it lands on, and the files. It is held when it is new or in other files, and dropped when it
   is gone as the wake goes. No other fact pushes it out. The wake's `SaidBy` then has this fact in place of the first;
 
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
-  held once, after a session had work, and dropped when it no longer holds as the wake goes.
+  held once, after a session had work, and dropped when it no longer holds as the wake goes;
+
+- MoonVane having opened again, and each session that was cut off (below).
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
@@ -393,13 +423,33 @@ counts the turn ends a later one of the same session replaced, then the oldest o
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
-The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
+The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
+the wake was sent.
 `said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
 after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
-has only the newest part of a long conversation. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+has only the newest part of a long conversation. What came of a turn for a session that waited for you, the window reads
+from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both sides take the words of those facts from
+`src/shared/facts.ts`. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
+failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
+
+- `open-sessions.json` has `cut` on each session a coordinator started that Claude is in a turn in. `Sessions` has it saved
+  as a turn starts and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
+  time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
+
+- `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
+  `Sessions.wasCut`, and core's `lastTool` for the tool called last in the stored conversation.
+
+- A session that couldn't start again is in the wake too, with its error.
+
+- The wake's `SaidBy` has when MoonVane was quit as `closedAt`, and the window makes the words from that, so
+  "yesterday" is right on the day it is read.
+
+- Main sends no session on. The coordinator does so with `message_session`, which `Words.good` checks as it does any other.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
 turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
@@ -483,8 +533,8 @@ sync; one Claude couldn't read says so. A conversation History brings back is on
 **Bringing sessions back.** `WorkspaceStore` (`src/main/windows/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
 the pull request it reviews or works on, with the commit it knows and a push you haven't opened. The file is replaced in
-one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
-stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
+one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
+the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
 disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.

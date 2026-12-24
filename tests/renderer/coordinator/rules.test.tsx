@@ -7,6 +7,7 @@ import { clockTime } from "../../../src/renderer/clock.js";
 import { RulesPage } from "../../../src/renderer/coordinator/Rules.js";
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { Limits } from "../../../src/shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../../src/shared/rules.js";
 import { installBridge } from "../../visual/bridge.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -34,6 +35,7 @@ function show(
   draft: string | null = null,
   drafts = new RuleDrafts(),
   at?: string,
+  limits: Limits | null = null,
 ) {
   if (draft !== null) drafts.begin("co", null, draft);
   let push: (rules: Rules) => void = () => undefined;
@@ -56,7 +58,7 @@ function show(
     ...{ approval: null, card: null, proposes: null, starting: false, reviewIn: null },
     settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
   };
-  render(<RulesPage {...{ coordinator, source, drafts, at }} now={NOW} />);
+  render(<RulesPage {...{ coordinator, source, drafts, at, limits }} now={NOW} />);
   return { ...source, push: (rules: Rules) => act(() => push(rules)) };
 }
 
@@ -114,6 +116,33 @@ describe("a coordinator's Rules", () => {
       "Trust for a folder, and a session's permission mode",
       "Push, merge, and anything sent to Azure DevOps or GitHubThe coordinator can't. Its sessions ask you as their permission mode says.",
     ]);
+  });
+
+  it("shows the limits its sessions are held to, with a raise that holds for today, and nothing to change them by", () => {
+    const limits: Limits = {
+      sessions: 3,
+      turns: 40,
+      dollars: 30,
+      spentUp: {},
+      share: 80,
+      raisedAt: null,
+      window: null,
+    };
+    show(none, {}, null, undefined, undefined, limits);
+    expect(rows("Limits")).toEqual([
+      "Sessions at a time3",
+      "Turns per session40",
+      "Dollars per day$30",
+      "No new sessions past this share of the 5-hour window80%",
+    ]);
+    expect(within(card("Limits")).queryByRole("button")).toBeNull();
+    cleanup();
+    show(none, {}, null, undefined, undefined, { ...limits, raisedAt: NOW });
+    expect(rows("Limits")[3]).toBe("No new sessions past this share of the 5-hour window90% today");
+    cleanup();
+    // The raise lifts nothing where Settings has as much already.
+    show(none, {}, null, undefined, undefined, { ...limits, share: 90, raisedAt: NOW });
+    expect(rows("Limits")[3]).toMatch(/90%$/);
   });
 
   it("says what it runs on, where, how its sessions start and what it can use", () => {

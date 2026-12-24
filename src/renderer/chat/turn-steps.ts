@@ -41,7 +41,8 @@ export type Step =
  */
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
-  | { kind: "answers"; key: string; answers: string[] }
+  /** With `at` it is your answer to a coordinator's own question, and when you gave it. */
+  | { kind: "answers"; key: string; answers: string[]; at?: number }
   | { kind: "started"; key: string; sessions: number; at: number | null; failed: boolean }
   | { kind: "report"; key: string; report: Report }
   | { kind: "note"; key: string; message: UIMessage };
@@ -117,13 +118,24 @@ function stepOf(
 }
 
 /**
- * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether one of
- * them didn't start.
+ * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether
+ * one of them didn't start.
  */
 function startOf(output: string): { at: number | null; failed: boolean } {
   // The result can be JSON in a JSON string, so its quotes can be escaped.
   const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
   return { at: at === undefined ? null : Number(at), failed: /[{,]\\?"error\\?":/.test(output) };
+}
+
+/** The link of the one session you started in a turn, where it had to wait in the queue; undefined for any other turn. */
+export function queuedIn(messages: readonly UIMessage[]): string | undefined {
+  const [call, ...more] = messages.flatMap((m) =>
+    m.parts.flatMap((p) => (p.type === "tool-call" && isProposal(p.name) ? [p] : [])),
+  );
+  if (!call || more.length > 0) return undefined;
+  const { sessions } = toolInput(call);
+  if (!Array.isArray(sessions) || sessions.length !== 1) return undefined;
+  return /"id\\?":\\?"(\w+)\\?",\\?"queued\\?":/.exec(toolOutputs(messages).get(call.id) ?? "")?.[1];
 }
 
 /** What a call shows in the open: what you did to a question or a proposal, once you have, and a report once it went. */
@@ -138,7 +150,9 @@ function inOpen(call: ToolCall, key: string, outputs: ReadonlyMap<string, string
     return report ? [{ kind: "report", key, report }] : [];
   }
   const output = outputs.get(call.id) ?? "";
-  const answers = isOwnQuestion(call.name) ? [ownAnswerIn(output)].filter(Boolean) : answersOf(call, output);
+  const own = isOwnQuestion(call.name) ? ownAnswerIn(output) : null;
+  if (own) return [{ kind: "answers", key, answers: [own.answer], at: own.at }];
+  const answers = answersOf(call, output);
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];
 }
 

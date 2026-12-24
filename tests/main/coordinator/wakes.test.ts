@@ -92,9 +92,11 @@ async function setup() {
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
     conversation,
+    lastTool: async () => null,
     checked,
     workLeft: workLeftIn,
     words: { tookBack: () => [], noteBack: () => undefined },
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
     failed,
   });
   const coordinator = await sessions.start(web, null, null, "Coordinator · shop-web", null, null, null, {
@@ -151,7 +153,7 @@ const END_DATE: Card = {
 const wakeBy = (headline: string, more = 0, at = new Date(2026, 11, 23, 8, 58).getTime()): SaidBy => ({
   who: "moonvane",
   label: "wake",
-  wake: { at, headline, more },
+  wake: { at, headline, more, sent: expect.any(Number) },
 });
 
 describe("waking a coordinator", () => {
@@ -178,6 +180,7 @@ describe("waking a coordinator", () => {
         by: wakeBy("#4220 took up your reply", 2),
       },
     ]);
+    expect(s.woken()[0]?.by?.wake?.sent).toBe(new Date(2026, 11, 23, 8, 59).getTime());
     // Told once, and nothing wakes it while nothing happens.
     s.wakeTurn();
     await s.wait(60 * WAKE_MS);
@@ -370,6 +373,28 @@ describe("waking a coordinator", () => {
     await s.sessions.restart(s.filter);
     await s.wait(WAKE_MS);
     expect(s.woken()).toHaveLength(1);
+  });
+
+  it("tells with the next wake that you started a session again, and doesn't wake the coordinator for it", async () => {
+    const s = await setup();
+    s.say(s.filter, { type: "failed", error: "exit code 1", tries: 1, gone: true });
+    await s.wait(WAKE_MS);
+    await s.wokenTimes(1);
+    s.wakeTurn();
+    await s.sessions.restart(s.filter);
+    await s.wait(2 * WAKE_MS);
+    expect(s.woken()).toHaveLength(1);
+    const at = Date.now();
+    s.say(s.upgrade, { type: "sent", text: "Go on" });
+    await s.wait(WAKE_MS - 1);
+    expect(s.woken()).toHaveLength(1);
+    await s.wait(1);
+    const [, wake] = s.woken();
+    expect(wake?.text.split("\n")).toEqual([
+      expect.stringMatching(/^08:59 \[#4211 Date filter\]\(session:\w+\) runs again: the person started it\.$/),
+      expect.stringMatching(/^09:01 \[#4220 .*“Go on”$/),
+    ]);
+    expect(wake?.by).toEqual(wakeBy("#4220 took up your reply", 1, at));
   });
 
   it("wakes no coordinator that stopped, and holds what happens and what it didn't answer until it is started again", async () => {

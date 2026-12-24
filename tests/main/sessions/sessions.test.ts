@@ -569,12 +569,14 @@ describe("Sessions", () => {
         coordinator: null,
         startedBy: null,
         begunAt: null,
+        queued: null,
         turns: 0,
         tokens: 0,
         wakes: 0,
         link: null,
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: null,
         activeAt: expect.any(Number),
       },
@@ -712,12 +714,14 @@ describe("Sessions", () => {
         coordinator: null,
         startedBy: null,
         begunAt: null,
+        queued: null,
         turns: 0,
         tokens: 0,
         wakes: 0,
         link: null,
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: null,
         activeAt: expect.any(Number),
       },
@@ -830,6 +834,28 @@ describe("Sessions", () => {
     const next = setup();
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
+  });
+
+  it("has it saved as Claude's turn starts and ends in a session a coordinator started, and in no other", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    await started;
+    last().emit("message", { type: "work" });
+    const lane = sessions.startFor("1", "/work/b", "#4211", "Fix it.");
+    last().ready();
+    await lane;
+    /** What a save has when main is told of a change, and null when it isn't told. */
+    const saves = (type: string) => {
+      const before = lists.length;
+      last().emit("message", { type });
+      return lists.length === before ? null : sessions.open().map((s) => s.cut);
+    };
+    expect(saves("work")).toEqual([false, true]);
+    expect(saves("idle")).toEqual([false, false]);
+    // A command of yours.
+    saves("turn");
+    expect(sessions.open()[1]?.cut).toBe(false);
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
@@ -1099,12 +1125,14 @@ describe("Sessions", () => {
       coordinator: null,
       startedBy: null,
       begunAt: null,
+      queued: null,
       turns: 0,
       tokens: 0,
       wakes: 0,
       link: null,
       lookedAt: null,
       passedOn: null,
+      cut: false,
       brief: null,
       activeAt: null,
     }));
@@ -1166,12 +1194,14 @@ describe("Sessions", () => {
       coordinator: null,
       startedBy: null,
       begunAt: null,
+      queued: null,
       turns: 0,
       tokens: 0,
       wakes: 0,
       link: null,
       lookedAt: null,
       passedOn: null,
+      cut: false,
       brief: null,
       activeAt: null,
     }));

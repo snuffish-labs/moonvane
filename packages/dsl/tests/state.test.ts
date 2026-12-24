@@ -60,6 +60,24 @@ describe("state, patch, and mix reducers", () => {
     expect(ui2).toEqual({ filter: "waiting", open: true });
   });
 
+  it("sets what a value stands for where the action is, and null when it stands for nothing", () => {
+    const set = (path: string[]) =>
+      applyUiAction(
+        {},
+        {
+          kind: "call",
+          name: "set",
+          args: [
+            { kind: "var", root: "ui", path: ["picked"] },
+            { kind: "var", root: "item", path },
+          ],
+        },
+        { data: {}, item: { id: "ship" } },
+      );
+    expect(set(["id"])).toEqual({ picked: "ship" });
+    expect(set(["name"])).toEqual({ picked: null });
+  });
+
   it("parses and applies surgical DSL patches to both $data and AST nodes", () => {
     const { surface } = parseAndValidateSurface(`
       surface "run-plan" {
