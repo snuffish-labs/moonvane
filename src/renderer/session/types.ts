@@ -31,6 +31,8 @@ export interface ChatSlotProps {
   draft: string;
   setDraft: (text: string) => void;
   send: (text: string) => void;
+  /** Sends without taking what stands in the message box. */
+  sendBeside: (text: string) => void;
   stop: () => void;
   rewind: ((message: UIMessage) => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];

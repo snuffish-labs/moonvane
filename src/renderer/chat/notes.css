@@ -62,3 +62,18 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* Waiting in the message box, beside the pasted images; lit while you point at it or at its mark. */
+.kd-attachments > .kd-notes {
+  display: contents;
+}
+.kd-attachments .kd-note {
+  flex: 0 1 calc(var(--note) * 0.8);
+}
+.kd-attachments .kd-note > .kd-button {
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+  padding: 0 var(--space-2);
+}
+.kd-attachments .kd-note[data-lit] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--rule));
+}

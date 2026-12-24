@@ -132,6 +132,8 @@ export interface ChatLogProps {
   cards: ReactNode;
   /** The turn in which you ask an earlier phase's session, after the newest. */
   asked?: ReactNode;
+  /** What stands over the conversation, and scrolls with it. */
+  over?: ReactNode;
   /** How the newest turn stands once it is done and none runs, given when it ended; without it, how it ended. */
   rest?: ((endedAt: number) => TurnWords) | undefined;
   /** What MoonVane shows that a turn did, under Claude's side of it. */
@@ -331,6 +333,7 @@ export function ChatLog(props: ChatLogProps) {
           </div>
         </div>
         <div ref={place.end} />
+        {props.over}
       </div>
       <Missed news={missed ? news : null} onJump={jump} />
     </>

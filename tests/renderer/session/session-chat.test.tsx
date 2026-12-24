@@ -37,7 +37,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
   list(info);
   let changed: () => void = () => undefined;
   const startAgain = vi.fn<StoppableViews["startAgain"]>(async () => undefined);
-  const on = { setDraft: vi.fn(), send: vi.fn(), removeAttachment: vi.fn() };
+  const on = { setDraft: vi.fn(), send: vi.fn(), sendBeside: vi.fn(), removeAttachment: vi.fn() };
   render(
     <SessionChat
       {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}

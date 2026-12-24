@@ -9,7 +9,7 @@ import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
-import { splitNotes } from "./notes.js";
+import { gistOf } from "./notes.js";
 import { inWords } from "./Stopped.js";
 import { againWords, moreWords, saidBy, signature, wakeWords } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
@@ -48,8 +48,7 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
   if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
-  const { words: own, notes } = splitNotes(text);
-  const [lead] = splitFences(own || notes[0]?.text || notes[0]?.quote || "");
+  const [lead] = splitFences(gistOf(text));
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
   if (by) return cut(`${signature(by)}: ${words.trim()}`);

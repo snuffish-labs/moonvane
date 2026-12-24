@@ -270,6 +270,18 @@
     .kd-attachment {
       align-items: center;
     }
+    /* A note says only what it is about. */
+    .kd-note {
+      flex: 1 1 100%;
+      padding: 0 var(--space-2);
+      align-items: center;
+    }
+    .kd-note > .kd-button {
+      margin: 0;
+    }
+    .kd-note-text {
+      display: none;
+    }
     .kd-attachment .kd-thumb > img {
       max-width: var(--space-12);
       max-height: calc(var(--control-md) - 2 * var(--rule));

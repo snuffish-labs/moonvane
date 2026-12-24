@@ -119,6 +119,9 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ↵ | Send the message |
 | ↑ ↓ | Step through messages you sent |
 | ⌘L | Focus the message box |
+| Q | Write a note on the text selected in the chat |
+| ↵ | Attach the note to the message |
+| ⌘↵ | Send the note now, by itself |
 | ⌘. | Stop Claude |
 | E | Edit the briefs a coordinator proposes |
 | ⌘↵ | Start the sessions a coordinator proposes |

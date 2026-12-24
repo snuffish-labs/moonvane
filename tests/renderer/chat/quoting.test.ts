@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it } from "vitest";
+import { findQuote, selectedQuote } from "../../../src/renderer/chat/quoting.js";
+
+const TURNS = `
+  <div data-turn="u1">
+    <h3 class="kd-sr-only">Claude</h3>
+    <p>It rounds <strong>once</strong>
+      <em>now</em>.</p>
+    <ul>
+      <li>Stripe is untouched.</li>
+      <li>Stripe is untouched.</li>
+    </ul>
+    <div><button>Copy</button><pre><code>a = 1
+  b = 2</code></pre></div>
+    <table><tbody><tr><td>Net</td><td>100</td></tr><tr><td>VAT</td><td>25</td></tr></tbody></table>
+  </div>
+  <div data-turn="u2"><p>Stripe is untouched.</p></div>
+  <div id="tail"><p>Not said by anyone.</p></div>`;
+let log: HTMLElement;
+beforeEach(() => {
+  document.body.innerHTML = `<div id="log">${TURNS}</div>`;
+  log = document.querySelector<HTMLElement>("#log") as HTMLElement;
+});
+
+const find = (selector: string, n = 0) => log.querySelectorAll(selector)[n] as Element;
+function select(from: Node, to: Node, start = 0, end = to.childNodes.length) {
+  document.getSelection()?.setBaseAndExtent(from, start, to, end);
+  return selectedQuote(log);
+}
+
+describe("what you select in the conversation", () => {
+  it("reads as it is drawn: a line per block and code as it stands, without buttons or hidden words", () => {
+    const quote = select(find("h3"), find("table"))?.quote;
+    expect(quote).toBe(
+      "It rounds once now.\nStripe is untouched.\nStripe is untouched.\na = 1\n  b = 2\nNet 100\nVAT 25",
+    );
+  });
+
+  it("is only the part you selected", () => {
+    const text = find("li").firstChild as Text;
+    expect(select(text, text, 7, 9)?.quote).toBe("is");
+  });
+
+  it("is nothing outside the turns", () => {
+    expect(select(find("#tail p"), find("#tail p"))).toBeNull();
+    expect(select(find("#log p") ?? log, log, 0, 0)).toBeNull();
+  });
+});
+
+describe("where a quote stands", () => {
+  it("is found again after the log has drawn anew, the same one of several", () => {
+    const selected = select(find("li", 1), find("li", 1));
+    expect(selected?.place).toEqual({ turn: "u1", nth: 1 });
+    log.innerHTML = `<div data-turn="u0"><p>Stripe is untouched.</p></div>${TURNS}`;
+    const range = selected && findQuote(log, selected.quote, selected.place);
+    expect(range?.toString()).toBe("Stripe is untouched.");
+    expect(range?.startContainer.parentElement).toBe(find("li", 1));
+  });
+
+  it("runs over blocks and markup", () => {
+    const range = findQuote(log, "once now.\nStripe", { turn: "u1", nth: 0 });
+    expect(range?.startContainer.parentElement?.tagName).toBe("STRONG");
+    expect(range?.endContainer.parentElement).toBe(find("li"));
+  });
+
+  it("is nowhere while its turn is folded or its words are gone", () => {
+    expect(findQuote(log, "Stripe is untouched.", { turn: "u9", nth: 0 })).toBeNull();
+    expect(findQuote(log, "Something else", { turn: "u1", nth: 0 })).toBeNull();
+  });
+});
