@@ -1,7 +1,15 @@
 // The conversation in turns, and how each went: a call's status and what it was on, the turn's result and its ending.
 // Pure, so the chat log, the receipt and the tests share it.
 
-import { STEERED_FLAG, STOPPED_WAITING, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  REPORT_TOOL,
+  STEERED_FLAG,
+  STOPPED_WAITING,
+  TURN_FLAG,
+  type TurnEnd,
+  type TurnInfo,
+  tellsOutcome,
+} from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
 import { openingResult } from "./markdown-profiles.js";
@@ -78,6 +86,7 @@ const isWriting = (call: ToolCall) => call.state === "awaiting-input" || call.st
 export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
   if (isLook(call.name)) return "Looking at the sessions";
+  if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
   return own ? cut(own) : `Running ${shortName(call.name)}`;
@@ -125,11 +134,16 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   return out;
 }
 
-/** The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. */
+/**
+ * The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. Its word on how the work
+ * went doesn't count: MoonVane shows that itself.
+ */
 function lastPart(turn: Turn): { key: string; part: MessagePart } | null {
+  const counts = (p: MessagePart) =>
+    p.type === "tool-call" ? !tellsOutcome(p.name) : p.type === "text" && p.content.trim() !== "";
   for (const m of turn.rest.toReversed()) {
     if (m.role !== "assistant") continue;
-    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
+    const at = m.parts.findLastIndex(counts);
     const part = m.parts[at];
     if (part) return { key: `${m.id}:${at}`, part };
   }

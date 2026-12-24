@@ -54,6 +54,7 @@ do.
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |
+| Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |

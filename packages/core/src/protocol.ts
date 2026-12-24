@@ -104,6 +104,8 @@ export type HostMsg =
   | { type: "said" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
+  /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
+  | ({ type: "report" } & Report)
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
@@ -118,6 +120,18 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
+
+/** What a session tells the coordinator that started it; only `done` always says something. */
+export type Report = { done: string; left: string; learned: string };
+
+/** The tool a coordinator's session reports with. */
+export const REPORT_TOOL = "mcp__kladler-phase__report";
+
+/** The tool Claude says with that the session's work is finished. */
+export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
 
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
@@ -405,6 +419,19 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+/** What a report says, from the tool's input or the host; null when a text is missing, or `done` says nothing. */
+export function reportOf(data: unknown): Report | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { done, left, learned } = data as Record<string, unknown>;
+  if (!isText(done) || !isText(left) || !isText(learned) || !done.trim()) return null;
+  return { done, left, learned };
+}
+
+function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
+  const report = reportOf(m);
+  return report && { type: "report", ...report };
+}
+
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
@@ -428,6 +455,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["background", (m) => backgroundOf(m.running)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
+  ["report", reportMsgOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */

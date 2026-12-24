@@ -13,13 +13,16 @@ import {
   TURN_FLAG,
   type TurnEnd,
   type TurnInfo,
+  tellsOutcome,
 } from "./protocol.js";
 
 const MESSAGE_LIMIT = 500;
 
-/** The last call or words in a message of Claude's; undefined when it has neither yet. */
+/** The last call or words in a message of Claude's, but for its word on how the work went; undefined when it has neither. */
 const lastPart = (m: UIMessage) =>
-  m.parts.findLast((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim() !== ""));
+  m.parts.findLast((p) =>
+    p.type === "tool-call" ? !tellsOutcome(p.name) : p.type === "text" && p.content.trim() !== "",
+  );
 
 /**
  * The chat transcript of the app session, built by the same state machine the browser runs.
