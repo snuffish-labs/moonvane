@@ -11,6 +11,11 @@ export const sheetOpen = () =>
 /** On these ↵ is theirs: it presses, picks or types. */
 const TAKES_ENTER = "button, a, input, label, summary";
 
+/** In a list j and k walk its rows (`focus.ts`). */
+const walks = (key: string, target: EventTarget | null) =>
+  (key === "j" || key === "k") && target instanceof Element && target.closest("[data-nav-list]") !== null;
+
+/** A single key, such as R or ↵, anywhere in the window but in a text field or under a sheet, while `on`. */
 /** Whether a press is `key`, `⇧R` with Shift, and no other modifier. */
 function isSingle(e: KeyboardEvent, key: string): boolean {
   const shift = key.startsWith("⇧");
@@ -24,6 +29,7 @@ export function useSingleKey(on: boolean, key: string, onPress: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (!isSingle(e, key)) return;
       if (e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
+      if (walks(key, e.target)) return;
       if (key === "Enter" && e.target instanceof Element && e.target.closest(TAKES_ENTER)) return;
       e.preventDefault();
       onPress();

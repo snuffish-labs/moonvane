@@ -1,0 +1,15 @@
+/* A session's number in the order (DESIGN.md "A coordinator's Landing"), over its row's own target, since a click on it
+   picks the session. */
+.kd-landing-place {
+  position: relative;
+  z-index: var(--z-raised);
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+[aria-current] .kd-landing-place {
+  color: var(--pick);
+}

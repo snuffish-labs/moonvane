@@ -522,15 +522,18 @@ describe("a coordinator's tabs", () => {
     return w;
   }
 
-  it("go between its conversation and its Rules with a click or the arrows, and keep focus on the tab", async () => {
+  it("go between its conversation and its pages with a click or the arrows, and keep focus on the tab", async () => {
     await onRules();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Notes", "Rules"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Landing", "Notes", "Rules"]);
     expect(box()).toBeNull();
     expect(screen.queryByRole("region", { name: "Overview" })?.closest("[hidden]")).not.toBeNull();
     tab("Rules").focus();
     await press("ArrowLeft");
     expect(rules()).toBeNull();
     await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
+    expect(box()).toBeNull();
+    await press("ArrowLeft");
+    expect(document.activeElement).toBe(tab("Landing"));
     expect(box()).toBeNull();
     await press("ArrowLeft");
     expect(box()).not.toBeNull();
@@ -613,6 +616,24 @@ describe("a coordinator's tabs", () => {
     await w.say("b", { type: "card", card: { id: "k", kind: "trust", cwd: "/work/b", settings } });
     await screen.findByRole("button", { name: /^Trust/ });
     expect(shownTab()).toBe("Conversation");
+  });
+
+  it("open on Landing from under its turn once its sessions are done, where a row opens its session", async () => {
+    const left = { workLeft: { commits: 1, files: 0 }, branch: { name: "lanes/a", pushed: false } };
+    const done = info("a", { startedBy: "b", done: true, ...left });
+    const rows = [{ session: "a", branch: "lanes/a", why: { is: "clean" as const, after: [] } }];
+    const w = await open({ sessions: [done, coordinator], landing: { b: { onto: "main", yours: false, rows } } });
+    await act(async () => void fireEvent.click(row("Session b")));
+    const turn = { startedAt: 1, endedAt: 2, end: "done" };
+    const asked = { id: "u", role: "user", parts: [{ type: "text", content: "Go" }], metadata: { [TURN_FLAG]: turn } };
+    const said = { id: "a", role: "assistant", parts: [{ type: "text", content: "Done." }] };
+    await w.say("b", { ...hello, messages: [asked, said] });
+    await click(/^Open Landing/);
+    expect(shownTab()).toBe("Landing");
+    await act(
+      async () => void fireEvent.click(await screen.findByRole("button", { name: /merges cleanly on the main/ })),
+    );
+    expect(front()).toBe("Session a");
   });
 
   describe("with a session that asks in its chat", () => {

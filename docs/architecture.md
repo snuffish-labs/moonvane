@@ -206,7 +206,8 @@ starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's con
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
 the coordinator started it (`begunAt`), all in `open-sessions.json`.
 
-`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `NotesPage` (`Notes.tsx`) and
+`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `LandingPage` (`Landing.tsx`),
+`NotesPage` (`Notes.tsx`) and
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
@@ -325,7 +326,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
-  `coordinator:landing` and moves a session over `coordinator:move`.
+  `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -398,9 +399,9 @@ list with lines that begin with one into rows with the sessions' rings. Any othe
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
 sessions and gives the chat three things: how its newest turn stands while none runs (`rest`), what each turn decided without you
 (`did`, drawn by `Decided.tsx`, an opened older turn's too), and what MoonVane draws under the newest one (`under`). The
-last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped, or
-else the caption, which a turn that decided something doesn't have. It says instead what became of a rule you made of a
-question.
+last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped,
+Open Landing once all are done and something is left to push, or else the caption, which a turn that decided something
+doesn't have. It says instead what became of a rule you made of a question.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`

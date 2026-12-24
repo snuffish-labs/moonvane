@@ -124,6 +124,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
 | U | Take back what a coordinator decided last without you |
 | A | Add a standing rule, on a coordinator's Rules |
+| ⌘↵ | Open Landing, once all of a coordinator's sessions are done |
+| J / K | Move the picked session down or up the order, on a coordinator's Landing |
 | E | Edit the note you are on, on a coordinator's Notes |
 | N | Write a note, on a coordinator's Notes |
 
