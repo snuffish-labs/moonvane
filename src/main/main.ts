@@ -91,7 +91,7 @@ import { CoordinatorLimits } from "./coordinator/limits.js";
 import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
-import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
+import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktrees.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -347,11 +347,11 @@ async function refreshDockMenu(): Promise<void> {
   const gen = ++dockMenuGen;
   try {
     const own = (await listHistory()).filter((s) => !devOps.isTeammates(s.cwd));
-    const recent = recentFolders(own, (path) => existsSync(path) && !isWorktree(path), DOCK_RECENT_FOLDERS);
+    const recent = recentFolders(await worktrees.startedIn(own), existsSync, DOCK_RECENT_FOLDERS);
     if (gen !== dockMenuGen) return;
     knownFolders.hand(recent.map((f) => f.path));
     const folders = dockFolders(
-      sessions?.list().flatMap((s) => (s.readOnly ? [] : s.cwd)) ?? [],
+      sessions?.list().flatMap((s) => (s.readOnly ? [] : (s.worktreeOf?.folder ?? s.cwd))) ?? [],
       recent,
       DOCK_RECENT_FOLDERS,
     );
@@ -559,7 +559,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         id,
         cwd,
         [
-          ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+          ...sessionArgs(
+            extra,
+            start,
+            worktreeRepository(worktreesDir(), cwd),
+            worktreeOf(worktreesDir(), cwd) !== null,
+          ),
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
@@ -600,6 +605,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         wakes.exited(id);
         void workLeft.look();
       },
+      worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -994,7 +1000,6 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 /** Where the sessions a coordinator starts get their worktrees. */
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const worktrees = new Worktrees(worktreesDir());
-const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
 /** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
@@ -1266,7 +1271,7 @@ const settingsStore = new MainSettings({
   },
   openPath: (file) => shell.openPath(file),
   listHistory,
-  isWorktree,
+  worktrees,
 });
 
 const openSettings = (find?: string): void => windows.openSettings(find);
@@ -1493,7 +1498,6 @@ app.whenReady().then(async () => {
       workspaceStore,
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
-      isWorktree,
       reviewedIn: (cwd) => devOps.reviewedIn(cwd),
       reopenReview: (key, resume) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.

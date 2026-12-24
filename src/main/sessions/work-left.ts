@@ -1,11 +1,11 @@
 // What each session's folder holds that isn't committed or pushed, for the counts on its row (plan SW1), and the branch
-// a coordinator's session is on. No Electron import, so tests read real folders.
+// a session in a worktree of MoonVane's is on. No Electron import, so tests read real folders.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git, hasLanded } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { inGit } from "./session-folder.js";
-import { type Branch, hasWork, type SessionInfo } from "./sessions.js";
+import { type Branch, hasWork, namesBranch, type SessionInfo } from "./sessions.js";
 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
@@ -52,7 +52,7 @@ type WorkLeftOptions = {
   /** Every session in `cwd` has `left`; null when it couldn't be read. */
   note: (cwd: string, left: Unpushed | null) => void;
   readBranch: (cwd: string) => Promise<Branch | null>;
-  /** The sessions a coordinator started in `cwd` are on `branch`. */
+  /** The sessions in `cwd`, a worktree MoonVane made, are on `branch`. */
   noteBranch: (cwd: string, branch: Branch | null) => void;
   /** A folder that could be read before, or never was, can't be read now. */
   failed: (cwd: string, err: unknown) => void;
@@ -82,8 +82,7 @@ export class WorkLeft {
       this.again = false;
       const sessions = this.opts.sessions().filter(hasWork);
       const folders = new Set(sessions.map((s) => s.cwd));
-      // Only a coordinator's session names its branch on its row.
-      const named = new Set(sessions.flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
+      const named = new Set(sessions.filter(namesBranch).map((s) => s.cwd));
       await Promise.all([...folders].map((cwd) => this.readOne(cwd, named.has(cwd))));
     } while (this.again);
     this.reading = false;

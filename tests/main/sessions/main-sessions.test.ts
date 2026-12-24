@@ -110,7 +110,7 @@ function createHarness(
     },
   ];
   const sessions = {
-    list: vi.fn(() => sessionList),
+    list: vi.fn((): { cwd: string }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
     stop: vi.fn(async () => {}),
@@ -155,6 +155,8 @@ function createHarness(
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
+    makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
+    startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
   };
   const workspaceStore = {
     list: vi.fn(() => []),
@@ -284,7 +286,6 @@ function createHarness(
     workspaceStore,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
-    isWorktree: (cwd) => cwd.endsWith("4211-date-filter"),
     reviewedIn: (cwd) =>
       cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
@@ -521,6 +522,36 @@ describe("serveSessions IPC handlers", () => {
     );
   });
 
+  it("starts a session in a new worktree when asked, and nothing when that can't be made", async () => {
+    const h = createHarness();
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    const start = { cwd: h.repoA, mode: "plan", model: "opus", item, worktree: "Round the order total" };
+    const tree = join(h.repoB, "round-the-order-total");
+    h.worktrees.makeFor.mockResolvedValueOnce(tree);
+    // Its branch isn't in git yet, and it couldn't start without it.
+    const queued = {
+      id: "9",
+      cwd: h.repoA,
+      state: "queued",
+      startedAt: 0,
+      branch: { name: "lanes/4220", pushed: false },
+    };
+    h.sessions.list.mockReturnValue([...h.sessions.list(), queued]);
+    expect(await h.invoke("session:start", start)).toBe("2");
+    expect(h.worktrees.makeFor).toHaveBeenCalledExactlyOnceWith(h.repoA, "Round the order total", expect.any(Function));
+    expect(h.worktrees.makeFor.mock.calls[0]?.[2]()).toEqual(["lanes/4220"]);
+    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(tree, "plan", null, null, "opus", null, item);
+    // The next item of the project starts in the folder you picked, not in this one's worktree.
+    expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
+
+    h.worktrees.makeFor.mockRejectedValueOnce(new Error("it has no commit to branch from yet."));
+    await expect(h.invoke("session:start", start)).rejects.toThrow("no commit to branch from");
+    for (const wrong of [{ worktree: true }, { coordinate: true }, { cwd: h.repoB }, { model: "gpt" }])
+      await expect(h.invoke("session:start", { ...start, ...wrong })).rejects.toThrow();
+    expect(h.worktrees.makeFor).toHaveBeenCalledTimes(2);
+    expect(h.sessions.start).toHaveBeenCalledOnce();
+  });
+
   it("starts the folder's coordinator in place of a session, and says which folder's repository has one", async () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
@@ -613,7 +644,7 @@ describe("serveSessions IPC handlers", () => {
     expect(run).toHaveBeenLastCalledWith({ cwd: h.repoA }, null);
   });
 
-  it("leaves a teammate's worktree and a coordinator's out of the recent folders", async () => {
+  it("leaves a teammate's worktree out of the recent folders, and names the repository of your own", async () => {
     const tree = tempDir("repo-");
     mkdirSync(join(tree, "r1-pr-7"));
     mkdirSync(join(tree, "4211-date-filter"));
@@ -626,11 +657,17 @@ describe("serveSessions IPC handlers", () => {
     });
     const h = createHarness({ history: [past("a", join(tree, "r1-pr-7")), past("b", tree)] });
     const lane = createHarness({ history: [past("a", join(tree, "4211-date-filter")), past("b", tree)] });
-    expect(await lane.invoke("folders:recent")).toMatchObject([{ path: tree }]);
+    lane.worktrees.startedIn.mockImplementationOnce(async (list) => list.map((s) => ({ ...s, cwd: tree })));
+    expect(await lane.invoke("folders:recent")).toMatchObject([{ path: tree, sessions: 2 }]);
     expect(await h.invoke("folders:recent")).toMatchObject([{ path: tree }]);
     // Nor is it work of yours for a stand-up, which takes only what you worked in since then.
     expect(await h.api.workedInSince(new Date(1000))).toEqual([{ title: "Past work", folder: basename(tree) }]);
     expect(await h.api.workedInSince(new Date(1001))).toEqual([]);
+    lane.worktrees.startedIn.mockImplementationOnce(async (list) => list.map((s) => ({ ...s, cwd: tree })));
+    expect((await lane.api.workedInSince(new Date(1000))).map((s) => s.folder)).toEqual([
+      basename(tree),
+      basename(tree),
+    ]);
   });
 
   it("caches claude:default-model for 60s and falls back to null on errors", async () => {

@@ -1951,6 +1951,19 @@ describe("a session row's status", () => {
     expect(placeOf({ cwd, item })).toBe("#9108, ~/Projects/kladler");
   });
 
+  it("names the repository and the branch in place of a worktree's path", () => {
+    const tree = {
+      cwd: "/profile/worktrees/shop-web-1a2b3c4d/round-once",
+      worktreeOf: { checkout: "/home/me/shop-web", folder: "/home/me/shop-web/api" },
+    };
+    const branch = { name: "round-once", pushed: false };
+    expect(placeOf({ ...tree, branch })).toBe("shop-web @ round-once");
+    // Until it is read, and on a detached HEAD.
+    expect(placeOf(tree)).toBe("shop-web");
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    expect(placeOf({ ...tree, branch, item })).toBe("#9108, shop-web @ round-once");
+  });
+
   it("shortens the home folder to ~", () => {
     expect(folderName("/Users/snuffish/Projects/kladler")).toBe("kladler");
     expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");

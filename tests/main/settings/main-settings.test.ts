@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
@@ -136,7 +136,10 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     },
     openPath,
     listHistory: async () => [],
-    isWorktree: (cwd) => cwd.endsWith("4211-date-filter"),
+    worktrees: {
+      startedIn: async (list) =>
+        list.map((s) => (s.cwd.endsWith("4211-date-filter") ? { ...s, cwd: dirname(s.cwd) } : s)),
+    },
     ...overrides,
   });
 
@@ -567,13 +570,13 @@ describe("MainSettings errors", () => {
       ...{ sessionId, cwd, lastModified },
       ...{ firstPrompt: "hi", title: "Session", gitBranch: null },
     });
-    // A coordinator's worktree is no project of its own.
+    // A worktree is no project of its own, and what ran in it ran in its repository.
     const lane = join(fine, "4211-date-filter");
     mkdirSync(lane);
     const h = harness({ listHistory: async () => [past("s0", lane, 3), past("s1", broken, 2), past("s2", fine, 1)] });
     expect((await h.store.projects()).map((p) => [p.path, p.overrides])).toEqual([
-      [broken, { error: expect.any(String) }],
       [fine, { model: null, defaultMode: null }],
+      [broken, { error: expect.any(String) }],
     ]);
   });
 

@@ -139,13 +139,24 @@ export function ownRow(row: SessionEntry, own: ReviewPull, comments: readonly Ne
   return { ...there, ring: "waiting", status: `Needs you · ${counted(n, "new comment")}` };
 }
 
-/** Where a session works on its row: its work item, then its folder. */
-export const placeOf = ({ cwd, item }: Pick<SessionInfo, "cwd" | "item">) =>
-  item ? `#${item.id}, ${shortPath(cwd)}` : shortPath(cwd);
-
 /** The folder's own name, which names a session the user hasn't renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
+}
+
+/** A repository and the branch checked out in one of its worktrees, in place of the worktree's path. */
+export const repositoryAt = (repository: string, branch: string | undefined) =>
+  branch ? `${folderName(repository)} @ ${branch}` : folderName(repository);
+
+/** Where a session works on its row: its work item, then its folder, or the repository and branch of its worktree. */
+export function placeOf({
+  cwd,
+  item,
+  worktreeOf,
+  branch,
+}: Pick<SessionInfo, "cwd" | "item" | "worktreeOf" | "branch">) {
+  const at = worktreeOf === undefined ? shortPath(cwd) : repositoryAt(worktreeOf.checkout, branch?.name);
+  return item ? `#${item.id}, ${at}` : at;
 }
 
 /**
