@@ -273,10 +273,15 @@ export function pin(
 }
 
 /**
- * Gives the row of `session`, a phase of a plan, the pin of a row that holds only phases `before` it. That row leaves the sidebar but keeps the pin, for when it is back because this phase was stopped.
+ * Gives the row of `session`, a phase of a plan, the pin of the phase `before` it (the latest last), whose row stood for
+ * the plan until now, when that row holds only the plan's phases. It leaves the sidebar but keeps the pin, for when it
+ * is back because this phase was stopped.
  */
 export function sharePin(rows: readonly Workspace[], before: readonly string[], session: string): Workspace[] {
-  const from = rows.find((r) => r.pinned !== undefined && sessionsOf(r.root).every((s) => before.includes(s)));
+  const from = rows.find((r) => {
+    const held = sessionsOf(r.root);
+    return held.includes(before.at(-1) ?? "") && held.every((s) => before.includes(s));
+  });
   const to = find(rows, session)?.row;
   return rows.map((r) => (r === to && r.pinned === undefined ? { ...r, ...pinnedAs(from?.pinned) } : r));
 }

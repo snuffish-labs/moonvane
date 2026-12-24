@@ -203,6 +203,8 @@ describe("workspaces", () => {
     // A row that holds another session too stays in the sidebar, with its pin.
     const group = move(pin(rows, "a", true, alone), "b", { row: rows[0]?.id ?? "" }, newId);
     expect(pins(sharePin(group, ["a"], "c"))).toEqual([1, undefined]);
+    // The latest phase's row stands for the plan, so an older one's pin, which nobody sees, isn't given on.
+    expect(pins(sharePin(pin(rows, "a", true, alone), ["a", "b"], "c"))).toEqual([1, undefined, undefined]);
   });
 
   it("checks where the window asks to move a session", () => {

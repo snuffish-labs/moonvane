@@ -815,14 +815,16 @@ export class Plans {
     return run;
   }
 
-  /** The open sessions whose phases of the plan come before the one session `id` runs, which stands for them all. */
+  /** The open sessions whose phases of the plan come before the one session `id` runs, which stands for them all; the latest last. */
   phasesBefore(id: string): string[] {
     const here = this.#running.get(id);
     if (!here) return [];
     // Session ids count up, so of a phase run twice the later id is the newer session.
-    const before = (other: string, r: Running) =>
-      r.phase < here.phase || (r.phase === here.phase && Number(other) < Number(id));
-    return [...this.#running].flatMap(([other, r]) => (r.run === here.run && before(other, r) ? [other] : []));
+    const order = [...this.#running]
+      .filter(([, r]) => r.run === here.run)
+      .sort(([a, x], [b, y]) => x.phase - y.phase || Number(a) - Number(b))
+      .map(([other]) => other);
+    return order.slice(0, order.indexOf(id));
   }
 
   /** Notes the Claude Code session that runs a phase; true when it is new. */
