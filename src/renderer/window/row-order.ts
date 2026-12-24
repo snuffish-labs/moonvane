@@ -22,12 +22,28 @@ const onSort = (sort: Sort) => {
   for (const fn of listeners) fn();
 };
 
-const activeAt = (row: WorkspaceEntry) =>
-  Math.max(...row.sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]).map((s) => s.activeAt ?? 0));
+/** A row's sessions, with the earlier phases of a plan, which have no row. */
+const allIn = (row: WorkspaceEntry) => row.sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
 
-/** The rows as `sort` has them; rows that tie keep your order. */
-export function sorted(rows: readonly WorkspaceEntry[], sort: Sort): readonly WorkspaceEntry[] {
-  return sort === "own" ? rows : [...rows].sort((a, b) => activeAt(b) - activeAt(a));
+const activeAt = (row: WorkspaceEntry) => Math.max(...allIn(row).map((s) => s.activeAt ?? 0));
+
+/** Pinned rows, then those with a session that waits for you, then the rest. */
+function groupOf(row: WorkspaceEntry): number {
+  if (row.pinned !== undefined) return 0;
+  return allIn(row).some((s) => s.ring === "waiting" || s.asks) ? 1 : 2;
+}
+
+/**
+ * The rows as `sort` has them, the pinned ones first as you pinned them, so their ⌘ numbers hold, then those that need
+ * you. Rows that tie keep your order.
+ */
+function sorted(rows: readonly WorkspaceEntry[], sort: Sort): readonly WorkspaceEntry[] {
+  return [...rows].sort(
+    (a, b) =>
+      groupOf(a) - groupOf(b) ||
+      (a.pinned ?? 0) - (b.pinned ?? 0) ||
+      (sort === "recent" && a.pinned === undefined ? activeAt(b) - activeAt(a) : 0),
+  );
 }
 
 /** The rows in the order of `ids`, the last ones shown; one that wasn't there yet comes last. */
@@ -78,13 +94,27 @@ export function useRowOrder(all: readonly WorkspaceEntry[], dragged: boolean) {
   );
   const { atWork, hold } = useAtWork();
   const [hinted, onHints] = useState(false);
-  const shown = useRef<{ sort: Sort; ids: string[] }>({ sort, ids: [] });
+  const shown = useRef<{ sort: Sort; rows: readonly WorkspaceEntry[] }>({ sort, rows: [] });
+  const pinning = useRef(false);
   const wanted = sorted(all, sort);
-  // Picking another order shows at once.
-  const rows =
-    (atWork || hinted || dragged) && shown.current.sort === sort ? asShown(wanted, shown.current.ids) : wanted;
-  shown.current = { sort, ids: rows.map((r) => r.id) };
-  return { rows, sort, onSort, hold, onHints };
+  // Another order or a pin of yours shows at once. A plan's next phase gets a pin by itself, so that one waits.
+  const picked =
+    shown.current.sort !== sort ||
+    (pinning.current && shown.current.rows.some((was) => all.some((r) => r.id === was.id && r.pinned !== was.pinned)));
+  if (picked) pinning.current = false;
+  const still = (atWork || hinted || dragged) && !picked;
+  const rows = still
+    ? asShown(
+        wanted,
+        shown.current.rows.map((r) => r.id),
+      )
+    : wanted;
+  shown.current = { sort, rows };
+  /** Tells of a pin you put on or take off, and `false` when it failed. */
+  const onPin = (asked: boolean) => {
+    pinning.current = asked;
+  };
+  return { rows, sort, onSort, onPin, hold, onHints };
 }
 
 export type RowOrder = ReturnType<typeof useRowOrder>;

@@ -51,6 +51,7 @@ import {
   join,
   move,
   panes,
+  pin,
   sync,
   type Target,
   type Workspace,
@@ -597,8 +598,22 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Pin workspace",
       "Archive⌘⌫",
     ]);
+  });
+
+  it("pins the row's workspace, and takes the pin off a pinned one, whose name starts with a pin", () => {
+    const [a, b] = oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")]);
+    if (!a || !b) throw new Error("no rows");
+    const { actions } = menuWin({ rows: [a, { ...b, pinned: 1 }] });
+    open("kladler");
+    choose("Pin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("a", true);
+    expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Pinned,\s*dotfiles/ }), { button: 2 });
+    choose("Unpin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("b", false);
   });
 
   it("acts on the right-clicked session, not the shown one, and doesn't show it", () => {
@@ -2294,6 +2309,21 @@ describe("the sidebar's workspaces", () => {
       expect(onSelect).toHaveBeenLastCalledWith("x");
     });
 
+    it("shows its pin once, and unpins from each of its rows", () => {
+      const actions = rowActions();
+      show("s1", {
+        rows: workspaceRows(
+          pin(joined(), "s1", true, () => []),
+          led,
+        ),
+        rowActions: actions,
+      });
+      expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+      fireEvent.contextMenu(screen.getByRole("button", { name: /^Report export/ }), { button: 2 });
+      fireEvent.click(screen.getByRole("menuitem", { name: "Unpin workspace" }));
+      expect(actions.pin).toHaveBeenCalledWith("s2", false);
+    });
+
     it("is walked with j and k as the other rows are", () => {
       show("c");
       const names = () => document.activeElement?.querySelector(".kd-session-name")?.textContent;
@@ -3021,6 +3051,6 @@ describe("a review session's row", () => {
     expect(screen.getByText("Reviewing !1482 · 3 comments drafted")).toBeTruthy();
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
-    expect(items).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    expect(items).toEqual(["Mark done", "Place in this workspace", "Pin workspace", "Archive"]);
   });
 });

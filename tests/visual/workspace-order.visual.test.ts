@@ -54,6 +54,44 @@ const data: BridgeData = {
   diffs: [],
 };
 
+/** A row of its own for a session, pinned or not. */
+const alone = (id: string, pinned?: number) => ({
+  ...{ id: `w${id}`, focus: id, ...(pinned === undefined ? {} : { pinned }) },
+  root: { kind: "pane" as const, id: `p${id}`, tabs: [id], active: id },
+});
+const question = {
+  ...{ kind: "question", id: "q1", sessionId: "3" },
+  questions: [
+    { question: "Which one?", header: "Which", multiSelect: false, options: [{ label: "A", description: "" }] },
+  ],
+};
+
+it.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("puts a pinned workspace first, then the one that needs you, in %s", async (mode, colorScheme) => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
+  const said = { ...data.said, "3": [{ ...hello, cards: [question] }] };
+  const workspaces = [alone("1"), alone("2"), alone("3"), alone("4", 1)];
+  await page.addInitScript(installBridge, { ...data, said, workspaces });
+  await page.goto(url);
+  await windowReady(page);
+  const names = () => page.locator(".kd-sidebar-list .kd-session-name").allTextContents();
+  await expect
+    .poll(names)
+    .toEqual([
+      "Rewind keeps drafts",
+      "Fall back to the built-in browser",
+      "Quieter status bar",
+      "Clickable diagram nodes",
+    ]);
+  await page.screenshot({ path: resolve(shots, `workspace-pinned-${mode}.png`) });
+  await page.getByRole("button", { name: /^Pinned,\s*Rewind/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin workspace" }).waitFor();
+  await page.screenshot({ path: resolve(shots, `workspace-pin-menu-${mode}.png`) });
+  await page.close();
+});
+
 it.each([
   ["mocha", "dark"],
   ["latte", "light"],
