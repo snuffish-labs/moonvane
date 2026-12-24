@@ -104,10 +104,10 @@ function needsYou(
   );
   const q = new NeedsYou(
     {
-      changed: (waiting, held, opened) => {
+      changed: (waiting, opened) => {
         entries.onCards(waiting, opened);
         queue = waiting;
-        sending = held;
+        sending = q.sending;
       },
       earlierChanged: (asks) => earlierEvents.push(asks),
     },
@@ -741,7 +741,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
     let toHost: ((e: { data: unknown }) => void) | undefined;
     const queue = new NeedsYou(
       {
-        changed: (_waiting, _sending, just) => opened.push(...just.map((w) => w.card)),
+        changed: (_waiting, just) => opened.push(...just.map((w) => w.card)),
         earlierChanged: () => {},
       },
       (_sessionId, msg) => {

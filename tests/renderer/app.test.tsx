@@ -15,7 +15,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
-import { type BridgeData, installBridge } from "../visual/bridge.js";
+import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -75,7 +75,7 @@ type Changes = {
  */
 async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   const sessions = [...(data.sessions ?? [])];
-  installBridge({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions });
+  installBridge(withEntries({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions }));
   const bridge = window.moonvane;
   const heard: [string, Record<string, unknown>][] = [];
   const ports = new Map<string, MessagePort>();
@@ -1159,15 +1159,13 @@ describe("a card in Needs you", () => {
     let jump: (id: string | null) => void = () => undefined;
     const waiting = () =>
       open(
-        { sessions: [info("a"), info("b", { push })] },
-        {
-          needsYou: { onJump: (fn) => ((jump = fn), () => undefined) },
-          pulls: { onComments: (fn) => (fn([comment]), () => undefined) },
-        },
+        { sessions: [info("a"), info("b", { push })], comments: [comment] },
+        { needsYou: { onJump: (fn) => ((jump = fn), () => undefined) } },
       );
 
-    it("walks both with Ctrl+J, and stays on them from another app", async () => {
+    it("counts both, walks them with Ctrl+J, and stays on them from another app", async () => {
       await waiting();
+      expect(within(sidebar()).getByRole("button", { name: /^Needs you/ }).textContent).toContain("2");
       await press("j", { ctrlKey: true });
       await screen.findByRole("heading", { name: "Needs you" });
       expect(opened()).toBe("Push · Session b");

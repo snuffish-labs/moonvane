@@ -787,7 +787,8 @@ its session had a Claude Code session (a trust prompt comes first) gets it when 
 you on work items, the failed builds on your branches, the pushes to the pull requests you review and the comments from
 reviewers on your own ([Azure DevOps](#azure-devops)). Each source hands it all it has, and says which are news: a card
 that just opened, a mention or a comment the read just found, a build that failed after the first read, a push that came
-to a session already open. A push comes from the session list, where a session's `push` waits until you open it. The list tells `Alerts` what is news and what no longer waits. Only cards make a session busy, so quitting,
+to a session already open. A push comes from the session list, where a session's `push` waits until you open it. The list tells `Alerts` what is news and what no longer waits, and goes whole to the window and the answer panel
+(`needs-you:queue`), so Needs you, the panel, the menu bar and the Dock show the same in the same order. Only cards make a session busy, so quitting,
 updating and "waits in this session" look at cards alone.
 
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
@@ -811,7 +812,7 @@ from main:
   builds waited before: those can wait for days.
 
 - **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens
-  the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring
+  the answer panel. The panel gets only the list, answering and the sessions' names, and main pre-creates it at load only when Status ring
   is on.
 
 - **Sound and quiet hours.** The chime plays in place of the system sound when Settings says so; it is made with Web
@@ -1085,9 +1086,8 @@ time while it waits for you, so an edited or deleted mention stops waiting.
 **New mentions.** `mention-notes.ts` keeps in `devops-mentions.json` when each organization was first asked for its
 discussions. A mention written before that is `old`; one written later is `new` until you answer it. The file also has the
 ones already told of, so `onDiscussions` names each once, also after a restart. Not now (`setAside`) keeps a mention among
-the quiet ones until a later one comes; it is kept in the same file and never sent to Azure DevOps. Main passes the new
-ones to `Alerts`, and the window and the menu-bar panel take them from the discussions (`newMentions` in
-`src/shared/cards.ts`).
+the quiet ones until a later one comes; it is kept in the same file and never sent to Azure DevOps. The new
+ones (`newMentions` in `src/shared/cards.ts`) join the one list of what waits on you ([Needs you](#needs-you)).
 
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until

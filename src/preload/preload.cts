@@ -160,12 +160,11 @@ const bridge: MoonVaneBridge = {
   claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
   needsYou: {
     onQueue(fn) {
-      type Queue = Parameters<typeof fn>[0];
-      type Order = Parameters<typeof fn>[2];
+      type Queue = Parameters<typeof fn>;
       // The pushes only say what changed after this; the current queue comes first.
       return subscribe("needs-you:queue", "needs-you:get", {
-        onPush: (waiting: Queue, sending: Queue, order?: Order) => fn(waiting, sending, order),
-        onInitial: (q: { waiting: Queue; sending: Queue; order?: Order }) => fn(q.waiting, q.sending, q.order),
+        onPush: (...queue: Queue) => fn(...queue),
+        onInitial: (q: { waiting: Queue[0]; sending: Queue[1]; order?: Queue[2] }) => fn(q.waiting, q.sending, q.order),
       });
     },
     answer: (sessionId, msg) => ipcRenderer.invoke("needs-you:answer", sessionId, msg),

@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { failedBuild } from "./devops-data.js";
 import { discussions, THREADS, work } from "./thread-data.js";
 
@@ -49,17 +49,20 @@ it.each([
       ...{ colorScheme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } },
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
-    await window.addInitScript(installBridge, {
-      past: [],
-      decisions: "[]",
-      sessions: [],
-      waiting: [],
-      inbox: { state: "signed-out" },
-      work,
-      discussions: discussions(MENTIONS),
-      builds,
-      diffs: [],
-    } satisfies BridgeData);
+    await window.addInitScript(
+      installBridge,
+      withEntries({
+        past: [],
+        decisions: "[]",
+        sessions: [],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        work,
+        discussions: discussions(MENTIONS),
+        builds,
+        diffs: [],
+      }),
+    );
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+0");
@@ -108,32 +111,35 @@ it.each([
     ...{ colorScheme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } },
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
-  await window.addInitScript(installBridge, {
-    ...{ past: [], decisions: "[]", diffs: [], inbox: { state: "signed-out" } },
-    sessions: [
-      {
-        ...{ id: "1", ...review, title: "!1482 Retry failed card payments" },
-        push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: ago(12) },
-      },
-      {
-        ...{ id: "2", ...review, title: "!1490 Group the notification settings" },
-        push: { iteration: 2, answered: null, threads: 0, by: null, at: null },
-      },
-    ],
-    waiting: [
-      {
-        ...{ sessionId: "1", since: now - 60_000 },
-        card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
-      },
-    ],
-    comments: [
-      {
-        ...{ ...comment, thread: 4, comment: 1, author: "Jonas B.", published: ago(5) },
-        ...{ path: "src/refunds/RefundTable.tsx", line: 48 },
-        text: "Can this say which provider refused it? Support asks for that every time.",
-      },
-    ],
-  } satisfies BridgeData);
+  await window.addInitScript(
+    installBridge,
+    withEntries({
+      ...{ past: [], decisions: "[]", diffs: [], inbox: { state: "signed-out" } },
+      sessions: [
+        {
+          ...{ id: "1", ...review, title: "!1482 Retry failed card payments" },
+          push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: ago(12) },
+        },
+        {
+          ...{ id: "2", ...review, title: "!1490 Group the notification settings" },
+          push: { iteration: 2, answered: null, threads: 0, by: null, at: null },
+        },
+      ],
+      waiting: [
+        {
+          ...{ sessionId: "1", since: now - 60_000 },
+          card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+        },
+      ],
+      comments: [
+        {
+          ...{ ...comment, thread: 4, comment: 1, author: "Jonas B.", published: ago(5) },
+          ...{ path: "src/refunds/RefundTable.tsx", line: 48 },
+          text: "Can this say which provider refused it? Support asks for that every time.",
+        },
+      ],
+    }),
+  );
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Meta+0");
@@ -161,21 +167,24 @@ describe("Fix in a session", () => {
   const session = { id: "fix", cwd, state: "running" as const, startedAt: now };
   const open = async (starts?: BridgeData["starts"], before = "") => {
     const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
-    await window.addInitScript(installBridge, {
-      ...{ past: [], decisions: "[]", sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
-      ...{ work, discussions: discussions([]), builds },
-      ...(starts && {
-        starts,
-        said: {
-          [starts.id]: [
-            {
-              ...{ type: "hello", auth: "subscription", threadId: "fix", messages: [] },
-              context: { cwd, forkOf: null, sessionId: null },
-            },
-          ],
-        },
+    await window.addInitScript(
+      installBridge,
+      withEntries({
+        ...{ past: [], decisions: "[]", sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
+        ...{ work, discussions: discussions([]), builds },
+        ...(starts && {
+          starts,
+          said: {
+            [starts.id]: [
+              {
+                ...{ type: "hello", auth: "subscription", threadId: "fix", messages: [] },
+                context: { cwd, forkOf: null, sessionId: null },
+              },
+            ],
+          },
+        }),
       }),
-    } satisfies BridgeData);
+    );
     await window.goto(url);
     await windowReady(window);
     await window.evaluate(before);

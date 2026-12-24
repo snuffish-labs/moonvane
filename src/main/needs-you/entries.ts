@@ -2,6 +2,7 @@
 // your reviews and the comments on your own pull requests each hand over all they have and say what is news; the list
 // keeps Needs you's order and tells its reader what came and what went.
 
+import { isDeepStrictEqual } from "node:util";
 import type { Builds, Discussion, Discussions, NewComment } from "@moonvane/azure-devops/protocol";
 import {
   type BuildEntry,
@@ -51,6 +52,11 @@ export class Entries {
     private readonly sessionName: (id: string) => string,
   ) {}
 
+  /** All that waits on you, in Needs you's order. */
+  get list(): readonly Entry[] {
+    return [...this.cards, ...this.mentions, ...this.builds, ...this.pushes, ...this.comments];
+  }
+
   /** The sessions' cards that wait, and which of them just opened. */
   onCards(waiting: readonly Waiting[], opened: readonly Waiting[]): void {
     const before = this.cards;
@@ -86,6 +92,8 @@ export class Entries {
     const had = new Set(before.map(entryKey));
     const news = this.pushes.filter((p) => this.known.has(p.push.sessionId) && !had.has(entryKey(p)));
     this.known = new Set(list.map((s) => s.id));
+    // The sessions change with every turn, and a push seldom does.
+    if (isDeepStrictEqual(before, this.pushes)) return;
     this.tell(before, this.pushes, news);
   }
 
@@ -99,7 +107,6 @@ export class Entries {
   private tell(before: readonly Entry[], now: readonly Entry[], news: readonly Entry[]): void {
     const still = new Set(now.map(entryKey));
     const gone = before.filter((e) => !still.has(entryKey(e)));
-    const entries = [...this.cards, ...this.mentions, ...this.builds, ...this.pushes, ...this.comments];
-    this.changed({ entries, news, gone });
+    this.changed({ entries: this.list, news, gone });
   }
 }

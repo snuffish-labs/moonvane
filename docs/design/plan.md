@@ -1584,7 +1584,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **NL3.** Pushes and comments count, open and step like everything else that waits, board *Answer from the queue*
   ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)).
 
-- **NL4.** The window, the answer panel and the menu bar read the one list
+- ✓ **NL4.** The window, the answer panel and the menu bar read the one list
   ([#1506](https://github.com/snuffish-labs/moonvane/issues/1506)).
 
 - **NL5.** The quiet rows join it, marked as not counted

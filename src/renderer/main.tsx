@@ -62,7 +62,7 @@ import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import { buildsTrouble, newMentions, type PastAsk, pushEntry, type Waiting, waitingBuilds } from "../shared/cards.js";
+import { buildsTrouble, cardsOf, type Entry, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -90,7 +90,7 @@ import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { entriesOf, type Filter, fits, type Listed, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { type Filter, fits, type Listed, landingCard, NeedsYou, nextCard, withAsked } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -150,7 +150,6 @@ import {
   reviewRow,
   shortPath,
   stageOf,
-  waitingPushes,
   waitsAloud,
   withClashes,
   workspaceRows,
@@ -361,9 +360,9 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
   return comments;
 }
 
-type Queue = { waiting: readonly Waiting[]; sending: readonly Waiting[]; order: QueueOrder };
+type Queue = { waiting: readonly Entry[]; sending: readonly Waiting[]; order: QueueOrder };
 
-/** Every session's open cards, as main's Needs you queue has them: still waiting, and answered in the outbox. */
+/** Needs you's list as main keeps it: all that waits on you, and the cards whose answer is in the outbox. */
 function useQueue(): Queue {
   const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [], order: DEFAULT_SETTINGS.queueOrder });
   useEffect(
@@ -1730,17 +1729,16 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
-  const mentions = newMentions(discussions);
   const buildsRead = useBuilds(setNotice);
   const builds = waitingBuilds(buildsRead);
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
       .discussions.setAside({ organization, id, comment: comment.id, aside })
       .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
-  const pushes = waitingPushes(sessions.map((s) => s.info));
+  const cards = cardsOf(queue.waiting);
   const asked = askedInChats(
     sessions.map((s) => s.info),
-    [...queue.waiting, ...queue.sending],
+    [...cards, ...queue.sending],
   );
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1796,11 +1794,11 @@ function App({ views }: { views: SessionViews }) {
   // A card named from outside (a notification, the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
     // A review already shown is where its push is seen, and coming back to the window has just done so.
-    const seen = pushes.find((p) => p.sessionId === selected);
-    if (seen && pushEntry(seen).card.id === cardId) return;
-    const unseen = pushes.filter((p) => p !== seen);
+    const seen = queue.waiting.find((e) => "push" in e && e.push.sessionId === selected);
+    if (seen && seen.card.id === cardId) return;
+    const unseen = queue.waiting.filter((e) => e !== seen);
     // What Claude asked in a chat is quiet: it never brings you here from another app.
-    const entries = entriesOf(queue.waiting, mentions, builds, fromElsewhere ? [] : asked, unseen, comments);
+    const entries = withAsked(unseen, fromElsewhere ? [] : asked);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
@@ -2134,7 +2132,7 @@ function App({ views }: { views: SessionViews }) {
       rows={order.rows}
       order={order}
       moved={movedSince(rows, now)}
-      waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
+      waiting={queue.waiting.length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
@@ -2294,9 +2292,6 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
-          pushes={pushes}
-          mentions={mentions}
-          builds={builds}
           asked={asked}
           onAnswerInChat={answerInChat}
           decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
@@ -2309,7 +2304,6 @@ function App({ views }: { views: SessionViews }) {
             setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
             setPicked(DEVOPS);
           }}
-          comments={comments}
           onOpenComment={(c) => {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
             setPicked(PULLS);
@@ -2424,7 +2418,7 @@ function App({ views }: { views: SessionViews }) {
         folder={last.project}
         palette={{
           mac,
-          queue: queue.waiting,
+          queue: cards,
           sessions: order.rows.flatMap((r) => r.sessions),
           numbered: order.rows.map((r) => r.focus.id),
           visited,

@@ -21,7 +21,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
@@ -1435,27 +1435,30 @@ describe("the session of your own pull request", () => {
         threadId: session,
         messages: [],
       });
-      await page.addInitScript(installBridge, {
-        past: [],
-        sessions: [
-          { ...base, id: "1", cwd: "/Users/me/Projects/shop" },
-          { ...base, id: "2", own: about },
-          { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
-        ],
-        own: { ...base, id: "2", own: about },
-        waiting: [],
-        inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
-        comments: [
-          {
-            ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
-            ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
-            published: new Date(now).toISOString(),
-          },
-        ],
-        diffs: [],
-        threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
-        said: { "1": [hello("1")], "2": [hello("2")], "3": [hello("3")] },
-      } satisfies BridgeData);
+      await page.addInitScript(
+        installBridge,
+        withEntries({
+          past: [],
+          sessions: [
+            { ...base, id: "1", cwd: "/Users/me/Projects/shop" },
+            { ...base, id: "2", own: about },
+            { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
+          ],
+          own: { ...base, id: "2", own: about },
+          waiting: [],
+          inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
+          comments: [
+            {
+              ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
+              ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
+              published: new Date(now).toISOString(),
+            },
+          ],
+          diffs: [],
+          threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
+          said: { "1": [hello("1")], "2": [hello("2")], "3": [hello("3")] },
+        }),
+      );
       await page.goto(url);
       const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: name });
       await row("!1507").getByText("Needs you · 1 new comment").waitFor();
@@ -1569,7 +1572,7 @@ describe("a review session", () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent: MAC });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
-    await page.addInitScript(installBridge, { ...data, ...over });
+    await page.addInitScript(installBridge, withEntries({ ...data, ...over }));
     await page.goto(url);
     return { page, errors };
   };

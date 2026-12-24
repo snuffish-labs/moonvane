@@ -7,11 +7,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
+  buildEntry,
+  commentEntry,
+  type Entry,
+  mentionEntry,
   type PastAsk,
+  pushEntry,
   quickSurfaceReply,
   summaryOf,
   type Waiting,
-  type WaitingPush,
 } from "../../../src/shared/cards.js";
 import "../../helpers/setup-ui-sdk.js";
 import {
@@ -66,8 +70,6 @@ function NeedsYou(
     | "onHandOff"
     | "onNewSession"
     | "mac"
-    | "mentions"
-    | "builds"
     | "asked"
     | "onAnswerInChat"
     | "decided"
@@ -76,16 +78,12 @@ function NeedsYou(
     | "onFix"
     | "onOpenItem"
     | "onNotNow"
-    | "pushes"
-    | "comments"
     | "onOpenComment"
     | "earlier"
     | "onReopen"
   > & {
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
-    mentions?: Discussion[];
-    builds?: ExplainedBuild[];
     asked?: AskedInChat[];
     onAnswerInChat?: (sessionId: string) => void;
     decided?: QuietDecisions[];
@@ -94,8 +92,6 @@ function NeedsYou(
     onFix?: (b: ExplainedBuild) => void;
     onOpenItem?: (d: Discussion) => void;
     onNotNow?: (d: Discussion) => void;
-    pushes?: WaitingPush[];
-    comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
     onShowSession?: (id: string) => void;
     onHandOff?: (id: string) => void;
@@ -110,8 +106,6 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
-      mentions={[]}
-      builds={[]}
       asked={[]}
       onAnswerInChat={() => undefined}
       decided={[]}
@@ -120,8 +114,6 @@ function NeedsYou(
       onFix={() => undefined}
       onOpenItem={() => undefined}
       onNotNow={() => undefined}
-      pushes={[]}
-      comments={[]}
       onOpenComment={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
@@ -661,16 +653,12 @@ it("leaves a question, and the queue around it, alone while Send feedback is ope
 
 /** The view, opening whichever card it is told to. */
 function Queue(props: {
-  mentions?: Discussion[];
-  builds?: ExplainedBuild[];
   buildsTrouble?: string;
   onFix?: (b: ExplainedBuild) => void;
-  queue: Waiting[];
+  queue: Entry[];
   onNotNow?: (d: Discussion) => void;
   onOpenItem?: (d: Discussion) => void;
   onShowSession?: () => void;
-  pushes?: WaitingPush[];
-  comments?: NewComment[];
   onOpenComment?: (c: NewComment) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -694,13 +682,12 @@ describe("mentions on work items (plan DO8)", () => {
   });
   const first = mention(9012, "In which language?");
   const second = mention(9052, "Can I clean the logs?");
+  const mentions = [first, second].map(mentionEntry);
 
   it("stand after the cards, and J, S and ↵ work on them as on a card", () => {
     const onOpenItem = vi.fn();
     const onShowSession = vi.fn();
-    render(
-      <Queue mentions={[first, second]} queue={[question]} onOpenItem={onOpenItem} onShowSession={onShowSession} />,
-    );
+    render(<Queue queue={[question, ...mentions]} onOpenItem={onOpenItem} onShowSession={onShowSession} />);
     expect(screen.getByRole("button", { name: /Mention.*Anna L\.: In which language\?.*2h/ })).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
@@ -715,7 +702,7 @@ describe("mentions on work items (plan DO8)", () => {
 
   it("take Not now, by its key or its button", () => {
     const onNotNow = vi.fn();
-    render(<Queue mentions={[first, second]} queue={[question]} onNotNow={onNotNow} />);
+    render(<Queue queue={[question, ...mentions]} onNotNow={onNotNow} />);
     // On a session's card the key does nothing.
     fireEvent.keyDown(window, { key: "x" });
     expect(onNotNow).not.toHaveBeenCalled();
@@ -728,14 +715,14 @@ describe("mentions on work items (plan DO8)", () => {
   });
 
   it("are what the DevOps chip shows", () => {
-    render(<Queue mentions={[first, second]} queue={[question]} />);
+    render(<Queue queue={[question, ...mentions]} />);
     fireEvent.click(screen.getByRole("radio", { name: "DevOps 2" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
   });
 
   it("are something that needs you, with no card", () => {
-    render(<Queue mentions={[first, second]} queue={[]} />);
+    render(<Queue queue={mentions} />);
     expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
 });
@@ -769,7 +756,7 @@ describe("failed builds on your branches (plan DO17)", () => {
 
   it("say what went wrong after the cards, with the log around the error, and O opens it", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    render(<Queue queue={[question]} builds={[read]} />);
+    render(<Queue queue={[question, buildEntry(read)]} />);
     fireEvent.keyDown(window, { key: "o" });
     expect(opened).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Build.*The build failed: a test found.*mask-logs · 25m/ }));
@@ -790,7 +777,7 @@ describe("failed builds on your branches (plan DO17)", () => {
     const onFix = vi.fn();
     const hidden = { ...build, id: 6 };
     vi.setSystemTime(NOW);
-    render(<Queue queue={[]} builds={[read, hidden]} onFix={onFix} />);
+    render(<Queue queue={[read, hidden].map(buildEntry)} onFix={onFix} />);
     fireEvent.keyDown(window, { key: "Enter", metaKey: true });
     // It just came: nobody has read it yet.
     expect(onFix).not.toHaveBeenCalled();
@@ -839,7 +826,7 @@ describe("failed builds on your branches (plan DO17)", () => {
     ["the log didn't come", { step: { error: "404" } }, /log couldn't be read: 404/],
     ["no step failed", { step: null }, /None of its steps failed/],
   ])("say why there is no cause when %s", (_, over, why) => {
-    render(<Queue queue={[]} builds={[{ ...build, ...over }]} />);
+    render(<Queue queue={[buildEntry({ ...build, ...over })]} />);
     expect(screen.getByRole("heading", { name: "The build failed: web" })).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
   });
@@ -867,7 +854,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
 
   it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
     const onOpenComment = vi.fn();
-    render(<Queue queue={[question]} comments={[comment]} onOpenComment={onOpenComment} />);
+    render(<Queue queue={[question, commentEntry(comment)]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
     const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
@@ -887,7 +874,7 @@ describe("pushes to the pull requests you review", () => {
   it("wait under Your reviews, and the open one says what came, from whom, and opens its review on ↵", () => {
     const onShowSession = vi.fn();
     render(
-      <Queue queue={[]} pushes={[{ sessionId: "2", name: "Retry payments", push }]} onShowSession={onShowSession} />,
+      <Queue queue={[pushEntry({ sessionId: "2", name: "Retry payments", push })]} onShowSession={onShowSession} />,
     );
     const reviews = screen.getByRole("region", { name: "Your reviews" });
     expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments5m");
@@ -900,7 +887,7 @@ describe("pushes to the pull requests you review", () => {
 
   it("say no more than is known of one from before a review kept who pushed and when", () => {
     const old = { sessionId: "2", name: "Retry payments", push: { ...push, by: null, at: null } };
-    render(<Queue queue={[question]} pushes={[old]} />);
+    render(<Queue queue={[question, pushEntry(old)]} />);
     const reviews = screen.getByRole("region", { name: "Your reviews" });
     const row = within(reviews).getByRole("button", { name: /^Push.*Push 3 answers 2 of 4 threads/ });
     expect(row.textContent).toContain("Retry payments · —");

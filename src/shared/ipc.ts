@@ -89,7 +89,7 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
-import type { PastAsk, Waiting } from "./cards.js";
+import type { Entry, PastAsk, Waiting } from "./cards.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
@@ -103,10 +103,10 @@ import type { Target, Workspace } from "./workspaces.js";
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
   /**
-   * Calls `fn` now, then after each change, until the returned function is called: the cards still waiting, the
-   * answered ones in the outbox, and Settings' selected queue order.
+   * Calls `fn` now, then after each change, until the returned function is called: all that waits on you, in Needs
+   * you's order, the answered cards in the outbox, and Settings' selected queue order.
    */
-  onQueue(fn: (waiting: Waiting[], sending: Waiting[], order?: QueueOrder) => void): () => void;
+  onQueue(fn: (waiting: Entry[], sending: Waiting[], order?: QueueOrder) => void): () => void;
   /** Answers a card or blocking surface in its session now; false when already gone. */
   answer(sessionId: string, msg: AnswerMsg | SurfaceReplyMsg): Promise<boolean>;
   /**

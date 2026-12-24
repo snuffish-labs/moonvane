@@ -189,12 +189,13 @@ export class Alerts {
     else this.background.delete(sessionId);
   }
 
-  /** Drops sessions that no longer run from those at work. */
+  /** Drops sessions that no longer run from those at work, and names each by its name of now in the menu bar. */
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
     for (const ids of [this.working, this.background]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
     this.applyDock();
+    this.refreshTray();
   }
 
   /** Showing the main window answers nothing; the user answers in the card there, so notices clear. */

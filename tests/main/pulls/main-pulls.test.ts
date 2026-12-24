@@ -145,7 +145,6 @@ describe("main-pulls pure edge parsers and inbox filters", () => {
 
 describe("servePulls IPC handlers", () => {
   function setupPulls(real?: AzureDevOps) {
-    const rawHandlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const pageHandlers = new Map<string, (...args: unknown[]) => unknown>();
     const root = tempDir("kladler-main-pulls-");
     const checkoutDir = join(root, "fix-checkout");
@@ -186,17 +185,10 @@ describe("servePulls IPC handlers", () => {
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
 
-    servePulls<FakeEvent>({
-      ipcMain: {
-        handle(channel, listener) {
-          rawHandlers.set(channel, listener);
-        },
-      },
+    servePulls({
       handle(channel, fn) {
         pageHandlers.set(channel, fn);
       },
-      fromPage: (e) => e.role === "page",
-      fromPanel: (e) => e.role === "panel",
       devOps: real ?? (devOps as never),
       startReview,
       startOwn,
@@ -211,11 +203,6 @@ describe("servePulls IPC handlers", () => {
       if (!fn) throw new Error(`No page handler for ${channel}`);
       return fn(...args);
     };
-    const invokeRaw = (channel: string, e: FakeEvent, ...args: unknown[]) => {
-      const fn = rawHandlers.get(channel);
-      if (!fn) throw new Error(`No raw handler for ${channel}`);
-      return fn(e, ...args);
-    };
 
     return {
       root,
@@ -228,17 +215,8 @@ describe("servePulls IPC handlers", () => {
       repoCheckouts,
       openExternal,
       invoke,
-      invokeRaw,
     };
   }
-
-  it("enforces page/panel authorization on pulls:comments", () => {
-    const h = setupPulls();
-    expect(h.invokeRaw("pulls:comments", makeEvent("page"))).toEqual([]);
-    expect(h.invokeRaw("pulls:comments", makeEvent("panel"))).toEqual([]);
-    expect(() => h.invokeRaw("pulls:comments", makeEvent("settings"))).toThrow(/only for MoonVane's page/);
-    expect(() => h.invokeRaw("pulls:comments", makeEvent("other"))).toThrow(/only for MoonVane's page/);
-  });
 
   it("starts a review session for a pull request Claude may read, and none for one it may not", () => {
     const h = setupPulls();
@@ -642,8 +620,8 @@ describe("serveNeedsYou IPC handlers", () => {
     const root = tempDir("kladler-main-needs-you-");
     const log = openLog(root, "main", 100_000);
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
+    const entries = { list: [{ sessionId: "1", card: { id: "c1" } }, { card: { id: "push:2/3", kind: "push" } }] };
     const needsYou = {
-      waiting: [{ sessionId: "1", card: { id: "c1" } }],
       sending: [],
       earlier: [{ id: "p1" }],
       answer: vi.fn(() => true),
@@ -657,6 +635,7 @@ describe("serveNeedsYou IPC handlers", () => {
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
       fromPage: (e) => e.role === "page",
       fromPanel: (e) => e.role === "panel",
+      entries: entries as never,
       needsYou: needsYou as never,
       queueOrder: () => "least-sure",
       hidePanel,
@@ -670,7 +649,7 @@ describe("serveNeedsYou IPC handlers", () => {
       return fn(e, ...args);
     };
 
-    return { log, needsYou, hidePanel, jumpTo, invoke };
+    return { log, entries, needsYou, hidePanel, jumpTo, invoke };
   }
 
   it("enforces exact page vs panel authorization on every Needs you channel", () => {
@@ -678,12 +657,12 @@ describe("serveNeedsYou IPC handlers", () => {
 
     // needs-you:get — page and panel only
     expect(h.invoke("needs-you:get", makeEvent("page"))).toEqual({
-      waiting: h.needsYou.waiting,
+      waiting: h.entries.list,
       sending: h.needsYou.sending,
       order: "least-sure",
     });
     expect(h.invoke("needs-you:get", makeEvent("panel"))).toEqual({
-      waiting: h.needsYou.waiting,
+      waiting: h.entries.list,
       sending: h.needsYou.sending,
       order: "least-sure",
     });

@@ -36,6 +36,9 @@ export type CommentEntry = { card: { id: string; kind: "comment" }; since: numbe
 /** One thing that waits on you: `card` says which and of what kind, `since` when it began to wait, if that is known. */
 export type Entry = Waiting | DevOpsEntry;
 
+/** The sessions' cards among what waits: what can be answered here, or in the session itself. */
+export const cardsOf = (entries: readonly Entry[]): Waiting[] => entries.filter((e) => "sessionId" in e);
+
 /** One that comes from Azure DevOps, and not from a session. */
 export type DevOpsEntry = MentionEntry | BuildEntry | PushEntry | CommentEntry;
 

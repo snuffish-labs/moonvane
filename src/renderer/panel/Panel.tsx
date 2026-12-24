@@ -1,18 +1,6 @@
-import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
-import {
-  buildEntry,
-  commentEntry,
-  type DevOpsEntry,
-  itemOf,
-  mentionEntry,
-  pushEntry,
-  quickSurfaceReply,
-  type Waiting,
-  type WaitingPush,
-  wordsOf,
-} from "../../shared/cards.js";
+import { cardsOf, type Entry, itemOf, quickSurfaceReply, type Waiting, wordsOf } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -21,54 +9,15 @@ import type { QueueAnswer } from "../needs-you/outbox.js";
 
 export type PanelSession = { name: string; cwd: string };
 
-const counted = (n: number, one: string, many: string) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
-
-/** How many of each wait beside the cards. */
-type Beside = { pushes: number; mentions: number; builds: number; comments: number };
-
-function footSummary(hasCard: boolean, waiting: number, { pushes, mentions, builds, comments }: Beside): string {
-  if (hasCard) {
-    const more = waiting - 1 + pushes + mentions + builds + comments;
-    return more > 0 ? `${more} more waiting` : "";
-  }
-  const words = [
-    ...counted(pushes, "push", "pushes"),
-    ...counted(mentions, "mention", "mentions"),
-    ...counted(builds, "failed build", "failed builds"),
-    ...counted(comments, "comment", "comments"),
-  ];
-  return words.length > 0 ? `${new Intl.ListFormat("en-GB").format(words)} waiting` : "";
-}
-
-function PanelEntries(props: { title: string; entries: readonly DevOpsEntry[]; onOpen: (id: string) => void }) {
-  const { title, entries, onOpen } = props;
-  if (entries.length === 0) return null;
-  return (
-    <section className="kd-panel-comments" aria-label={title}>
-      <h2 className="kd-panel-caps">{title}</h2>
-      {entries.map((e) => (
-        <button key={e.card.id} type="button" className="kd-panel-comment" onClick={() => onOpen(e.card.id)}>
-          <span className="kd-panel-comment-meta">{itemOf(e)}</span>
-          <span className="kd-panel-comment-text">{wordsOf(e).row}</span>
-        </button>
-      ))}
-    </section>
-  );
-}
-
 function PanelBody({
   current,
-  hasMore,
   once,
   onOpen,
 }: {
-  current: Waiting | undefined;
-  /** Pushes or comments stand under it. */
-  hasMore: boolean;
+  current: Waiting;
   once: (item: Waiting, a: QueueAnswer) => void;
   onOpen: (id: string | null) => void;
 }) {
-  if (!current) return hasMore ? null : <p className="kd-panel-note">Nothing needs you.</p>;
   if (current.card.kind === "surface") {
     const surf = current.card;
     return (
@@ -104,18 +53,11 @@ function PanelBody({
 
 /**
  * The menu-bar answer panel (plan M2, N3b2): the current waiting card with its session name and folder, a Skip control
- * when multiple cards wait, any waiting pushes, mentions, failed builds and PR comments, and a way into the window.
+ * when multiple cards wait, a row for whatever else waits, and a way into the window.
  */
 export function Panel(props: {
-  waiting: readonly Waiting[];
-  /** Pushes to the pull requests you review. */
-  pushes?: readonly WaitingPush[];
-  /** New mentions of you on work items. */
-  mentions?: readonly Discussion[];
-  /** The failed builds on your branches. */
-  builds?: readonly ExplainedBuild[];
-  /** New reviewer comments on your own pull requests, matching the menu-bar count. */
-  comments?: readonly NewComment[];
+  /** All that waits on you, in Needs you's order. */
+  waiting: readonly Entry[];
   /** Session name and folder for a card so approvals and questions never ask blindly. */
   sessionOf?: (sessionId: string) => PanelSession | undefined;
   /** Sends the answer or surface reply; resolves false when it didn't land, so it can be answered again. */
@@ -125,7 +67,8 @@ export function Panel(props: {
   /** Why the last answer didn't land, if it didn't. */
   problem: string;
 }) {
-  const { waiting, pushes = [], mentions = [], builds = [], comments = [], sessionOf, answer, onOpen, problem } = props;
+  const { waiting, sessionOf, answer, onOpen, problem } = props;
+  const cards = cardsOf(waiting);
   // A card answered here waits for main's queue to drop it; a second click would only come back refused.
   const sent = useRef(new Set<string>());
   const [shownId, setShownId] = useState<string | null>(null);
@@ -137,12 +80,13 @@ export function Panel(props: {
       if (!took || item.card.kind === "proposal") sent.current.delete(item.card.id);
     });
   };
-  const found = shownId ? waiting.findIndex((w) => w.card.id === shownId) : -1;
+  const found = shownId ? cards.findIndex((w) => w.card.id === shownId) : -1;
   const index = Math.max(found, 0);
-  const current = waiting[index];
+  const current = cards[index];
+  const more = current ? waiting.length - 1 : waiting.length;
   const session = current ? sessionOf?.(current.sessionId) : undefined;
   const skip = () => {
-    const next = waiting[(index + 1) % waiting.length];
+    const next = cards[(index + 1) % cards.length];
     if (next) setShownId(next.card.id);
   };
   return (
@@ -156,32 +100,28 @@ export function Panel(props: {
           </span>
         </header>
       )}
-      <PanelBody
-        current={current}
-        hasMore={pushes.length + mentions.length + builds.length + comments.length > 0}
-        once={once}
-        onOpen={onOpen}
-      />
-      <PanelEntries title="Mentions" entries={mentions.map(mentionEntry)} onOpen={onOpen} />
-      <PanelEntries title="Failed builds" entries={builds.map(buildEntry)} onOpen={onOpen} />
-      <PanelEntries title="Your reviews" entries={pushes.map(pushEntry)} onOpen={onOpen} />
-      <PanelEntries title="Your pull requests" entries={comments.map(commentEntry)} onOpen={onOpen} />
+      {waiting.length === 0 && <p className="kd-panel-note">Nothing needs you.</p>}
+      {current && <PanelBody current={current} once={once} onOpen={onOpen} />}
+      {waiting.map(
+        (e) =>
+          !("sessionId" in e) && (
+            <button key={e.card.id} type="button" className="kd-panel-entry" onClick={() => onOpen(e.card.id)}>
+              <span className="kd-panel-entry-about">
+                {wordsOf(e).kind} · {itemOf(e)}
+              </span>
+              <span className="kd-panel-entry-text">{wordsOf(e).row}</span>
+            </button>
+          ),
+      )}
       {problem && (
         <p className="kd-panel-note" role="alert">
           {problem}
         </p>
       )}
       <footer className="kd-panel-foot">
-        <span className="kd-panel-note">
-          {footSummary(current !== undefined, waiting.length, {
-            pushes: pushes.length,
-            mentions: mentions.length,
-            builds: builds.length,
-            comments: comments.length,
-          })}
-        </span>
+        <span className="kd-panel-note">{more > 0 && `${more} ${current ? "more " : ""}waiting`}</span>
         <span className="kd-panel-foot-actions">
-          {waiting.length > 1 && (
+          {cards.length > 1 && (
             <Button variant="secondary" onClick={skip}>
               Skip
             </Button>

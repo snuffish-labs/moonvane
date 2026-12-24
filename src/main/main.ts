@@ -821,17 +821,18 @@ const alerts = new Alerts({
 });
 
 const entries = new Entries(
-  (change) => alerts.onEntriesChanged(change),
+  (change) => {
+    alerts.onEntriesChanged(change);
+    const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
+    win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
+    panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
+  },
   (id) => sessionMeta(id).sessionName,
 );
 
 const needsYou = new NeedsYou(
   {
-    changed(waiting, sending, opened) {
-      entries.onCards(waiting, opened);
-      win?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
-      panel?.webContents.send(NEEDS_YOU_QUEUE, waiting, sending, settingsStore.current.queueOrder);
-    },
+    changed: (waiting, opened) => entries.onCards(waiting, opened),
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) =>
@@ -1356,20 +1357,17 @@ devOps.onChange((inbox, added) => {
   if (added) {
     const comments = devOps.comments();
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
-    panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     entries.onComments(comments, added);
   }
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
 devOps.onDiscussions((discussions, added) => {
   win?.webContents.send(DISCUSSIONS_CHANGED, discussions);
-  panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
   entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
 devOps.onBuilds((builds) => {
   win?.webContents.send(BUILDS_CHANGED, builds);
-  panel?.webContents.send(BUILDS_CHANGED, builds);
   entries.onBuilds(builds);
 });
 
@@ -1563,6 +1561,7 @@ app.whenReady().then(async () => {
       fromPage: isPage,
       fromPanel,
       needsYou,
+      entries,
       queueOrder: () => settingsStore.current.queueOrder,
       hidePanel: () => panel?.hide(),
       jumpTo,
@@ -1598,14 +1597,8 @@ app.whenReady().then(async () => {
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
-    ipcMain.handle(DISCUSSIONS_GET, (e) => {
-      if (!isPage(e) && !fromPanel(e)) throw new Error(`${DISCUSSIONS_GET} is only for MoonVane's page`);
-      return devOps.discussionsState();
-    });
-    ipcMain.handle(BUILDS_GET, (e) => {
-      if (!isPage(e) && !fromPanel(e)) throw new Error(`${BUILDS_GET} is only for MoonVane's page`);
-      return devOps.buildsState();
-    });
+    handle(DISCUSSIONS_GET, () => devOps.discussionsState());
+    handle(BUILDS_GET, () => devOps.buildsState());
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(OUTBOX_GET, () => devOps.waiting());
@@ -1644,10 +1637,7 @@ app.whenReady().then(async () => {
       return moved;
     });
     servePulls({
-      ipcMain: ipc,
       handle,
-      fromPage: isPage,
-      fromPanel,
       devOps,
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>

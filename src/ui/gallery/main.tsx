@@ -940,8 +940,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
-        mentions={[]}
-        builds={[]}
         asked={[]}
         onAnswerInChat={() => undefined}
         decided={[]}
@@ -950,8 +948,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onFix={() => undefined}
         onOpenItem={() => undefined}
         onNotNow={() => undefined}
-        pushes={[]}
-        comments={[]}
         onOpenComment={() => undefined}
         earlier={[]}
         onReopen={() => undefined}

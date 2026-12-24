@@ -4,19 +4,14 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type AskedInChat,
   aboutOf,
-  buildEntry,
-  commentEntry,
   type Entry,
   type MentionEntry,
-  mentionEntry,
   type PastAsk,
-  pushEntry,
   pushSentence,
   quickSurfaceReply,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
-  type WaitingPush,
   wordsOf,
 } from "../../shared/cards.js";
 import type { QueueOrder } from "../../shared/settings.js";
@@ -50,21 +45,11 @@ export type Listed = Entry | AskedEntry;
 const isAsked = (item: Listed): item is AskedEntry => "asked" in item;
 type Kind = Listed["card"]["kind"];
 
-export const entriesOf = (
-  waiting: readonly Waiting[],
-  mentions: readonly Discussion[],
-  builds: readonly ExplainedBuild[],
-  asked: readonly AskedInChat[],
-  pushes: readonly WaitingPush[],
-  comments: readonly NewComment[],
-): readonly Listed[] => [
-  ...waiting,
-  ...mentions.map(mentionEntry),
-  ...builds.map(buildEntry),
-  ...asked.map(askedEntry),
-  ...pushes.map(pushEntry),
-  ...comments.map(commentEntry),
-];
+/** What waits with what Claude asked in the chats among it, in the order the view shows them. */
+export function withAsked(queue: readonly Entry[], asked: readonly AskedInChat[]): readonly Listed[] {
+  const underneath = (e: Entry) => "push" in e || "comment" in e;
+  return [...queue.filter((e) => !underneath(e)), ...asked.map(askedEntry), ...queue.filter(underneath)];
+}
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
   if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
@@ -359,12 +344,8 @@ export function shownCard(queue: readonly Listed[], open: string | null): Listed
 }
 
 interface NeedsYouProps {
-  /** The cards still waiting: main's queue less the answers in the outbox. */
-  queue: readonly Waiting[];
-  /** The new mentions of you on work items (plan DO8), after the cards until you answer them in Azure DevOps. */
-  mentions: readonly Discussion[];
-  /** The failed builds on your branches (plan DO17), after the mentions until a later one passes. */
-  builds: readonly ExplainedBuild[];
+  /** All that waits on you, in main's order. */
+  queue: readonly Entry[];
   /** What Claude asked in the chats (plan AW2), after the builds until its session gets a message. */
   asked: readonly AskedInChat[];
   /** Shows a session with its message box focused, to answer what Claude asked there. */
@@ -409,10 +390,6 @@ interface NeedsYouProps {
   /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
   filter: Filter;
   onFilter: (filter: Filter) => void;
-  /** Pushes to the pull requests you review, under a heading of their own until you open their sessions. */
-  pushes: readonly WaitingPush[];
-  /** New reviewer comments on your own pull requests (plan M6, YP8), last, until you open the pull request. */
-  comments: readonly NewComment[];
   /** Opens a comment's pull request in the author view, on its thread. */
   onOpenComment: (comment: NewComment) => void;
   /** The asks that left the queue, newest first: the Earlier list below everything waiting. */
@@ -438,8 +415,6 @@ function step(list: readonly Listed[], from: Listed | undefined, by: 1 | -1, wra
 export function NeedsYou(props: NeedsYouProps) {
   const {
     queue,
-    mentions,
-    builds,
     asked,
     onAnswerInChat,
     decided,
@@ -464,8 +439,6 @@ export function NeedsYou(props: NeedsYouProps) {
     covered = false,
     filter,
     onFilter,
-    pushes,
-    comments,
     onOpenComment,
     earlier,
     onReopen,
@@ -482,10 +455,7 @@ export function NeedsYou(props: NeedsYouProps) {
     },
     [onOpenItem, onOpenComment, onAnswerInChat, onShowSession],
   );
-  const entries = useMemo(
-    () => entriesOf(queue, mentions, builds, asked, pushes, comments),
-    [queue, mentions, builds, asked, pushes, comments],
-  );
+  const entries = useMemo(() => withAsked(queue, asked), [queue, asked]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);

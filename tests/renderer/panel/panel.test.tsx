@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Panel, type PanelSession } from "../../../src/renderer/panel/Panel.js";
-import { quickSurfaceReply, type Waiting, type WaitingPush } from "../../../src/shared/cards.js";
+import {
+  buildEntry,
+  commentEntry,
+  type Entry,
+  mentionEntry,
+  pushEntry,
+  quickSurfaceReply,
+  type Waiting,
+} from "../../../src/shared/cards.js";
 
 afterEach(cleanup);
 
@@ -14,29 +21,11 @@ const approval = (id: string, sessionId = "1", detail = "npm test"): Waiting => 
   card: { id, kind: "approval", tool: "Bash", detail, rule: null },
 });
 
-const prComment = (id: number): NewComment => ({
-  organization: "acme",
-  repositoryId: "repo-1",
-  pull: 42,
-  title: "Fix billing",
-  thread: 7,
-  comment: id,
-  author: "Mina",
-  text: "Please handle empty input",
-  path: "src/billing.ts",
-  line: 19,
-  published: "2026-12-17T10:00:00Z",
-});
-
 function panel(
-  waiting: Waiting[],
+  waiting: Entry[],
   problem = "",
   took = true,
   extra: {
-    comments?: NewComment[];
-    mentions?: Discussion[];
-    builds?: ExplainedBuild[];
-    pushes?: WaitingPush[];
     sessionOf?: (id: string) => PanelSession | undefined;
   } = {},
 ) {
@@ -142,82 +131,62 @@ describe("the menu-bar answer panel", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("pr");
   });
 
-  it("shows waiting PR comments instead of 'Nothing needs you' and opens the one you click", () => {
-    const { onOpen } = panel([], "", true, { comments: [prComment(1)] });
-    expect(screen.queryByText("Nothing needs you.")).toBeNull();
-    expect(screen.getByRole("region", { name: "Your pull requests" })).toBeTruthy();
-    expect(screen.getByText("1 comment waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /!42 billing\.ts:19.*Mina: Please handle/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("comment:acme/repo-1/42/7.1");
-  });
-
-  it("lists the mentions on work items, counts them, and opens the one you click in Needs you", () => {
-    const mention: Discussion = {
-      ...{ organization: "shop", project: "Payments", id: 9012, type: "Task", title: "Retry", comments: [], url: "" },
-      waits: "you",
-      with: { name: "Anna L." },
-      comment: { id: 1, author: { name: "Anna L." }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
-      mention: "new",
-    };
-    const pushes = [
-      {
-        sessionId: "2",
-        name: "Retry payments",
+  // One entry of every kind that isn't a session's card, each with the row the panel shows for it.
+  const others: readonly [string, Entry, RegExp][] = [
+    [
+      "mention",
+      mentionEntry({
+        ...{ organization: "shop", project: "Payments", id: 9012, type: "Task", title: "Retry", comments: [], url: "" },
+        waits: "you",
+        with: { name: "Anna L." },
+        comment: { id: 1, author: { name: "Anna L." }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
+        mention: "new",
+      }),
+      /^Mention · #9012\s*Anna L\.: In which language\?$/,
+    ],
+    [
+      "failed build",
+      buildEntry({
+        ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, items: [] },
+        ...{ pipeline: "web", pull: null, branch: "feature/9052-mask-logs", commit: "a".repeat(40), cause: null },
+        finished: "2026-12-20T09:00:00Z",
+        url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
+        step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs&t=t1" },
+      }),
+      /^Build · feature\/9052-mask-logs\s*The build failed: web$/,
+    ],
+    [
+      "push",
+      pushEntry({
+        ...{ sessionId: "2", name: "Retry payments" },
         push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
-      },
-    ];
-    const { onOpen } = panel([], "", true, { mentions: [mention], pushes, comments: [prComment(1)] });
-    expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /#9012.*Anna L\.: In which language\?/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("mention:shop/9012/1");
-  });
+      }),
+      /^Push · Retry payments\s*Anna L\.: push 3 answers 2 of 4 threads$/,
+    ],
+    [
+      "comment",
+      commentEntry({
+        ...{ organization: "acme", repositoryId: "repo-1", pull: 42, title: "Billing", thread: 7, comment: 1 },
+        ...{ author: "Mina", text: "Please handle", path: "src/billing.ts", line: 19 },
+        published: "2026-12-17T10:00:00Z",
+      }),
+      /^Comment · !42 billing\.ts:19\s*Mina: Please handle$/,
+    ],
+  ];
 
-  it("lists the failed builds on your branches, counts them, and opens the one you click in Needs you", () => {
-    const build: ExplainedBuild = {
-      ...{
-        organization: "shop",
-        project: "Payments",
-        repositoryId: "r1",
-        repository: "api",
-        id: 5,
-        pipeline: "web",
-        items: [],
-        pull: null,
-      },
-      branch: "feature/9052-mask-logs",
-      commit: "a".repeat(40),
-      finished: "2026-12-20T09:00:00Z",
-      url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
-      step: { name: "npm test", log: "41 passed, 1 failed\n##[error]Exit code 1", cut: false, page: "&view=logs&t=t1" },
-      cause: null,
-    };
-    const { onOpen } = panel([], "", true, { builds: [build] });
-    expect(screen.getByText("1 failed build waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /feature\/9052-mask-logs.*The build failed: web/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("build:shop/Payments/5/2026-12-20T09:00:00Z");
-  });
-
-  it("lists the pushes to your reviews, counts them, and opens the one you click in Needs you", () => {
-    const pushes = [
-      {
-        sessionId: "2",
-        name: "Retry payments",
-        push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
-      },
-    ];
-    const { onOpen } = panel([], "", true, { pushes, comments: [prComment(1), prComment(2)] });
+  it.each(others)("shows a %s in a row, and opens it in Needs you", (_, entry, row) => {
+    const { onOpen } = panel([entry]);
     expect(screen.queryByText("Nothing needs you.")).toBeNull();
-    expect(screen.getByText("1 push and 2 comments waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("push:2/3");
-    cleanup();
-    panel([approval("a")], "", true, { pushes, comments: [prComment(1)] });
-    expect(screen.getByText("2 more waiting")).toBeTruthy();
+    expect(screen.getByText("1 waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: row }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry.card.id);
   });
 
-  it("includes waiting PR comments in the combined waiting count alongside cards", () => {
-    panel([approval("a")], "", true, { comments: [prComment(1), prComment(2)] });
-    expect(screen.getByText("2 more waiting")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Your pull requests" })).toBeTruthy();
+  it("shows a session's card first and the rest under it in the list's order, all in one count", () => {
+    panel([approval("a"), approval("b"), ...others.map(([, entry]) => entry)]);
+    expect(screen.getByText("5 more waiting")).toBeTruthy();
+    const rows = screen.getAllByRole("button", { name: / · / });
+    expect(rows).toHaveLength(others.length);
+    for (const [i, [, , row]] of others.entries()) expect(rows[i]?.textContent).toMatch(row);
   });
 });

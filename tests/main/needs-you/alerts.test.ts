@@ -7,7 +7,7 @@ import type {
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { Card, QuestionCard } from "@moonvane/core/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type AlertSettings,
   Alerts,
@@ -490,6 +490,15 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     expect([h.badges.at(-1), h.trays.at(-1)]).toEqual([0, { count: 0, entries: [] }]);
   });
 
+  it("names a renamed session in the menu bar at once", () => {
+    const h = harness();
+    h.names.set("1", "Retry payments");
+    h.entries.onCards([card], [card]);
+    h.names.set("1", "Declined cards");
+    h.alerts.onSessionsChanged([{ id: "1", state: "running" }]);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual(["Declined cards · Bash: npm test"]);
+  });
+
   it("bounces for what comes after mentions and failed builds, as those can wait for days, but not after a card", () => {
     const h = harness();
     h.entries.onBuilds(builds(build(5)));
@@ -623,6 +632,18 @@ describe("a push to a pull request you review", () => {
       ["Push 4 to Session 1", true],
       ["Push 5 to Session 1", false],
     ]);
+  });
+
+  it("sends the list on for a new push or a new name, and not for each change in a session", () => {
+    const changed = vi.fn();
+    let name = "Retry payments";
+    const entries = new Entries(changed, () => name);
+    entries.onSessions([{ id: "1", push }]);
+    entries.onSessions([{ id: "1", push: { ...push } }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    name = "Declined cards";
+    entries.onSessions([{ id: "1", push }]);
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it("bounces the Dock once for pushes to two reviews at the same time, and not again for a card beside them", () => {

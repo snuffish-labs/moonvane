@@ -1,7 +1,7 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { type AskedInChat, asksYou, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
+import { type AskedInChat, asksYou, pushWords, type Waiting } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -195,10 +195,6 @@ export function rowStatus(
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
   return info.done ? { ring: "done", status: "Done" } : status;
 }
-
-/** The pushes that wait for you to open their review sessions, in the list's order. */
-export const waitingPushes = (sessions: readonly SessionInfo[]): WaitingPush[] =>
-  sessions.flatMap((s) => (s.push ? [{ sessionId: s.id, name: nameOf(s), push: s.push }] : []));
 
 /**
  * What Claude asks in the chats, longest waiting first. Left out are a session
