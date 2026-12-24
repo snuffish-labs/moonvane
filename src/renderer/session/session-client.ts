@@ -53,8 +53,8 @@ export type SessionClientState = {
   commands: SlashCommandInfo[];
   stopped: boolean;
   error: string | null;
-  /** The `!` commands the session refused, until the message box takes them back. */
-  refused: readonly string[];
+  /** The `!` command the session refused, until the message box takes it back. */
+  refused: string | null;
   resumable: boolean;
   settings: SessionSettings | null;
   subagents: SubagentInfo[];
@@ -112,7 +112,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   commands: [],
   stopped: false,
   error: null,
-  refused: [],
+  refused: null,
   resumable: false,
   settings: null,
   subagents: [],
@@ -276,7 +276,7 @@ function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unkn
 function reduceError(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   if (typeof msg.message !== "string") return state;
   const { message, command } = msg;
-  return { ...state, error: message, ...(typeof command === "string" && { refused: [...state.refused, command] }) };
+  return { ...state, error: message, ...(typeof command === "string" && { refused: command }) };
 }
 
 function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
@@ -398,11 +398,15 @@ export class SessionClient {
     this.outbox.push({ msg, thread: this.thread });
   }
 
-  /** Hands over the first command the session refused, once; undefined for none. */
-  takeRefused(): string | undefined {
-    const [first, ...refused] = this.snap.state.refused;
-    if (first !== undefined) this.patchState({ refused });
-    return first;
+  /**
+   * Hands over the command the session refused, once. With no `room` in the message box the reason names it instead:
+   * put in later, or after other words, it could run with what the user writes there.
+   */
+  takeRefused(room: boolean): string | null {
+    const { refused, error } = this.snap.state;
+    if (refused === null) return null;
+    this.patchState({ refused: null, error: room ? error : `! ${refused} wasn't run. ${error}` });
+    return room ? refused : null;
   }
 
   /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */

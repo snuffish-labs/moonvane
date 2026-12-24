@@ -87,17 +87,13 @@ function stageRange(width: number): PanelRange {
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 
-/** What stands in the message box, which takes back the `!` commands the session refused. */
-function useDraft(client: SessionClient, refused: boolean) {
-  const [draft, setDraft] = useState("");
-  // Only into an empty box: joined to another `!` line, the two would run as one command.
-  const givesBack = refused && draft === "";
+/** Puts a `!` command the session refused back in the message box. */
+function useRefused(client: SessionClient, refused: string | null, draft: string, setDraft: (text: string) => void) {
   useEffect(() => {
-    if (!givesBack) return;
-    const command = client.takeRefused();
-    if (command !== undefined) setDraft(`! ${command}`);
-  }, [givesBack, client]);
-  return [draft, setDraft] as const;
+    if (refused === null) return;
+    const command = client.takeRefused(draft === "");
+    if (command !== null) setDraft(`! ${command}`);
+  }, [client, refused, draft, setDraft]);
 }
 
 export function SessionView({
@@ -126,7 +122,8 @@ export function SessionView({
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
-  const [draft, setDraft] = useDraft(client, snap.state.refused.length > 0);
+  const [draft, setDraft] = useState("");
+  useRefused(client, snap.state.refused, draft, setDraft);
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
   const [stageHidden, setStageHidden] = useState(false);

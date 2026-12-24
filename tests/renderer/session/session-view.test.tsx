@@ -272,17 +272,14 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("");
   });
 
-  it("gives refused commands back one at a time, once the box is empty", async () => {
+  it("leaves what you wrote since alone when a command is refused late, and names the command with the reason", async () => {
     const { sent } = await mount();
     type("! git push");
-    // A refusal can come late: a command sent while Claude Code starts is held until it has.
-    for (const command of ["npm test", "npm run lint"])
-      act(() => client?.handleInbound({ type: "error", message: "Claude Code has stopped.", command }));
+    // A command sent while Claude Code starts is held until it has, and can be refused then.
+    act(() => client?.handleInbound({ type: "error", message: "Claude Code has stopped.", command: "npm test" }));
     expect(box().value).toBe("! git push");
-    type("");
-    expect(box().value).toBe("! npm test");
-    type("");
-    expect(box().value).toBe("! npm run lint");
+    expect(screen.getByRole("alert").textContent).toMatch(/^! npm test wasn't run\. Claude Code has stopped\./);
+    // Nor does it turn up later, where a message to Claude would join it.
     type("");
     expect(box().value).toBe("");
     expect(sent).toEqual([]);
