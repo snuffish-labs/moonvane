@@ -100,7 +100,7 @@ async function launch() {
     ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
     ...{ words, failed },
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...reads,
@@ -108,7 +108,10 @@ async function launch() {
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
-  const wakes: Wakes = new Wakes({ ...reads, checked: async () => null, workLeft: workLeftIn });
+  const wakes: Wakes = new Wakes({
+    ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
+    lastTool: async () => null,
+  });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },
     ...{ count: async () => ({ added: 0, removed: 0 }), note: () => undefined, failed, now: Date.now },

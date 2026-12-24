@@ -254,7 +254,7 @@ export function installBridge(data: BridgeData): void {
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     limits: (fn) => {
-      fn(data.limits ?? { sessions: 3, share: 80, raisedAt: null, window: null });
+      fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });
       return () => {};
     },
     raiseForToday: async () => void ((window as unknown as { raised: boolean }).raised = true),

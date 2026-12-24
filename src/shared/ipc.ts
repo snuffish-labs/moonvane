@@ -261,6 +261,8 @@ export type SettingKey =
   | "phaseEnd"
   | "handoffAt"
   | "coordinatorSessions"
+  | "coordinatorTurns"
+  | "coordinatorDollars"
   | "coordinatorShare"
   | "queueOrder"
   | "sound"

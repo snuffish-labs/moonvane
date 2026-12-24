@@ -1,7 +1,7 @@
-// What the window says while the plan's 5-hour window holds new sessions back, and once you raised that for today (plan
-// CO10, boards CO-limit and CO-limit-raised).
+// What the window says while the day's dollars or the plan's 5-hour window hold a coordinator back, and once you raised
+// the window's share for today (plan CO10, boards CO-limit and CO-limit-raised).
 
-import { canRaise, heldByWindow, type Limits, pausedBy, queueOf, shareNow } from "../../shared/limits.js";
+import { canRaise, heldByWindow, type Limits, pausedBy, queueOf, shareNow, spentUpBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -11,7 +11,10 @@ import { startedBy } from "./overview-words.js";
 /** What stands under a coordinator's turn; `raise` when Raise for today would let its sessions start. */
 export type LimitNotice = { title: string; text: string; raise: boolean };
 
-/** What coordinator `id`'s sessions wait for or got from a raise; null while the window alone keeps none waiting. */
+/**
+ * What holds coordinator `id` back, or what its sessions got from a raise; null while nothing does. The day's dollars
+ * keep it asleep too, so they are told though none of its sessions waits.
+ */
 export function limitNotice(
   limits: Limits | null,
   id: string,
@@ -20,6 +23,13 @@ export function limitNotice(
 ): LimitNotice | null {
   if (!limits) return null;
   const infos = sessions.map((s) => s.info);
+  const spent = spentUpBy(infos, id, limits);
+  if (spent !== null)
+    return {
+      title: "Paused.",
+      text: `The coordinator and its sessions spent $${spent} today. No new sessions, and nothing wakes it, until midnight. The running ones go on, and it answers what you write. To go on today, raise Dollars per day in Settings.`,
+      raise: false,
+    };
   if (pausedBy(limits)) {
     const paused = heldByWindow(infos, id, limits);
     if (!paused) return null;
@@ -46,3 +56,14 @@ export function limitNotice(
     raise: false,
   };
 }
+
+/** Until when coordinator `id` sleeps, after "Asleep since 14:09, until". */
+export const wakesAt = (limits: Limits | null, id: string, sessions: readonly SessionSnapshot[]): string =>
+  limits &&
+  spentUpBy(
+    sessions.map((s) => s.info),
+    id,
+    limits,
+  ) !== null
+    ? "midnight, or you write"
+    : "something happens";

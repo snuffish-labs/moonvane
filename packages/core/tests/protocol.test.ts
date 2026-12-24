@@ -205,6 +205,8 @@ describe("protocol edge parsers", () => {
     expect(sayMsgOf(waking)).toEqual(waking);
     const sent = { ...waking, by: { ...waking.by, wake: { ...wake, sent: 3 } } };
     expect(sayMsgOf(sent)).toEqual(sent);
+    const opened = { ...sent, by: { ...sent.by, wake: { ...sent.by.wake, closedAt: 2 } } };
+    expect(sayMsgOf(opened)).toEqual(opened);
     const again = { at: 2, error: "API Error: 529", tries: 3, left: "14 turns in", cut: true };
     for (const by of [
       { ...waking.by, again },

@@ -29,6 +29,7 @@ import {
   allFourDone,
   allFourLanded,
   asksWhichFirst,
+  backAfterQuit,
   beforeCoordinator,
   briefedSessions,
   COORDINATE_GOAL,
@@ -41,6 +42,7 @@ import {
   itsRules,
   passesOn,
   proposesSessions,
+  REOPENED_AT,
   sessionAsks,
   sessionReports,
   sessionStopped,
@@ -1366,6 +1368,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15) },
+  ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
 
@@ -1602,6 +1605,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 20m").first().waitFor();
     },
     data: windowFull(true),
+  },
+  {
+    board: "CO-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Decided without you · 2" }).waitFor();
+      await p.getByText("4 sessions · 2 working · 2 done").first().waitFor();
+    },
+    data: backAfterQuit(),
   },
   {
     board: "CO-done",

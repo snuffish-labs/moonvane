@@ -118,13 +118,24 @@ function stepOf(
 }
 
 /**
- * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether one of
- * them didn't start.
+ * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether
+ * one of them didn't start.
  */
 function startOf(output: string): { at: number | null; failed: boolean } {
   // The result can be JSON in a JSON string, so its quotes can be escaped.
   const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
   return { at: at === undefined ? null : Number(at), failed: /[{,]\\?"error\\?":/.test(output) };
+}
+
+/** The link of the one session you started in a turn, where it had to wait in the queue; undefined for any other turn. */
+export function queuedIn(messages: readonly UIMessage[]): string | undefined {
+  const [call, ...more] = messages.flatMap((m) =>
+    m.parts.flatMap((p) => (p.type === "tool-call" && isProposal(p.name) ? [p] : [])),
+  );
+  if (!call || more.length > 0) return undefined;
+  const { sessions } = toolInput(call);
+  if (!Array.isArray(sessions) || sessions.length !== 1) return undefined;
+  return /"id\\?":\\?"(\w+)\\?",\\?"queued\\?":/.exec(toolOutputs(messages).get(call.id) ?? "")?.[1];
 }
 
 /** What a call shows in the open: what you did to a question or a proposal, once you have, and a report once it went. */

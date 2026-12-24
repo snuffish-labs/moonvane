@@ -340,6 +340,12 @@ function Held({ limits }: { limits: Limits }) {
       <Row title="Sessions at a time">
         <Badge>{limits.sessions}</Badge>
       </Row>
+      <Row title="Turns per session">
+        <Badge>{limits.turns}</Badge>
+      </Row>
+      <Row title="Dollars per day">
+        <Badge>${limits.dollars}</Badge>
+      </Row>
       <Row title="No new sessions past this share of the 5-hour window">
         <Badge>
           {shareNow(limits)}%{raised && " today"}

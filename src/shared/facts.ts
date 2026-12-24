@@ -8,7 +8,10 @@ export const ENDED = "ended a turn";
 /** Before what the session asked in its chat. */
 export const ENDED_ASKING = `${ENDED} with a question in its chat`;
 export const IS_DONE = "reported that it is done";
+/** One that waited in the queue. */
+export const LEFT_QUEUE = "started: it was its turn in the queue";
 export const STOPPED = "stopped: its process ended";
+export const RUNS_AGAIN = "runs again: the person started it";
 /** Before what you picked: `“Which?” “This”`, or `allowed`. */
 export const GOT_ANSWER = "got the person's answer to its card";
 /** Before what you wrote. */

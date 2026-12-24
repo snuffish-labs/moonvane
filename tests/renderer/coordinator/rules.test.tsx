@@ -119,17 +119,30 @@ describe("a coordinator's Rules", () => {
   });
 
   it("shows the limits its sessions are held to, with a raise that holds for today, and nothing to change them by", () => {
-    const limits: Limits = { sessions: 3, share: 80, raisedAt: null, window: null };
+    const limits: Limits = {
+      sessions: 3,
+      turns: 40,
+      dollars: 30,
+      spentUp: {},
+      share: 80,
+      raisedAt: null,
+      window: null,
+    };
     show(none, {}, null, undefined, undefined, limits);
-    expect(rows("Limits")).toEqual(["Sessions at a time3", "No new sessions past this share of the 5-hour window80%"]);
+    expect(rows("Limits")).toEqual([
+      "Sessions at a time3",
+      "Turns per session40",
+      "Dollars per day$30",
+      "No new sessions past this share of the 5-hour window80%",
+    ]);
     expect(within(card("Limits")).queryByRole("button")).toBeNull();
     cleanup();
     show(none, {}, null, undefined, undefined, { ...limits, raisedAt: NOW });
-    expect(rows("Limits")[1]).toBe("No new sessions past this share of the 5-hour window90% today");
+    expect(rows("Limits")[3]).toBe("No new sessions past this share of the 5-hour window90% today");
     cleanup();
     // The raise lifts nothing where Settings has as much already.
     show(none, {}, null, undefined, undefined, { ...limits, share: 90, raisedAt: NOW });
-    expect(rows("Limits")[1]).toMatch(/90%$/);
+    expect(rows("Limits")[3]).toMatch(/90%$/);
   });
 
   it("says what it runs on, where, how its sessions start and what it can use", () => {
