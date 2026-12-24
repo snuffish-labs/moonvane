@@ -21,12 +21,20 @@ import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
-import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
+import type {
+  CloudHome,
+  ItemStart,
+  PastDecision,
+  PastScreen,
+  PastSession,
+  WindowControlAction,
+} from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import { homeBrief } from "../cloud/cloud-home.js";
 import { type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
 import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
@@ -105,6 +113,7 @@ const CLOUD_PULL = "cloud:pull";
 const CLOUD_DIFF = "cloud:diff";
 const CLOUD_LINES = "cloud:lines";
 const CLOUD_IMAGE = "cloud:image";
+const CLOUD_HOME = "cloud:home";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -291,10 +300,13 @@ export interface MainSessionsDeps<
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
   landings: Pick<Landings, "of" | "move" | "push">;
-  worktrees: Pick<Worktrees, "makeFor" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn">;
+  worktrees: Pick<
+    Worktrees,
+    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn"
+  >;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
-  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove">;
+  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome">;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -702,6 +714,22 @@ export function serveSessions<
   handle(CLOUD_IMAGE, (id, blob) => {
     if (typeof blob !== "string") throw new Error("MoonVane got an image request it can't read.");
     return blobBase64(cloudSessions.get(idOf(id)).folder, blob);
+  });
+  handle(CLOUD_HOME, async (id): Promise<CloudHome> => {
+    const session = cloudSessions.get(idOf(id));
+    // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
+    const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
+    if (there) return { session: there.id, brief: null };
+    const cwd = await worktrees.makeOn(session.folder, session.branch);
+    // Before the session starts, so nothing that fails leaves one that was never told. The commits are only part of
+    // the brief: where they can't be listed, it says so.
+    const work = await readWork(session).catch((err: unknown) => ({
+      failed: err instanceof Error ? err.message : String(err),
+    }));
+    const brief = homeBrief(session, work);
+    const started = await sessions.start(cwd, null, null, session.name);
+    await cloudSessions.broughtHome(session.id, cwd);
+    return { session: started, brief };
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {

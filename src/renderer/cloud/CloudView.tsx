@@ -51,6 +51,12 @@ type CloudViewProps = {
   onOpenPull: () => void;
   /** Shows Review of the branch; null while there is nothing to compare. */
   onReview: (() => void) | null;
+  /** Brings the session home: a worktree on its branch, and a session in it on this computer. */
+  onHome: () => void;
+  /** That is on its way, so it isn't asked for twice. */
+  bringing: boolean;
+  /** Shows the session it was brought home to; null while none is open. */
+  onShowLocal: (() => void) | null;
 };
 
 /** The rows a list shows before it says how many more there are. */
@@ -205,6 +211,37 @@ function bandOf({ session, onCheck }: CloudViewProps) {
   return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
 }
 
+/**
+ * Bring home, or the way to the session that was (board CL-home). For a session that is done, and from then on for one
+ * that was brought home: a push from its worktree takes the row back to Pushed.
+ */
+function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
+  if (onShowLocal)
+    return (
+      <Button variant="secondary" onClick={onShowLocal}>
+        Show the local session
+      </Button>
+    );
+  return (
+    <Button variant="secondary" disabled={bringing} onClick={onHome}>
+      {bringing ? "Bringing home…" : "Bring home"}
+    </Button>
+  );
+}
+
+/** Under the buttons of a session that is done: what Review compares, and what Bring home does or did. */
+function DoneCaption({ session, now, onReview, onShowLocal }: CloudViewProps) {
+  const on = onReview ? "that branch" : session.branch;
+  return (
+    <p className="kd-under-caption">
+      {onReview && `Review compares ${session.branch} with ${session.from}. `}
+      {onShowLocal && session.home
+        ? `Brought home at ${clockTime(session.home.at, now)}: a worktree on ${on}, with a session in it.`
+        : `Bring home makes a worktree on ${on} and starts a session on this computer.`}
+    </p>
+  );
+}
+
 /** Claude's side of the turn: what GitHub has of the branch. */
 function OnGitHub(props: CloudViewProps) {
   const { session, now, onOpen, onRemove } = props;
@@ -245,17 +282,14 @@ function OnGitHub(props: CloudViewProps) {
               Review
             </Button>
           )}
+          {(said === "done" || session.home) && <HomeButton {...props} />}
           {pull && (
             <Button variant="secondary" onClick={props.onOpenPull}>
               Open pull request {pull.number}
             </Button>
           )}
         </div>
-        {props.onReview && said === "done" && (
-          <p className="kd-under-caption">
-            Review compares {session.branch} with {session.from}.
-          </p>
-        )}
+        {(said === "done" || session.home) && <DoneCaption {...props} />}
       </div>
     );
   }

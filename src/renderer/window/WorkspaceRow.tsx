@@ -196,6 +196,7 @@ function CloudRow(
         status={session.status}
         age={session.age}
         pushed={session.pushed}
+        home={session.home}
         path={session.path}
         selected={session.id === p.selected}
         {...(kbd ? { kbd } : {})}

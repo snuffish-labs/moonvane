@@ -297,6 +297,7 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
   return sessions.map((s) => {
     const entry: SessionEntry = {
       ...{ id: s.id, name: s.name, ...cloudStatus(s, now) },
+      ...(s.home && { home: clockTime(s.home.at, now) }),
       path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
       project: "claude.ai",
       activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0),

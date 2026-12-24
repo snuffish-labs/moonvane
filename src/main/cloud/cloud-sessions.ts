@@ -19,6 +19,9 @@ export type Pushed = {
 /** What reading GitHub for a session found: its branch, and its pull request or why that couldn't be read. */
 export type Seen = { pushed: Pushed | null; pull: PullRead };
 
+/** The worktree on this computer where a session went on with a cloud session's branch, and when it started. */
+export type Home = { cwd: string; at: number };
+
 /** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
   id: string;
@@ -39,6 +42,8 @@ export type CloudSession = {
   pushed: Pushed | null;
   /** Its pull request as last read; null before there is one. */
   pull: Pull | null;
+  /** Null until it is brought home. A session's id lasts one launch, so the row keeps where its session works. */
+  home: Home | null;
 };
 
 /** A row as the window gets it: the saved session, and how reading GitHub went since launch. */
@@ -137,8 +142,17 @@ function pullOf(v: unknown): Pull | null {
   return { number, url, draft, said: says ? { what, text, at } : null };
 }
 
+function homeOf(v: unknown): Home | null {
+  // A row that wasn't brought home, or saved by a MoonVane that couldn't.
+  if (v === undefined || v === null) return null;
+  const { cwd, at } = isObject(v) ? v : {};
+  if (typeof cwd !== "string" || typeof at !== "number")
+    throw new Error("A cloud session that was brought home needs its worktree and when");
+  return { cwd, at };
+}
+
 function sessionOf(v: unknown): CloudSession {
-  const { id, name, task, repository, folder, branch, from, openedAt, pushed, pull } = isObject(v) ? v : {};
+  const { id, name, task, repository, folder, branch, from, openedAt, pushed, pull, home } = isObject(v) ? v : {};
   if (
     typeof id !== "string" ||
     typeof name !== "string" ||
@@ -156,6 +170,7 @@ function sessionOf(v: unknown): CloudSession {
     ...{ id, name, task, repository, folder, branch, from, openedAt },
     pushed: pushedOf(pushed),
     pull: pullOf(pull),
+    home: homeOf(home),
   };
 }
 
@@ -220,7 +235,7 @@ export class CloudSessions {
       const branch = cloudBranch(task, [...rows, ...pushed]);
       const session = {
         ...{ id: this.deps.newId(), name: cloudName(task), task: task.trim() },
-        ...{ ...start, branch, openedAt: this.deps.now(), pushed: null, pull: null },
+        ...{ ...start, branch, openedAt: this.deps.now(), pushed: null, pull: null, home: null },
       };
       await this.save([session, ...this.sessions]);
       return session;
@@ -238,6 +253,15 @@ export class CloudSessions {
       if (news) await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pushed: seen.pushed, pull } : s)));
       const unread = "unread" in seen.pull ? seen.pull.unread : null;
       this.reads.set(id, { readAt: this.deps.now(), failed: null, unread });
+    });
+  }
+
+  /** A session was started in `cwd` on this computer to go on with a row's branch. Resolves once that is in the file. */
+  broughtHome(id: string, cwd: string): Promise<void> {
+    return this.change(async () => {
+      this.get(id);
+      const home = { cwd, at: this.deps.now() };
+      await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home } : s)));
     });
   }
 

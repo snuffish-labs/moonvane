@@ -27,6 +27,8 @@ interface SessionRowProps {
   since?: Since | undefined;
   /** What a cloud session that is done pushed, against the branch it started from: a line under the status. */
   pushed?: Ahead | undefined;
+  /** When a cloud session was brought home, "09:40": a line under what it pushed. */
+  home?: string | undefined;
   /** The sessions its work would conflict with: a line of words each, under what changed. */
   clashes?: readonly Clash[] | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
@@ -254,6 +256,7 @@ export function SessionRow(props: SessionRowProps) {
         <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
         <SinceLine since={since} />
         <PushedLine pushed={pushed} />
+        {props.home && <span className="kd-session-since">Brought home · {props.home}</span>}
         <ClashLines clashes={clashes} />
         <PathLine path={path} folder={props.folder} workLeft={workLeft} />
       </span>

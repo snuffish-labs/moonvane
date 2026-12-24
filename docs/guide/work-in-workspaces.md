@@ -18,6 +18,9 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
 - ⌘1–9 opens the session a row focuses.
+- A [cloud session](start-a-session.md#run-it-in-the-cloud) has a row of its own before the workspaces. Once you
+  [bring it home](start-a-session.md#bring-it-home) its row says **Brought home** and when, and the session that goes
+  on with it here is a row like any other, named the same and with the repository and branch as its folder.
 - The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps

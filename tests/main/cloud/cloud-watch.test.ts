@@ -211,7 +211,10 @@ describe("readDiff", () => {
 describe("readGitHub", () => {
   it("asks gh for the pull request only once the branch is pushed", async () => {
     const { cloud, session } = repositories();
-    const row = { ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 };
+    const row = {
+      ...{ ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 },
+      home: null,
+    };
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
     const readPull = vi.fn(async () => ({ pull }));
     expect(await readGitHub({ ...row, pull: null }, readPull)).toEqual({ pushed: null, pull: { pull: null } });
@@ -231,7 +234,7 @@ describe("readGitHub", () => {
 describe("CloudWatch", () => {
   const session = (id: string): CloudSession => ({
     ...{ id, name: id, task: id, repository: "acme/shop-web", folder: "/work/shop-web" },
-    ...{ branch: `claude/${id}`, from: "main", openedAt: 1, pushed: null, pull: null },
+    ...{ branch: `claude/${id}`, from: "main", openedAt: 1, pushed: null, pull: null, home: null },
   });
   const ahead = { commits: 2, added: 111, removed: 9 };
   const news: Seen = {
