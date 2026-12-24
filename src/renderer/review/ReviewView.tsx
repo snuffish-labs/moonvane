@@ -6,9 +6,11 @@ import {
   type CSSProperties,
   Fragment,
   type KeyboardEvent,
+  memo,
   type ReactNode,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -381,6 +383,26 @@ export function ReviewView(props: ReviewProps) {
     else if (diffs.current) move(diffs.current, key.to, key.step, false);
   };
 
+  const acts = useFileActs({
+    onToggle: toggle,
+    onWrite: write,
+    onAdd: (d) => {
+      setDrafts([...drafts, d]);
+      write(null);
+    },
+    onDiscard: (d) => {
+      setDrafts(drafts.filter((x) => x !== d));
+      refocus();
+    },
+    lines: (f) => lines(sessionId, f.blob ?? ""),
+    onRead: inView.onRead,
+  });
+  const revertHunk = useCallback(
+    (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
+    [revert, sessionId],
+  );
+  const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
+
   return (
     <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
       <header className="kd-review-bar">
@@ -503,28 +525,17 @@ export function ReviewView(props: ReviewProps) {
                 onFocus={inView.onFocus}
               >
                 {files.map((f) => (
-                  <FileDiffView
+                  <ReviewedFile
                     key={f.path}
                     file={f}
                     folded={isViewed(viewed, f)}
-                    viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
-                    comments={{
-                      drafts: drafts.filter((d) => d.path === f.path),
-                      writing: writing?.path === f.path ? writing : null,
-                      onWrite: write,
-                      onAdd: (d) => {
-                        setDrafts([...drafts, d]);
-                        write(null);
-                      },
-                      onDiscard: (d) => {
-                        setDrafts(drafts.filter((x) => x !== d));
-                        refocus();
-                      },
-                    }}
-                    lines={() => lines(sessionId, f.blob ?? "")}
-                    onRead={(count) => inView.onRead(f, count)}
-                    revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
-                    onOpen={(line) => open(sessionId, f.path, line)}
+                    viewed={isViewed(viewed, f)}
+                    changed={isChanged(viewed, f)}
+                    drafts={drafts.filter((d) => d.path === f.path)}
+                    writing={writing?.path === f.path ? writing : null}
+                    acts={acts}
+                    revert={revertHunk}
+                    onOpen={openFile}
                     split={split}
                     mac={mac}
                   />
@@ -596,6 +607,69 @@ type FileDiffProps = {
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
+
+/** What a file's diff tells the review it is in. */
+type FileActs = Pick<FileComments, "onWrite" | "onAdd" | "onDiscard"> & {
+  onToggle: (file: FileDiff) => void;
+  lines: (file: FileDiff) => Promise<string[]>;
+  onRead: (file: FileDiff, count: number) => void;
+};
+
+/** The review's functions for its files, in one ref: they are other ones at each draw, which would draw every file. */
+export function useFileActs(acts: FileActs): RefObject<FileActs> {
+  const latest = useRef(acts);
+  latest.current = acts;
+  return latest;
+}
+
+type ReviewedFileProps = Pick<
+  FileDiffProps,
+  "file" | "folded" | "split" | "shut" | "mac" | "notesAt" | "markAt" | "keepDrawn"
+> &
+  Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote"> & {
+    viewed: boolean;
+    changed: boolean;
+    acts: RefObject<FileActs>;
+    /** Where the review finds the file's handle, by path. */
+    views?: RefObject<Map<string, FileDiffHandle>>;
+    revert?: (path: string, hunk: Hunk) => Promise<void>;
+    onOpen?: ((path: string, line: number | null) => Promise<void>) | undefined;
+  };
+
+/** Whether two props say the same; the drafts are filtered out anew at each draw, so of a list each entry counts. */
+const isSame = (a: unknown, b: unknown) =>
+  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]));
+
+const sameProps = (was: ReviewedFileProps, now: ReviewedFileProps) =>
+  (Object.keys({ ...was, ...now }) as (keyof ReviewedFileProps)[]).every((name) => isSame(was[name], now[name]));
+
+/** A file in a review, drawn again only when something about it changed: a review can have a thousand. */
+export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps) {
+  const { file, viewed, changed, acts, views, revert, onOpen, ...diff } = props;
+  const { drafts, writing, asked = null, suggestedNote, ...shown } = diff;
+  return (
+    <FileDiffView
+      {...shown}
+      file={file}
+      ref={(view) => {
+        if (view) views?.current.set(file.path, view);
+        else views?.current.delete(file.path);
+      }}
+      viewed={{ on: viewed, changed, onToggle: () => acts.current.onToggle(file) }}
+      comments={{
+        ...{ drafts, writing, asked },
+        onWrite: (spot) => acts.current.onWrite(spot),
+        onAdd: (d) => acts.current.onAdd(d),
+        onDiscard: (d) => acts.current.onDiscard(d),
+        ...(suggestedNote !== undefined && { suggestedNote }),
+      }}
+      lines={() => acts.current.lines(file)}
+      onRead={(count) => acts.current.onRead(file, count)}
+      {...(revert && { revert: (hunk: Hunk) => revert(file.path, hunk) })}
+      {...(onOpen && { onOpen: (line: number | null) => onOpen(file.path, line) })}
+    />
+  );
+}, sameProps);
 
 // Past this many rows a file's diff starts folded: a generated file can't stall the review.
 const LARGE = 1000;
