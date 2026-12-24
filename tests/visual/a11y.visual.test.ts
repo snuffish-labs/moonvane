@@ -108,6 +108,7 @@ const planData: BridgeData = {
     "1": {
       phase: 2,
       name: "Payment service",
+      plan: null,
       file: "docs/plan.md",
       ticked: true,
       tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },

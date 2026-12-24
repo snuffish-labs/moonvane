@@ -81,7 +81,7 @@ import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
-import type { SessionFolder } from "../main/sessions/session-folder.js";
+import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { DaySpend } from "../main/sessions/spend.js";
@@ -461,6 +461,8 @@ export type MoonVaneBridge = {
   seePush(id: string): Promise<void>;
   /** The session the window shows while it has the focus; null when it shows none, or isn't in front. */
   look(id: string | null): Promise<void>;
+  /** Where a coordinator works, for the strip over its view: its folder's branch and what `origin` is; rejects with why. */
+  worksIn(id: string): Promise<WorksIn>;
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */

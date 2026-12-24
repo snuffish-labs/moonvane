@@ -92,8 +92,8 @@ export type HostMsg =
   /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
   | { type: "background"; running: boolean }
   | { type: "trust"; cwd: string; fingerprint: string }
-  /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
-  | { type: "spent"; usd: number }
+  /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
+  | { type: "spent"; usd: number; tokens: number }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -104,6 +104,8 @@ export type HostMsg =
   | { type: "said" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
+  /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
+  | ({ type: "report" } & Report)
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
@@ -118,6 +120,18 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
+
+/** What a session tells the coordinator that started it; only `done` always says something. */
+export type Report = { done: string; left: string; learned: string };
+
+/** The tool a coordinator's session reports with. */
+export const REPORT_TOOL = "mcp__kladler-phase__report";
+
+/** The tool Claude says with that the session's work is finished. */
+export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
 
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
@@ -228,9 +242,10 @@ export type PoolMainMsg =
 export type PoolHostMsg =
   { type: "log"; id: string; stream: "stdout" | "stderr"; text: string } | { type: "exit"; id: string; code: number };
 
-/** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
-function spentOf(usd: unknown): HostMsg | null {
-  return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+/** A turn's spend: positive, finite dollars and a finite number of tokens, or not a message at all. */
+function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
+  if (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0) return null;
+  return typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0 ? { type: "spent", usd, tokens } : null;
 }
 
 function sentOf(text: unknown): HostMsg | null {
@@ -404,6 +419,19 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+/** What a report says, from the tool's input or the host; null when a text is missing, or `done` says nothing. */
+export function reportOf(data: unknown): Report | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { done, left, learned } = data as Record<string, unknown>;
+  if (!isText(done) || !isText(left) || !isText(learned) || !done.trim()) return null;
+  return { done, left, learned };
+}
+
+function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
+  const report = reportOf(m);
+  return report && { type: "report", ...report };
+}
+
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
@@ -421,12 +449,13 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
-  ["spent", (m) => spentOf(m.usd)],
+  ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
+  ["report", reportMsgOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */

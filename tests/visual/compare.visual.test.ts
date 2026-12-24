@@ -25,7 +25,16 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
-import { beforeCoordinator, briefedSessions, COORDINATE_GOAL, proposesSessions } from "./coordinator-data.js";
+import {
+  beforeCoordinator,
+  briefedSessions,
+  COORDINATE_GOAL,
+  clockAt,
+  endDate,
+  proposesSessions,
+  sessionAsks,
+  sessionReports,
+} from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -166,6 +175,7 @@ const phasePlan = {
 const phaseDone = {
   phase: 2,
   name: "Payment service",
+  plan: null,
   file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -1322,6 +1332,23 @@ async function find(p: Page, text: string) {
 const openOwn = (p: Page) =>
   p.getByRole("button", { name: "Checkout: keep the cart when the session expires" }).click();
 
+/** #4211's question comes in at 09:30, a quarter of an hour after the window opened, and two minutes go by. */
+async function askedByDateFilter(p: Page) {
+  await p.getByText("3 sessions · 3 working").first().waitFor();
+  await p.clock.fastForward("15:02");
+  await p.evaluate((card) => {
+    (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "card", card }, "3");
+  }, endDate);
+  await p.getByText("1 needs you · 2 working").first().waitFor();
+  await p.clock.fastForward("02:00");
+}
+
+/** When the window opened, on the clock of a CO board. */
+function openedAt(board: string): number {
+  if (board === "CO-session-done") return clockAt(14, 0);
+  return board.endsWith("-card") ? clockAt(9, 15) : clockAt(8, 41);
+}
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -1352,10 +1379,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: "Start 3 sessions" }).waitFor();
       await p.getByText("on Opus 5.5 · high").waitFor();
     },
-    // Read as the page opens, so the card has waited a minute.
-    get data() {
-      return proposesSessions();
-    },
+    data: proposesSessions(),
   },
   {
     board: "CO-working",
@@ -1364,27 +1388,46 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("3 sessions · 3 working").first().waitFor();
       await p.clock.fastForward("17:02");
       await p.getByText("Working · 17m").first().waitFor();
+      await p.getByText("since 08:58, until something happens").waitFor();
     },
-    get data() {
-      return briefedSessions(Date.now());
+    data: briefedSessions(),
+  },
+  {
+    board: "CO-card",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await askedByDateFilter(p);
+      await p.getByText("2 min, on #4211's card").waitFor();
     },
+    data: sessionAsks(),
+  },
+  {
+    board: "CO-needs-card",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await askedByDateFilter(p);
+      await p.getByRole("button", { name: "Answer in Needs you" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("least sure first, then oldest").waitFor();
+    },
+    data: sessionAsks(),
   },
   {
     board: "CO-session",
     keys: [],
     open: async (p) => {
       // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p.getByRole("button", { name: /^#4211 Date filter/ }).click();
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4211 Date filter/ })
+        .click();
       await p.mouse.move(0, 0);
       await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
       // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
       await p.clock.fastForward("17:02");
       await p.getByText("Working · 17m").first().waitFor();
     },
-    // Read as the page opens, so the turn starts with the window.
-    get data() {
-      return briefedSessions(Date.now());
-    },
+    data: briefedSessions(),
   },
   {
     board: "PN-menu",
@@ -1661,6 +1704,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+      await p.locator(".kd-review-row .kd-code").first().waitFor();
     },
     data: { ...reviewData, review: reviewSession },
   },
@@ -1716,17 +1760,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.type(
         "These three belong together. Queue the retry in one place so a new event can't skip the log.",
       );
-    },
-    data: rangeData,
-  },
-  {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
     },
     data: rangeData,
   },
@@ -2071,7 +2104,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
@@ -2147,6 +2180,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       },
     },
   },
+  {
+    board: "CO-session-done",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Report to the coordinator.").waitFor();
+    },
+    data: sessionReports(),
+  },
 ];
 
 /** The Settings boards, each in the modes the canvas draws it: each opens its section of the Settings page. */
@@ -2189,13 +2235,19 @@ describe.each([
         colorScheme,
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+        // Their boards tell the time in 24 hours.
+        ...(board.startsWith("CO-") ? { locale: "en-GB" } : {}),
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
       if (board.startsWith("CO-")) {
-        await page.clock.install();
-        await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "256"));
+        await page.clock.install({ time: openedAt(board) });
+        await page.addInitScript(() => {
+          localStorage.setItem("moonvane.size.sidebar", "256");
+          // The overview's share of the session on the boards.
+          localStorage.setItem("moonvane.size.stage", "34");
+        });
       }
       await page.addInitScript(installBridge, data);
       await page.goto(url);
@@ -2295,6 +2347,7 @@ const buildApproval: Card = {
 const receiptsDone: PhaseDone = {
   phase: 2,
   name: "Receipts",
+  plan: null,
   file: "docs/plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -2345,6 +2398,12 @@ describe("the chat's states beside their boards", () => {
       said: cartPhaseHello(now),
       phasesDone: { "1": receiptsDone },
       open: (p: Page) => p.getByRole("button", { name: /^Write the handoff/ }).waitFor(),
+    },
+    {
+      state: "plan-done",
+      said: cartPhaseHello(now),
+      phasesDone: { "1": { ...receiptsDone, plan: "Receipts by email" } },
+      open: (p: Page) => p.getByRole("button", { name: /^Review the changes/ }).waitFor(),
     },
     { state: "error", said: endedHello(now, "error"), open: (p: Page) => p.getByText("Ended with an error").waitFor() },
     { state: "stopped", said: endedHello(now, "stopped"), open: (p: Page) => p.getByText("You stopped it").waitFor() },

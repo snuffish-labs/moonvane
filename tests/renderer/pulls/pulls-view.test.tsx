@@ -5166,6 +5166,11 @@ describe("peeking at a definition (RX18)", () => {
     Promise.resolve({ state: "found", files, more: false });
   const peekOf = (name: string) => screen.findByRole("dialog", { name: `Definition of ${name}` });
   const noPeek = () => expect(screen.queryByRole("dialog", { name: /^Definition of/ })).toBeNull();
+  /** The declaration's line as the peek marks it: its number, which is drawn, and its code. */
+  const declared = (peek: HTMLElement) => {
+    const line = peek.querySelector<HTMLElement>("[data-at]");
+    return line && `${line.dataset.no} ${line.textContent}`;
+  };
 
   it("looks up a name of the cursor's line once the arrow keys took it from the one clicked", async () => {
     const { name, pay, onLine, gd, definitions } = await open(() => found(STEP));
@@ -5192,7 +5197,7 @@ describe("peeking at a definition (RX18)", () => {
       "src/pay.ts",
     );
     // The code around it, its line marked; the pull request doesn't add it.
-    expect(peek.querySelector("[data-at]")?.textContent).toBe("2export function retry(f) {");
+    expect(declared(peek)).toBe("2 export function retry(f) {");
     expect(peek.textContent).toContain("Again, up to three times.");
     expect(within(peek).getByText("not changed here")).toBeTruthy();
     gd();
@@ -5261,7 +5266,7 @@ describe("peeking at a definition (RX18)", () => {
     await within(peek).findByText("2 declarations of retry");
     expect(within(peek).getAllByRole("listitem")).toHaveLength(2);
     fireEvent.click(within(peek).getByRole("button", { name: /src\/again\.ts:1/ }));
-    expect(peek.querySelector("[data-at]")?.textContent).toBe("1export const retry = (f) => f();");
+    expect(declared(peek)).toBe("1 export const retry = (f) => f();");
     fireEvent.click(within(peek).getByRole("button", { name: "All 2" }));
     expect(within(peek).getAllByRole("listitem")).toHaveLength(2);
   });
@@ -5422,10 +5427,13 @@ describe("peeking at a definition (RX18)", () => {
     expect(peek.textContent).not.toContain("after29");
     fireEvent.click(go);
     expect(peek.textContent).toContain("const after29 = 29;");
-    expect(peek.querySelector("[data-at]")?.textContent).toBe("3export function retry(f) {");
+    expect(declared(peek)).toBe("3 export function retry(f) {");
     expect(within(peek).queryByRole("button", { name: /^Go to definition/ })).toBeNull();
-    // The button pressed is gone, and the peek has the focus.
-    expect(document.activeElement).toBe(peek);
+    // The button pressed is gone, and the file has the focus with the cursor on the declaration.
+    expect(document.activeElement).toBe(within(peek).getByRole("textbox", { name: "Lines of src/retry.ts" }));
+    expect(window.getSelection()?.anchorNode?.parentElement?.closest("[data-no]")).toBe(
+      peek.querySelector("[data-at]"),
+    );
   });
 
   it("lists the uses on added lines with ⇧↵, and goes to the one picked", async () => {
@@ -5513,7 +5521,7 @@ describe("peeking at a definition (RX18)", () => {
       .getByRole("button", { name: /src\/retry\.ts:2/ })
       .focus();
     await act(async () => late({ state: "found", files: [STEP], more: false }));
-    await waitFor(() => expect(peek.querySelector("[data-at]")?.textContent).toBe("2export function retry(f) {"));
+    await waitFor(() => expect(declared(peek)).toBe("2 export function retry(f) {"));
     expect(within(peek).queryByRole("button", { name: /in this PR/ })).toBeNull();
     expect(document.activeElement).toBe(peek);
   });

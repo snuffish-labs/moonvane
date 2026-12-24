@@ -71,6 +71,8 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
+import { startedBy } from "./coordinator/overview-words.js";
+import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
@@ -127,6 +129,7 @@ import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import type { RowActions } from "./window/row-menu.js";
+import { useRowOrder } from "./window/row-order.js";
 import {
   ageOf,
   askedInChats,
@@ -696,6 +699,7 @@ function useRows(
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
+        activeAt: s.info.activeAt ?? 0,
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
@@ -821,10 +825,26 @@ function PlanSide(props: {
 }
 
 /**
- * The plan strip over the stage. A review session or a coordinator (`bare`) has no plan and no Hand off, so none; in a
- * workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under the pointer.
+ * The strip over the stage: a coordinator's says where it works. A review session (`bare`) has no plan and no Hand off,
+ * so none; in a workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under
+ * the pointer.
  */
-function StageStrip({ bare, split, ...strip }: { bare: boolean; split: boolean } & ComponentProps<typeof PlanStrip>) {
+function StageStrip({
+  shown,
+  sessions,
+  bare,
+  split,
+  ...strip
+}: {
+  shown: SessionSnapshot | undefined;
+  sessions: readonly SessionSnapshot[];
+  bare: boolean;
+  split: boolean;
+} & ComponentProps<typeof PlanStrip>) {
+  if (shown?.info.coordinator) {
+    const { id, cwd } = shown.info;
+    return <WorksIn id={id} cwd={cwd} worktrees={startedBy(sessions, id).length} starting={strip.starting} />;
+  }
   if (!bare) return <PlanStrip {...strip} />;
   return split ? <div className="kd-plan-strip" /> : null;
 }
@@ -1554,6 +1574,7 @@ function App({ views }: { views: SessionViews }) {
       }),
     [views, setPicked, setReviewing],
   );
+  useEffect(() => views.onOpenSession(setPicked), [views, setPicked]);
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -1751,6 +1772,7 @@ function App({ views }: { views: SessionViews }) {
     [setPicked, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
+  const order = useRowOrder(rows, drag.session !== null);
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
   useLooked(sessions, selected, setNotice);
@@ -1880,6 +1902,14 @@ function App({ views }: { views: SessionViews }) {
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
   };
+  // The review went to the session, so what it does with it is in the chat.
+  const reviewSent = (id: string) => {
+    answerInChat(id);
+    return reviewed(id).catch((err: unknown) => {
+      setNotice(`Since my review didn't move: ${errorText(err)}`);
+      throw err;
+    });
+  };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
   const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
@@ -1925,7 +1955,8 @@ function App({ views }: { views: SessionViews }) {
   const content = (
     <Window
       mac={mac}
-      rows={rows}
+      rows={order.rows}
+      order={order}
       moved={movedSince(rows, now)}
       waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
       pulls={pullsCount(inbox)}
@@ -1960,6 +1991,7 @@ function App({ views }: { views: SessionViews }) {
       onPanes={onPanes}
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
+      onNotice={setNotice}
       messages={messages}
       banner={
         <div className="kd-window-banners">
@@ -2135,14 +2167,16 @@ function App({ views }: { views: SessionViews }) {
               <ReviewView
                 sessionId={session}
                 diff={reviewDiff}
-                reviewed={reviewed}
+                reviewed={reviewSent}
                 send={(text) => views.send(session, text)}
                 lines={reviewLines}
                 revert={reviewRevert}
                 open={reviewOpen}
                 ask={askOf(askReview, session)}
                 onAskShown={askShown}
-                approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
+                approvalWaiting={shown?.approval ?? null}
+                shown={reviewing}
+                workLeft={shown?.info.workLeft}
               />
             </ReadImage>
           </Suspense>
@@ -2210,8 +2244,8 @@ function App({ views }: { views: SessionViews }) {
         palette={{
           mac,
           queue: queue.waiting,
-          sessions: rows.flatMap((r) => r.sessions),
-          numbered: rows.map((r) => r.focus.id),
+          sessions: order.rows.flatMap((r) => r.sessions),
+          numbered: order.rows.map((r) => r.focus.id),
           visited,
           session: bare ? null : session,
           sessionName,
@@ -2251,6 +2285,8 @@ function App({ views }: { views: SessionViews }) {
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || covered}>
         <StageStrip
+          shown={shown}
+          sessions={sessions}
           bare={bare}
           split={stage !== null}
           mac={mac}

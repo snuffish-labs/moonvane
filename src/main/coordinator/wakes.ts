@@ -3,9 +3,17 @@
 // Electron import, so tests drive it directly.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import { type CardAnswer, type HostMsg, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  type CardAnswer,
+  type HostMsg,
+  type Report,
+  STEERED_FLAG,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
 import { checkedWords, lastAnswerOf } from "./coordinator.js";
@@ -19,7 +27,7 @@ const QUOTED = 500;
 
 type WakesDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession"> | null;
+  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
@@ -84,11 +92,6 @@ const cut = (text: string, most: number) => (text.length > most ? `${text.slice(
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** The work item's number a session's name starts with; the whole name of one without. */
-const shortName = (name: string) => /^#\d+/.exec(name)?.[0] ?? cut(oneLine(name), 60);
-
-const linkTo = (id: string, name: string) => `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${id})`;
-
 /** `08:58`, with the day when that isn't `now`'s. */
 function timeOf(at: number, now: number): string {
   // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
@@ -119,6 +122,11 @@ function answerWords(answer: CardAnswer): string {
   return Object.entries(answer.answers)
     .map(([question, picked]) => `${quote(question)} ${quote(picked)}`)
     .join(", ");
+}
+
+function reportWords({ done, left, learned }: Report): string {
+  const said = (text: string) => (text.trim() ? quote(text) : "nothing");
+  return `done ${said(done)}; left ${said(left)}; learned ${said(learned)}`;
 }
 
 type Closed = Extract<HostMsg, { type: "card-closed" | "screen-closed" | "surface-closed" }>;
@@ -228,7 +236,7 @@ export class Wakes {
     this.#hold(session.startedBy, {
       at: Date.now(),
       headline: `${shortName(name)}'s process ended`,
-      text: `${linkTo(id, name)} stopped: its process ended with exit code ${session.exitCode}. ${why}`,
+      text: `${this.#linkTo(id, name)} stopped: its process ended with exit code ${session.exitCode}. ${why}`,
       session: id,
     });
   }
@@ -255,7 +263,8 @@ export class Wakes {
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
       this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
-    } else this.#heardAsk(session, by, seen, msg);
+    } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
+    else this.#heardAsk(session, by, seen, msg);
   }
 
   #heardAsk(session: SessionInfo, by: string, seen: Seen, msg: HostMsg): void {
@@ -278,7 +287,7 @@ export class Wakes {
     this.#hold(by, {
       at: Date.now(),
       headline: `${shortName(name)} ${what}`,
-      text: `${linkTo(session.id, name)} ${text}`,
+      text: `${this.#linkTo(session.id, name)} ${text}`,
       session: session.id,
     });
   }
@@ -287,6 +296,8 @@ export class Wakes {
   async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
     const name = this.#deps.nameOf(id);
     const what = done ? "reported that it is done" : "ended a turn";
+    // Before the read: the session may be archived meanwhile.
+    const link = this.#linkTo(id, name);
     const at = Date.now();
     const turn = done ? "done" : "ended";
     const fact: Fact = { at, headline: `${shortName(name)} ${what}`, text: null, session: id, turn };
@@ -303,7 +314,7 @@ export class Wakes {
     ]);
     const task = this.#session(id)?.task;
     fact.text = [
-      `${linkTo(id, name)} ${what}.`,
+      `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,
@@ -365,6 +376,11 @@ export class Wakes {
     if (!sessions.say(id, wakeText(held, Date.now()), { who: "moonvane", label: "wake", wake })) return;
     this.#held.delete(id);
     this.#sent.set(id, held);
+  }
+
+  /** The link the coordinator names a session with, in what it reads and what it writes. */
+  #linkTo(id: string, name: string): string {
+    return `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${this.#sessions()?.linkOf(id)})`;
   }
 
   #session(id: string): SessionInfo | undefined {

@@ -87,6 +87,27 @@ describe("a divider", () => {
     expect(onReset).toHaveBeenCalledOnce();
   });
 
+  it("snaps to a smaller size past halfway there, and an arrow key goes all the way there and back", () => {
+    const { el, onResize } = divider({ snap: 60 });
+    expect(el.getAttribute("aria-valuemin")).toBe("60");
+    fireEvent.pointerDown(el, { clientX: 300 });
+    for (const clientX of [141, 139, 20, 180]) fireEvent.pointerMove(el, { clientX });
+    fireEvent.pointerUp(el, { clientX: 180 });
+    expect(onResize.mock.calls.map(([size]) => size)).toEqual([220, 60, 60, 220, 220]);
+    cleanup();
+    for (const [value, key, size] of [
+      [220, "ArrowLeft", 60],
+      [60, "ArrowRight", 220],
+      [60, "ArrowLeft", 60],
+      [236, "ArrowLeft", 220],
+    ] as const) {
+      const { el, onResize } = divider({ snap: 60, value });
+      fireEvent.keyDown(el, { key });
+      expect(onResize).toHaveBeenCalledWith(size, true);
+      cleanup();
+    }
+  });
+
   it("moves nothing while its layout has no size", () => {
     const { el, onResize } = divider({ unit: () => 0 });
     fireEvent.pointerDown(el, { clientX: 500 });

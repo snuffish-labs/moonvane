@@ -67,6 +67,7 @@ import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters
 import { useSessionDrag } from "../../renderer/window/drag.js";
 import { Panes } from "../../renderer/window/Panes.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
+import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
@@ -676,7 +677,7 @@ const noActions: RowActions = {
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   const drag = useSessionDrag(() => undefined);
-  const rows = windowRows();
+  const { rows, ...order } = useRowOrder(windowRows(), drag.session !== null);
   const stage = stageOf(rows, selected);
   return (
     <div className="gallery-window">
@@ -685,6 +686,7 @@ function WindowSample() {
         zen={null}
         mac
         rows={rows}
+        order={order}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         work={0}
@@ -714,6 +716,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        onNotice={() => undefined}
         messages={[]}
         setup={null}
         meters={
@@ -1338,6 +1341,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           done={{
             phase: 2,
             name: "Receipts",
+            plan: null,
             file: "docs/plan.md",
             ticked: true,
             tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
@@ -1347,6 +1351,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           now={Date.now()}
           onWrite={() => undefined}
+          onReview={() => undefined}
           onKeep={() => undefined}
           onCompact={() => undefined}
         />
@@ -2362,6 +2367,7 @@ function GalleryNativeSession() {
             follow={NO_FOLLOW}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
             onOpenFile={() => undefined}

@@ -2,6 +2,7 @@
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import {
@@ -65,6 +66,18 @@ export type OpenSession = {
   startedBy: number | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** When a turn in it last started or ended, or you started or reopened it; null in a file written before that was kept. */
+  activeAt: number | null;
+  /** When its coordinator started it; null for any other session. */
+  begunAt: number | null;
+  /** The turns it has run, a `! <cmd>` too. */
+  turns: number;
+  /** The tokens its turns took. */
+  tokens: number;
+  /** How often MoonVane woke it; 0 for any session but a coordinator. */
+  wakes: number;
+  /** What a coordinator knows it by (`linkOf`); null while none was told of it. */
+  link: string | null;
 };
 
 /**
@@ -94,6 +107,11 @@ export type SessionInfo = {
   state: "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
+  /**
+   * When a turn in it last started or ended, or you started or reopened it, kept across restarts and launches; absent
+   * until the next one for a session saved before that was kept.
+   */
+  activeAt?: number;
   /** How the process last ended; absent while it runs. */
   exitCode?: number;
   /** Why it stopped, when it was not asked to: the end of its stderr. */
@@ -120,7 +138,7 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
-  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent until it is read. */
   workLeft?: Unpushed | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
@@ -134,6 +152,16 @@ export type SessionInfo = {
   coordinator?: StartsWith;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
+  begunAt?: number;
+  /** The turns it has run, a `! <cmd>` too, kept across restarts and launches; absent for none. */
+  turns?: number;
+  /** The tokens its turns took, kept as they are; absent for none. */
+  tokens?: number;
+  /** How often MoonVane woke it, for a coordinator; absent for never. */
+  wakes?: number;
+  /** What a coordinator knows it by (`linkOf`), kept across launches as `id` isn't; absent while none was told of it. */
+  link?: string;
   /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
 };
@@ -231,6 +259,9 @@ type Entry = {
   brief: string | null;
 };
 
+/** A session's `activeAt`: none while none is known. */
+const activeSince = (activeAt: number | null) => (activeAt === null ? {} : { activeAt });
+
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
 function titled(title: string | null): { title?: string } {
   const t = title?.trim();
@@ -260,6 +291,12 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   coordinator: null,
   startedBy: null,
   brief: null,
+  activeAt: null,
+  begunAt: null,
+  turns: 0,
+  tokens: 0,
+  wakes: 0,
+  link: null,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -351,7 +388,7 @@ export class Sessions {
   async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
     const { coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief }, null, by);
+    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() }, null, by);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -408,7 +445,7 @@ export class Sessions {
       return { id: open.info.id, ready: Promise.resolve() };
     }
     const { cwd, resume } = start;
-    const entry = open ?? this.register(start, null);
+    const entry = open ?? this.register({ ...start, activeAt: Date.now() }, null);
     const { exitCode: _code, error: _error, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
     if (info.cwd !== cwd) entry.resume = null;
@@ -483,6 +520,12 @@ export class Sessions {
       item,
       coordinator,
       brief,
+      activeAt,
+      begunAt,
+      turns,
+      tokens,
+      wakes,
+      link,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -491,6 +534,7 @@ export class Sessions {
         cwd,
         state: "starting",
         startedAt: 0,
+        ...activeSince(activeAt),
         ...titled(title),
         ...(handoff ? { handoff } : {}),
         ...marked(done),
@@ -502,6 +546,11 @@ export class Sessions {
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
         ...(startedBy !== null ? { startedBy } : {}),
+        ...(begunAt !== null ? { begunAt } : {}),
+        ...(turns > 0 ? { turns } : {}),
+        ...(tokens > 0 ? { tokens } : {}),
+        ...(wakes > 0 ? { wakes } : {}),
+        ...(link !== null ? { link } : {}),
       },
       child: null,
       stopping: false,
@@ -527,7 +576,7 @@ export class Sessions {
   private async begin(start: OpenSession, from: string | null, startedBy: string | null = null): Promise<string> {
     // Refused before it is listed: a row for it would only fail again, at each launch too.
     this.refuse(start.cwd, isReadOnly(start, from));
-    const entry = this.register(start, from, startedBy);
+    const entry = this.register({ ...start, activeAt: Date.now() }, from, startedBy);
     await this.spawn(entry);
     return entry.info.id;
   }
@@ -652,6 +701,12 @@ export class Sessions {
       coordinator: e.info.coordinator ?? null,
       startedBy: placeOf(e.info.startedBy),
       brief: e.brief,
+      activeAt: e.info.activeAt ?? null,
+      begunAt: e.info.begunAt ?? null,
+      turns: e.info.turns ?? 0,
+      tokens: e.info.tokens ?? 0,
+      wakes: e.info.wakes ?? 0,
+      link: e.info.link ?? null,
     }));
   }
 
@@ -671,6 +726,20 @@ export class Sessions {
   /** The Claude Code session a session goes on with; null until its first turn has made one. */
   claudeSession(id: string): string | null {
     return this.entry(id).resume;
+  }
+
+  /**
+   * What a coordinator's tools, facts and links name session `id` by. Ids start again at 1 each launch, and what a
+   * coordinator wrote stays in its conversation, so an old link holding an id could open another session.
+   */
+  linkOf(id: string): string {
+    const entry = this.entry(id);
+    const link = entry.info.link ?? randomBytes(4).toString("hex");
+    if (entry.info.link === undefined) {
+      entry.info = { ...entry.info, link };
+      this.changed();
+    }
+    return link;
   }
 
   /** Whether Claude works in a session now: a turn of its runs. */
@@ -737,7 +806,8 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { id, state, done, workLeft } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      if (!entry.claimed || entry.turning || state !== "running" || waits(id)) continue;
+      if (workLeft === null || (workLeft && workLeft.commits + workLeft.files > 0)) continue;
       entry.claimed = false;
       if (done) continue;
       entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
@@ -757,12 +827,11 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
-    const now = left && left.commits + left.files === 0 ? undefined : left;
     let changed = false;
     for (const entry of this.entries.values()) {
-      const { workLeft: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(before) === JSON.stringify(now)) continue;
-      entry.info = now === undefined ? info : { ...info, workLeft: now };
+      const { info } = entry;
+      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
+      entry.info = { ...info, workLeft: left };
       changed = true;
     }
     if (changed) this.changed();
@@ -993,6 +1062,7 @@ export class Sessions {
         clearTimeout(timer);
         const wasReady = entry.info.state === "running";
         entry.child = null;
+        this.onTurn(entry, false);
         entry.info = { ...entry.info, state: "stopped", exitCode: code };
         if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
         this.changed();
@@ -1003,9 +1073,30 @@ export class Sessions {
     });
   }
 
+  /** A turn started or ended. A host also says it is idle when nothing ran, which is no activity. */
+  private onTurn(entry: Entry, turning: boolean): void {
+    if (entry.turning === turning) return;
+    entry.turning = turning;
+    entry.info = { ...entry.info, activeAt: Date.now() };
+    this.changed();
+  }
+
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
-    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "turn" || msg.type === "idle") this.onTurn(entry, msg.type === "turn");
+    if (msg.type === "turn") {
+      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+      this.changed();
+    }
+    if (msg.type === "spent") {
+      entry.info = { ...entry.info, tokens: (entry.info.tokens ?? 0) + msg.tokens };
+      this.changed();
+    }
+    // All that MoonVane says to a coordinator wakes it.
+    if (msg.type === "said" && entry.info.coordinator) {
+      entry.info = { ...entry.info, wakes: (entry.info.wakes ?? 0) + 1 };
+      this.changed();
+    }
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type !== "asked") return;

@@ -12,6 +12,9 @@ import {
   OPEN_SESSIONS,
   type ProposalCard,
   type ProposedSession,
+  REPORT_TOOL,
+  type Report,
+  reportOf,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
@@ -20,14 +23,14 @@ import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
 import type { Worktrees } from "./worktrees.js";
 
-/** Characters of a session's last answer `read_session` returns. */
+/** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
 
 type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
     Sessions,
-    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession"
+    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession" | "linkOf"
   > | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
@@ -52,6 +55,7 @@ const NOTHING_STARTED = "The person stopped you, so nothing started.";
 
 /** One session as a coordinator's tools return it. */
 type SessionNow = {
+  /** `Sessions.linkOf`, not the id main has it under. */
   id: string;
   name: string;
   folder: string;
@@ -91,18 +95,30 @@ export function checkedWords(checked: Checked): string {
   return "no tests ran after its last edit";
 }
 
+const cut = (text: string) => (text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text);
+
 /** Claude's last words in a stored conversation, cut to `LAST_ANSWER`; null when it has said nothing. */
 export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   const text = messages
     .filter((m) => m.role === "assistant")
     .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : [])))
     .at(-1);
-  if (text === undefined) return null;
-  return text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text;
+  return text === undefined ? null : cut(text);
 }
 
-/** What a session is told first: its brief, and the paths it should keep to, which nothing else holds it to. */
-const briefOf = ({ brief, owns }: ProposedSession) => `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else.`;
+/** What the session last told its coordinator, in a stored conversation; null when that holds no report. */
+function lastReportOf(messages: readonly UIMessage[]): Report | null {
+  const report = messages
+    .flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-call" && p.name === REPORT_TOOL ? [p.input] : [])))
+    .flatMap((input) => reportOf(input) ?? [])
+    .at(-1);
+  if (!report) return null;
+  return { done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
+}
+
+/** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
+const briefOf = ({ brief, owns }: ProposedSession) =>
+  `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else. Report when you are done or stuck.`;
 
 /** Throws when `session` has something missing or too long to say. */
 function checkWhole(session: ProposedSession): void {
@@ -259,6 +275,7 @@ export class Coordinators {
       this.#show(id, proposal);
       return;
     }
+    const startedAt = Date.now();
     // Nothing takes it back from here on: a Stop now ends the coordinator's turn and leaves its sessions.
     this.#proposals.delete(id);
     this.#sessions().send(id, { type: "started", id: card.id, start: card.sessions.map((s) => s.brief) });
@@ -268,13 +285,15 @@ export class Coordinators {
         return folder === undefined ? [] : [this.#startIn(id, folder, session)];
       }),
     );
-    proposal.reply({ value: { sessions } });
+    // When, for the chat, which has the call and its result and no other time of it.
+    proposal.reply({ value: { startedAt, sessions } });
   }
 
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
     const { name, branch } = session;
     try {
-      return { name, folder, branch, id: await this.#sessions().startFor(id, folder, name, briefOf(session)) };
+      const started = await this.#sessions().startFor(id, folder, name, briefOf(session));
+      return { name, folder, branch, id: this.#sessions().linkOf(started) };
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };
     }
@@ -286,12 +305,16 @@ export class Coordinators {
       .list()
       .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
     if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
-    const session = others.find((s) => s.id === call.id);
+    const session = others.find((s) => s.link === call.id);
     // The same words for one that is elsewhere: another repository's sessions are none of its business.
     if (!session) throw new Error(`No open session ${call.id} in this repository.`);
     const claude = this.#sessions().claudeSession(session.id);
     const messages = claude === null ? [] : await this.#deps.conversation(claude);
-    return { ...(await this.#now(session, id)), lastAnswer: lastAnswerOf(messages) };
+    return {
+      ...(await this.#now(session, id)),
+      lastAnswer: lastAnswerOf(messages),
+      lastReport: lastReportOf(messages),
+    };
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */
@@ -307,7 +330,7 @@ export class Coordinators {
   async #now(s: SessionInfo, asker: string): Promise<SessionNow> {
     const working = this.#sessions().working(s.id);
     return {
-      id: s.id,
+      id: this.#sessions().linkOf(s.id),
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
