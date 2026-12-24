@@ -81,7 +81,10 @@ In a session you have worked in:
 - While Claude works, the phase's message waits in the queue. If you delete it there, the session keeps the phase, and
   your next message starts Claude on it.
 - One session can run several phases, one after another.
-- If another open session still works on the phase, MoonVane names that session, so you can run it there.
+
+If another session still works on the phase, MoonVane starts nothing and names that session, so you can run it there.
+This goes for a new session too, since two sessions on one phase would write over each other's files. A session that
+has stopped doesn't count. To run the phase in a new one instead, archive the session that has it first.
 
 ## Write the plan file yourself
 

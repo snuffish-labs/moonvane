@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
-import { SURFACE_PROMPT } from "./prompt.js";
+import { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./prompt.js";
 
 export const SURFACE_SERVER_NAME = "kladler_ui";
 
@@ -156,7 +156,9 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     alwaysLoad: true,
   });
 
-  const prompt = opts.extraPrompt ? `${SURFACE_PROMPT}\n\n${opts.extraPrompt}` : SURFACE_PROMPT;
+  const prompt = [SURFACE_PROMPT, broker.codeAllowed ? CODE_DRAWING_PROMPT : "", opts.extraPrompt ?? ""]
+    .filter(Boolean)
+    .join("\n\n");
   return {
     mcpServers: { [SURFACE_SERVER_NAME]: server },
     prompt,

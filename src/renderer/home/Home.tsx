@@ -14,6 +14,7 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { modKey } from "../keys.js";
 import { bashCommand } from "../session/session-client.js";
+import { errorText } from "../window/actions.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
 import { WhereMenu } from "./WhereMenu.js";
@@ -24,8 +25,6 @@ const KEYED = 4;
 /** What a session starts with. */
 export type FirstMessage = { text: string; images: ImageInput[] };
 export type StartIn = { cwd: string; mode: PermissionMode | null; model: string | null };
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** A key with ⌘ (Ctrl off a Mac) and ⇧ as the chips write them, in lower case; empty with ⌥. */
 const pressed = (

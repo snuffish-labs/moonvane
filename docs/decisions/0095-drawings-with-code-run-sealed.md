@@ -43,6 +43,9 @@ A surface gets a `sandbox` primitive whose body is a page Claude wrote. It holds
 - **It stays behind a setting, off,** until all five are in and the break-out suite runs in CI. Off means that Claude isn't
   told about `sandbox`, and that a surface with one is refused with words that say why. The step that ends the phase
   decides whether it is on from the start.
+- **It is off from the start, also now that all five are in.** The suite runs on Linux, and nobody has yet tried the
+  memory and processor limits or the keyboard rule on a Mac or on Windows. A drawing without code covers most pictures,
+  so you turn this on when you want one that computes.
 - **The rest of 0033 stands.** Everything else on a surface is a primitive MoonVane draws, and `drawing` is what Claude
   uses unless the picture has to compute.
 
