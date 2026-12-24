@@ -37,14 +37,23 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
   const rows = new Map<string, SinceLooked>();
   const failed = vi.fn();
   const kept: string[] = [];
+  const noted: string[] = [];
+  const counts: string[] = [];
   const saw: [id: string, at: number][] = [];
   let now = 0;
   const looked = new Looked({
     sessions: () => sessions,
     onScreenWith: (id) => [id],
     keep: (id) => reviews.lookedAway(id).then(() => void kept.push(id)),
-    count: (id) => reviews.sinceLooked(id),
-    note: (id, since) => void (since ? rows.set(id, since) : rows.delete(id)),
+    count: (id) => {
+      counts.push(id);
+      return reviews.sinceLooked(id);
+    },
+    note: (id, since) => {
+      noted.push(id);
+      if (since) rows.set(id, since);
+      else rows.delete(id);
+    },
     saw: (id, at) => void saw.push([id, at]),
     failed,
     now: () => now,
@@ -60,7 +69,7 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
   const began = () => Object.fromEntries([...rows].map(([id, since]) => [id, since.at]));
   /** Resolves once the folders of `ids` have been kept, in that order, since the start. */
   const keeps = (...ids: string[]) => vi.waitFor(() => expect(kept).toEqual(ids));
-  return { looked, sessions, failed, wait, said, began, keeps, saw };
+  return { looked, sessions, failed, wait, said, began, keeps, saw, noted, counts };
 }
 
 describe("what changed since you looked", () => {
@@ -95,9 +104,9 @@ describe("what changed since you looked", () => {
   });
 
   it("says nothing of a session that changed no line", async () => {
-    const { looked, said, failed } = await setup({ "1": repo("work") });
+    const { looked, said, failed, noted } = await setup({ "1": repo("work") });
     looked.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.waitFor(() => expect(noted).toEqual(["1"]));
     await said({});
     expect(failed).not.toHaveBeenCalled();
   });
@@ -190,7 +199,7 @@ describe("what changed since you looked", () => {
 
   it("leaves out a read-only session and a folder outside git, and forgets an archived one", async () => {
     const plain = mkdtempSync(join(root, "plain"));
-    const { looked, failed, said } = await setup({ "1": plain });
+    const { looked, failed, counts } = await setup({ "1": plain });
     writeFileSync(join(plain, "notes.txt"), "1\n");
     looked.turnEnded("1");
     const cwd = repo("work");
@@ -200,10 +209,9 @@ describe("what changed since you looked", () => {
     const gone = await setup({ "1": cwd });
     gone.looked.track([]);
     gone.looked.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 80));
-    await said({});
-    await readOnly.said({});
-    await gone.said({});
+    // A count would have begun by now: it is asked for in the same turn of the event loop.
+    await new Promise((r) => setTimeout(r, 0));
+    expect([counts, readOnly.counts, gone.counts]).toEqual([[], [], []]);
     expect(failed).not.toHaveBeenCalled();
   });
 

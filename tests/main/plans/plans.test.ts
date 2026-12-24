@@ -652,6 +652,7 @@ describe("Plans", () => {
       await h.plans.run({ session: "1", file: h.plan });
       answer();
       await vi.waitFor(() => expect(h.plans.view("1")?.handoffs).toMatchObject([{ number: 2 }]));
+      // Long enough for the phase to have been started.
       await new Promise((r) => setTimeout(r, 30));
       expect(h.started).toHaveLength(1);
       expect(h.phaseNexts).toEqual([]);
@@ -818,6 +819,7 @@ describe("Plans", () => {
       writeFileSync(h.plan, ticked);
       await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.done).toBe(true));
       expect(h.plans.calledDone("1")).toBe(true);
+      // Long enough for another check to have ended.
       await new Promise((r) => setTimeout(r, 30));
       expect(h.phaseDones).toHaveLength(1);
       await h.cleanup();
@@ -948,6 +950,7 @@ describe("Plans", () => {
         tests: null,
         pull: null,
       });
+      // Long enough for the stale answer to have been taken.
       await new Promise((r) => setTimeout(r, 20));
       expect(h.phaseDones).toHaveLength(1);
       expect(h.plans.phaseChecks("1")).toMatchObject({ ticked: true, tokens: 500 });

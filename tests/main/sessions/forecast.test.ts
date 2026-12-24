@@ -42,15 +42,22 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
   );
   const rows = new Map<string, WouldConflict[]>();
   const failed = vi.fn();
+  let told = 0;
   const forecasts = new Forecasts({
     sessions: () => sessions,
-    note: (id, clashes) => void (clashes ? rows.set(id, clashes) : rows.delete(id)),
+    note: (id, clashes) => {
+      if (id === "1") told += 1;
+      if (clashes) rows.set(id, clashes);
+      else rows.delete(id);
+    },
     failed,
   });
   forecasts.track(sessions);
   // Each forecast is some thirty runs of git, which takes a while beside the rest of the suite.
   const said = (expected: Record<string, WouldConflict[]>) =>
     vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 4000 });
+  /** Resolves once `times` forecasts have ended, since each one tells every row, also of no conflict. */
+  const compared = (times: number) => vi.waitFor(() => expect(told).toBe(times), { timeout: 4000 });
   const archive = (id: string) => {
     sessions = sessions.filter((s) => s.id !== id);
     rows.delete(id);
@@ -65,17 +72,14 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
     sessions = [...sessions, { id, cwd, state: "running", startedAt: 0 }];
     forecasts.track(sessions);
   };
-  return { forecasts, failed, said, archive, change, start };
+  return { forecasts, failed, said, compared, archive, change, start };
 }
 
 describe("which sessions' work would conflict", () => {
   it("marks both sessions when their folders change the same lines, committed or not, and clears when one gives way", async () => {
     const [main, a, b] = repo("a", "b") as [string, string, string];
-    const { forecasts, said, failed } = setup({ "1": a, "2": b, "3": main });
     writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
-    forecasts.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 100));
-    await said({});
+    const { forecasts, said, failed } = setup({ "1": a, "2": b, "3": main });
     // Not committed in one, committed in the other, and a new file both made.
     writeFileSync(join(b, "needs-you.ts"), "one\nB\nthree\n");
     git(b, "commit", "-q", "-am", "b");
@@ -93,27 +97,35 @@ describe("which sessions' work would conflict", () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
+  it("marks no session while only one has changed a line", async () => {
+    const [main, a, b] = repo("a", "b") as [string, string, string];
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    const { said, compared } = setup({ "1": a, "2": b, "3": main });
+    await compared(1);
+    await said({});
+  });
+
   it("leaves edits to different files and to different lines of one file alone", async () => {
     const [, a, b] = repo("a", "b") as [string, string, string];
-    const { forecasts, said, failed } = setup({ "1": a, "2": b });
+    const { forecasts, said, failed, compared } = setup({ "1": a, "2": b });
     writeFileSync(join(a, "needs-you.ts"), "ONE\ntwo\nthree\n");
     writeFileSync(join(b, "needs-you.ts"), "one\ntwo\nTHREE\n");
     writeFileSync(join(b, "sidebar.ts"), "b\n");
     forecasts.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 200));
+    await compared(1);
     await said({});
     expect(failed).not.toHaveBeenCalled();
   });
 
   it("doesn't count a generated file, compare sessions that share a folder, or a session that only reads", async () => {
     const [main, a, b] = repo("a", "b") as [string, string, string];
-    const { forecasts, said } = setup({ "1": a, "2": a, "3": main, "4": b }, { "4": { readOnly: true } });
+    const { forecasts, said, compared } = setup({ "1": a, "2": a, "3": main, "4": b }, { "4": { readOnly: true } });
     writeFileSync(join(a, "schema.ts"), "a\n");
     writeFileSync(join(main, "schema.ts"), "main\n");
     writeFileSync(join(a, "sidebar.ts"), "a\n");
     writeFileSync(join(b, "sidebar.ts"), "b\n");
     forecasts.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 200));
+    await compared(1);
     await said({});
     // Both sessions of the shared folder conflict with the session in the other one.
     writeFileSync(join(main, "sidebar.ts"), "main\n");
@@ -165,7 +177,7 @@ describe("which sessions' work would conflict", () => {
     await said({ "1": [{ session: "3", files: ["sidebar.ts"] }], "3": [{ session: "1", files: ["sidebar.ts"] }] });
   });
 
-  it("goes on past a branch with no history in common or no commit, and writes nothing new for folders that didn't change", async () => {
+  it("goes on past a branch with no history in common or no commit", async () => {
     const [main, a, pages] = repo("a", "pages") as [string, string, string];
     git(pages, "checkout", "-q", "--orphan", "gh-pages");
     git(pages, "rm", "-rfq", ".");
@@ -177,24 +189,32 @@ describe("which sessions' work would conflict", () => {
     // And a branch with no commit yet, which has nothing to merge from.
     git(main, "worktree", "add", "-q", join(root, "fresh"), "-b", "fresh");
     git(join(root, "fresh"), "checkout", "-q", "--orphan", "docs");
-    const { forecasts, said, failed } = setup({ "1": a, "2": main, "3": pages, "4": join(root, "fresh") });
+    const { said, failed } = setup({ "1": a, "2": main, "3": pages, "4": join(root, "fresh") });
     await said({ "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] });
     expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing new for folders that didn't change", async () => {
+    const [main, a] = repo("a") as [string, string];
+    writeFileSync(join(a, "sidebar.ts"), "a\n");
+    writeFileSync(join(main, "sidebar.ts"), "main\n");
+    const { forecasts, compared } = setup({ "1": a, "2": main });
+    await compared(1);
     const objects = () => git(main, "count-objects");
     const before = objects();
     forecasts.turnEnded("1");
     forecasts.turnEnded("2");
-    await new Promise((r) => setTimeout(r, 400));
+    await compared(2);
     expect(objects()).toBe(before);
   });
 
   it("marks a session whose work would conflict with the branch it lands on, with the pull request that moved it", async () => {
     const [main, a] = repo("a") as [string, string];
-    const { forecasts, said, failed } = setup({ "1": a });
+    const { forecasts, said, failed, compared } = setup({ "1": a });
     writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
     writeFileSync(join(a, "schema.ts"), "a\n");
     forecasts.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 200));
+    await compared(1);
     await said({});
     // main moves: a pull request merged with a merge commit changes the same line, and a generated file that doesn't
     // count.
@@ -263,7 +283,7 @@ describe("which sessions' work would conflict", () => {
     const alone = setup({ "1": main, "2": main });
     const before = git(main, "count-objects");
     alone.forecasts.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 200));
+    await alone.compared(1);
     expect(git(main, "count-objects")).toBe(before);
 
     writeFileSync(join(a, "new.ts"), "a\n");
@@ -288,13 +308,19 @@ describe("which sessions' work would conflict", () => {
     vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
     writeFileSync(join(a, "sidebar.ts"), "a\n");
     writeFileSync(join(main, "sidebar.ts"), "main\n");
-    const { forecasts, said } = setup({ "1": a, "2": main });
+    const { forecasts, said, start } = setup({ "1": a, "2": main });
     for (const id of ["1", "2", "1", "2"]) forecasts.turnEnded(id);
     await said({ "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(readFileSync(merges, "utf8")).toBe("merge\n");
+    // A session that joins is compared last, so any forecast too many has run once its row is told.
+    start("3", main);
+    await said({
+      "1": ["2", "3"].map((session) => ({ session, files: ["sidebar.ts"] })),
+      "2": [{ session: "1", files: ["sidebar.ts"] }],
+      "3": [{ session: "1", files: ["sidebar.ts"] }],
+    });
+    expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\n");
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\n"), { timeout: 4000 });
+    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\nmerge\n"), { timeout: 4000 });
   });
 
   it("says once why it can't forecast with a git too old for it, and marks no row", async () => {
@@ -307,13 +333,13 @@ describe("which sessions' work would conflict", () => {
     writeFileSync(join(bin, "git"), old);
     chmodSync(join(bin, "git"), 0o755);
     vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
-    const { forecasts, said, failed } = setup({ "1": a, "2": main });
+    const { forecasts, said, failed, compared } = setup({ "1": a, "2": main });
     writeFileSync(join(a, "sidebar.ts"), "a\n");
     writeFileSync(join(main, "sidebar.ts"), "main\n");
     forecasts.turnEnded("1");
     await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
     forecasts.turnEnded("2");
-    await new Promise((r) => setTimeout(r, 200));
+    await compared(2);
     expect(failed).toHaveBeenCalledExactlyOnceWith(main, expect.any(Error));
     expect(String(failed.mock.calls[0]?.[1])).toMatch(
       /git merge-tree failed .*usage: git merge-tree.*\. This needs git 2\.38 or newer$/,

@@ -5,6 +5,7 @@ import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installBridge, windowReady } from "./bridge.js";
+import { drawn } from "./drawn.js";
 import { railData } from "./rail-data.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -120,7 +121,7 @@ describe("the sidebar's rail beside its boards", () => {
     await page.mouse.move(56, 337);
     await card.hover();
     await page.mouse.down();
-    await page.waitForTimeout(80);
+    await drawn(page);
     await page.mouse.up();
     expect(await row.getAttribute("aria-current")).toBe("true");
     await page.mouse.move(700, 300);

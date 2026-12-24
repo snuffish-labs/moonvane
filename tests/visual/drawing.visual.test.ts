@@ -92,6 +92,7 @@ describe("drawings", () => {
         .first()
         .evaluate((el: SVGGraphicsElement) => el.getScreenCTM()?.e ?? 0);
     const still = await at();
+    // Time itself is what would move it.
     await page.waitForTimeout(200);
     expect(await at()).toBe(still);
 
