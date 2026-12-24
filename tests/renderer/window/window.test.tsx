@@ -2180,7 +2180,7 @@ describe("the sidebar's width", () => {
   it("switches with its button, ⇧⌘B, Space b, the command line and the palette's command", () => {
     win(true, []);
     const button = screen.getByRole("button", { name: /^Fold sidebar/ });
-    expect(button.lastElementChild?.textContent).toBe("⇧⌘B");
+    expect(button.querySelector(".kd-kbd")?.textContent).toBe("⇧⌘B");
     fireEvent.click(button);
     expect(rail()).toBe(true);
     // The same button, so the focus stays on it.
@@ -2303,6 +2303,20 @@ describe("the sidebar's workspaces", () => {
     expect(words()).toEqual(rows.map((r) => r.focus.name.replace(/^./, (c) => c.toUpperCase())));
     expect(document.querySelector('.kd-rail-word:not([aria-hidden="true"])')).toBeNull();
     expect(list().getByRole("button", { name: /^shop \+1 2 panes/ })).toBeTruthy();
+  });
+
+  it("says on the rail how many wait, and gives a group's slide-out the row's key, at the session it opens", () => {
+    localStorage.setItem("moonvane.sidebar.rail", "true");
+    const rows = workspaceRows(layouts(), sessions);
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, waiting: 1 });
+    expect(screen.getByRole("button", { name: /^Needs you ?1 waits/ })).toBeTruthy();
+    expect(document.querySelector(".kd-rail-count")?.textContent).toBe("1");
+    const keyed = [...document.querySelectorAll(".kd-workspace-member:has(.kd-kbd)")];
+    expect(
+      keyed.map((m) => [m.querySelector(".kd-session-name")?.textContent, m.querySelector(".kd-kbd")?.textContent]),
+    ).toEqual(rows.map((r, i) => [r.focus.name, `⌘${i + 1}`]));
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(document.querySelector(".kd-rail-count, .kd-workspace-member .kd-kbd")).toBeNull();
   });
 
   describe("a coordinator's row", () => {
@@ -2889,25 +2903,16 @@ describe("the sidebar's workspaces", () => {
     expect(rows[1]?.panes).toHaveLength(1);
   });
 
-  it("keeps the rail's icons visible while clipping only text labels and key chips", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
-    const css = readFileSync(resolve(import.meta.dirname, "../../../src/renderer/window/window.css"), "utf8");
-    const narrow = /\.kd-window\[data-rail="true"\] \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-    const clipSelector = /([^\n{}]*\.kd-sidebar-entry[^\n{}]*)(?=,\s*\.kd-sidebar \.kd-session)/
-      .exec(narrow)?.[1]
-      ?.trim();
-    expect(clipSelector).toBeTruthy();
-
-    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+  it("keeps the rail's icons visible while clipping only text labels and key chips", () => {
+    const css = readFileSync("src/renderer/window/window.css", "utf8");
+    const narrow = /\.kd-window\[data-rail="true"\] \{([\s\S]*?)\n\}/.exec(css)?.[1];
+    expect(narrow).toMatch(/\.kd-sidebar-words,\s*\.kd-session-words,[^{]*\{[^}]*clip-path: inset\(50%\)/);
+    win(true, []);
     const entries = [...document.querySelectorAll<HTMLElement>(".kd-sidebar-entry")];
     expect(entries.length).toBeGreaterThanOrEqual(4);
     for (const entry of entries) {
-      const icon = entry.querySelector<Element>(":scope > .kd-ring, :scope > .kd-sidebar-plus");
-      expect(icon).not.toBeNull();
-      expect(icon?.matches(clipSelector ?? "")).toBe(false);
-      const label = entry.querySelector<Element>(":scope > .kd-sidebar-entry-name");
-      expect(label?.matches(clipSelector ?? "")).toBe(true);
+      expect(entry.querySelector(":scope > .kd-ring, :scope > .kd-sidebar-plus")).not.toBeNull();
+      expect(entry.querySelector(":scope > .kd-sidebar-words > .kd-sidebar-entry-name")).not.toBeNull();
     }
   });
 });

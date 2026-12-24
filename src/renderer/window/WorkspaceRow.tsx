@@ -346,6 +346,8 @@ export function WorkspaceRow({
               <ClashLines clashes={s.clashes} />
               <PathLine path={s.path} workLeft={s.workLeft} />
             </span>
+            {/* The rail's row has no room for the key, which opens the session the row focuses. */}
+            {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}
             <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">
               <circle cx="6" cy="4" r="1.2" />
               <circle cx="10" cy="4" r="1.2" />
