@@ -125,6 +125,10 @@ function createHarness(
       removeNote: vi.fn(),
     },
   };
+  const landings = {
+    of: vi.fn(async () => ({ onto: "main", yours: false, rows: [] })),
+    move: vi.fn(async () => undefined),
+  };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
     remove: vi.fn(async (cwd: string, open: () => readonly string[]) => {
@@ -255,6 +259,7 @@ function createHarness(
     sessions: sessions as unknown as Sessions,
     coordinators,
     words: { decided: () => decided },
+    landings,
     worktrees,
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
@@ -322,6 +327,7 @@ function createHarness(
     sessions,
     coordinators,
     decided,
+    landings,
     workspaceStore,
     knownFolders,
     reviews,
@@ -703,6 +709,14 @@ describe("what coordinators decided", () => {
     expect(h.coordinators.removeRule).toHaveBeenCalledExactlyOnceWith("1", "r1");
     expect(() => h.invoke("coordinator:add-rule", { id: "1", text: ["x"] })).toThrow("must be a string");
     expect(() => h.invoke("coordinator:remove-rule", { id: "1", rule: 1 })).toThrow("must be a string");
+  });
+
+  it("gives the window the order its sessions land in, and moves one by one place", async () => {
+    const h = createHarness();
+    expect(await h.invoke("coordinator:landing", "1")).toMatchObject({ onto: "main" });
+    await h.invoke("coordinator:move", { id: "1", session: "2", by: -1 });
+    expect(h.landings.move).toHaveBeenCalledExactlyOnceWith("1", "2", -1);
+    expect(() => h.invoke("coordinator:move", { id: "1", session: "2", by: 2 })).toThrow("by 1 or -1");
   });
 });
 

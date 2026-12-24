@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
 import {
   type CoordinateCall,
@@ -93,6 +94,8 @@ type SessionNow = {
   done: boolean;
   /** How a done session's work was checked; null when it isn't done, or edited nothing. */
   checked: string | null;
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read. */
+  left: string | null;
 };
 
 /**
@@ -141,6 +144,16 @@ export function checkedWords(checked: Checked): string {
   return "no tests ran after its last edit";
 }
 
+export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function leftWords({ commits, files }: Unpushed): string {
+  const left = [
+    ...(commits > 0 ? [`${counted(commits, "commit")} not pushed`] : []),
+    ...(files > 0 ? [`${counted(files, "file")} not committed`] : []),
+  ];
+  return left.join(", ") || "nothing left to commit or push";
+}
+
 const cut = (text: string) => (text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text);
 
 /** Claude's last words in a stored conversation, cut to `LAST_ANSWER`; null when it has said nothing. */
@@ -154,6 +167,14 @@ export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
 
 /** The sessions coordinator `id` started that are open: one marked done isn't, also while it still runs. */
 const openOf = (list: readonly SessionInfo[], id: string) => list.filter((s) => s.startedBy === id && !s.done);
+
+/**
+ * Whether nothing more goes to a session. One done by its own word with commits that aren't pushed can still be written
+ * to, such as to rebase on another, and your words for the work last as long (decision 0084). Until its folder is read,
+ * as after a launch, it may have some.
+ */
+const isOver = (s: SessionInfo): boolean =>
+  s.done === true && (s.doneByClaude === undefined || (s.workLeft?.files === 0 && s.workLeft.commits === 0));
 
 /** What the session last told its coordinator, in a stored conversation; null when that holds no report. */
 function lastReportOf(messages: readonly UIMessage[]): Report | null {
@@ -365,10 +386,12 @@ export class Coordinators {
     this.follow(this.#sessions().list());
   }
 
-  /** The sessions as they are now: a coordinator's words end once none of its own is open. */
+  /** The sessions as they are now: a coordinator's words end once nothing more goes to any of its own. */
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number][] =>
-      s.coordinator && s.link !== undefined ? [[s.link, openOf(list, s.id).length]] : [],
+      s.coordinator && s.link !== undefined
+        ? [[s.link, list.filter((one) => one.startedBy === s.id && !isOver(one)).length]]
+        : [],
     );
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
   }
@@ -596,7 +619,7 @@ export class Coordinators {
   ): { decision: string; at: number } {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
-    if (session.done) throw new Error(`${name} is marked done, so nothing more goes to it.`);
+    if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
     if (!call.word.trim())
       throw new Error(
         "Every message needs a word: note_word makes one from what the person typed to you, or a standing rule's id from list_words.",
@@ -673,6 +696,7 @@ export class Coordinators {
       ],
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
+      left: s.workLeft === null ? null : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
     };
   }
 

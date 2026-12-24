@@ -570,6 +570,125 @@ describe("waking a coordinator", () => {
     expect(more.at(-1)).toBe("and 2 other earlier facts");
   });
 
+  describe("once all its sessions are done", () => {
+    const DONE = "Every session you started is done, with all of its work committed.";
+
+    /** Both sessions finish, with `commits` each to push, and MoonVane reads their folders after each end. */
+    async function finishing() {
+      const s = await setup();
+      const settle = (left: { commits: number; files: number } = { commits: 1, files: 0 }) => {
+        s.sessions.noteWorkLeft(s.web, left);
+        s.sessions.markFinished(() => false);
+        s.wakes.settled();
+      };
+      const finish = (id: string) => s.turn(id, { type: "work-done" });
+      const lines = async (wake: number) => (await s.wokenTimes(wake))[wake - 1]?.text.split("\n") ?? [];
+      const told = () => s.woken().filter((w) => w.text.includes(DONE)).length;
+      return { ...s, settle, finish, lines, told };
+    }
+
+    it("tells it once, with what waits for the person's push, and again after one worked since", async () => {
+      const s = await finishing();
+      s.finish(s.filter);
+      s.settle();
+      s.finish(s.upgrade);
+      s.settle();
+      s.settle();
+      await s.wait(WAKE_MS);
+      const first = await s.lines(1);
+      expect(first).toHaveLength(3);
+      expect(first[2]).toBe(`08:58 ${DONE} 2 branches wait to be pushed, which only the person does.`);
+      s.wakeTurn();
+      s.settle();
+      await s.wait(2 * WAKE_MS);
+      expect(s.woken()).toHaveLength(1);
+
+      // Between two reads of the folders it worked and ended.
+      s.finish(s.filter);
+      s.settle({ commits: 0, files: 0 });
+      await s.wait(WAKE_MS);
+      expect((await s.lines(2)).at(-1)).toContain(`${DONE} Nothing waits to be pushed`);
+    });
+
+    it("tells it once in a wake, as it is then, when one worked again before that went", async () => {
+      const s = await finishing();
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle();
+      s.finish(s.filter);
+      s.settle({ commits: 3, files: 0 });
+      // Pushed meanwhile.
+      s.sessions.noteWorkLeft(s.web, null);
+      s.sessions.noteWorkLeft(s.web, { commits: 0, files: 0 });
+      await s.wait(WAKE_MS);
+      const said = (await s.lines(1)).filter((line) => line.includes(DONE));
+      expect(said).toEqual([expect.stringContaining("Nothing waits to be pushed")]);
+    });
+
+    it("goes by the session that runs the next phase in one's worktree", async () => {
+      const s = await finishing();
+      await s.sessions.archive(s.upgrade);
+      s.say(s.filter, { type: "work" }, { type: "turn" }, { type: "idle" });
+      const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: 1 };
+      const next = await s.sessions.start(s.web, null, null, "Phase 2", null, handoff);
+      s.settle();
+      s.finish(next);
+      s.settle();
+      expect(s.sessions.list().find((one) => one.id === next)?.done).toBe(true);
+      // Between two reads of the folder it worked again.
+      s.finish(next);
+      await s.wait(WAKE_MS);
+      expect((await s.lines(1)).filter((line) => line.includes(DONE))).toHaveLength(0);
+      s.wakeTurn();
+      s.settle();
+      await s.wait(WAKE_MS);
+      expect((await s.lines(2)).at(-1)).toContain(`${DONE} 1 branch waits to be pushed`);
+    });
+
+    it("doesn't tell it while one has work that isn't committed, waits for you, works or stopped", async () => {
+      const s = await finishing();
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle();
+      s.settle({ commits: 1, files: 2 });
+      await s.wait(WAKE_MS);
+      await s.wokenTimes(1);
+      s.wakeTurn();
+      s.settle({ commits: 1, files: 2 });
+      s.cards.add(s.filter);
+      s.settle();
+      s.cards.clear();
+      s.sessions.markDone(s.filter, true);
+      s.say(s.filter, { type: "work" }, { type: "turn" });
+      s.settle();
+      s.say(s.filter, { type: "idle" });
+      await s.sessions.stop(s.filter);
+      s.settle();
+      await s.wait(WAKE_MS);
+      await s.wokenTimes(2);
+      s.wakeTurn();
+      expect(s.told()).toBe(0);
+      // Started again, it is as done as it was.
+      await s.sessions.restart(s.filter);
+      s.settle();
+      await s.wait(WAKE_MS);
+      expect((await s.lines(3)).at(-1)).toContain(DONE);
+    });
+
+    it("tells it neither when all were done from the start, as after a launch, nor to a coordinator without sessions", async () => {
+      const s = await finishing();
+      s.sessions.markDone(s.filter, true);
+      s.sessions.markDone(s.upgrade, true);
+      s.settle();
+      await s.sessions.archive(s.filter);
+      await s.sessions.archive(s.upgrade);
+      s.settle();
+      await s.wait(WAKE_MS);
+      await s.wokenTimes(1);
+      expect(s.told()).toBe(0);
+    });
+  });
+
   it("keeps a quoted line, and a name's brackets, from passing for a fact or a link of their own", async () => {
     const s = await setup();
     s.sessions.rename(s.filter, "Date [filter](x)");

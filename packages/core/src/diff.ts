@@ -61,12 +61,16 @@ export function git(
   env?: NodeJS.ProcessEnv,
   input?: string | Buffer,
   encoding: "utf8" | "base64" = "utf8",
+  signal?: AbortSignal,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       "git",
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
-      { encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
+      {
+        ...{ encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
+        ...(signal ? { signal } : {}),
+      },
       (err, out, stderr) => {
         // execFile encodes both streams alike, and git's reason is text whatever the output is.
         const why = Buffer.from(stderr, encoding).toString().trim();
@@ -94,9 +98,10 @@ async function indexPathFor(cwd: string): Promise<string> {
 
 /**
  * The folder as it is now, untracked files included and ignored ones left out, as a git tree id. Uses a copy of
- * the index, so what the user has staged is untouched; the new blobs land in the repository's object store.
+ * the index, so what the user has staged is untouched; the new blobs land in the repository's object store. `signal`
+ * ends a git that takes too long.
  */
-export async function snapshot(cwd: string): Promise<string> {
+export async function snapshot(cwd: string, signal?: AbortSignal): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "moonvane-snapshot-"));
   try {
     const index = join(dir, "index");
@@ -107,8 +112,8 @@ export async function snapshot(cwd: string): Promise<string> {
       await copyIndex(await indexPathFor(cwd), index);
     }
     const env = { GIT_INDEX_FILE: index };
-    await git(cwd, ["add", "--all", "--", "."], env);
-    return (await git(cwd, ["write-tree"], env)).trim();
+    await git(cwd, ["add", "--all", "--", "."], env, undefined, "utf8", signal);
+    return (await git(cwd, ["write-tree"], env, undefined, "utf8", signal)).trim();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -200,9 +205,9 @@ const FORECAST_ENV = {
 };
 
 /** Runs git where an exit code of 1 is an answer, not a failure: what it printed, and whether it exited with 0. */
-function answer(cwd: string, args: string[]): Promise<{ out: string; ok: boolean }> {
+function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
   return new Promise((resolve, reject) => {
-    const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT } as const;
+    const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, ...(signal ? { signal } : {}) } as const;
     execFile("git", ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
       if (!err || err.code === 1) resolve({ out, ok: !err });
       else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
@@ -237,15 +242,21 @@ export async function mergeConflicts(a: Folder, b: Folder | { commit: string }):
   return (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
 }
 
-/** A commit of `tree` on `base`, which no ref names: merge-tree takes commits. */
-async function onBase(cwd: string, tree: string, base: string): Promise<string> {
-  return (await git(cwd, ["commit-tree", tree, "-p", base, "-m", "MoonVane merge forecast"], FORECAST_ENV)).trim();
+/** A commit of `tree` on `parents`, which no ref names: merge-tree takes commits. */
+export async function onBase(cwd: string, tree: string, ...parents: string[]): Promise<string> {
+  const on = parents.flatMap((parent) => ["-p", parent]);
+  return (await git(cwd, ["commit-tree", tree, ...on, "-m", "MoonVane merge forecast"], FORECAST_ENV)).trim();
 }
 
 /** The tree two commits merge to, and the files in it that conflict. Changes no ref, index or working file. */
-async function mergeTree(cwd: string, ours: string, theirs: string): Promise<{ tree: string; conflicts: string[] }> {
+export async function mergeTree(
+  cwd: string,
+  ours: string,
+  theirs: string,
+  signal?: AbortSignal,
+): Promise<{ tree: string; conflicts: string[] }> {
   const args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", "--allow-unrelated-histories", "-z"];
-  const merged = await answer(cwd, [...args, ours, theirs]).catch((err: Error) => {
+  const merged = await answer(cwd, [...args, ours, theirs], signal).catch((err: Error) => {
     // An older git doesn't know --write-tree, and answers with how to use it.
     throw err.message.includes("usage:") ? new Error(`${err.message}. This needs git 2.38 or newer`) : err;
   });
@@ -344,12 +355,8 @@ async function withFilesOf(cwd: string, tree: string, source: string, paths: Set
 const MADE_HERE =
   /^(?!cherry-pick: fast-forward)(commit|cherry-pick|revert|am)\b|^[^:]*\((pick|reword|edit|squash|fixup|continue)\)|Merge made by the /;
 
-type Landed = { files: Set<string>; merge: boolean };
-
-/** The commits from `from` to `to` on the main line that hold work committed in this folder since `at`, oldest first. Undefined when HEAD has no reflog, which leaves no telling. */
-async function ownOnMain(cwd: string, from: string, to: string, at: number): Promise<string[] | undefined> {
-  const landed = await landedOnMain(cwd, from, to);
-  if (landed.size === 0) return [];
+/** The commits made in this folder since `at`, without what came in. Undefined when HEAD has no reflog, which leaves no telling. */
+export async function madeIn(cwd: string, at = 0): Promise<Set<string> | undefined> {
   const log = await git(cwd, ["reflog", "--no-show-signature", "--format=%H %gd %gs", "--date=unix", "HEAD"]);
   if (!log) return undefined;
   const made = new Set<string>();
@@ -357,6 +364,17 @@ async function ownOnMain(cwd: string, from: string, to: string, at: number): Pro
     const [, commit, when, how] = /^(\w+) \S*@\{(\d+)\} (.*)$/.exec(line) ?? [];
     if (commit && how && Number(when) >= at && MADE_HERE.test(how)) made.add(commit);
   }
+  return made;
+}
+
+type Landed = { files: Set<string>; merge: boolean };
+
+/** The commits from `from` to `to` on the main line that hold work committed in this folder since `at`, oldest first. Undefined when HEAD has no reflog, which leaves no telling. */
+async function ownOnMain(cwd: string, from: string, to: string, at: number): Promise<string[] | undefined> {
+  const landed = await landedOnMain(cwd, from, to);
+  if (landed.size === 0) return [];
+  const made = await madeIn(cwd, at);
+  if (!made) return undefined;
   const own = new Set<string>();
   for (const commit of made) for (const l of await holding(cwd, commit, landed, to)) own.add(l);
   return [...landed.keys()].filter((commit) => own.has(commit));
@@ -418,16 +436,22 @@ async function landedOnMain(cwd: string, from: string, to: string): Promise<Map<
 
 /**
  * The branch the work in `cwd` lands on, as last fetched: the one `origin/HEAD` names, else origin's `main` or
- * `master`, else a local one. Its name without the remote, and its commit. Null when the repository has none, and
- * when `HEAD` already holds that commit or names none itself, which leaves nothing to merge.
+ * `master`, else a local one. Its name without the remote, and its commit. Null when the repository has none.
  */
-export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
+export async function landingBranch(cwd: string): Promise<{ branch: string; commit: string } | null> {
   const ref = await mainLine(cwd);
-  if (!ref || !(await headOf(cwd))) return null;
+  if (!ref) return null;
   const commit = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
-  if ((await answer(cwd, ["merge-base", "--is-ancestor", commit, "HEAD"])).ok) return null;
   const name = (await git(cwd, ["rev-parse", "--abbrev-ref", ref])).trim();
   return { branch: name.replace(/^origin\//, ""), commit };
+}
+
+/** The same, or null when `HEAD` already holds its commit or names none itself, which leaves nothing to merge. */
+export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
+  if (!(await headOf(cwd))) return null;
+  const target = await landingBranch(cwd);
+  if (!target || (await answer(cwd, ["merge-base", "--is-ancestor", target.commit, "HEAD"])).ok) return null;
+  return target;
 }
 
 /**

@@ -507,6 +507,34 @@ describe("a message to a session", () => {
 });
 
 describe("the end of a word", () => {
+  it("waits for the push of what a session finished, which can still be told something until then", async () => {
+    const { by, filter, report, sessions, process, note, tell, list } = await atWork();
+    const { word } = await note(by, ORDER);
+    sessions.markDone(filter, true);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    expect(sessions.list().find((s) => s.id === report)?.done).toBe(true);
+    expect(await list(by)).toMatchObject({ words: [{ good: true }] });
+    expect((await tell(by, report, word)).error).toBeUndefined();
+    // Your own mark is your word that it is over.
+    expect((await tell(by, filter, word)).error).toMatch(/is marked done, so nothing more goes to it/);
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
+  });
+
+  it("doesn't come before the folder of what a session finished is read", async () => {
+    const { by, filter, report, sessions, process, note, list } = await atWork();
+    await note(by, ORDER);
+    sessions.markDone(filter, true);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.markFinished(() => false);
+    expect(sessions.list().find((s) => s.id === report)).toMatchObject({ done: true });
+    expect(await list(by)).toMatchObject({ words: [{ good: true }] });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
+  });
+
   it("comes once none of the coordinator's sessions is open, with all the user typed before", async () => {
     const { by, filter, report, sessions, note, tell, list, type } = await atWork();
     const { word } = await note(by, ORDER);

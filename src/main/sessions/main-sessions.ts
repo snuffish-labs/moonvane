@@ -26,6 +26,7 @@ import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
+import type { Landings } from "../coordinator/landing.js";
 import type { Words } from "../coordinator/words.js";
 import type { Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
@@ -63,6 +64,9 @@ const COORDINATOR_TAKE_BACK = "coordinator:take-back";
 const COORDINATOR_RULES = "coordinator:rules";
 const COORDINATOR_ADD_RULE = "coordinator:add-rule";
 const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
+/** The order a coordinator's sessions land in, and moving one in it (main.ts pushes the changes). */
+const COORDINATOR_LANDING = "coordinator:landing";
+const COORDINATOR_MOVE = "coordinator:move";
 /** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
 const COORDINATOR_NOTES = "coordinator:notes";
 const COORDINATOR_ADD_NOTE = "coordinator:add-note";
@@ -233,6 +237,7 @@ export interface MainSessionsDeps<
   coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   words: Pick<Words, "decided">;
+  landings: Pick<Landings, "of" | "move">;
   worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
@@ -332,6 +337,7 @@ export function serveSessions<
     sessions,
     coordinators,
     words,
+    landings,
     worktrees,
     first,
     workspaceStore,
@@ -543,6 +549,12 @@ export function serveSessions<
     const { id, note } = recordOf(arg);
     if (typeof note !== "string") throw new Error("A note's id must be a string");
     coordinators.removeNote(idOf(id), note);
+  });
+  handle(COORDINATOR_LANDING, (id) => landings.of(idOf(id)));
+  handle(COORDINATOR_MOVE, (arg) => {
+    const { id, session, by } = recordOf(arg);
+    if (by !== 1 && by !== -1) throw new Error("A session moves one place, by 1 or -1");
+    return landings.move(idOf(id), idOf(session), by);
   });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);

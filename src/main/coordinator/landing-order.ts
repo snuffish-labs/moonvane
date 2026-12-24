@@ -1,0 +1,307 @@
+// The order to push a coordinator's sessions in, and why each stands where it does (plan CO14, decision 0084). Git works
+// it out in the object store, one command at a time: no ref, index or file of anyone's changes. No Electron import, so
+// tests run it on real repositories.
+
+import { existsSync } from "node:fs";
+import { dirname } from "node:path/posix";
+import { git, landingBranch, madeIn, mergeTree, onBase, snapshot } from "@moonvane/core/diff";
+import type { LandingRow, Why } from "../../shared/landing.js";
+import { checkoutOf, onDisk } from "../sessions/repository.js";
+
+/** A session to land. */
+export type Member = { id: string; cwd: string; dirty: boolean };
+
+/** What a session has checked out: `commit` is `head`, or a commit on it of the folder with what isn't committed. */
+type Work = { id: string; cwd: string; branch: string | null; head: string; commit: string };
+
+/** The same with what it did: the commits the branch it lands on lacks, the files it changed, and the works its own are on. */
+type Changed = Work & { own: Set<string>; files: string[]; bases: string[] };
+
+/** What was read of the folders at one moment. `works` has no session whose worktree is gone or unread. */
+export type Read = {
+  onto: { branch: string; commit: string };
+  /** The commit the coordinator's own folder is at: what it holds is none of its sessions'. */
+  home: string;
+  ids: string[];
+  works: Work[];
+  /** What git said of the folders it couldn't read, by session. */
+  unread: Map<string, string>;
+};
+
+type Merged = { tree: string; conflicts: string[] };
+
+const list = (out: string, by: string) => out.split(by).filter(Boolean);
+
+/** What git answered about commits, which never change, kept from one order to the next one that asks the same. */
+export class Answers {
+  #before = new Map<string, Promise<unknown>>();
+  #now = new Map<string, Promise<unknown>>();
+
+  get<T>(question: string, ask: () => Promise<T>): Promise<T> {
+    const known = (this.#now.get(question) ?? this.#before.get(question)) as Promise<T> | undefined;
+    const answer = known ?? ask();
+    this.#now.set(question, answer);
+    return answer;
+  }
+
+  /** An order is worked out: what it didn't ask is forgotten. */
+  done(): void {
+    this.#before = this.#now;
+    this.#now = new Map();
+  }
+}
+
+/** The branch checked out in each checkout of `home`'s repository, by folder, and the commit it is at. */
+async function checkouts(home: string): Promise<Map<string, { head: string; branch: string | null }>> {
+  const out = await git(home, ["worktree", "list", "--porcelain", "-z"]);
+  return new Map(
+    list(out, "\0\0").flatMap((entry) => {
+      const lines = list(entry, "\0");
+      const of = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
+      const [folder, head, branch] = [of("worktree"), of("HEAD"), of("branch")];
+      return folder && head ? [[folder, { head, branch: branch?.replace(/^refs\/heads\//, "") ?? null }]] : [];
+    }),
+  );
+}
+
+/** Where `members` stand now, in a few quick commands: the same as before means that nothing moved. */
+export async function standing(home: string, members: readonly Member[]) {
+  const onto = await landingBranch(home);
+  if (!onto) throw new Error(`${home} has no branch to land on: neither origin/HEAD, main nor master exists.`);
+  const all = await checkouts(home);
+  const heads = members.map((m) => ({
+    ...m,
+    at: existsSync(m.cwd) ? (all.get(onDisk(checkoutOf(m.cwd))) ?? null) : null,
+  }));
+  const own = all.get(onDisk(checkoutOf(home)))?.head ?? onto.commit;
+  return { onto, home: own, heads };
+}
+
+type Standing = Awaited<ReturnType<typeof standing>>;
+
+/** Reads the folders that hold what isn't committed, one after the other. */
+export async function readWorks({ onto, home, heads }: Standing, signal: AbortSignal): Promise<Read> {
+  const works: Work[] = [];
+  const unread = new Map<string, string>();
+  for (const { id, cwd, dirty, at } of heads) {
+    if (!at) continue;
+    try {
+      const commit = dirty ? await onBase(cwd, await snapshot(checkoutOf(cwd), signal), at.head) : at.head;
+      works.push({ id, cwd, ...at, commit });
+    } catch (err) {
+      unread.set(id, saidBy(err, signal));
+    }
+  }
+  return { onto, home, ids: heads.map((h) => h.id), works, unread };
+}
+
+/** What git said of one session's folder, which leaves the others their places; no time left is a matter of them all. */
+function saidBy(err: unknown, signal: AbortSignal): string {
+  if (signal.aborted || !(err instanceof Error)) throw err;
+  return err.message;
+}
+
+/** The folder that holds all of `files`; null when that is the repository itself. */
+function folderOf(files: readonly string[]): string | null {
+  const [first = "", ...more] = files;
+  let folder = dirname(first);
+  while (folder !== "." && !more.every((f) => f.startsWith(`${folder}/`))) folder = dirname(folder);
+  return folder === "." ? null : folder;
+}
+
+/** The order of what was `read`, and what each session's place says. */
+class Order {
+  #home: string;
+  #read: Read;
+  #answers: Answers;
+  #signal: AbortSignal;
+  #unread: Map<string, string>;
+
+  constructor(home: string, read: Read, answers: Answers, signal: AbortSignal) {
+    this.#home = home;
+    this.#read = read;
+    this.#answers = answers;
+    this.#signal = signal;
+    this.#unread = new Map(read.unread);
+  }
+
+  #git(...args: string[]): Promise<string> {
+    return this.#answers.get(args.join(" "), () => git(this.#home, args, undefined, undefined, "utf8", this.#signal));
+  }
+
+  #merge(ours: string, theirs: string): Promise<Merged> {
+    return this.#answers.get(`merge ${ours} ${theirs}`, () => mergeTree(this.#home, ours, theirs, this.#signal));
+  }
+
+  /** `on` once `work` landed there too. */
+  #landed(on: string, work: Work, { tree }: Merged): Promise<string> {
+    const land = () => onBase(this.#home, tree, on, work.commit);
+    return this.#answers.get(`land ${on} ${work.commit}`, land);
+  }
+
+  /** The works that hold something the branch they land on lacks, in the order they started. */
+  async #changed(): Promise<Changed[]> {
+    const changed: Omit<Changed, "bases">[] = [];
+    for (const work of this.#read.works) {
+      try {
+        const did = await this.#did(work);
+        if (did) changed.push({ ...work, ...did });
+      } catch (err) {
+        this.#unread.set(work.id, saidBy(err, this.#signal));
+      }
+    }
+    const on = new Map<string, string[]>();
+    for (const work of changed) {
+      const bases: string[] = [];
+      for (const other of changed) if (other !== work && (await isOn(work, other))) bases.push(other.id);
+      on.set(work.id, bases);
+    }
+    // Two that merged each other's work are on neither.
+    return changed.map((w) => ({ ...w, bases: (on.get(w.id) ?? []).filter((id) => !on.get(id)?.includes(w.id)) }));
+  }
+
+  /** The commits of `work`'s own and the files it changed; null when the branch it lands on needs nothing of it. */
+  async #did(work: Work): Promise<{ own: Set<string>; files: string[] } | null> {
+    const { onto, home } = this.#read;
+    // Its branch began in the coordinator's folder, which can hold commits that aren't pushed.
+    const own = new Set(list(await this.#git("rev-list", work.head, "--not", onto.commit, home), "\n"));
+    if (own.size === 0 && work.commit === work.head) return null;
+    const diff = ["diff", "--name-only", "--no-renames", "-z", `${onto.commit}...${work.commit}`, "--"];
+    const files = list(await this.#git(...diff), "\0");
+    if (files.length === 0) return null;
+    // Its own changes can be on that branch already, as after its pull request was squashed.
+    const target = (await this.#git("rev-parse", `${onto.commit}^{tree}`)).trim();
+    return (await this.#merge(onto.commit, work.commit)).tree === target ? null : { own, files };
+  }
+
+  /** MoonVane's own order: a branch after the one it is built on, then as they started, each where it merges cleanly. */
+  async #own(changed: readonly Changed[]): Promise<string[]> {
+    const placed: string[] = [];
+    let left = [...changed];
+    let on = this.#read.onto.commit;
+    const place = (work: Changed) => {
+      placed.push(work.id);
+      left = left.filter((w) => w !== work);
+    };
+    for (let next = await this.#next(on, left); next; next = await this.#next(on, left)) {
+      on = await this.#landed(on, next.work, next.merged);
+      place(next.work);
+    }
+    // No place is right for these.
+    for (let [work] = free(left); work; [work] = free(left)) place(work);
+    return [...placed, ...this.#read.ids.filter((id) => !placed.includes(id))];
+  }
+
+  async #next(on: string, left: readonly Changed[]) {
+    for (const work of free(left)) {
+      const merged = await this.#merge(on, work.commit);
+      if (merged.conflicts.length === 0) return { work, merged };
+    }
+    return null;
+  }
+
+  /** What each of `ids` says in that order. */
+  async #whys(ids: readonly string[], changed: readonly Changed[]): Promise<Map<string, Why>> {
+    const whys = new Map<string, Why>();
+    const before: string[] = [];
+    let on = this.#read.onto.commit;
+    for (const [i, id] of ids.entries()) {
+      const work = changed.find((w) => w.id === id);
+      if (!work) {
+        const problem = this.#unread.get(id);
+        if (problem !== undefined) whys.set(id, { is: "unread", problem });
+        else whys.set(id, { is: this.#read.works.some((w) => w.id === id) ? "nothing" : "gone" });
+        continue;
+      }
+      const merged = await this.#merge(on, work.commit);
+      if (merged.conflicts.length > 0) {
+        whys.set(id, await this.#conflict(work, merged.conflicts, changed, whys));
+        continue;
+      }
+      on = await this.#landed(on, work, merged);
+      if (!whys.has(id)) whys.set(id, placeOf(work, ids.slice(i + 1), before, changed));
+      before.push(id);
+    }
+    return whys;
+  }
+
+  /** What `work` clashes with; each session it clashes with says so too, wherever it stands. */
+  async #conflict(work: Changed, files: string[], changed: readonly Changed[], whys: Map<string, Why>): Promise<Why> {
+    const target = (await this.#merge(this.#read.onto.commit, work.commit)).conflicts.length > 0;
+    const clashes: string[] = [];
+    for (const other of changed) {
+      if (other === work) continue;
+      const { conflicts } = await this.#merge(work.commit, other.commit);
+      if (conflicts.length === 0) continue;
+      clashes.push(other.id);
+      const said = whys.get(other.id);
+      if (said?.is === "conflict") {
+        if (!said.with.includes(work.id)) said.with.push(work.id);
+      } else whys.set(other.id, { is: "conflict", with: [work.id], target: false, files: conflicts });
+    }
+    const said = whys.get(work.id);
+    const others = said?.is === "conflict" ? said.with.filter((id) => !clashes.includes(id)) : [];
+    return { is: "conflict", with: [...others, ...clashes], target, files };
+  }
+
+  /** The rows in your order `kept`, with those it doesn't have after them, or in MoonVane's own; and that one's ids. */
+  async rows(kept: readonly string[]): Promise<{ own: string[]; rows: LandingRow[] }> {
+    const changed = await this.#changed();
+    const own = await this.#own(changed);
+    const ids = arranged(own, kept);
+    const whys = await this.#whys(ids, changed);
+    for (const why of whys.values())
+      if (why.is === "conflict") why.with.sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+    const branches = new Map(this.#read.works.map((w) => [w.id, w.branch]));
+    return {
+      own,
+      rows: ids.map((id) => ({ session: id, branch: branches.get(id) ?? null, why: whys.get(id) ?? null })),
+    };
+  }
+}
+
+/** Those that nothing in `left` has to go before; all of them when each waits for another. */
+function free(left: readonly Changed[]): readonly Changed[] {
+  const ready = left.filter((w) => !w.bases.some((base) => left.some((other) => other.id === base)));
+  return ready.length > 0 ? ready : left;
+}
+
+/** Whether `work`'s branch is built on `other`'s: it holds all of it, or commits that were made there before it went on. */
+async function isOn(work: Omit<Changed, "bases">, other: Omit<Changed, "bases">): Promise<boolean> {
+  if (other.own.has(work.head)) return false;
+  const shared = [...other.own].filter((commit) => work.own.has(commit));
+  if (shared.length === 0) return false;
+  const made = await madeIn(other.cwd);
+  // Without a reflog the branch itself has to do.
+  return made ? shared.some((commit) => made.has(commit)) : work.own.has(other.head);
+}
+
+/** Why `work` stands before `after`, and after `before`, with which it merges cleanly. */
+function placeOf(work: Changed, after: readonly string[], before: readonly string[], changed: readonly Changed[]): Why {
+  // Built on 2, which is built on 1: that it goes after 1 follows.
+  const bases = work.bases.filter((id) => !changed.some((w) => work.bases.includes(w.id) && w.bases.includes(id)));
+  const later = bases.filter((id) => after.includes(id));
+  if (later.length > 0) return { is: "before-base", on: later };
+  if (bases.length > 0) return { is: "built-on", on: bases };
+  const folder = folderOf(work.files);
+  const alone = changed.every(
+    (w) => w === work || (!w.bases.includes(work.id) && !w.files.some((f) => folder && f.startsWith(`${folder}/`))),
+  );
+  if (before.length > 0 && folder && alone) return { is: "anywhere", only: folder };
+  return { is: "clean", after: [...before] };
+}
+
+/** The sessions of `own` in your order `kept`: one that came after you set it goes last, as `own` has it. */
+export function arranged(own: readonly string[], kept: readonly string[]): string[] {
+  const known = kept.filter((id) => own.includes(id));
+  return [...known, ...own.filter((id) => !known.includes(id))];
+}
+
+/** Works out the order of what was `read` in `home`'s repository. */
+export const orderOf = (
+  home: string,
+  read: Read,
+  kept: readonly string[],
+  answers: Answers,
+  signal: AbortSignal,
+): Promise<{ own: string[]; rows: LandingRow[] }> => new Order(home, read, answers, signal).rows(kept);

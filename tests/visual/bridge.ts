@@ -41,6 +41,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
+import type { Landing } from "../../src/shared/landing.js";
 import type { RepositoryNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
@@ -117,6 +118,8 @@ export type BridgeData = {
   decided?: DecidedBy;
   /** What each coordinator may decide without you, by its session's id; nothing without it. */
   rules?: Record<string, Rules>;
+  /** The order each coordinator's sessions land in, by its session's id; an empty one without it. */
+  landing?: Record<string, Landing>;
   /** The notes each coordinator sees, by its session's id; none without it. */
   notes?: Record<string, RepositoryNotes>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
@@ -259,6 +262,13 @@ export function installBridge(data: BridgeData): void {
       },
       add: refused,
       remove: refused,
+    },
+    landing: {
+      on: (id, fn) => {
+        fn(data.landing?.[id] ?? { onto: null, yours: false, rows: [] });
+        return () => {};
+      },
+      move: refused,
     },
     notes: {
       on: (id, fn) => {

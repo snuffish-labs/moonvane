@@ -606,7 +606,7 @@ describe("a coordinator's tools", () => {
               state: "idle",
               task: null,
             },
-            ...{ startedByYou: false, waits: [], done: false, checked: null },
+            ...{ startedByYou: false, waits: [], done: false, checked: null, left: "nothing left to commit or push" },
           },
           {
             ...{
@@ -617,7 +617,7 @@ describe("a coordinator's tools", () => {
               state: "idle",
               task: null,
             },
-            ...{ startedByYou: false, waits: [], done: false, checked: null },
+            ...{ startedByYou: false, waits: [], done: false, checked: null, left: "nothing left to commit or push" },
           },
         ],
       },
@@ -629,11 +629,16 @@ describe("a coordinator's tools", () => {
     say(upgrade, { type: "asked", asked: { question: "Which lockfile?", at: 1 } });
     sessions.markDone(upgrade, true);
     sessions.noteChecked(upgrade, { tests: "passed", count: 212 });
+    sessions.noteWorkLeft(tree, null);
+    sessions.noteWorkLeft(web, { commits: 2, files: 1 });
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: {
         sessions: [
-          { state: "working", task: "Retry the payment", waits: ["card"] },
-          { state: "idle", waits: ["chat question"], done: true, checked: "212 tests passed after its last edit" },
+          { state: "working", task: "Retry the payment", waits: ["card"], left: null },
+          {
+            ...{ state: "idle", waits: ["chat question"], done: true, checked: "212 tests passed after its last edit" },
+            left: "2 commits not pushed, 1 file not committed",
+          },
         ],
       },
     });

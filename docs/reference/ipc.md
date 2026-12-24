@@ -32,6 +32,9 @@ sending to the page, which listens with `on`.
 | `coordinator:rules-changed` | push | `rules.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:add-rule` | ask | `rules.add(id, text)` | Adds a standing rule for the repository of coordinator `id`. Rejects with why a text can't be one. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:remove-rule` | ask | `rules.remove(id, rule)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:landing` | ask | `landing.on(id, fn, onError)` | The order the sessions of coordinator `id` land in, once, as `fn` subscribes: each session's branch and why it stands there, and whether the order is yours ([decision 0084](../decisions/0084-the-order-to-land-in-comes-from-git.md)). Answers once git has worked the first one out. |
+| `coordinator:landing-changed` | push | `landing.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
+| `coordinator:move` | ask | `landing.move(id, session, by)` | Moves a session one place later (1) or earlier (-1), which makes the order yours. Rejects with why it couldn't be kept. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:notes` | ask | `notes.on(id, fn, onError)` | The notes of coordinator `id`'s repository, once, as `fn` subscribes, read from their files as they are then: by subject, each with the session it came from and when, and the files that can't be read. |
 | `coordinator:notes-changed` | push | `notes.on(id, fn, onError)` | The same again after each change of MoonVane's, by the coordinator's session. |
 | `coordinator:add-note` | ask | `notes.add(id, subject, text)` | Writes a note of yours. Rejects with why it can't be one. |
