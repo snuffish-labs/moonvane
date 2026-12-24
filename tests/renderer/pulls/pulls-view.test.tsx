@@ -3169,7 +3169,7 @@ describe("the pull request inbox", () => {
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
-    expect(foot()).toEqual(["↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
+    expect(foot()).toEqual(["↑ ↓ move", "↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
     // V there marks the row's file.
     const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
     expect(viewed().checked).toBe(false);

@@ -123,7 +123,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed, or in the file list all in the folder the focus is on |
+| V | Mark the file viewed; in the file list, also all in a folder |
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
 | Home / End | Go to the file list's first or last row |
 | ↵ | Go to the file in the diffs, or open or fold the folder, in the file list |

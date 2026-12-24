@@ -206,11 +206,11 @@ describe("the review's own keys from the list", () => {
   it("go to the next change and suggestion, and open the Chapters lens, in a pull request's", async () => {
     await open("pull");
     for (const keys of [["]", "c"], ["n"]]) {
-      focus(row(/\/CoolRoom\.cs/));
+      focus(rows()[1] as HTMLElement);
       press(...keys);
       expect(list().getByRole("tree").contains(document.activeElement), keys.join("")).toBe(false);
     }
-    focus(row(/\/CoolRoom\.cs/));
+    focus(rows()[1] as HTMLElement);
     fireEvent.keyDown(document.activeElement as Element, { key: "C", shiftKey: true });
     expect(screen.getByRole("navigation", { name: "Chapters" })).toBeTruthy();
   });

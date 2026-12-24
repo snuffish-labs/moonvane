@@ -137,7 +137,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
-        { keys: "V", name: "Mark the file viewed, or in the file list all in the folder the focus is on" },
+        { keys: "V", name: "Mark the file viewed; in the file list, also all in a folder" },
         {
           keys: "↑ ↓ ← →",
           name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
