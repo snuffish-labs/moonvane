@@ -714,6 +714,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        onNotice={() => undefined}
         messages={[]}
         setup={null}
         meters={

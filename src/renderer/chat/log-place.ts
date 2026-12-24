@@ -28,6 +28,37 @@ function rowsOver(turn: Element, log: Element): number {
   return over;
 }
 
+/**
+ * What you read at the log's top while it is `width` wide: a block of Claude's side, and where the top is in it, as a
+ * share of its height, or how many pixels above it.
+ */
+type Reading = { block: Element; share: number; over: number; width: number };
+
+/** The innermost block at the log's top. The user's side is passed: it sticks to the top, whatever is beside it. */
+function readingIn(log: Element): Reading | null {
+  const { top } = log.getBoundingClientRect();
+  const reaches = (el: Element) => {
+    if (el.matches(".kd-turn-mine, .kd-sr-only") || el.getBoundingClientRect().bottom <= top + 1) return false;
+    return !getComputedStyle(el).display.startsWith("inline");
+  };
+  let block = log;
+  for (let next = [...log.children].find(reaches); next; next = [...next.children].find(reaches)) block = next;
+  if (block === log) return null;
+  const at = block.getBoundingClientRect();
+  const over = Math.max(0, at.top - top);
+  return { block, share: Math.max(0, top - at.top) / at.height, over, width: log.clientWidth };
+}
+
+/**
+ * Puts what you read back at the log's top once lines have wrapped anew in a wider or narrower one. The browser's own
+ * scroll anchoring doesn't: it passes a size container, as the log is.
+ */
+function readOn({ block, share, over, width }: Reading, log: Element): void {
+  if (width === log.clientWidth || !log.contains(block)) return;
+  const at = block.getBoundingClientRect();
+  log.scrollTop += at.top + share * at.height - over - log.getBoundingClientRect().top;
+}
+
 interface PlaceProps {
   /** An empty session scrolls as one, message box and all, so following the log's end would take the box out of view. */
   follows: boolean;
@@ -47,6 +78,7 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
   const end = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const reading = useRef<Reading | null>(null);
   const now = useRef({ messages, working, waits });
   now.current = { messages, working, waits };
   const [missed, setMissed] = useState(false);
@@ -55,6 +87,7 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
     // A scroll just before you switch away is told of once the log is hidden, where every place is its bottom.
     if (!log.current?.clientHeight) return;
     pinned.current = atBottom(log.current);
+    reading.current = pinned.current ? null : readingIn(log.current);
     if (!isBelow(newest.current, log.current)) setMissed(false);
   }, []);
 
@@ -98,10 +131,13 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
   useEffect(() => {
     if (!follows) return;
     let left: readonly unknown[] | null = null;
+    const goOn = () => {
+      if (log.current && reading.current) readOn(reading.current, log.current);
+    };
     const comeBack = (seen: readonly unknown[]) => {
       const { messages, working, waits } = now.current;
       // Scrolled up in a session where nothing has happened since, you go on where you were.
-      if (!pinned.current && seen === messages) return;
+      if (!pinned.current && seen === messages) return goOn();
       if (waits || (pinned.current && working)) end.current?.scrollIntoView({ block: "end" });
       else land();
     };
@@ -111,6 +147,7 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
         comeBack(left);
         left = null;
       } else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+      else goOn();
     });
     if (log.current) resized.observe(log.current);
     return () => resized.disconnect();

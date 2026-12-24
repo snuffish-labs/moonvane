@@ -31,6 +31,7 @@ import {
   withClashes,
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
+import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import {
   Window as Bare,
   DEVOPS,
@@ -154,6 +155,7 @@ function win(
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      onNotice={vi.fn()}
       vim={VIM}
       messages={[]}
       {...over}
@@ -202,6 +204,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      onNotice={vi.fn()}
       vim={vim}
       messages={[]}
     >
@@ -222,6 +225,7 @@ describe("the window", () => {
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
+      "Fold sidebar⇧⌘B",
     ]);
     expect(rows[4]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
@@ -1011,6 +1015,7 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={vim}
         messages={[]}
         {...props}
@@ -1271,6 +1276,7 @@ describe("hints", () => {
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={VIM}
         messages={[]}
       >
@@ -1426,6 +1432,7 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={vim}
         messages={[]}
         {...props}
@@ -1802,7 +1809,7 @@ describe("Settings › Vim in the window", () => {
     withVim({ listWrap: true });
     act(() => rows()[0]?.focus());
     press("k");
-    expect(document.activeElement).toBe(rows().at(-1));
+    expect(document.activeElement?.textContent).toMatch(/^History/);
     press("ArrowDown");
     expect(document.activeElement).toBe(rows()[0]);
   });
@@ -2027,6 +2034,7 @@ describe("the sidebar's width", () => {
     localStorage.clear();
     window.innerWidth = 1440;
   });
+  afterEach(() => localStorage.clear());
 
   it("starts at the --sidebar token", () => {
     win(true, []);
@@ -2042,7 +2050,7 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("310px");
     fireEvent.pointerMove(divider(), { clientX: 900 });
     expect(width()).toBe("400px");
-    fireEvent.pointerMove(divider(), { clientX: 10 });
+    fireEvent.pointerMove(divider(), { clientX: 130 });
     expect(width()).toBe("200px");
     fireEvent.pointerMove(divider(), { clientX: 320 });
     fireEvent.pointerUp(divider(), { clientX: 320 });
@@ -2068,6 +2076,89 @@ describe("the sidebar's width", () => {
     localStorage.setItem("moonvane.size.sidebar", "wide");
     win(true, []);
     expect(width()).toBe("240px");
+  });
+
+  const rail = () => document.querySelector(".kd-window")?.getAttribute("data-rail") === "true";
+  const drag = (from: number, ...to: number[]) => {
+    divider().setPointerCapture = vi.fn();
+    fireEvent.pointerDown(divider(), { clientX: from });
+    for (const clientX of to) fireEvent.pointerMove(divider(), { clientX });
+    fireEvent.pointerUp(divider(), { clientX: to.at(-1) });
+  };
+
+  it("snaps to the rail when its edge is dragged past the smallest width, and comes back when the rail's is dragged out", () => {
+    const tokens = readFileSync("src/ui/tokens.css", "utf8");
+    win(true, []);
+    expect(rail()).toBe(false);
+    drag(240, 180, 90);
+    expect(tokens).toContain(`--sidebar-rail: ${width()};`);
+    expect(rail()).toBe(true);
+    drag(52, 70);
+    expect(rail()).toBe(true);
+    drag(52, 150, 260);
+    expect([rail(), width()]).toEqual([false, "260px"]);
+    fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    expect(rail()).toBe(true);
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect([rail(), width()]).toEqual([false, "200px"]);
+  });
+
+  it("keeps the rail and the last full width for the next launch, and a double-click on the rail's edge brings it back", () => {
+    win(true, []);
+    drag(240, 320);
+    drag(320, 250, 60);
+    cleanup();
+    win(true, []);
+    expect(rail()).toBe(true);
+    fireEvent.doubleClick(divider());
+    expect([rail(), width()]).toEqual([false, "320px"]);
+    cleanup();
+    win(true, []);
+    expect(width()).toBe("320px");
+  });
+
+  it("switches with its button, ⇧⌘B, Space b, the command line and the palette's command", () => {
+    win(true, []);
+    const button = screen.getByRole("button", { name: /^Fold sidebar/ });
+    expect(button.lastElementChild?.textContent).toBe("⇧⌘B");
+    fireEvent.click(button);
+    expect(rail()).toBe(true);
+    // The same button, so the focus stays on it.
+    expect(screen.getByRole("button", { name: /^Unfold sidebar/ })).toBe(button);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(rail()).toBe(false);
+    // ⌘B is the file tree's, in a pull request's review.
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(rail()).toBe(false);
+    const main = screen.getByRole("main");
+    fireEvent.keyDown(main, { key: " " });
+    fireEvent.keyDown(main, { key: "b" });
+    expect(rail()).toBe(true);
+    fireEvent.keyDown(main, { key: ":" });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "sidebar" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(rail()).toBe(false);
+    act(() => void window.dispatchEvent(new Event(TOGGLE_SIDEBAR)));
+    expect(rail()).toBe(true);
+  });
+
+  it("is a rail in a window under 960px, says so when asked to widen, and gives back what was chosen", () => {
+    const onNotice = vi.fn();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onNotice });
+    drag(240, 300);
+    windowWidth(959);
+    expect([rail(), width()]).toEqual([true, "52px"]);
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("button", { name: /old sidebar/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(onNotice).toHaveBeenCalledWith("The sidebar stays folded while the window is under 960px wide.");
+    windowWidth(1440);
+    expect([rail(), width()]).toEqual([false, "300px"]);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    windowWidth(900);
+    windowWidth(1440);
+    expect(rail()).toBe(true);
   });
 });
 
@@ -2698,11 +2789,11 @@ describe("the sidebar's workspaces", () => {
     expect(rows[1]?.panes).toHaveLength(1);
   });
 
-  it("keeps sidebar rail icons visible below 960px while clipping only text labels and key chips", async () => {
+  it("keeps the rail's icons visible while clipping only text labels and key chips", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const css = readFileSync(resolve(import.meta.dirname, "../../../src/renderer/window/window.css"), "utf8");
-    const narrow = /@media \(max-width: 959px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    const narrow = /\.kd-window\[data-rail="true"\] \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
     const clipSelector = /([^\n{}]*\.kd-sidebar-entry[^\n{}]*)(?=,\s*\.kd-sidebar \.kd-session)/
       .exec(narrow)?.[1]
       ?.trim();
@@ -2767,6 +2858,7 @@ describe("window-wide folder drop", () => {
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}
           notice={null}
+          onNotice={vi.fn()}
           vim={VIM}
           messages={[]}
         >
