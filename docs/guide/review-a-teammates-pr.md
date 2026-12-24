@@ -136,10 +136,12 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files in their folders. The file you're reading is marked in the tree, and its chapter opens as you
-   get to it. A chapter's ring is ticked once you've viewed all its files, and a Spark marks a file Claude suggests a
-   comment on. A number after a speech bubble counts your drafts and the open
+   get to it. A chapter's ring is ticked once you've viewed all its files; press it
+   to mark them all viewed, and again to take that back. A folder has such a ring at its end when you point at it. A
+   Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
-   after that. To browse the files as in a file explorer instead, press **Folders** over the list:
+   after that. A folded folder or chapter shows the Spark and the count of what is in it. Under the list, **Hide viewed**
+   leaves only what is left to view, and **Fold all** and **Unfold all** fold or open every folder. To browse the files as in a file explorer instead, press **Folders** over the list:
    every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.

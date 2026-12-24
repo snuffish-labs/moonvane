@@ -1,4 +1,4 @@
-# 0078. The window sorts the workspaces, main keeps your order, and rows hold still while you reach for one
+# 0085. The window sorts the workspaces, main keeps your order, and rows hold still while you reach for one
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

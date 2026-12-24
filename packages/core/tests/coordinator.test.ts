@@ -216,6 +216,30 @@ describe("a coordinator's host", () => {
     await host.stop();
   }, 20_000);
 
+  it("asks main to note a word, to list them and to message a session under one", async () => {
+    const host = coordinator();
+    const message = { session: "3b60ae15", text: "Build on #4211.", word: "0a1b2c3d", summary: "Told #4215." };
+    host.call("note_word", { quote: "#4211 goes first" });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    host.call("list_words");
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
+    host.call("message_session", message);
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(3));
+    expect(host.asks().map((m) => m.type === "coordinate" && m.call)).toEqual([
+      { tool: "note_word", quote: "#4211 goes first" },
+      { tool: "list_words" },
+      { tool: "message_session", ...message },
+    ]);
+    host.answer({ type: "coordinated", ask: 3, error: "You have no word 0a1b2c3d." });
+    await vi.waitFor(() => expect(host.result(3)).toBeDefined());
+    expect(host.result(3)).toEqual({ content: [{ type: "text", text: "You have no word 0a1b2c3d." }], isError: true });
+    // Without a word main isn't even asked.
+    host.call("message_session", { ...message, word: undefined });
+    await vi.waitFor(() => expect(host.result(4)).toMatchObject({ isError: true }));
+    expect(host.asks()).toHaveLength(3);
+    await host.stop();
+  }, 20_000);
+
   it("shows a proposal until main starts it, whatever a window answers, then gives Claude what started", async () => {
     const host = coordinator();
     const { folder, ...session } = WANTED;

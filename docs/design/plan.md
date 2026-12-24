@@ -1348,7 +1348,7 @@ its name under its ring. Snuffish asked for it on 2026-12-24 and picked the draw
 - ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
   ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
 
-- **SR2.** The session's name stays in the title bar of a narrow window
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
   ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
 
 - **SR3.** A word for each session on the rail, and the Needs you count
@@ -1441,7 +1441,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
-- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+- ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
 - **FT5.** The arrow keys, board `FT-folded`
