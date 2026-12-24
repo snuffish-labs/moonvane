@@ -1,4 +1,4 @@
-# 0087. A coordinator's limits are held in code, and only Settings changes them
+# 0087. A coordinator's limits are held in code, and only you change them
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
@@ -21,6 +21,13 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 - **Past the limit a session waits in a queue; the proposal isn't refused.** You press Start once for the whole piece of
   work. MoonVane starts the oldest queued one when a session of that coordinator is marked done or archived. It costs no
   turn, and it doesn't need the coordinator to be awake or to run at all.
+- **No new sessions past 80% of the 5-hour window**, from 50% to 90%. The window is the account's, so it counts what you
+  use yourself, and the rest of it is for your own work and for finishing what runs. A session you started then waits in
+  the same queue until the window resets. MoonVane goes by the last reading a session reported. A reading that doesn't
+  say when the window resets holds nothing back, since nothing would say when that ends.
+- **Raise for today lifts that share to 90% until midnight**, for every coordinator, as the window is one. Only a button
+  and `⇧L` in the window do it. It is a day and not for good, so a busy afternoon doesn't change what the next day costs.
+  At 90% there is nothing left to raise: at 100% Claude Code refuses the running sessions too.
 - **A queued session is in the list from the start**, with its brief and its branch's name, but no process and no
   worktree. Making the worktree at its turn has it begin at the repository's HEAD of then, with what landed meanwhile.
 - **A session that stopped keeps its place.** Its work is half done and you may start it again. Mark done or Archive
@@ -33,6 +40,9 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 
 ## Consequences
 
+- MoonVane learns how full the window is only from a session's turn. While none runs, what you use elsewhere isn't seen.
+- The coordinator is woken once when the window is full, which costs it a turn. Without that it would promise that a
+  session starts soon.
 - A coordinator can propose more than run at a time, so a card can hold more than three briefs to read. The card says
   how many run at a time.
 - Archiving a coordinator takes its queued sessions out of the list, as nothing would start them. Their briefs are still

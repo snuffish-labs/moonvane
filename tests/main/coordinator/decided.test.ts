@@ -104,7 +104,7 @@ async function launch() {
   const coordinators: Coordinators = new Coordinators({
     ...reads,
     worktrees: new Worktrees(join(root, "worktrees")),
-    limits: () => ({ sessions: 3 }),
+    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });

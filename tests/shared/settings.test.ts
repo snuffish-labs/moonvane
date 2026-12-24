@@ -47,7 +47,7 @@ describe("MoonVane's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "followPulls": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "followPulls": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -82,6 +82,7 @@ describe("MoonVane's settings", () => {
       ['{"usageWarning":75}', /usage warning must be off or one of 50, 80, 90%/],
       ['{"phaseEnd":"never"}', /At the end of a phase must be one of auto, ask, off/],
       ['{"handoffAt":80}', /Suggest a handoff at must be one of 50, 60, 70%/],
+      ['{"coordinatorShare":95}', /The share of the 5-hour window must be one of 50, 60, 70, 80, 90%/],
       ['{"coordinatorSessions":12}', /Sessions at a time must be one of 1, 2, 3, 4, 5, 6/],
       ['{"systemJump":"yes"}', /"systemJump" is not true or false/],
       ['{"statusRing":0}', /"statusRing" is not true or false/],
@@ -128,6 +129,8 @@ describe("MoonVane's settings", () => {
     expect(changeOf("handoffAt", "70", now)).toEqual({ handoffAt: 70 });
     expect(() => changeOf("handoffAt", "65", now)).toThrow(/Suggest a handoff at must be one of 50, 60, 70%/);
     expect(changeOf("coordinatorSessions", "4", now)).toEqual({ coordinatorSessions: 4 });
+    expect(changeOf("coordinatorShare", "70", now)).toEqual({ coordinatorShare: 70 });
+    expect(() => changeOf("coordinatorShare", "75", now)).toThrow(/must be one of 50, 60, 70, 80, 90%/);
     expect(() => changeOf("coordinatorSessions", "0", now)).toThrow(/Sessions at a time must be one of 1, 2, 3, 4/);
     expect(changeOf("sound", "chime", now)).toEqual({ sound: "chime" });
     expect(changeOf("quietHours", "22:00-08:00", now)).toEqual({ quietHours: "22:00-08:00" });

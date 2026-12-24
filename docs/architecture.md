@@ -188,6 +188,14 @@ made then (`Sessions.startQueued`). A place counts as taken from before its work
 its worktree keeps its row with the error, and `Sessions.restart` puts it back in the queue. `Wakes.leftQueue` tells the
 coordinator either way. `queued` in `open-sessions.json` is the branch, so the queue is there again after a relaunch.
 
+**The 5-hour window.** Each session's host forwards the plan windows it reads as `rate-limits`, beside `spent`.
+`CoordinatorLimits` in `src/main/coordinator/limits.ts` keeps the latest reading of the 5-hour one in
+`coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
+`coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the only
+way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight. While
+either matters the clock is looked at once a minute. Each change goes to the window and moves the queue up, and
+`Wakes.windowReached` tells the coordinators with work that isn't done when no new session may start any more.
+
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a

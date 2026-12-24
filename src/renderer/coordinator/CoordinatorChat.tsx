@@ -13,9 +13,11 @@ import { groupTurns, type Turn } from "../chat/turn.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
+import type { SessionViews } from "../session/session-views.js";
 import { errorText } from "../window/actions.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
+import { limitNotice } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy, stoppedAlone } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
@@ -30,7 +32,7 @@ export interface Decisions {
 }
 
 interface CoordinatorChatProps extends ChatColumnProps {
-  views: StoppableViews;
+  views: StoppableViews & Pick<SessionViews, "limits">;
   /** The coordinator's session. */
   id: string;
   watchQueue: WatchQueue;
@@ -40,6 +42,8 @@ interface CoordinatorChatProps extends ChatColumnProps {
   onNeedsYou: () => void;
   /** Shows a session to write to it. */
   onReply: (session: string) => void;
+  /** Lets new sessions start past the share of the 5-hour window, for today. */
+  onRaise: () => Promise<void>;
   /** The rules you are writing on its Rules page. */
   drafts: RuleDrafts;
   /** Opens that page at one of them. */
@@ -68,12 +72,13 @@ function withoutIt(n: number): string {
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, drafts, onDraft, onLanding, ...chat } = props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, onRaise, drafts, onDraft, onLanding, ...chat } =
+    props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
   const [decisions, setDecisions] = useState<DecidedBy>({});
-  /** Why what was decided can't be shown or taken back. */
+  /** Why what was decided can't be shown or taken back, or the limit not raised. */
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(
     () => decided.watch(setDecisions, (err) => setProblem(`Couldn't read what it decided without you: ${err.message}`)),
@@ -87,6 +92,10 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const takeBack = (decision: string) => {
     setProblem(null);
     decided.takeBack(decision).catch((err: unknown) => setProblem(`Couldn't take it back: ${errorText(err)}`));
+  };
+  const raise = () => {
+    setProblem(null);
+    onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
   };
   const its = startedBy(sessions, id);
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
@@ -188,10 +197,12 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             }
             drafted={kept.drafts.some((d) => d.from !== null)}
             stopped={stopped.ended ? undefined : again}
+            limit={limitNotice(views.limits, its, Date.now())}
             messages={stopped.ended ? [] : chat.messages}
             decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}
             keys={chat.visible}
             onNeedsYou={onNeedsYou}
+            onRaise={raise}
             onLanding={landed?.toPush && !stopped.ended ? onLanding : undefined}
           />
         }

@@ -3,11 +3,11 @@
 
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import type { Limits } from "../../shared/limits.js";
+import { planReading } from "../../shared/plan-window.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
 import { ProgressBar, RowWords } from "../surface/primitives.js";
-import { planReading } from "../usage/usage.js";
 import { counted, nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
 import { emptyWords, groupsOf, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
@@ -58,7 +58,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
                     <RowWords
                       icon={<StatusRing state={ringOf(s)} size={16} />}
                       title={nameOf(s.info)}
-                      subtitle={lineOf(s)}
+                      subtitle={lineOf(s, views.limits)}
                     />
                   </button>
                 </div>

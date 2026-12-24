@@ -65,6 +65,22 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
     ]);
   });
 
+  it("tells main each new reading of the plan's windows once, also before anything was spent", () => {
+    const host = makeHostPort();
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
+    const five = { window: "five_hour", utilization: 80, resetsAt: 1, status: "allowed_warning" as const };
+    hub.setUsage({ fields: { turns: 1 } });
+    hub.setUsage({ rateLimit: week });
+    hub.setUsage({ rateLimit: five });
+    hub.setUsage({ fields: { turns: 2 } });
+    expect(host.sent.filter((m) => m.type === "rate-limits")).toEqual([
+      { type: "rate-limits", rateLimits: [week] },
+      { type: "rate-limits", rateLimits: [week, five] },
+    ]);
+  });
+
   it("forwards waiting surfaces to main, syncs open surfaces to tabs, and resolves via SurfaceReplyMsg", async () => {
     const host = makeHostPort();
     const tab = makeTabPort();

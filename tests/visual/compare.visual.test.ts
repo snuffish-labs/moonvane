@@ -44,6 +44,7 @@ import {
   sessionStopped,
   takenBack,
   toldUnderWord,
+  windowFull,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
@@ -1361,6 +1362,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
+  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11) },
 };
 
@@ -1557,6 +1559,30 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Rules" }).waitFor();
     },
     data: itsRules(),
+  },
+  {
+    board: "CO-limit",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Raise for today" }).waitFor();
+      await p.clock.fastForward("20:02");
+      await p.getByText("Working · 20m").first().waitFor();
+    },
+    data: windowFull(false),
+  },
+  {
+    board: "CO-limit-raised",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Raised for today.").waitFor();
+      await p.clock.fastForward("20:02");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "6");
+      });
+      await p.getByText("4 sessions · 2 working · 2 done").first().waitFor();
+      await p.getByText("Working · 20m").first().waitFor();
+    },
+    data: windowFull(true),
   },
   {
     board: "CO-done",

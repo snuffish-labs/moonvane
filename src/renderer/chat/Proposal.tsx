@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
+import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
@@ -59,6 +60,8 @@ function Terms({ card }: { card: ProposalCard }) {
       {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
       <code className="kd-card-rule">{shortPath(card.folder)}</code>, in {mode} mode on {model ?? "your default model"},
       as you picked.
+      {card.waitsUntil !== undefined &&
+        ` No new session starts until the 5-hour window resets at ${clockTime(card.waitsUntil, Date.now())}, so ${card.sessions.length === 1 ? "it waits" : "they wait"} in a queue.`}
       {card.atATime !== undefined &&
         ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
     </p>

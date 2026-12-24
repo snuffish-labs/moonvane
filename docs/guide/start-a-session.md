@@ -45,6 +45,10 @@ Nothing has started yet:
 Three of its sessions run at a time. The others wait in a queue, and MoonVane starts the next one when you mark one done
 (⌘D) or archive it. Click a queued session to read its brief. Change the number in Settings › Sessions, under Coordinator.
 
+Once your plan's 5-hour window is 80% used, new sessions wait until it resets, and the running ones go on. To let them
+start before that, press **Raise for today** (⇧L) under the coordinator's turn. They then start until the window is at
+90%, for the rest of the day.
+
 Beside the conversation, the **Overview** lists its sessions by what they need, with a line on each. Click one to open it.
 MoonVane builds the overview itself, so it costs no tokens.
 

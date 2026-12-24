@@ -3,7 +3,9 @@
 
 import { summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { type Limits, pausedBy } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
 import { ASKED_YOU, counted } from "../window/sessions.js";
@@ -92,8 +94,15 @@ function stoppedWords({ info, unreachable }: SessionSnapshot): string {
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }
 
+/** When a queued session starts, as things are now. */
+export function startsWhen(limits: Limits | null): string {
+  const paused = limits && pausedBy(limits);
+  if (!paused) return "when one of the others is done";
+  return `when the 5-hour window resets at ${clockTime(paused.resetsAt, Date.now())}`;
+}
+
 /** The line under a session's name: what it does, asks or how it ended, then its counts. */
-export function lineOf(session: SessionSnapshot): string {
+export function lineOf(session: SessionSnapshot, limits: Limits | null): string {
   const { info, card, status } = session;
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
@@ -114,7 +123,7 @@ export function lineOf(session: SessionSnapshot): string {
       turns,
     ],
     Working: () => [task, changed && `${changed} since you looked`, turns],
-    Queued: () => ["Starts when one of the others is done", "not started"],
+    Queued: () => [`Starts ${startsWhen(limits)}`, "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
   }[groupOf(session)]();
   return parts.filter(Boolean).join(" · ");

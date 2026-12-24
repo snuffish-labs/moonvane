@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import { coordinatorRows, coordinatorStatus } from "../../../src/renderer/window/coordinator-rows.js";
+import * as words from "../../../src/renderer/window/coordinator-rows.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
+import type { Limits } from "../../../src/shared/limits.js";
+
+const { coordinatorStatus } = words;
+const coordinatorRows = (
+  rows: Parameters<typeof words.coordinatorRows>[0],
+  sessions: Parameters<typeof words.coordinatorRows>[1],
+  limits: Limits | null = null,
+) => words.coordinatorRows(rows, sessions, limits);
 
 const row = (id: string, more: Partial<SessionEntry> = {}): SessionEntry => ({
   ...{ id, name: id, ring: "idle", status: "Idle", age: "2m", path: `~/trees/${id}` },
@@ -155,6 +163,33 @@ describe("the rows of a coordinator and its sessions", () => {
     expect(rows[4]).toMatchObject({ ring: "idle", status: "Queued · 1 running", path: "shop-web @ lanes/1" });
     expect(rows[5]).toMatchObject({ ring: "error", status: "Queued · can't start" });
     expect(coordinatorRows([own, waits("q")], [coordinator, its("q", queued)])[1]?.status).toBe("Queued");
+  });
+
+  it("says that it is paused, by how full a window and until when, while the window holds a queued one back", () => {
+    const resetsAt = new Date().setHours(15, 0, 0, 0);
+    const at = new Date(resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const limits: Limits = { sessions: 3, share: 80, raisedAt: null, window: { used: 80, resetsAt } };
+    const queued = info("q", { startedBy: "c", state: "queued", branch: { name: "lanes/q", pushed: false } });
+    const list = (a: Partial<SessionEntry>) => [own, row("a", a), row("q", { status: "Queued", stopped: true })];
+    const works = { ring: "working", status: "Working" } as const;
+    const sessions = [coordinator, info("a", { startedBy: "c" }), queued];
+    const said = (a: Partial<SessionEntry>, held: Limits | null) =>
+      coordinatorRows(list(a), sessions, held).map((r) => r.status);
+    const paused = coordinatorRows(list(works), sessions, limits);
+    expect(paused[0]).toMatchObject({ ring: "working", status: `Paused · window at 80% · on at ${at}` });
+    expect(paused[2]).toMatchObject({ ring: "idle", status: "Queued · window at 80%" });
+    // What only you can do comes first, and a raise lets them start.
+    expect(said({ ring: "waiting" }, limits)[0]).toBe("1 needs you · 1 queued");
+    expect(said({ status: "Stopped", stopped: true }, limits)[0]).toBe("1 stopped · 1 queued");
+    expect(said(works, { ...limits, raisedAt: 1 })).toEqual([
+      "2 sessions · 1 working · 1 queued",
+      "Working",
+      "Queued · 1 running",
+    ]);
+    // With none queued nothing waits for the window.
+    expect(coordinatorRows(list(works).slice(0, 2), sessions.slice(0, 2), limits)[0]?.status).toBe(
+      "1 session · 1 working",
+    );
   });
 
   it("counts a session that goes on in the next phase's, which has the row", () => {

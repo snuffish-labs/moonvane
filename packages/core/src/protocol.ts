@@ -52,6 +52,8 @@ export type ProposalCard = {
   sessions: ProposedSession[];
   /** How many of a coordinator's sessions run at a time, when more are proposed than there are places free. */
   atATime?: number;
+  /** When the plan's 5-hour window resets, while it lets none of them start before that. */
+  waitsUntil?: number;
   /** Start was pressed, and main is making the worktrees. */
   starting?: true;
   /** Why the last Start started nothing. */
@@ -98,6 +100,8 @@ export type HostMsg =
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
+  /** The latest reading of each of the account's plan windows, once one is new. */
+  | { type: "rate-limits"; rateLimits: RateLimit[] }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -291,6 +295,24 @@ export type PoolMainMsg =
 /** Control messages the shared session pool process sends back to main. */
 export type PoolHostMsg =
   { type: "log"; id: string; stream: "stdout" | "stderr"; text: string } | { type: "exit"; id: string; code: number };
+
+const RATE_LIMIT_STATES: readonly unknown[] = [
+  "allowed",
+  "allowed_warning",
+  "rejected",
+] satisfies RateLimit["status"][];
+
+/** A plan window's reading, checked where it enters, as from a file. */
+export function isRateLimit(data: unknown): data is RateLimit {
+  if (typeof data !== "object" || data === null) return false;
+  const { window, utilization, resetsAt, status } = data as Record<string, unknown>;
+  const known = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n));
+  return typeof window === "string" && known(utilization) && known(resetsAt) && RATE_LIMIT_STATES.includes(status);
+}
+
+function rateLimitsOf(rateLimits: unknown): HostMsg | null {
+  return Array.isArray(rateLimits) && rateLimits.every(isRateLimit) ? { type: "rate-limits", rateLimits } : null;
+}
 
 /** A turn's spend: positive, finite dollars and a finite number of tokens, or not a message at all. */
 function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
@@ -542,6 +564,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["failed", failedOf],
   ["rewound", (m) => rewoundOf(m.left)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
+  ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],

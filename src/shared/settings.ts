@@ -79,6 +79,9 @@ export type HlPanes = (typeof HL_PANES)[number];
 /** Settings › Sessions' Sessions at a time, of those a coordinator started. */
 export const COORDINATOR_SESSIONS = [1, 2, 3, 4, 5, 6] as const;
 export type CoordinatorSessions = (typeof COORDINATOR_SESSIONS)[number];
+/** Settings › Sessions' share of the 5-hour window, in percent, past which none of those starts. */
+export const COORDINATOR_SHARES = [50, 60, 70, 80, 90] as const;
+export type CoordinatorShare = (typeof COORDINATOR_SHARES)[number];
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
@@ -137,6 +140,8 @@ export type Settings = {
   handoffAt: HandoffAt;
   /** Settings › Sessions' Sessions at a time (decision 0087): how many of a coordinator's sessions run at once. */
   coordinatorSessions: CoordinatorSessions;
+  /** Settings › Sessions' No new sessions past this share of the 5-hour window (decision 0087), in percent. */
+  coordinatorShare: CoordinatorShare;
   /**
    * Settings › Accounts' Per-repo opt out: Azure DevOps repositories Claude never reads, by "organization/repository
    * id", each with its name as the inbox showed it when added.
@@ -228,6 +233,7 @@ export const DEFAULT_SETTINGS: Settings = {
   phaseEnd: "auto",
   handoffAt: 60,
   coordinatorSessions: 3,
+  coordinatorShare: 80,
   archivedSessions: [],
   hintLetters: "home-row",
   leaveField: "esc",
@@ -267,6 +273,7 @@ export async function readSettings(file: string): Promise<Settings> {
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
     handoffAt = DEFAULT_SETTINGS.handoffAt,
     coordinatorSessions = DEFAULT_SETTINGS.coordinatorSessions,
+    coordinatorShare = DEFAULT_SETTINGS.coordinatorShare,
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
@@ -306,6 +313,7 @@ export async function readSettings(file: string): Promise<Settings> {
     phaseEnd: phaseEndOf(phaseEnd),
     handoffAt: handoffAtOf(handoffAt),
     coordinatorSessions: coordinatorSessionsOf(coordinatorSessions),
+    coordinatorShare: coordinatorShareOf(coordinatorShare),
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
@@ -395,6 +403,7 @@ function numberOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
   if (key === "handoffAt") return { handoffAt: handoffAtOf(Number(value)) };
   if (key === "coordinatorSessions") return { coordinatorSessions: coordinatorSessionsOf(Number(value)) };
+  if (key === "coordinatorShare") return { coordinatorShare: coordinatorShareOf(Number(value)) };
   if (key === "leaderPause") return { leaderPause: leaderPauseOf(value === "off" ? 0 : Number(value)) };
   return null;
 }
@@ -596,6 +605,13 @@ function handoffAtOf(value: unknown): HandoffAt {
 function coordinatorSessionsOf(value: unknown): CoordinatorSessions {
   const known = COORDINATOR_SESSIONS.find((n) => n === value);
   if (known === undefined) throw new Error(`Sessions at a time must be one of ${COORDINATOR_SESSIONS.join(", ")}`);
+  return known;
+}
+
+function coordinatorShareOf(value: unknown): CoordinatorShare {
+  const known = COORDINATOR_SHARES.find((n) => n === value);
+  if (known === undefined)
+    throw new Error(`The share of the 5-hour window must be one of ${COORDINATOR_SHARES.join(", ")}%`);
   return known;
 }
 

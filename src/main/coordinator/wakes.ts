@@ -18,7 +18,7 @@ import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
-import { checkedWords, counted, lastAnswerOf, leftWords } from "./coordinator.js";
+import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { Words } from "./words.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
@@ -104,14 +104,6 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 /** With its own quotation marks made plain, so that it can't end here and go on as MoonVane's words. */
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
-
-/** `08:58`, with the day when that isn't `now`'s. */
-function timeOf(at: number, now: number): string {
-  // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
-  const day = (ms: number) => new Date(ms).toLocaleDateString("sv-SE");
-  const time = new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
-  return day(at) === day(now) ? time : `${day(at)} ${time}`;
-}
 
 function askOf(msg: HostMsg): Ask | null {
   if (msg.type === "card") return msg.card;
@@ -340,14 +332,27 @@ export class Wakes {
   leftQueue(id: string, error?: string): void {
     const session = this.#session(id);
     if (session?.startedBy === undefined) return;
-    if (error === undefined) this.#note(session, session.startedBy, "started", "started: a place came free.");
+    if (error === undefined)
+      this.#note(session, session.startedBy, "started", "started: it was its turn in the queue.");
     else
       this.#note(
         session,
         session.startedBy,
         "couldn't start",
-        `couldn't start when a place came free: ${quote(error)}. Only the person can try again.`,
+        `couldn't start at its turn in the queue: ${quote(error)}. Only the person can try again.`,
       );
+  }
+
+  /** The plan's 5-hour window lets no new session start: each coordinator whose work isn't done hears so. */
+  windowReached({ used, resetsAt }: { used: number; resetsAt: number }): void {
+    const now = Date.now();
+    for (const { id, coordinator } of this.#sessions()?.list() ?? [])
+      if (coordinator && this.#its(id).some((s) => !s.done))
+        this.#hold(id, {
+          at: now,
+          headline: `the 5-hour window reached ${used}%`,
+          text: `The 5-hour window is at ${used}%: no new session starts until ${timeOf(resetsAt, now)}. The running ones go on, and only the person can lift that.`,
+        });
   }
 
   /** A session's process ended. */

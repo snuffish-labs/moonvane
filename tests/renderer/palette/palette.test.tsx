@@ -414,7 +414,7 @@ describe("the palette", () => {
 
   it("finds fuzzily, across words and skipping letters, the best match first", () => {
     const items = paletteItems(context());
-    for (const query of ["startsess", "stse", "nses", "new"]) {
+    for (const query of ["startsess", "stse", "newses", "new"]) {
       expect(findItems(items, query)[0]?.label, query).toBe("Start a session");
     }
     expect(findItems(items, "shosh").map((i) => i.label)).toEqual(["Show keyboard shortcuts"]);
@@ -442,13 +442,15 @@ describe("the palette", () => {
       "Show the Review tab",
       "Show earlier messages",
       "Show keyboard shortcuts",
-      // Settings › Vim's row, which the palette finds as it finds every Settings row.
+      // Settings › Vim's and Sessions' rows, which the palette finds as it finds every Settings row.
       "Show what comes next after",
+      "No new sessions past this share of the 5-hour window",
     ]);
     const selected = () => screen.getByRole("option", { selected: true }).textContent;
     expect(selected()).toContain("Show Needs you");
     fireEvent.keyDown(find(), { key: "ArrowDown" });
     expect(selected()).toContain("Show History");
+    fireEvent.keyDown(find(), { key: "ArrowUp" });
     fireEvent.keyDown(find(), { key: "ArrowUp" });
     fireEvent.keyDown(find(), { key: "ArrowUp" });
     fireEvent.keyDown(find(), { key: "ArrowUp" });

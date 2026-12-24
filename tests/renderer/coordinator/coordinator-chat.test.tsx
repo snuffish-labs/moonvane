@@ -11,6 +11,7 @@ import type { SessionSnapshot } from "../../../src/renderer/session/session-view
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Waiting } from "../../../src/shared/cards.js";
 import type { Decided, TakenBack } from "../../../src/shared/decided.js";
+import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = new Date(2026, 11, 23, 9, 32).getTime();
@@ -77,6 +78,8 @@ function chat(
     waiting?: Waiting[];
     self?: Partial<SessionInfo>;
     decided?: Decided[];
+    limits?: Limits;
+    onRaise?: () => Promise<void>;
   } = {},
 ) {
   const self = { ...co, info: { ...co.info, ...more.self } };
@@ -102,6 +105,7 @@ function chat(
       {...slot}
       {...on}
       drafts={drafts}
+      onRaise={more.onRaise ?? vi.fn()}
       views={{
         subscribe: (fn) => {
           changed.add(fn);
@@ -109,6 +113,7 @@ function chat(
         },
         getSnapshot: () => sessions,
         startAgain,
+        limits: more.limits ?? null,
       }}
       id="co"
       watchQueue={(fn) => {
@@ -578,6 +583,71 @@ describe("a coordinator whose session asks in its chat", () => {
     cleanup();
     chat([woken(0), claude("a", ...call("pass_on", "p", "No", { state: "error", error: "No" }), text("#4215 asks."))]);
     expect(steps()).toMatch(/pass_onfailed/);
+  });
+});
+
+describe("a coordinator whose sessions the 5-hour window holds back", () => {
+  const RESETS = NOW + 51 * MINUTE;
+  const paused: Limits = { sessions: 3, share: 80, raisedAt: null, window: { used: 80, resetsAt: RESETS } };
+  const fix = (info: Partial<SessionInfo>) => snap("3", { startedBy: "co", title: "Fix build 1223.4", ...info });
+  const queued = fix({ state: "queued" });
+  const messages = [woken(0), claude("a", text("The brief is written."))];
+  const notice = () => document.querySelector(".kd-under-notice p")?.textContent ?? null;
+  const raiseButton = () => screen.queryByRole("button", { name: /^Raise for today/ });
+
+  it("says until when, and raises the share for today by its button and ⇧L", () => {
+    const onRaise = vi.fn(async () => undefined);
+    chat(messages, { sessions: [filter(), queued], limits: paused, onRaise });
+    expect(notice()).toBe(
+      `Paused. The 5-hour window is at 80%. No new sessions until it resets at ${time(RESETS)}. The running ones go on.`,
+    );
+    expect(screen.queryByText(/^Last woken/)).toBeNull();
+    fireEvent.click(raiseButton() as HTMLElement);
+    fireEvent.keyDown(window, { key: "L", shiftKey: true });
+    expect(onRaise).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "L", shiftKey: true });
+    expect(onRaise).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why it couldn't be raised", async () => {
+    const onRaise = () => Promise.reject(new Error("There is nothing to raise now."));
+    chat(messages, { sessions: [queued], limits: paused, onRaise });
+    await act(async () => void fireEvent.click(raiseButton() as HTMLElement));
+    expect(screen.getByText(/Couldn't raise it for today: There is nothing to raise now\./)).toBeTruthy();
+  });
+
+  it("offers no raise where that lets none start", () => {
+    for (const limits of [
+      { ...paused, window: { used: 90, resetsAt: RESETS } },
+      { ...paused, share: 90, window: { used: 92, resetsAt: RESETS } },
+      { ...paused, raisedAt: NOW, window: { used: 91, resetsAt: RESETS } },
+    ]) {
+      chat(messages, { sessions: [queued], limits });
+      expect(notice()).toMatch(/^Paused\./);
+      expect(raiseButton()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says once it is raised up to where, and what started since", () => {
+    const raised: Limits = { ...paused, raisedAt: NOW - 2 * MINUTE, window: { used: 81, resetsAt: RESETS } };
+    const started = fix({ begunAt: NOW - MINUTE });
+    chat(messages, { sessions: [filter(), started], limits: raised });
+    expect(notice()).toBe(
+      `Raised for today. New sessions may start until the 5-hour window is at 90%. Fix build 1223.4 started at ${time(NOW - MINUTE)}.`,
+    );
+    cleanup();
+    const after = snap("4", { startedBy: "co", title: "#4231 Totals", begunAt: NOW });
+    chat(messages, { sessions: [after, started], limits: raised });
+    expect(notice()).toMatch(/Fix build 1223\.4 started at .+, and 1 more since\.$/);
+  });
+
+  it("says nothing of it while none of its sessions waits or started by a raise", () => {
+    for (const limits of [paused, { ...paused, raisedAt: NOW }]) {
+      chat(messages, { sessions: [filter()], limits });
+      expect(notice()).toBeNull();
+      cleanup();
+    }
   });
 });
 

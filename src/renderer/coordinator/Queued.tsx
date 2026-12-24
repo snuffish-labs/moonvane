@@ -8,6 +8,7 @@ import { TurnState } from "../chat/TurnState.js";
 import { UserMessage } from "../chat/UserMessage.js";
 import type { SessionViews } from "../session/session-views.js";
 import { errorText } from "../window/actions.js";
+import { startsWhen } from "./overview-words.js";
 import "./queued.css";
 
 const BRIEF: SaidBy = { who: "coordinator", label: "brief" };
@@ -17,7 +18,7 @@ const BRIEF: SaidBy = { who: "coordinator", label: "brief" };
  * couldn't start back in the queue, and rejects with why it can't.
  */
 export function Queued(props: {
-  views: Pick<SessionViews, "subscribe" | "getSnapshot">;
+  views: Pick<SessionViews, "subscribe" | "getSnapshot" | "limits">;
   id: string;
   retry: () => Promise<void>;
   children: ReactNode;
@@ -47,7 +48,7 @@ export function Queued(props: {
         <div className="kd-turn-claude">
           {info.error === undefined ? (
             <p className="kd-queue-why">
-              Nothing has run yet. MoonVane starts this session when one of the others is done.
+              Nothing has run yet. MoonVane starts this session {startsWhen(views.limits)}.
             </p>
           ) : (
             <CouldNotStart error={info.error} retry={retry} />

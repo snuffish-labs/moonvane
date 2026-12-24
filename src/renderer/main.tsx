@@ -65,6 +65,7 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { Limits } from "../shared/limits.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { bridge } from "./bridge.js";
@@ -714,6 +715,7 @@ function useRows(
   now: number,
   reviews: ReadonlyMap<string, Reviewing>,
   comments: readonly NewComment[],
+  limits: Limits | null,
 ): SessionEntry[] {
   const plans = usePlans(sessions.map((s) => s.info.id));
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
@@ -744,7 +746,7 @@ function useRows(
     }),
     plans,
   );
-  return withClashes(coordinatorRows(rows, sessions), found);
+  return withClashes(coordinatorRows(rows, sessions, limits), found);
 }
 
 /**
@@ -889,10 +891,11 @@ function CoordinatorPage(props: {
   sessions: readonly SessionSnapshot[];
   pages: ReturnType<typeof useCoordinatorTab>;
   drafts: RuleDrafts;
+  limits: Limits | null;
   now: number;
   onOpen: (session: string) => void;
 }) {
-  const { coordinator, sessions, pages, drafts, now, onOpen } = props;
+  const { coordinator, sessions, pages, drafts, limits, now, onOpen } = props;
   if (!coordinator || !pages.onPage) return null;
   const { id, cwd } = coordinator.info;
   if (pages.tab === "Landing")
@@ -921,6 +924,7 @@ function CoordinatorPage(props: {
         source={bridge().rules}
         drafts={drafts}
         at={pages.draft}
+        limits={limits}
         now={now}
       />
     </Suspense>
@@ -1593,7 +1597,7 @@ function App({ views }: { views: SessionViews }) {
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
-  const entries = useRows(sessions, now, reviews, comments);
+  const entries = useRows(sessions, now, reviews, comments, views.limits);
   const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
@@ -2408,6 +2412,7 @@ function App({ views }: { views: SessionViews }) {
         <CoordinatorPage
           coordinator={shown}
           drafts={views.ruleDrafts}
+          limits={views.limits}
           {...{ sessions, pages, now }}
           onOpen={setPicked}
         />

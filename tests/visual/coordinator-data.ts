@@ -429,6 +429,12 @@ const upgradeDone: Partial<SessionInfo> = {
   sinceLooked: { added: 12, removed: 9, turns: 5, at: now },
 };
 
+/** #4211 as it stands once its work is done. */
+const filterDone: Partial<SessionInfo> = {
+  ...{ done: true, checked: { tests: "passed", count: 321 }, workLeft: { commits: 3, files: 0 }, turns: 9 },
+  sinceLooked: { added: 96, removed: 31, turns: 6, at: now },
+};
+
 /** `before` with each session's info changed by id. */
 const changed = (before: BridgeData, by: Record<string, Partial<SessionInfo>>): SessionInfo[] =>
   before.sessions.map((s) => ({ ...s, ...by[s.id] }));
@@ -539,10 +545,7 @@ export function sessionStopped(): BridgeData {
     ...before,
     sessions: changed(before, {
       "2": { tokens: 57_000, wakes: 19 },
-      "3": {
-        ...{ done: true, checked: { tests: "passed", count: 321 }, workLeft: { commits: 3, files: 0 }, turns: 9 },
-        sinceLooked: { added: 96, removed: 31, turns: 6, at: now },
-      },
+      "3": filterDone,
       "4": {
         ...{ error: "claude exited with code 137", stoppedAt: stopped.at, turns: 14 },
         workLeft: { commits: 0, files: 3 },
@@ -573,6 +576,83 @@ export function sessionStopped(): BridgeData {
       "3": [restingHello("3", 71)],
       "4": [{ ...restingHello("4", 71, untilItEnded()), stopped: true }],
       "5": [restingHello("5", 71)],
+    },
+  };
+}
+
+/**
+ * #4215 works again, and you asked for a fix of build 1223.4 at 14:08 with the 5-hour window at 80% (board CO-limit).
+ * With `raised` you let it start at 14:11 by Raise for today (board CO-limit-raised).
+ */
+export function windowFull(raised: boolean): BridgeData {
+  const before = sessionStopped();
+  const used = raised ? 81 : 80;
+  const build = raised
+    ? `Fix build 1223.4 is working.
+
+- [Fix build 1223.4](session:5f0e9a64) is reading the build log.
+  owns ci · branch lanes/build-1223-4
+- [#4215 Report export](session:3b60ae15) is checking what was left uncommitted.`
+    : `The brief is written. It can't start yet.
+
+- [Fix build 1223.4](session:5f0e9a64) waits for the window.
+  owns ci · branch lanes/build-1223-4
+- [#4215 Report export](session:3b60ae15) is checking what was left uncommitted.`;
+  const brief = "Build 1223.4 on main fails in the test step. Read its log and fix what broke it.\n\nYou own ci.";
+  const [its] = (before.said?.["2"] ?? []) as { messages: UIMessage[] }[];
+  const askedAt = { startedAt: clockAt(14, 8), endedAt: clockAt(14, 9), end: "done" as const };
+  const usage = { ...usedFiveHours(used), model: "claude-sonnet-5-5" };
+  return {
+    ...before,
+    limits: {
+      ...{ sessions: 3, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
+      window: { used, resetsAt: clockAt(15, 0) },
+    },
+    sessions: [
+      ...changed(briefedSessions(), {
+        "2": { tokens: 63_000, wakes: 21 },
+        "3": filterDone,
+        "4": {
+          ...{ task: "Checking what was left uncommitted", turns: 16, workLeft: { commits: 0, files: 3 } },
+          sinceLooked: { added: 188, removed: 20, turns: 2, at: now },
+        },
+        "5": upgradeDone,
+      }).filter((s) => s.id !== "1"),
+      {
+        ...{ id: "6", title: "Fix build 1223.4", cwd: WEB, startedBy: "2", link: "5f0e9a64" },
+        branch: { name: "lanes/build-1223-4", pushed: false },
+        ...(raised
+          ? {
+              state: "running",
+              startedAt: clockAt(14, 11),
+              begunAt: clockAt(14, 11),
+              task: "Reading the build log",
+              turns: 1,
+            }
+          : { state: "queued", startedAt: clockAt(14, 9), begunAt: clockAt(14, 9), brief }),
+      },
+      login,
+    ],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...its, usage },
+          messages: [
+            ...(its?.messages ?? []),
+            asked("build", "Also fix build 1223.4 on main.", askedAt),
+            { id: "build-answer", role: "assistant", parts: [{ type: "text", content: build }] },
+          ],
+        },
+      ],
+      "3": [restingHello("3", used)],
+      "4": [{ ...restingHello("4", used), busy: true }],
+      "5": [restingHello("5", used)],
+      "6": [restingHello("6", used)],
     },
   };
 }

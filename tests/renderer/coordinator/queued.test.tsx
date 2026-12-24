@@ -6,11 +6,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { Queued } from "../../../src/renderer/coordinator/Queued.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { Limits } from "../../../src/shared/limits.js";
 
 afterEach(cleanup);
 
 /** Draws session `a` in the place its start would have; `now` changes it as main would. */
-function show(first: Partial<SessionInfo>) {
+function show(first: Partial<SessionInfo>, limits: Limits | null = null) {
   let snapshot: readonly SessionSnapshot[] = [];
   let changed: () => void = () => undefined;
   const set = (more: Partial<SessionInfo>) => {
@@ -24,6 +25,7 @@ function show(first: Partial<SessionInfo>) {
   };
   set(first);
   const views = {
+    limits,
     getSnapshot: () => snapshot,
     subscribe: (fn: () => void) => {
       changed = fn;
@@ -67,4 +69,13 @@ it("says why it couldn't start, and has it wait for its turn again", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("No session a")).toBeTruthy();
   expect(retry).toHaveBeenCalledOnce();
+});
+
+it("says until when it waits while the 5-hour window holds it back", () => {
+  const resetsAt = new Date().setHours(15, 0, 0, 0);
+  const at = new Date(resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  show({ brief: "Fix it." }, { sessions: 3, share: 80, raisedAt: null, window: { used: 80, resetsAt } });
+  expect(
+    screen.getByText(`Nothing has run yet. MoonVane starts this session when the 5-hour window resets at ${at}.`),
+  ).toBeTruthy();
 });

@@ -37,7 +37,7 @@ function show(
   co: Partial<SessionSnapshot> = {},
   tokens = 0,
   wakes = 0,
-  limits: Limits | null = { sessions: 3 },
+  limits: Limits | null = { sessions: 3, share: 80, raisedAt: null, window: null },
 ) {
   vi.useFakeTimers({ now: NOW });
   const all = [snap("co", { coordinator: { mode: null, model: null }, tokens, wakes }, co), ...sessions];
@@ -98,8 +98,20 @@ describe("CoordinatorOverview", () => {
     expect(line("Can't")).toBe("It couldn't start: There is already a branch lanes/1.");
   });
 
+  it("says of a queued one until when the 5-hour window holds it back", () => {
+    const window = { used: 80, resetsAt: NOW + 51 * 60_000 };
+    show([lane("1", { title: "Waits", state: "queued" })], {}, 0, 0, {
+      sessions: 3,
+      share: 80,
+      raisedAt: null,
+      window,
+    });
+    const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(line("Waits")).toBe(`Starts when the 5-hour window resets at ${at} · not started`);
+  });
+
   it("shows how many sessions run of as many as Settings lets, and none before that is known", () => {
-    show([lane("1", { title: "Works" }, working)], {}, 0, 0, { sessions: 5 });
+    show([lane("1", { title: "Works" }, working)], {}, 0, 0, { sessions: 5, share: 80, raisedAt: null, window: null });
     expect(screen.getByRole("progressbar", { name: "Sessions running" }).getAttribute("max")).toBe("5");
     cleanup();
     show([lane("1", { title: "Works" }, working)], {}, 0, 0, null);

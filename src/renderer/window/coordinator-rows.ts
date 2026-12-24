@@ -1,4 +1,6 @@
 import { goesOnIn } from "../../shared/landing.js";
+import { type Limits, pausedBy } from "../../shared/limits.js";
+import { clockTime } from "../clock.js";
 import { cannotStart, stoppedAlone } from "../coordinator/overview-words.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { folderName, shortPath } from "./sessions.js";
@@ -20,6 +22,8 @@ interface CoordinatorNow {
     stopped?: boolean;
     queued?: boolean;
   })[];
+  /** The 5-hour window while it lets no new session start. */
+  paused?: Limits["window"];
 }
 
 /**
@@ -31,6 +35,7 @@ export function coordinatorStatus({
   own,
   proposes,
   its,
+  paused,
 }: CoordinatorNow): Pick<SessionEntry, "ring" | "status" | "age"> {
   // The window keeps the cards of a process that ended, so before its proposal.
   if (own.status === "Stopped") {
@@ -41,7 +46,7 @@ export function coordinatorStatus({
   if (own.stopped) return own;
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
   if (its.length === 0 || own.ring === "waiting") return own;
-  return itsStatus(its, own.ring === "working");
+  return itsStatus(its, own.ring === "working", paused);
 }
 
 /** What of its sessions' work no remote has, once all are done. */
@@ -51,10 +56,18 @@ function unpushedWords(its: CoordinatorNow["its"]): string | false {
   return left > 0 && `${left} not pushed`;
 }
 
+/** Until when none of its queued ones starts. */
+const pausedWords = ({ used, resetsAt }: NonNullable<Limits["window"]>) =>
+  `Paused · window at ${used}% · on at ${clockTime(resetsAt, Date.now())}`;
+
 const some = (n: number, does: string) => n > 0 && `${n} ${does}`;
 
 /** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
-function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEntry, "ring" | "status"> {
+function itsStatus(
+  its: CoordinatorNow["its"],
+  turning: boolean,
+  paused: CoordinatorNow["paused"],
+): Pick<SessionEntry, "ring" | "status"> {
   const stopped = its.filter((s) => s.stopped).length;
   const stuck = its.filter((s) => s.queued && s.ring === "error").length;
   const queued = its.filter((s) => s.queued).length - stuck;
@@ -72,9 +85,10 @@ function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEn
   const going = working > 0 || turning ? "working" : resting;
   // Only you can start one again, so it comes before what works.
   const yours = its.some((s) => s.ring === "error") ? "error" : going;
+  const waits = paused && queued > 0 && !asking && stopped + stuck === 0;
   return {
     ring: asking ? "waiting" : yours,
-    status: parts.filter(Boolean).join(" · "),
+    status: waits ? pausedWords(paused) : parts.filter(Boolean).join(" · "),
   };
 }
 
@@ -83,15 +97,15 @@ const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 /**
  * The row of a session the coordinator in `home` started: the repository and its branch in place of its worktree's
  * path, a passed check in few words, since the row is narrower, and why it stopped, since its coordinator can't start it.
- * A queued one says how many of the coordinator's are `running`, which it waits for.
+ * A queued one `waits` for something.
  */
-function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info"], running: number): SessionEntry {
+function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info"], waits: string): SessionEntry {
   const repository = folderName(home);
   const branch = info.branch?.name;
   const there = { ...row, path: branch ? `${repository} @ ${branch}` : repository, project: shortPath(home) };
   const { checked, age: _, ...rest } = there;
   if (cannotStart(info)) return { ...rest, ring: "error", status: "Queued · can't start" };
-  if (info.state === "queued") return { ...rest, status: running > 0 ? `Queued · ${running} running` : "Queued" };
+  if (info.state === "queued") return { ...rest, status: `Queued${waits}` };
   if (ringIn(row, info) === "error") {
     const why = info.state === "stopped" && info.exitCode === undefined ? "it didn't start" : "its process ended";
     return { ...rest, ring: "error", status: `Stopped · ${why}` };
@@ -113,18 +127,21 @@ const takesPlace = ({ state, stoppedAt, done }: SessionSnapshot["info"]) =>
 export function coordinatorRows(
   rows: readonly SessionEntry[],
   sessions: readonly Pick<SessionSnapshot, "info" | "proposes">[],
+  limits: Limits | null,
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
   const infos = sessions.map((s) => s.info);
+  const paused = limits && pausedBy(limits);
+  /** What a queued one of coordinator `by` waits for: the window, or how many run. */
+  const waitsOf = (by: string | undefined) => {
+    if (paused) return ` · window at ${paused.used}%`;
+    const running = infos.filter((s) => s.startedBy === by && takesPlace(goesOnIn(s, infos))).length;
+    return running > 0 ? ` · ${running} running` : "";
+  };
   return rows.map((row) => {
     const { info, proposes = null } = byId.get(row.id) ?? {};
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
-    if (info && home !== undefined) {
-      const running = sessions.filter(
-        (s) => s.info.startedBy === info.startedBy && takesPlace(goesOnIn(s.info, infos)),
-      ).length;
-      return startedRow(row, home, info, running);
-    }
+    if (info && home !== undefined) return startedRow(row, home, info, waitsOf(info.startedBy));
     if (!info || !row.coordinator) return row;
     const its = rows.flatMap((other) => {
       const { id, status, earlierPhases = [] } = other;
@@ -147,7 +164,12 @@ export function coordinatorRows(
         : [];
     });
     const { age: _, ...rest } = row;
-    const { ring, status, age } = coordinatorStatus({ own: { ...row, ring: ringIn(row, info) }, proposes, its });
+    const { ring, status, age } = coordinatorStatus({
+      own: { ...row, ring: ringIn(row, info) },
+      proposes,
+      its,
+      paused,
+    });
     return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };
   });
 }

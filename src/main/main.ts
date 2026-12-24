@@ -58,7 +58,7 @@ import {
   utilityProcess,
 } from "electron";
 import { newMentions, waitingBuilds } from "../shared/cards.js";
-import type { Limits } from "../shared/limits.js";
+import { pausedBy } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -82,6 +82,7 @@ import {
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
+import { CoordinatorLimits } from "./coordinator/limits.js";
 import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
@@ -490,6 +491,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
 }
@@ -950,8 +952,21 @@ const worktrees = new Worktrees(worktreesDir());
 const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
-/** What a coordinator's sessions are held to (decision 0087): only Settings changes it. */
-const limits = (): Limits => ({ sessions: settingsStore.current.coordinatorSessions });
+/** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
+const limits = new CoordinatorLimits({
+  file: join(app.getPath("userData"), "coordinator-limits.json"),
+  settings: () => ({
+    sessions: settingsStore.current.coordinatorSessions,
+    share: settingsStore.current.coordinatorShare,
+  }),
+  changed: (now, before) => {
+    win?.webContents.send(LIMITS_CHANGED, now);
+    const paused = pausedBy(now);
+    if (paused && !pausedBy(before)) wakes.windowReached(paused);
+    coordinators.startWaiting();
+  },
+  failed: showFailure("MoonVane can't keep how full the 5-hour window is", "saving coordinator-limits.json"),
+});
 /** What each coordinator may act under without you, and what it sent (decision 0078). */
 const words = new Words(
   join(app.getPath("userData"), "coordinators.json"),
@@ -977,7 +992,7 @@ const coordinators = new Coordinators({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
-  limits,
+  limits: () => limits.now(),
   worktrees,
   words,
   notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
@@ -1033,6 +1048,12 @@ function loadCoordinators(): void {
     "landing.json",
     "MoonVane can't read the order you set in Landing",
     "It goes by its own order until you set one again.",
+  );
+  load(
+    limits,
+    "coordinator-limits.json",
+    "MoonVane can't read how full the 5-hour window was",
+    "It goes by what the next session's turn reports, and a raise for today no longer holds.",
   );
 }
 let sessionPool: SessionPool | null = null;
@@ -1157,10 +1178,7 @@ const settingsStore = new MainSettings({
     keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
-    limits: () => {
-      win?.webContents.send(LIMITS_CHANGED, limits());
-      coordinators.startWaiting();
-    },
+    limits: () => limits.look(),
   },
   onSettingsChanged: () => {
     alerts.onSettingsChanged();

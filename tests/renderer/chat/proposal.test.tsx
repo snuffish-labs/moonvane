@@ -82,6 +82,19 @@ describe("a coordinator's proposal", () => {
     expect(screen.getByText(/One session runs at a time\./)).toBeTruthy();
   });
 
+  it("says until when they wait while the 5-hour window lets no new session start", () => {
+    const waitsUntil = new Date().setHours(15, 0, 0, 0);
+    const at = new Date(waitsUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    chat(proposal({ waitsUntil }));
+    expect(
+      screen.getByText(
+        (words) =>
+          words.includes(`No new session starts until the 5-hour window resets at ${at}, so they wait in a queue.`),
+        { selector: "p" },
+      ),
+    ).toBeTruthy();
+  });
+
   it("starts with ⌘↵ from anywhere, once, and only in the shown session", () => {
     const card = proposal();
     const { answer } = chat(card);

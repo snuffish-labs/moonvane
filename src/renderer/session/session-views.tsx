@@ -557,6 +557,7 @@ export class SessionViews {
               onOpen={show}
               onNeedsYou={() => show(NEEDS_YOU)}
               onReply={(session) => show(session, true)}
+              onRaise={() => bridge().raiseForToday()}
               drafts={this.ruleDrafts}
               onDraft={(draft) => {
                 for (const fn of this.rulesOpeners) fn(id, draft);

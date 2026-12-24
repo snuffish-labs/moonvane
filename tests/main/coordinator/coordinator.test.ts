@@ -106,7 +106,7 @@ function setup() {
       },
       () => undefined,
     ),
-    limits: () => ({ sessions: 3 }),
+    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
     tookBack: () => undefined,
     leftQueue: () => undefined,
     failed: () => undefined,

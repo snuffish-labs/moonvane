@@ -23,7 +23,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
 import { goesOnIn } from "../../shared/landing.js";
-import type { Limits } from "../../shared/limits.js";
+import { type Limits, pausedBy, shareNow } from "../../shared/limits.js";
 import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -123,6 +123,14 @@ type SessionNow = {
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read. */
   left: string | null;
 };
+
+/** `08:58`, with the day when that isn't `now`'s. */
+export function timeOf(at: number, now: number): string {
+  // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
+  const day = (ms: number) => new Date(ms).toLocaleDateString("sv-SE");
+  const time = new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
+  return day(at) === day(now) ? time : `${day(at)} ${time}`;
+}
 
 /**
  * Where `folder`'s coordinator runs: the repository's own folder, since a worktree goes once its branch has landed.
@@ -446,8 +454,9 @@ export class Coordinators {
     }
   }
 
-  /** How many more sessions of coordinator `id` may run. */
+  /** How many more sessions of coordinator `id` may start now. */
   #freeOf(id: string): number {
+    if (pausedBy(this.#deps.limits())) return 0;
     const taken = openOf(this.#sessions().list(), id).length + (this.#making.get(id) ?? 0);
     return Math.max(0, this.#deps.limits().sessions - taken);
   }
@@ -522,11 +531,19 @@ export class Coordinators {
     const sessions = wanted.map(({ folder: _, ...session }) => session);
     const card: ProposalCard = {
       ...{ id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions },
-      ...(wanted.length > this.#placesFor(id) ? { atATime: this.#deps.limits().sessions } : {}),
+      ...this.#waitWords(id, wanted.length),
     };
     const proposal = { ...asked, card };
     this.#proposals.set(id, proposal);
     this.#show(id, proposal);
+  }
+
+  /** What a card says when not all `count` of its sessions start on Start. */
+  #waitWords(id: string, count: number): Pick<ProposalCard, "atATime" | "waitsUntil"> {
+    const limits = this.#deps.limits();
+    const paused = pausedBy(limits);
+    if (paused) return { waitsUntil: paused.resetsAt };
+    return count > this.#placesFor(id) ? { atATime: limits.sessions } : {};
   }
 
   #show(id: string, { ask, card }: Proposal): void {
@@ -607,10 +624,13 @@ export class Coordinators {
   #queue(id: string, session: ProposedSession): StartedSession {
     const { name, branch } = session;
     const queued = this.#sessions().queue(id, branch, name, briefOf(session));
-    const at = this.#deps.limits().sessions;
+    const limits = this.#deps.limits();
+    const paused = pausedBy(limits);
     return {
       ...{ name, branch, id: this.#sessions().linkOf(queued) },
-      queued: `It starts when one of your sessions is done: the person has ${counted(at, "session")} run at a time.`,
+      queued: paused
+        ? `It starts once the 5-hour window resets at ${timeOf(paused.resetsAt, Date.now())}: that is at ${paused.used}%, and the person lets no new session start at ${shareNow(limits)}% or more.`
+        : `It starts when one of your sessions is done: the person has ${counted(limits.sessions, "session")} run at a time.`,
     };
   }
 

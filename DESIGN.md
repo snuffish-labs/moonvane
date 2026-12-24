@@ -282,6 +282,7 @@ What MoonVane adds under the newest turn while none runs (boards `CO-working` an
 - While a card of its sessions waits, a row of buttons in place of the caption, `--space-2` apart: Answer in Needs you (primary, `⌘0`).
 - While a session of it has stopped by itself, the same row has Start it again (primary, `R`) and Open #4215 (secondary, `↵`), after Answer in Needs you when a card waits too, which is then the only primary one (board `CO-session-stopped`).
 - While a session of it asks in its chat, the row has Reply to #4215 (`↵`) and Make it a rule (secondary, `⇧R`), after Answer in Needs you and before those of a stopped session, whose Open then has no key (board `CO-passes-on`). Only the first button is primary. A caption `--space-4` under the row says what became of the rule: "A draft rule is waiting in Rules." or "Saved as a standing rule. It covers the next time, not this one."
+- While the 5-hour window holds a queued session back, a notice comes first, in place of the caption (boards `CO-limit` and `CO-limit-raised`): the box a [taken back decision](#decided-without-you) has, `--waiting-surface` with a `--focus-width` `--waiting` left edge, with **Paused.** and why, and Raise for today (secondary, `⇧L`) under it. Once raised it says **Raised for today.** and has no button.
 - Once all its sessions are done, nothing waits and commits are left to push, Open Landing (primary, `⌘↵`) stands there instead (board `CO-done`). The turn's state then has the done ring, "Done" and "nothing is pushed".
 
 ### A coordinator's strip and overview
@@ -306,7 +307,7 @@ The chat of a coordinator's session that waits for a free place, over the messag
 The page in place of the conversation and the overview (board `CO-rules`), on `--surface`, scrolling as a whole.
 
 - One centred column as wide as the message box (`--composer`), `--space-6` from the top: "Rules" in `--text-md` weight 600, what it is about in `--text-sm` `--fg-2` `--space-1` under it, then the overview's cards. A card's note stands beside its title in `--text-sm` `--fg-2`.
-- A row is a surface list's row: what it says in weight 600, when under it in `--text-sm` `--fg-2`, and a plain badge at the right for how often it was used. Only "taken back" has a colour, the `warn` badge. A standing rule has Remove (quiet) after its badge.
+- A row is a surface list's row: what it says in weight 600, when under it in `--text-sm` `--fg-2`, and a plain badge at the right for how often it was used. Only "taken back" has a colour, the `warn` badge. A standing rule has Remove (quiet) after its badge. In the Limits card the badges are the numbers that hold now, with "today" after one you raised.
 - Add a rule (secondary, `A`) stands under the card on its left edge. It opens a last row in the card: a field, Discard (quiet) and Save rule (primary, `↵`), with why a rule can't be saved on a line of its own under them.
 - A draft from a session's question (board `CO-rule-draft`) is a row like the rules over it: its title is a field without an edge that grows with its text, on `--surface-sunken` under the pointer, and under it "draft, from #4215's question at 12:40" in `--text-sm` `--fg-2`. Discard (quiet) and Save rule (primary) have no key chip. The page opens with the row in focus, and its ring `--space-2` outside the words.
 

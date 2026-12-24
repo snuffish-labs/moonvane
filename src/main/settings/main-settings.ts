@@ -314,7 +314,7 @@ export class MainSettings {
     if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
     if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
-    if ("coordinatorSessions" in change) this.deps.notifyMain.limits();
+    if ("coordinatorSessions" in change || "coordinatorShare" in change) this.deps.notifyMain.limits();
     if ("followPulls" in change) this.deps.notifyMain.followPulls();
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);

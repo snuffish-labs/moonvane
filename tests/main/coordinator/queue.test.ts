@@ -6,16 +6,18 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import type { MainMsg } from "@moonvane/core/protocol";
+import type { MainMsg, RateLimit } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Landings } from "../../../src/main/coordinator/landing.js";
+import { CoordinatorLimits } from "../../../src/main/coordinator/limits.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionInfo, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
+import { pausedBy } from "../../../src/shared/limits.js";
 
 class FakeProcess extends EventEmitter implements SessionProcess {
   stdout = null;
@@ -65,7 +67,17 @@ const SLOW = { timeout: 10_000 };
 
 /** MoonVane as one launch has it, with what the last one kept in `root`. */
 async function launch() {
-  const limits = { sessions: 3 };
+  /** Settings. */
+  const limits = { sessions: 3, share: 80 };
+  const held: CoordinatorLimits = new CoordinatorLimits({
+    ...{ file: join(root, "coordinator-limits.json"), settings: () => limits },
+    changed: (now, before) => {
+      const paused = pausedBy(now);
+      if (paused && !pausedBy(before)) wakes.windowReached(paused);
+      coordinators.startWaiting();
+    },
+    failed: (err) => failed(err),
+  });
   const processes = new Map<string, FakeProcess>();
   /** Folders no process starts in. */
   const broken = new Set<string>();
@@ -103,7 +115,7 @@ async function launch() {
   };
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
-    ...{ ...about, worktrees, limits: () => limits, notes: new Notes(join(root, "notes"), () => undefined) },
+    ...{ ...about, worktrees, limits: () => held.now(), notes: new Notes(join(root, "notes"), () => undefined) },
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
@@ -113,6 +125,7 @@ async function launch() {
   });
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({ ...about, checked: async () => null, workLeft });
+  held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
   expect(await failures).toEqual([]);
   const id = first ?? (await coordinators.start(web, { mode: "auto", model: "opus" }));
@@ -158,7 +171,7 @@ async function launch() {
   };
   const settles = (states: string[]) => vi.waitFor(() => expect(its()).toEqual(states), SLOW);
   return {
-    ...{ id, limits, broken, failed, store, sessions, coordinators, worktrees, wakes, processes },
+    ...{ id, limits, held, broken, failed, store, sessions, coordinators, worktrees, wakes, processes },
     ...{ heard, card, call, start, its, named, settles },
   };
 }
@@ -211,12 +224,12 @@ it("starts as many more as Settings lets run once that number goes up, and stops
   const c = await launch();
   await c.start("a", "b", "c", "d", "e");
   c.limits.sessions = 4;
-  c.coordinators.startWaiting();
+  c.held.look();
   // A second change while the first one's worktree is made starts no second.
   c.coordinators.startWaiting();
   await c.settles(["a running", "b running", "c running", "d running", "e queued"]);
   c.limits.sessions = 1;
-  c.coordinators.startWaiting();
+  c.held.look();
   c.sessions.markDone(c.named("a").id, true);
   c.sessions.markDone(c.named("b").id, true);
   await c.worktrees.make([], () => undefined);
@@ -240,7 +253,7 @@ it("holds the number whatever the coordinator calls, and no call changes it", as
   for (const what of calls) await c.call(what);
   await c.start("e");
   await c.worktrees.make([], () => undefined);
-  expect(c.limits).toEqual({ sessions: 3 });
+  expect(c.held.now()).toEqual({ sessions: 3, share: 80, raisedAt: null, window: null });
   expect(c.its()).toEqual(["a running", "b running", "c running", "d queued", "e queued"]);
   const listed = (await c.call({ tool: "list_sessions" }))();
   expect(listed).toMatchObject({
@@ -285,7 +298,7 @@ it("says on its row and to the coordinator why one couldn't start, starts the ne
   expect(wake).toMatchObject({ by: { label: "wake", wake: { headline: "d couldn't start", more: 1 } } });
   expect(wake).toMatchObject({
     text: expect.stringMatching(
-      /\[d\]\(session:\w+\) couldn't start when a place came free: “.*already a branch.*\[e\]\(session:\w+\) started/s,
+      /\[d\]\(session:\w+\) couldn't start at its turn in the queue: “.*already a branch.*\[e\]\(session:\w+\) started/s,
     ),
   });
 
@@ -393,4 +406,133 @@ it("brings the other sessions back when a coordinator that you stopped leaves it
   before.store.freezeForQuit();
   const c = await launch();
   expect(c.sessions.list().map((s) => s.title)).toEqual(["a", "b", "c"]);
+});
+
+/** 14:09 on a day of this computer's own clock, and how a host reports the 5-hour window then, which resets at 15:00. */
+const AT = new Date(2026, 11, 23, 14, 9).getTime();
+const RESETS = new Date(2026, 11, 23, 15, 0).getTime();
+const window5 = (utilization: number, more: Partial<RateLimit> = {}): RateLimit[] => [
+  { window: "seven_day", utilization: 97, resetsAt: RESETS / 1000 + 400_000, status: "allowed_warning" },
+  { ...{ window: "five_hour", utilization, resetsAt: RESETS / 1000 }, status: "allowed", ...more },
+];
+/** A launch at 14:09, whose clock the test moves. */
+async function launchAt(at = AT) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: at, shouldAdvanceTime: true });
+  return launch();
+}
+const texts = (c: Awaited<ReturnType<typeof launch>>) => c.heard().flatMap((m) => (m.type === "say" ? [m.text] : []));
+
+it("queues what you start while the 5-hour window is at the share, and starts it once the window resets", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  c.held.heard(window5(79));
+  expect(c.held.now().window).toBeNull();
+  c.held.heard(window5(80));
+  const said = await c.start("b");
+  expect(c.card()).toMatchObject({ waitsUntil: RESETS });
+  expect(said).toMatchObject({
+    value: { sessions: [{ name: "b", queued: expect.stringMatching(/resets at 15:00: that is at 80%/) }] },
+  });
+  expect(c.its()).toEqual(["a running", "b queued"]);
+
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([
+    "14:09 The 5-hour window is at 80%: no new session starts until 15:00. The running ones go on, and only the person can lift that.",
+  ]);
+  // One done frees a place, and the window still holds the next one back.
+  c.sessions.markDone(c.named("a").id, true);
+  c.held.heard(window5(84));
+  await vi.advanceTimersByTimeAsync(45 * 60_000);
+  expect(c.its()).toEqual(["a done", "b queued"]);
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  await c.settles(["a done", "b running"]);
+  expect(c.held.now().window).toBeNull();
+});
+
+it("lets sessions start up to 90% once you raise it, for that day only", async () => {
+  // The window of late in the evening resets in the next day.
+  const late = new Date(2026, 11, 23, 23, 30).getTime();
+  const until = { resetsAt: new Date(2026, 11, 24, 2, 0).getTime() / 1000 };
+  const c = await launchAt(late);
+  expect(() => c.held.raise()).toThrow("nothing to raise");
+  await c.start("a");
+  c.held.heard(window5(81, until));
+  await c.start("b");
+  expect(c.its()).toEqual(["a running", "b queued"]);
+  c.held.raise();
+  await c.settles(["a running", "b running"]);
+  expect(c.held.now()).toMatchObject({ share: 80, raisedAt: expect.any(Number), window: { used: 81 } });
+  expect(() => c.held.raise()).toThrow("nothing to raise");
+
+  await vi.advanceTimersByTimeAsync(31 * 60_000);
+  expect(c.held.now()).toMatchObject({ raisedAt: null });
+  await c.start("c");
+  expect(c.its()).toEqual(["a running", "b running", "c queued"]);
+  // At 90% there is nothing left to raise it to.
+  c.held.heard(window5(90, until));
+  expect(() => c.held.raise()).toThrow("nothing to raise");
+});
+
+it("has no call of the coordinator's that starts one past the share, or raises it", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  c.held.heard(window5(80));
+  await c.start("b");
+  const before = c.held.now();
+  const session = c.named("b").link ?? "";
+  for (const what of [
+    { tool: "list_sessions" },
+    { tool: "message_session", session, text: "Start now.", word: "w1", summary: "Told it to start." },
+    { tool: "note_word", quote: "raise it for today" },
+    { tool: "write_note", subject: "Limits", line: "Raised to 90%.", session },
+  ] as const)
+    await c.call(what);
+  await c.start("c");
+  expect(c.held.now()).toEqual(before);
+  expect(c.its()).toEqual(["a running", "b queued", "c queued"]);
+});
+
+it("goes on after a relaunch with the window and the raise as they were, and tells the coordinator nothing twice", async () => {
+  const before = await launchAt();
+  await before.start("a");
+  before.held.heard(window5(82));
+  await before.start("b");
+  await before.store.flushed();
+  before.store.freezeForQuit();
+
+  const c = await launch();
+  await c.settles(["a running", "b queued"]);
+  c.held.heard(window5(80));
+  expect(c.held.now().window).toEqual({ used: 82, resetsAt: RESETS });
+  await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
+  expect(texts(c)).toEqual([]);
+  c.held.raise();
+  await c.settles(["a running", "b running"]);
+  const { raisedAt } = c.held.now();
+  const again = await launch();
+  expect(again.held.now().raisedAt).toBe(raisedAt);
+});
+
+it("takes a refused window as used up, and one that doesn't say when it resets as no limit", async () => {
+  const c = await launchAt();
+  c.held.heard(window5(99, { resetsAt: null }));
+  expect(c.held.now().window).toBeNull();
+  c.held.heard([{ window: "five_hour", utilization: null, resetsAt: RESETS / 1000, status: "rejected" }]);
+  expect(c.held.now().window).toEqual({ used: 100, resetsAt: RESETS });
+});
+
+it("says why coordinator-limits.json can't be read, and goes by the next reading", async () => {
+  writeFileSync(join(root, "coordinator-limits.json"), '{"reading":{"window":"five_hour"},"raisedAt":null}');
+  const changed = vi.fn();
+  const limits = new CoordinatorLimits({
+    ...{ file: join(root, "coordinator-limits.json"), changed, failed: vi.fn() },
+    settings: () => ({ sessions: 3, share: 80 }),
+  });
+  expect(() => limits.load()).toThrow("coordinator-limits.json holds no reading and raise");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: AT });
+  limits.heard(window5(88));
+  expect(changed).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ window: { used: 88, resetsAt: RESETS } }),
+    expect.objectContaining({ window: null }),
+  );
 });

@@ -136,6 +136,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Reply to the session that asks, or open the one that stopped or whose message you took back, under a coordinator's turn",
         },
         { keys: "⇧R", name: "Make a standing rule of a session's question, under a coordinator's turn" },
+        { keys: "⇧L", name: "Raise the share of the 5-hour window for today, under a coordinator's turn" },
         { keys: "U", name: "Take back what a coordinator decided last without you" },
         { keys: "A", name: "Add a standing rule, on a coordinator's Rules" },
         { keys: modKey(mac, "↵"), name: "Open Landing, once all of a coordinator's sessions are done" },
