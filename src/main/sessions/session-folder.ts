@@ -3,6 +3,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { git } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -58,6 +59,36 @@ export function lastResult(messages: readonly UIMessage[]): Pick<LastSession, "r
     .at(-1);
   const info = turn[0]?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
   return { result: words?.split(/\n\s*\n/)[0] ?? null, end: info?.end ?? null };
+}
+
+/** Where a coordinator works: its folder's branch, and what kind of place `origin` is. */
+export type WorksIn = {
+  /** Null outside git, and on a detached HEAD. */
+  branch: string | null;
+  /** "Azure DevOps", "GitHub", else the host's own name; null with no `origin`, or with one on this computer. */
+  remote: string | null;
+};
+
+/** The host of a git address, as `https://host/…`, `ssh://git@host:22/…` or `git@host:…`; null for a path. */
+function hostOf(address: string): string | null {
+  if (address.includes("://")) return URL.parse(address)?.hostname || null;
+  return /^(?:[^@/]+@)?([^:/@]{2,}):/.exec(address)?.[1] ?? null;
+}
+
+/** What kind of place `origin`'s address is. Azure DevOps has two: `dev.azure.com` and the older `*.visualstudio.com`. */
+export function remoteKind(address: string): string | null {
+  const host = hostOf(address)?.toLowerCase() ?? null;
+  if (host === null) return null;
+  if (/(?:^|\.)(?:dev\.azure|visualstudio)\.com$/.test(host)) return "Azure DevOps";
+  return /(?:^|\.)github\.com$/.test(host) ? "GitHub" : host;
+}
+
+/** Reads where a coordinator in `cwd` works; rejects when git can't be read. */
+export async function worksIn(cwd: string): Promise<WorksIn> {
+  if (!inGit(cwd)) return { branch: null, remote: null };
+  const [branch, remotes] = await Promise.all([git(cwd, ["branch", "--show-current"]), git(cwd, ["remote"])]);
+  const origin = remotes.split("\n").includes("origin") ? await git(cwd, ["remote", "get-url", "origin"]) : "";
+  return { branch: branch.trim() || null, remote: remoteKind(origin.trim()) };
 }
 
 async function readGit(dir: string): Promise<Pick<SessionFolder, "branch" | "uncommitted" | "files">> {

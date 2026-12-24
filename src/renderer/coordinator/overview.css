@@ -1,0 +1,20 @@
+/* A coordinator's overview: the stage's surface classes do the rest. */
+.kd-coordinator-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+/* The head is as tall as its title: the buttons are 4px taller and stand out of it on both sides. */
+.kd-coordinator-overview-head > .kd-surf-header-tools {
+  margin-block: calc(-1 * var(--space-half));
+}
+.kd-coordinator-overview :is(h2, p) {
+  margin: 0;
+}
+.kd-coordinator-overview-head + p {
+  margin-top: var(--space-1);
+}
+.kd-surf-row-icon > :is(.kd-ring, .kd-spark) {
+  display: block;
+}

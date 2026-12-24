@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
-import { focusedAt, goToTop, land, lineOver } from "../review/code-field.js";
+import { focusedAt, goToTop, land, lineOver, OPEN_ROW } from "../review/code-field.js";
 
 /** What a pull request's review moves to by key (plan RX13, decision 0040). */
 type Kind = "change" | "thread" | "suggestion" | "file";
@@ -59,7 +59,7 @@ function cursorIn(diffs: HTMLElement): Element | null {
 
 /**
  * The line the cursor goes to for `el`: the first one a hunk changes, or the one a thread or a suggestion stands under.
- * Null where that isn't in a field, as above the files, in Split or in a folded hunk: `el` takes the focus itself.
+ * Null where that isn't in a field, as above the files or in a folded hunk: `el` takes the focus itself.
  */
 function lineOf(el: HTMLElement, kind: Kind): HTMLElement | null {
   if (kind === "file") return null;
@@ -67,7 +67,9 @@ function lineOf(el: HTMLElement, kind: Kind): HTMLElement | null {
   const lines = el
     .closest(".kd-review-hunk")
     ?.querySelectorAll('[role="textbox"] .kd-diff-line:not([data-kind="ctx"])');
-  return lines?.[0]?.closest<HTMLElement>(".kd-review-row") ?? null;
+  const rows = [...(lines ?? [])].map((line) => line.closest<HTMLElement>(".kd-review-row"));
+  // In Split the cursor stays on its side where the change has a line there.
+  return rows.find((row) => row?.matches(OPEN_ROW)) ?? rows[0] ?? null;
 }
 
 /** Goes to a thread or a suggestion, which opens as it gets the focus, and leaves the cursor on its line. */
@@ -126,7 +128,7 @@ function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
     return `Top of ${path}`;
   }
   // A file whose rows aren't drawn yet ends at its last hunk's head.
-  const last = [...file.querySelectorAll<HTMLElement>(".kd-review-row[data-at], .kd-review-hunk-head")].at(-1) ?? file;
+  const last = [...file.querySelectorAll<HTMLElement>(`${OPEN_ROW}, .kd-review-hunk-head`)].at(-1) ?? file;
   if (last.matches(".kd-review-row")) land(last);
   else last.focus();
   return `Bottom of ${path}`;

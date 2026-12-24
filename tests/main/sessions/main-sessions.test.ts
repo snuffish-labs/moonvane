@@ -491,6 +491,16 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
   });
 
+  it("says where a listed session works", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    const [session] = h.sessions.list();
+    if (!session) throw new Error("No session");
+    h.sessions.list.mockReturnValue([{ ...session, cwd: h.repoA }]);
+    expect(await h.invoke("session:works-in", "1")).toEqual({ branch: "main", remote: null });
+    await expect(h.invoke("session:works-in", "9")).rejects.toThrow("No session 9");
+  });
+
   it("runs a plan for a work item, and remembers its folder only when it started", async () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };

@@ -1,13 +1,5 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
-import {
-  type CSSProperties,
-  type DragEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type CSSProperties, type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
@@ -31,7 +23,6 @@ import {
   typing,
   windowKey,
 } from "../keys.js";
-import { usePanelSize } from "../panel-size.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
@@ -45,6 +36,7 @@ import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import type { RowActions } from "./row-menu.js";
 import { stageOf } from "./sessions.js";
+import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
 /** The sidebar entry above the sessions, selected like one. */
@@ -195,6 +187,8 @@ interface WindowProps {
   onPanes: (intent: PaneIntent) => void;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
+  /** Says something of the window's own at the status bar, as `notice`. */
+  onNotice: (text: string) => void;
   /** What the status bar said before, newest first: a click on it, Space e or :messages lists them. */
   messages: readonly StatusMessage[];
   /** The usage meters, at the sidebar's foot. */
@@ -236,6 +230,8 @@ type KeyProps = Pick<
   pull: boolean;
   /** The selected session is a coordinator, so Review and Hand off don't act on it. */
   coordinator: boolean;
+  /** ⇧⌘B: the sidebar's rail, or its full width. */
+  onSidebar: () => void;
 };
 
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
@@ -254,7 +250,7 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
 
 /**
  * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⇧⌘D DevOps, ⌘Y History, ⌘J the next card, ⌘N a new
- * session in the sheet, ⇧⌘N home's composer, ⌘1–9 a session.
+ * session in the sheet, ⇧⌘N home's composer, ⇧⌘B the sidebar's rail, ⌘1–9 a session.
  */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
@@ -265,12 +261,23 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "n") return p.onNew;
   if (key === "⇧n") return () => p.onSelect(HOME);
   if (key === "k") return p.onPalette;
+  if (key === "⇧b") return p.onSidebar;
   const row = /^[1-9]$/.test(key) ? p.rows[Number(key) - 1] : undefined;
   return row ? () => p.onSelect(row.focus.id) : sessionKey(key, p);
 }
 
 /** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
-const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", d: "⇧d", y: "y", o: "⇧n", s: "n", r: "⇧r" };
+const LEADER_AS: Record<string, string> = {
+  n: "0",
+  j: "j",
+  p: "⇧p",
+  d: "⇧d",
+  y: "y",
+  o: "⇧n",
+  s: "n",
+  r: "⇧r",
+  b: "⇧b",
+};
 
 type LeaderProps = KeyProps &
   Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts" | "zen"> & {
@@ -434,6 +441,12 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
       run: done(p.onFeedback),
     },
     { name: "theme", detail: "Light or dark", run: done(p.onTheme) },
+    {
+      name: "sidebar",
+      detail: "Fold the sidebar to a rail, or unfold it",
+      keys: modKey(mac, "B", true),
+      run: done(p.onSidebar),
+    },
     { name: "messages", detail: "What the status bar said before", run: done(p.onMessages) },
     { name: "needs-you", detail: "Show Needs you", keys: modKey(mac, "0"), run: done(() => p.onSelect(NEEDS_YOU)) },
     { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
@@ -782,18 +795,33 @@ function DevOpsEntry(props: { selected: string | null; work: number; mac: boolea
   );
 }
 
-/** The sidebar's width in pixels (DESIGN.md › Layout). `usual` is the `--sidebar` token. */
-const SIDEBAR = { usual: 240, min: 200 };
-/** The widest the sidebar gets: 400px, or less so that the view beside it keeps 720px. */
-const sidebarMax = () => Math.max(SIDEBAR.min, Math.min(400, window.innerWidth - 720));
-const onWindowResize = (fn: () => void) => {
-  window.addEventListener("resize", fn);
-  return () => window.removeEventListener("resize", fn);
-};
+type Sidebar = ReturnType<typeof useSidebar>;
+
+/**
+ * At the sidebar's foot, folds it to the rail or unfolds it, where the window has room for both. One button does both,
+ * so the focus stays on it. It shows no view, so j and k pass it.
+ */
+function SidebarSwitch({ sidebar: { rail, divider, toggle }, mac }: { sidebar: Sidebar; mac: boolean }) {
+  if (!divider) return null;
+  return (
+    <button type="button" className="kd-sidebar-entry kd-sidebar-switch" onClick={toggle}>
+      {/* The window with its sidebar, and which way the edge goes, in the same 14px box as Needs you's ring. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <rect x="1.5" y="2" width="11" height="10" rx="1.5" fill="none" />
+        <path d={rail ? "M5 2v10M7.8 5.2 9.6 7 7.8 8.8" : "M5 2v10M9.6 5.2 7.8 7 9.6 8.8"} fill="none" />
+      </svg>
+      <span className="kd-sidebar-entry-name">{rail ? "Unfold sidebar" : "Fold sidebar"}</span>
+      <Kbd keys={modKey(mac, "B", true)} />
+    </button>
+  );
+}
+
+const SidebarEdge = ({ divider }: Sidebar) =>
+  divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
 
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
- * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
+ * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the sidebar of sessions, or its rail, with
  * ⌘1–9 and the usage at its foot; the selected session beside it, over the status bar.
  */
 export function Window(props: WindowProps) {
@@ -835,6 +863,8 @@ export function Window(props: WindowProps) {
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, selected, review);
+  const sidebar = useSidebar(props.onNotice);
+  const onSidebar = sidebar.toggle;
   const acts: LeaderProps = {
     pull,
     coordinator,
@@ -854,6 +884,7 @@ export function Window(props: WindowProps) {
     onSettings,
     onFeedback,
     onShortcuts,
+    onSidebar,
     zen: props.zen,
     onCommandLine: openCommand,
     onMessages: openMessages,
@@ -896,6 +927,7 @@ export function Window(props: WindowProps) {
         onMarkDone,
         onArchive,
         onHandOff,
+        onSidebar,
       });
       if (!act) return;
       e.preventDefault();
@@ -920,6 +952,7 @@ export function Window(props: WindowProps) {
     onMarkDone,
     onArchive,
     onHandOff,
+    onSidebar,
     vim,
   ]);
   // The row menu's keys for the shown session: ⌥⌘N, which windowKey leaves alone, a session in its folder, and ⇧⌘E Back
@@ -937,13 +970,13 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, ordinary, selected, rowActions]);
 
-  const sidebar = usePanelSize("sidebar", { ...SIDEBAR, max: useSyncExternalStore(onWindowResize, sidebarMax) });
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div
       className="kd-window"
       data-zen={props.zen === true}
-      style={{ "--sidebar-width": `${sidebar.value}px` } as CSSProperties}
+      data-rail={sidebar.rail}
+      style={{ "--sidebar-width": `${sidebar.width}px` } as CSSProperties}
     >
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
@@ -987,7 +1020,7 @@ export function Window(props: WindowProps) {
       <nav
         className="kd-sidebar"
         aria-label="Sessions"
-        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main"
+        data-nav-list=".kd-sidebar-entry:not(.kd-sidebar-switch), .kd-workspace > .kd-session, .kd-workspace-main"
       >
         <button
           type="button"
@@ -1052,10 +1085,11 @@ export function Window(props: WindowProps) {
           <span className="kd-sidebar-entry-name">History</span>
           <Kbd keys={modKey(mac, "Y")} />
         </button>
+        <SidebarSwitch sidebar={sidebar} mac={mac} />
         {setup}
         <div className="kd-sidebar-foot">{meters}</div>
       </nav>
-      <Divider {...sidebar} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />
+      <SidebarEdge {...sidebar} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}

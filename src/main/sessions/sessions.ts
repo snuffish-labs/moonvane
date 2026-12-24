@@ -65,6 +65,12 @@ export type OpenSession = {
   startedBy: number | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** When its coordinator started it; null for any other session. */
+  begunAt: number | null;
+  /** The turns it has run, a `! <cmd>` too. */
+  turns: number;
+  /** The tokens its turns took. */
+  tokens: number;
 };
 
 /**
@@ -120,7 +126,7 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
-  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent until it is read. */
   workLeft?: Unpushed | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
@@ -134,6 +140,12 @@ export type SessionInfo = {
   coordinator?: StartsWith;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
+  begunAt?: number;
+  /** The turns it has run, a `! <cmd>` too, kept across restarts and launches; absent for none. */
+  turns?: number;
+  /** The tokens its turns took, kept as they are; absent for none. */
+  tokens?: number;
   /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
 };
@@ -260,6 +272,9 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   coordinator: null,
   startedBy: null,
   brief: null,
+  begunAt: null,
+  turns: 0,
+  tokens: 0,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -351,7 +366,7 @@ export class Sessions {
   async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
     const { coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief }, null, by);
+    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() }, null, by);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -483,6 +498,9 @@ export class Sessions {
       item,
       coordinator,
       brief,
+      begunAt,
+      turns,
+      tokens,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -502,6 +520,9 @@ export class Sessions {
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
         ...(startedBy !== null ? { startedBy } : {}),
+        ...(begunAt !== null ? { begunAt } : {}),
+        ...(turns > 0 ? { turns } : {}),
+        ...(tokens > 0 ? { tokens } : {}),
       },
       child: null,
       stopping: false,
@@ -652,6 +673,9 @@ export class Sessions {
       coordinator: e.info.coordinator ?? null,
       startedBy: placeOf(e.info.startedBy),
       brief: e.brief,
+      begunAt: e.info.begunAt ?? null,
+      turns: e.info.turns ?? 0,
+      tokens: e.info.tokens ?? 0,
     }));
   }
 
@@ -737,7 +761,8 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { id, state, done, workLeft } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      if (!entry.claimed || entry.turning || state !== "running" || waits(id)) continue;
+      if (workLeft === null || (workLeft && workLeft.commits + workLeft.files > 0)) continue;
       entry.claimed = false;
       if (done) continue;
       entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
@@ -757,12 +782,11 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
-    const now = left && left.commits + left.files === 0 ? undefined : left;
     let changed = false;
     for (const entry of this.entries.values()) {
-      const { workLeft: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(before) === JSON.stringify(now)) continue;
-      entry.info = now === undefined ? info : { ...info, workLeft: now };
+      const { info } = entry;
+      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
+      entry.info = { ...info, workLeft: left };
       changed = true;
     }
     if (changed) this.changed();
@@ -1006,6 +1030,14 @@ export class Sessions {
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
     if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "turn") {
+      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+      this.changed();
+    }
+    if (msg.type === "spent") {
+      entry.info = { ...entry.info, tokens: (entry.info.tokens ?? 0) + msg.tokens };
+      this.changed();
+    }
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type !== "asked") return;

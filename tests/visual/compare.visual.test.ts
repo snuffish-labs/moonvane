@@ -1375,7 +1375,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: [],
     open: async (p) => {
       // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p.getByRole("button", { name: /^#4211 Date filter/ }).click();
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4211 Date filter/ })
+        .click();
       await p.mouse.move(0, 0);
       await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
       // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
@@ -1717,17 +1720,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.type(
         "These three belong together. Queue the retry in one place so a new event can't skip the log.",
       );
-    },
-    data: rangeData,
-  },
-  {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
     },
     data: rangeData,
   },
@@ -2168,7 +2160,11 @@ describe.each([
       // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
       if (board.startsWith("CO-")) {
         await page.clock.install();
-        await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "256"));
+        await page.addInitScript(() => {
+          localStorage.setItem("moonvane.size.sidebar", "256");
+          // The overview's share of the session on the boards.
+          localStorage.setItem("moonvane.size.stage", "34");
+        });
       }
       await page.addInitScript(installBridge, data);
       await page.goto(url);
