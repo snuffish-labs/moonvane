@@ -1483,7 +1483,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO11.** When the coordinator or a session stops, boards `CO-stopped`, `CO-session-stopped` and `CO-session-ended`
   ([#1345](https://github.com/snuffish-labs/moonvane/issues/1345)).
 
-- **CO12.** After MoonVane was quit, board `CO-back`
+- ✓ **CO12.** After MoonVane was quit, board `CO-back`
   ([#1346](https://github.com/snuffish-labs/moonvane/issues/1346)).
 
 - ✓ **CO13.** Notes it keeps for a repository, board `CO-notes`

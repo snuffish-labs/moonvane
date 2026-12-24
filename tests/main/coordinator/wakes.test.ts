@@ -92,6 +92,7 @@ async function setup() {
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
     conversation,
+    lastTurn: async () => ({ tool: null, ended: true }),
     checked,
     workLeft: workLeftIn,
     words: { tookBack: () => [], noteBack: () => undefined },

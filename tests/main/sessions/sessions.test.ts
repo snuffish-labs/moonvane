@@ -575,6 +575,7 @@ describe("Sessions", () => {
         link: null,
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: null,
       },
     ]);
@@ -718,6 +719,7 @@ describe("Sessions", () => {
         link: null,
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: null,
       },
     ]);
@@ -1067,6 +1069,7 @@ describe("Sessions", () => {
       link: null,
       lookedAt: null,
       passedOn: null,
+      cut: false,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1134,6 +1137,7 @@ describe("Sessions", () => {
       link: null,
       lookedAt: null,
       passedOn: null,
+      cut: false,
       brief: null,
     }));
     const back = sessions.bringBack(saved);

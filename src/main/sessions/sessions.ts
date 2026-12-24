@@ -84,6 +84,8 @@ export type OpenSession = {
   lookedAt: number | null;
   /** The question it asks in the chat that its coordinator left to you; null for none. */
   passedOn: PassedOn | null;
+  /** MoonVane closed while Claude was in a turn, and it has had none since; false for any session no coordinator started. */
+  cut: boolean;
 };
 
 /**
@@ -270,6 +272,10 @@ type Entry = {
   endAsked: string | null;
   /** Between a turn's start and its end; a `! <cmd>` is one too. */
   turning: boolean;
+  /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
+  busy: boolean;
+  /** As `OpenSession` keeps it. */
+  cut: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
@@ -334,6 +340,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   link: null,
   lookedAt: null,
   passedOn: null,
+  cut: false,
 };
 
 /**
@@ -606,6 +613,7 @@ export class Sessions {
       link,
       lookedAt,
       passedOn,
+      cut,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -643,6 +651,8 @@ export class Sessions {
       asked: null,
       endAsked: null,
       turning: false,
+      busy: false,
+      cut,
       ready: Promise.resolve(),
       claimed: false,
       failed: null,
@@ -791,7 +801,25 @@ export class Sessions {
       link: e.info.link ?? null,
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
+      cut: e.cut,
     }));
+  }
+
+  /** MoonVane quits, and with it ends the turn of each session a coordinator started that Claude works in now. */
+  noteQuit(): void {
+    for (const e of this.entries.values())
+      if (e.busy && e.info.state === "running" && e.info.stoppedAt === undefined) this.noteCut(e.info.id);
+  }
+
+  /** MoonVane closed in the middle of a turn of session `id`. Kept for one a coordinator started, which has to hear so. */
+  noteCut(id: string): void {
+    const entry = this.entries.get(id);
+    if (entry?.info.startedBy !== undefined) entry.cut = true;
+  }
+
+  /** Whether MoonVane closed in the middle of a turn of session `id`, and Claude has had none since. */
+  wasCut(id: string): boolean {
+    return this.entries.get(id)?.cut === true;
   }
 
   /** The ids of the sessions `open` lists, in its order, so the saved workspaces can name them by place. */
@@ -925,6 +953,8 @@ export class Sessions {
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
     entry.claimed = false;
+    entry.busy = true;
+    entry.cut = false;
     this.goesOn(entry);
     const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
     if (doneByClaude === undefined) return;
@@ -1154,6 +1184,7 @@ export class Sessions {
     entry.telling = null;
     entry.asked = null;
     entry.turning = false;
+    entry.busy = false;
     entry.claimed = false;
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
@@ -1245,6 +1276,7 @@ export class Sessions {
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
     if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "idle") entry.busy = false;
     // What it asks at this turn's end is another question, though it may read the same.
     if (msg.type === "turn") entry.lastAsked = null;
     if (msg.type === "turn") {

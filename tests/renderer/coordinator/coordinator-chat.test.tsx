@@ -207,6 +207,19 @@ describe("a coordinator's wake", () => {
     expect(screen.getByRole("button", { name: /^08:58.* · #4220 ended a turn$/ })).toBeTruthy();
   });
 
+  it("says when MoonVane was closed, on the day it is read, also once it is folded", () => {
+    const closedAt = WOKEN - 14 * 3_600_000;
+    const by = { who: "moonvane", label: "wake", wake: { at: WOKEN, headline: "MoonVane opened", more: 0, closedAt } };
+    const wake = { ...woken(0), metadata: { [TURN_FLAG]: turn(WOKEN), [SAID_FLAG]: by } };
+    const words = `${time(WOKEN)} · MoonVane opened. It was closed at ${time(closedAt)}`;
+    chat([wake, claude("a", text("Fine.")), you("u", "Go on")]);
+    expect(folds()[0]?.querySelector(".kd-fold-mine")?.textContent).toContain(`MoonVane woke it: ${words}`);
+    cleanup();
+    chat([wake, claude("a", text("Fine."))]);
+    expect(screen.getByRole("button", { name: words })).toBeTruthy();
+    expect(screen.getByText(`Last woken ${time(WOKEN)}, when MoonVane opened.`)).toBeTruthy();
+  });
+
   it("links every session of a fact, but nothing that stands in quotes", () => {
     const fact = `08:58 [#4211 Date filter](session:9f2c41d7) and [#4220 Upgrade](session:c81d07f2) would conflict, in “[a.ts](session:c81d07f2)”`;
     const { onOpen } = chat([{ ...woken(0), parts: [text(fact)] }, claude("a", text("Fine."))]);

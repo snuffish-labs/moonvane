@@ -397,7 +397,9 @@ Needs you, and each process that ended, and holds a fact for:
   is gone as the wake goes. No other fact pushes it out. The wake's `SaidBy` then has this fact in place of the first;
 
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
-  held once, after a session had work, and dropped when it no longer holds as the wake goes.
+  held once, after a session had work, and dropped when it no longer holds as the wake goes;
+
+- MoonVane having opened again, and each session that was cut off (below).
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
@@ -418,6 +420,21 @@ from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both side
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
+failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
+
+- `WorkspaceStore.freezeForQuit` writes `open-sessions.json` one last time, with `quitAt` and with `cut` on each session a
+  coordinator started that Claude worked in (`Sessions.noteQuit`). Every other write has `quitAt` null, so a launch that
+  reads null follows a crash. It then takes core's `lastTurn`, which reads whether the stored conversation ends inside a
+  turn.
+
+- `cut` stays until Claude has work in the session again. It is on no `SessionInfo`; `Wakes` asks `Sessions.wasCut`.
+
+- The wake's `SaidBy` has when MoonVane was quit as `closedAt`, and the window makes the words from that, so
+  "yesterday" is right on the day it is read.
+
+- Main sends no session on. The coordinator does so with `message_session`, which `Words.good` checks as it does any other.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
 turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
@@ -501,8 +518,8 @@ sync; one Claude couldn't read says so. A conversation History brings back is on
 **Bringing sessions back.** `WorkspaceStore` (`src/main/windows/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
 the pull request it reviews or works on, with the commit it knows and a push you haven't opened. The file is replaced in
-one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
-stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
+one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
+the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
 disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.

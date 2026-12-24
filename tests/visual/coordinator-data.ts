@@ -385,7 +385,7 @@ export function sessionAsks(): BridgeData {
 }
 
 /** With the ids of what the coordinator decided without you in it. */
-type Wake = (typeof WAKES)["card"] & { decided?: readonly string[] };
+type Wake = (typeof WAKES)["card"] & { decided?: readonly string[]; closedAt?: number };
 
 /** A wake by one fact about a session, by its number, and what the coordinator answered. */
 function wakeAt(at: number, number: string, what: string, answer: string): Wake {
@@ -1158,8 +1158,8 @@ function untilAllDone(): UIMessage[] {
   const yesterday = (hours: number, minutes: number) => clockAt(hours, minutes) - DAY;
   const at = clockAt(8, 5);
   const opened: Wake = {
-    ...{ at, headline: "MoonVane opened. It was closed for 15 hours", more: 0, decided: ["go-on"] },
-    text: "08:05 MoonVane opened. It was closed for 15 hours.",
+    ...{ at, headline: "MoonVane opened", closedAt: yesterday(17, 40), more: 0, decided: ["go-on"] },
+    text: "08:05 MoonVane opened. The person had quit it yesterday, so it was closed for 14 hours.",
     answer: "Two sessions were cut mid-turn, and I sent both on.",
   };
   const last = wakeAt(
@@ -1178,26 +1178,28 @@ function untilAllDone(): UIMessage[] {
   ↑ 1 commit`,
   );
   const stopped = wakeAt(yesterday(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
-  const startedAt = yesterday(14, 11);
   return [
     ...conversation([stopped]),
-    asked("build", "Also fix build 1223.4 on main.", {
-      ...{ startedAt: yesterday(14, 7), endedAt: yesterday(14, 8), end: "done" },
-    }),
-    {
-      ...{ id: "build-answer", role: "assistant" },
-      parts: [
-        { type: "text", content: "Fix build 1223.4 started when you raised the limit." },
-        ...did(
-          ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
-          { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
-          JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
-        ),
-      ],
-    },
+    ...buildStarted(yesterday(14, 8), yesterday(14, 11)),
     ...conversation([opened, last]).slice(2),
   ];
 }
+
+/** You asked for a fix of build 1223.4, which was answered at `at` and started at `startedAt`. */
+const buildStarted = (at: number, startedAt: number): UIMessage[] => [
+  asked("build", "Also fix build 1223.4 on main.", { startedAt: at - MINUTE, endedAt: at, end: "done" }),
+  {
+    ...{ id: "build-answer", role: "assistant" },
+    parts: [
+      { type: "text", content: "Fix build 1223.4 started when you raised the limit." },
+      ...did(
+        ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
+        { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
+        JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
+      ),
+    ],
+  },
+];
 
 /** All four sessions are done, with nothing pushed, and the order they land in (boards CO-done and CO-landing). */
 export function allFourDone(): BridgeData {
@@ -1278,5 +1280,76 @@ export function allFourLanded(): BridgeData {
     ...done,
     landing: { "2": { ...order, rows: order.rows.map(landed) } },
     sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
+  };
+}
+
+/** When MoonVane opens on board CO-back: the day after all that the boards before it show. */
+export const REOPENED_AT = clockAt(8, 5) + DAY;
+
+/** MoonVane opened again after a night, and the coordinator sent on the two sessions that were cut off (board CO-back). */
+export function backAfterQuit(): BridgeData {
+  const before = windowFull(true);
+  const own = "5e0a94b1";
+  const goOn = (id: string, session: string, summary: string): Decided => ({
+    ...{ id, at: REOPENED_AT, session, word: "Go on after a restart", rule: true, summary },
+  });
+  const opened: Wake = {
+    ...{ at: REOPENED_AT, headline: "MoonVane opened", closedAt: clockAt(17, 40), more: 0 },
+    decided: ["a1c5e2f0", "b7d03e94"],
+    text: `08:05 MoonVane opened. The person had quit it at ${new Date(clockAt(17, 40)).toLocaleDateString("sv-SE")} 17:40, so it was closed for 14 hours.
+08:05 [#4215 Report export](session:3b60ae15) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Edit.
+08:05 [Fix build 1223.4](session:e41b7a60) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Bash.`,
+    answer: `MoonVane was closed for 14 hours. Two sessions were cut mid-turn, and I sent both on.
+
+- [#4215 Report export](session:3b60ae15) was cut in the middle of an edit. It is checking the file first.
+- [Fix build 1223.4](session:e41b7a60) was cut while it ran the tests. It is running them again.`,
+  };
+  const stopped = wakeAt(clockAt(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
+  const used = usedFiveHours(6);
+  const [five, week] = used.rateLimits;
+  const usage = {
+    ...used,
+    rateLimits: [
+      { ...five, resetsAt: (REOPENED_AT + 4 * 3_600_000) / 1000 },
+      { ...week, utilization: 38 },
+    ],
+  };
+  const hello = (id: string) => ({ ...restingHello(id, 6), usage });
+  return {
+    ...before,
+    limits: { sessions: 3, share: 80, raisedAt: null, window: { used: 6, resetsAt: REOPENED_AT + 4 * 3_600_000 } },
+    decided: {
+      [own]: [
+        goOn("a1c5e2f0", "3b60ae15", "Told #4215 to go on with what it was doing when MoonVane quit."),
+        goOn("b7d03e94", "e41b7a60", "Told Fix build 1223.4 to go on with what it was doing when MoonVane quit."),
+      ],
+    },
+    sessions: changed(before, {
+      "2": { link: own, tokens: 66_000, wakes: 22 },
+      "4": {
+        ...{ task: "Checking the file it was editing", turns: 21 },
+        sinceLooked: { added: 201, removed: 20, turns: 1, at: now },
+      },
+      "6": {
+        ...{ link: "e41b7a60", task: "Running the tests again", turns: 6 },
+        ...{ branch: { name: "lanes/build-1223.4", pushed: false } },
+        sinceLooked: { added: 9, removed: 2, turns: 1, at: now },
+      },
+    }),
+    said: {
+      "1": [{ ...loginHello, usage }],
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(6), usage: { ...usage, model: "claude-sonnet-5-5" } },
+          messages: [
+            ...withConflict(stopped),
+            ...buildStarted(clockAt(14, 8), clockAt(14, 11)),
+            ...conversation([opened]).slice(2),
+          ],
+        },
+      ],
+      ...{ "3": [hello("3")], "4": [{ ...hello("4"), busy: true }] },
+      ...{ "5": [hello("5")], "6": [{ ...hello("6"), busy: true }] },
+    },
   };
 }

@@ -108,7 +108,10 @@ async function launch() {
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
-  const wakes: Wakes = new Wakes({ ...reads, checked: async () => null, workLeft: workLeftIn });
+  const wakes: Wakes = new Wakes({
+    ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
+    lastTurn: async () => ({ tool: null, ended: true }),
+  });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },
     ...{ count: async () => ({ added: 0, removed: 0 }), note: () => undefined, failed, now: Date.now },

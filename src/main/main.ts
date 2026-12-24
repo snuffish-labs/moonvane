@@ -30,7 +30,7 @@ import {
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { historyMessages, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, lastTurn, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { HostMsg } from "@moonvane/core/protocol";
 import {
@@ -1016,6 +1016,7 @@ const wakes = new Wakes({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
+  lastTurn,
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
@@ -1395,7 +1396,7 @@ app.whenReady().then(async () => {
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
     if (launchDir) knownFolders.hand([launchDir]);
-    const { first, failures } = await workspaceStore.restore(all, {
+    const { first, failures, quitAt } = await workspaceStore.restore(all, {
       dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),
     });
@@ -1409,12 +1410,13 @@ app.whenReady().then(async () => {
     };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
-    void failures.then((list) =>
+    void failures.then((list) => {
       showFailures(
         all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
         list,
-      ),
-    );
+      );
+      return wakes.opened(quitAt);
+    });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
       const { organization, repositoryId, id, title, repository, source } = pull;

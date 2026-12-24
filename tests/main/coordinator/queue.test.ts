@@ -126,7 +126,10 @@ async function launch() {
     await store.flushed();
   });
   const workLeft = async () => ({ commits: 0, files: 0 });
-  const wakes: Wakes = new Wakes({ ...about, checked: async () => null, workLeft });
+  const wakes: Wakes = new Wakes({
+    ...{ ...about, checked: async () => null, workLeft },
+    lastTurn: async () => ({ tool: null, ended: true }),
+  });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
   expect(await failures).toEqual([]);
