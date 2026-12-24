@@ -10,7 +10,8 @@ const row = (id: string, more: Partial<SessionEntry> = {}): SessionEntry => ({
 const own = row("c", { ring: "idle", status: "Idle", coordinator: true, path: "~/code/shop-web" });
 const its = (rings: string, pushed = false) =>
   [...rings].map((r) => ({
-    ring: ({ n: "waiting", w: "working", d: "done", i: "idle" } as const)[r as "n" | "w" | "d" | "i"],
+    ring: ({ n: "waiting", w: "working", d: "done", i: "idle", s: "error" } as const)[r as "n" | "w" | "d" | "i" | "s"],
+    stopped: r === "s",
     pushed,
   }));
 
@@ -24,6 +25,9 @@ describe("a coordinator's words", () => {
     ["nnd", "waiting", "2 need you · 1 done"],
     ["dddd", "done", "4 done · nothing pushed"],
     ["ddi", "idle", "3 sessions · 2 done · 1 idle"],
+    ["sdd", "error", "1 stopped · 2 done"],
+    ["ssw", "error", "2 stopped · 1 working"],
+    ["nsw", "waiting", "1 needs you · 1 stopped · 1 working"],
   ])("says of %s the most urgent first", (rings, ring, status) => {
     expect(coordinatorStatus({ own, proposes: null, its: its(rings) })).toEqual({ ring, status });
   });
@@ -48,11 +52,17 @@ describe("a coordinator's words", () => {
     expect(coordinatorStatus({ own, proposes: null, its: [] })).toBe(own);
     const asks = row("c", { ring: "waiting", status: "Trust" });
     expect(coordinatorStatus({ own: asks, proposes: null, its: its("ww") })).toBe(asks);
-    const stopped = row("c", { status: "Stopped", stopped: true });
-    // Its process ended with the proposal still in the window, or Claude Code did inside a process that runs.
-    expect(coordinatorStatus({ own: stopped, proposes: 3, its: its("ww") })).toBe(stopped);
-    const exited = row("c", { status: "Stopped" });
-    expect(coordinatorStatus({ own: exited, proposes: null, its: its("ww") })).toBe(exited);
+    const starting = row("c", { status: "Starting", stopped: true });
+    expect(coordinatorStatus({ own: starting, proposes: null, its: its("ww") })).toBe(starting);
+  });
+
+  it("says once it stopped how many of its sessions go on, whatever the window still holds of it", () => {
+    const stopped = row("c", { ring: "error", status: "Stopped", stopped: true });
+    const say = (rings: string) => coordinatorStatus({ own: stopped, proposes: 3, its: its(rings) });
+    expect(say("wwd")).toEqual({ ring: "error", status: "Stopped · 3 sessions keep running" });
+    expect(say("wss").status).toBe("Stopped · 1 session keeps running");
+    expect(say("ss")).toBe(stopped);
+    expect(say("")).toBe(stopped);
   });
 
   it("works while its own turn runs, unless one of its sessions needs you", () => {
@@ -88,10 +98,41 @@ describe("the rows of a coordinator and its sessions", () => {
     expect(rows[3]).toEqual(row("x"));
   });
 
+  it("says why a session it started stopped, with a cross on both rows, but not on one that you stopped", () => {
+    const stopped = (id: string, more: Partial<SessionInfo> = {}) =>
+      info(id, { startedBy: "c", state: "stopped", stoppedAt: 1, ...more });
+    const rows = coordinatorRows(
+      [own, ...["a", "b", "e", "y"].map((id) => row(id, { status: "Stopped", stopped: true })), row("x")],
+      [
+        coordinator,
+        stopped("a", { error: "Killed", exitCode: 137 }),
+        // Claude Code ended in a process that lives on.
+        stopped("b", { error: "claude exited with code 137", state: "running" }),
+        stopped("e", { error: "No branch" }),
+        stopped("y", { exitCode: 0 }),
+      ],
+    );
+    expect(rows.map(({ ring, status, age }) => [ring, status, age])).toEqual([
+      ["error", "4 stopped", undefined],
+      ["error", "Stopped · its process ended", undefined],
+      ["error", "Stopped · its process ended", undefined],
+      ["error", "Stopped · it didn't start", undefined],
+      ["idle", "Stopped", "2m"],
+      ["idle", "Idle", "2m"],
+    ]);
+  });
+
   it("counts a session that goes on in the next phase's, which has the row", () => {
     const next = row("n", { ring: "working", earlierPhases: [row("a", { ring: "done" })] });
     const rows = coordinatorRows([own, next], [coordinator, info("a", { startedBy: "c" }), info("n")]);
     expect(rows[0]).toMatchObject({ ring: "working", status: "1 session · 1 working" });
+  });
+
+  it("has the error ring when the phase that has the row stopped by itself, not the one the coordinator started", () => {
+    const next = row("n", { ring: "idle", status: "Stopped", earlierPhases: [row("a", { ring: "done" })] });
+    const crashed = info("n", { state: "stopped", stoppedAt: 1, exitCode: 137, error: "Killed" });
+    const rows = coordinatorRows([own, next], [coordinator, info("a", { startedBy: "c" }), crashed]);
+    expect(rows[0]).toMatchObject({ ring: "error", status: "1 stopped" });
   });
 
   it("says a passed check in few words, and a failed or missing one as any row does", () => {

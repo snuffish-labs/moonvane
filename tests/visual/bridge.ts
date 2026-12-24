@@ -174,7 +174,7 @@ export function installBridge(data: BridgeData): void {
   const off = () => () => {};
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
-  const held: MessagePort[] = [];
+  const held: [id: string | undefined, port: MessagePort][] = [];
   // For `windowReady`. The window adds all its key listeners at once, after its first draw.
   const listen = window.addEventListener.bind(window);
   window.addEventListener = (type: string, fn: EventListenerOrEventListenerObject, options?: object | boolean) => {
@@ -187,9 +187,9 @@ export function installBridge(data: BridgeData): void {
   // What the window said to each session, by its id.
   (window as unknown as { heard: unknown[] }).heard = [];
   (window as unknown as { archived: string[] }).archived = [];
-  // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
-  (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
-    for (const port of held) port.postMessage(JSON.stringify(msg));
+  // What the connected sessions' vc says next, for a check that moves one (`id`) or all on (`say({ type: "auth", ... })`).
+  (window as unknown as { say: (msg: unknown, id?: string) => void }).say = (msg, id) => {
+    for (const [of, port] of held) if (id === undefined || of === id) port.postMessage(JSON.stringify(msg));
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
@@ -213,7 +213,7 @@ export function installBridge(data: BridgeData): void {
   const bridge: MoonVaneBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
-      held.push(port1);
+      held.push([id, port1]);
       port1.onmessage = (e) => (window as unknown as { heard: unknown[] }).heard.push([id, JSON.parse(e.data)]);
       for (const msg of data.said?.[id ?? ""] ?? []) port1.postMessage(JSON.stringify(msg));
       window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
@@ -251,6 +251,7 @@ export function installBridge(data: BridgeData): void {
         if (data.moved) pushWorkspaces(data.moved);
       },
       activate: async () => {},
+      pin: refused,
       resize: refused,
       even: refused,
     },

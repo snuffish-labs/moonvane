@@ -533,11 +533,20 @@
 
 /* A file's lines as a text field (DX5): the cursor says where the focus is, so the field has no ring. Lines break as
    they do elsewhere, not as in the browser's own fields. */
-.kd-review-lines[role="textbox"] {
+.kd-review-lines[role="textbox"],
+[data-whole-file] {
   outline: 0;
   caret-color: var(--accent);
   line-break: auto;
   overflow-wrap: normal;
+}
+/* A whole file has the review's own selection, and its band on the line the cursor is on (DX8). */
+[data-whole-file]::selection,
+[data-whole-file] ::selection {
+  background: var(--code-selection);
+}
+[data-whole-file] [data-cursor] {
+  box-shadow: inset 0 0 0 100vmax var(--line-cursor);
 }
 /* Nothing under a line is no stop for the cursor. */
 .kd-review-span:empty {

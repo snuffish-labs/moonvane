@@ -8,7 +8,7 @@ import type { SessionSnapshot, SessionViews } from "../session/session-views.js"
 import { menuLabel } from "../session-menu/SessionMenu.js";
 import { ProgressBar, RowWords } from "../surface/primitives.js";
 import { planReading } from "../usage/usage.js";
-import { nameOf } from "../window/sessions.js";
+import { counted, nameOf } from "../window/sessions.js";
 import { emptyWords, groupsOf, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
 import "./overview.css";
 
@@ -102,7 +102,11 @@ function PieceOfWork(props: {
         <div className="kd-surf-row-main">
           <RowWords
             title="Coordinator"
-            subtitle={[tokensWords(info.tokens ?? 0), settings && menuLabel(settings, usage.model, null)]
+            subtitle={[
+              tokensWords(info.tokens ?? 0),
+              info.wakes ? counted(info.wakes, "wake") : null,
+              settings && menuLabel(settings, usage.model, null),
+            ]
               .filter(Boolean)
               .join(" · ")}
           />

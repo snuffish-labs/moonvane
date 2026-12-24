@@ -3,9 +3,18 @@
 // Electron import, so tests drive it directly.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import { type CardAnswer, type HostMsg, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  type CardAnswer,
+  type HostMsg,
+  type Report,
+  type SaidBy,
+  STEERED_FLAG,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
 import { checkedWords, lastAnswerOf } from "./coordinator.js";
@@ -19,7 +28,7 @@ const QUOTED = 500;
 
 type WakesDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession"> | null;
+  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
@@ -47,8 +56,13 @@ type Fact = {
   turn?: "ended" | "done";
 };
 
+/** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
+type Stop = { at: number; error?: string; tries?: number; again: number | null };
+
 /** What a coordinator hasn't heard yet. */
 type Held = {
+  /** How often it stopped itself since it last heard anything. */
+  stops: Stop[];
   facts: Fact[];
   /** How many older ones left `facts` for newer ones. */
   turnEnds: number;
@@ -84,11 +98,6 @@ const cut = (text: string, most: number) => (text.length > most ? `${text.slice(
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** The work item's number a session's name starts with; the whole name of one without. */
-const shortName = (name: string) => /^#\d+/.exec(name)?.[0] ?? cut(oneLine(name), 60);
-
-const linkTo = (id: string, name: string) => `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${id})`;
-
 /** `08:58`, with the day when that isn't `now`'s. */
 function timeOf(at: number, now: number): string {
   // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
@@ -119,6 +128,11 @@ function answerWords(answer: CardAnswer): string {
   return Object.entries(answer.answers)
     .map(([question, picked]) => `${quote(question)} ${quote(picked)}`)
     .join(", ");
+}
+
+function reportWords({ done, left, learned }: Report): string {
+  const said = (text: string) => (text.trim() ? quote(text) : "nothing");
+  return `done ${said(done)}; left ${said(left)}; learned ${said(learned)}`;
 }
 
 type Closed = Extract<HostMsg, { type: "card-closed" | "screen-closed" | "surface-closed" }>;
@@ -178,12 +192,26 @@ function sumUp(held: Held): void {
   }
 }
 
-function wakeText({ facts, turnEnds, others }: Held, now: number): string {
+/** That the coordinator itself stopped, and that it goes on: without it, it would take a gap for a quiet hour. */
+function stopWords({ at, error, again }: Stop, now: number): string {
+  const why = error === undefined ? "The person stopped you" : `You stopped: ${quote(error)}`;
+  return `${timeOf(at, now)} ${why}. The person started you again at ${timeOf(again ?? now, now)}.`;
+}
+
+/** What the window says before the turn of a wake: the coordinator had stopped, and the user started it again. */
+function againOf(stop: Stop | undefined): Pick<SaidBy, "again"> {
+  if (!stop || stop.again === null) return {};
+  const { at: _, again, ...why } = stop;
+  return { again: { at: again, ...why } };
+}
+
+function wakeText({ stops, facts, turnEnds, others }: Held, now: number): string {
   const earlier = [
     ...(turnEnds > 0 ? [counted(turnEnds, "earlier turn end")] : []),
     ...(others > 0 ? [counted(others, "other earlier fact")] : []),
   ];
   return [
+    ...stops.map((stop) => stopWords(stop, now)),
     ...facts.map((f) => `${timeOf(f.at, now)} ${f.text}`),
     ...(earlier.length > 0 ? [`and ${earlier.join(" and ")}`] : []),
   ].join("\n");
@@ -195,10 +223,14 @@ export class Wakes {
   #held = new Map<string, Held>();
   /** The wake of each coordinator that went to its host and not yet to Claude, by the coordinator's id. */
   #sent = new Map<string, Held>();
+  /** The wake Claude has a turn on in each coordinator, by the coordinator's id. */
+  #answered = new Map<string, Held>();
   /** The coordinators in a turn on a wake that the user hasn't written into. */
   #onWake = new Set<string>();
   /** The running sessions of coordinators. */
   #seen = new Map<string, Seen>();
+  /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
+  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
 
   constructor(deps: WakesDeps) {
     this.#deps = deps;
@@ -219,31 +251,93 @@ export class Wakes {
   /** A session's process ended. */
   exited(id: string): void {
     this.#onWake.delete(id);
-    this.#takeBack(id);
     const session = this.#session(id);
-    // One that never ran has nothing to tell: whoever started it heard why.
-    if (!this.#seen.delete(id) || session?.startedBy === undefined) return;
-    const why = session.error === undefined ? "The person stopped it." : quote(session.error);
+    if (session?.coordinator) this.#coordinatorStopped(id, session.error);
+    else if (session?.startedBy !== undefined) void this.#sessionStopped(session, session.startedBy);
+  }
+
+  /** Nothing wakes coordinator `id` until the user starts it again. What it was told and didn't answer is held again. */
+  #coordinatorStopped(id: string, error: string | undefined, tries?: number): void {
+    const held = this.#heldFor(id);
+    const last = held.stops.at(-1);
+    // Its process ends after its turn did, to start it again.
+    if (last?.again !== null) {
+      held.stops.push({
+        at: Date.now(),
+        ...(error === undefined ? {} : { error }),
+        ...(tries ? { tries } : {}),
+        again: null,
+      });
+    }
+    this.#takeBack(id);
+  }
+
+  /** The user started coordinator `id` again, wrote to it, or rewound it to before the turn that failed. */
+  #coordinatorGoesOn(id: string): void {
+    const last = this.#held.get(id)?.stops.at(-1);
+    if (last) last.again ??= Date.now();
+  }
+
+  /** A session's process ended, or Claude Code in it: only the user starts it again, so its coordinator has to say so. */
+  async #sessionStopped({ id, cwd, turns, branch, error }: SessionInfo, by: string): Promise<void> {
+    // One that never ran has nothing to tell: whoever started it heard why. One whose Claude Code had ended told that.
+    const seen = this.#seen.get(id);
+    if (!seen) return;
+    this.#seen.delete(id);
     const name = this.#deps.nameOf(id);
-    this.#hold(session.startedBy, {
-      at: Date.now(),
-      headline: `${shortName(name)}'s process ended`,
-      text: `${linkTo(id, name)} stopped: its process ended with exit code ${session.exitCode}. ${why}`,
-      session: id,
+    const at = Date.now();
+    const link = this.#linkTo(id, name);
+    const fact: Fact = { at, headline: `${shortName(name)}'s process ended`, text: null, session: id };
+    this.#hold(by, fact);
+    const ran = `${counted(turns ?? 0, "turn")} in`;
+    const left = this.#read(id, this.#deps.workLeft(cwd));
+    this.#stopped.set(id, {
+      at,
+      left: left.then((work) => (work?.files ? `${ran} · ${counted(work.files, "file")} not committed` : ran)),
+      cut: seen.worked,
     });
+    const work = await left;
+    fact.text = [
+      `${link} stopped: its process ended.`,
+      error === undefined ? "The person stopped it." : quote(error),
+      `It was ${ran};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
+    ].join(" ");
+    this.#wake(by);
+  }
+
+  /** The user started a session of a coordinator's again. It is told, unless it hasn't begun: then it gets its brief. */
+  async #startedAgain(id: string): Promise<void> {
+    const stop = this.#stopped.get(id);
+    if (!stop) return;
+    this.#stopped.delete(id);
+    const again = Date.now();
+    if (this.#sessions()?.claudeSession(id) == null) return;
+    const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;
+    const left = await stop.left;
+    const how = { at: again, left, ...(stop.cut ? { cut: true as const } : {}) };
+    this.#sessions()?.say(id, text, { who: "moonvane", label: "restart", again: how });
   }
 
   #heardCoordinator(id: string, msg: HostMsg): void {
+    if (msg.type === "failed") this.#coordinatorStopped(id, msg.error, msg.gone ? undefined : msg.tries);
+    if (["ready", "work", "session"].includes(msg.type)) this.#coordinatorGoesOn(id);
     if (msg.type === "said") {
+      const sent = this.#sent.get(id);
+      if (sent) this.#answered.set(id, sent);
       this.#sent.delete(id);
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
+    if (msg.type === "idle") this.#answered.delete(id);
     // What may have been in the way of a wake is gone.
-    if (["ready", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
+    if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
   }
 
   #heardSession(session: SessionInfo, by: string, msg: HostMsg): void {
-    if (msg.type === "ready") this.#seen.set(session.id, { worked: false, done: false, open: new Set() });
+    if (msg.type === "ready") {
+      this.#seen.set(session.id, { worked: false, done: false, open: new Set() });
+      void this.#startedAgain(session.id);
+    }
+    if (msg.type === "failed" && msg.gone) void this.#sessionStopped(session, by);
     const seen = this.#seen.get(session.id);
     if (!seen) return;
     if (msg.type === "work") {
@@ -255,7 +349,8 @@ export class Wakes {
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
       this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
-    } else this.#heardAsk(session, by, seen, msg);
+    } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
+    else this.#heardAsk(session, by, seen, msg);
   }
 
   #heardAsk(session: SessionInfo, by: string, seen: Seen, msg: HostMsg): void {
@@ -278,7 +373,7 @@ export class Wakes {
     this.#hold(by, {
       at: Date.now(),
       headline: `${shortName(name)} ${what}`,
-      text: `${linkTo(session.id, name)} ${text}`,
+      text: `${this.#linkTo(session.id, name)} ${text}`,
       session: session.id,
     });
   }
@@ -287,6 +382,8 @@ export class Wakes {
   async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
     const name = this.#deps.nameOf(id);
     const what = done ? "reported that it is done" : "ended a turn";
+    // Before the read: the session may be archived meanwhile.
+    const link = this.#linkTo(id, name);
     const at = Date.now();
     const turn = done ? "done" : "ended";
     const fact: Fact = { at, headline: `${shortName(name)} ${what}`, text: null, session: id, turn };
@@ -303,7 +400,7 @@ export class Wakes {
     ]);
     const task = this.#session(id)?.task;
     fact.text = [
-      `${linkTo(id, name)} ${what}.`,
+      `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,
@@ -322,34 +419,47 @@ export class Wakes {
     return answer === null ? "It said nothing in it." : `Its last answer: ${quote(answer)}`;
   }
 
+  /** What a fact tells was read; null when it couldn't be, which is reported. */
+  #read<T>(id: string, reading: Promise<T>): Promise<T | null> {
+    return reading.catch((err: unknown) => {
+      this.#deps.failed(id, err);
+      return null;
+    });
+  }
+
+  #heldFor(coordinator: string): Held {
+    const held = this.#held.get(coordinator);
+    if (held) return held;
+    const first: Held = { stops: [], facts: [], turnEnds: 0, others: 0, due: false };
+    this.#held.set(coordinator, first);
+    return first;
+  }
+
   #hold(coordinator: string, fact: Fact): void {
-    let held = this.#held.get(coordinator);
-    if (!held) {
-      const first: Held = { facts: [], turnEnds: 0, others: 0, due: false };
-      this.#held.set(coordinator, first);
+    const held = this.#heldFor(coordinator);
+    if (held.facts.length === 0) {
       setTimeout(() => {
-        first.due = true;
+        held.due = true;
         this.#wake(coordinator);
       }, WAKE_MS);
-      held = first;
     }
     held.facts.push(fact);
     sumUp(held);
   }
 
-  /** The host of coordinator `id` ended with a wake Claude never got: it is held again, for the next one. */
+  /** A wake Claude never got, or didn't answer, in the coordinator `id` that stopped: it is held again, for the next one. */
   #takeBack(id: string): void {
-    const sent = this.#sent.get(id);
-    if (!sent) return;
+    const back = this.#sent.get(id) ?? this.#answered.get(id);
     this.#sent.delete(id);
-    const since = this.#held.get(id);
-    if (since) {
-      sent.facts.push(...since.facts);
-      sent.turnEnds += since.turnEnds;
-      sent.others += since.others;
-      sumUp(sent);
-    }
-    this.#held.set(id, sent);
+    this.#answered.delete(id);
+    if (!back) return;
+    const since = this.#heldFor(id);
+    since.stops.unshift(...back.stops);
+    since.facts.unshift(...back.facts);
+    since.turnEnds += back.turnEnds;
+    since.others += back.others;
+    since.due = true;
+    sumUp(since);
   }
 
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
@@ -358,13 +468,20 @@ export class Wakes {
     const [first] = held?.facts ?? [];
     if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
     const sessions = this.#sessions();
-    if (this.#session(id)?.state !== "running" || sessions?.working(id) !== false) return;
+    const session = this.#session(id);
+    if (session?.state !== "running" || session.stoppedAt !== undefined || sessions?.working(id) !== false) return;
     if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
     const more = held.facts.length - 1 + held.turnEnds + held.others;
     const wake = { at: first.at, headline: first.headline, more };
-    if (!sessions.say(id, wakeText(held, Date.now()), { who: "moonvane", label: "wake", wake })) return;
+    const by: SaidBy = { who: "moonvane", label: "wake", wake, ...againOf(held.stops.at(-1)) };
+    if (!sessions.say(id, wakeText(held, Date.now()), by)) return;
     this.#held.delete(id);
     this.#sent.set(id, held);
+  }
+
+  /** The link the coordinator names a session with, in what it reads and what it writes. */
+  #linkTo(id: string, name: string): string {
+    return `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${this.#sessions()?.linkOf(id)})`;
   }
 
   #session(id: string): SessionInfo | undefined {

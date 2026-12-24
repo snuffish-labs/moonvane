@@ -184,6 +184,7 @@ function makeHarness(opts: HarnessOptions = {}) {
     },
   };
 
+  const linked: [string, string[]][] = [];
   const makePlans = (overrides: Partial<PlansDeps> = {}) =>
     new Plans({
       file: profile,
@@ -205,6 +206,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       yourPulls: () => opts.yourPulls ?? null,
       phaseEnd: () => phaseEnd,
       onPlanChanged: (id, view) => planChanges.push([id, view]),
+      onPhaseLinked: (id, earlier) => linked.push([id, earlier]),
       onPhaseDone: (id, done) => {
         phaseDones.push([id, done]);
         heard();
@@ -248,6 +250,7 @@ function makeHarness(opts: HarnessOptions = {}) {
     sessions,
     live,
     started,
+    linked,
     hostMessages,
     planChanges,
     phaseDones,
@@ -627,6 +630,12 @@ describe("Plans", () => {
       await h.learn("3", THIRD);
       await h.plans.stop("2");
       expect(await saved(h)).toEqual([[[2, THIRD]]]);
+      expect(h.linked).toEqual([
+        ["2", ["1"]],
+        ["3", ["1", "2"]],
+      ]);
+      expect(h.plans.phasesBefore("3")).toEqual(["1"]);
+      expect(h.plans.phasesBefore("1")).toEqual([]);
       await h.cleanup();
     });
 

@@ -232,12 +232,15 @@ const named: FileDiff[] = [
 export const names: BridgeData = { ...orchard, diffs: named };
 export const states: BridgeData = { ...orchard, diffs: inStates, pullDiffs: inStates };
 
-/** The boards' files 20 times over, each in a folder of its own, with a line or two of each: a big pull request. */
-const thousand = Array.from({ length: 20 }, (_, i) =>
+/**
+ * The boards' files in each of five folders, a list ten times as tall as its box. A line of each is enough: the diffs
+ * beside the list are most of the time a test with it takes.
+ */
+const repeated = [0, 1, 2, 3, 4].flatMap((area) =>
   files.map((f) => ({
     ...f,
-    path: `area-${String(i).padStart(2, "0")}/${f.path}`,
-    hunks: f.hunks.slice(0, 1).map((h) => ({ ...h, lines: h.lines.slice(0, 2) })),
+    path: `area-${area}/${f.path}`,
+    hunks: f.hunks.slice(0, 1).map((h) => ({ ...h, lines: h.lines.slice(0, 1) })),
   })),
-).flat();
-export const big: BridgeData = { ...orchard, diffs: thousand, pullDiffs: thousand };
+);
+export const tall: BridgeData = { ...orchard, diffs: repeated, pullDiffs: repeated };

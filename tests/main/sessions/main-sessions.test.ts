@@ -122,6 +122,7 @@ function createHarness(
     activate: vi.fn(),
     resize: vi.fn(),
     even: vi.fn(),
+    pin: vi.fn(),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
@@ -135,6 +136,7 @@ function createHarness(
   };
   const looked = { look: vi.fn() };
   const plans = {
+    phasesBefore: vi.fn(() => []),
     open: vi.fn(async () => []),
     run: vi.fn(async () => null),
     view: vi.fn(() => null),
@@ -469,7 +471,7 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { ...coordinate, cwd: teammates })).rejects.toThrow("no coordinator starts");
     expect(h.coordinators.start).not.toHaveBeenCalled();
     expect(await h.invoke("session:start", coordinate)).toBe("7");
-    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" });
+    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" }, item);
     expect(h.sessions.start).not.toHaveBeenCalled();
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 
@@ -594,6 +596,8 @@ describe("serveSessions IPC handlers", () => {
     expect(h.workspaceStore.activate).toHaveBeenCalledWith("1");
     expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
 
+    expect(() => h.invoke("workspace:pin", { session: "1" })).toThrow(/A pin is on or off/);
+
     h.invoke("window:control", "close");
     h.invoke("window:control", "minimize");
     h.invoke("window:control", "maximize");
@@ -612,6 +616,7 @@ describe("what the page asks of main", () => {
     ["session:look", ["1"], (h) => h.looked.look, ["1"]],
     ["session:look", [null], (h) => h.looked.look, [null]],
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
+    ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
     ["settings:open", ["mode"], (h) => h.openSettings, ["mode"]],

@@ -13,6 +13,7 @@ import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
+import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
   ageOf,
   folderName,
@@ -50,6 +51,7 @@ import {
   join,
   move,
   panes,
+  pin,
   sync,
   type Target,
   type Workspace,
@@ -82,8 +84,9 @@ function Stage(p: {
 function Window({
   onMove,
   ...props
-}: Omit<Parameters<typeof Bare>[0], "drag"> & { onMove?: (s: string, to: Target) => void }) {
-  return <Bare {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
+}: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
+  Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
+  return <Bare order={useRowOrder(props.rows, false)} {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
 }
 
 const idle: SessionState = {
@@ -222,12 +225,14 @@ describe("the window", () => {
       "New session⌘N",
       "Pull requests3⇧⌘P",
       "DevOps⇧⌘D",
+      // The list's sort, an icon.
+      "",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
       "Fold sidebar⇧⌘B",
     ]);
-    expect(rows[4]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[5]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
   });
@@ -241,12 +246,26 @@ describe("the window", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("holds the rows still while hints label them", () => {
+    const onHints = vi.fn();
+    const spies = { onPointerMove: vi.fn(), onPointerLeave: vi.fn(), onFocus: vi.fn(), onBlur: vi.fn() };
+    const held = { sort: "own" as const, onSort: vi.fn(), hold: spies, onHints };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { order: held });
+    fireEvent.keyDown(window, { key: "f" });
+    expect(onHints).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onHints).toHaveBeenLastCalledWith(false);
+    rect.mockRestore();
+  });
+
   it("selects with Ctrl off a Mac", () => {
     const onSelect = win(false, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[5]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[6]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -579,8 +598,22 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Pin workspace",
       "Archive⌘⌫",
     ]);
+  });
+
+  it("pins the row's workspace, and takes the pin off a pinned one, whose name starts with a pin", () => {
+    const [a, b] = oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")]);
+    if (!a || !b) throw new Error("no rows");
+    const { actions } = menuWin({ rows: [a, { ...b, pinned: 1 }] });
+    open("kladler");
+    choose("Pin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("a", true);
+    expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Pinned,\s*dotfiles/ }), { button: 2 });
+    choose("Unpin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("b", false);
   });
 
   it("acts on the right-clicked session, not the shown one, and doesn't show it", () => {
@@ -2213,7 +2246,7 @@ describe("the sidebar's workspaces", () => {
       rows,
       moved: movedSince(rows, now),
     });
-    const head = () => screen.getByRole("heading", { name: "Workspaces" }).parentElement?.textContent;
+    const head = () => screen.getByRole("heading", { name: "Workspaces" }).closest(".kd-sidebar-head")?.textContent;
     expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterday`);
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
@@ -2274,6 +2307,21 @@ describe("the sidebar's workspaces", () => {
       expect(onSelect).toHaveBeenLastCalledWith("c");
       fireEvent.keyDown(window, { key: "2", metaKey: true });
       expect(onSelect).toHaveBeenLastCalledWith("x");
+    });
+
+    it("shows its pin once, and unpins from each of its rows", () => {
+      const actions = rowActions();
+      show("s1", {
+        rows: workspaceRows(
+          pin(joined(), "s1", true, () => []),
+          led,
+        ),
+        rowActions: actions,
+      });
+      expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+      fireEvent.contextMenu(screen.getByRole("button", { name: /^Report export/ }), { button: 2 });
+      fireEvent.click(screen.getByRole("menuitem", { name: "Unpin workspace" }));
+      expect(actions.pin).toHaveBeenCalledWith("s2", false);
     });
 
     it("is walked with j and k as the other rows are", () => {
@@ -3003,6 +3051,6 @@ describe("a review session's row", () => {
     expect(screen.getByText("Reviewing !1482 · 3 comments drafted")).toBeTruthy();
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
-    expect(items).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    expect(items).toEqual(["Mark done", "Place in this workspace", "Pin workspace", "Archive"]);
   });
 });

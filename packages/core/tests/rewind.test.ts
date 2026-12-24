@@ -1,5 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UIMessage } from "@tanstack/ai";
@@ -356,21 +366,78 @@ describe("a rewind", () => {
   }, 30_000);
 });
 
+describe("a coordinator's rewind", () => {
+  it("tells main which of the user's messages are left, and no other session's does", async () => {
+    const s = session(["--coordinator"]);
+    await s.turn("#4211 goes first.");
+    await s.sayTurn("08:58 #4220 ended a turn.", { who: "moonvane", label: "wake" });
+    await s.turn("A new lockfile is fine.");
+    const left = () => s.posted.flatMap((m) => (m.type === "rewound" ? [m.left] : []));
+    s.rewind("A new lockfile is fine.");
+    await s.started(2);
+    expect(left()).toEqual([["#4211 goes first."]]);
+    s.rewind("#4211 goes first.");
+    await s.started(3);
+    expect(left().at(-1)).toEqual([]);
+    await s.stop();
+
+    const other = session();
+    for (const text of ["one", "two"]) await other.turn(text);
+    other.rewind("two");
+    await other.started(5);
+    expect(other.posted.some((m) => m.type === "rewound")).toBe(false);
+    await other.stop();
+  }, 30_000);
+
+  it("counts a message from before the part of a long conversation the chat holds as left", async () => {
+    const id = randomUUID();
+    const folder = join(home, ".claude", "projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
+    const texts = ["#4211 goes first.", ...Array.from({ length: 200 }, (_, i) => `Look again, ${i}.`), "And again."];
+    let parentUuid: string | null = null;
+    const lines = texts.flatMap((text) =>
+      (["user", "assistant"] as const).map((type) => {
+        const message = { role: type, content: type === "user" ? text : [{ type: "text", text: "Ok." }] };
+        const uuid = randomUUID();
+        const entry = { ...{ type, uuid, parentUuid, message, sessionId: id, cwd: project }, isSidechain: false };
+        parentUuid = uuid;
+        return JSON.stringify({ ...entry, timestamp: new Date().toISOString() });
+      }),
+    );
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.jsonl`), `${lines.join("\n")}\n`);
+
+    const s = session(["--coordinator", "--resume", id]);
+    await s.wait(() => expect(s.words()).toContain("And again."));
+    expect(s.words()).not.toContain("#4211 goes first.");
+    await s.started(1);
+    s.rewind("And again.");
+    await s.wait(() => expect(s.posted.some((m) => m.type === "rewound")).toBe(true));
+    const [left] = s.posted.flatMap((m) => (m.type === "rewound" ? [m.left] : []));
+    expect(left).toContain("#4211 goes first.");
+    expect(left).not.toContain("And again.");
+    await s.stop();
+  }, 30_000);
+});
+
 describe("what MoonVane said to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" };
+  const ORDER = { who: "coordinator", label: "decided without you", word: "#4211 goes first" };
   const WAKE = { who: "moonvane", label: "wake", wake: { at: 1, headline: "#4220 ended a turn", more: 2 } };
 
   it("is still the coordinator's once the session is opened again, copied or rewound, and in History", async () => {
     const first = session();
     await first.sayTurn("Fix the date filter.", BRIEF);
     await first.sayTurn("08:58 #4220 ended a turn.", WAKE);
+    await first.sayTurn("Build on #4211's branch.", ORDER);
     await first.turn("Use UTC");
     const saw = [
       ["Fix the date filter.", BRIEF],
       ["08:58 #4220 ended a turn.", WAKE],
+      ["Build on #4211's branch.", ORDER],
       ["Use UTC", undefined],
     ];
     expect(first.said()).toEqual(saw);
+    expect(statSync(join(home, ".moonvane", "said.jsonl")).mode & 0o777).toBe(0o600);
     const id = String(first.ids().at(-1));
     await first.stop();
     expect(await historyPreview(id)).toMatchObject({ first: "Fix the date filter." });
@@ -390,7 +457,7 @@ describe("what MoonVane said to a session", () => {
 
     // The rewind's copy has ids of its own.
     const last = session(["--resume", rewound]);
-    await last.wait(() => expect(last.said()).toEqual(saw.slice(0, 2)));
+    await last.wait(() => expect(last.said()).toEqual(saw.slice(0, 3)));
     await last.stop();
   }, 30_000);
 
