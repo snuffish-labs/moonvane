@@ -42,6 +42,9 @@ Nothing has started yet:
 2. Press **Start 3 sessions** (⌘↵), in the chat or in Needs you. Each session gets a worktree of its own and starts on its
    brief, in the mode and on the model you picked on home.
 
+Beside the conversation, the **Overview** lists its sessions by what they need, with a line on each. Click one to open it.
+MoonVane builds the overview itself, so it costs no tokens.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 

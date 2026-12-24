@@ -1547,7 +1547,7 @@ type FocusOn = "suggestion" | "line" | "selection" | "files" | "diffs";
 function focusOf(target: EventTarget): FocusOn {
   if (!(target instanceof Element) || typing(target)) return "diffs";
   if (target.closest("[data-suggestion]")) return "suggestion";
-  if (inCode(target) || target.closest(".kd-review-add")) return "line";
+  if (inCode(target)) return "line";
   return target.closest(".kd-pull-walk") ? "files" : "diffs";
 }
 

@@ -98,7 +98,7 @@ const ENDED: Record<PullEnd, string> = {
   left: "Not asked any more · drafts not sent",
 };
 
-const counted = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
+export const counted = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
 
 /** What the session of your own pull request never pushed, in words; null for nothing. */
 export function unpushedWords(left: Unpushed | null): string | null {

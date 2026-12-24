@@ -1339,6 +1339,24 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+## SR · The sidebar's rail
+
+The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of
+its name under its ring. Snuffish asked for it on 2026-12-24 and picked the drawing with words the same day; tracking issue
+[#1431](https://github.com/snuffish-labs/moonvane/issues/1431).
+
+- ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
+  ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
+
+- **SR2.** The session's name stays in the title bar of a narrow window
+  ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
+
+- **SR3.** A word for each session on the rail, and the Needs you count
+  ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
+
+- **SR4.** The name, status, folder and key of what you point at or focus on the rail
+  ([#1435](https://github.com/snuffish-labs/moonvane/issues/1435)).
+
 ## PN · New plans
 
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
@@ -1454,7 +1472,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
   ([#1336](https://github.com/snuffish-labs/moonvane/issues/1336)).
 
-- **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
+- ✓ **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
   ([#1337](https://github.com/snuffish-labs/moonvane/issues/1337)).
 
 - **CO4.** MoonVane wakes it with facts, boards `CO-working`, `CO-card` and `CO-needs-card`
