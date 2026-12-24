@@ -176,6 +176,7 @@ import {
 } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const CloudReview = lazy(async () => ({ default: (await import("./cloud/CloudReview.js")).CloudReview }));
 const CloudView = lazy(async () => ({ default: (await import("./cloud/CloudView.js")).CloudView }));
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
@@ -643,6 +644,9 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
     .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
 
 const cloudWork = (id: string) => bridge().cloud.work(id);
+const cloudDiff = (id: string) => bridge().cloud.diff(id);
+const cloudLines = (id: string, blob: string) => bridge().cloud.lines(id, blob);
+const cloudImage = (id: string, blob: string) => bridge().cloud.image(id, blob);
 
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
@@ -653,12 +657,39 @@ function ShownCloud(props: {
   onError: (message: string) => void;
 }) {
   const session = props.cloud.find((c) => c.id === props.selected);
+  // The session whose Review shows; another row, or this one again later, starts on its own view.
+  const [reviewed, setReviewed] = useState<string | null>(null);
+  const id = session?.id ?? null;
+  // Review needs a pushed branch and the branch it started from to compare with.
+  const reviewable = !!session?.pushed && session.from !== null;
+  useEffect(() => {
+    if (id === null || !reviewable) return setReviewed(null);
+    // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "r") return;
+      e.preventDefault();
+      setReviewed((was) => (was === id ? null : id));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [id, reviewable]);
   if (!session) return null;
+  if (reviewed === session.id)
+    return (
+      <div className="kd-window-review">
+        <Suspense fallback={null}>
+          <ReadImage value={(blob) => cloudImage(session.id, blob)}>
+            <CloudReview session={session} diff={cloudDiff} lines={cloudLines} onBack={() => setReviewed(null)} />
+          </ReadImage>
+        </Suspense>
+      </div>
+    );
   return (
     <Suspense fallback={null}>
       <CloudView
         session={session}
         now={props.now}
+        onReview={reviewable ? () => setReviewed(session.id) : null}
         onOpen={() => openCloudWith(props.onError)(session.id)}
         onRemove={() => props.onRemove(session.id)}
         readWork={cloudWork}

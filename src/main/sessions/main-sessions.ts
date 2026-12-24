@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
-import { hunkOf } from "@moonvane/core/diff";
+import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
   folderHistory,
@@ -29,7 +29,7 @@ import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import { type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
-import { type CloudWatch, readWork } from "../cloud/cloud-watch.js";
+import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -103,6 +103,9 @@ const CLOUD_REMOVE = "cloud:remove";
 const CLOUD_CHECK = "cloud:check";
 const CLOUD_WORK = "cloud:work";
 const CLOUD_PULL = "cloud:pull";
+const CLOUD_DIFF = "cloud:diff";
+const CLOUD_LINES = "cloud:lines";
+const CLOUD_IMAGE = "cloud:image";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -689,6 +692,15 @@ export function serveSessions<
   handle(CLOUD_CHECK, () => cloudWatch.look());
   handle(CLOUD_WORK, (id) => readWork(cloudSessions.get(idOf(id))));
   handle(CLOUD_PULL, (id) => openExternal(cloudPullLink(cloudSessions.get(idOf(id)))));
+  handle(CLOUD_DIFF, (id) => readDiff(cloudSessions.get(idOf(id))));
+  handle(CLOUD_LINES, (id, blob) => {
+    if (typeof blob !== "string") throw new Error("MoonVane got a lines request it can't read.");
+    return blobLines(cloudSessions.get(idOf(id)).folder, blob);
+  });
+  handle(CLOUD_IMAGE, (id, blob) => {
+    if (typeof blob !== "string") throw new Error("MoonVane got an image request it can't read.");
+    return blobBase64(cloudSessions.get(idOf(id)).folder, blob);
+  });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);

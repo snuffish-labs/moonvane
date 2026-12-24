@@ -338,6 +338,9 @@ export function installBridge(data: BridgeData): void {
       check: refused,
       work: async (id) => data.cloudWork?.[id] ?? null,
       pull: refused,
+      diff: async () => diffs,
+      lines: refused,
+      image: refused,
     },
     workspaces: {
       on: (fn) => {

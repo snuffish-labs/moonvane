@@ -448,6 +448,15 @@ interface CloudBridge {
   work(id: string): Promise<CloudWork | null>;
   /** Opens the session's pull request on GitHub in the browser; rejects before it has one. */
   pull(id: string): Promise<void>;
+  /**
+   * What Review shows of the session: its branch against where it left the branch it started from, from the folder's
+   * clone. Rejects before the first push and where the start branch isn't known.
+   */
+  diff(id: string): Promise<FileDiff[]>;
+  /** A file's lines in the session's repository by its blob id, for "show more lines". */
+  lines(id: string, blob: string): Promise<string[]>;
+  /** A changed picture's bytes in base64, by its blob id now or before. */
+  image(id: string, blob: string): Promise<string>;
 }
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */

@@ -692,6 +692,9 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("cloud:work", "cloud-1")).toBeNull();
     expect(() => h.invoke("cloud:work", "cloud-9")).toThrow("No cloud session cloud-9");
     expect(() => h.invoke("cloud:pull", "cloud-1")).toThrow("Add a CSV export & tests has no pull request yet");
+    await expect(h.invoke("cloud:diff", "cloud-1")).rejects.toThrow("Nothing is pushed yet");
+    expect(() => h.invoke("cloud:lines", "cloud-1", 7)).toThrow("MoonVane got a lines request it can't read.");
+    expect(() => h.invoke("cloud:image", "cloud-9", "abc")).toThrow("No cloud session cloud-9");
 
     // Without a browser to open it in, no row is left.
     h.openExternal.mockRejectedValueOnce(new Error("No browser"));

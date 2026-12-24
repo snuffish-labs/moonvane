@@ -130,7 +130,7 @@ export function Diffs(props: {
             {...file(f)}
           />
         ))}
-        <SelectionComment onWrite={props.acts.onWrite} />
+        {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} />}
       </section>
     </WithRuler>
   );

@@ -12,6 +12,7 @@ import type { RingState } from "../../ui/components/StatusRing.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
+import { isMac, modKey } from "../keys.js";
 import "../chat/ended.css";
 import "../chat/receipt.css";
 import "../coordinator/under-turn.css";
@@ -48,6 +49,8 @@ type CloudViewProps = {
   readWork: (id: string) => Promise<CloudWork | null>;
   /** Opens the session's pull request on GitHub. */
   onOpenPull: () => void;
+  /** Shows Review of the branch; null while there is nothing to compare. */
+  onReview: (() => void) | null;
 };
 
 /** The rows a list shows before it says how many more there are. */
@@ -233,12 +236,26 @@ function OnGitHub(props: CloudViewProps) {
               Open on claude.ai
             </Button>
           )}
+          {props.onReview && (
+            <Button
+              variant={said === "done" ? "primary" : "secondary"}
+              kbd={modKey(isMac(), "R", true)}
+              onClick={props.onReview}
+            >
+              Review
+            </Button>
+          )}
           {pull && (
             <Button variant="secondary" onClick={props.onOpenPull}>
               Open pull request {pull.number}
             </Button>
           )}
         </div>
+        {props.onReview && said === "done" && (
+          <p className="kd-under-caption">
+            Review compares {session.branch} with {session.from}.
+          </p>
+        )}
       </div>
     );
   }

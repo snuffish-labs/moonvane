@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
-import { CLOUD_WATCH_MS, CloudWatch, readGitHub, readPushed, readWork } from "../../../src/main/cloud/cloud-watch.js";
+import {
+  CLOUD_WATCH_MS,
+  CloudWatch,
+  readDiff,
+  readGitHub,
+  readPushed,
+  readWork,
+} from "../../../src/main/cloud/cloud-watch.js";
 
 let root: string;
 beforeEach(() => {
@@ -138,6 +145,31 @@ describe("readWork", () => {
     });
     // Without a start branch there is nothing to compare with.
     expect(await readWork({ ...session, from: null, pushed })).toBeNull();
+  });
+});
+
+describe("readDiff", () => {
+  it("is the branch's changes since it left its start branch, without what the start branch got since", async () => {
+    const { cloud, work, session } = repositories();
+    await expect(readDiff(session)).rejects.toThrow("Nothing is pushed yet");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    writeFileSync(join(cloud, "csv.ts"), "export const csv = 1;\n");
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    // Main moves on after the branch left it: that isn't the session's work.
+    git(cloud, "checkout", "-q", "main");
+    writeFileSync(join(cloud, "other.ts"), "someone else\n");
+    commit(cloud, "Someone else's work", 350);
+    git(cloud, "push", "-q", "origin", "main");
+    const pushed = await readPushed(session);
+    const files = await readDiff({ ...session, pushed });
+    expect(files.map((f) => [f.path, f.status, f.added, f.removed])).toEqual([
+      ["a.txt", "modified", 1, 1],
+      ["csv.ts", "added", 1, 0],
+    ]);
+    // The folder's own files are as they were: nothing was checked out.
+    expect(git(work, "status", "--porcelain")).toBe("");
+    await expect(readDiff({ ...session, from: null, pushed })).rejects.toThrow("nothing to compare with");
   });
 });
 

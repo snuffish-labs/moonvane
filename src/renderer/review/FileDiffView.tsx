@@ -77,7 +77,8 @@ type FileDiffProps = {
 };
 
 /** What a file's diff tells the review it is in. */
-export type FileActs = Pick<FileComments, "onWrite" | "onAdd" | "onDiscard"> & {
+/** A review that only reads has none of the three that write comments. */
+export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDiscard">> & {
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
@@ -124,13 +125,15 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
         else views?.current.delete(file.path);
       }}
       viewed={{ on: viewed, changed, onToggle: () => acts.current.onToggle(file) }}
-      comments={{
-        ...{ drafts, writing, asked },
-        onWrite: (spot) => acts.current.onWrite(spot),
-        onAdd: (d) => acts.current.onAdd(d),
-        onDiscard: (d) => acts.current.onDiscard(d),
-        ...(suggestedNote !== undefined && { suggestedNote }),
-      }}
+      {...(acts.current.onWrite && {
+        comments: {
+          ...{ drafts, writing, asked },
+          onWrite: (spot) => acts.current.onWrite?.(spot),
+          onAdd: (d) => acts.current.onAdd?.(d),
+          onDiscard: (d) => acts.current.onDiscard?.(d),
+          ...(suggestedNote !== undefined && { suggestedNote }),
+        },
+      })}
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
       {...(revert && { revert: (hunk: Hunk) => revert(file.path, hunk) })}

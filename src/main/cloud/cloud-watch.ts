@@ -1,7 +1,7 @@
 // What GitHub has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
 // has, on a timer while a cloud session has a row. No Electron import, so tests read a real remote in a temp folder.
 
-import { git } from "@moonvane/core/diff";
+import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { readPull } from "./cloud-pull.js";
 import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
 
@@ -75,6 +75,19 @@ export async function readWork(session: Pick<CloudSession, "folder" | "from" | "
     })),
     commits: rows(log).map(([sha = "", ...subject]) => ({ sha, subject: subject.join("\t") })),
   };
+}
+
+/**
+ * What Review shows of a session: its branch against where it left the branch it started from, read from the folder's
+ * clone as `readWork` is. Rejects before the first push, and where the start branch isn't known.
+ */
+export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "pushed">): Promise<FileDiff[]> {
+  const { folder, from, pushed } = session;
+  if (!pushed) throw new Error("Nothing is pushed yet, so there is nothing to review");
+  if (!from)
+    throw new Error("This clone didn't know the branch the session started from, so there is nothing to compare with");
+  const base = (await git(folder, ["merge-base", `origin/${from}`, pushed.sha])).trim();
+  return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 
 /** Everything GitHub has of a session: its branch, and once that is pushed, its pull request. */

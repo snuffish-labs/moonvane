@@ -49,11 +49,12 @@ export function opener(
 /** The groups of board B2 for a file row. */
 export function fileMenu(
   f: FileDiff,
-  c: { viewed: boolean; onOpen: () => void; onCopy: () => void; onToggleViewed: () => void },
+  c: { viewed: boolean; onOpen: (() => void) | undefined; onCopy: () => void; onToggleViewed: () => void },
 ): MenuAction[][] {
   return [
     [
-      { label: "Open in editor", disabled: f.status === "deleted", onSelect: c.onOpen },
+      // None where MoonVane has no folder with the file in it.
+      ...(c.onOpen ? [{ label: "Open in editor", disabled: f.status === "deleted", onSelect: c.onOpen }] : []),
       { label: "Copy path", onSelect: c.onCopy },
     ],
     [{ label: c.viewed ? "Mark not viewed" : "Mark viewed", keys: "V", onSelect: c.onToggleViewed }],
