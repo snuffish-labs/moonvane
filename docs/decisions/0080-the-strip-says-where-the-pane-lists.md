@@ -1,4 +1,4 @@
-# 0077. The plan strip says where you are, and the Plan pane lists the phases
+# 0080. The plan strip says where you are, and the Plan pane lists the phases
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

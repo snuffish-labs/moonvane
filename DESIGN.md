@@ -279,7 +279,7 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
   percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
   is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
 - In a session that runs a plan's phase, the strip starts with where the session is (board `I-Plan`,
-  [decision 0077](docs/decisions/0077-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
+  [decision 0080](docs/decisions/0080-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
   pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
   while the pane shows. In it, a 14px link icon, the plan's name (its file when it has no title) in `--text-sm` weight 600
   `--fg`, a 14px status ring per phase (done or idle), and `Phase 2/5 · Payment service` in `--text-sm` `--fg-2`. This
