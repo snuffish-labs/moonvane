@@ -317,7 +317,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     await page.getByRole("button", { name: /Refund table/ }).click();
     await page.getByLabel("Message Claude").fill("Thanks");
     await page.getByRole("button", { name: "Send" }).click();
-    await page.waitForFunction("document.querySelector('textarea').value === ''");
+    await expect.poll(() => page.getByLabel("Message Claude").inputValue()).toBe("");
     expect(sent).toEqual([{ type: "answer", id: "c1", answer: { decision: "allow" } }, ["1", "Thanks"]]);
     expect(phones.list().map((p) => p.name)).toEqual(["iPhone"]);
     // Nothing the page's scripts can read gives the secret away.
