@@ -278,23 +278,26 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
   percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
   is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
-- In a session that runs a plan's phase, the strip starts with the plan: a 14px link icon and "PLAN" (caps, mono
-  `--text-xs` weight 600, `--fg-3`) and the file in mono `--text-sm` `--fg-2`, then a chip per phase: `--space-6`
-  tall, `--radius-full`, inline padding `--space-2`, gap `--space-2` between chips, `--text-sm` weight 600 with the
-  number in mono `--text-xs`. A chip not done has a `--rule` `--line` border and `--fg-2` text; a done one is
-  `--done` on `--done-surface` with "✓" before its number; this session's phase has a `--rule` `--pick` outline,
-  offset `--rule` (`aria-current="step"`). A plan file that can't be read says why in `--error` `--text-xs`, and the
-  chips stay as last read.
-- "PLAN docs/plan.md" is a button that shows or hides the **Plan pane**: `--plan-pane` wide, beside the chat, a
-  `--rule` `--line` hairline on its left. Its header is `--space-8` tall with inline padding `--space-4`: "Plan"
-  `--text-sm` weight 600, the plan's title and phase count in mono `--text-xs` `--fg-2`, quiet Screens and Review
-  at the right, then Maximize with a 14px icon. Maximized, the pane covers the session's chat and stage, its note and
-  rows stay `--plan-pane` wide in the middle, and the button is Restore with an `Esc` chip. Under a `--text-sm` `--fg-2` note, the phases are rows in a `--line` box with `--radius-2`: padding
-  `--space-2` `--space-3`, a 14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base`
-  weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). A phase
-  that wrote a handoff adds a link to it, "Handoff 1 → 2" in `--accent` `--text-sm` weight 600, a button with no box
-  that underlines on hover; this session's row says "Handoff not written yet" in `--text-sm` `--fg-2` until it has
-  one. This session's row is on `--pick-surface`.
+- In a session that runs a plan's phase, the strip starts with where the session is (board `I-Plan`,
+  [decision 0080](docs/decisions/0080-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
+  pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
+  while the pane shows. In it, a 14px link icon, the plan's name (its file when it has no title) in `--text-sm` weight 600
+  `--fg`, a 14px status ring per phase (done or idle), and `Phase 2/5 · Payment service` in `--text-sm` `--fg-2`. This
+  session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. A strip
+  under 800px and a plan of more than 12 phases have no rings, and what doesn't fit of the two texts is cut. A plan file that can't be read says why in `--error` `--text-xs` after
+  the button, and the rest stays as last read.
+- The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
+  header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono
+  `--text-xs` `--fg-2`, and at the right the stage's own actions, quiet: Hide plan, then Maximize with a 14px icon.
+  Maximized, the pane covers the session's chat and stage, its file and rows stay `--plan-pane` wide in the middle, and the
+  button is Restore with an `Esc` chip. Under the header, the plan file in mono `--text-xs` `--fg-2`, whole, on more lines
+  if it needs them.
+- The phases are rows in a `--line` box with `--radius-2`, padding `--space-2` `--space-3`, each with the same two lines: a
+  14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base` weight 600; then in mono
+  `--text-xs` `--fg-2` how it stands (Done, Under way, Handed off, Next or Not started) and the tokens its session holds or
+  used (`Done · 612k tokens`). A phase that wrote a handoff ends its second line with a link to it, "Handoff 1 → 2" in
+  `--accent` `--text-xs` weight 600, a button with no box that underlines on hover. This session's row is on
+  `--pick-surface`.
 
 ### Phase done card
 
@@ -367,6 +370,7 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 - A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
 - A split leads with its pane map (`--pane-map`, 38px square): a box per pane at its share of the layout, `--radius-1`, `--surface-raised` with a `--line-frame` border (`--accent` for the focused pane), the shown session's 12px ring in the middle.
 - Hovering a row with several sessions, or reaching it with the keyboard, slides its members out to the right (upwards from a row low in the list); a click alone leaves them with the pointer: a `--sidebar`-wide panel on `--surface-raised` with a `--line-pop` border and `--radius-2`, a caps header with an `l` chip (`→` with Vim keys off), a session row per member (`--radius-1`, no hairline), and a foot of key chips (`↵` open, `h` or `←` back) in `--text-xs` `--fg-3`. It slides in over `--motion-state`; under reduced motion it just appears. Below 960px a group or split keeps its rings or map on the rail, and the whole row is one button.
+- A coordinator's row (boards `CO-working` and `CO-session`) is a session row with its sessions' rows under it, always, and no slide-out or chevron. Theirs are session rows too, indented by `--ring-md` and `--space-2` so the ring stands in the words' column of the row above; the rule and the selected fill still go across the sidebar. Only the coordinator's has a key chip. Its status line is words and no age, on one line that is cut (`3 sessions · 2 working · 1 done`). A session's whose tests passed is `Done · tests ran, 318 passed` in `--fg-2` with no tick, since the ring has one; a failed or missing run reads as on any row. On the rail nothing is indented, and the rule between the group's rows goes.
 - Dragging (WS4): a plain row and each slide-out member drag (a grab cursor; a member ends in a 14px six-dot grip in `--fg-3`, and the slide-out's foot starts with "Drag onto a pane to place it"). A row a session is dragged over has a `--focus-width` `--pick` outline inside its edge. Under the rows, while a drag is on, "Drop here for its own row": `--text-sm` `--fg-2`, centred, padding `--space-3`, margin `--space-2`, a `--rule` dashed `--line-frame` edge (`--pick` while a session is over it), `--radius-2`.
 
 ### Divider
