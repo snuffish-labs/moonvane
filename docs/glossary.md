@@ -46,7 +46,7 @@ do.
 | Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
-| Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
+| Plan strip | The bar above a session with the context meter and, in a plan's session, the plan's name and which phase it is on. |
 | Proposal | The card on which a coordinator lists the sessions it would start, each with its brief, branch and paths. Nothing starts until you press Start. |
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
@@ -70,6 +70,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
+| Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
 | Your side | The part of the chat on your colour: your words with how the turn went under them, and the message box. The rest is Claude's side. |

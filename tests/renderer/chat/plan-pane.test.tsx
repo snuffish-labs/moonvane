@@ -28,7 +28,7 @@ const plan: PlanView = {
 const rows = () => within(screen.getByRole("list")).getAllByRole("listitem");
 
 describe("the Plan pane", () => {
-  it("lists the phases: this session's with its tokens, then Next and Not started", () => {
+  it("lists the phases: each with how it stands, this session's with its tokens", () => {
     render(
       <PlanPane
         split={false}
@@ -37,18 +37,17 @@ describe("the Plan pane", () => {
         onMaximize={vi.fn()}
         plan={plan}
         tokens={612_400}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={vi.fn()}
       />,
     );
     expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
-      "PlanCheckout rewrite · 5 phasesScreensReviewMaximize",
+      "Plan2 of 5 doneHide planMaximize",
     );
-    expect(screen.getByText(/^Read from the headings and checkboxes in/).textContent).toContain("docs/plan.md");
+    expect(screen.getByText("docs/plan.md")).toBeTruthy();
     expect(rows().map((r) => r.textContent)).toEqual([
       "1Map the cartDone",
-      "Done: 2Payment serviceSession 2 · 612k tokensHandoff not written yet",
+      "2Payment serviceDone · 612k tokens",
       "3Checkout UINext",
       "4ReceiptsNot started",
       "5Clean upNot started",
@@ -72,8 +71,7 @@ describe("the Plan pane", () => {
           onMaximize={vi.fn()}
           plan={plan}
           tokens={null}
-          onScreens={vi.fn()}
-          onReview={vi.fn()}
+          onHide={vi.fn()}
           onOpenHandoff={vi.fn()}
         />
       );
@@ -103,8 +101,7 @@ describe("the Plan pane", () => {
         onMaximize={vi.fn()}
         plan={plan}
         tokens={null}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={vi.fn()}
       />,
     );
@@ -117,14 +114,13 @@ describe("the Plan pane", () => {
         onMaximize={vi.fn()}
         plan={edited}
         tokens={null}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={vi.fn()}
       />,
     );
     expect(rows().map((r) => r.textContent?.replace(/^.*?\d/, ""))).toEqual([
       "Map the cartDone",
-      "Payment serviceSession 2Handoff not written yet",
+      "Payment serviceDone",
       "Checkout UIDone",
       "ReceiptsNext",
       "Clean upNot started",
@@ -149,8 +145,7 @@ describe("the Plan pane", () => {
         onMaximize={vi.fn()}
         plan={handedOff}
         tokens={612_400}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={onOpenHandoff}
       />,
     );
@@ -158,17 +153,46 @@ describe("the Plan pane", () => {
       rows()
         .map((r) => r.textContent)
         .slice(0, 2),
-    ).toEqual([
-      "1Map the cartSession 1 · 318k tokensHandoff 1 → 2",
-      "Done: 2Payment serviceSession 2 · 612k tokensHandoff 2 → 3",
-    ]);
+    ).toEqual(["1Map the cartDone · 318k tokensHandoff 1 → 2", "2Payment serviceDone · 612k tokensHandoff 2 → 3"]);
     fireEvent.click(screen.getByRole("button", { name: "Handoff 1 → 2" }));
     expect(onOpenHandoff).toHaveBeenCalledWith(file);
   });
 
-  it("goes back to the screens and to Review from its header", () => {
-    const onScreens = vi.fn();
-    const onReview = vi.fn();
+  it("says a phase is under way, or handed off, while the plan file doesn't tick it", () => {
+    const open = {
+      ...plan,
+      phases: plan.phases.map((p) => ({ ...p, done: false })),
+      handoffs: [{ number: 1, file: "1-to-2.md", tokens: 318_000 }],
+    };
+    const pane = (shown: PlanView) => (
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
+        plan={shown}
+        tokens={197_000}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />
+    );
+    const { rerender } = render(pane(open));
+    expect(
+      rows()
+        .map((r) => r.textContent)
+        .slice(0, 3),
+    ).toEqual([
+      "1Map the cartHanded off · 318k tokensHandoff 1 → 2",
+      "2Payment serviceUnder way · 197k tokens",
+      "3Checkout UINext",
+    ]);
+    // This session's own phase, once it wrote its handoff.
+    rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000 }] }));
+    expect(rows()[1]?.textContent).toBe("2Payment serviceHanded off · 197k tokensHandoff 2 → 3");
+  });
+
+  it("hides from its header", () => {
+    const onHide = vi.fn();
     render(
       <PlanPane
         split={false}
@@ -177,14 +201,12 @@ describe("the Plan pane", () => {
         onMaximize={vi.fn()}
         plan={plan}
         tokens={null}
-        onScreens={onScreens}
-        onReview={onReview}
+        onHide={onHide}
         onOpenHandoff={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Screens" }));
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
-    expect([onScreens.mock.calls.length, onReview.mock.calls.length]).toEqual([1, 1]);
+    fireEvent.click(screen.getByRole("button", { name: "Hide plan" }));
+    expect(onHide).toHaveBeenCalledOnce();
   });
 });
 
@@ -203,8 +225,7 @@ describe("a phase's menu", () => {
         onMaximize={vi.fn()}
         plan={handedOff}
         tokens={null}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={onOpenHandoff}
       />,
     );
@@ -226,8 +247,7 @@ describe("a phase's menu", () => {
         onMaximize={vi.fn()}
         plan={handedOff}
         tokens={null}
-        onScreens={vi.fn()}
-        onReview={vi.fn()}
+        onHide={vi.fn()}
         onOpenHandoff={vi.fn()}
       />,
     );

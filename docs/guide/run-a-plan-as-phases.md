@@ -102,13 +102,15 @@ MoonVane looks for `docs/plan.md`, `plan.md` and the files in `docs/plans/`, in 
 
 ## Follow it
 
-The plan strip across the top of the session shows **PLAN** with the file, then a chip per phase: done ones ticked,
-this session's outlined. The chips follow the file, so a box Claude ticks shows at once.
+The plan strip across the top of the session says where it is in the plan: the plan's name, a ring per phase, ticked
+once it is done, and the phase this session runs, such as **Phase 2/5 · Payment service**. It follows the file, so a box
+Claude ticks shows at once.
 
-Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
-with the tokens its context holds, then Done, Next or Not started. A phase that wrote a handoff shows the tokens it used
-and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the row for **Open handoff**. **Screens** hides the pane; **Review** opens the
-Review tab; **Maximize** gives the phases the whole session until **Restore** or Esc.
+Press it to show or hide the **Plan pane** beside the chat. It names the plan file and lists each phase as Done, Under
+way, Handed off, Next or Not started; this session's row is filled and has the tokens its context holds. A phase that
+wrote a handoff shows the tokens it used and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the
+row for **Open handoff**. **Hide plan** hides the pane; **Maximize** gives the phases the whole session until **Restore**
+or Esc.
 
 ## When a phase is done
 

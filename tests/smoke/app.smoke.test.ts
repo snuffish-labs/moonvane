@@ -547,16 +547,14 @@ describe("the built app", () => {
     try {
       expect(run.id).toBeTruthy();
       await page.locator(".kd-sidebar").getByText("plan-repo").click({ timeout: 5_000 });
-      await page.getByText("Smoke Plan · 2 phases").waitFor({ timeout: 5_000 });
+      await page.getByRole("button", { name: /^Smoke Plan Phase 1\/2/ }).waitFor({ timeout: 5_000 });
       await page.getByRole("region", { name: "Plan pane" }).getByText("Setup").waitFor({ timeout: 5_000 });
       // Main refuses to read arbitrary handoff paths it didn't write or start from.
       await expect(page.evaluate(`moonvane.handoff.read(${JSON.stringify(handoffFile)})`)).rejects.toThrow(
         /reads only handoffs it wrote or started from/,
       );
-      // Opening Review from the Plan pane switches cleanly without page errors.
-      await page.getByRole("region", { name: "Plan pane" }).getByRole("button", { name: "Review" }).click({
-        timeout: 5_000,
-      });
+      // Opening Review from the title bar, over the Plan pane, switches cleanly without page errors.
+      await page.getByRole("button", { name: /^Review/ }).click({ timeout: 5_000 });
       await page.getByRole("region", { name: "Review changes" }).waitFor({ timeout: 5_000 });
       await page.locator(".kd-crumb-back").click({ timeout: 5_000 });
       expect(errors).toEqual([]);
