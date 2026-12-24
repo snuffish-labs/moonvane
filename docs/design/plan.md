@@ -1731,6 +1731,35 @@ the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 - ✓ **WT8.** The guide page, and two sessions on one file tested end to end
   ([#1599](https://github.com/snuffish-labs/moonvane/issues/1599)).
 
+## PH · MoonVane on your iPhone
+
+See your sessions, answer Needs you and write to a session from an iPhone, while everything keeps running on the
+computer. Snuffish picked a web app over Tailscale on 2026-12-24; why, and what guards the computer, is in
+[decision NNNN](../decisions/NNNN-the-phone-page-comes-from-moonvane-over-tailscale.md), and the tracking issue is
+[#1643](https://github.com/snuffish-labs/moonvane/issues/1643). PH2 lands alone, then PH3 to PH5 as one pull request, then
+PH6 and PH7.
+
+- **PH1.** The decision, this plan and the boards `PH-*`, once Snuffish has picked from three directions
+  ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)).
+
+- **PH2.** A paired phone reaches MoonVane, and nothing else does
+  ([#1645](https://github.com/snuffish-labs/moonvane/issues/1645)).
+
+- **PH3.** Sessions and Needs you on the phone, read only
+  ([#1646](https://github.com/snuffish-labs/moonvane/issues/1646)).
+
+- **PH4.** Answer from the phone
+  ([#1647](https://github.com/snuffish-labs/moonvane/issues/1647)).
+
+- **PH5.** Read and write to a session from the phone
+  ([#1648](https://github.com/snuffish-labs/moonvane/issues/1648)).
+
+- **PH6.** A notification on the phone when something needs you
+  ([#1649](https://github.com/snuffish-labs/moonvane/issues/1649)).
+
+- **PH7.** Keep the computer awake while a session works, and the guide page
+  ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
