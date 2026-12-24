@@ -16,6 +16,7 @@ import type { StoredSession } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
+import { CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   foldersOf,
   idOf,
@@ -161,6 +162,13 @@ function createHarness(
     even: vi.fn(),
     pin: vi.fn(),
   };
+  let cloudIds = 0;
+  const cloudSessions = new CloudSessions({
+    file: join(root, "cloud-sessions.json"),
+    newId: () => `cloud-${++cloudIds}`,
+    now: () => 1_000,
+    onChange: () => undefined,
+  });
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
     diff: vi.fn(async () => []),
@@ -279,6 +287,7 @@ function createHarness(
     worktrees,
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
+    cloudSessions,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     isWorktree: (cwd) => cwd.endsWith("4211-date-filter"),
@@ -334,6 +343,7 @@ function createHarness(
   };
 
   return {
+    root,
     api,
     inbox,
     reopenReview,
@@ -346,6 +356,7 @@ function createHarness(
     landings,
     limits,
     workspaceStore,
+    cloudSessions,
     knownFolders,
     reviews,
     looked,
@@ -561,10 +572,38 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:read", h.repoA)).toMatchObject({
       cloud: { repository: "acme/shop-web", from: null },
     });
-    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
-    expect(h.openExternal).toHaveBeenCalledExactlyOnceWith(
-      "https://claude.ai/code?prompt=Add+a+CSV+export+%26+tests&repositories=acme%2Fshop-web",
+    // The row is in the file by the time the browser opens.
+    h.openExternal.mockImplementationOnce(async () => {
+      expect(JSON.parse(readFileSync(join(h.root, "cloud-sessions.json"), "utf8")).sessions).toHaveLength(1);
+    });
+    expect(await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" })).toBe("cloud-1");
+    const row = { id: "cloud-1", name: "Add a CSV export & tests", task: "Add a CSV export & tests" };
+    expect(await h.invoke("cloud:list")).toEqual([
+      {
+        ...{ ...row, repository: "acme/shop-web", folder: h.repoA },
+        ...{ branch: "claude/add-a-csv-export-tests", from: null, openedAt: 1_000 },
+      },
+    ]);
+    const [[link]] = h.openExternal.mock.calls as unknown as [[string]];
+    const opened = new URL(link);
+    expect(`${opened.origin}${opened.pathname}`).toBe("https://claude.ai/code");
+    expect(opened.searchParams.get("repositories")).toBe("acme/shop-web");
+    expect(opened.searchParams.get("prompt")).toMatch(
+      /^Add a CSV export & tests\n\nHow to report\.[\s\S]*Work on the branch claude\/add-a-csv-export-tests\./,
     );
+    // The task again, for one that was never sent.
+    await h.invoke("cloud:show", "cloud-1");
+    expect(h.openExternal).toHaveBeenLastCalledWith(link);
+    expect(() => h.invoke("cloud:show", "cloud-9")).toThrow("No cloud session cloud-9");
+
+    // Without a browser to open it in, no row is left.
+    h.openExternal.mockRejectedValueOnce(new Error("No browser"));
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" })).rejects.toThrow("No browser");
+    expect(await h.invoke("cloud:list")).toHaveLength(1);
+    await h.invoke("cloud:remove", "cloud-1");
+    expect(await h.invoke("cloud:list")).toEqual([]);
+    h.openExternal.mockClear();
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
 
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
     await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(

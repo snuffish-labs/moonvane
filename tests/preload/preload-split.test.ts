@@ -112,7 +112,7 @@ const PRIVILEGED_TOP_KEYS = [
   "markDone",
   "folderOf",
   "folderAt",
-  "openCloud",
+  "cloud",
   "pathOf",
   "workspaces",
   "pickFolder",

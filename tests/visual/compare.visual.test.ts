@@ -1367,7 +1367,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
-  ...{ "CO-conflict": clockAt(13, 15) },
+  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1455,6 +1455,25 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           refused: "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
         },
       },
+    },
+  },
+  {
+    board: "CL-rows",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        {
+          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
+          folder: "/Users/me/code/shop-web",
+          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
+          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
+        },
+      ],
     },
   },
   {

@@ -58,6 +58,7 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
+import type { CloudSession } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -72,6 +73,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
+import { CloudView } from "./cloud/CloudView.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
@@ -135,8 +137,10 @@ import { useRowOrder } from "./window/row-order.js";
 import {
   ageOf,
   askedInChats,
+  cloudRows,
   commentsOn,
   folderName,
+  isCloud,
   movedSince,
   nameOf,
   oneRowEach,
@@ -503,11 +507,13 @@ function HomeView(
   props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
+    /** A cloud session was opened on claude.ai: its row is the one to show. */
+    onCloud: (id: string) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
   },
 ) {
-  const { onStarted, onReview, onError, covered, newPlan, ...home } = props;
+  const { onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
   return (
@@ -524,8 +530,9 @@ function HomeView(
         home.draft.clear();
       }}
       onOpenCloud={async (cwd, task) => {
-        await bridge().openCloud(cwd, task);
+        const id = await bridge().cloud.start(cwd, task);
         home.draft.clear();
+        onCloud(id);
       }}
       openPlans={bridge().plan.open}
       onRunPlan={(at, first, file) =>
@@ -572,17 +579,69 @@ function useStartFrom(
   );
 }
 
-/** Sidebar entries that show a view of the window's own instead of a session. */
-const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS || id === DEVOPS;
+/** Sidebar entries that show a view of the window's own instead of a session; a cloud session has no session here. */
+const ownView = (id: string | null) =>
+  id === NEEDS_YOU || id === HISTORY || id === PULLS || id === DEVOPS || isCloud(id);
+
+/** The cloud sessions main keeps, newest first (decision 1546), and how the window removes one's row. */
+function useCloudSessions(onError: (message: string) => void) {
+  const [cloud, setCloud] = useState<readonly CloudSession[]>([]);
+  useEffect(
+    () => bridge().cloud.on(setCloud, (err) => onError(`Couldn't read the cloud sessions: ${errorText(err)}`)),
+    [onError],
+  );
+  const remove = useCallback(
+    (id: string) =>
+      void bridge()
+        .cloud.remove(id)
+        .catch((err: unknown) => onError(`Couldn't remove the row: ${errorText(err)}`)),
+    [onError],
+  );
+  return { cloud, remove };
+}
+
+/** A cloud session has only its row to remove; every other row's actions are its session's. */
+const withCloudRows = (actions: RowActions, remove: (id: string) => void): RowActions => ({
+  ...actions,
+  archive: (id) => (isCloud(id) ? remove(id) : actions.archive(id)),
+});
+
+/** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
+function ShownCloud(props: {
+  cloud: readonly CloudSession[];
+  selected: string | null;
+  now: number;
+  onRemove: (id: string) => void;
+  onError: (message: string) => void;
+}) {
+  const session = props.cloud.find((c) => c.id === props.selected);
+  if (!session) return null;
+  return (
+    <CloudView
+      session={session}
+      now={props.now}
+      onOpen={() =>
+        void bridge()
+          .cloud.show(session.id)
+          .catch((err: unknown) => props.onError(`Couldn't open claude.ai: ${errorText(err)}`))
+      }
+      onRemove={() => props.onRemove(session.id)}
+    />
+  );
+}
 
 /** What the sidebar shows as selected: what the user picked while it is there, else the first row's session. */
 function useSelected(
   sessions: readonly SessionSnapshot[],
   rows: readonly SessionEntry[],
+  cloud: readonly CloudSession[],
   onError: (message: string) => void,
 ): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
-  const there = ownView(picked) || sessions.some((s) => s.info.id === picked);
+  // A cloud session's row can be removed while it shows.
+  const there = isCloud(picked)
+    ? cloud.some((c) => c.id === picked)
+    : ownView(picked) || sessions.some((s) => s.info.id === picked);
   const selected = picked === HOME ? null : there ? picked : (rows[0]?.id ?? null);
   useLaunchView({
     sessions: sessions.map((s) => s.info),
@@ -1604,8 +1663,11 @@ function App({ views }: { views: SessionViews }) {
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
   const entries = useRows(sessions, now, reviews, comments, views.limits);
-  const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
-  const [selected, setShown] = useSelected(sessions, entries, setNotice);
+  const local = useWorkspaceRows(entries, setNotice);
+  const { resizeTo } = local;
+  const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
+  const rows = [...cloudRows(cloud, now), ...local.rows];
+  const [selected, setShown] = useSelected(sessions, entries, cloud, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
   const known = useRef(sessions);
   known.current = sessions;
@@ -1972,7 +2034,7 @@ function App({ views }: { views: SessionViews }) {
     }
   };
   const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, maximize, notice: setNotice });
-  const rowActions: RowActions = {
+  const sessionActions: RowActions = {
     newIn: (id) => {
       const info = infoOf(id);
       if (info) openHome(info.cwd);
@@ -2012,6 +2074,7 @@ function App({ views }: { views: SessionViews }) {
         });
     },
   };
+  const rowActions = withCloudRows(sessionActions, removeCloud);
   const showChat = (id: string) => {
     setReviewing(false);
     pages.show("Conversation");
@@ -2200,6 +2263,7 @@ function App({ views }: { views: SessionViews }) {
           </ReadAvatar>
         </Suspense>
       )}
+      <ShownCloud cloud={cloud} selected={selected} now={now} onRemove={removeCloud} onError={setNotice} />
       {selected === DEVOPS && (
         <Suspense fallback={null}>
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
@@ -2343,6 +2407,7 @@ function App({ views }: { views: SessionViews }) {
           onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
           now={now}
           onStarted={started}
+          onCloud={setPicked}
           onReview={(id) => {
             setPicked(id);
             setReviewing(true);

@@ -35,6 +35,8 @@ interface MenuContext {
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
   const { mac, vimKeys, actions } = c;
+  // Its work is on claude.ai and GitHub: the row is all there is here.
+  if (s.cloud) return [[{ label: "Remove the row", destructive: true, onSelect: () => actions.archive(s.id) }]];
   const place = (label: string, key: "v" | "s" | "t"): MenuAction => ({
     label,
     ...(vimKeys ? { keys: key.toUpperCase() } : {}),

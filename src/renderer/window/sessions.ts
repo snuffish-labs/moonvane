@@ -1,4 +1,5 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
+import type { CloudSession } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { type AskedInChat, asksYou, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
@@ -260,6 +261,27 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
     if (!focus) return [];
     const pin = w.pinned !== undefined && { pinned: w.pinned };
     return [{ id: w.id, sessions, panes, dividers: lines, focus, ...pin }];
+  });
+}
+
+/** Whether an id is a cloud session's: main makes them, and no session on this computer has one like it. */
+export const isCloud = (id: string | null): id is string => id?.startsWith("cloud-") === true;
+
+/**
+ * The cloud sessions as rows of their own, newest first (decision 1546): what GitHub shows of each and since when,
+ * and the repository and branch in the path's place.
+ */
+export function cloudRows(sessions: readonly CloudSession[], now: number): WorkspaceEntry[] {
+  return sessions.map((s) => {
+    const entry: SessionEntry = {
+      ...{ id: s.id, name: s.name, ring: "idle", status: "Opened on claude.ai" },
+      age: ageOf(Math.max(0, now - s.openedAt)),
+      path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
+      project: "claude.ai",
+      activeAt: s.openedAt,
+      cloud: true,
+    };
+    return { id: s.id, sessions: [entry], panes: [], dividers: [], focus: entry };
   });
 }
 

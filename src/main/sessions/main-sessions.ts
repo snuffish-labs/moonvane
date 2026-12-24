@@ -26,7 +26,8 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { cloudLink, readCloudStart } from "../cloud/cloud-start.js";
+import { type CloudSessions, cloudSessionLink } from "../cloud/cloud-sessions.js";
+import { readCloudStart } from "../cloud/cloud-start.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -93,6 +94,9 @@ const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
 const CLOUD_OPEN = "cloud:open";
+const CLOUD_LIST = "cloud:list";
+const CLOUD_SHOW = "cloud:show";
+const CLOUD_REMOVE = "cloud:remove";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -264,6 +268,7 @@ export interface MainSessionsDeps<
   worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
+  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -365,6 +370,7 @@ export function serveSessions<
     worktrees,
     first,
     workspaceStore,
+    cloudSessions,
     knownFolders,
     isTeammates,
     isWorktree,
@@ -603,10 +609,23 @@ export function serveSessions<
     const { cwd, task } = recordOf(arg);
     if (typeof task !== "string" || task.trim() === "") throw new Error("A cloud session needs a task");
     // Read again here, so the page can't have claude.ai opened on a repository of its own choosing.
-    const cloud = await readCloudStart(knownFolders.check(cwd, home));
+    const folder = knownFolders.check(cwd, home);
+    const cloud = await readCloudStart(folder);
     if ("refused" in cloud) throw new Error(cloud.refused);
-    await openExternal(cloudLink(cloud.repository, task));
+    // The row first: once the browser has the task, nothing tells MoonVane whether it was sent.
+    const start = { repository: cloud.repository, folder, from: cloud.from?.branch ?? null };
+    const session = await cloudSessions.add(start, task);
+    try {
+      await openExternal(cloudSessionLink(session));
+    } catch (err) {
+      await cloudSessions.remove(session.id);
+      throw err;
+    }
+    return session.id;
   });
+  handle(CLOUD_LIST, () => cloudSessions.list());
+  handle(CLOUD_SHOW, (id) => openExternal(cloudSessionLink(cloudSessions.get(idOf(id)))));
+  handle(CLOUD_REMOVE, (id) => cloudSessions.remove(idOf(id)));
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);

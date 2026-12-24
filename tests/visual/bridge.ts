@@ -32,6 +32,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
+import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../src/main/plans/plans.js";
@@ -127,6 +128,8 @@ export type BridgeData = {
   notes?: Record<string, RepositoryNotes>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
+  /** The saved cloud sessions, newest first. */
+  cloud?: CloudSession[];
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
@@ -292,7 +295,15 @@ export function installBridge(data: BridgeData): void {
     worksIn: async () => data.worksIn ?? { branch: null, remote: null },
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
-    openCloud: async () => undefined,
+    cloud: {
+      on: (fn) => {
+        fn(data.cloud ?? []);
+        return () => undefined;
+      },
+      start: refused,
+      show: refused,
+      remove: refused,
+    },
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.
