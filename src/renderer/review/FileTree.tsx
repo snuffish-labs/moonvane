@@ -127,16 +127,15 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
-  const marksOf = (files: FileDiff[]) => ({
-    suggested: files.some((f) => suggested?.has(f.path)),
-    comments: sum(files, (f) => comments.get(f.path) ?? 0),
-  });
   /** The sum of what a folded row holds. A chapter's lines aren't counted: its minutes say how long it is. */
   const held = (row: Holder) => {
     const files = filesIn(row);
     return (
       <>
-        <FileMarks {...marksOf(files)} />
+        <FileMarks
+          suggested={files.some((f) => suggested?.has(f.path))}
+          comments={sum(files, (f) => comments.get(f.path) ?? 0)}
+        />
         {row.kind === "folder" && <FileCounts adds={sum(files, (f) => f.added)} dels={sum(files, (f) => f.removed)} />}
       </>
     );
