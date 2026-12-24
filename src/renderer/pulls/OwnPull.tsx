@@ -2,6 +2,7 @@ import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
@@ -26,7 +27,7 @@ function AheadOfFiles(props: { pull: InboxPull; claude: SessionClient } & Pick<Y
     let current = true;
     fixState.current({ organization, repositoryId, id }).then(
       (fix) => current && setRead({ ahead: fix?.ahead.length ?? 0 }),
-      (err: unknown) => current && setRead({ error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => current && setRead({ error: errorText(err) }),
     );
     return () => {
       current = false;

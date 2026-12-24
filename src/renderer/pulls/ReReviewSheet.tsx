@@ -3,10 +3,9 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { useLate } from "./refused.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
  * Mounted while open. `draft` is MoonVane's first take on the note; Azure DevOps mentions every one of `reviewers` ahead

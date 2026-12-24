@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import type { BoardGroup } from "../../../shared/settings.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { MoveMenu, useChangeSheet } from "../item/Move.js";
 import type { Place } from "../place.js";
 import { boardOf, type Column } from "./board-columns.js";

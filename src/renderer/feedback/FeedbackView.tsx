@@ -5,6 +5,7 @@ import type { FeedbackReport, FeedbackSent } from "../../main/feedback/feedback.
 import type { Mark } from "../../shared/marks.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { errorText } from "../error-text.js";
 import { modKey, typing } from "../keys.js";
 import { anchorOf } from "./draw.js";
 import "./feedback.css";
@@ -102,7 +103,7 @@ export function FeedbackView(props: FeedbackViewProps) {
       });
       props.onSent(sent);
     } catch (err) {
-      setError(`Couldn't save the feedback: ${err instanceof Error ? err.message : String(err)}`);
+      setError(`Couldn't save the feedback: ${errorText(err)}`);
       setSending(false);
     }
   };
@@ -135,9 +136,7 @@ export function FeedbackView(props: FeedbackViewProps) {
     const read = await Promise.allSettled(files.map(readPng));
     setReading((n) => n - 1);
     setMore((m) => [...m, ...read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))]);
-    const why = read.flatMap((r) =>
-      r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : [],
-    );
+    const why = read.flatMap((r) => (r.status === "rejected" ? [errorText(r.reason)] : []));
     if (why.length > 0) setMoreError(why.join(" "));
   };
   const addNow = useRef(addFiles);

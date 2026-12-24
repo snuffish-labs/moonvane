@@ -2,6 +2,7 @@ import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
+import { errorText } from "../error-text.js";
 import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
@@ -30,7 +31,7 @@ export function useChecks(key: string, onError: (message: string) => void) {
     try {
       setTicked(readChecks(key));
     } catch (err) {
-      onError(`Couldn't read your ticked checks: ${err instanceof Error ? err.message : String(err)}`);
+      onError(`Couldn't read your ticked checks: ${errorText(err)}`);
     }
   }, [key]);
   return {
@@ -41,7 +42,7 @@ export function useChecks(key: string, onError: (message: string) => void) {
       try {
         writeChecks(key, next);
       } catch (err) {
-        onError(`Couldn't keep your ticked checks: ${err instanceof Error ? err.message : String(err)}`);
+        onError(`Couldn't keep your ticked checks: ${errorText(err)}`);
       }
     },
   };

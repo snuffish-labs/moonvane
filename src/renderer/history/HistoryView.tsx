@@ -16,6 +16,7 @@ import { copyText, type Report, ReportButton } from "../../ui/components/ReportB
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
+import { errorText } from "../error-text.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
@@ -95,8 +96,6 @@ function useMatches(
   }, [history, sessions, query, onError]);
   return matches;
 }
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 type Preview = { preview: SessionPreview } | { error: string };
 

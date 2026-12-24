@@ -4,6 +4,7 @@
 import type { RateLimit } from "@moonvane/core/protocol";
 import { type CSSProperties, useEffect, useState } from "react";
 import type { DaySpend } from "../../main/sessions/spend.js";
+import { errorText } from "../error-text.js";
 import type { SessionUsage, WindowMeter } from "./UsageMeters.js";
 import { dayLabel, percent, resetsIn, tokenCount } from "./usage.js";
 
@@ -21,7 +22,7 @@ function SpendByDay({ spendByDay, now }: { spendByDay: () => Promise<DaySpend[]>
   const [days, setDays] = useState<DaySpend[] | { error: string } | null>(null);
   useEffect(() => {
     spendByDay().then(setDays, (err: unknown) =>
-      setDays({ error: `Couldn't read the spend by day: ${err instanceof Error ? err.message : String(err)}` }),
+      setDays({ error: `Couldn't read the spend by day: ${errorText(err)}` }),
     );
   }, [spendByDay]);
   if (days === null) return null;

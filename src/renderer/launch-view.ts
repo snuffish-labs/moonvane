@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import type { OpenAt } from "../shared/settings.js";
+import { errorText } from "./error-text.js";
 import { HOME, NEEDS_YOU } from "./window/Window.js";
 
 /** Where the window keeps the folder of the session it showed last, for Open at launch's Last session. */
@@ -41,7 +42,7 @@ export function useLaunchView(p: {
   useEffect(() => {
     readOpenAt().then(setOpenAt, (err: unknown) => {
       done.current = true;
-      onError(`Couldn't read Open at launch: ${err instanceof Error ? err.message : String(err)}`);
+      onError(`Couldn't read Open at launch: ${errorText(err)}`);
     });
   }, [readOpenAt, onError]);
   useEffect(() => {

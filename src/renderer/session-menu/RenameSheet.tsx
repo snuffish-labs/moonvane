@@ -3,8 +3,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type FormEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+import { errorText } from "../error-text.js";
 
 /**
  * Mounted while open, so each open starts from the name the user gave the session, if any. A blank name gives it back

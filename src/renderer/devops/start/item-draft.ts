@@ -5,7 +5,7 @@ import type { ExplainedBuild, FailedStep, WorkItemDetails, WorkItemKey } from "@
 import type { SessionItem } from "../../../main/sessions/sessions.js";
 import { itemNamed } from "../../../shared/copied.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { contextOf } from "./context.js";
 import type { ContextPart } from "./message.js";
 

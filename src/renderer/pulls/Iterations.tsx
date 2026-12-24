@@ -3,12 +3,11 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { ageOf } from "../window/sessions.js";
 import { ChangedSince, changedSince } from "./Threads.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Claude's read of a push while it comes, once it has, or why it couldn't. */
 export type PushReading =

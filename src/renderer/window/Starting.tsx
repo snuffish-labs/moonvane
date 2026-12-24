@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { errorText } from "../error-text.js";
 import type { StartingSlotProps } from "../session/types.js";
 import { shortPath } from "./sessions.js";
 
@@ -123,7 +124,7 @@ function Failed({ error, retry }: { error: string | null; retry: () => Promise<v
           setRetrying(true);
           setRetryError(null);
           retry()
-            .catch((err: unknown) => setRetryError(err instanceof Error ? err.message : String(err)))
+            .catch((err: unknown) => setRetryError(errorText(err)))
             .finally(() => setRetrying(false));
         }}
       >

@@ -9,6 +9,7 @@ import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useWaited } from "../chat/WaitingBand.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import "./follow.css";
 
@@ -21,8 +22,6 @@ export type FollowSource = Pick<ItemsBridge, "link" | "move"> &
 
 /** What came of a change: `over` when sending it again can't help. */
 type Result = { state: "sent" } | { state: "not"; why: string; over: boolean; refused?: true };
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function resultOf(answer: Linked | Moved | Waits): Result {
   switch (answer.state) {

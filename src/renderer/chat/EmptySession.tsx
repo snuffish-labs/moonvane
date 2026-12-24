@@ -7,6 +7,7 @@ import type { LastSession, SessionFolder } from "../../main/sessions/session-fol
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../../ui/spark-geometry.js";
+import { errorText } from "../error-text.js";
 import { plainText } from "../history/plain-text.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { useMoon } from "./moon.js";
@@ -22,8 +23,6 @@ export interface EmptyActions {
   /** Goes on with a past session, as History's Reopen does, and shows it; rejects with why it couldn't. */
   onContinue: (sessionId: string) => Promise<void>;
 }
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
  * The session's folder, read once `ready`, and again when the view is shown again or the window gets the focus back:

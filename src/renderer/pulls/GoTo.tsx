@@ -3,13 +3,13 @@ import type { FileDiff } from "@moonvane/core";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { errorText } from "../error-text.js";
 import { fuzzyMatch } from "../fuzzy.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
 import type { Place } from "../review/Diffs.js";
 import { gapsOf } from "../review/gaps.js";
 import { isGenerated } from "../review/generated.js";
-import { errorText } from "../review/menus.js";
 import { type DiffSymbol, symbolsOf } from "../review/symbols.js";
 import type { ReviewTab } from "./Threads.js";
 import "../palette/palette.css";
@@ -195,7 +195,7 @@ function useSymbols(on: boolean, files: readonly FileDiff[], lines: (blob: strin
       all.forEach((r, i) => {
         const path = toRead[i]?.path ?? "";
         if (r.status === "fulfilled") list.push(...r.value.map((s) => ({ ...s, path })));
-        else errors.push(`${path}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+        else errors.push(`${path}: ${errorText(r.reason)}`);
       });
       setSymbols({ list, errors });
     });
