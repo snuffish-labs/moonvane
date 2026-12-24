@@ -115,7 +115,10 @@ function createHarness(
     continueFrom: vi.fn(async () => "4"),
     open: vi.fn(() => [{ resume: OPEN }]),
   };
-  const coordinators = { of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() };
+  const coordinators = {
+    ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
+    ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
+  };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const workspaceStore = {
     list: vi.fn(() => []),
@@ -652,6 +655,17 @@ describe("what coordinators decided", () => {
     expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1");
     expect(() => h.invoke("coordinator:take-back", { id: "d1" })).toThrow("must be a string");
     expect(h.coordinators.takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("gives the window a coordinator's rules, and adds and removes one", async () => {
+    const h = createHarness();
+    expect(await h.invoke("coordinator:rules", "1")).toEqual({ words: [], standing: [] });
+    await h.invoke("coordinator:add-rule", { id: "1", text: "Go on after a restart" });
+    expect(h.coordinators.addRule).toHaveBeenCalledExactlyOnceWith("1", "Go on after a restart");
+    await h.invoke("coordinator:remove-rule", { id: "1", rule: "r1" });
+    expect(h.coordinators.removeRule).toHaveBeenCalledExactlyOnceWith("1", "r1");
+    expect(() => h.invoke("coordinator:add-rule", { id: "1", text: ["x"] })).toThrow("must be a string");
+    expect(() => h.invoke("coordinator:remove-rule", { id: "1", rule: 1 })).toThrow("must be a string");
   });
 });
 

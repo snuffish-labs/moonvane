@@ -86,6 +86,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |
+| [0079. Standing rules are the user's alone to write](0079-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 

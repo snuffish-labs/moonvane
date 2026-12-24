@@ -1,6 +1,7 @@
 // What a coordinator may act under while the user is away, and what it did (decision 0078). A word is a quote from a
-// message the user typed to that coordinator, found here and not taken from the model. Kept in the profile's
-// `coordinators.json` by the coordinator's link (`Sessions.linkOf`). No Electron import, so tests drive it directly.
+// message the user typed to that coordinator, found here and not taken from the model. A standing rule is one the user
+// typed in the window for a repository (decision 0079). Kept in the profile's `coordinators.json`, a word by the
+// coordinator's link (`Sessions.linkOf`) and a rule by the repository. No Electron import, so tests drive it directly.
 //
 // It writes at once rather than in a queue: a message to a session is checked, logged and sent in one go, so nothing
 // can end its word in between.
@@ -10,10 +11,14 @@ import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "
 import { isObject } from "@moonvane/core/json-file";
 import { itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
+import type { Rules } from "../../shared/rules.js";
 import type { QuietCount } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
+
+/** The most characters a standing rule may have: it is one case, not a page of them. */
+const RULE_CHARS = 200;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };
@@ -31,6 +36,12 @@ type Word = {
   ended: Ending | null;
 };
 
+/** What the user typed in the window for a repository's coordinators, on one line; it stands until they remove it. */
+type Rule = { id: string; text: string };
+
+/** What a message may go under: a good word of the coordinator, or with `rule` a standing rule of its repository. */
+type Allowed = { id: string; text: string; rule: boolean };
+
 /** A message a coordinator sent a session without asking the user. */
 type Decision = {
   id: string;
@@ -40,8 +51,10 @@ type Decision = {
   text: string;
   /** What the coordinator says of it, for the user. */
   summary: string;
-  /** The id of the word it was sent under. */
+  /** The id of the word or the standing rule it was sent under. */
   word: string;
+  /** The standing rule's text, which outlives the rule; absent under a word. */
+  rule?: string;
   /**
    * When Claude got it, and how many turns the session had run by then; null while it waits, and when it never got it.
    * Absent for one from before MoonVane kept this, which Claude most likely got.
@@ -51,7 +64,7 @@ type Decision = {
   back?: TakenBack & { heard?: true };
 };
 
-/** A decision that was taken back, with the word it was sent under. */
+/** A decision that was taken back, with the word or the standing rule it was sent under. */
 export type TookBack = Decision & { back: NonNullable<Decision["back"]>; quote: string };
 
 type Kept = {
@@ -102,6 +115,8 @@ export class Words {
   #changed: () => void;
   /** By the coordinator's link. */
   #kept: Record<string, Kept> = {};
+  /** By the repository's path (`repositoryIn`), oldest first. */
+  #rules: Record<string, Rule[]> = {};
   /** A coordinator kept here was in the list. Before that a launch may not have brought them back yet. */
   #seen = false;
 
@@ -116,7 +131,10 @@ export class Words {
   load(): void {
     if (!existsSync(this.#file)) return;
     try {
-      this.#kept = keptOf(JSON.parse(readFileSync(this.#file, "utf8")));
+      const data: unknown = JSON.parse(readFileSync(this.#file, "utf8"));
+      const rules = rulesOf(data);
+      this.#kept = keptOf(data);
+      this.#rules = rules;
     } catch (err) {
       const broken = this.#file.replace(/\.json$/, ".broken.json");
       renameSync(this.#file, broken);
@@ -208,16 +226,74 @@ export class Words {
     return this.#of(coordinator).words;
   }
 
-  /** Word `id` of a coordinator, which it may act under. Throws why it may not. */
-  good(coordinator: string, id: string): Word {
-    const word = this.#of(coordinator).words.find((w) => w.id === id);
-    if (!word) throw new Error(`You have no word ${id}. note_word makes one, and list_words lists yours.`);
+  /** The standing rules of a repository. */
+  standing(repository: string): readonly Rule[] {
+    return this.#rules[repository] ?? [];
+  }
+
+  /** The user adds a standing rule for a repository. Only the window asks for this. Throws why it can't be one. */
+  addRule(repository: string, text: string): void {
+    const rule = oneLine(text);
+    if (!/\p{L}/u.test(rule)) throw new Error("A rule needs words that say what the coordinator may do.");
+    if (rule.length > RULE_CHARS)
+      throw new Error(`A rule has at most ${RULE_CHARS} characters, and this one has ${rule.length}.`);
+    const rules = this.standing(repository);
+    if (rules.some((r) => r.text.toLowerCase() === rule.toLowerCase())) throw new Error("You have this rule already.");
+    this.#save(this.#kept, { ...this.#rules, [repository]: [...rules, { id: newId(), text: rule }] });
+  }
+
+  /** The user removes a standing rule. Only the window asks for this. What was sent under it stays in the log. */
+  removeRule(repository: string, id: string): void {
+    const { [repository]: rules = [], ...others } = this.#rules;
+    const left = rules.filter((r) => r.id !== id);
+    this.#note(this.#kept, left.length === 0 ? others : { ...others, [repository]: left });
+  }
+
+  /** What a coordinator of `repository` may decide without the user, for the window. */
+  rules(coordinator: string, repository: string): Rules {
+    const { typed, words, decisions } = this.#of(coordinator);
+    const all = Object.values(this.#kept).flatMap((kept) => kept.decisions);
+    return {
+      // One from earlier work has no message left here.
+      words: words
+        .filter((w) => !w.ended || (w.ended.why === "taken back" && typed.some((t) => t.at === w.saidAt)))
+        .map(({ id, quote, saidAt, ended }) => ({
+          ...{ id, quote, saidAt, takenBack: ended !== null },
+          used: decisions.filter((d) => d.word === id).length,
+        })),
+      standing: this.standing(repository).map(({ id, text }) => ({
+        ...{ id, text },
+        usedAt: all.flatMap((d) => (d.word === id ? [d.at] : [])).toSorted((a, b) => a - b),
+      })),
+    };
+  }
+
+  /**
+   * What a coordinator of `repository` may write to `session` under: its word `id`, or the repository's standing rule
+   * with that id. Throws why it may not.
+   */
+  good(coordinator: string, repository: string, session: string, id: string): Allowed {
+    const { words, decisions } = this.#of(coordinator);
+    const rule = this.standing(repository).find((r) => r.id === id);
+    if (rule) {
+      // The rule outlives a take-back, so without this the same message could go right after it.
+      if (decisions.some((d) => d.word === id && d.session === session && d.back))
+        throw new Error(
+          "The person took back what you sent that session under this standing rule, so it covers nothing more there. It still stands for your other sessions.",
+        );
+      return { ...rule, rule: true };
+    }
+    const word = words.find((w) => w.id === id);
+    if (!word)
+      throw new Error(
+        `You have no word and no standing rule ${id}. note_word makes a word, and list_words lists both as they are now.`,
+      );
     if (word.ended) throw new Error(`${ENDED[word.ended.why]}, so nothing goes under it.`);
-    return word;
+    return { id, text: word.quote, rule: false };
   }
 
   /** Logs what a coordinator is about to send. Throws when it can't be written, and then nothing may be sent. */
-  decide(coordinator: string, sending: Pick<Decision, "session" | "text" | "summary" | "word">): Decision {
+  decide(coordinator: string, sending: Pick<Decision, "session" | "text" | "summary" | "word" | "rule">): Decision {
     const decision = { id: newId(), at: Date.now(), ...sending, got: null };
     const kept = this.#of(coordinator);
     this.#save({ ...this.#kept, [coordinator]: { ...kept, decisions: [...kept.decisions, decision] } });
@@ -243,8 +319,9 @@ export class Words {
     return Object.fromEntries(
       Object.entries(this.#kept).map(([link, { decisions, words }]) => [
         link,
-        decisions.map(({ id, at, session, summary, word, back }) => ({
-          ...{ id, at, session, summary, word: quoteOf(words, word) },
+        decisions.map(({ id, at, session, summary, word, rule, back }) => ({
+          ...{ id, at, session, summary, word: rule ?? quoteOf(words, word) },
+          ...(rule === undefined ? {} : { rule: true }),
           ...(back
             ? { back: { at: back.at, told: back.told, ...("since" in back ? { since: back.since } : {}) } }
             : {}),
@@ -269,6 +346,7 @@ export class Words {
 
   /**
    * The user takes decision `id` back. Its word ends, and so does each other one from words that are taken back with it.
+   * A standing rule stays, but for that session (`good`).
    */
   takeBack(id: string, told: TakenBack["told"]): void {
     const found = this.decision(id);
@@ -293,7 +371,7 @@ export class Words {
   tookBack(wanted: (one: TookBack, coordinator: string) => boolean): TookBack[] {
     return Object.entries(this.#kept).flatMap(([coordinator, { decisions, words }]) =>
       decisions
-        .flatMap((d) => (d.back ? [{ ...d, back: d.back, quote: quoteOf(words, d.word) }] : []))
+        .flatMap((d) => (d.back ? [{ ...d, back: d.back, quote: d.rule ?? quoteOf(words, d.word) }] : []))
         .filter((d) => wanted(d, coordinator)),
     );
   }
@@ -311,27 +389,29 @@ export class Words {
   }
 
   /** Keeps what happened, also when it can't be written: a word that ended has ended. */
-  #note(next: Record<string, Kept>): void {
+  #note(next: Record<string, Kept>, rules = this.#rules): void {
     this.#kept = next;
+    this.#rules = rules;
     try {
-      this.#write(next);
+      this.#write(next, rules);
     } catch (err) {
       this.#failed(err);
     }
     this.#changed();
   }
 
-  /** Keeps what a coordinator asks for only once it is written. */
-  #save(next: Record<string, Kept>): void {
-    this.#write(next);
+  /** Keeps what is asked for only once it is written. */
+  #save(next: Record<string, Kept>, rules = this.#rules): void {
+    this.#write(next, rules);
     this.#kept = next;
+    this.#rules = rules;
     this.#changed();
   }
 
   /** In one rename, so a crash leaves the old file; readable by this user only, since it holds what they typed. */
-  #write(coordinators: Record<string, Kept>): void {
+  #write(coordinators: Record<string, Kept>, rules: Record<string, Rule[]>): void {
     const tmp = `${this.#file}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify({ coordinators }, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(tmp, `${JSON.stringify({ coordinators, rules }, null, 2)}\n`, { mode: 0o600 });
     // A leftover file keeps the mode it had.
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.#file);
@@ -377,6 +457,7 @@ const isDecision = (v: unknown): v is Decision =>
   isObject(v) &&
   isTime(v.at) &&
   [v.id, v.session, v.text, v.summary, v.word].every(isText) &&
+  (v.rule === undefined || isText(v.rule)) &&
   (v.got == null || isGot(v.got)) &&
   (v.back === undefined || isBack(v.back));
 const listOf = <T>(v: unknown, is: (one: unknown) => one is T): v is T[] => Array.isArray(v) && v.every(is);
@@ -389,7 +470,18 @@ const isKept = (v: unknown): v is Kept =>
   listOf(v.decisions, isDecision) &&
   typeof v.working === "boolean";
 
-/** What the file holds, checked: half of it could make a word of what is none. */
+const isRule = (v: unknown): v is Rule => isObject(v) && isText(v.id) && isText(v.text);
+
+/** The standing rules in the file; a file from before there were any has none. */
+function rulesOf(data: unknown): Record<string, Rule[]> {
+  const rules = isObject(data) ? (data.rules ?? {}) : undefined;
+  if (!isObject(rules)) throw new Error("its standing rules aren't whole");
+  const entries = Object.entries(rules).filter((e): e is [string, Rule[]] => listOf(e[1], isRule));
+  if (entries.length !== Object.keys(rules).length) throw new Error("its standing rules aren't whole");
+  return Object.fromEntries(entries);
+}
+
+/** What the file holds of the coordinators, checked: half of it could make a word of what is none. */
 function keptOf(data: unknown): Record<string, Kept> {
   const coordinators = isObject(data) ? data.coordinators : undefined;
   if (!isObject(coordinators)) throw new Error("it holds no coordinators");

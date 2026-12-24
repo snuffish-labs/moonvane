@@ -161,13 +161,13 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-/** A message's words: what a wake says, when you started the session again, or the text and your word it was sent under. */
+/** A message's words: a wake's, when you started the session again, or the text and what of yours it was sent under. */
 function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
   if (by?.wake) return <WakeWords wake={by.wake} text={text} />;
   return (
     <>
       <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />
-      {by?.word !== undefined && <p className="kd-said-word">{wordLine(by.word)}</p>}
+      {by?.word !== undefined && <p className="kd-said-word">{wordLine(by.word, by.rule === true)}</p>}
     </>
   );
 }

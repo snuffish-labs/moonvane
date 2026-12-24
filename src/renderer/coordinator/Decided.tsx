@@ -56,7 +56,14 @@ function Notice(props: {
     <div className="kd-decided-notice" role="status" ref={props.ref}>
       <p>
         <strong>Taken back.</strong>{" "}
-        {[toldWords(taken.back, session), sinceWords(taken.back.since)].filter(Boolean).join(" ")}
+        {[
+          toldWords(taken.back, session),
+          sinceWords(taken.back.since),
+          taken.rule &&
+            "The standing rule stays until you remove it in Rules, and covers nothing more in that session.",
+        ]
+          .filter(Boolean)
+          .join(" ")}
       </p>
       {session && (
         <Button variant="secondary" {...(keys ? { kbd: "↵" } : {})} onClick={open}>
@@ -74,7 +81,7 @@ function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTake
       <span className="kd-decided-at">{clockTime(one.at, now)}</span>
       <div>
         <p>{one.back ? <del>{one.summary}</del> : one.summary}</p>
-        <p className="kd-lines-meta">{wordLine(one.word)}</p>
+        <p className="kd-lines-meta">{wordLine(one.word, one.rule === true)}</p>
       </div>
       {one.back ? (
         <span className="kd-decided-at">Taken back {clockTime(one.back.at, now)}</span>

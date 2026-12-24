@@ -90,6 +90,7 @@ import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
+import type { Rules } from "./rules.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Target, Workspace } from "./workspaces.js";
@@ -468,6 +469,14 @@ export type MoonVaneBridge = {
   decided(fn: (by: DecidedBy) => void, onError: (err: Error) => void): () => void;
   /** Takes a decision back, by its id: only you can. Rejects with why when there is none. */
   takeBack(decision: string): Promise<void>;
+  /** What a coordinator, by its session's id, may decide without you, and the standing rules only you add and remove. */
+  rules: {
+    /** Calls `fn` with them, then after each change, until the returned function is called. */
+    on(id: string, fn: (rules: Rules) => void, onError: (err: Error) => void): () => void;
+    /** Adds a standing rule for its repository; rejects with why it can't be one. */
+    add(id: string, text: string): Promise<void>;
+    remove(id: string, rule: string): Promise<void>;
+  };
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */

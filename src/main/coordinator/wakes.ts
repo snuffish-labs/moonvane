@@ -263,12 +263,15 @@ export class Wakes {
     const news = this.#deps.words.tookBack(
       (d, coordinator) => coordinator === own && !d.back.heard && !told.some((f) => f.tookBack === d.id),
     );
-    for (const { id: decision, session: link, text, quote: word, back } of news) {
+    for (const { id: decision, session: link, text, quote: word, rule, back } of news) {
       const session = this.#sessions()
         ?.list()
         .find((s) => s.link === link);
       const name = session && this.#deps.nameOf(session.id);
-      const what = `The person took back what you told it, ${quote(text)}, and with it your word ${quote(word)}`;
+      const what =
+        rule === undefined
+          ? `The person took back what you told it, ${quote(text)}, and with it your word ${quote(word)}`
+          : `The person took back what you told it, ${quote(text)}, so their standing rule ${quote(rule)} covers nothing more there`;
       this.#hold(id, {
         at: back.at,
         headline: `you took back what ${name === undefined ? "a session" : shortName(name)} was told`,

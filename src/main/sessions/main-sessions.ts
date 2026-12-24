@@ -58,6 +58,10 @@ const SESSION_WORKS_IN = "session:works-in";
 /** What coordinators decided without the user, and taking one of those back (main.ts pushes the changes). */
 const COORDINATOR_DECIDED = "coordinator:decided";
 const COORDINATOR_TAKE_BACK = "coordinator:take-back";
+/** What a coordinator may decide without the user, and the standing rules they add and remove (main.ts pushes the changes). */
+const COORDINATOR_RULES = "coordinator:rules";
+const COORDINATOR_ADD_RULE = "coordinator:add-rule";
+const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -218,7 +222,7 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "of" | "start" | "takeBack">;
+  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule">;
   words: Pick<Words, "decided">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
@@ -489,6 +493,17 @@ export function serveSessions<
   handle(COORDINATOR_TAKE_BACK, (decision) => {
     if (typeof decision !== "string") throw new Error("A decision's id must be a string");
     coordinators.takeBack(decision);
+  });
+  handle(COORDINATOR_RULES, (id) => coordinators.rules(idOf(id)));
+  handle(COORDINATOR_ADD_RULE, (arg) => {
+    const { id, text } = recordOf(arg);
+    if (typeof text !== "string") throw new Error("A rule must be a string");
+    coordinators.addRule(idOf(id), text);
+  });
+  handle(COORDINATOR_REMOVE_RULE, (arg) => {
+    const { id, rule } = recordOf(arg);
+    if (typeof rule !== "string") throw new Error("A rule's id must be a string");
+    coordinators.removeRule(idOf(id), rule);
   });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);

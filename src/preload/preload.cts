@@ -4,6 +4,7 @@
 import electron = require("electron");
 
 import type { MoonVaneBridge } from "../shared/ipc.js";
+import type { Rules } from "../shared/rules.js";
 
 const { ipcRenderer, webUtils } = electron;
 
@@ -97,6 +98,18 @@ const bridge: MoonVaneBridge = {
   worksIn: (id) => ipcRenderer.invoke("session:works-in", id),
   decided: (fn, onError) => subscribe("coordinator:decided-changed", "coordinator:decided", fn, onError),
   takeBack: (decision) => ipcRenderer.invoke("coordinator:take-back", decision),
+  rules: {
+    on: (id, fn, onError) =>
+      subscribe("coordinator:rules-changed", "coordinator:rules", {
+        args: [id],
+        onPush: (_of: string, rules: Rules) => fn(rules),
+        onInitial: fn,
+        filter: (of) => of === id,
+        onError,
+      }),
+    add: (id, text) => ipcRenderer.invoke("coordinator:add-rule", { id, text }),
+    remove: (id, rule) => ipcRenderer.invoke("coordinator:remove-rule", { id, rule }),
+  },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
   workspaces: {

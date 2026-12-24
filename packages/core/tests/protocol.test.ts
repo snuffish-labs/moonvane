@@ -182,6 +182,9 @@ describe("protocol edge parsers", () => {
     }
     const under = { ...say, by: { who: "coordinator", label: "decided without you", word: "#4211 goes first" } };
     expect(sayMsgOf(under)).toEqual(under);
+    const rule = { ...say, by: { ...under.by, word: "Go on after a restart", rule: true } };
+    expect(sayMsgOf(rule)).toEqual(rule);
+    expect(sayMsgOf({ ...under, by: { ...under.by, rule: "yes" } })).toEqual(under);
     for (const bad of [
       null,
       ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({

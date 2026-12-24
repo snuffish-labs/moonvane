@@ -121,6 +121,18 @@ describe("a message that isn't yours", () => {
     expect(container.querySelector(".kd-said-word")).toBeNull();
   });
 
+  it.each([
+    ["Go on after a restart", "go on after a restart"],
+    ["A lockfile is fine", "a lockfile is fine"],
+    ["I want tests first", "I want tests first"],
+    ["API changes wait", "API changes wait"],
+    ["#42 goes first", "#42 goes first"],
+  ])("ends with the standing rule %s, as part of a sentence", (word, said) => {
+    const by = { who: "coordinator", label: "decided without you", word, rule: true };
+    const { container } = render(<UserMessage message={{ ...from("Go on."), metadata: { [SAID_FLAG]: by } }} />);
+    expect(container.querySelector(".kd-said-word")?.textContent).toBe(`Standing rule: ${said}`);
+  });
+
   it("copies the message, not yours", async () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
     render(<UserMessage message={from("Fix it")} />);
