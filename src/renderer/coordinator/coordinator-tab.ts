@@ -1,7 +1,7 @@
 // The tabs over a coordinator's view: its conversation, and the pages that take the conversation's and the overview's
 // place. The conversation stays as it is behind them, and takes no keys there.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { sheetOpen } from "../chat/answer-key.js";
 import { windowKey } from "../keys.js";
@@ -9,8 +9,15 @@ import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";
 
 /** In the order they stand in. */
-export const COORDINATOR_TABS = ["Conversation", "Rules"] as const;
+export const COORDINATOR_TABS = ["Conversation", "Notes", "Rules"] as const;
 export type CoordinatorTab = (typeof COORDINATOR_TABS)[number];
+
+/** What you began to type on the Notes page; null for what you didn't. */
+export type NoteDrafts = {
+  added: { subject: string; text: string } | null;
+  edited: { note: string; text: string } | null;
+};
+const NO_NOTES: NoteDrafts = { added: null, edited: null };
 
 /**
  * The tab shown of the session `shown`, when it is a coordinator: its conversation, until you pick another. Whatever
@@ -24,6 +31,8 @@ export function useCoordinatorTab(
   onWrite: (id: string) => void,
 ) {
   const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab; draft?: string } | null>(null);
+  /** A note you began to type, by the coordinator's session: it waits there while you look at something else. */
+  const [notes, setNotes] = useState<Readonly<Record<string, NoteDrafts>>>({});
   const id = shown?.info.id;
   // What a start asks of you, such as a folder's trust, is in the conversation.
   const starting = shown?.starting === true;
@@ -44,6 +53,11 @@ export function useCoordinatorTab(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onPage, id, mac]);
+  const draftNote = useCallback(
+    (part: Partial<NoteDrafts>) =>
+      id !== undefined && setNotes((all) => ({ ...all, [id]: { ...(all[id] ?? NO_NOTES), ...part } })),
+    [id],
+  );
   return {
     tab,
     onPage,
@@ -54,5 +68,7 @@ export function useCoordinatorTab(
     showDraft: (coordinator: string, draft: string) => setOpen({ id: coordinator, tab: "Rules", draft }),
     /** The key of the draft Rules opened at. */
     draft: tab === "Rules" ? open?.draft : undefined,
+    notes: (id === undefined ? undefined : notes[id]) ?? NO_NOTES,
+    draftNote,
   };
 }

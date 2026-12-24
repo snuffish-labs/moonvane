@@ -118,6 +118,12 @@ function createHarness(
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
+    ...{
+      notes: vi.fn(() => ({ subjects: [], unread: [] })),
+      addNote: vi.fn(),
+      editNote: vi.fn(() => "n2"),
+      removeNote: vi.fn(),
+    },
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const workspaceStore = {
@@ -671,6 +677,27 @@ describe("what coordinators decided", () => {
     expect(h.coordinators.removeRule).toHaveBeenCalledExactlyOnceWith("1", "r1");
     expect(() => h.invoke("coordinator:add-rule", { id: "1", text: ["x"] })).toThrow("must be a string");
     expect(() => h.invoke("coordinator:remove-rule", { id: "1", rule: 1 })).toThrow("must be a string");
+  });
+});
+
+describe("serveSessions notes channels", () => {
+  it("give the window a coordinator's notes, and add, reword and remove one", async () => {
+    const h = createHarness();
+    expect(await h.invoke("coordinator:notes", "1")).toEqual({ subjects: [], unread: [] });
+    await h.invoke("coordinator:add-note", { id: "1", subject: "Reports", text: "In UTC." });
+    expect(h.coordinators.addNote).toHaveBeenCalledExactlyOnceWith("1", "Reports", "In UTC.");
+    expect(await h.invoke("coordinator:edit-note", { id: "1", note: "n1", text: "In UTC+1." })).toBe("n2");
+    expect(h.coordinators.editNote).toHaveBeenCalledExactlyOnceWith("1", "n1", "In UTC+1.");
+    await h.invoke("coordinator:remove-note", { id: "1", note: "n1" });
+    expect(h.coordinators.removeNote).toHaveBeenCalledExactlyOnceWith("1", "n1");
+    for (const [channel, arg] of [
+      ["add-note", { subject: null, text: "a" }],
+      ["add-note", { subject: "a", text: ["b"] }],
+      ["edit-note", { note: "n1", text: 1 }],
+      ["edit-note", { text: "a" }],
+      ["remove-note", { note: 1 }],
+    ] as const)
+      expect(() => h.invoke(`coordinator:${channel}`, { id: "1", ...arg })).toThrow("must be a string");
   });
 });
 

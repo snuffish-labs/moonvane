@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOTES_LEAD } from "@moonvane/core/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { indexFor, Notes } from "../../../src/main/coordinator/notes.js";
 
 const LOCKFILE = "The install fails on the old lockfile after the upgrade. Make a new one.";
@@ -34,10 +34,16 @@ const folder = () => join(profile(), readdirSync(profile()).find((name) => name.
 const files = () => readdirSync(folder()).toSorted();
 const fileOf = (name: string) => readFileSync(join(folder(), name), "utf8");
 const setup = () => {
-  const notes = new Notes(profile());
+  const changed = vi.fn();
+  const notes = new Notes(profile(), changed);
   const add = (subject: string, text: string, from: string | null = UPGRADE) => notes.add(web, { subject, text, from });
   const lines = () => notes.of(web).subjects.map((s) => [s.name, s.notes.map((n) => n.text)]);
-  return { notes, add, lines };
+  const idOf = (text: string) =>
+    notes
+      .of(web)
+      .subjects.flatMap((s) => s.notes)
+      .find((n) => n.text === text)?.id ?? "none";
+  return { notes, add, lines, changed, idOf };
 };
 
 describe("a note", () => {
@@ -56,12 +62,15 @@ describe("a note", () => {
     );
     expect(fileOf("index.md")).toMatch(/\n- Build and install: 1 line\n- Reports: 2 lines\n$/);
     expect(notes.of(web).subjects).toEqual([
-      { name: "Build and install", notes: [{ text: LOCKFILE, from: UPGRADE, at: expect.any(Number) }] },
+      {
+        name: "Build and install",
+        notes: [{ id: expect.any(String), text: LOCKFILE, from: UPGRADE, at: expect.any(Number) }],
+      },
       {
         name: "Reports",
         notes: [
-          { text: MINUTES, from: "#4211 Date filter", at: expect.any(Number) },
-          { text: "Its fixtures are in UTC.", from: null, at: expect.any(Number) },
+          { id: expect.any(String), text: MINUTES, from: "#4211 Date filter", at: expect.any(Number) },
+          { id: expect.any(String), text: "Its fixtures are in UTC.", from: null, at: expect.any(Number) },
         ],
       },
     ]);
@@ -152,6 +161,99 @@ describe("a subject's file", () => {
   });
 });
 
+describe("a note the user rewords or removes", () => {
+  it("keeps its place and where it is from, and the rest of the file stands", () => {
+    const { add, notes, lines, idOf, changed } = setup();
+    for (const text of ["One", "Two", "Three"]) add("Reports", text);
+    const [before] = notes.of(web).subjects;
+    const now = notes.edit(web, idOf("Two"), " Two,\nreworded ");
+    expect(now).toBe(idOf("Two, reworded"));
+    expect(lines()).toEqual([["Reports", ["One", "Two, reworded", "Three"]]]);
+    const was = before?.notes[1];
+    expect(notes.of(web).subjects[0]?.notes[1]).toMatchObject({ from: UPGRADE, at: was?.at });
+    expect(changed).toHaveBeenCalledTimes(4);
+    const id = idOf("One");
+    expect(() => notes.edit(web, id, "THREE")).toThrow("Reports has this note already.");
+    expect(() => notes.edit(web, id, " ")).toThrow("A note needs words.");
+    expect(() => notes.edit(web, id, "x".repeat(301))).toThrow("at most 300 characters");
+    notes.edit(web, id, "One");
+    expect(changed).toHaveBeenCalledTimes(4);
+  });
+
+  it("can be a line of theirs over two lines, which gets no origin it hadn't", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", MINUTES);
+    writeFileSync(join(folder(), "reports.md"), "# Reports\n\n- Wrapped by\n  hand.\n- Next\n\nMore.\n");
+    notes.edit(web, idOf("Wrapped by hand."), "Wrapped no more.");
+    expect(fileOf("reports.md")).toBe("# Reports\n\n- Wrapped no more.\n- Next\n\nMore.\n");
+    notes.remove(web, idOf("Wrapped no more."));
+    notes.remove(web, idOf("Next"));
+    // What they wrote beside the notes stays, though the subject has none and isn't listed.
+    expect(fileOf("reports.md")).toBe("# Reports\n\n\nMore.\n");
+    expect(notes.of(web).subjects).toEqual([]);
+    expect(files()).toEqual(["reports.md"]);
+  });
+
+  it("keeps the session it is from when its time can't be read", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", MINUTES);
+    writeFileSync(join(folder(), "reports.md"), "# Reports\n- One <!-- from #4220, yesterday -->\n");
+    expect(notes.of(web).subjects).toMatchObject([{ notes: [{ text: "One", from: "#4220", at: null }] }]);
+    notes.edit(web, idOf("One"), "Two");
+    expect(notes.of(web).subjects).toMatchObject([{ notes: [{ text: "Two", from: "#4220", at: null }] }]);
+  });
+
+  it("isn't made one that another file has on the same subject", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", "One");
+    writeFileSync(join(folder(), "more.md"), "# REPORTS\n- Two\n");
+    expect(() => notes.edit(web, idOf("One"), "two")).toThrow("Reports has this note already.");
+  });
+
+  it("leaves a file in which the user began another heading", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", "One");
+    writeFileSync(join(folder(), "reports.md"), `${fileOf("reports.md")}\n# To write up\n`);
+    notes.remove(web, idOf("One"));
+    expect(fileOf("reports.md")).toContain("# To write up");
+  });
+
+  it("isn't hit when its line was changed since, or another took its place", () => {
+    const { add, notes, idOf, lines } = setup();
+    add("Reports", "One");
+    add("Reports", "Two");
+    const id = idOf("One");
+    writeFileSync(join(folder(), "reports.md"), fileOf("reports.md").replace("One", "Three"));
+    for (const act of [() => notes.remove(web, id), () => notes.edit(web, id, "Four")])
+      expect(act).toThrow("That note isn't there any more, or was changed since.");
+    expect(lines()).toEqual([["Reports", ["Three", "Two"]]]);
+  });
+
+  it("takes its subject along when it was the last, and the index when that was the last subject", () => {
+    const { add, notes, idOf, lines } = setup();
+    add("Reports", MINUTES);
+    add("Build and install", LOCKFILE);
+    notes.remove(web, idOf(MINUTES));
+    expect(files()).toEqual(["build-and-install.md", "index.md"]);
+    expect(fileOf("index.md")).not.toContain("Reports");
+    notes.remove(web, idOf(LOCKFILE));
+    expect(files()).toEqual([]);
+    expect(lines()).toEqual([]);
+    add("Reports", MINUTES);
+    expect(files()).toEqual(["index.md", "reports.md"]);
+  });
+
+  it("is told from one with the same words", () => {
+    const { add, notes } = setup();
+    add("Reports", MINUTES);
+    writeFileSync(join(folder(), "reports.md"), "# Reports\n- Same\n- Same\n- Last\n");
+    const [first, second] = notes.of(web).subjects[0]?.notes ?? [];
+    expect(first?.id).not.toBe(second?.id);
+    notes.edit(web, second?.id ?? "", "Other");
+    expect(fileOf("reports.md")).toBe("# Reports\n- Same\n- Other\n- Last\n");
+  });
+});
+
 describe("a file the user edits by hand", () => {
   it("is read as it is now, and a new note leaves all of it as it stands", () => {
     const { add, notes } = setup();
@@ -162,10 +264,15 @@ describe("a file the user edits by hand", () => {
     writeFileSync(join(folder(), "more.md"), "# REPORTS\n- Fifth\n");
     expect(notes.of(web)).toEqual({
       subjects: [
-        { name: "no-heading", notes: [{ text: "Fourth", from: null, at: null }] },
+        { name: "no-heading", notes: [{ id: expect.any(String), text: "Fourth", from: null, at: null }] },
         {
           name: "REPORTS",
-          notes: ["Fifth", "Wrapped by hand.", "Third"].map((text) => ({ text, from: null, at: null })),
+          notes: ["Fifth", "Wrapped by hand.", "Third"].map((text) => ({
+            id: expect.any(String),
+            text,
+            from: null,
+            at: null,
+          })),
         },
       ],
       unread: [],

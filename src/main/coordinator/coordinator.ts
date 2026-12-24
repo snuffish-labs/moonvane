@@ -22,6 +22,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
@@ -470,6 +471,27 @@ export class Coordinators {
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };
     }
+  }
+
+  /** The notes of coordinator `id`'s repository, for its Notes page. */
+  notes(id: string): RepositoryNotes {
+    return this.#deps.notes.of(repositoryIn(this.#coordinator(id).cwd));
+  }
+
+  /**
+   * The user writes a note for the repository of coordinator `id`, rewords one or removes one. Only the window asks for
+   * these: a coordinator adds with `write_note`, and no tool of its changes or removes.
+   */
+  addNote(id: string, subject: string, text: string): void {
+    this.#deps.notes.add(repositoryIn(this.#coordinator(id).cwd), { subject, text, from: null });
+  }
+
+  editNote(id: string, note: string, text: string): string {
+    return this.#deps.notes.edit(repositoryIn(this.#coordinator(id).cwd), note, text);
+  }
+
+  removeNote(id: string, note: string): void {
+    this.#deps.notes.remove(repositoryIn(this.#coordinator(id).cwd), note);
   }
 
   /** What session `id` is told of its repository's notes before its brief; null when a coordinator didn't start it, or there are none. */

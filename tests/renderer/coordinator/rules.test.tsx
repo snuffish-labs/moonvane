@@ -120,7 +120,7 @@ describe("a coordinator's Rules", () => {
       "Modelopus · high",
       "Folders/work/shop-web",
       "Its sessions start inAuto · Sonnet",
-      "Its toolssessions · no files, no shell",
+      "Its toolssessions and notes · no files, no shell",
     ]);
   });
 

@@ -199,8 +199,8 @@ starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's con
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
 the coordinator started it (`begunAt`), all in `open-sessions.json`.
 
-`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `RulesPage` (`Rules.tsx`) is the other
-tab's page. The conversation stays mounted under it, hidden and without its keys, and `look` tells main that nobody looks
+`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `NotesPage` (`Notes.tsx`) and
+`RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
 `WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
@@ -264,6 +264,11 @@ don't cross.
 - `read_notes` is the one `CoordinateCall` that a session a coordinator started makes too: core's `startedTools` puts it
   beside `report`. `Coordinators` answers it for `startedBy` sessions and coordinators, from the repository of the session's
   own folder.
+
+- The Notes page (`NotesPage` in `src/renderer/coordinator/Notes.tsx`) adds, rewords and removes through
+  `coordinator:add-note`, `coordinator:edit-note` and `coordinator:remove-note`; `CoordinateCall` has only the first of
+  the three. A note's id is a hash of its line, so a page that is behind never changes another line. Main pushes the notes
+  after each write, and the page asks again when the window gets focus, as nothing watches the files.
 
 - `Sessions` asks `beforeBrief` for the list of subjects each time it is about to say a brief, and posts it before that as
   a `context` message with a `SaidBy`. Claude Code answers such a message with an `init` and a `result` of its own. `Agent`

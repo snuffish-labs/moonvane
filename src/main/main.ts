@@ -198,6 +198,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 const SESSIONS_CHANGED = "sessions:changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
+const NOTES_CHANGED = "coordinator:notes-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -968,7 +969,15 @@ const coordinators = new Coordinators({
   conversation: (claude) => historyMessages(claude),
   worktrees,
   words,
-  notes: new Notes(join(app.getPath("userData"), "coordinator-notes")),
+  notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
+    for (const s of sessions?.list() ?? [])
+      try {
+        if (s.coordinator) win?.webContents.send(NOTES_CHANGED, s.id, coordinators.notes(s.id));
+      } catch (err) {
+        // The note is written: that another repository's can't be read is no reason to say that it isn't.
+        showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
+      }
+  }),
   tookBack: (id) => wakes.tookBack(id),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });

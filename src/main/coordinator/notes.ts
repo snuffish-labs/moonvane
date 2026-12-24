@@ -6,9 +6,20 @@
 // A note is text Claude wrote from what a session told it, and every later session gets it. So it is one line, whatever
 // it holds, and no file is named by more than the letters and digits of its subject.
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { NOTES_LEAD } from "@moonvane/core/protocol";
+import type { Note, RepositoryNotes, SubjectNotes } from "../../shared/notes.js";
 import { slug } from "../../shared/slug.js";
 import { folderOf } from "./worktrees.js";
 
@@ -18,23 +29,6 @@ const SUBJECT_CHARS = 60;
 
 /** What names every subject; made from their files, and never read. */
 const INDEX = "index.md";
-
-type Note = {
-  text: string;
-  /** The session it came from, by name; null for one the user wrote. */
-  from: string | null;
-  /** Null for a line the user typed in the file. */
-  at: number | null;
-};
-
-type SubjectNotes = { name: string; notes: Note[] };
-
-type RepositoryNotes = {
-  /** By name. */
-  subjects: SubjectNotes[];
-  /** The files that can't be read, each with why. */
-  unread: string[];
-};
 
 /** A file of notes as it stands: its lines, and which of them make up each note. */
 type SubjectFile = { file: string; name: string; lines: string[]; notes: (Note & { start: number; end: number })[] };
@@ -61,17 +55,21 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** What at the start of a note markdown would read as a heading, a list or a quote. */
 const MARK = /^(\d*)(?=\\[\\#>*+.)-]|[#>*+.)-]+(?:\s|$))/;
 
-/** A note as its line in the file. The comment says where it is from, and isn't seen where markdown is shown. */
-function written({ text, from, at }: Note & { at: number }): string {
+/**
+ * A note as its line in the file. The comment says where it is from, and isn't seen where markdown is shown; a line you
+ * typed there has none.
+ */
+function written({ text, from, at }: Omit<Note, "id">): string {
+  if (from === null && at === null) return `- ${text.replace(MARK, "$1\\")}`;
   const by = from === null ? "yours" : `from ${oneLine(from.replace(/[<>]/g, " "))}`;
-  return `- ${text.replace(MARK, "$1\\")} <!-- ${by}, ${new Date(at).toISOString()} -->`;
+  return `- ${text.replace(MARK, "$1\\")} <!-- ${by}, ${at === null ? "unknown" : new Date(at).toISOString()} -->`;
 }
 
 /**
  * The note in an entry of a list; one without MoonVane's comment is one the user typed. The last comment counts, as a
  * note could hold another, and what the user typed after it is part of the note.
  */
-function read(entry: string): Note {
+function read(entry: string): Omit<Note, "id"> {
   const said = /^(.*)<!-- (?:yours|from ([^<>]+)), (\S+) -->(.*)$/.exec(entry);
   const at = Date.parse(said?.[3] ?? "");
   return {
@@ -98,9 +96,18 @@ function parse(file: string, markdown: string): SubjectFile {
     if (heading) name ??= oneLine(line.replace(/^#+/, "")) || null;
     open = bullet !== null || (open && line !== "" && !heading);
   }
+  const seen: string[] = [];
   const notes = entries
     .filter(({ text }) => /[\p{L}\p{N}]/u.test(text))
-    .map(({ text, start, end }) => ({ ...read(text), start, end }));
+    .map(({ text, start, end }) => {
+      const nth = seen.filter((t) => t === text).length;
+      seen.push(text);
+      const id = createHash("sha256")
+        .update(JSON.stringify([file, text, nth]))
+        .digest("hex")
+        .slice(0, 12);
+      return { id, ...read(text), start, end };
+    });
   return { file, name: name ?? basename(file, ".md"), lines, notes };
 }
 
@@ -121,7 +128,11 @@ export function indexFor({ subjects, unread }: RepositoryNotes): string | null {
 
 /** The notes of every repository, in one folder of the profile, `root`. A repository is its path (`repositoryIn`). */
 export class Notes {
-  constructor(private readonly root: string) {}
+  /** `changed` hears of each write. */
+  constructor(
+    private readonly root: string,
+    private readonly changed: () => void,
+  ) {}
 
   of(repository: string): RepositoryNotes {
     const { files, unread } = this.#read(repository);
@@ -151,13 +162,48 @@ export class Notes {
     this.#write(repository, into.file, `${before}${gap}${line}\n`);
   }
 
+  /**
+   * The user rewords a note, which stays where it is and from whom it is. The id it then has; throws why it can't be so.
+   */
+  edit(repository: string, id: string, to: string): string {
+    const text = lineOf("note", to, NOTE_CHARS);
+    const { file, lines, name, note, twins } = this.#find(repository, id);
+    if (note.text === text) return id;
+    if (twins.some((n) => n.id !== id && same(n.text, text))) throw new Error(`${name} has this note already.`);
+    const left = lines.toSpliced(note.start, note.end - note.start, written({ ...note, text })).join("\n");
+    this.#write(repository, file, left);
+    return parse(file, left).notes.find((n) => n.start === note.start)?.id ?? id;
+  }
+
+  /** The user removes a note, and with the last one of a file its file, unless they wrote more in it. */
+  remove(repository: string, id: string): void {
+    const { file, lines, note } = this.#find(repository, id);
+    const left = lines.toSpliced(note.start, note.end - note.start);
+    const [heading = "#", ...more] = left.filter((line) => line.trim());
+    const over = more.length === 0 && heading.startsWith("#");
+    this.#write(repository, file, over ? null : left.join("\n"));
+  }
+
+  /**
+   * The note `id`, the file it is in and all notes on its subject, as they are now: a line that was changed meanwhile is
+   * never hit.
+   */
+  #find(repository: string, id: string): SubjectFile & { note: SubjectFile["notes"][number]; twins: Note[] } {
+    const { files } = this.#read(repository);
+    for (const file of files) {
+      const note = file.notes.find((n) => n.id === id);
+      if (note) return { ...file, note, twins: files.filter((f) => same(f.name, file.name)).flatMap((f) => f.notes) };
+    }
+    throw new Error("That note isn't there any more, or was changed since.");
+  }
+
   /** Every file as it is now. */
   #read(repository: string): { files: SubjectFile[]; names: string[]; unread: string[] } {
     const dir = join(this.root, folderOf(repository));
     const names = existsSync(dir) ? readdirSync(dir).toSorted() : [];
     const unread: string[] = [];
     const files = names
-      .filter((name) => name.endsWith(".md") && !name.startsWith(".") && name !== INDEX)
+      .filter((name) => name.endsWith(".md") && !name.startsWith(".") && name.toLowerCase() !== INDEX)
       .flatMap((name) => {
         try {
           return [parse(name, new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(join(dir, name))))];
@@ -169,16 +215,15 @@ export class Notes {
     return { files, names, unread };
   }
 
-  /** Writes one file, and the index from all of them. */
-  #write(repository: string, file: string, markdown: string): void {
+  /** Writes one file, or with null deletes it, and the index from all of them, which goes with the last. */
+  #write(repository: string, file: string, markdown: string | null): void {
     const dir = join(this.root, folderOf(repository));
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     replace(join(dir, file), markdown);
     const { subjects } = this.of(repository);
-    replace(
-      join(dir, INDEX),
-      `# Notes\n\nMoonVane writes this list from the files beside it.\n\n${listed(subjects)}\n`,
-    );
+    const index = `# Notes\n\nMoonVane writes this list from the files beside it.\n\n${listed(subjects)}\n`;
+    replace(join(dir, INDEX), subjects.length > 0 ? index : null);
+    this.changed();
   }
 }
 
@@ -192,8 +237,15 @@ function freeName(subject: string, names: readonly string[]): string {
   }
 }
 
-/** In one rename, so a crash leaves the old file; readable by this user only, since it holds what sessions learned. */
-function replace(path: string, text: string): void {
+/**
+ * Writes `text`, or with null deletes the file. In one rename, so a crash leaves the old file; readable by this user
+ * only, since it holds what sessions learned.
+ */
+function replace(path: string, text: string | null): void {
+  if (text === null) {
+    rmSync(path, { force: true });
+    return;
+  }
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, text, { mode: 0o600 });
   // A leftover file keeps the mode it had.

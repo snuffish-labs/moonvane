@@ -36,7 +36,7 @@ sessions after it, for weeks, in words that no longer show where they came from.
   no coordinator started.
 - **The files are yours to edit.** They are markdown: a heading, then a list with the origin of each line in a comment. Main
   reads them again for every call and changes one line at a time, so what you typed there stays. A file that isn't
-  UTF-8 text is named and left alone. `index.md` is written from the others and never read.
+  UTF-8 text is named and left alone. The Notes page rewords and removes one, and no tool does. `index.md` is written from the others and never read.
 
 ## Consequences
 

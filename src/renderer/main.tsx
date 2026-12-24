@@ -176,6 +176,7 @@ const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
+const NotesPage = lazy(async () => ({ default: (await import("./coordinator/Notes.js")).NotesPage }));
 const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
@@ -878,7 +879,21 @@ function CoordinatorPage(props: {
   now: number;
 }) {
   const { coordinator, pages, drafts, now } = props;
-  if (!coordinator || pages.tab !== "Rules") return null;
+  if (!coordinator || pages.tab === "Conversation") return null;
+  if (pages.tab === "Notes") {
+    const { id, cwd } = coordinator.info;
+    return (
+      <Suspense fallback={null}>
+        <NotesPage
+          key={id}
+          {...{ id, cwd, now }}
+          source={bridge().notes}
+          drafts={pages.notes}
+          onDraft={pages.draftNote}
+        />
+      </Suspense>
+    );
+  }
   return (
     <Suspense fallback={null}>
       <RulesPage

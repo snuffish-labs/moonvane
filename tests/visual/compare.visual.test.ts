@@ -34,6 +34,7 @@ import {
   decidedAlone,
   decidedQuietly,
   endDate,
+  itsNotes,
   itsRules,
   passesOn,
   proposesSessions,
@@ -1356,7 +1357,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
-  ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8) },
+  ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
 };
@@ -1554,6 +1555,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Rules" }).waitFor();
     },
     data: itsRules(),
+  },
+  {
+    board: "CO-notes",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p.getByRole("tab", { name: "Notes" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "Notes", exact: true }).waitFor();
+    },
+    data: itsNotes(),
   },
   {
     board: "CO-passes-on",

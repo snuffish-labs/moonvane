@@ -302,6 +302,13 @@ The page in place of the conversation and the overview (board `CO-rules`), on `-
 - Add a rule (secondary, `A`) stands under the card on its left edge. It opens a last row in the card: a field, Discard (quiet) and Save rule (primary, `↵`), with why a rule can't be saved on a line of its own under them.
 - A draft from a session's question (board `CO-rule-draft`) is a row like the rules over it: its title is a field without an edge that grows with its text, on `--surface-sunken` under the pointer, and under it "draft, from #4215's question at 12:40" in `--text-sm` `--fg-2`. Discard (quiet) and Save rule (primary) have no key chip. The page opens with the row in focus, and its ring `--space-2` outside the words.
 
+### A coordinator's Notes
+
+The page behind the Notes tab (board `CO-notes`), laid out as [its Rules](#a-coordinators-rules).
+
+- A note is a row with its words in weight 600, `from #4220 · 11:05` in `--text-sm` `--fg-2` under them and Remove (quiet) at the right. All of the row but Remove is the button that edits it, with a surface row's hover and focus.
+- Edit (`E`) and New note (`N`), both secondary, stand under the card `--space-2` apart. The row they open has the fields under each other, the note's as tall as its text, then Discard (quiet) and Save note (primary, `↵`).
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.
