@@ -7,6 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan } from "../../src/main/plans/plans.js";
@@ -1394,6 +1395,8 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
+  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
+  ...{ "CL-review": clockAt(9, 35) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1419,7 +1422,102 @@ async function askedYou(p: Page): Promise<void> {
 }
 
 /** The folder home reads on the CL boards, before what it says of the cloud. */
+/** A cloud session's row on the boards CL-*: opened from shop-web, on the branch `claude/<slug>`. */
+function cloudRow(slug: string, name: string, openedAt: number, rest: Partial<CloudRow> = {}): CloudRow {
+  return {
+    ...{ id: `cloud-${slug}`, name, repository: "acme/shop-web", folder: "/Users/me/code/shop-web" },
+    task: slug === "csv" ? "Add a CSV export to the report list. Follow the PDF export and add tests." : `${name}.`,
+    ...{ branch: `claude/${slug === "csv" ? "csv-export" : slug}`, from: "main", openedAt },
+    ...{ pushed: null, pull: null, readAt: clockAt(9, 2), failed: null, unread: null },
+    ...rest,
+  };
+}
+const pushedAt = (at: number, commits: number, lines = { added: 40, removed: 6 }) => ({
+  ...{ sha: "3f9c2a1", subject: "Its newest commit", at },
+  ahead: { commits, ...lines },
+});
+const cloudPull = (number: number) => ({
+  ...{ number, url: `https://github.com/acme/shop-web/pull/${number}`, draft: true, said: null },
+});
+const csvPushed = { ...pushedAt(clockAt(9, 14), 2), subject: "Export the report list as CSV" };
+const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7, 5), {
+  pushed: pushedAt(clockAt(7, 50), 4, { added: 212, removed: 20 }),
+  pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
+});
+
+/** What the CSV session's branch holds once it is done (board CL-done); CL-open has its first three files and two commits. */
+const CSV_FILES = [
+  { path: "export.ts", added: 58, removed: 4 },
+  { path: "csv.ts", added: 41, removed: 0 },
+  { path: "toolbar.tsx", added: 12, removed: 5 },
+  { path: "list.tsx", added: 9, removed: 3 },
+  { path: "csv.test.ts", added: 52, removed: 0 },
+  { path: "strings.ts", added: 12, removed: 0 },
+];
+/** What Review shows of the CSV session's branch: `CSV_FILES` in the list's order, with the lines of three of them. */
+const CSV_DIFFS: FileDiff[] = [
+  file("csv.test.ts", "added", 52, 0, [
+    line("add", 'import { expect, it } from "vitest";', undefined, 1),
+    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
+    line("add", "", undefined, 3),
+    line("add", 'it("quotes a field with a comma", () => {', undefined, 4),
+    line("add", '  expect(writeCsv(["Name"], [["Berg, Ida"]])).toBe(\'Name\\r\\n"Berg, Ida"\');', undefined, 5),
+    line("add", "});", undefined, 6),
+  ]),
+  file("csv.ts", "added", 41, 0, [
+    line(
+      "add",
+      "/** Rows as CSV. A field with a comma, a quote or a line break is quoted (RFC 4180). */",
+      undefined,
+      1,
+    ),
+    line("add", "export function writeCsv(columns: string[], rows: string[][]): string {", undefined, 2),
+    line("add", '  return [columns, ...rows].map((row) => row.map(field).join(",")).join("\\r\\n");', undefined, 3),
+    line("add", "}", undefined, 4),
+  ]),
+  file("export.ts", "modified", 58, 4, [
+    line("context", 'import { writePdf } from "./pdf";', 1, 1),
+    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
+    line("context", "", 2, 3),
+    line("del", "export function exportReports(reports: Report[]) {", 3),
+    line("del", "  return writePdf(reports);", 4),
+    line("add", "export function exportReports(reports: Report[], format: Format) {", undefined, 4),
+    line("add", "  const rows = reports.map(toRow);", undefined, 5),
+    line("add", '  if (format === "csv") return writeCsv(COLUMNS, rows);', undefined, 6),
+    line("add", "  return writePdf(rows);", undefined, 7),
+    line("context", "}", 5, 8),
+  ]),
+  file("list.tsx", "modified", 9, 3),
+  file("strings.ts", "modified", 12, 0),
+  file("toolbar.tsx", "modified", 12, 5),
+];
+const CSV_COMMITS = [
+  { sha: "3f9c2a1", subject: "Add the CSV writer" },
+  { sha: "b71e04d", subject: "Export the report list as CSV" },
+  { sha: "9a40c57", subject: "Test the CSV export" },
+];
+
 const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
+
+/** The CSV session when it is done, on the boards CL-done and CL-review. */
+const csvDone: BridgeData = {
+  ...beforeCoordinator,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      pushed: {
+        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
+        ...{ sha: "9a40c57", subject: "Test the CSV export" },
+      },
+      pull: {
+        ...cloudPull(482),
+        said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
+      },
+      readAt: clockAt(9, 34),
+    }),
+    linterDone,
+  ],
+  cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
+};
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 /** Opens History with a list that throws, so it can't be drawn. */
@@ -1500,20 +1598,109 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   },
   {
     board: "CL-rows",
-    keys: ["Meta+1"],
+    keys: [],
     open: async (p) => {
+      // Not ⌘1: the session that asks you stands first.
+      await p.getByRole("button", { name: /^CSV export for reports/ }).click();
       await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
       await p.mouse.move(0, 0);
     },
     data: {
       ...beforeCoordinator,
       cloud: [
-        {
-          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
-          folder: "/Users/me/code/shop-web",
-          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
-          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
-        },
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2)),
+        cloudRow("flaky-checkout", "Flaky checkout test", clockAt(8, 20), {
+          pushed: pushedAt(clockAt(8, 50), 3),
+          pull: { ...cloudPull(480), said: { what: "asks", text: "Retry the payment step?", at: clockAt(8, 57) } },
+        }),
+        cloudRow("error-texts", "Translate the error texts", clockAt(8, 30), { pushed: pushedAt(clockAt(8, 51), 2) }),
+        cloudRow("search-index", "Rebuild the search index", clockAt(6, 10), { pushed: pushedAt(clockAt(6, 40), 5) }),
+        linterDone,
+      ],
+    },
+  },
+  {
+    board: "CL-open",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Export the report list as CSV" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          ...{ pushed: csvPushed, pull: cloudPull(482), readAt: clockAt(9, 16) },
+        }),
+        linterDone,
+      ],
+      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
+    },
+  },
+  {
+    board: "CL-done",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "The report list has a CSV export, with tests." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvDone,
+  },
+  {
+    board: "CL-review",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Review/ }).click();
+      await p.getByRole("heading", { name: "Review" }).waitFor();
+      // The colours come from a worker, after the lines.
+      await p.getByRole("article", { name: "export.ts" }).locator(".kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...csvDone, diffs: CSV_DIFFS },
+  },
+  {
+    board: "CL-no-gh",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "MoonVane can’t read the pull request." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 2 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          ...{ pushed: csvPushed, readAt: clockAt(9, 16) },
+          unread: { kind: "missing", why: "gh: command not found" },
+        }),
+        linterDone,
+      ],
+      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
+    },
+  },
+  {
+    board: "CL-asks",
+    keys: ["Meta+0"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Should the export include archived reports?" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          pushed: { ...csvPushed, at: clockAt(9, 10) },
+          pull: {
+            ...cloudPull(482),
+            said: {
+              what: "asks",
+              text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
+              at: clockAt(9, 14),
+            },
+          },
+        }),
+        linterDone,
       ],
     },
   },

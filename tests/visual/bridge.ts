@@ -32,7 +32,8 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
-import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import { Entries } from "../../src/main/needs-you/entries.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
@@ -130,8 +131,10 @@ export type BridgeData = {
   notes?: Record<string, FolderNotes[]>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
-  /** The saved cloud sessions, newest first. */
-  cloud?: CloudSession[];
+  /** The cloud sessions' rows, newest first. */
+  cloud?: CloudRow[];
+  /** What each cloud session's branch holds, by the session's id. */
+  cloudWork?: Record<string, CloudWork>;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
@@ -191,6 +194,7 @@ export function withEntries(data: BridgeData): BridgeData {
   entries.onCards(cardsOf(data.waiting), [], []);
   entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
   entries.onBuilds(data.builds ?? { state: "signed-out" });
+  entries.onCloud(data.cloud ?? []);
   entries.onSessions(data.sessions);
   entries.onComments(data.comments ?? [], []);
   return { ...data, waiting: [...entries.list] };
@@ -329,6 +333,12 @@ export function installBridge(data: BridgeData): void {
       start: refused,
       show: refused,
       remove: refused,
+      check: refused,
+      work: async (id) => data.cloudWork?.[id] ?? null,
+      pull: refused,
+      diff: async () => diffs,
+      lines: refused,
+      image: refused,
     },
     workspaces: {
       on: (fn) => {

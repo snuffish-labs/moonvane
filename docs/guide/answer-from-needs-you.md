@@ -56,8 +56,8 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps |
-| ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, or the chat a question was asked in |
+| / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps, Cloud |
+| ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
 ## Mentions on work items
@@ -92,6 +92,13 @@ the step that failed and says what went wrong, with the lines around the error u
 ⌘↵ (**Fix in a session**) to start a session on it, which gets the cause, the log and the branch. The build leaves the list
 once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
 from a repository you keep from it in Settings › Accounts.
+
+## Questions from cloud sessions
+
+When a [cloud session](start-a-session.md#run-it-in-the-cloud) comments on its pull request that it waits for you, the
+comment is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
+can't answer it here: press ↵ (**Open on claude.ai**), pick the session in the list there and answer in its chat. The
+card leaves once Claude pushes again or writes a newer comment.
 
 ## Pushes to your reviews
 

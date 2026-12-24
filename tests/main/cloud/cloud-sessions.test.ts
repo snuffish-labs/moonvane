@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type CloudRow,
   type CloudSession,
   CloudSessions,
   cloudBranch,
+  cloudPullLink,
   cloudSessionLink,
 } from "../../../src/main/cloud/cloud-sessions.js";
 
@@ -19,10 +21,13 @@ const TASK = "Add a CSV export to the report list.\nFollow the PDF export and ad
 
 function store(file = join(dir, "cloud-sessions.json")) {
   let n = 0;
-  const onChange = vi.fn<(sessions: CloudSession[]) => void>();
+  const onChange = vi.fn<(rows: CloudRow[]) => void>();
   const sessions = new CloudSessions({ file, newId: () => `cloud-${++n}`, now: () => 1_000 + n, onChange });
   return { sessions, onChange, file };
 }
+
+/** A saved session as its row before GitHub was read this launch. */
+const unread = (s: CloudSession): CloudRow => ({ ...s, readAt: null, failed: null, unread: null });
 
 describe("a cloud session's branch", () => {
   it("makes a branch under claude/ from the task's first words, which no other row has", () => {
@@ -45,7 +50,7 @@ describe("the saved cloud sessions", () => {
     const one = await first.sessions.add(start, ` ${TASK} `, []);
     expect(one).toEqual({
       ...{ id: "cloud-1", name: "Add a CSV export to the report list.", task: TASK },
-      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001 },
+      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null, pull: null },
     });
     // A long first line is cut to a title's length.
     const long = await first.sessions.add(
@@ -62,12 +67,50 @@ describe("the saved cloud sessions", () => {
       first.sessions.add({ repository: "acme/shop-api", folder: "/work/shop-api", from: null }, TASK, []),
     ]);
     expect([two.branch, other.branch]).toEqual(["claude/add-a-csv-export-to-2", "claude/add-a-csv-export-to"]);
-    expect(first.onChange).toHaveBeenLastCalledWith([other, two, one]);
+    expect(first.onChange).toHaveBeenLastCalledWith([other, two, one].map(unread));
 
     const next = store();
     await next.sessions.read();
-    expect(next.sessions.list()).toEqual([other, two, one]);
-    expect(next.onChange).toHaveBeenCalledExactlyOnceWith([other, two, one]);
+    expect(next.sessions.list()).toEqual([other, two, one].map(unread));
+    expect(next.onChange).toHaveBeenCalledExactlyOnceWith([other, two, one].map(unread));
+  });
+
+  it("keeps what GitHub had of a row's branch across a launch, and how this launch's reads went", async () => {
+    const { sessions, onChange, file } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    const read = { readAt: 1_001, failed: null, unread: null };
+    await sessions.saw(one.id, { pushed: null, pull: { pull: null } });
+    expect(sessions.list()).toEqual([{ ...one, ...read }]);
+
+    const ahead = { commits: 2, added: 111, removed: 9 };
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead };
+    await sessions.saw(one.id, { pushed, pull: { pull: null } });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed }] });
+    sessions.failed(one.id, "git ls-remote failed");
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, ...read, failed: "git ls-remote failed" }]);
+    // A read that succeeds takes the failure off, also when it has nothing new.
+    await sessions.saw(one.id, { pushed, pull: { pull: null } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, ...read }]);
+
+    // Its pull request is saved with what Claude said there, and stays when gh can't read it any more.
+    const said = { what: "asks" as const, text: "Include archived reports?", at: 950 };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    await sessions.saw(one.id, { pushed, pull: { pull } });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed, pull }] });
+    const missing = { kind: "missing" as const, why: "gh: command not found" };
+    await sessions.saw(one.id, { pushed, pull: { unread: missing } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, pull, ...read, unread: missing }]);
+
+    const next = store();
+    await next.sessions.read();
+    expect(next.sessions.list()).toEqual([unread({ ...one, pushed, pull })]);
+
+    // A row removed while GitHub was read gets nothing.
+    await sessions.remove(one.id);
+    await sessions.saw(one.id, { pushed, pull: { pull } });
+    sessions.failed(one.id, "git ls-remote failed");
+    expect(sessions.list()).toEqual([]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
   });
 
   it("removes a row, and says when there is none to remove", async () => {
@@ -97,6 +140,13 @@ describe("the saved cloud sessions", () => {
     await expect(sessions.read()).rejects.toThrow(
       "A cloud session needs an id, a name, a task, a repository, a folder",
     );
+    const whole = { id: "cloud-1", name: "A", task: TASK, repository: "acme/shop-web", folder: "/work/shop-web" };
+    const saved = { ...whole, branch: "claude/a", from: null, openedAt: 1, pushed: { sha: "3f9c2a1" } };
+    writeFileSync(file, JSON.stringify({ sessions: [saved] }));
+    await expect(sessions.read()).rejects.toThrow("What a cloud session pushed needs a commit");
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    writeFileSync(file, JSON.stringify({ sessions: [{ ...saved, pushed, pull: { number: 482 } }] }));
+    await expect(sessions.read()).rejects.toThrow("A cloud session's pull request needs its number");
     writeFileSync(file, "[]");
     await expect(sessions.read()).rejects.toThrow(`${file}: expected { "sessions": [...] }`);
   });
@@ -136,5 +186,26 @@ describe("the link of a saved cloud session", () => {
     );
     expect(prompt).toContain('Start the comment with the line "MoonVane: asks you"');
     expect(prompt).toContain('Start the comment with the line "MoonVane: done"');
+  });
+
+  it("is claude.ai's own list once the session pushed, where the task isn't sent again", async () => {
+    const { sessions } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    expect(cloudSessionLink({ ...one, pushed })).toBe("https://claude.ai/code");
+  });
+});
+
+describe("cloudPullLink", () => {
+  it("is the pull request's page on GitHub, and no address a changed file names elsewhere", async () => {
+    const { sessions } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    expect(() => cloudPullLink(one)).toThrow("Add a CSV export to the report list. has no pull request yet");
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    expect(cloudPullLink({ ...one, pull })).toBe(pull.url);
+    for (const url of ["file:///etc/passwd", "https://github.com.evil.example/acme/shop-web/pull/482", "pull/482"])
+      expect(() => cloudPullLink({ ...one, pull: { ...pull, url } })).toThrow(
+        `The pull request's address isn't on GitHub: ${url}`,
+      );
   });
 });

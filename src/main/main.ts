@@ -86,6 +86,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
+import { CloudWatch, readGitHub } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -375,7 +376,17 @@ const cloudSessions = new CloudSessions({
   file: join(app.getPath("userData"), "cloud-sessions.json"),
   newId: () => `cloud-${randomUUID()}`,
   now: Date.now,
-  onChange: (next) => win?.webContents.send(CLOUD_CHANGED, next),
+  onChange: (next) => {
+    win?.webContents.send(CLOUD_CHANGED, next);
+    entries.onCloud(next);
+  },
+});
+/** Reads their branches on GitHub; a read that fails is on the row, in git's words. */
+const cloudWatch = new CloudWatch({
+  sessions: () => cloudSessions.list(),
+  read: (session) => readGitHub(session),
+  saw: (id, seen) => cloudSessions.saw(id, seen),
+  failed: (id, err) => cloudSessions.failed(id, err instanceof Error ? err.message : String(err)),
 });
 
 /** In the profile, beside the logs' folder: the sessions open when MoonVane last ran and their workspaces (plan M2, M8). */
@@ -1206,6 +1217,7 @@ app.on("browser-window-created", (_, w) => {
 app.on("browser-window-focus", () => {
   alerts.onAnyWindowFocused();
   void workLeft.look();
+  void cloudWatch.look();
 });
 app.on("activate", () => showWindow());
 app.on("will-quit", (e) => quitSequence.onWillQuit(e));
@@ -1464,13 +1476,18 @@ app.whenReady().then(async () => {
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
     if (launchDir) knownFolders.hand([launchDir]);
     // Their rows are no reason to keep the window from opening.
-    cloudSessions.read().catch((err: unknown) => {
-      const id = log.error("reading the cloud sessions", err);
-      reportError(
-        "MoonVane can't show its cloud sessions",
-        withErrorId(`Their rows are missing from the sidebar. ${err instanceof Error ? err.message : String(err)}`, id),
-      );
-    });
+    cloudSessions
+      .read()
+      // A look that fails is its own trouble, with the rows there.
+      .then(() => void cloudWatch.look())
+      .catch((err: unknown) => {
+        const id = log.error("reading the cloud sessions", err);
+        const why = err instanceof Error ? err.message : String(err);
+        reportError(
+          "MoonVane can't show its cloud sessions",
+          withErrorId(`Their rows are missing from the sidebar. ${why}`, id),
+        );
+      });
     const { first, failures, quitAt } = await workspaceStore.restore(all, {
       dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),
@@ -1523,6 +1540,7 @@ app.whenReady().then(async () => {
       first,
       workspaceStore,
       cloudSessions,
+      cloudWatch,
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
       reviewedIn: (cwd) => devOps.reviewedIn(cwd),

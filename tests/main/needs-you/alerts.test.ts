@@ -23,6 +23,7 @@ import {
   type Ask,
   askedEntry,
   buildEntry,
+  cloudEntries,
   counted,
   decidedEntry,
   type Entry,
@@ -651,6 +652,62 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
   });
 });
 
+const SAID = { what: "asks" as const, text: "Should the export include\narchived reports?", at: 950 };
+/** A cloud session that pushed at 900 and asked on its pull request at 950. */
+const cloudRow = (id: string, name: string) => ({
+  ...{ id, name, task: name, repository: "acme/shop-web", folder: "/work/shop-web", branch: `claude/${id}` },
+  ...{ from: "main", openedAt: 1 },
+  pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: SAID },
+  pushed: { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null },
+});
+const asking = (id: string, name: string): Entry => {
+  const [entry] = cloudEntries([cloudRow(id, name)]);
+  if (!entry) throw new Error("the row doesn't ask");
+  return entry;
+};
+
+describe("a cloud session that asks you on its pull request", () => {
+  it("counts from the first read, alerts once for one that comes later, and goes when the session pushes again", () => {
+    const h = harness();
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    // What asked when the rows were first read is no news, but it waits.
+    h.entries.onCloud([csv]);
+    expect(h.notices).toEqual([]);
+    expect(h.badges.at(-1)).toBe(1);
+    expect(h.trays.at(-1)?.entries).toEqual([
+      { id: "cloud:cloud-csv/950", label: "CSV export for reports · Should the export include archived reports?" },
+    ]);
+
+    const texts = cloudRow("cloud-texts", "Translate the error texts");
+    h.entries.onCloud([csv, texts]);
+    h.entries.onCloud([csv, texts]);
+    expect(h.notices.map((n) => n.spec.title)).toEqual(["Translate the error texts asks you"]);
+    expect(h.notices[0]?.spec.body).toBe("Should the export include\narchived reports?");
+    expect(h.badges.at(-1)).toBe(2);
+    h.notices[0]?.spec.onClick();
+    expect(h.jumps).toEqual(["cloud:cloud-texts/950"]);
+    // It pushed after its question: the entry and its notice go.
+    const went = { ...texts, pushed: { ...texts.pushed, at: 990 } };
+    h.entries.onCloud([csv, went]);
+    expect(h.notices[0]?.closed).toBe(true);
+    expect(h.badges.at(-1)).toBe(1);
+    // A later question of the same session is another entry.
+    h.entries.onCloud([csv, { ...went, pull: { ...went.pull, said: { ...SAID, at: 995 } } }]);
+    expect(h.notices).toHaveLength(2);
+  });
+
+  it("sends the list on when a question comes or goes, and not for each read of GitHub", () => {
+    const changed = vi.fn();
+    const entries = new Entries(changed, (id) => id);
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    entries.onCloud([csv]);
+    entries.onCloud([{ ...csv, pushed: { ...csv.pushed, subject: "Add the CSV writer and its test" } }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    entries.onCloud([]);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+});
+
 /** Every kind of entry: a new one doesn't compile until it stands here, as one that counts or one that is quiet. */
 const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = {
   question: { entry: waiting("1", question()), counts: true },
@@ -678,6 +735,7 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
     entry: { card: { id: "comments:acme/repo-1/42", kind: "comments" }, since: 1, comments: [comment(1)] },
     counts: true,
   },
+  cloud: { entry: asking("cloud-csv", "CSV export for reports"), counts: true },
   asked: { entry: askedEntry({ sessionId: "1", question: "Which one?", at: 1 }), counts: false },
   decided: { entry: decidedEntry({ sessionId: "1", count: 2, at: 1 }), counts: false },
 };

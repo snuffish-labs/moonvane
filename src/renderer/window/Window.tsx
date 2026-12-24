@@ -8,7 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import type { Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
+import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -88,6 +88,8 @@ export interface SessionEntry {
   own?: true;
   /** A cloud session (decision 1546): claude.ai runs it, so it is in no pane and has only its row to remove. */
   cloud?: true;
+  /** What a cloud session that is done pushed, for a line under its status. */
+  pushed?: Ahead;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }

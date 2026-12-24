@@ -17,6 +17,7 @@ export const FILTERS = [
   { value: "approvals", label: "Approvals" },
   { value: "screens", label: "Screens" },
   { value: "devops", label: "DevOps" },
+  { value: "cloud", label: "Cloud" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
@@ -37,6 +38,7 @@ const CHIP: Record<Kind, Filter> = {
   build: "devops",
   push: "devops",
   comments: "devops",
+  cloud: "cloud",
   asked: "questions",
 };
 

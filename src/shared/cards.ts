@@ -11,6 +11,8 @@ import type {
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
+import type { Pull, Said } from "../main/cloud/cloud-pull.js";
+import type { CloudSession } from "../main/cloud/cloud-sessions.js";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
@@ -34,6 +36,9 @@ export type PushEntry = { card: { id: string; kind: "push" }; since: number | nu
 export type CommentsEntry = { card: { id: string; kind: "comments" }; since: number | null; comments: NewComments };
 type NewComments = readonly [NewComment, ...NewComment[]];
 
+/** A cloud session that asks you on its pull request (plan CL7), until a newer comment or a push there. */
+export type CloudEntry = { card: { id: string; kind: "cloud" }; since: number; cloud: CloudAsk };
+
 /** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
 export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
 
@@ -41,7 +46,7 @@ export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; a
 export type DecidedEntry = { card: { id: string; kind: "decided" }; since: number; decided: DecidedAlone };
 
 /** One thing Needs you lists: `card` says which and of what kind, `since` when it began to wait, if that is known. */
-export type Entry = Waiting | DevOpsEntry | AskedEntry | DecidedEntry;
+export type Entry = Waiting | DevOpsEntry | CloudEntry | AskedEntry | DecidedEntry;
 
 /** The kinds that are quiet: in no count, badge, notification, menu or panel, and never what another app brings you to. */
 const QUIET = ["asked", "decided"] as const;
@@ -118,6 +123,7 @@ type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   build: ExplainedBuild;
   push: WaitingPush;
   comments: NewComments;
+  cloud: CloudAsk;
   asked: AskedInChat;
   decided: DecidedAlone;
 };
@@ -208,6 +214,13 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       body: cut(text, 200),
     };
   },
+  cloud: (ask) => ({
+    kind: "Cloud",
+    row: cloudQuestion(ask),
+    menu: line(cloudQuestion(ask)),
+    title: `${cut(ask.name, 60)} asks you`,
+    body: cut(ask.said.text, 200),
+  }),
   asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
   decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
 };
@@ -224,6 +237,7 @@ export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
   if ("build" in entry) return wordsFor("build", entry.build);
   if ("push" in entry) return wordsFor("push", entry.push);
   if ("comments" in entry) return wordsFor("comments", entry.comments);
+  if ("cloud" in entry) return wordsFor("cloud", entry.cloud);
   return wordsFor(entry.card.kind, entry.card);
 }
 
@@ -237,8 +251,9 @@ function commentedOn([first, ...more]: NewComments): string {
   return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
 }
 
-/** What an entry from Azure DevOps is about: its work item, its branch, its review, or its pull request. */
-export function itemOf(entry: DevOpsEntry): string {
+/** What an entry that waits outside the sessions is about: its work item, branch, review, pull request or cloud session. */
+export function itemOf(entry: DevOpsEntry | CloudEntry): string {
+  if ("cloud" in entry) return entry.cloud.name;
   if ("mention" in entry) return `#${entry.mention.id}`;
   if ("build" in entry) return entry.build.branch;
   if ("push" in entry) return entry.push.name;
@@ -288,6 +303,38 @@ export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
 /** The build in one line: what went wrong once Claude has read its log. */
 export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
   cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
+
+/**
+ * What Claude's newest comment on a cloud session's pull request says, for as long as it is the pull request's last
+ * news: a push after it means the work went on. The push's time is its newest commit's, the only one GitHub's branch
+ * gives: when MoonVane first saw the commit says nothing, since one read often sees the push and the comment together.
+ */
+export function cloudSaid(s: Pick<CloudSession, "pushed" | "pull">): Said | null {
+  const said = s.pull?.said;
+  return said && s.pushed && said.at >= s.pushed.at ? said : null;
+}
+
+/**
+ * A cloud session's question from its pull request (decision 1546), answered on claude.ai: the session by its row's
+ * id and name, where it works, how many commits it has pushed if GitHub said, and Claude's comment.
+ */
+export type CloudAsk = Pick<CloudSession, "id" | "name" | "repository" | "branch"> & {
+  commits: number | null;
+  pull: Pull;
+  said: Said;
+};
+
+/** What Claude asks, in a line: the comment's first paragraph, or that it waits when it wrote the line alone. */
+export const cloudQuestion = (ask: CloudAsk) => ask.said.text.split(/\n\s*\n/)[0] || "Claude waits for you.";
+
+/** The cloud sessions that ask you; a later question of the same session is another entry. */
+export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
+  sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
+    const said = cloudSaid({ pushed, pull });
+    if (said?.what !== "asks" || !pull) return [];
+    const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, pull, said };
+    return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];
+  });
 
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
 export type AskedInChat = ChatAsk & { sessionId: string };

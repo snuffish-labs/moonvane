@@ -1,13 +1,24 @@
-// The open cloud session (decision 1546, board CL-rows): where it runs, your task, and what GitHub shows of it. Its
-// conversation is on claude.ai, so the chat's column holds no message box.
+// The open cloud session (decision 1546, boards CL-rows, CL-open and CL-done): where it runs, your task, and what
+// GitHub shows of it. Its conversation is on claude.ai, so the chat's column holds no message box.
 
-import type { CloudSession } from "../../main/cloud/cloud-sessions.js";
+import { useEffect, useState } from "react";
+
+import type { Unread } from "../../main/cloud/cloud-pull.js";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../main/cloud/cloud-watch.js";
+import { cloudSaid } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
+import type { RingState } from "../../ui/components/StatusRing.js";
+import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
+import { isMac, modKey } from "../keys.js";
+import "../chat/ended.css";
+import "../chat/receipt.css";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
+import { counted } from "../window/sessions.js";
 import "./cloud.css";
 
 const MINUTE = 60_000;
@@ -26,14 +37,275 @@ function openedWords(at: number, now: number): string {
   return `${clockTime(at, now)}, ${ago}`;
 }
 
-export function CloudView(props: {
-  session: CloudSession;
+type CloudViewProps = {
+  session: CloudRow;
   now: number;
   /** Opens claude.ai with the task filled in again. */
   onOpen: () => void;
   onRemove: () => void;
-}) {
+  /** Reads GitHub again now. */
+  onCheck: () => void;
+  /** The bridge's `moonvane.cloud.work`: what the session's branch holds. */
+  readWork: (id: string) => Promise<CloudWork | null>;
+  /** Opens the session's pull request on GitHub. */
+  onOpenPull: () => void;
+  /** Shows Review of the branch; null while there is nothing to compare. */
+  onReview: (() => void) | null;
+};
+
+/** The rows a list shows before it says how many more there are. */
+const SHOWN = 8;
+
+/**
+ * What the session's branch holds, read again when it has a new commit: null until it is read and where there is
+ * nothing to list, and why when the read failed.
+ */
+function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: string } | null {
+  const [read, setRead] = useState<{ of: string; work: CloudWork | { failed: string } | null } | null>(null);
+  const { id } = session;
+  const sha = session.pushed?.sha;
+  useEffect(() => {
+    if (!sha) return;
+    let current = true;
+    const of = `${id} ${sha}`;
+    readWork(id).then(
+      (work) => current && setRead({ of, work }),
+      (err: unknown) => current && setRead({ of, work: { failed: err instanceof Error ? err.message : String(err) } }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [readWork, id, sha]);
+  return read?.of === `${id} ${sha}` ? read.work : null;
+}
+
+/** The files and commits of the branch (board CL-open), as the receipt of a turn lists what it changed. */
+function Work({ work }: { work: CloudWork }) {
+  const { files, commits } = work;
+  const lines = {
+    added: files.reduce((n, f) => n + f.added, 0),
+    removed: files.reduce((n, f) => n + f.removed, 0),
+  };
+  // The newest are the news, so those are the ones a long list keeps.
+  const newest = commits.slice(-SHOWN);
+  return (
+    <div className="kd-receipt">
+      <div className="kd-receipt-groups">
+        <section className="kd-receipt-group" data-kind="changed">
+          <h4 className="kd-receipt-head">
+            <span>Changed {counted(files.length, "file")}</span>
+            <span className="kd-receipt-aside">
+              <LineCounts lines={lines} />
+            </span>
+          </h4>
+          <ul>
+            {files.slice(0, SHOWN).map((f) => (
+              <li key={f.path} className="kd-receipt-row">
+                <span className="kd-receipt-label" title={f.path}>
+                  {f.path}
+                </span>
+                <LineCounts lines={f} />
+              </li>
+            ))}
+          </ul>
+          {files.length > SHOWN && <p className="kd-receipt-names">and {files.length - SHOWN} more</p>}
+        </section>
+        <section className="kd-receipt-group" data-kind="ran">
+          <h4 className="kd-receipt-head">
+            <span>Pushed {counted(commits.length, "commit")}</span>
+            {commits.length > SHOWN && <span className="kd-receipt-aside">the newest {SHOWN}</span>}
+          </h4>
+          <ul>
+            {newest.map((c) => (
+              <li key={c.sha} className="kd-receipt-row">
+                <Mark status="done" />
+                <span className="kd-receipt-label" title={c.subject}>
+                  {c.subject}
+                </span>
+                <span>{c.sha}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** What the branch holds, or why MoonVane couldn't list it. */
+function WorkRead({ work }: { work: ReturnType<typeof useWork> }) {
+  if (work === null) return null;
+  if ("failed" in work)
+    return (
+      <div className="kd-ended-error">
+        <h4 className="kd-ended-title">MoonVane can’t list what the branch holds.</h4>
+        <p className="kd-ended-text">{work.failed}</p>
+      </div>
+    );
+  return <Work work={work} />;
+}
+
+/**
+ * What stands large over the branch: Claude's comment while it asks you or says it is done, its first paragraph as the
+ * headline, else the newest commit.
+ */
+function headlineOf(session: CloudRow & { pushed: NonNullable<CloudRow["pushed"]> }, now: number) {
+  const { pushed, pull } = session;
+  const said = cloudSaid(session);
+  const [first = "", ...rest] = said ? said.text.split(/\n\s*\n/) : [];
+  if (!said || !pull || first === "")
+    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, more: "" };
+  return {
+    title: first,
+    from: `Claude’s comment on ${pull.draft ? "draft " : ""}pull request ${pull.number}, ${clockTime(said.at, now)}.`,
+    more: rest.join("\n\n"),
+  };
+}
+
+/** Why GitHub couldn't be read, in the band an error of a turn has. */
+function NotRead({ why, onCheck }: { why: string; onCheck: () => void }) {
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t read the branch.</h4>
+      <p className="kd-ended-text">{why}</p>
+      <p>So this row shows what GitHub had when MoonVane last read it.</p>
+      <Button variant="secondary" onClick={onCheck}>
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+const UNREAD_NEXT = {
+  missing: " Install GitHub’s CLI and sign in with gh auth login.",
+  "signed-out": " Sign in with gh auth login.",
+  failed: "",
+};
+
+/** Why the pull request couldn't be read (board CL-no-gh), and what that leaves the row without. */
+function PullNotRead({ unread, onCheck }: { unread: Unread; onCheck: () => void }) {
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t read the pull request.</h4>
+      <p className="kd-ended-text">{unread.why}</p>
+      <p>
+        So this row stops at Pushed, and can’t say when Claude asks you something or is done.
+        {UNREAD_NEXT[unread.kind]}
+      </p>
+      <Button variant="secondary" onClick={onCheck}>
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+/** The band over what GitHub had: the branch that couldn't be read, else the pull request that couldn't. */
+function bandOf({ session, onCheck }: CloudViewProps) {
+  if (session.failed !== null) return <NotRead why={session.failed} onCheck={onCheck} />;
+  return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
+}
+
+/** Claude's side of the turn: what GitHub has of the branch. */
+function OnGitHub(props: CloudViewProps) {
   const { session, now, onOpen, onRemove } = props;
+  const { pushed, pull, readAt } = session;
+  const band = bandOf(props);
+  const work = useWork(props);
+  if (pushed) {
+    const { title, from, more } = headlineOf({ ...session, pushed }, now);
+    const said = cloudSaid(session)?.what;
+    return (
+      <div className="kd-turn-claude">
+        <h3 className="kd-sr-only">GitHub</h3>
+        <div className="kd-result">
+          <h4>{title}</h4>
+        </div>
+        {more && <p className="kd-cloud-more">{more}</p>}
+        <p className="kd-under-caption">{from}</p>
+        {band}
+        <WorkRead work={work} />
+        {/* Done is its last word, so whether it works now is no question. */}
+        {readAt !== null && said !== "done" && (
+          <p className="kd-under-caption">
+            Read from GitHub at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
+          </p>
+        )}
+        <div className="kd-under-actions">
+          {said === "asks" && (
+            <Button variant="primary" onClick={onOpen}>
+              Open on claude.ai
+            </Button>
+          )}
+          {props.onReview && (
+            <Button
+              variant={said === "done" ? "primary" : "secondary"}
+              kbd={modKey(isMac(), "R", true)}
+              onClick={props.onReview}
+            >
+              Review
+            </Button>
+          )}
+          {pull && (
+            <Button variant="secondary" onClick={props.onOpenPull}>
+              Open pull request {pull.number}
+            </Button>
+          )}
+        </div>
+        {props.onReview && said === "done" && (
+          <p className="kd-under-caption">
+            Review compares {session.branch} with {session.from}.
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="kd-turn-claude">
+      <h3 className="kd-sr-only">GitHub</h3>
+      <div className="kd-result">
+        <h4>Nothing on GitHub yet.</h4>
+      </div>
+      <div className="kd-reply">
+        <div className="kd-msg kd-read">
+          <div className="kd-md">
+            <p>
+              MoonVane opened claude.ai with your task. This row follows the branch <code>{session.branch}</code> from
+              Claude’s first push. If you didn’t press send there, open it again.
+            </p>
+          </div>
+        </div>
+      </div>
+      {band}
+      <div className="kd-under-actions">
+        <Button variant="primary" onClick={onOpen}>
+          Open on claude.ai
+        </Button>
+        <Button variant="quiet" onClick={onRemove}>
+          Remove the row
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The state under your task: what GitHub last showed, and when. */
+function stateOf(session: CloudRow, now: number): { ring: RingState; title: string; detail: string } {
+  const { pushed, pull } = session;
+  if (!pushed) return { ring: "idle", title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
+  const said = cloudSaid(session);
+  if (said && pull) {
+    const detail = `its comment at ${clockTime(said.at, now)}`;
+    return said.what === "asks"
+      ? { ring: "waiting", title: "Asks you", detail }
+      : { ring: "done", title: "Done", detail };
+  }
+  const newest = `the newest at ${clockTime(pushed.at, now)}`;
+  const detail = pushed.ahead ? `${counted(pushed.ahead.commits, "commit")}, ${newest}` : `Its commits, ${newest}`;
+  return { ring: "idle", title: "Pushed", detail };
+}
+
+export function CloudView(props: CloudViewProps) {
+  const { session, now, onOpen } = props;
   const where = [session.repository, session.branch, session.from && `from ${session.from}`]
     .filter(Boolean)
     .join(" · ");
@@ -74,38 +346,10 @@ export function CloudView(props: {
                               </div>
                             </div>
                           </div>
-                          <TurnState
-                            ring="idle"
-                            title="Opened on claude.ai"
-                            detail={openedWords(session.openedAt, now)}
-                          />
+                          <TurnState {...stateOf(session, now)} />
                         </div>
                       </div>
-                      <div className="kd-turn-claude">
-                        <h3 className="kd-sr-only">GitHub</h3>
-                        <div className="kd-result">
-                          <h4>Nothing on GitHub yet.</h4>
-                        </div>
-                        <div className="kd-reply">
-                          <div className="kd-msg kd-read">
-                            <div className="kd-md">
-                              <p>
-                                MoonVane opened claude.ai with your task. This row follows the branch{" "}
-                                <code>{session.branch}</code> from Claude’s first push. If you didn’t press send there,
-                                open it again.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="kd-under-actions">
-                          <Button variant="primary" onClick={onOpen}>
-                            Open on claude.ai
-                          </Button>
-                          <Button variant="quiet" onClick={onRemove}>
-                            Remove the row
-                          </Button>
-                        </div>
-                      </div>
+                      <OnGitHub {...props} />
                     </div>
                     {/* As under a chat's last turn: your side's column runs on to the foot. */}
                     <div className="kd-turn kd-turn-tail">

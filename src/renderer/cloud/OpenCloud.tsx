@@ -1,0 +1,72 @@
+// The cloud session picked in the sidebar: its view, and Review of its branch over it. Loaded when a cloud row is
+// first picked, so the window's first paint carries none of it.
+
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import { bridge } from "../bridge.js";
+import { errorText } from "../error-text.js";
+import { ReadImage } from "../review/read-image.js";
+import { CloudView } from "./CloudView.js";
+
+const CloudReview = lazy(async () => ({ default: (await import("./CloudReview.js")).CloudReview }));
+
+const cloudWork = (id: string) => bridge().cloud.work(id);
+const cloudDiff = (id: string) => bridge().cloud.diff(id);
+const cloudLines = (id: string, blob: string) => bridge().cloud.lines(id, blob);
+
+/** One session, by its row's `key`: another row starts on its own view, not on the Review that was open. */
+export function OpenCloud(props: {
+  session: CloudRow;
+  now: number;
+  /** Opens claude.ai for the session. */
+  onOpen: () => void;
+  onRemove: () => void;
+  onError: (message: string) => void;
+}) {
+  const { session, onError } = props;
+  const { id } = session;
+  const [reviewing, setReviewing] = useState(false);
+  // Review needs a pushed branch and the branch it started from to compare with.
+  const reviewable = session.pushed !== null && session.from !== null;
+  useEffect(() => {
+    if (!reviewable) return setReviewing(false);
+    // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "r") return;
+      e.preventDefault();
+      setReviewing((was) => !was);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reviewable]);
+  if (reviewing)
+    return (
+      <div className="kd-window-review">
+        <Suspense fallback={null}>
+          <ReadImage value={(blob) => bridge().cloud.image(id, blob)}>
+            <CloudReview session={session} diff={cloudDiff} lines={cloudLines} onBack={() => setReviewing(false)} />
+          </ReadImage>
+        </Suspense>
+      </div>
+    );
+  return (
+    <CloudView
+      session={session}
+      now={props.now}
+      onReview={reviewable ? () => setReviewing(true) : null}
+      onOpen={props.onOpen}
+      onRemove={props.onRemove}
+      readWork={cloudWork}
+      onOpenPull={() =>
+        void bridge()
+          .cloud.pull(id)
+          .catch((err: unknown) => onError(`Couldn't open the pull request: ${errorText(err)}`))
+      }
+      onCheck={() =>
+        void bridge()
+          .cloud.check()
+          .catch((err: unknown) => onError(errorText(err)))
+      }
+    />
+  );
+}

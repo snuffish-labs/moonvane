@@ -1,6 +1,6 @@
-// MoonVane: the one list of what waits on you. The sessions' cards, your mentions, your failed builds, the pushes to
-// your reviews and the comments on your own pull requests each hand over all they have and say what is news; the list
-// keeps Needs you's order and tells its reader what came and what went.
+// MoonVane: the one list of what waits on you. The sessions' cards, your mentions, your failed builds, the cloud
+// sessions, the pushes to your reviews and the comments on your own pull requests each hand over all they have and say
+// what is news; the list keeps Needs you's order and tells its reader what came and what went.
 
 import { isDeepStrictEqual } from "node:util";
 import type { Builds, Discussion, Discussions, NewComment } from "@moonvane/azure-devops/protocol";
@@ -9,8 +9,10 @@ import {
   askedEntry,
   type BuildEntry,
   buildEntry,
+  type CloudEntry,
   type CommentsEntry,
   type Counted,
+  cloudEntries,
   commentEntries,
   type DecidedEntry,
   decidedEntry,
@@ -23,6 +25,7 @@ import {
   type Waiting,
   waitingBuilds,
 } from "../../shared/cards.js";
+import type { CloudSession } from "../cloud/cloud-sessions.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
 /** What became of the list when a source handed over what it has. */
@@ -39,8 +42,8 @@ export type EntriesChange = {
 export const entryKey = (e: Entry) => ("sessionId" in e ? `${e.sessionId}\0${e.card.id}` : e.card.id);
 
 /**
- * The cards in the order Settings says, then the mentions, the failed builds, what Claude asked in the chats, the pushes,
- * the comments and what coordinators decided without you.
+ * The cards in the order Settings says, then the mentions, the failed builds, the cloud sessions that ask you, what
+ * Claude asked in the chats, the pushes, the comments and what coordinators decided without you.
  */
 export class Entries {
   private cards: readonly Waiting[] = [];
@@ -50,6 +53,9 @@ export class Entries {
   private buildsFrom: string | null = null;
   /** The failed builds told of, as one that couldn't be read once comes back in the next read. */
   private readonly toldBuilds = new Set<string>();
+  private cloud: readonly CloudEntry[] = [];
+  /** The cloud sessions' questions told of; null until their rows were first read, as what asked before is no news. */
+  private toldCloud: ReadonlySet<string> | null = null;
   /** The cards whose answer is in the outbox: they no longer wait, and still are what their session asks. */
   private sending: readonly Waiting[] = [];
   private asked: readonly AskedEntry[] = [];
@@ -69,8 +75,8 @@ export class Entries {
     // A session whose card waits lists only the card, which is the ask to answer.
     const asking = new Set([...this.cards, ...this.sending].map((c) => c.sessionId));
     const asked = this.asked.filter((e) => !asking.has(e.asked.sessionId));
-    const { cards, mentions, builds, pushes, comments, decided } = this;
-    return [...cards, ...mentions, ...builds, ...asked, ...pushes, ...comments, ...decided];
+    const { cards, mentions, builds, cloud, pushes, comments, decided } = this;
+    return [...cards, ...mentions, ...builds, ...cloud, ...asked, ...pushes, ...comments, ...decided];
   }
 
   /** The sessions' cards that wait, which of them just opened, and those whose answer is in the outbox. */
@@ -98,6 +104,17 @@ export class Entries {
     const news = this.builds.filter((b) => b.since > from && !this.toldBuilds.has(b.card.id));
     for (const b of news) this.toldBuilds.add(b.card.id);
     this.tell(before, news);
+  }
+
+  /** The cloud sessions as GitHub last had them: a question on a pull request is news once, when it is first read. */
+  onCloud(rows: readonly CloudSession[]): void {
+    const before = this.list;
+    this.cloud = cloudEntries(rows);
+    const told = this.toldCloud;
+    this.toldCloud = new Set(this.cloud.map((e) => e.card.id));
+    // The rows change with every read of GitHub, and what they ask seldom does.
+    if (isDeepStrictEqual(before, this.list)) return;
+    this.tell(before, told === null ? [] : this.cloud.filter((e) => !told.has(e.card.id)));
   }
 
   /**

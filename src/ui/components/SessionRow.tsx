@@ -25,6 +25,8 @@ interface SessionRowProps {
   checked?: Checked | undefined;
   /** What changed since you looked at the session: a line of its own under the status; absent for nothing. */
   since?: Since | undefined;
+  /** What a cloud session that is done pushed, against the branch it started from: a line under the status. */
+  pushed?: Ahead | undefined;
   /** The sessions its work would conflict with: a line of words each, under what changed. */
   clashes?: readonly Clash[] | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
@@ -90,6 +92,19 @@ export function SinceLine({ since }: { since: Since | undefined }) {
     <span className="kd-session-since">
       <span data-kind="add">+{since.added}</span> <span data-kind="del">−{since.removed}</span> since you looked
       {since.turns > 0 && ` · ${counted(since.turns, "turn")}`}
+    </span>
+  );
+}
+
+/** The commits a cloud session pushed, and the lines they add and remove. */
+export type Ahead = { commits: number; added: number; removed: number };
+
+export function PushedLine({ pushed }: { pushed: Ahead | undefined }) {
+  if (!pushed) return null;
+  return (
+    <span className="kd-session-since">
+      <span data-kind="add">+{pushed.added}</span> <span data-kind="del">−{pushed.removed}</span> pushed ·{" "}
+      {counted(pushed.commits, "commit")}
     </span>
   );
 }
@@ -211,6 +226,7 @@ export function RailWord({ word }: { word: string | undefined }) {
 export function SessionRow(props: SessionRowProps) {
   const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, pinned, selected, kbd } =
     props;
+  const { pushed } = props;
   return (
     <button
       type="button"
@@ -237,6 +253,7 @@ export function SessionRow(props: SessionRowProps) {
         {kbd && <Kbd keys={kbd} />}
         <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
         <SinceLine since={since} />
+        <PushedLine pushed={pushed} />
         <ClashLines clashes={clashes} />
         <PathLine path={path} folder={props.folder} workLeft={workLeft} />
       </span>

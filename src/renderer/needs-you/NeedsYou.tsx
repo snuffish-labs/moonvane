@@ -1,6 +1,6 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type AskedEntry,
   aboutOf,
@@ -38,6 +38,9 @@ import { FILTERS, filtered, fits, type Listed, listed, type NeedsYouAt, shownCar
 import { Quiet } from "./Quiet.js";
 import { CommentList, SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
+
+// Few have a cloud session that asks, so its card stays out of the window's first paint.
+const CloudAskView = lazy(async () => ({ default: (await import("./Cloud.js")).CloudAskView }));
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -182,6 +185,7 @@ function OpenAskBody({
 /** What an entry's way out of Needs you is called, and its key. */
 function wayOf(item: Counted): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
+  if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
   return { label: "comments" in item ? "Open the pull request" : "Show session", keys: "↵" };
@@ -206,6 +210,12 @@ function OpenBody(props: {
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
   if ("sessionId" in item) return <OpenAskBody item={item} {...{ skip, goTo }} {...rest} />;
+  if ("cloud" in item)
+    return (
+      <Suspense fallback={null}>
+        <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />
+      </Suspense>
+    );
   const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
@@ -230,6 +240,14 @@ const saidLegend = (item: Counted): [string[], string][] => [
   [["S"], "skip"],
   ...("mention" in item ? [[["X"], "not now"] satisfies [string[], string]] : []),
   [["↵"], wayOf(item).label.toLowerCase()],
+];
+
+/** Needs you's keys while a cloud session's question is open (board CL-asks): it is answered on claude.ai. */
+const CLOUD_LEGEND: [string[], string][] = [
+  [["J", "K"], "move"],
+  [["↵"], "open on claude.ai"],
+  [["S"], "skip"],
+  [["U"], "undo"],
 ];
 
 /** Needs you's keys while a failed build is open. */
@@ -271,6 +289,7 @@ function legendFor(item: Listed | undefined, mac: boolean): [string[], string][]
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
   if (item?.card.kind === "proposal") return proposalLegend(mac);
+  if (item && "cloud" in item) return CLOUD_LEGEND;
   if (item && !("sessionId" in item)) return saidLegend(item);
   // With no card open there is nothing to accept (board CO-needs-quiet).
   if (!item) return legendOf(mac);
@@ -289,6 +308,8 @@ interface NeedsYouProps {
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
   buildsTrouble: string | null;
+  /** Opens claude.ai for a cloud session, where its question is answered. */
+  onOpenCloud: (id: string) => void;
   /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
   onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
@@ -342,6 +363,7 @@ export function NeedsYou(props: NeedsYouProps) {
     go,
     buildsTrouble,
     onFix,
+    onOpenCloud,
     onNotNow,
     sending,
     order = "least-sure",
@@ -367,9 +389,10 @@ export function NeedsYou(props: NeedsYouProps) {
     (item: Entry) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("comments" in item) onOpenComment(item.comments[0]);
+      else if ("cloud" in item) onOpenCloud(item.cloud.id);
       else go(answeredAt(item));
     },
-    [onOpenComment, go],
+    [onOpenComment, onOpenCloud, go],
   );
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);

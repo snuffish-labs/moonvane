@@ -61,8 +61,8 @@ type Props = {
   comments: ReadonlyMap<string, number>;
   /** A click on a file: go to it in the diffs. */
   onPick: (f: FileDiff) => void;
-  /** Opens the file in the editor, as the bridge's `moonvane.review.open` does. */
-  onOpen: (f: FileDiff) => Promise<void>;
+  /** Opens the file in the editor, as the bridge's `moonvane.review.open` does; none where no folder has the file. */
+  onOpen?: (f: FileDiff) => Promise<void>;
   /** The filter box, which ⌘P focuses. */
   filter: RefObject<HTMLInputElement | null>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -128,7 +128,7 @@ export function FileList(props: Props) {
               top={{ kind: "none", label: f.path }}
               groups={fileMenu(f, {
                 viewed: isViewed(f),
-                onOpen: () => void open(f.path, onOpen(f)),
+                onOpen: onOpen && (() => void open(f.path, onOpen(f))),
                 onCopy: () => void copy(f.path, f.path),
                 onToggleViewed: () => onToggleViewed(f),
               })}

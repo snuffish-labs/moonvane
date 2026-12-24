@@ -7,7 +7,8 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { PhaseNext } from "../../src/main/plans/handoffs.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
@@ -1980,26 +1981,33 @@ describe("panes side by side", () => {
 });
 
 describe("a cloud session", () => {
-  const csv: CloudSession = {
+  const csv: CloudRow = {
     ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.\nFollow the PDF export." },
     ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
-    openedAt: Date.now() - 90_000,
+    ...{ openedAt: Date.now() - 90_000, pushed: null, pull: null, readAt: null, failed: null, unread: null },
   };
   /** Main's cloud sessions, which the test changes as main would. */
-  function cloud(saved: CloudSession[]) {
-    let push: (list: CloudSession[]) => void = () => undefined;
+  function cloud(saved: CloudRow[], held: CloudWork | Error | null = null) {
+    let push: (list: CloudRow[]) => void = () => undefined;
     const show = vi.fn(async () => undefined);
     const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
     const start = vi.fn(async () => {
       await act(async () => push([csv, ...saved]));
       return csv.id;
     });
-    const on = (fn: (list: CloudSession[]) => void) => {
+    const on = (fn: (list: CloudRow[]) => void) => {
       push = fn;
       fn(saved);
       return () => undefined;
     };
-    return { on, start, show, remove };
+    const check = vi.fn(async () => undefined);
+    const work = vi.fn(async () => {
+      if (held instanceof Error) throw held;
+      return held;
+    });
+    const pull = vi.fn(async () => undefined);
+    const diff = vi.fn(async () => []);
+    return { on, start, show, remove, check, work, pull, diff };
   }
 
   it("says so in its own place when its view can't be drawn, and the next one shows", async () => {
@@ -2057,6 +2065,194 @@ describe("a cloud session", () => {
     await act(async () => void fireEvent.click(items[0] as HTMLElement));
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
+  });
+
+  it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const ahead = { commits: 2, added: 111, removed: 9 };
+    const pushed = { sha: "3f9c2a1", subject: "Export the report list as CSV", at: minutes(12), ahead };
+    const quiet = { ...csv, id: "cloud-old", name: "Rebuild the search index" };
+    const main = cloud([
+      { ...csv, pushed, readAt: minutes(1) },
+      { ...quiet, pushed: { ...pushed, at: minutes(150) } },
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    expect(row("CSV export for reports").textContent).toContain("Pushed · 2 commits · 12m");
+    expect(row("Rebuild the search index").textContent).toMatch(/Pushed · no news since \d/);
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByRole("heading", { name: "Export the report list as CSV" })).toBeTruthy();
+    expect(screen.getByText(/^2 commits, the newest at \d/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Read from GitHub at \d.*\. MoonVane can’t see whether it is working now\.$/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Nothing on GitHub yet." })).toBeNull();
+  });
+
+  it("says Asks you and Done from what Claude wrote on its pull request, until a push comes after", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const ahead = { commits: 4, added: 212, removed: 20 };
+    const pushed = { sha: "3f9c2a1", subject: "Export the report list as CSV", at: minutes(12), ahead };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const asks = { what: "asks" as const, text: "Include archived reports?", at: minutes(6) };
+    const done = { what: "done" as const, text: "The list exports as CSV.", at: minutes(3) };
+    const named = (id: string, name: string) => ({ ...csv, id, name, pushed });
+    const main = cloud([
+      { ...csv, pushed, pull: { ...pull, said: asks } },
+      { ...named("cloud-done", "Upgrade the linter"), pull: { ...pull, number: 479, draft: false, said: done } },
+      // It pushed after its question, so it went on.
+      { ...named("cloud-on", "Translate the error texts"), pull: { ...pull, said: { ...asks, at: minutes(20) } } },
+      {
+        ...named("cloud-no-gh", "Rebuild the search index"),
+        unread: { kind: "missing", why: "gh: command not found" },
+      },
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    const asking = row("CSV export for reports");
+    expect(asking.textContent).toContain("Asks you · 6m");
+    expect(asking.querySelector('[data-state="waiting"]')).not.toBeNull();
+    const finished = row("Upgrade the linter");
+    expect(finished.textContent).toContain("Done · PR 479");
+    expect(finished.textContent).toContain("+212 −20 pushed · 4 commits");
+    expect(finished.querySelector('[data-state="done"]')).not.toBeNull();
+    expect(row("Translate the error texts").textContent).toContain("Pushed · 4 commits · 12m");
+    expect(row("Rebuild the search index").textContent).toContain("Pushed · gh is missing");
+
+    await act(async () => void fireEvent.click(row("Rebuild the search index")));
+    expect(screen.getByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
+    expect(screen.getByText("gh: command not found")).toBeTruthy();
+    expect(screen.getByText(/Install GitHub’s CLI and sign in with gh auth login\.$/)).toBeTruthy();
+    await click("Check again");
+    expect(main.check).toHaveBeenCalledOnce();
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByText("Asks you")).toBeTruthy();
+    expect(screen.getByText(/^its comment at \d/)).toBeTruthy();
+  });
+
+  it("lists what its branch holds under Claude's last word, and opens its pull request (plan CL8)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.\n\nWith tests.", at: minutes(3) };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const files = Array.from({ length: 9 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      added: i,
+      removed: i === 0 ? 3 : 0,
+    }));
+    const commits = [
+      { sha: "3f9c2a1", subject: "Add the CSV writer" },
+      { sha: "9a40c57", subject: "Test the CSV export" },
+    ];
+    const read = { ...csv, pushed, pull, readAt: minutes(1) };
+    const unread = { kind: "missing" as const, why: "gh: command not found" };
+    const rows = [
+      read,
+      { ...read, id: "cloud-asks", name: "Asks", pull: { ...pull, said: null } },
+      { ...read, id: "cloud-no-gh", name: "No gh", pull: null, unread },
+    ];
+    const main = cloud(rows, { files, commits });
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByRole("heading", { name: "The list exports as CSV." })).toBeTruthy();
+    expect(screen.getByText("With tests.")).toBeTruthy();
+    expect(screen.getByText(/^Claude’s comment on draft pull request 482, \d/)).toBeTruthy();
+    const changed = (await screen.findByRole("heading", { name: /^Changed 9 files/ })).closest("section");
+    expect(changed?.querySelector("h4")?.textContent).toBe("Changed 9 files+36−3");
+    expect([...(changed?.querySelectorAll("li") ?? [])].map((li) => li.textContent).slice(0, 2)).toEqual([
+      "src/file-0.ts−3",
+      "src/file-1.ts+1",
+    ]);
+    expect(changed?.textContent).toContain("and 1 more");
+    const pushedList = screen.getByRole("heading", { name: "Pushed 2 commits" }).closest("section");
+    expect([...(pushedList?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+      "✓Add the CSV writer3f9c2a1",
+      "✓Test the CSV export9a40c57",
+    ]);
+    // Done is its last word: the view doesn't wonder whether it works now.
+    expect(screen.queryByText(/MoonVane can’t see whether it is working now/)).toBeNull();
+    expect(main.work).toHaveBeenCalledWith("cloud-csv");
+    await click("Open pull request 482");
+    expect(main.pull).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+
+    // Without a word from Claude that stands, the newest commit is the headline.
+    await act(async () => void fireEvent.click(row("Asks")));
+    expect(await screen.findByRole("heading", { name: "Test the CSV export" })).toBeTruthy();
+    expect(screen.getByText(/^Its newest commit, pushed at \d/)).toBeTruthy();
+    expect(screen.getByText(/^Read from GitHub at \d.*MoonVane can’t see whether it is working now\.$/)).toBeTruthy();
+
+    // That the pull request can't be read stands over the lists, as board CL-no-gh has it.
+    await act(async () => void fireEvent.click(row("No gh")));
+    const band = await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." });
+    const lists = await screen.findByRole("heading", { name: /^Changed 9 files/ });
+    expect(band.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    const main = cloud(
+      [
+        { ...csv, pushed },
+        { ...csv, id: "cloud-new", name: "Error texts" },
+      ],
+      { files: [], commits: [] },
+    );
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    const review = () => screen.queryByRole("region", { name: "Review the branch" });
+    await click(/^Review/);
+    await waitFor(() => expect(review()).not.toBeNull());
+    expect(await screen.findByText("claude/csv-export has the same files as main.")).toBeTruthy();
+    expect(main.diff).toHaveBeenCalledWith("cloud-csv");
+    await press("r", { ctrlKey: true, shiftKey: true });
+    expect(review()).toBeNull();
+    await press("r", { ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(review()).not.toBeNull());
+    await click(/^Back to the session/);
+    expect(review()).toBeNull();
+
+    // With nothing pushed there is nothing to review.
+    await act(async () => void fireEvent.click(row("Error texts")));
+    await screen.findByRole("heading", { name: "Nothing on GitHub yet." });
+    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    await press("r", { ctrlKey: true, shiftKey: true });
+    expect(review()).toBeNull();
+  });
+
+  it("says why when what the branch holds can't be listed", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    const main = cloud([{ ...csv, pushed }], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByRole("heading", { name: "MoonVane can’t list what the branch holds." })).toBeTruthy();
+    expect(screen.getByText("git diff failed in /work/shop-web: bad object 9a40c57")).toBeTruthy();
+  });
+
+  it("is a card in Needs you while it asks you, which counts and opens claude.ai", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: minutes(12), ahead: null };
+    const said = { what: "asks" as const, text: "Include archived reports?", at: minutes(6) };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const asks = { ...csv, pushed, pull };
+    const main = cloud([asks]);
+    await open({ sessions: two, cloud: [asks] }, { cloud: main });
+    const entry = within(sidebar()).getByRole("button", { name: /^Needs you/ });
+    expect(entry.textContent).toContain("Needs you1");
+    await act(async () => void fireEvent.click(entry));
+    await screen.findByRole("heading", { name: "Include archived reports?" });
+    await click(/^Open on claude\.ai/);
+    expect(main.show).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+  });
+
+  it("says on the row and in the view when GitHub couldn't be read, and reads it again when asked", async () => {
+    const why = "git ls-remote failed in /work/shop-web: Could not resolve host: github.com";
+    const main = cloud([{ ...csv, failed: why }]);
+    await open({ sessions: two }, { cloud: main });
+    expect(row("CSV export for reports").textContent).toContain("Can’t read GitHub");
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByRole("heading", { name: "MoonVane can’t read the branch." })).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
+    await click("Check again");
+    expect(main.check).toHaveBeenCalledOnce();
   });
 
   it("shows its row once home opened claude.ai with the task", async () => {

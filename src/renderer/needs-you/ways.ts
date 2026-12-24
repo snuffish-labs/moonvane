@@ -1,7 +1,7 @@
 // The ways into Needs you and out of it (plan RO5). One module says where an entry opens, whether you come by its
 // notification, the menu bar, ⌘J or ⌘K, and where it is answered.
 
-import { type BuildEntry, type CommentsEntry, counted, type Entry } from "../../shared/cards.js";
+import { type BuildEntry, type CloudEntry, type CommentsEntry, counted, type Entry } from "../../shared/cards.js";
 import { threadKey } from "../devops/place.js";
 import { chatOf, type Route, sessionOf, type To } from "../window/route.js";
 import { filtered, type Listed, listed, type NeedsYouAt, opening, shownCard } from "./place.js";
@@ -39,8 +39,11 @@ export function nextAt(waiting: readonly Entry[], from: Route, outside?: { id: s
   return to ? { view: "needs-you", ...opening(to.card, at) } : null;
 }
 
-/** Where an entry is answered, what its ↵ or Look opens. A build's log and a pull request aren't one place to go to. */
-export function answeredAt(entry: Exclude<Entry, BuildEntry | CommentsEntry>): To {
+/**
+ * Where an entry is answered, what its ↵ or Look opens. A build's log, a pull request and a cloud session on claude.ai
+ * aren't one place to go to.
+ */
+export function answeredAt(entry: Exclude<Entry, BuildEntry | CommentsEntry | CloudEntry>): To {
   if ("decided" in entry) return chatOf(entry.decided.sessionId, "decided");
   if ("asked" in entry) return chatOf(entry.asked.sessionId, "message");
   if ("mention" in entry) {
