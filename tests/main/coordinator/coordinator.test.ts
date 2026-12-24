@@ -84,9 +84,15 @@ function setup() {
     cardWaits: (id) => cards.has(id),
     conversation,
     worktrees,
-    words: new Words(join(root, "coordinators.json"), (err) => {
-      throw err;
-    }),
+    words: new Words(
+      join(root, "coordinators.json"),
+      (err) => {
+        throw err;
+      },
+      () => undefined,
+    ),
+    tookBack: () => undefined,
+    failed: () => undefined,
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */

@@ -45,7 +45,7 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
 }
 
 export type ChatColumnProps = ChatSlotProps &
-  Pick<ChatLogProps, "rest" | "under" | "ended"> & {
+  Pick<ChatLogProps, "rest" | "did" | "under" | "ended"> & {
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
@@ -144,6 +144,7 @@ export function ChatColumn(props: ChatColumnProps) {
               onRewind={props.rewind}
               waiting={waitOf(props, since)}
               rest={props.rest}
+              did={props.did}
               under={props.under}
               ended={props.ended}
               cards={props.inlineSurfaces}

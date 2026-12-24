@@ -437,6 +437,7 @@ describe("SessionHub turns", () => {
 
 describe("what MoonVane says to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" } as const;
+  const TAKEN_BACK = { who: "moonvane", label: "taken back", takenBack: 5 };
   const LINE = "Message from the coordinator, not from the person you work for:\n\n";
   const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
   function saying(opts: Partial<SessionHubOptions> = {}) {
@@ -492,6 +493,41 @@ describe("what MoonVane says to a session", () => {
       ["Then this.", BRIEF],
       ["And this.", BRIEF],
     ]);
+  });
+
+  it("takes back what still waits, so that Claude gets nothing of it, and tells main", () => {
+    const { hub, tab, host, posted, say, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "First this" });
+    host.emitter.emit("message", { data: { type: "say", text: "Then this.", by: BRIEF, id: "a" } });
+    say("And this.");
+    posted.length = 0;
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    host.emitter.emit("message", { data: { type: "unsay", id: "a", instead } });
+    expect(posted).toEqual([{ type: "withdrawn", id: "a" }]);
+    for (let i = 0; i < 2; i++) {
+      hub.setBusy(false);
+      hub.onAgentChunk(ended);
+    }
+    expect(calls.sent).toEqual(["First this", `${LINE}And this.`]);
+    expect(chat()).toHaveLength(2);
+  });
+
+  it("says that a message no longer stands once Claude has it, after the turn that runs, and with which ids", () => {
+    const { hub, host, posted, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    host.emitter.emit("message", { data: { type: "say", text: "Do this.", by: BRIEF, id: "a" } });
+    expect(posted.at(-1)).toEqual({ type: "said", id: "a" });
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    host.emitter.emit("message", { data: { type: "unsay", id: "a", instead } });
+    expect(calls.sent).toHaveLength(1);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent.at(-1)).toBe("Message from MoonVane, not from the person you work for:\n\nIt no longer stands.");
+    expect(posted.at(-1)).toEqual({ type: "said", id: "b" });
+    expect(chat().at(-1)).toEqual(["It no longer stands.", TAKEN_BACK]);
   });
 
   it("takes what you send while its turn runs into that turn, since the window may send it as the one before ends", () => {

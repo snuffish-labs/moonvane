@@ -20,10 +20,12 @@ import {
   READ_ONLY_REASON,
   REPORT_TOOL,
   type SaidBy,
+  type SayMsg,
   type SlashCommandInfo,
   STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
+  type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
 } from "../protocol.js";
@@ -179,7 +181,7 @@ export class SessionHub {
   private bashRun: AbortController | null = null;
   private held: (() => void)[] = [];
   /** What MoonVane says next, once nothing runs. */
-  private unsaid: { text: string; by: SaidBy }[] = [];
+  private unsaid: Omit<SayMsg, "type">[] = [];
   /** The `! <cmd>` the user sent while the turn of what MoonVane said ran: it runs after that turn. */
   private nextCommand: (() => void) | null = null;
   /** The user message of the last turn that isn't the user's. */
@@ -721,9 +723,20 @@ export class SessionHub {
    * Has Claude take a turn on what someone else than the user wrote, once nothing runs. Main hears of no `sent`, so it
    * never counts as the user's.
    */
-  say(text: string, by: SaidBy): void {
-    this.unsaid.push({ text, by });
+  say({ text, by, id }: Omit<SayMsg, "type">): void {
+    this.unsaid.push({ text, by, ...(id === undefined ? {} : { id }) });
     this.sayNext();
+  }
+
+  /** Takes message `id` out of what waits. Claude has it otherwise, and is told `instead` as soon as nothing runs. */
+  unsay({ id, instead }: Omit<UnsayMsg, "type">): void {
+    const waits = this.unsaid.some((m) => m.id === id);
+    if (!waits) {
+      this.say(instead);
+      return;
+    }
+    this.unsaid = this.unsaid.filter((m) => m.id !== id);
+    this.opts.onHostMsg?.({ type: "withdrawn", id });
   }
 
   /** Earlier, Claude Code would take it into the running turn, and the rest of that turn would stand under it. */
@@ -741,7 +754,7 @@ export class SessionHub {
       return;
     }
     const next = this.unsaid.shift();
-    if (next) this.submit(next.text, undefined, [], next.by);
+    if (next) this.submit(next.text, undefined, [], next);
   }
 
   private runNextCommand(): void {
@@ -750,9 +763,10 @@ export class SessionHub {
     run?.();
   }
 
-  submit(text: string, runId?: string, images: ImageInput[] = [], by?: SaidBy): void {
+  submit(text: string, runId?: string, images: ImageInput[] = [], said?: Pick<SayMsg, "by" | "id">): void {
     if (!this.agent) throw new Error("no agent");
     const id = randomUUID();
+    const by = said?.by;
     if (by) this.opts.onSaid?.(id, by);
     this.surfaces.broker.checkpoint(id);
     this.agent.send(by ? attributed(text, by) : text, runId, images, id, by !== undefined);
@@ -766,7 +780,7 @@ export class SessionHub {
       this.opts.onHostMsg?.({ type: "work" });
     }
     this.openTurns.push(id);
-    if (by) this.opts.onHostMsg?.({ type: "said" });
+    if (said) this.opts.onHostMsg?.({ type: "said", ...(said.id === undefined ? {} : { id: said.id }) });
     this.broadcastSnapshot();
     this.setBusy(true);
   }

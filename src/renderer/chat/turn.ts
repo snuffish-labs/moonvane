@@ -172,6 +172,12 @@ export function turnResult(turn: Turn): { key: string; source: string } | null {
 /** The tool a coordinator proposes sessions with, however its server is named before it. */
 export const isProposal = (name: string) => shortName(name) === "start_sessions";
 
+/** The tool a coordinator writes to a session with. */
+export const isMessage = (name: string) => name === "mcp__moonvane-coordinator__message_session";
+
+/** The tools a coordinator finds your word for that with. */
+export const isWord = (name: string) => /^mcp__moonvane-coordinator__(note_word|list_words)$/.test(name);
+
 /** The tools a coordinator looks at its repository's sessions with. */
 export const isLook = (name: string) => /^mcp__moonvane-coordinator__(list_sessions|read_session)$/.test(name);
 

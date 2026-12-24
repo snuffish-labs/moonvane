@@ -26,6 +26,7 @@ import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
+import type { Words } from "../coordinator/words.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -54,6 +55,9 @@ const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_LOOK = "session:look";
 const SESSION_FOLDER = "session:folder";
 const SESSION_WORKS_IN = "session:works-in";
+/** What coordinators decided without the user, and taking one of those back (main.ts pushes the changes). */
+const COORDINATOR_DECIDED = "coordinator:decided";
+const COORDINATOR_TAKE_BACK = "coordinator:take-back";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -214,7 +218,8 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "of" | "start">;
+  coordinators: Pick<Coordinators, "of" | "start" | "takeBack">;
+  words: Pick<Words, "decided">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -311,6 +316,7 @@ export function serveSessions<
     makeChannel,
     sessions,
     coordinators,
+    words,
     first,
     workspaceStore,
     knownFolders,
@@ -479,6 +485,11 @@ export function serveSessions<
     return session;
   };
   handle(SESSION_WORKS_IN, async (id) => worksIn(listed(id).cwd));
+  handle(COORDINATOR_DECIDED, () => words.decided());
+  handle(COORDINATOR_TAKE_BACK, (decision) => {
+    if (typeof decision !== "string") throw new Error("A decision's id must be a string");
+    coordinators.takeBack(decision);
+  });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);
     const read = await readAt(session.cwd);

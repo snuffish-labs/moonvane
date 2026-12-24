@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
 import { itemNamed, ownPart } from "../../shared/copied.js";
+import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
@@ -40,7 +41,14 @@ type Decision = {
   summary: string;
   /** The id of the word it was sent under. */
   word: string;
+  /** When Claude got it, and how many turns the session had run by then; absent while it waits, and when it never got it. */
+  got?: { at: number; turns: number };
+  /** `heard`: the coordinator had a turn on that. */
+  back?: TakenBack & { heard?: true };
 };
+
+/** A decision that was taken back, with the word it was sent under. */
+export type TookBack = Decision & { back: NonNullable<Decision["back"]>; quote: string };
 
 type Kept = {
   typed: Typed[];
@@ -87,14 +95,17 @@ const finderOf = (quote: string) =>
 export class Words {
   #file: string;
   #failed: (err: unknown) => void;
+  #changed: () => void;
   /** By the coordinator's link. */
   #kept: Record<string, Kept> = {};
   /** A coordinator kept here was in the list. Before that a launch may not have brought them back yet. */
   #seen = false;
 
-  constructor(file: string, failed: (err: unknown) => void) {
+  /** `changed` hears of each change; `failed` why one couldn't be written. */
+  constructor(file: string, failed: (err: unknown) => void, changed: () => void) {
     this.#file = file;
     this.#failed = failed;
+    this.#changed = changed;
   }
 
   /** Reads what the last run kept. A file that can't be read is set aside, and the error says where. */
@@ -209,6 +220,74 @@ export class Words {
     this.#note({ ...this.#kept, [coordinator]: { ...kept, decisions } });
   }
 
+  /** What every coordinator decided, for the window. */
+  decided(): DecidedBy {
+    return Object.fromEntries(
+      Object.entries(this.#kept).map(([link, { decisions, words }]) => [
+        link,
+        decisions.map(({ id, at, session, summary, word, back }) => ({
+          ...{ id, at, session, summary, word: quoteOf(words, word) },
+          ...(back
+            ? { back: { at: back.at, told: back.told, ...("since" in back ? { since: back.since } : {}) } }
+            : {}),
+        })),
+      ]),
+    );
+  }
+
+  /** Claude got the message of decision `id`, in a session that had run `turns` turns. */
+  got(id: string, turns: number): void {
+    this.#change(id, (d) => ({ ...d, got: { at: Date.now(), turns } }));
+  }
+
+  /** Decision `id` and whose it is, by the coordinator's link; null when there is none. */
+  decision(id: string): { coordinator: string; decision: Decision } | null {
+    for (const [coordinator, { decisions }] of Object.entries(this.#kept)) {
+      const decision = decisions.find((d) => d.id === id);
+      if (decision) return { coordinator, decision };
+    }
+    return null;
+  }
+
+  /**
+   * The user takes decision `id` back. Its word ends, and so does each other one from words that are taken back with it.
+   */
+  takeBack(id: string, told: TakenBack["told"]): void {
+    const found = this.decision(id);
+    if (!found || found.decision.back) return;
+    const { coordinator, decision } = found;
+    const at = Date.now();
+    const kept = this.#of(coordinator);
+    const decisions = kept.decisions.map((d) => (d.id === id ? { ...d, back: { at, told } } : d));
+    const own = ending(kept.words, "taken back", (w) => w.id === decision.word);
+    const cut = (w: Word) =>
+      kept.typed.some((t) => t.at === w.saidAt && !standing(t.text, t.at, own).match(finderOf(w.quote)));
+    const words = ending(own, "taken back", cut);
+    this.#note({ ...this.#kept, [coordinator]: { ...kept, words, decisions } });
+  }
+
+  /** What became of taking decision `id` back. */
+  noteBack(id: string, now: { told?: TakenBack["told"]; since?: Since | null; heard?: true }): void {
+    this.#change(id, (d) => (d.back ? { ...d, back: { ...d.back, ...now } } : d));
+  }
+
+  /** Each decision the user took back that `wanted` wants, oldest first. */
+  tookBack(wanted: (one: TookBack, coordinator: string) => boolean): TookBack[] {
+    return Object.entries(this.#kept).flatMap(([coordinator, { decisions, words }]) =>
+      decisions
+        .flatMap((d) => (d.back ? [{ ...d, back: d.back, quote: quoteOf(words, d.word) }] : []))
+        .filter((d) => wanted(d, coordinator)),
+    );
+  }
+
+  #change(id: string, to: (decision: Decision) => Decision): void {
+    const found = this.decision(id);
+    if (!found) return;
+    const kept = this.#of(found.coordinator);
+    const decisions = kept.decisions.map((d) => (d.id === id ? to(d) : d));
+    this.#note({ ...this.#kept, [found.coordinator]: { ...kept, decisions } });
+  }
+
   #of(coordinator: string): Kept {
     return this.#kept[coordinator] ?? NOTHING;
   }
@@ -221,12 +300,14 @@ export class Words {
     } catch (err) {
       this.#failed(err);
     }
+    this.#changed();
   }
 
   /** Keeps what a coordinator asks for only once it is written. */
   #save(next: Record<string, Kept>): void {
     this.#write(next);
     this.#kept = next;
+    this.#changed();
   }
 
   /** In one rename, so a crash leaves the old file; readable by this user only, since it holds what they typed. */
@@ -238,6 +319,8 @@ export class Words {
     renameSync(tmp, this.#file);
   }
 }
+
+const quoteOf = (words: readonly Word[], id: string): string => words.find((w) => w.id === id)?.quote ?? "";
 
 /** `words` with those `over` says ended now, for `why`; one that had ended stays as it was. */
 function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) => boolean): Word[] {
@@ -266,8 +349,18 @@ const isEnding = (v: unknown): v is Ending =>
   isObject(v) && isTime(v.at) && isText(v.why) && Object.hasOwn(ENDED, v.why);
 const isWord = (v: unknown): v is Word =>
   isObject(v) && isText(v.id) && isText(v.quote) && isTime(v.saidAt) && (v.ended === null || isEnding(v.ended));
+const isSince = (v: unknown): v is Since =>
+  isObject(v) && [v.turns, v.commits, v.files].every(isTime) && (v.subject === null || isText(v.subject));
+const TOLD: readonly unknown[] = ["never", "waits", "told"] satisfies TakenBack["told"][];
+const isBack = (v: unknown): v is NonNullable<Decision["back"]> =>
+  isObject(v) && isTime(v.at) && TOLD.includes(v.told) && (v.since == null || isSince(v.since));
+const isGot = (v: unknown) => isObject(v) && isTime(v.at) && isTime(v.turns);
 const isDecision = (v: unknown): v is Decision =>
-  isObject(v) && isTime(v.at) && [v.id, v.session, v.text, v.summary, v.word].every(isText);
+  isObject(v) &&
+  isTime(v.at) &&
+  [v.id, v.session, v.text, v.summary, v.word].every(isText) &&
+  (v.got === undefined || isGot(v.got)) &&
+  (v.back === undefined || isBack(v.back));
 const listOf = <T>(v: unknown, is: (one: unknown) => one is T): v is T[] => Array.isArray(v) && v.every(is);
 
 const isKept = (v: unknown): v is Kept =>

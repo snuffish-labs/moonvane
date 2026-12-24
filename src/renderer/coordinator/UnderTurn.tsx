@@ -1,5 +1,6 @@
 // What MoonVane draws under a coordinator's newest turn while none runs, from what it holds and not from what Claude
-// wrote (plan CO4). From the top: what the turn did, a notice, then the actions for what waits, or else the caption.
+// wrote (plan CO4): the actions for what waits, or else the caption. What the turn decided without you stands over it
+// (`Decided.tsx`).
 
 import type { UIMessage } from "@tanstack/ai";
 import type { Waiting } from "../../shared/cards.js";
@@ -42,11 +43,13 @@ export function UnderTurn(props: {
   stopped: StoppedOne | undefined;
   /** Its conversation, which holds each wake. */
   messages: readonly UIMessage[];
+  /** What the turn decided without you stands over this, and says enough of when. */
+  decided: boolean;
   /** The view is the shown one, so R and ↵ act on it. */
   keys: boolean;
   onNeedsYou: () => void;
 }) {
-  const { waits, stopped, messages, keys, onNeedsYou } = props;
+  const { waits, stopped, messages, decided, keys, onNeedsYou } = props;
   if (waits.length > 0 || stopped)
     return (
       <div className="kd-under-actions">
@@ -58,6 +61,6 @@ export function UnderTurn(props: {
         {stopped && <StoppedActions one={stopped} first={waits.length === 0} keys={keys} />}
       </div>
     );
-  const woken = wokenWords(messages, Date.now());
+  const woken = decided ? null : wokenWords(messages, Date.now());
   return woken && <p className="kd-under-caption">{woken}</p>;
 }

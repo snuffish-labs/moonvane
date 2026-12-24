@@ -14,7 +14,9 @@ import { allLines, type Lines, type Outcome } from "./outcome.js";
 import {
   AGENT_TOOLS,
   isLook,
+  isMessage,
   isProposal,
+  isWord,
   shortName,
   type ToolCall,
   type ToolResults,
@@ -75,11 +77,24 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
 /**
  * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
  * answer, which is about them and nothing else, so only a look that failed is a step. MoonVane shows
- * itself what `work_done` and a report say.
+ * itself what `work_done` and a report say, and what a coordinator sent under your word.
  */
 const isNoStep = (call: ToolCall, results: ToolResults) =>
   call.name === "AskUserQuestion" ||
-  ((isProposal(call.name) || isLook(call.name) || tellsOutcome(call.name)) && results.get(call.id) !== "error");
+  ([isProposal, isLook, isMessage, isWord, tellsOutcome].some((is) => is(call.name)) &&
+    results.get(call.id) !== "error");
+
+/** The ids of what a coordinator decided without you in a turn: main gave each with its message's result. */
+export function decisionsIn(messages: readonly UIMessage[]): string[] {
+  const outputs = toolOutputs(messages);
+  return messages.flatMap((m) =>
+    m.parts.flatMap((p) => {
+      if (p.type !== "tool-call" || !isMessage(p.name)) return [];
+      // The result can be JSON in a JSON string, so its quotes can be escaped.
+      return /"decision\\?":\\?"(\w+)/.exec(outputs.get(p.id) ?? "")?.[1] ?? [];
+    }),
+  );
+}
 
 function stepOf(
   parts: readonly Part[],

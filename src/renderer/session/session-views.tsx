@@ -5,6 +5,7 @@ import type { Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
+import type { Decisions } from "../coordinator/CoordinatorChat.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
@@ -442,6 +443,10 @@ export class SessionViews {
       });
     const watchQueue = (fn: (waiting: readonly Waiting[]) => void) =>
       bridge().needsYou.onQueue((waiting) => fn(waiting));
+    const decided: Decisions = {
+      watch: (fn, onError) => bridge().decided(fn, onError),
+      takeBack: (decision) => bridge().takeBack(decision),
+    };
     const follow: FollowSource = {
       watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
       link: (item, pull) => bridge().items.link(item, pull),
@@ -503,6 +508,7 @@ export class SessionViews {
               views={this}
               id={id}
               watchQueue={watchQueue}
+              decided={decided}
               onOpen={show}
               onNeedsYou={() => show(NEEDS_YOU)}
             />

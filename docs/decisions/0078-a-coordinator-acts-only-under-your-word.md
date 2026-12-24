@@ -42,7 +42,10 @@ Ways to decide what it may send:
   the user takes it back, or rewinds the conversation to before the message it is from.
 - **Taking back stops, and doesn't undo.** A word that was taken back can't be used again, and the same quote can't bring
   it back unless the user types it anew. What the session did meanwhile stays: MoonVane can't know which of its commits
-  came from one message.
+  came from one message. It counts them for the user instead.
+- **Only the user takes back.** The window asks main for it, and no tool of the coordinator's does. MoonVane tells the
+  session, in fixed words of its own, so nothing the coordinator writes stands between the user and the session. A message
+  that Claude hasn't got yet is withdrawn, and the session is told nothing.
 
 ## Consequences
 
@@ -55,10 +58,14 @@ Ways to decide what it may send:
 - What the user pastes counts as typed, whoever wrote it first. Only the part MoonVane itself copies can be told apart.
 - Without a word that covers it, a question waits for the user, also at night. Rules that stand for longer (CO7), and
   passing a question on (CO8), are later steps.
-- A message waits in the session's process until its turn is over, and main can't call it back from there. A word that
-  ends meanwhile doesn't stop it: it was sent while the word was good. Take back, a later part of CO6, has to withdraw one
-  that still waits. If the process ends first the message is lost though the log has it. The coordinator hears that the
+- A message waits in the session's process until its turn is over. A word that ends meanwhile with its work or by a rewind
+  doesn't stop it: it was sent while the word was good. Only taking that message back withdraws it. Another message under
+  the same word stands until it is taken back too. If the process ends first the message is lost though the log has it. The coordinator hears that the
   session stopped, and can send it again.
+- Taking back asks the session to stop. It isn't a stop: a turn that runs goes on to its end first, and what comes after is
+  up to its Claude, as with anything it is told. Stop in the session ends a turn at once.
+- What was done since is counted by commit time, so commits of the user's own in that worktree count too, and one made
+  in the same second as the message doesn't.
 - `coordinators.json` holds what the user typed to a coordinator until its work ends, and its words and log until it is
   archived. A session keeps the word it was told under in `~/.moonvane/said.jsonl`, with who wrote each of its messages.
   Both are in the clear and readable by the user alone.

@@ -18,6 +18,7 @@ import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
 import { checkedWords, lastAnswerOf } from "./coordinator.js";
+import type { Words } from "./words.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
 export const WAKE_MS = 60_000;
@@ -39,6 +40,8 @@ type WakesDeps = {
   checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
   /** What a folder holds that isn't committed or pushed. */
   workLeft: (cwd: string) => Promise<Unpushed>;
+  /** What the user took back of what each coordinator decided, and whether it heard so. */
+  words: Pick<Words, "tookBack" | "noteBack">;
   /** Something a fact about session `id` tells couldn't be read; the fact says so too. */
   failed: (id: string, err: unknown) => void;
 };
@@ -54,6 +57,8 @@ type Fact = {
   session: string;
   /** A turn of that session ended, with `done` when Claude said the work is finished. */
   turn?: "ended" | "done";
+  /** The decision the user took back. */
+  tookBack?: string;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -248,6 +253,35 @@ export class Wakes {
     else if (session?.startedBy !== undefined) this.#heardSession(session, session.startedBy, msg);
   }
 
+  /**
+   * The user took back something coordinator `id` decided. That is kept until it had a turn on it, so it hears of it
+   * after a quit too.
+   */
+  tookBack(id: string): void {
+    const own = this.#session(id)?.link;
+    const told = [this.#held, this.#sent, this.#answered].flatMap((of) => of.get(id)?.facts ?? []);
+    const news = this.#deps.words.tookBack(
+      (d, coordinator) => coordinator === own && !d.back.heard && !told.some((f) => f.tookBack === d.id),
+    );
+    for (const { id: decision, session: link, text, quote: word, back } of news) {
+      const session = this.#sessions()
+        ?.list()
+        .find((s) => s.link === link);
+      const name = session && this.#deps.nameOf(session.id);
+      const what = `The person took back what you told it, ${quote(text)}, and with it your word ${quote(word)}`;
+      this.#hold(id, {
+        at: back.at,
+        headline: `you took back what ${name === undefined ? "a session" : shortName(name)} was told`,
+        text:
+          session && name !== undefined
+            ? `${this.#linkTo(session.id, name)} no longer goes by your message. ${what}.`
+            : `A session that is closed no longer goes by your message. ${what}.`,
+        session: session?.id ?? link,
+        tookBack: decision,
+      });
+    }
+  }
+
   /** A session's process ended. */
   exited(id: string): void {
     this.#onWake.delete(id);
@@ -327,9 +361,17 @@ export class Wakes {
       this.#sent.delete(id);
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
-    if (msg.type === "idle") this.#answered.delete(id);
+    if (msg.type === "idle") this.#hadWake(id);
+    if (msg.type === "ready") this.tookBack(id);
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
+  }
+
+  /** Coordinator `id` had its turn on the last wake, so what the user took back needn't be told again. */
+  #hadWake(id: string): void {
+    for (const { tookBack } of this.#answered.get(id)?.facts ?? [])
+      if (tookBack !== undefined) this.#deps.words.noteBack(tookBack, { heard: true });
+    this.#answered.delete(id);
   }
 
   #heardSession(session: SessionInfo, by: string, msg: HostMsg): void {

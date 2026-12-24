@@ -22,6 +22,7 @@ import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
+import type { DecidedBy } from "../../../src/shared/decided.js";
 
 const chunk = (more: object) => ({ threadId: "t", runId: "r", timestamp: 0, ...more }) as unknown as StreamChunk;
 
@@ -31,6 +32,8 @@ class HubProcess extends EventEmitter implements SessionProcess {
   stderr = null;
   /** What main had MoonVane say to the session. */
   said: { text: string; by: SaidBy }[] = [];
+  /** What Claude got, as it reads it. */
+  got: string[] = [];
   #toHost: (e: { data: unknown }) => void = () => undefined;
   #fromWindow: (e: { data: unknown }) => void = () => undefined;
   #hub: SessionHub;
@@ -42,7 +45,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
     const post = (msg: HostMsg) => void this.emit("message", structuredClone(msg));
     this.#hub = new SessionHub({ context: { cwd, forkOf: null, sessionId: null }, onHostMsg: post });
     this.#hub.attachAgent({
-      ...{ sessionId: null, send: () => undefined, steer: () => undefined, append: () => undefined },
+      ...{ sessionId: null, send: (text) => void this.got.push(text), steer: () => undefined, append: () => undefined },
       ...{ interrupt: async () => undefined, stopTask: async () => undefined, close: () => undefined },
       control: {
         ...{ setModel: async () => undefined, setMode: async (m) => m, setEffort: async () => undefined },
@@ -71,8 +74,10 @@ class HubProcess extends EventEmitter implements SessionProcess {
       this.#answers.get(msg.ask)?.("error" in msg ? { error: msg.error } : msg.value);
       return;
     }
-    if (msg.type === "say") this.said.push({ text: msg.text, by: msg.by });
-    this.#toHost({ data: structuredClone(msg) });
+    const said = msg.type === "unsay" ? msg.instead : msg;
+    if (said.type === "say") this.said.push({ text: said.text, by: said.by });
+    // Another process never answers before the call that sent it returns.
+    queueMicrotask(() => this.#toHost({ data: structuredClone(msg) }));
   }
 
   kill(): boolean {
@@ -143,7 +148,9 @@ function repo(name: string): string {
 function launch() {
   const processes = new Map<string, HubProcess>();
   const failed = vi.fn();
-  const words = new Words(file, failed);
+  /** What the window was told was decided, each time. */
+  const pushed: DecidedBy[] = [];
+  const words: Words = new Words(file, failed, () => pushed.push(words.decided()));
   words.load();
   const sessions: Sessions = new Sessions(
     (cwd, _start, id) => {
@@ -161,7 +168,10 @@ function launch() {
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
       },
-      exited: (id) => coordinators.drop(id),
+      exited: (id) => {
+        coordinators.drop(id);
+        wakes.exited(id);
+      },
     },
     {
       isTeammates: () => false,
@@ -181,9 +191,12 @@ function launch() {
     ...about,
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
+    tookBack: (id) => wakes.tookBack(id),
+    failed,
   });
-  const wakes = new Wakes({
+  const wakes: Wakes = new Wakes({
     ...about,
+    words,
     checked: async () => null,
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
@@ -196,7 +209,7 @@ function launch() {
     return p;
   };
   return {
-    ...{ sessions, coordinators, failed, process },
+    ...{ sessions, coordinators, failed, process, pushed },
     /** The user types to a session. */
     type: (id: string, text: string) => process(id).fromWindow({ type: "send", text }),
     note: (id: string, quote: string) => process(id).call({ tool: "note_word", quote }),
@@ -402,6 +415,7 @@ describe("a message to a session", () => {
       {
         ...{ id: sent.decision, at: sent.at, session: sessions.linkOf(report), word },
         ...{ text: BUILD, summary: "Told #4215 to build on it." },
+        // Its brief still runs, so Claude hasn't got it.
       },
     ]);
     expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -538,14 +552,213 @@ describe("the end of a word", () => {
   });
 });
 
-describe("coordinators.json", () => {
-  /** What the next launch starts from: the sessions `m` has open now. */
-  const relaunch = async (saved: OpenSession[]) => {
-    const m = launch();
-    const ids = await Promise.all(m.sessions.bringBack(saved).map((s) => s.ready));
-    return { ...m, ids };
-  };
+/** The next launch, which brings back `saved`. */
+async function relaunch(saved: OpenSession[]) {
+  const m = launch();
+  const ids = await Promise.all(m.sessions.bringBack(saved).map((s) => s.ready));
+  return { ...m, ids };
+}
 
+describe("taking back a message", () => {
+  const GONE =
+    "The message “Build on #4211's branch, lanes/4211-date-filter” no longer stands. Do nothing more on it, and wait for a word from the person you work for.";
+  /** What `#4215` was told of messages taken back. */
+  const takenBack = (said: { text: string; by: SaidBy }[]) => said.filter(({ by }) => by.takenBack !== undefined);
+
+  /** #4215 was sent `BUILD`, and has it unless it still `waits` for the end of its turn. */
+  async function sent({ waits = false } = {}) {
+    const m = await atWork();
+    if (!waits) {
+      m.process(m.report).answers("Ready.");
+      // So it goes on with this conversation when it starts again, and doesn't get its brief once more.
+      m.process(m.report).tell({ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    }
+    const { word } = await m.note(m.by, ORDER);
+    const { decision } = await m.tell(m.by, m.report, word);
+    return { ...m, word, decision: String(decision) };
+  }
+  const back = () => decisions()[0]?.back as Record<string, unknown> | undefined;
+  /** A commit `after` seconds from now. */
+  function commit(cwd: string, subject: string, after: number) {
+    const date = new Date(Date.now() + after * 1000).toISOString();
+    execFileSync(
+      "git",
+      [
+        ...["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com"],
+        ...["commit", "-q", "--allow-empty", "-m", subject],
+      ],
+      { env: { ...process.env, GIT_COMMITTER_DATE: date } },
+    );
+  }
+
+  it("ends its word, and tells the session once its turn is over", async () => {
+    const { by, report, coordinators, process, note, tell, said, word, decision } = await sent();
+    coordinators.takeBack(decision);
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "waits", since: {} }));
+    expect(process(report).got.join("\n")).not.toContain("no longer stands");
+    process(report).answers("Built on it.");
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told" }));
+    expect(takenBack(said(report))).toEqual([
+      { text: GONE, by: { who: "moonvane", label: "taken back", takenBack: back()?.at } },
+    ]);
+    expect(process(report).got.at(-1)).toContain(GONE);
+    expect((await tell(by, report, word)).error).toBe("The person took that word back, so nothing goes under it.");
+    expect((await note(by, ORDER)).error).toMatch(/^The person took/);
+  });
+
+  it("ends the other words from what the user said there, and leaves the rest", async () => {
+    const { by, report, coordinators, note, tell, decision } = await sent();
+    const { word: within } = await note(by, "goes first if two");
+    const { word: around } = await note(by, `sprint. ${ORDER}`);
+    const { word: other } = await note(by, "a new lockfile is fine");
+    coordinators.takeBack(decision);
+    for (const word of [within, around]) expect((await tell(by, report, word)).error).toContain("took that word back");
+    expect(await tell(by, report, other)).toHaveProperty("decision");
+  });
+
+  it("withdraws one Claude hasn't got, and then says nothing", async () => {
+    const { report, coordinators, process, decision } = await sent({ waits: true });
+    coordinators.takeBack(decision);
+    await vi.waitFor(() => expect(back()).toEqual({ at: expect.any(Number), told: "never" }));
+    process(report).answers("Ready.");
+    expect(process(report).got).toHaveLength(1);
+    expect(process(report).got[0]).toContain("Own reports/export.");
+  });
+
+  it("does nothing the second time, and refuses one there never was", async () => {
+    const { report, coordinators, process, said, decision } = await sent();
+    coordinators.takeBack(decision);
+    process(report).answers("Built on it.");
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told", since: {} }));
+    const before = readFileSync(file, "utf8");
+    coordinators.takeBack(decision);
+    expect(takenBack(said(report))).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(() => coordinators.takeBack("0badf00d")).toThrow("MoonVane has no such decision.");
+  });
+
+  it("tells a session that stopped once it runs again", async () => {
+    const { report, coordinators, sessions, process, said, decision } = await sent();
+    await sessions.stop(report);
+    coordinators.takeBack(decision);
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "waits", since: { turns: 1 } }));
+    expect(takenBack(said(report))).toEqual([]);
+    await sessions.restart(report);
+    await vi.waitFor(() => expect(process(report).got.join()).toContain(GONE));
+    expect(back()).toMatchObject({ told: "told" });
+    await sessions.restart(report);
+    expect(takenBack(said(report))).toEqual([]);
+  });
+
+  it("tells a session nothing of a message that went with its process", async () => {
+    const { report, coordinators, sessions, said, decision } = await sent({ waits: true });
+    await sessions.stop(report);
+    coordinators.takeBack(decision);
+    expect(back()).toMatchObject({ told: "never" });
+    await sessions.restart(report);
+    expect(said(report)).toEqual([]);
+  });
+
+  it("nor when the process ends before it could withdraw it", async () => {
+    const { report, coordinators, sessions, said, decision } = await sent({ waits: true });
+    const send = vi.spyOn(sessions, "send").mockReturnValue(true);
+    coordinators.takeBack(decision);
+    send.mockRestore();
+    expect(back()).toMatchObject({ told: "waits" });
+    await sessions.stop(report);
+    await sessions.restart(report);
+    expect(back()).toMatchObject({ told: "never" });
+    expect(said(report)).toEqual([]);
+  });
+
+  it("stands though the session is closed, which is told nothing", async () => {
+    const { by, report, coordinators, sessions, tell, filter, word, decision } = await sent();
+    await sessions.archive(report);
+    coordinators.takeBack(decision);
+    expect(back()).toEqual({ at: expect.any(Number), told: "waits" });
+    expect((await tell(by, filter, word)).error).toContain("took that word back");
+  });
+
+  it("reaches the session after a quit, and only once", async () => {
+    const before = await sent();
+    before.coordinators.takeBack(before.decision);
+    const first = await relaunch(before.sessions.open());
+    const report = first.ids[2] ?? "";
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told" }));
+    expect(takenBack(first.said(report))).toHaveLength(1);
+    const second = await relaunch(first.sessions.open());
+    expect(second.said(second.ids[2] ?? "")).toEqual([]);
+  });
+
+  it("counts the turns, commits and open files since Claude got it, and again once the session is told", async () => {
+    const { report, coordinators, process, pushed, decision } = await sent();
+    const cwd = repo("shop-web");
+    commit(cwd, "Before it", -60);
+    commit(cwd, "New lockfile", 5);
+    coordinators.takeBack(decision);
+    await vi.waitFor(() => expect(back()?.since).toEqual({ turns: 1, commits: 1, subject: "New lockfile", files: 0 }));
+    commit(cwd, "Update the types", 6);
+    writeFileSync(join(cwd, "notes.md"), "x");
+    process(report).answers("Built on it.");
+    const since = { turns: 1, commits: 2, subject: "Update the types", files: 1 };
+    await vi.waitFor(() => expect(back()?.since).toEqual(since));
+    expect(Object.values(pushed.at(-1) ?? {})[0]?.[0]).toMatchObject({ word: ORDER, back: { told: "told", since } });
+  });
+
+  it("says when what the session did can't be counted", async () => {
+    const { report, coordinators, failed, decision } = await sent();
+    writeFileSync(join(repo("shop-web"), ".git", "HEAD"), "nothing");
+    coordinators.takeBack(decision);
+    await vi.waitFor(() => expect(back()).toMatchObject({ since: null }));
+    expect(failed).toHaveBeenCalledWith(report, expect.any(Error));
+  });
+
+  it("is in the coordinator's next wake, after a quit too, and in no later one", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const FACT = `[#4215 Report export](session:LINK) no longer goes by your message. The person took back what you told it, “${BUILD}”, and with it your word “${ORDER}”.`;
+    const before = await sent();
+    const fact = FACT.replace("LINK", before.sessions.linkOf(before.report));
+    before.process(before.by).answers("Told it.");
+    before.coordinators.takeBack(before.decision);
+    await vi.waitFor(() => expect(back()).toHaveProperty("since"));
+    // It quits before the wake, which ends its timers.
+    vi.clearAllTimers();
+    const after = await relaunch(before.sessions.open());
+    const by = after.ids[0] ?? "";
+    await vi.advanceTimersByTimeAsync(61_000);
+    const [wake] = after.said(by);
+    expect(wake?.text.split("\n").filter((line) => line.includes("took back"))).toEqual([
+      expect.stringContaining(fact),
+    ]);
+    after.process(by).answers("Noted.");
+    after.type(after.ids[1] ?? "", "Go on.");
+    after.process(after.ids[1] ?? "").answers("Going on.");
+    await vi.advanceTimersByTimeAsync(61_000);
+    vi.clearAllTimers();
+    const last = await relaunch(after.sessions.open());
+    await vi.advanceTimersByTimeAsync(61_000);
+    const later = [...after.said(by).slice(1), ...last.said(last.ids[0] ?? "")];
+    expect(later.map((s) => s.text).join()).not.toContain("took back");
+  });
+
+  it("is out of a coordinator's reach, whatever it calls", async () => {
+    const { by, process, decision } = await sent();
+    const calls: CoordinateCall[] = [
+      { tool: "list_sessions" },
+      { tool: "read_session", id: decision },
+      { tool: "note_word", quote: `take back ${decision}` },
+      { tool: "list_words" },
+      { tool: "message_session", session: decision, text: "Take it back.", summary: "x", word: decision },
+    ];
+    for (const call of calls) await process(by).call(call);
+    for (const tool of ["take_back", "coordinator:take-back"])
+      process(by).tell({ type: "coordinate", ask: 1, call: { tool, decision, id: decision } } as unknown as HostMsg);
+    process(by).tell({ type: "withdrawn", id: decision });
+    expect(back()).toBeUndefined();
+  });
+});
+
+describe("coordinators.json", () => {
   it("keeps words and decisions over a relaunch, though the sessions get other ids", async () => {
     const before = await atWork();
     const { word } = await before.note(before.by, ORDER);
@@ -597,7 +810,7 @@ describe("coordinators.json", () => {
     ],
   ])("is set aside when it holds %s", (_what, text) => {
     writeFileSync(file, text);
-    expect(() => new Words(file, vi.fn()).load()).toThrow("coordinators.broken.json");
+    expect(() => new Words(file, vi.fn(), vi.fn()).load()).toThrow("coordinators.broken.json");
     expect(readFileSync(join(root, "coordinators.broken.json"), "utf8")).toBe(text);
     expect(existsSync(file)).toBe(false);
   });

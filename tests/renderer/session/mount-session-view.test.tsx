@@ -134,7 +134,7 @@ const PROPOSAL: ProposalCard = {
 describe("the mounted session view's message box", () => {
   it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {
     const { hub, sent } = await mount();
-    act(() => hub.say("Read @~/notes.md", { who: "coordinator", label: "brief" }));
+    act(() => hub.say({ text: "Read @~/notes.md", by: { who: "coordinator", label: "brief" } }));
     act(() => hub.setBusy(false));
     type("My own words");
     click("Rewind to here");
@@ -144,7 +144,7 @@ describe("the mounted session view's message box", () => {
 
   it("shows what the coordinator says under its name, and ↑ brings back only what you wrote", async () => {
     const { hub } = await mount();
-    act(() => hub.say("Fix the date filter.", { who: "coordinator", label: "brief" }));
+    act(() => hub.say({ text: "Fix the date filter.", by: { who: "coordinator", label: "brief" } }));
     await screen.findByRole("heading", { name: "Coordinator · brief" });
     send("Use UTC");
     act(() => hub.setBusy(false));

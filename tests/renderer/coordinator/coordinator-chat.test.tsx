@@ -9,6 +9,7 @@ import { CoordinatorChat } from "../../../src/renderer/coordinator/CoordinatorCh
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Waiting } from "../../../src/shared/cards.js";
+import type { Decided, TakenBack } from "../../../src/shared/decided.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = new Date(2026, 11, 23, 9, 32).getTime();
@@ -29,7 +30,7 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
     ...more,
   };
 }
-const co = snap("co", { coordinator: { mode: null, model: null } });
+const co = snap("co", { coordinator: { mode: null, model: null }, link: "c00d1a7e" });
 const filter = (more: Partial<SessionSnapshot> = { ring: "working", status: "Working" }) =>
   snap("1", { startedBy: "co", title: "#4211 Date filter", link: "9f2c41d7" }, more);
 const upgrade = snap("2", { startedBy: "co", title: "#4220 Dependency upgrade", link: "c81d07f2" });
@@ -61,9 +62,21 @@ const card: QuestionCard = {
 };
 const asks = (sessionId: string, since = NOW - 2 * MINUTE): Waiting => ({ sessionId, card, since });
 
+/** What was told to #4220. */
+const decision = (id: string, at: number, back?: Partial<TakenBack>): Decided => ({
+  ...{ id, at, session: "c81d07f2", summary: `Told #4220 ${id}.`, word: `do ${id}` },
+  ...(back ? { back: { at: NOW, told: "told", ...back } } : {}),
+});
+
 function chat(
   messages: UIMessage[],
-  more: { sessions?: SessionSnapshot[]; busy?: boolean; waiting?: Waiting[]; self?: Partial<SessionInfo> } = {},
+  more: {
+    sessions?: SessionSnapshot[];
+    busy?: boolean;
+    waiting?: Waiting[];
+    self?: Partial<SessionInfo>;
+    decided?: Decided[];
+  } = {},
 ) {
   const self = { ...co, info: { ...co.info, ...more.self } };
   const startAgain = vi.fn<(id: string) => Promise<void>>(async () => undefined);
@@ -71,6 +84,8 @@ function chat(
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
   const on = { onOpen: vi.fn(), onNeedsYou: vi.fn() };
+  const takeBack = vi.fn<(decision: string) => Promise<void>>(async () => undefined);
+  let decide: (decided: Decided[]) => void = () => undefined;
   const slot: ChatSlotProps = {
     ...{ messages, busy: more.busy ?? false, working: more.busy ?? false, errors: [], queued: [] },
     ...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true },
@@ -98,6 +113,14 @@ function chat(
         fn(more.waiting ?? []);
         return () => undefined;
       }}
+      decided={{
+        watch: (fn) => {
+          decide = (own) => fn({ c00d1a7e: own, "0therc00": [decision("theirs", 1)] });
+          decide(more.decided ?? []);
+          return () => undefined;
+        },
+        takeBack,
+      }}
       empty={{ cwd: "/work/shop-web", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() }}
       handoff={undefined}
       onReview={vi.fn()}
@@ -120,6 +143,8 @@ function chat(
         for (const fn of changed) fn();
       }),
     wait: (waiting: Waiting[]) => act(() => queue(waiting)),
+    takeBack,
+    decide: (decided: Decided[]) => act(() => decide(decided)),
   };
 }
 
@@ -398,4 +423,152 @@ it("doesn't show the looks at its sessions as steps, but one that failed", () =>
   cleanup();
   chat([you("u", "How is it?", turn(NOW)), claude("a", ...look("l", "error"), text("Fine."))]);
   expect(screen.getByRole("button", { name: /step/ })).toBeTruthy();
+});
+
+describe("what a coordinator decided without you", () => {
+  /** A turn on a wake in which it noted a word and sent a message for each of `ids`. */
+  const deciding = (id: string, ...ids: string[]): UIMessage[] => {
+    const call = (tool: string, toolCallId: string, content: string): MessagePart[] => [
+      {
+        ...{ type: "tool-call", id: toolCallId, name: `mcp__moonvane-coordinator__${tool}`, arguments: "{}" },
+        state: "input-complete",
+      },
+      { type: "tool-result", toolCallId, content, state: "complete" },
+    ];
+    const sent = ids.flatMap((d) => call("message_session", `m-${d}`, JSON.stringify({ decision: d, at: 1 })));
+    return [
+      { ...woken(0), id: `wake-${id}` },
+      claude(id, ...call("note_word", `n-${id}`, '{"word":"w"}'), ...sent, text(`Told them ${id}.`)),
+    ];
+  };
+  const [one, two] = [decision("d1", WOKEN), decision("d2", WOKEN + MINUTE)];
+  const lines = () => [...document.querySelectorAll<HTMLElement>("[data-decided] li")];
+  const words = () => lines().map((li) => li.textContent);
+  const notices = () => [...document.querySelectorAll("[data-decided] [role=status] p")].map((p) => p.textContent);
+  const press = (key: string) => fireEvent.keyDown(window, { key });
+
+  it("stands under the turn that decided it, with your word for it, and in place of the caption", () => {
+    chat(deciding("a", "d1", "d2"), { decided: [one, two, decision("elsewhere", NOW)] });
+    expect(screen.getByRole("heading", { name: "Decided without you · 2" })).toBeTruthy();
+    expect(words()).toEqual([
+      `${time(WOKEN)}Told #4220 d1.Your word: “do d1”Take back`,
+      `${time(WOKEN + MINUTE)}Told #4220 d2.Your word: “do d2”Take backU`,
+    ]);
+    expect(screen.queryByText(/^Last woken/)).toBeNull();
+    // Its row says each, so no step does.
+    expect(screen.queryByRole("button", { name: /step/ })).toBeNull();
+  });
+
+  it("isn't there for a turn that decided nothing", () => {
+    chat([woken(0), claude("a", text("Fine."))], { decided: [one] });
+    expect(document.querySelector("[data-decided]")).toBeNull();
+    expect(screen.getByText(/^Last woken/)).toBeTruthy();
+  });
+
+  it("is taken back from its row, or the newest that still stands by U", () => {
+    const { takeBack, decide } = chat(deciding("a", "d1", "d2"), { decided: [one, two] });
+    fireEvent.click(within(lines()[0] as HTMLElement).getByRole("button", { name: /^Take back/ }));
+    press("u");
+    expect(takeBack.mock.calls).toEqual([["d1"], ["d2"]]);
+    decide([one, decision("d2", WOKEN + MINUTE, {})]);
+    expect(words()[1]).toBe(`${time(WOKEN + MINUTE)}Told #4220 d2.Your word: “do d2”Taken back ${time(NOW)}`);
+    press("u");
+    expect(takeBack).toHaveBeenLastCalledWith("d1");
+    decide([decision("d1", WOKEN, {}), decision("d2", WOKEN + MINUTE, {})]);
+    press("u");
+    expect(takeBack).toHaveBeenCalledTimes(3);
+  });
+
+  it("says why it couldn't be taken back", async () => {
+    const { takeBack } = chat(deciding("a", "d1"), { decided: [one] });
+    takeBack.mockRejectedValueOnce(new Error("MoonVane has no such decision."));
+    press("u");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't take it back: MoonVane has no such decision.",
+    );
+  });
+
+  it.each<[Partial<TakenBack>, string]>([
+    [
+      { since: { turns: 1, commits: 1, subject: "New lockfile", files: 0 } },
+      "Since it got it: 1 turn and 1 commit, “New lockfile”. Revert it in Review if you don't want it.",
+    ],
+    [
+      { since: { turns: 3, commits: 2, subject: "Update the types", files: 1 } },
+      "Since it got it: 3 turns and 2 commits, the last “Update the types”. 1 file isn't committed. Revert what you don't want in Review.",
+    ],
+    [
+      { since: { turns: 1, commits: 0, subject: null, files: 2 } },
+      "Since it got it: 1 turn and no commits. 2 files aren't committed. Revert what you don't want in Review.",
+    ],
+    [
+      { since: { turns: 1, commits: 0, subject: null, files: 0 } },
+      "Since it got it: 1 turn and no commits. There is nothing to revert.",
+    ],
+    [{ since: null }, "What it did since it got it couldn't be counted, so look in Review."],
+    [{}, ""],
+  ])("says what the session did since it got it: %o", (back, since) => {
+    chat(deciding("a", "d1"), { decided: [decision("d1", WOKEN, back)] });
+    const told = "Taken back. #4220 was told the message no longer stands and to wait for you.";
+    expect(notices()).toEqual([[told, since].filter(Boolean).join(" ")]);
+  });
+
+  it("says how far the session heard of it", () => {
+    const { decide, move } = chat(deciding("a", "d1"), { decided: [decision("d1", WOKEN, { told: "waits" })] });
+    expect(notices()).toEqual(["Taken back. #4220 is told that the message no longer stands once its turn is over."]);
+    move([snap("2", { ...upgrade.info, state: "stopped", stoppedAt: NOW })]);
+    expect(notices()).toEqual([
+      "Taken back. #4220 is stopped. It is told that the message no longer stands once you start it again.",
+    ]);
+    move([]);
+    expect(notices()).toEqual(["Taken back. The session is closed, so it wasn't told. What it did stays as it is."]);
+    expect(screen.queryByRole("button", { name: /^Open/ })).toBeNull();
+    move([upgrade]);
+    decide([decision("d1", WOKEN, { told: "never" })]);
+    expect(notices()).toEqual([
+      "Taken back. #4220 never got the message, so it was told nothing, and there is nothing to revert.",
+    ]);
+  });
+
+  it("opens the session of the one taken back last by ↵, unless a session that stopped has that key", () => {
+    const back = [decision("d1", WOKEN, { at: NOW }), { ...decision("d2", WOKEN, {}), session: "9f2c41d7" }];
+    const [first, last] = [back[0] as Decided, { ...back[1], back: { at: NOW + 1, told: "told" } } as Decided];
+    const { onOpen, move } = chat(deciding("a", "d1", "d2"), { decided: [first, last] });
+    const names = () => screen.getAllByRole("button", { name: /^Open/ }).map((b) => b.textContent);
+    expect(names()).toEqual(["Open #4220", "Open #4211↵"]);
+    press("Enter");
+    expect(onOpen.mock.calls).toEqual([["1"]]);
+    move([
+      filter(),
+      snap(
+        "2",
+        { ...upgrade.info, state: "stopped", stoppedAt: NOW, error: "Killed", exitCode: 137 },
+        { status: "Stopped" },
+      ),
+    ]);
+    expect(names()).toEqual(["Open #4220", "Open #4211", "Open #4220↵"]);
+    press("Enter");
+    expect(onOpen.mock.calls).toEqual([["1"], ["2"]]);
+  });
+
+  it("folds to how often, and keeps its keys to the newest turn", () => {
+    const { takeBack } = chat(
+      [
+        ...deciding("a", "d1"),
+        ...deciding("b", "d2", "d3"),
+        ...deciding("c", "d4", "d5", "d6"),
+        ...deciding("d", "d7"),
+      ],
+      { decided: [one, decision("d7", NOW)] },
+    );
+    const facts = folds().map((row) => /decided .*? without you/.exec(row.textContent ?? "")?.[0]);
+    expect(facts).toEqual(["decided once without you", "decided twice without you", "decided three times without you"]);
+    fireEvent.click(folds()[0] as HTMLElement);
+    expect(words()).toEqual([
+      `${time(WOKEN)}Told #4220 d1.Your word: “do d1”Take back`,
+      `${time(NOW)}Told #4220 d7.Your word: “do d7”Take backU`,
+    ]);
+    press("u");
+    expect(takeBack.mock.calls).toEqual([["d7"]]);
+  });
 });

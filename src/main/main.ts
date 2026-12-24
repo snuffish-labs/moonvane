@@ -194,6 +194,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
+const DECIDED_CHANGED = "coordinator:decided-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -924,13 +925,17 @@ const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== 
 
 let sessions: Sessions | null = null;
 /** What each coordinator may act under without you, and what it sent (decision 0078). */
-const words = new Words(join(app.getPath("userData"), "coordinators.json"), (err) => {
-  const id = log.error("saving coordinators.json", err);
-  reportError(
-    "MoonVane can't keep what your coordinator may do",
-    withErrorId(err instanceof Error ? err.message : String(err), id),
-  );
-});
+const words = new Words(
+  join(app.getPath("userData"), "coordinators.json"),
+  (err) => {
+    const id = log.error("saving coordinators.json", err);
+    reportError(
+      "MoonVane can't keep what your coordinator may do",
+      withErrorId(err instanceof Error ? err.message : String(err), id),
+    );
+  },
+  () => win?.webContents.send(DECIDED_CHANGED, words.decided()),
+);
 /** What a coordinator is told of its repository's sessions (decision 0071). */
 const coordinators = new Coordinators({
   sessions: () => sessions,
@@ -939,6 +944,8 @@ const coordinators = new Coordinators({
   conversation: (claude) => historyMessages(claude),
   worktrees,
   words,
+  tookBack: (id) => wakes.tookBack(id),
+  failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });
 /** What happened in a coordinator's sessions, and when it is told (decision 0077). */
 const wakes = new Wakes({
@@ -948,6 +955,7 @@ const wakes = new Wakes({
   conversation: (claude) => historyMessages(claude),
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
+  words,
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
 let sessionPool: SessionPool | null = null;
@@ -1321,6 +1329,7 @@ app.whenReady().then(async () => {
       makeChannel: () => new MessageChannelMain(),
       sessions,
       coordinators,
+      words,
       first,
       workspaceStore,
       knownFolders,

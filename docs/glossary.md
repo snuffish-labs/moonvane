@@ -16,7 +16,7 @@ do.
 | Context rail | The column right of a teammate's pull request's diffs (⌘\\): for the file in view, why Claude put it there, its chapter's checks to tick, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you. One per repository ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
-| Decided without you | What a coordinator told a session under your word, without asking you first. The session's chat labels it so ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| Decided without you | What a coordinator told a session under your word, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
@@ -70,6 +70,7 @@ do.
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Suggested change | Code a review comment proposes for the lines it is on, written in a `suggestion` block (⌘G) and shown as a mini diff. Azure DevOps offers the author to apply it. Not Claude's *suggested comments*, which are drafts Claude writes for you. |
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
+| Take back | Ending a message a coordinator sent without you. Your word for it ends and the session is told to do nothing more on it. What it did stays ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |

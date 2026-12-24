@@ -8,9 +8,10 @@ import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
+import { inWords } from "./Stopped.js";
 import { againWords, moreWords, saidBy, signature, wakeWords } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
-import { filesChanged, type Shown, turnParts } from "./turn-steps.js";
+import { decisionsIn, filesChanged, type Shown, turnParts } from "./turn-steps.js";
 import { commandProblem, surfaceReplyOf, textOf } from "./UserMessage.js";
 
 /** The row shows two lines, so what it is read out as needn't be longer than this. */
@@ -91,6 +92,13 @@ function stoppedOutcome(
   return { ring: "error", title: endedTitle(turn, again), facts: againWords(again, now) };
 }
 
+/** `decided twice without you`, of a coordinator's turn; null for one that decided nothing. */
+function decidedFacts(rest: readonly UIMessage[]): Pick<FoldedTurn, "facts"> | null {
+  const { length } = decisionsIn(rest);
+  if (length === 0) return null;
+  return { facts: `decided ${["once", "twice"][length - 1] ?? `${inWords(length)} times`} without you` };
+}
+
 /** What came of a `! <cmd>` that Claude had no part in. */
 function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "title" | "facts"> {
   const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
@@ -135,6 +143,7 @@ export function foldedTurn(
     ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
     title: outcomeTitle(turn, reply),
     facts: facts.filter(Boolean).join(", "),
+    ...decidedFacts(rest),
     ...started,
     ...(again && stoppedOutcome(turn, again, now)),
     when: ended === null ? null : clock(ended, now),

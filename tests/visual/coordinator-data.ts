@@ -9,6 +9,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { Decided } from "../../src/shared/decided.js";
 import type { BridgeData } from "./bridge.js";
 import { edit, read } from "./cart.js";
 
@@ -173,7 +174,7 @@ const WAKES = {
 };
 
 /** The coordinator's conversation: you started its three sessions at 08:41, then each of `wakes` woke it. */
-function conversation(wakes: readonly (typeof WAKES)["card"][]): UIMessage[] {
+function conversation(wakes: readonly Wake[]): UIMessage[] {
   const goalAt = { startedAt: clockAt(8, 39), endedAt: clockAt(8, 40), end: "done" as const };
   const startedAt = clockAt(8, 41);
   return [
@@ -196,12 +197,20 @@ function conversation(wakes: readonly (typeof WAKES)["card"][]): UIMessage[] {
         { type: "text", content: "All three have started." },
       ],
     },
-    ...wakes.flatMap(({ text, answer, ...wake }): UIMessage[] => {
+    ...wakes.flatMap(({ text, answer, decided = [], ...wake }): UIMessage[] => {
       const id = `wake-${wake.at}`;
       const turn = { startedAt: wake.at, endedAt: wake.at + MINUTE / 3, end: "done" as const };
       return [
         asked(id, text, turn, { who: "moonvane", label: "wake", wake }),
-        { id: `${id}-answer`, role: "assistant", parts: [{ type: "text", content: answer }] },
+        {
+          ...{ id: `${id}-answer`, role: "assistant" },
+          parts: [
+            ...decided.flatMap((d) =>
+              did(d, "mcp__moonvane-coordinator__message_session", {}, JSON.stringify({ decision: d, at: wake.at })),
+            ),
+            { type: "text", content: answer },
+          ],
+        },
       ];
     }),
   ];
@@ -343,7 +352,8 @@ export function sessionAsks(): BridgeData {
   };
 }
 
-type Wake = (typeof WAKES)["card"];
+/** With the ids of what the coordinator decided without you in it. */
+type Wake = (typeof WAKES)["card"] & { decided?: readonly string[] };
 
 /** A wake by one fact about a session, by its number, and what the coordinator answered. */
 function wakeAt(at: number, number: string, what: string, answer: string): Wake {
@@ -358,12 +368,15 @@ const clock = (at: number) => new Date(at).toLocaleTimeString("sv-SE", { timeSty
 const MORNING: readonly Wake[] = [
   { ...WAKES.ended, answer: "Three sessions were working. Nothing needed you." },
   { ...WAKES.card, answer: "#4211 waited for your answer." },
-  wakeAt(
-    clockAt(11, 48),
-    "#4220",
-    " reported that it is done",
-    "One was ready for you to review and two were working.",
-  ),
+  {
+    ...wakeAt(
+      clockAt(11, 48),
+      "#4220",
+      " reported that it is done",
+      "One was ready for you to review and two were working.",
+    ),
+    decided: ["branch", "lockfile"],
+  },
   wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
 ];
 
@@ -723,4 +736,83 @@ export function sessionReports(): BridgeData {
       "4": [{ ...loginHello, threadId: "4", context, usage, messages: [...EARLIER.flatMap(earlier), ...last] }],
     },
   };
+}
+
+const DECIDED: readonly Decided[] = [
+  {
+    ...{ id: "branch", at: clockAt(10, 50), session: "3b60ae15", word: "#4211 goes first if two collide" },
+    summary: "Told #4215 to build on #4211's branch. The two would have conflicted in reports/list.",
+  },
+  {
+    ...{ id: "lockfile", at: clockAt(11, 5), session: "c81d07f2", word: "a new lockfile is fine" },
+    summary: "Answered #4220: “Yes, make a new lockfile.”",
+  },
+];
+
+/** The coordinator wrote to #4215 and #4220 without asking you (board CO-decided). #4215 starts to work once the page has it say so. */
+export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData {
+  const before = briefedSessions();
+  const own = "5e0a94b1";
+  const done: Wake = {
+    ...wakeAt(
+      clockAt(11, 48),
+      "#4220",
+      " reported that it is done",
+      `One is ready for you to review and two are working. Nothing waits for you.
+
+- [#4220 Dependency upgrade](session:c81d07f2) is done. Tests ran after the last edit, 318 passed.
+  ↑ 2 commits not pushed
+- [#4211 Date filter](session:9f2c41d7) is writing tests. You answered its question at 09:34.
+- [#4215 Report export](session:3b60ae15) builds on #4211's branch.`,
+    ),
+    decided: decided.map((d) => d.id),
+  };
+  return {
+    ...before,
+    decided: { [own]: [...decided] },
+    sessions: changed(before, {
+      "2": { link: own, tokens: 38_000, wakes: 12 },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": {
+        ...{ task: "Rebuilding the export on #4211's branch", turns: 4 },
+        sinceLooked: { added: 120, removed: 14, turns: 1, at: now },
+      },
+      "5": upgradeDone,
+    }),
+    said: {
+      ...before.said,
+      "2": [{ ...loginHello, ...coordinatorHello(44), messages: conversation([...MORNING.slice(0, 2), done]) }],
+      "4": [restingHello("4", 44)],
+      "5": [restingHello("5", 44)],
+    },
+  };
+}
+
+/** You took back what #4220 was told, after it had made a commit on it (boards CO-taken-back and CO-session-taken-back). */
+export function takenBack(): BridgeData {
+  const at = clockAt(12, 12);
+  const since = { turns: 1, commits: 1, subject: "New lockfile", files: 0 };
+  const before = decidedAlone(
+    DECIDED.map((d) => (d.id === "lockfile" ? { ...d, back: { at, told: "told", since } } : d)),
+  );
+  const messages = [
+    ...earlier({
+      ...{ words: members[2]?.brief ?? "", by: BRIEF, steps: 12, files: 0, minutes: 142, at: clockAt(8, 41) },
+      answer: "The install failed on the old lockfile. Should I make a new one?",
+    }),
+    ...earlier({
+      ...{ words: "Yes, make a new lockfile.", by: { who: "coordinator", label: "decided without you" } },
+      ...{ answer: "The dependencies are upgraded, with a new lockfile.", steps: 5, files: 2, minutes: 43 },
+      at: clockAt(11, 5),
+    }),
+    ...earlier({
+      words:
+        "The message “Yes, make a new lockfile” no longer stands. Do nothing more on it, and wait for a word from the person you work for.",
+      by: { who: "moonvane", label: "taken back", takenBack: at },
+      answer:
+        "Understood. I had already committed “New lockfile” before this reached me. I've left it as it is and I'm doing nothing more.",
+      ...{ steps: 0, files: 0, minutes: 1, at },
+    }),
+  ];
+  return { ...before, said: { ...before.said, "5": [restingHello("5", 44, messages)] } };
 }

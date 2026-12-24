@@ -1,0 +1,128 @@
+// What a coordinator decided without you, under the turn that did it (plan CO6, boards CO-decided and CO-taken-back):
+// what it told which session, your word for it, and Take back, which only you can press.
+
+import type { UIMessage } from "@tanstack/ai";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { Decided as Decision, Since, TakenBack } from "../../shared/decided.js";
+import { shortName } from "../../shared/session-name.js";
+import { Button } from "../../ui/components/Button.js";
+import { useSingleKey } from "../chat/answer-key.js";
+import { wordLine } from "../chat/said.js";
+import { decisionsIn } from "../chat/turn-steps.js";
+import { clockTime } from "../clock.js";
+import { counted, nameOf } from "../window/sessions.js";
+import "./decided.css";
+
+type Taken = Decision & { back: TakenBack };
+
+/** What the session did since it got the message, and what to do about it; "" until it is counted. */
+function sinceWords(since: Since | null | undefined): string {
+  if (since === undefined) return "";
+  if (since === null) return "What it did since it got it couldn't be counted, so look in Review.";
+  const { turns, commits, subject, files } = since;
+  const newest = subject === null ? "" : `, ${commits > 1 ? "the last " : ""}“${subject}”`;
+  const did = `${counted(turns, "turn")} and ${commits === 0 ? "no commits" : counted(commits, "commit")}${newest}`;
+  const open = files === 0 ? "" : ` ${counted(files, "file")} ${files === 1 ? "isn't" : "aren't"} committed.`;
+  let undo = "Revert what you don't want in Review.";
+  if (commits + files === 0) undo = "There is nothing to revert.";
+  else if (commits === 1 && files === 0) undo = "Revert it in Review if you don't want it.";
+  return `Since it got it: ${did}.${open} ${undo}`;
+}
+
+/** What `session` was told, or why it wasn't. */
+function toldWords({ told }: TakenBack, session: SessionInfo | undefined): string {
+  const it = session ? shortName(nameOf(session)) : "The session";
+  if (told === "never") return `${it} never got the message, so it was told nothing, and there is nothing to revert.`;
+  if (told === "told") return `${it} was told the message no longer stands and to wait for you.`;
+  if (!session) return "The session is closed, so it wasn't told. What it did stays as it is.";
+  if (session.state === "running" && session.stoppedAt === undefined)
+    return `${it} is told that the message no longer stands once its turn is over.`;
+  return `${it} is stopped. It is told that the message no longer stands once you start it again.`;
+}
+
+/** What taking it back came to: it stops the session, and undoes nothing. */
+function Notice(props: {
+  taken: Taken;
+  session: SessionInfo | undefined;
+  keys: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const { taken, session, keys, onOpen } = props;
+  const open = () => session && onOpen(session.id);
+  useSingleKey(keys && session !== undefined, "Enter", open);
+  return (
+    <div className="kd-decided-notice" role="status">
+      <p>
+        <strong>Taken back.</strong>{" "}
+        {[toldWords(taken.back, session), sinceWords(taken.back.since)].filter(Boolean).join(" ")}
+      </p>
+      {session && (
+        <Button variant="secondary" {...(keys ? { kbd: "↵" } : {})} onClick={open}>
+          Open {shortName(nameOf(session))}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTakeBack: () => void }) {
+  const now = Date.now();
+  return (
+    <li data-taken-back={one.back ? "" : undefined}>
+      <span className="kd-decided-at">{clockTime(one.at, now)}</span>
+      <div>
+        <p>{one.back ? <del>{one.summary}</del> : one.summary}</p>
+        <p className="kd-lines-meta">{wordLine(one.word)}</p>
+      </div>
+      {one.back ? (
+        <span className="kd-decided-at">Taken back {clockTime(one.back.at, now)}</span>
+      ) : (
+        <Button variant="quiet" {...(keyed ? { kbd: "U" } : {})} onClick={onTakeBack}>
+          Take back
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** The decisions of `of` that a turn's messages made, in the order main keeps them. */
+export function decidedIn(rest: readonly UIMessage[], of: readonly Decision[]): Decision[] {
+  const made = decisionsIn(rest);
+  return made.length === 0 ? [] : of.filter((d) => made.includes(d.id));
+}
+
+export function Decided(props: {
+  /** At least one. */
+  decided: readonly Decision[];
+  /** Every open session, to find each one told by its link. */
+  sessions: readonly SessionInfo[];
+  /** U takes back the newest that still stands, and ↵ opens the session of the one taken back last. */
+  keys: { takeBack: boolean; open: boolean };
+  onTakeBack: (decision: string) => void;
+  onOpen: (session: string) => void;
+}) {
+  const { decided, sessions, keys, onTakeBack, onOpen } = props;
+  const newest = decided.findLast((d) => !d.back);
+  const taken = decided.flatMap((d): Taken[] => (d.back ? [{ ...d, back: d.back }] : []));
+  const last = taken.toSorted((a, b) => a.back.at - b.back.at).at(-1);
+  useSingleKey(keys.takeBack && newest !== undefined, "u", () => newest && onTakeBack(newest.id));
+  return (
+    <section className="kd-decided" aria-label="Decided without you" data-decided="">
+      <h4 className="kd-decided-head">Decided without you · {decided.length}</h4>
+      <ul className="kd-lines">
+        {decided.map((one) => (
+          <Row key={one.id} one={one} keyed={keys.takeBack && one === newest} onTakeBack={() => onTakeBack(one.id)} />
+        ))}
+      </ul>
+      {taken.map((one) => (
+        <Notice
+          key={one.id}
+          taken={one}
+          session={sessions.find((s) => s.link === one.session)}
+          keys={keys.open && one === last}
+          onOpen={onOpen}
+        />
+      ))}
+    </section>
+  );
+}

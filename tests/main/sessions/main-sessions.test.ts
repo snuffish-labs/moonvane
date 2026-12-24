@@ -115,7 +115,8 @@ function createHarness(
     continueFrom: vi.fn(async () => "4"),
     open: vi.fn(() => [{ resume: OPEN }]),
   };
-  const coordinators = { of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7") };
+  const coordinators = { of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() };
+  const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const workspaceStore = {
     list: vi.fn(() => []),
     move: vi.fn(),
@@ -234,6 +235,7 @@ function createHarness(
     },
     sessions: sessions as unknown as Sessions,
     coordinators,
+    words: { decided: () => decided },
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     knownFolders,
@@ -299,6 +301,7 @@ function createHarness(
     repoB,
     sessions,
     coordinators,
+    decided,
     workspaceStore,
     knownFolders,
     reviews,
@@ -640,6 +643,17 @@ const PAST = "11111111-1111-1111-1111-111111111111";
 /** The Claude Code session that the one running session goes on with. */
 const OPEN = "33333333-3333-3333-3333-333333333333";
 const OLD = "22222222-2222-2222-2222-222222222222";
+
+describe("what coordinators decided", () => {
+  it("is read and taken back by the window's page", async () => {
+    const h = createHarness();
+    expect(await h.invoke("coordinator:decided")).toEqual(h.decided);
+    await h.invoke("coordinator:take-back", "d1");
+    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1");
+    expect(() => h.invoke("coordinator:take-back", { id: "d1" })).toThrow("must be a string");
+    expect(h.coordinators.takeBack).toHaveBeenCalledOnce();
+  });
+});
 
 describe("serveSessions History channels", () => {
   it("goes on with a past session that History's list no longer reaches", async () => {
