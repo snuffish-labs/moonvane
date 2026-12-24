@@ -979,12 +979,21 @@
 .kd-peek-line[data-at] {
   background: var(--surface-high);
 }
-.kd-peek-no {
+/* Drawn, so the cursor and a selection pass it by. Lines not drawn yet have none. */
+.kd-peek-line::before {
+  content: attr(data-no) / "";
   color: var(--fg-3);
   text-align: right;
 }
-.kd-peek-line[data-at] .kd-peek-no {
+.kd-peek-line[data-later]::before {
+  content: "" / "";
+}
+.kd-peek-line[data-at]::before {
   color: var(--fg-2);
+}
+.kd-peek-line[data-cursor]::before {
+  color: var(--fg);
+  font-weight: 600;
 }
 /* The window's stylesheet gives every code element a chip's fill and padding. */
 .kd-peek-text {
@@ -1013,7 +1022,7 @@
   background: var(--surface-high);
   color: var(--fg);
 }
-.kd-peek :is(.kd-peek-code, .kd-peek-pick):focus-visible {
+.kd-peek .kd-peek-pick:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }

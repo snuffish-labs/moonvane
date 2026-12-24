@@ -1073,7 +1073,7 @@ describe("Sessions", () => {
     expect(await back[2]?.ready).toBe("3");
   });
 
-  it("notes the work left on every session in the folder that can write, and drops it once there is none", async () => {
+  it("notes the work left on every session in the folder that can write, also that there is none", async () => {
     const { sessions, forked, lists } = setup();
     const starts = [sessions.start("/work", null), sessions.start("/work", null), sessions.start("/other", null)];
     for (const p of forked) p.ready();
@@ -1088,7 +1088,7 @@ describe("Sessions", () => {
     sessions.noteWorkLeft("/work", null);
     expect(left()).toEqual([null, null, undefined]);
     sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
-    expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
+    expect(left()).toEqual([{ files: 0, commits: 0 }, { files: 0, commits: 0 }, undefined]);
   });
 
   it("notes what changed since you looked at a session, and drops it once there is nothing", async () => {

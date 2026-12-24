@@ -66,7 +66,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
-- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)).
+- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
@@ -536,8 +536,8 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Scope | Diffs from |
 | --- | --- |
 | This turn | The snapshot at the latest turn's start |
-| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or the first snapshot |
-| Since my review | The last Approve or Request changes |
+| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or your last review after it, or the first snapshot |
+| Since my review | The folder as Review last read it before your last Approve or Request changes, so what Claude changed while you read still shows |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |

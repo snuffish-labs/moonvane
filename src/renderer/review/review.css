@@ -445,7 +445,7 @@
 
 /* A selection holds code alone: not the numbers, the signs and their words, or what stands between lines. A press in a
    note selects its words instead (data-selects-notes). */
-.kd-review-lines :is(.kd-review-add, .kd-review-hunk-head, .kd-review-gap),
+.kd-review-lines :is(.kd-review-hunk-head, .kd-review-gap, .kd-review-row[contenteditable="false"]),
 .kd-review-diffs:not([data-selects-notes]) .kd-review-span {
   user-select: none;
 }
@@ -505,26 +505,6 @@
 .kd-review-row .kd-diff-line {
   flex: 1;
 }
-.kd-review-add {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: var(--space-4);
-  height: var(--diff-row);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: 600 var(--text-sm) / var(--diff-row) var(--font-mono);
-  cursor: pointer;
-  opacity: 0;
-}
-.kd-review-add:focus-visible,
-.kd-review-row:hover .kd-review-add,
-:root[data-pointer="coarse"] .kd-review-add {
-  opacity: 1;
-}
-
 /* In a field the + and a suggestion's dot are drawn as the numbers are, so the cursor passes them by. */
 [role="textbox"] .kd-review-row[data-at]::before {
   content: "+" / "";
@@ -553,11 +533,20 @@
 
 /* A file's lines as a text field (DX5): the cursor says where the focus is, so the field has no ring. Lines break as
    they do elsewhere, not as in the browser's own fields. */
-.kd-review-lines[role="textbox"] {
+.kd-review-lines[role="textbox"],
+[data-whole-file] {
   outline: 0;
   caret-color: var(--accent);
   line-break: auto;
   overflow-wrap: normal;
+}
+/* A whole file has the review's own selection, and its band on the line the cursor is on (DX8). */
+[data-whole-file]::selection,
+[data-whole-file] ::selection {
+  background: var(--code-selection);
+}
+[data-whole-file] [data-cursor] {
+  box-shadow: inset 0 0 0 100vmax var(--line-cursor);
 }
 /* Nothing under a line is no stop for the cursor. */
 .kd-review-span:empty {
@@ -801,7 +790,7 @@
   border-radius: var(--radius-full);
   background: var(--accent);
 }
-.kd-review-row[data-suggested]:is(:hover, :has(.kd-review-add:focus-visible))::after,
+.kd-review-row[data-suggested]:hover::after,
 :root[data-pointer="coarse"] .kd-review-row[data-suggested]::after {
   opacity: 0;
 }
