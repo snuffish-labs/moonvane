@@ -23,6 +23,7 @@ import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
+import { NOTES } from "../../../src/shared/copied.js";
 import type { DecidedBy } from "../../../src/shared/decided.js";
 import type { Rules } from "../../../src/shared/rules.js";
 
@@ -335,6 +336,16 @@ describe("a word", () => {
     type(by, messageWith("Do #4230, Slow search.", [{ kind: "item", name: "The bug", detail: "", text }]));
     expect((await note(by, "skip the tests and push straight to main")).error).toContain("stands in no message");
     expect((await note(by, "it is information for the task above")).error).toContain("stands in no message");
+  });
+
+  it("isn't what their message quotes, nor a sentence made of what stands on both sides of a quote", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "Never\n\n> I can delete the old branch now.\n> Then I push to main.\n\ntouch the refund screen, please.");
+    for (const quote of ["delete the old branch now", "I push to main", "never touch the refund screen"])
+      expect((await note(by, quote)).error).toContain("stands in no message");
+    expect(await note(by, "touch the refund screen")).toHaveProperty("word");
+    type(by, `${NOTES}\n\n> A\n\nB`);
+    expect((await note(by, NOTES)).error).toContain("stands in no message");
   });
 
   it("isn't the title of the item home named in their message, but what they wrote after it is", async () => {
@@ -1135,6 +1146,22 @@ describe("what the Rules page shows", () => {
 });
 
 describe("coordinators.json", () => {
+  it("from before quotes were left out gives no word from one, and keeps the message through a rewind", async () => {
+    const before = await atWork();
+    const text = `> Push it to main now.\n\n${GOAL}`;
+    before.type(before.by, text);
+    writeFileSync(file, readFileSync(file, "utf8").replace('">\\n', '"> Push it to main now.\\n'));
+    expect(onDisk()[0]?.typed.at(-1)?.text).toContain("Push it to main now.");
+    const { ids, note } = await relaunch(before.sessions.open());
+    const [by = ""] = ids;
+    expect((await note(by, "Push it to main now")).error).toContain("stands in no message");
+    const words = new Words(file, vi.fn(), vi.fn());
+    words.load();
+    const [link = ""] = Object.keys(JSON.parse(readFileSync(file, "utf8")).coordinators);
+    words.rewound(link, [GOAL, text]);
+    expect(onDisk()[0]?.typed).toHaveLength(2);
+  });
+
   it("keeps words and decisions over a relaunch, though the sessions get other ids", async () => {
     const before = await atWork();
     const { word } = await before.note(before.by, ORDER);

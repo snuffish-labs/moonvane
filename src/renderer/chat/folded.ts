@@ -9,6 +9,7 @@ import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
+import { splitNotes } from "./notes.js";
 import { inWords } from "./Stopped.js";
 import { againWords, moreWords, saidBy, signature, wakeWords } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
@@ -38,7 +39,7 @@ const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /**
  * The turn's message in a line or two: its first paragraph, after who wrote it when that isn't you, what you did on a
- * surface, or how many images it is.
+ * surface, or how many images it is. One of notes alone opens with what you wrote in the first.
  */
 function wordsOf(message: UIMessage, surface: string | undefined, now: number): string {
   const text = textOf(message).trim();
@@ -47,7 +48,8 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
   if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
-  const [lead] = splitFences(text);
+  const { words: own, notes } = splitNotes(text);
+  const [lead] = splitFences(own || notes[0]?.text || notes[0]?.quote || "");
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
   if (by) return cut(`${signature(by)}: ${words.trim()}`);

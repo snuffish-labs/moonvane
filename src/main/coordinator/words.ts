@@ -131,7 +131,11 @@ export class Words {
     try {
       const data: unknown = JSON.parse(readFileSync(this.#file, "utf8"));
       const rules = rulesOf(data);
-      this.#kept = keptOf(data);
+      // An earlier version kept what a message quoted too.
+      const own = (t: Typed) => ({ ...t, text: ownPart(t.text) });
+      this.#kept = Object.fromEntries(
+        Object.entries(keptOf(data)).map(([link, kept]) => [link, { ...kept, typed: kept.typed.map(own) }]),
+      );
       this.#rules = rules;
     } catch (err) {
       const broken = this.#file.replace(/\.json$/, ".broken.json");
@@ -148,7 +152,7 @@ export class Words {
     this.#note({ ...this.#kept, [coordinator]: { ...kept, items: [...kept.items, name] } });
   }
 
-  /** The user sent `text` to a coordinator. What came along from Azure DevOps isn't theirs. */
+  /** The user sent `text` to a coordinator. What came along from Azure DevOps, or stands quoted, isn't theirs. */
   typed(coordinator: string, text: string): void {
     const own = ownPart(text).normalize("NFC");
     if (!own) return;

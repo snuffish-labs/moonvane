@@ -1647,6 +1647,19 @@ says how far. In order, after DR3.
 - **SB6.** Let a drawing with code talk back, and teach Claude to use it
   ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
 
+## QT · Quote text in a session
+
+Select part of a session's conversation and write a note on it, in an overlay that points at the text. The note goes with
+your next message as an attachment. Drawn in
+[*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), picked by Snuffish on 2026-12-24; tracking
+issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
+
+- ✓ **QT1.** Show notes attached to a sent message, and never take what they quote for the user's words
+  ([#1535](https://github.com/snuffish-labs/moonvane/issues/1535)).
+
+- **QT2.** Write a note on a selection in the chat, and attach it to the message
+  ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
