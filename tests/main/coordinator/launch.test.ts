@@ -303,6 +303,34 @@ describe("the wake at a launch", () => {
     );
   });
 
+  it("has one that couldn't start again go on once you start it, as any you start again does", async () => {
+    const after = await overnight(await atWork());
+    await after.ready(WEB, FILTER, BUILD);
+    after.process(EXPORT).emit("exit", 1);
+    await after.opened;
+    const starting = after.sessions.restart(after.idOf(EXPORT));
+    await after.ready(EXPORT);
+    await starting;
+    await vi.waitFor(() => expect(after.said(EXPORT)).toHaveLength(1));
+    const [note] = after.said(EXPORT);
+    expect(note?.text).toMatch(/^You were stopped at 2026-12-23 17:40 and started again at 08:05\./);
+    expect(note?.by).toMatchObject({ who: "moonvane", label: "restart", again: { cut: true } });
+  });
+
+  it("says of one that stopped again only that it did", async () => {
+    const after = await overnight(await atWork());
+    await after.ready(WEB);
+    after.process(WEB).say({ type: "work" }, { type: "turn" });
+    await after.ready(FILTER, EXPORT, BUILD);
+    await after.opened;
+    after.process(EXPORT).say({ type: "failed", error: "Claude Code is gone", tries: 1, gone: true });
+    await vi.advanceTimersByTimeAsync(0);
+    after.process(WEB).say({ type: "idle" });
+    const [wake] = after.said(WEB);
+    expect(wake?.text.match(/was cut off/g)).toHaveLength(1);
+    expect(named(wake)).toEqual([BUILD, EXPORT]);
+  });
+
   it("forgets the cut with the turn it was in, once you rewound the session", async () => {
     const after = await overnight(await atWork());
     await after.back();

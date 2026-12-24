@@ -775,6 +775,26 @@ describe("SessionHub control messages", () => {
     expect(busyFlips(sent)).toEqual([true]);
   });
 
+  it("tells main of a queued message's work, unless the result that ended the turn before answers it too", () => {
+    const posted: string[] = [];
+    const { hub, tab } = setup({ onHostMsg: (m) => void (["work", "idle"].includes(m.type) && posted.push(m.type)) });
+    hub.attachAgent(fakeAgent().agent);
+    const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
+    const both = () => {
+      for (const text of ["one", "two"]) hub.handle(tab, { type: "send", text });
+      return posted.splice(0);
+    };
+    expect(both()).toEqual(["work"]);
+    hub.onAgentChunk(ended);
+    expect(posted.splice(0)).toEqual(["work"]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(both()).toEqual(["work"]);
+    hub.setBusy(false);
+    for (const chunk of [ended, ended]) hub.onAgentChunk(chunk);
+    expect(posted).toEqual([]);
+  });
+
   it("bash sent before Claude Code starts runs once it has", async () => {
     const seen: string[] = [];
     const { hub, tab, sent } = setup({

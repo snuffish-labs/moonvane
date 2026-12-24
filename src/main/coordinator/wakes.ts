@@ -135,6 +135,9 @@ function askOf(msg: HostMsg): Ask | null {
   return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
 }
 
+/** `14 turns in`, for how far a session was. */
+const ranFor = (turns = 0): string => `${counted(turns, "turn")} in`;
+
 /** `14 hours`, for how long MoonVane was closed. */
 function lasted(ms: number): string {
   const minutes = Math.round(ms / 60_000);
@@ -472,7 +475,7 @@ export class Wakes {
     await Promise.all(
       waiting.map(async ({ id }) => {
         const its = list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
-        const found = await Promise.all(its.map((s) => this.#foundFact(s, at)));
+        const found = await Promise.all(its.map((s) => this.#foundFact(s, at, quitAt ?? at)));
         const held = this.#heldFor(id);
         const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
         // It is why the rest is told now, and this doesn't wait for more to come.
@@ -483,21 +486,32 @@ export class Wakes {
     );
   }
 
-  /** That session `id` couldn't start again, or that MoonVane closed in the middle of its turn; null when neither is so. */
-  async #foundFact({ id, state, error }: SessionInfo, at: number): Promise<Fact | null> {
+  /**
+   * That a session couldn't start again, or that MoonVane closed, at `closedAt` as far as it knows, in the middle of its
+   * turn; null when neither is so.
+   */
+  async #foundFact(session: SessionInfo, at: number, closedAt: number): Promise<Fact | null> {
+    const { id, state, error } = session;
     const sessions = this.#sessions();
     const claude = sessions?.claudeSession(id) ?? null;
     const wasCut = () => sessions?.wasCut(id) === true;
+    /** One that has stopped since is told as that. */
+    const waits = () => {
+      const now = this.#session(id);
+      return now?.state === "running" && now.stoppedAt === undefined && wasCut();
+    };
     const link = this.#linkTo(id, this.#deps.nameOf(id));
     const name = shortName(this.#deps.nameOf(id));
     if (state === "stopped" && error !== undefined) {
       const before = wasCut() ? " It was cut off in the middle of a turn when MoonVane closed." : "";
       const text = `${link} couldn't start again: ${quote(error)}. Only the person can start it again.${before}`;
       const found = () => this.#session(id)?.state === "stopped";
+      // Started again by you, it goes on as one that stopped while MoonVane ran does.
+      if (wasCut()) this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: true });
       return { at, headline: `${name} couldn't start again`, text, session: id, found };
     }
     // Without a conversation it starts with its brief, by itself.
-    if (claude === null || !wasCut()) return null;
+    if (claude === null || !waits()) return null;
     const tool = await this.#read(id, this.#deps.lastTool(claude));
     // Read only now: what it is about is read at a launch too.
     const task = this.#session(id)?.task;
@@ -506,7 +520,7 @@ export class Wakes {
       ...(tool ? [`The last tool it called there is ${tool}.`] : []),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
     ].join(" ");
-    return { at, headline: `${name} was cut off`, text, session: id, found: wasCut };
+    return { at, headline: `${name} was cut off`, text, session: id, found: waits };
   }
 
   /** A session's process ended. */
@@ -540,7 +554,8 @@ export class Wakes {
   }
 
   /** A session's process ended, or Claude Code in it: only the user starts it again, so its coordinator has to say so. */
-  async #sessionStopped({ id, cwd, turns, branch, error }: SessionInfo, by: string): Promise<void> {
+  async #sessionStopped(session: SessionInfo, by: string): Promise<void> {
+    const { id, cwd, turns, branch, error } = session;
     // One that never ran has nothing to tell: whoever started it heard why. One whose Claude Code had ended told that.
     const seen = this.#seen.get(id);
     if (!seen) return;
@@ -550,20 +565,20 @@ export class Wakes {
     const link = this.#linkTo(id, name);
     const fact: Fact = { at, headline: `${shortName(name)}'s process ended`, text: null, session: id };
     this.#hold(by, fact);
-    const ran = `${counted(turns ?? 0, "turn")} in`;
-    const left = this.#read(id, this.#deps.workLeft(cwd));
-    this.#stopped.set(id, {
-      at,
-      left: left.then((work) => (work?.files ? `${ran} · ${counted(work.files, "file")} not committed` : ran)),
-      cut: seen.worked,
-    });
-    const work = await left;
+    this.#stopped.set(id, { at, left: this.#leftIn(session), cut: seen.worked });
+    const work = await this.#read(id, this.#deps.workLeft(cwd));
     fact.text = [
       `${link} ${STOPPED}.`,
       error === undefined ? "The person stopped it." : quote(error),
-      `It was ${ran};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
+      `It was ${ranFor(turns)};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
     ].join(" ");
     this.#wake(by);
+  }
+
+  /** How far a session was when it stopped, for the line the window says under that it was started again. */
+  async #leftIn({ id, cwd, turns }: SessionInfo): Promise<string> {
+    const work = await this.#read(id, this.#deps.workLeft(cwd));
+    return work?.files ? `${ranFor(turns)} · ${counted(work.files, "file")} not committed` : ranFor(turns);
   }
 
   /** The user started a session of a coordinator's again. It is told, unless it hasn't begun: then it gets its brief. */

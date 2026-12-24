@@ -447,16 +447,21 @@ export class SessionHub {
       this.tries = 1;
       // Claude Code is gone, so the turns still waiting never run.
       if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
-      const next = this.openTurns[0];
-      if (next !== undefined) {
-        // Claude reads a queued message only now, after what the turn before it did to the surfaces.
-        this.surfaces.broker.checkpoint(next);
-        this.transcript.startTurn(next, now);
-        this.opts.onHostMsg?.({ type: "work" });
-      }
+      this.startQueued(now);
     } else return false;
     this.broadcastSnapshot();
     return kept;
+  }
+
+  /** The queued turn that stands first begins, now that the one before it ended. */
+  private startQueued(now: number): void {
+    const next = this.openTurns[0];
+    if (next === undefined) return;
+    // Claude reads a queued message only now, after what the turn before it did to the surfaces.
+    this.surfaces.broker.checkpoint(next);
+    this.transcript.startTurn(next, now);
+    // One result can answer both. Its `idle` went before this, so nothing would end the work said here.
+    if (this.busy) this.opts.onHostMsg?.({ type: "work" });
   }
 
   /** Claude finished an answer in the running turn. */

@@ -34,7 +34,7 @@ of the same step can do harm. Only the person knows for which repositories that 
 - **It stays cut off until Claude has a turn in it**, or you rewind it. So after a second quit it is told again, and a
   session you sent on yourself isn't.
 - **A session that couldn't start again is told too**, with why. A message can't reach it, so the coordinator has to say
-  that it waits for you.
+  that it waits for you. Once you start it, MoonVane tells it that you did, and it goes on, as any session you start again.
 - **Only a coordinator whose work isn't done is woken.** Each wake costs a turn, and with every session done there is
   nothing to go on with.
 - **What it hadn't heard before the quit is dropped**, but for what you took back. The coordinator lists its sessions on
@@ -46,4 +46,6 @@ of the same step can do harm. Only the person knows for which repositories that 
   starting would be refused.
 - The first launch after the update that brings this has no note of the quit before it, so it reads as a crash
   that cut nothing off.
+- A session whose process ended by itself isn't cut off: it failed, and only you start it again. When a machine that shuts
+  down ends the sessions' process before MoonVane has begun to quit, those look the same and aren't named.
 - Taking back "go on" in a session ends the rule there for good, also after the next quit.
