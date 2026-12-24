@@ -31,12 +31,12 @@ import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { errorText } from "../error-text.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { fixable } from "../needs-you/Build.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { stepTabs } from "../tabs.js";
-import { errorText } from "../window/actions.js";
 import { FailedRow } from "./FailedRow.js";
 import {
   type Failed,

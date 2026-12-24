@@ -17,6 +17,7 @@ import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
+import { errorText } from "../error-text.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
@@ -293,7 +294,7 @@ export function SettingsView({
     return work.then(
       () => true,
       (err: unknown) => {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorText(err));
         return false;
       },
     );

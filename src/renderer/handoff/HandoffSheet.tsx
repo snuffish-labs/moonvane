@@ -9,12 +9,11 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The outline's sections, in the file's order and with its headings; lists are edited one item per line. */
 const SECTIONS: { key: keyof HandoffOutline; heading: string }[] = [

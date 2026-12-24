@@ -1,6 +1,7 @@
 // Allow-listed host action dispatcher for DSL surfaces: open-file, open-review, copy and refresh.
 
 import { type JsonValue, splitPathLine } from "@moonvane/dsl";
+import { errorText } from "../error-text.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 
 export type HostActionHandlers = {
@@ -26,7 +27,7 @@ function defaultCopyText(text: string): Promise<void> {
 function handleResult(result: Promise<void> | void, label: string, onError?: (msg: string) => void): void {
   if (result && typeof (result as Promise<void>).catch === "function") {
     (result as Promise<void>).catch((err: unknown) => {
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = errorText(err);
       onError?.(`${label}: ${detail}`);
     });
   }

@@ -5,7 +5,7 @@ import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { SETTLE_MS } from "../item/WorkItemPage.js";
 import { isOurs } from "../ours.js";
 import { dayOf } from "./words.js";

@@ -2,8 +2,8 @@
 
 import type { PlanDraft } from "@moonvane/core/plan";
 import { type RefObject, useState } from "react";
+import { errorText } from "../error-text.js";
 import type { Next } from "../handoff/StartsWith.js";
-import { errorText } from "../window/actions.js";
 import { missing } from "./plan-draft.js";
 
 /** The file from its folder, as the board writes it: `docs/plans/checkout-rewrite.md`. */

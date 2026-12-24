@@ -6,8 +6,8 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { TurnState } from "../chat/TurnState.js";
 import { UserMessage } from "../chat/UserMessage.js";
+import { errorText } from "../error-text.js";
 import type { SessionViews } from "../session/session-views.js";
-import { errorText } from "../window/actions.js";
 import { startsWhen } from "./overview-words.js";
 import "./queued.css";
 

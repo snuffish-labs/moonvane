@@ -2,6 +2,7 @@ import type { FirstReadState, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { isGenerated } from "../review/generated.js";
 import type { PullDraft } from "./drafts.js";
@@ -48,7 +49,7 @@ export function NoReadNote(props: {
               data-read-again=""
               onClick={() => {
                 setRefused(null);
-                onReadAgain().catch((err: unknown) => setRefused(err instanceof Error ? err.message : String(err)));
+                onReadAgain().catch((err: unknown) => setRefused(errorText(err)));
               }}
             >
               Read again

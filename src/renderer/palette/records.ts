@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
+import { errorText } from "../error-text.js";
 import { decisionText } from "../history/decision-text.js";
 import { folderName } from "../window/sessions.js";
 
@@ -73,8 +74,7 @@ export function usePastRecords(
     Promise.all([history.list(), history.screens(), history.decisions(), history.archived()]).then(
       ([sessions, screens, decisions, archived]) =>
         current && setRecords(pastRecords(sessions, screens, decisions, archived, folder)),
-      (err: unknown) =>
-        current && onError(`Couldn't read past screens and decisions: ${err instanceof Error ? err.message : err}`),
+      (err: unknown) => current && onError(`Couldn't read past screens and decisions: ${errorText(err)}`),
     );
     return () => {
       current = false;

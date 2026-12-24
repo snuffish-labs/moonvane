@@ -23,6 +23,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { errorText } from "../error-text.js";
 import { letGo } from "../review/code-field.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
@@ -355,7 +356,7 @@ export function FileRefButton({
         e.stopPropagation();
         showError(null);
         new Promise<void>((done) => done(open(path, validLine))).catch((err: unknown) =>
-          showError(`Couldn't open ${path} in ${place}: ${err instanceof Error ? err.message : String(err)}`),
+          showError(`Couldn't open ${path} in ${place}: ${errorText(err)}`),
         );
       }}
     >

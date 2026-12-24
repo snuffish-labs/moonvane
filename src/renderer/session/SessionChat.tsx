@@ -13,7 +13,7 @@ import { saidBy } from "../chat/said.js";
 import type { TurnWords } from "../chat/TurnState.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 import { counted, nameOf } from "../window/sessions.js";
 import type { First, SessionViews } from "./session-views.js";
 

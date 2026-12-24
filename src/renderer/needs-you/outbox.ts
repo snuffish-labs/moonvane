@@ -1,6 +1,7 @@
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useCallback, useRef, useState } from "react";
 import type { Waiting } from "../../shared/cards.js";
+import { errorText } from "../error-text.js";
 
 export type QueueAnswer = CardAnswer | { surfaceReply: string };
 
@@ -38,7 +39,7 @@ export function useOutbox(outbox: Outbox, sessionName: (id: string) => string, o
                   ? `Your answer went to ${where}.`
                   : `Your answer goes to ${where} in ${wait / 1000} seconds. U undoes it.`,
               ),
-        (err: unknown) => failed(`Not sent: ${err instanceof Error ? err.message : String(err)}`),
+        (err: unknown) => failed(`Not sent: ${errorText(err)}`),
       );
     },
     [failed],
@@ -54,7 +55,7 @@ export function useOutbox(outbox: Outbox, sessionName: (id: string) => string, o
         }
         failed("Too late to undo: that answer has left.");
       } catch (err) {
-        failed(`Couldn't undo: ${err instanceof Error ? err.message : String(err)}`);
+        failed(`Couldn't undo: ${errorText(err)}`);
       }
       return false;
     },

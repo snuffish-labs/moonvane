@@ -4,7 +4,7 @@ import type { Team, TeamChoice, TeamChoices } from "@moonvane/azure-devops/proto
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 
 const nameOf = (team: Team) => `${team.project} / ${team.name}`;
 

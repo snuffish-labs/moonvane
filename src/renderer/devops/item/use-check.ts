@@ -1,7 +1,7 @@
 import type { CriteriaCheck, CriterionCheck, KnownItem, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { useEffect, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { listOf, wordsOf } from "./RichText.js";
 
 /** How an item's acceptance criteria stand against its pull request, as its page says it. */

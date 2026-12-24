@@ -2,7 +2,7 @@ import { type DslNode, type JsonObject, printSurface } from "@moonvane/dsl";
 import { BookmarkPlus } from "lucide-react";
 import { type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 
 async function save(cwd: string, dsl: string): Promise<Report> {
   try {

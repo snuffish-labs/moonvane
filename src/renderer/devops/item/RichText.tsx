@@ -3,6 +3,7 @@ import { parseMarkdown } from "@tanstack/markdown/parser";
 import { createContext, createElement, Fragment, memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
+import { errorText } from "../../error-text.js";
 
 /** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
 export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
@@ -42,7 +43,7 @@ function Picture({ src = "", alt }: { src?: string; alt?: string }) {
     setGot(null);
     read(src).then(
       (picture) => shown && setGot({ picture }),
-      (err: unknown) => shown && setGot({ error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => shown && setGot({ error: errorText(err) }),
     );
     return () => {
       shown = false;

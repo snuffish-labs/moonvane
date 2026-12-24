@@ -6,6 +6,7 @@ import { BookOpen, Check, ExternalLink, GitBranch } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { errorText } from "../error-text.js";
 import { Avatar } from "./Avatar.js";
 import { newsOf, notAnswered, policyLines, readLine, reviewersOf, saysOf, stoppedBy, yourComments } from "./detail.js";
 import { Bars } from "./FoundCells.js";
@@ -55,7 +56,7 @@ function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => 
         {...(keyed ? { kbd: "R", "data-read-again": "" } : {})}
         onClick={() => {
           setRefused(null);
-          onReadAgain().catch((err: unknown) => setRefused(err instanceof Error ? err.message : String(err)));
+          onReadAgain().catch((err: unknown) => setRefused(errorText(err)));
         }}
       >
         Read again
@@ -355,7 +356,7 @@ function Walked({ pull, steps, diff, lines }: { pull: InboxPull; steps: Step[] }
       () =>
         diff(pull).then(
           (read) => current && setFiles(read),
-          (err: unknown) => current && setError(err instanceof Error ? err.message : String(err)),
+          (err: unknown) => current && setError(errorText(err)),
         ),
       SETTLE_MS,
     );

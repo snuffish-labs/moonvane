@@ -19,6 +19,7 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { inCode, isSelecting, letGo, useCursor } from "../review/code-field.js";
 import {
@@ -106,8 +107,6 @@ const isLost = (spot: { removed?: boolean } | null, range: PushRange | null) =>
 /** Why such a line takes no comment. */
 const REMOVED_BETWEEN =
   "This line was removed between two pushes, so Azure DevOps would put the comment somewhere else. Comment on a line beside it, or show all changes first.";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 const NO_CHAPTERS: Chapter[] = [];
 /** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */

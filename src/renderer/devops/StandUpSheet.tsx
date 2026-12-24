@@ -6,8 +6,8 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { errorText } from "../error-text.js";
 import { modKey, typing } from "../keys.js";
-import { errorText } from "../window/actions.js";
 import "./stand-up.css";
 
 const DAY_MS = 86_400_000;

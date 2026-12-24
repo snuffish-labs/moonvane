@@ -2,6 +2,7 @@
 
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { errorText } from "../error-text.js";
 import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
@@ -23,7 +24,7 @@ function App() {
   useEffect(() => {
     bridge()
       .settings.projects()
-      .then(setProjects, (err: unknown) => setProjects({ error: err instanceof Error ? err.message : String(err) }));
+      .then(setProjects, (err: unknown) => setProjects({ error: errorText(err) }));
   }, []);
   useEffect(() => bridge().settings.onFind((text) => setFind((f) => ({ text, n: f.n + 1 }))), []);
   if (!settings) return null;

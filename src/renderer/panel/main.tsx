@@ -3,6 +3,7 @@
 
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { errorText } from "../error-text.js";
 import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
@@ -45,7 +46,7 @@ function App() {
               return sent;
             },
             (err: unknown) => {
-              setProblem(`Not sent: ${err instanceof Error ? err.message : String(err)}`);
+              setProblem(`Not sent: ${errorText(err)}`);
               return false;
             },
           )

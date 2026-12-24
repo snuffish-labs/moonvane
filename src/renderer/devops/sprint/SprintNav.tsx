@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { saidBy } from "../WorkBand.js";
 import { datesOf } from "./progress.js";
 import { nameAt, type SprintState } from "./useSprint.js";

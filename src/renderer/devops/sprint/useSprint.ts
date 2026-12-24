@@ -1,7 +1,7 @@
 import type { SprintFound, SprintName, Team, Work } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 
 type SprintTrouble = { text: string; refused: boolean; offline: boolean; noAccess: boolean };
 

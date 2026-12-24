@@ -15,8 +15,8 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { errorText } from "../../error-text.js";
 import { useGone } from "../../use-gone.js";
-import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
 import { Named, peopleOf } from "./Reply.js";
 import { RichText } from "./RichText.js";

@@ -2,7 +2,7 @@ import type { ItemChange, WorkItemKey, WorkItemPerson } from "@moonvane/azure-de
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 import { type Did, didOf, stampOf } from "./change-words.js";
 
 /** How many changes show until you ask for older ones. */
