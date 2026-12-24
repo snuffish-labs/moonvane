@@ -1,6 +1,6 @@
 // Who wrote a message that stands where yours do but isn't yours (decision 0073). Pure.
 
-import { SAID_FLAG, type SaidBy } from "@moonvane/core/protocol";
+import { SAID_FLAG, type SaidBy, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
 
@@ -12,8 +12,15 @@ export const saidBy = (m: UIMessage): SaidBy | undefined => m.metadata?.[SAID_FL
 
 export const writerName = (by: SaidBy): string => (by.who === "coordinator" ? "Coordinator" : "MoonVane");
 
-/** `Coordinator · brief`, `MoonVane woke it`. */
-export const signature = (by: SaidBy): string => (by.wake ? "MoonVane woke it" : `${writerName(by)} · ${by.label}`);
+/** `Coordinator · brief`, `MoonVane woke it`; `MoonVane` alone where `againWords` say the rest. */
+export function signature(by: SaidBy): string {
+  if (by.wake) return "MoonVane woke it";
+  return by.again ? writerName(by) : `${writerName(by)} · ${by.label}`;
+}
+
+/** `You started it again at 13:47`, what MoonVane told a session of a coordinator's, or before a wake. */
+export const againWords = ({ at }: StartedAgain, now: number): string =>
+  `You started it again at ${clockTime(at, now)}`;
 
 /** `08:58 · #42 ended a turn`. */
 export const wakeWords = ({ at, headline }: Wake, now: number): string => `${clockTime(at, now)} · ${headline}`;

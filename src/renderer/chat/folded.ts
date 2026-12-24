@@ -1,6 +1,6 @@
 // What a turn folded to one row says (DESIGN.md "Chat log"), and which words the chat uses for how it went. Pure.
 
-import { BASH_FLAG, type BashResult } from "@moonvane/core/protocol";
+import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clock, clockTime } from "../clock.js";
@@ -8,7 +8,7 @@ import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
-import { moreWords, saidBy, signature, wakeWords } from "./said.js";
+import { againWords, moreWords, saidBy, signature, wakeWords } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
 import { filesChanged, type Shown, turnParts } from "./turn-steps.js";
 import { commandProblem, surfaceReplyOf, textOf } from "./UserMessage.js";
@@ -42,6 +42,7 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
   const text = textOf(message).trim();
   const by = saidBy(message);
   if (by?.wake) return [`${signature(by)}: ${wakeWords(by.wake, now)}`, moreWords(by.wake)].filter(Boolean).join(" ");
+  if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
   const [lead] = splitFences(text);
@@ -75,6 +76,21 @@ function startedOutcome(shown: readonly Shown[], now: number): Pick<FoldedTurn, 
   };
 }
 
+/**
+ * What came of a turn after which its session stopped, when you started it `again`: a coordinator's failed request, or
+ * that the process of a coordinator's session ended in it. Null for one that had ended before.
+ */
+function stoppedOutcome(
+  turn: Turn,
+  again: StartedAgain,
+  now: number,
+): Pick<FoldedTurn, "ring" | "title" | "facts"> | null {
+  if (again.left !== undefined)
+    return again.cut ? { ring: "error", title: "The session's process ended.", facts: again.left } : null;
+  if (turn.info?.error === undefined) return null;
+  return { ring: "error", title: endedTitle(turn, again), facts: againWords(again, now) };
+}
+
 /** What came of a `! <cmd>` that Claude had no part in. */
 function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "title" | "facts"> {
   const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
@@ -85,8 +101,16 @@ function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "
   return { ring: "done", title: "Your command ran", facts: "" };
 }
 
-/** The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on. */
-export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | undefined, now: number): FoldedTurn {
+/**
+ * The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on;
+ * `again` when its session stopped after it and you started it again.
+ */
+export function foldedTurn(
+  turn: Turn & { user: UIMessage },
+  surface: string | undefined,
+  now: number,
+  again?: StartedAgain,
+): FoldedTurn {
   const { user, rest, info } = turn;
   const words = wordsOf(user, surface, now);
   const command = !saidBy(user) && textOf(user).startsWith("! ");
@@ -112,6 +136,7 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
     title: outcomeTitle(turn, reply),
     facts: facts.filter(Boolean).join(", "),
     ...started,
+    ...(again && stoppedOutcome(turn, again, now)),
     when: ended === null ? null : clock(ended, now),
   };
 }

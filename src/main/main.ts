@@ -569,6 +569,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
         wakes.exited(id);
+        void workLeft.look();
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));

@@ -12,7 +12,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
-import { Channel, normalizeResult, toAgentSdk } from "./agui.js";
+import { Channel, normalizeResult, resultErrorText, STOPPED_CODE, toAgentSdk } from "./agui.js";
 import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
@@ -86,6 +86,8 @@ export type AgentEvents = {
   onChunk: (chunk: StreamChunk) => void;
   /** Claude finished an answer in the turn at the head of the queue; the turn itself can still go on. */
   onAnswered?: () => void;
+  /** An error ends the turn at the head of the queue, after `tries` requests: before `onBusy` and its last chunk say so. */
+  onFailed?: (error: string, tries: number) => void;
   onSessionId: (sessionId: string) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
@@ -264,6 +266,8 @@ export class Agent {
   private turns: Turn[] = [];
   /** The ids of steered messages that no result has said Claude Code read. */
   private steered: string[] = [];
+  /** How often Claude Code sent its newest request again. */
+  private retries = 0;
   /** Turns translate one after another so their chunks never interleave. */
   private tail: Promise<void> = Promise.resolve();
   sessionId: string | null = null;
@@ -407,6 +411,9 @@ export class Agent {
       this.sessionId = msg.session_id;
       this.events.onSessionId(msg.session_id);
     }
+    if (msg.type === "system" && msg.subtype === "api_retry") this.retries = msg.attempt;
+    // An answer comes in: that request went through.
+    else if (msg.type === "stream_event" && !isSubagentMessage(msg)) this.retries = 0;
     this.onUsageMessage(msg);
     this.subagents.handle(msg);
     this.tasks.handle(msg);
@@ -425,6 +432,9 @@ export class Agent {
       head.chan.push(toAgentSdk(msg));
       return;
     }
+    if (msg.is_error && msg.subtype !== STOPPED_CODE)
+      this.events.onFailed?.(resultErrorText(msg) || msg.subtype, this.retries + 1);
+    this.retries = 0;
     // Claude Code takes a message sent during a turn into that turn, whose result is then the only one both get.
     const read = msg.user_message_uuids;
     const ends = (t: Turn) => t === head || (t.uuid !== undefined && read?.includes(t.uuid));

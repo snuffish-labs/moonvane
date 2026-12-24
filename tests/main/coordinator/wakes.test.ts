@@ -326,22 +326,123 @@ describe("waking a coordinator", () => {
     ]);
   });
 
-  it("tells that a session's process ended, with its error or that the person stopped it", async () => {
+  it("tells once that a session stopped: why, how far it was, its branch and what it left", async () => {
     const s = await setup();
-    const p = s.forked.get(s.filter);
+    git(s.web, "init", "-q");
+    writeFileSync(join(s.web, "filter.ts"), "");
+    s.sessions.noteBranch(s.web, { name: "lanes/4211-date-filter", pushed: false });
+    // Claude Code ended in a host that lives on, which ends the turn too.
+    s.say(s.filter, { type: "work" }, { type: "turn" });
+    s.say(s.filter, { type: "failed", error: "claude exited with code 137", tries: 1, gone: true }, { type: "idle" });
+    const p = s.forked.get(s.upgrade);
     p?.stderr.emit("data", "Error: out of memory\n");
     p?.emit("exit", 134);
-    await s.sessions.stop(s.upgrade);
     await s.wait(WAKE_MS);
-    expect(s.woken()).toEqual([
+    const link = (id: string, name: string) => `[${name}](session:${s.sessions.linkOf(id)})`;
+    expect(await s.wokenTimes(1)).toEqual([
       {
         text: [
-          `08:58 [#4211 Date filter](session:${s.sessions.linkOf(s.filter)}) stopped: its process ended with exit code 134. “Error: out of memory”`,
-          `08:58 [#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)}) stopped: its process ended with exit code 0. The person stopped it.`,
+          `08:58 ${link(s.filter, "#4211 Date filter")} stopped: its process ended. “claude exited with code 137” It was 1 turn in; its work is in lanes/4211-date-filter; 1 file not committed.`,
+          `08:58 ${link(s.upgrade, "#4220 Dependency upgrade")} stopped: its process ended. “Error: out of memory” It was 0 turns in; its work is in lanes/4211-date-filter; 1 file not committed.`,
         ].join("\n"),
         by: wakeBy("#4211's process ended", 1),
       },
     ]);
+    s.wakeTurn();
+    // To start it again its host ends too, which is no news.
+    await s.sessions.restart(s.filter);
+    await s.wait(WAKE_MS);
+    expect(s.woken()).toHaveLength(1);
+  });
+
+  it("wakes no coordinator that stopped, and holds what happens and what it didn't answer until it is started again", async () => {
+    const s = await setup();
+    s.say(s.upgrade, { type: "sent", text: "one" });
+    await s.wait(WAKE_MS);
+    s.say(s.coordinator, { type: "work" }, { type: "said" }, { type: "turn" });
+    const failed: HostMsg = { type: "failed", error: "API Error: 529 overloaded_error", tries: 3, gone: false };
+    s.say(s.coordinator, failed, { type: "idle" });
+    expect(s.sessions.list()[0]).toMatchObject({ state: "running", error: failed.error, stoppedAt: Date.now() });
+    s.say(s.filter, { type: "sent", text: "two" });
+    await s.wait(4 * WAKE_MS);
+    expect(s.woken()).toHaveLength(1);
+
+    await s.sessions.ensureRunning(s.coordinator);
+    const again = new Date(2026, 11, 23, 9, 3).getTime();
+    expect(s.sessions.list()[0]).not.toHaveProperty("stoppedAt");
+    const [wake, ...more] = s.woken();
+    expect(more).toEqual([]);
+    expect(wake?.text.split("\n")).toEqual([
+      "08:59 You stopped: “API Error: 529 overloaded_error”. The person started you again at 09:03.",
+      expect.stringMatching(/^08:58 .*“one”$/),
+      expect.stringMatching(/^08:59 .*“two”$/),
+    ]);
+    expect(wake?.by).toEqual({
+      ...wakeBy("#4220 took up your reply", 1),
+      again: { at: again, error: failed.error, tries: 3 },
+    });
+    // It is told once.
+    s.wakeTurn();
+    s.say(s.filter, { type: "sent", text: "three" });
+    await s.wait(WAKE_MS);
+    expect(s.woken()[1]?.text).toMatch(/^09:03 \[#4211/);
+  });
+
+  it("goes on with a coordinator you write to after its request failed", async () => {
+    const s = await setup();
+    s.say(s.coordinator, { type: "work" }, { type: "turn" });
+    s.say(s.coordinator, { type: "failed", error: "API Error: 529", tries: 1, gone: false }, { type: "idle" });
+    s.say(s.filter, { type: "sent", text: "Go on" });
+    await s.wait(WAKE_MS);
+    expect(s.woken()).toEqual([]);
+    s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Try again" }, { type: "turn" }, { type: "idle" });
+    expect(s.woken()[0]?.text).toMatch(
+      /^08:58 You stopped: “API Error: 529”\. The person started you again at 08:59\.\n/,
+    );
+  });
+
+  it("goes on with a coordinator you rewound to before the turn that failed", async () => {
+    const s = await setup();
+    s.say(s.coordinator, { type: "session", id: CLAUDE }, { type: "work" }, { type: "turn" });
+    s.say(s.coordinator, { type: "failed", error: "API Error: 529", tries: 1, gone: false }, { type: "idle" });
+    s.say(s.filter, { type: "sent", text: "Go on" });
+    await s.wait(WAKE_MS);
+    expect(s.woken()).toEqual([]);
+    s.say(s.coordinator, { type: "session", id: CLAUDE.replaceAll("1", "2") });
+    expect(s.sessions.list()[0]).not.toHaveProperty("stoppedAt");
+    expect(s.woken()).toHaveLength(1);
+  });
+
+  it("tells a coordinator's session you started again when it stopped, and no other session", async () => {
+    const s = await setup();
+    git(s.web, "init", "-q");
+    writeFileSync(join(s.web, "filter.ts"), "");
+    const yours = await s.sessions.start(s.web, null, null, "Login redirect loop");
+    s.say(s.filter, { type: "session", id: CLAUDE });
+    s.say(yours, { type: "session", id: CLAUDE.replaceAll("1", "2") });
+    s.turn(s.filter);
+    s.say(s.filter, { type: "work" });
+    s.say(s.filter, { type: "failed", error: "claude exited with code 137", tries: 1, gone: true });
+    s.forked.get(s.upgrade)?.emit("exit", 137);
+    s.forked.get(yours)?.emit("exit", 137);
+    await s.wait(2 * WAKE_MS);
+    for (const id of [s.filter, s.upgrade, yours]) await s.sessions.restart(id);
+    const says = (id: string) => s.forked.get(id)?.posted.filter((m) => m.type === "say") ?? [];
+    await vi.waitFor(() => expect(says(s.filter)).toHaveLength(1));
+    expect(says(s.filter)).toEqual([
+      {
+        type: "say",
+        text: "You were stopped at 08:58 and started again at 09:00. Check what was left uncommitted before you go on.",
+        by: {
+          who: "moonvane",
+          label: "restart",
+          again: { at: new Date(2026, 11, 23, 9).getTime(), left: "1 turn in · 1 file not committed", cut: true },
+        },
+      },
+    ]);
+    // It never began: it gets its brief, which says all there is to say.
+    expect(says(s.upgrade)).toMatchObject([{ by: { who: "coordinator", label: "brief" } }]);
+    expect(says(yours)).toEqual([]);
   });
 
   it("holds what happens while the coordinator works, or a card of its own waits, for one wake once it is idle", async () => {
@@ -380,7 +481,13 @@ describe("waking a coordinator", () => {
     await s.sessions.stop(s.coordinator);
     await s.sessions.restart(s.coordinator);
     // The new host has only what it was told itself.
-    expect(s.woken().map((w) => w.text.split("\n").map((line) => line.split(": ")[1]))).toEqual([["“one”", "“two”"]]);
+    expect(s.woken().map((w) => w.text.split("\n"))).toEqual([
+      [
+        "08:59 The person stopped you. The person started you again at 08:59.",
+        expect.stringContaining("“one”"),
+        expect.stringContaining("“two”"),
+      ],
+    ]);
     s.wakeTurn();
     await s.sessions.stop(s.coordinator);
     await s.sessions.restart(s.coordinator);
@@ -394,7 +501,11 @@ describe("waking a coordinator", () => {
     await s.wait(24 * 60 * WAKE_MS);
     expect(s.woken()).toEqual([]);
     await s.sessions.restart(s.coordinator);
-    expect(s.woken().map((w) => w.text)).toEqual([expect.stringMatching(/^2026-12-23 08:58 /)]);
+    expect(s.woken().map((w) => w.text)).toEqual([
+      expect.stringMatching(
+        /^2026-12-23 08:58 The person stopped you\. The person started you again at .+\n2026-12-23 08:58 \[/,
+      ),
+    ]);
   });
 
   it("wakes nobody for a session the coordinator didn't start, its own turns, a command of the user's, or a start that failed", async () => {

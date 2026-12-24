@@ -87,7 +87,7 @@ export class Transcript {
     const last = this.proc.getMessages().findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
     if (!last) return null;
     const info = last.metadata?.[TURN_FLAG] as TurnInfo | undefined;
-    const { endedAt, end: _, error, ...kept } = info ?? { startedAt: at };
+    const { endedAt, end: _, error, tries: _tries, ...kept } = info ?? { startedAt: at };
     if (error !== undefined) {
       this.proc.setMessages(wentOnAfter(this.proc.getMessages(), error));
       this.trim();
@@ -108,10 +108,10 @@ export class Transcript {
   }
 
   /** Keeps how the turn ended; false when its message is no longer in the chat. */
-  endTurn(id: string, at: number, end: TurnEnd, error?: string): boolean {
+  endTurn(id: string, at: number, end: TurnEnd, error?: string, tries = 1): boolean {
     const info = this.infoOf(id);
     if (!info) return false;
-    const broke = error === undefined ? {} : { error };
+    const broke = error === undefined ? {} : { error, ...(tries > 1 ? { tries } : {}) };
     this.flag(id, TURN_FLAG, { ...info, endedAt: at, end, ...broke } satisfies TurnInfo);
     return true;
   }

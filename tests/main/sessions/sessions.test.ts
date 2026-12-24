@@ -417,6 +417,7 @@ describe("Sessions", () => {
         cwd: "/work/a",
         state: "stopped",
         startedAt: expect.any(Number),
+        stoppedAt: expect.any(Number),
         activeAt: expect.any(Number),
         exitCode: 0,
       },
@@ -466,6 +467,27 @@ describe("Sessions", () => {
     await sessions.stop("1");
     expect(sessions.openIds()).toEqual([]);
     expect(lists).toHaveLength(told + 1);
+  });
+
+  it("notes that Claude Code ended in a running session, not that a turn of it broke, until it is started again once", async () => {
+    const { sessions, forked, last } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    last().emit("message", { type: "failed", error: "API Error: 529", tries: 3, gone: false });
+    expect(sessions.list()[0]).not.toHaveProperty("stoppedAt");
+    last().emit("message", { type: "failed", error: "claude exited with code 137", tries: 1, gone: true });
+    expect(sessions.list()).toMatchObject([
+      { state: "running", error: "claude exited with code 137", stoppedAt: expect.any(Number) },
+    ]);
+    // Two presses, the second while the first waits for the old process.
+    const again = [sessions.ensureRunning("1"), sessions.restart("1")];
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await Promise.all(again);
+    expect(forked).toHaveLength(2);
+    expect(sessions.list()[0]).not.toHaveProperty("stoppedAt");
+    expect(sessions.list()[0]).not.toHaveProperty("error");
   });
 
   it("restarts a session that died with its conversation where it was, in the mode it started with and on the user's own model", async () => {

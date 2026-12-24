@@ -93,6 +93,13 @@ function homeOf(folder: string): string {
   return checkedOut ? root : folder;
 }
 
+function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNow["state"] {
+  // Claude Code can end while the process it ran in lives on.
+  if (stoppedAt !== undefined) return "stopped";
+  if (state !== "running") return state;
+  return working ? "working" : "idle";
+}
+
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function checkedWords(checked: Checked): string {
@@ -419,7 +426,7 @@ export class Coordinators {
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
       ...(await branchOf(s.cwd)),
-      state: s.state === "running" ? (working ? "working" : "idle") : s.state,
+      state: stateOf(s, working),
       task: s.task ?? null,
       waits: [
         ...(this.#deps.cardWaits(s.id) ? (["card"] as const) : []),

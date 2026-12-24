@@ -244,12 +244,13 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a message you sent the session;
 
-- its process that ended, with the exit code and the error.
+- its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
+  committed.
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
-session as a `session:<link>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
-hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
+session as a `session:<link>` link. They wait longer while the coordinator isn't running or has stopped, its turn runs,
+its last wake hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
 it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
 quit drops those not told. A new kind of fact is one more
@@ -262,6 +263,23 @@ has only the newest part of a long conversation. The end of a turn on a wake doe
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
+turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
+and `error` on the session, as it does when the process exits. For an error without `gone` it does so for a coordinator
+only, since any other session just goes on with your next message; a coordinator's next turn, or a rewind, clears it again.
+
+- While a coordinator has a `stoppedAt`, `Wakes` holds its facts, up to the 50 a wake carries, and those of a wake it
+  didn't get to answer. The first wake after you started it again begins with when and why it stopped and when you started
+  it. The host drops a wake that was still waiting there, since main has it.
+
+- A coordinator's session that you start again gets one `say` from `Wakes`, with label `restart`, on its first `ready`: when
+  it was stopped and started, and to check what was left uncommitted. One without a conversation yet gets its brief instead.
+
+- The `SaidBy` of either has `again`, so the chat's older turns say what stopped them, also after a restart.
+
+- Only you start a session again. No tool of a coordinator's starts, restarts or stops one, and main refuses any other
+  call a coordinator's host makes.
 
 **A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
 gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
@@ -279,7 +297,9 @@ it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
-that back when the session is opened again. Main sends three kinds: the briefs of a coordinator's sessions, a coordinator's wakes, and what a coordinator writes to a session, whose `SaidBy` has your `word`.
+that back when the session is opened again. Main sends four kinds: the briefs of a coordinator's sessions, a
+coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word`, and one message to a
+coordinator's session that you started again.
 
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the

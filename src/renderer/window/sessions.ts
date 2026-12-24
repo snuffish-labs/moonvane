@@ -158,13 +158,13 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
  * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  */
 export function rowStatus(
-  info: Pick<SessionInfo, "state" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed">,
+  info: Pick<SessionInfo, "state" | "stoppedAt" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed">,
   state: SessionState,
 ): SessionStatus {
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
   const ended = endedWords(info);
   const over = ended !== null && { ring: "idle" as const, status: ended };
-  if (info.state === "stopped") return over || { ring: "idle", status: "Stopped" };
+  if (info.state === "stopped" || info.stoppedAt !== undefined) return over || { ring: "idle", status: "Stopped" };
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
   if (status.status !== "Idle") return status;

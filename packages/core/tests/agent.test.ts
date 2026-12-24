@@ -517,6 +517,36 @@ describe("agent.ts turns (AG-UI runs)", () => {
     });
   });
 
+  it("tells what broke a turn before it is idle, with how often the request was sent, and nothing of one you stopped", async () => {
+    const retry = (attempt: number) => ({ type: "system", subtype: "api_retry", attempt }) as unknown as SDKMessage;
+    const failed = { ...result, is_error: true, result: "API Error: 529 overloaded_error" } as unknown as SDKMessage;
+    const stopped = { ...failed, subtype: "error_during_execution" } as unknown as SDKMessage;
+    const answering = { type: "stream_event", parent_tool_use_id: null, event: { type: "message_start" } };
+    const through = [retry(1), answering as unknown as SDKMessage];
+    const ev = events();
+    const onFailed = (error: string, tries: number) => ev.log.push(`failed:${tries}:${error}`);
+    const turns = [[init("none"), retry(1), retry(2), failed], [...through, failed], [retry(1), stopped], [failed]];
+    const agent = new Agent(config(), { ...ev, onFailed }, scriptedQuery(turns).fn);
+    await agent.start();
+    for (const [i, text] of ["a", "b", "c", "d"].entries()) {
+      agent.send(text);
+      await vi.waitFor(() => expect(ev.log.filter((l) => l === "chunk:RUN_ERROR")).toHaveLength(i + 1));
+    }
+    expect(ev.log.filter((l) => /^(failed|busy)/.test(l))).toEqual([
+      "busy:true",
+      "failed:3:API Error: 529 overloaded_error",
+      "busy:false",
+      "busy:true",
+      "failed:1:API Error: 529 overloaded_error",
+      "busy:false",
+      "busy:true",
+      "busy:false",
+      "busy:true",
+      "failed:1:API Error: 529 overloaded_error",
+      "busy:false",
+    ]);
+  });
+
   it("closing mid-turn closes open tool calls and ends the run with RUN_ERROR", async () => {
     const toolUse = {
       type: "assistant",

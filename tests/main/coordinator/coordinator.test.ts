@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
+import { hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
@@ -16,6 +16,7 @@ class FakeProcess extends EventEmitter implements SessionProcess {
   stdout = null;
   stderr = null;
   posted: MainMsg[] = [];
+  killed = false;
   constructor() {
     super();
     queueMicrotask(() => this.say({ type: "ready" }));
@@ -27,6 +28,7 @@ class FakeProcess extends EventEmitter implements SessionProcess {
     this.posted.push(msg);
   }
   kill(): boolean {
+    this.killed = true;
     queueMicrotask(() => this.emit("exit", 0));
     return true;
   }
@@ -506,6 +508,11 @@ describe("a coordinator's tools", () => {
         ],
       },
     });
+    say(timeouts, { type: "failed", error: "claude exited with code 137", tries: 1, gone: true });
+    expect(sessions.list().find((s) => s.id === timeouts)?.state).toBe("running");
+    expect(await ask(id, { tool: "read_session", id: sessions.linkOf(timeouts) })).toMatchObject({
+      value: { state: "stopped" },
+    });
     await sessions.stop(upgrade);
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: { sessions: [{ id: sessions.linkOf(timeouts) }, { id: sessions.linkOf(upgrade), state: "stopped" }] },
@@ -521,6 +528,30 @@ describe("a coordinator's tools", () => {
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: { sessions: [{ folder: tree, branch: null, branchError: expect.any(String) }] },
     });
+  });
+
+  it("starts, restarts and stops no session, whatever the coordinator calls and whatever the session says", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators, forked, ask, say } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const running = await sessions.startFor(id, web, "#4211 Date filter", "Fix it.");
+    const stopped = await sessions.startFor(id, web, "#4215 Report export", "Build it.");
+    forked.get(stopped)?.emit("exit", 137);
+    const before = [...forked.values()];
+    const link = sessions.linkOf(stopped);
+    const again = { name: "#4215 again", branch: "lanes/4215-again", brief: "Start it.", owns: "reports", folder: web };
+    await ask(id, { tool: "list_sessions" });
+    await ask(id, { tool: "read_session", id: link });
+    void coordinators.answer(id, 4, { tool: "start_sessions", sessions: [again] });
+    // Nor is a call it made up one that main takes.
+    for (const tool of ["restart_session", "start_session", "stop_session"]) {
+      expect(hostMsgOf({ type: "coordinate", ask: 5, call: { tool, id: link } })).toBeNull();
+      say(id, { type: "coordinate", ask: 5, call: { tool, id: link } });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sessions.list().map((s) => s.state)).toEqual(["running", "running", "stopped"]);
+    expect([...forked.values()]).toEqual(before);
+    expect(forked.get(running)?.killed).toBe(false);
   });
 
   it("reads one session with its last answer, cut when it is long", async () => {
