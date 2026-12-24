@@ -771,9 +771,10 @@ Node's `fetch`; never Electron's `net` or a page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
-([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
+or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is
-on GitHub, the default branch as the clone last saw it and how many commits here that branch doesn't have, or the
+on GitHub or `dev.azure.com/organization/project/repository` when it is on Azure DevOps (`src/shared/cloud-host.ts` tells
+them apart), the default branch as the clone last saw it and how many commits here that branch doesn't have, or the
 sentence that says why the folder can't go. Send then asks `cloud:open` with the folder and the task. Main reads the
 folder again, so the page never names the repository. `CloudSessions` in `src/main/cloud/cloud-sessions.ts` picks a
 branch under `claude/` from the task's first words and saves the row in `cloud-sessions.json` before anything opens,
@@ -815,6 +816,15 @@ sidebar, the title bar, the Dock badge and the menu bar, and notifies once, know
 time; what the first read after a launch finds is no news. Nothing is answered from MoonVane: the card's button calls
 `cloud:show`, which opens `https://claude.ai/code` once the session has pushed, since MoonVane doesn't know the
 session's address there, and the prefilled task before that.
+
+**A cloud session on Azure DevOps.** claude.ai's link takes repositories on GitHub alone, so `cloudLink` leaves the
+repository out and `azureTask` in `src/main/cloud/cloud-sessions.ts` says in the task where to clone it, how to sign in
+with the token of the claude.ai environment, and where the REST API is
+([decision 1639](decisions/1639-a-cloud-session-on-azure-devops-reports-in-its-commits.md)). MoonVane never has that
+token. The branch is read as for GitHub, with git and the sign-in the folder's clone has, and `gh` isn't asked. The task
+has Claude end a commit's message with one of the brief's two lines: `readPushed` reads the newest commit's message,
+`saidInCommit` in `src/main/cloud/cloud-pull.ts` finds the line, and the row saves what stood before it. `cloudSaid` takes a comment
+newer than the newest commit first, and else what that commit says.
 
 **What a cloud session's branch holds.** The open session lists the files and commits its branch has over the one it
 started from. `readWork` in `src/main/cloud/cloud-watch.ts` reads them for `cloud:work` from the folder's clone, as

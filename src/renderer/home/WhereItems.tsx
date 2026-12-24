@@ -1,7 +1,9 @@
 // What home's menu of where a session runs shows: the ways (boards CO-where and WT-off), or a folder's plans (board PN-menu).
 
 import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
+import type { CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
+import { cloudHost } from "../../shared/cloud-host.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { folderName, shortPath } from "../window/sessions.js";
@@ -68,12 +70,14 @@ function WayItems(props: {
   noWorktree: string | undefined;
   /** What Run in cloud does, in a sentence. */
   cloud: string;
-  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
-  noCloud: string | undefined;
+  /** Whether a cloud session can start from the folder, and why not; undefined until that is read. */
+  start: CloudStart | undefined;
   onPick: (where: Place) => void;
   onPhases: () => void;
 }) {
-  const { folder, where, coordinator, coordinates, noWorktree, cloud, noCloud, onPick, onPhases } = props;
+  const { folder, where, coordinator, coordinates, noWorktree, cloud, start, onPick, onPhases } = props;
+  const noCloud = start && "refused" in start ? start.refused : undefined;
+  const from = start && "repository" in start ? `, from ${cloudHost(start.repository)}` : "";
   return (
     <>
       <MenuItem
@@ -128,7 +132,7 @@ function WayItems(props: {
         aria-current={where === "cloud" || undefined}
         onSelect={() => onPick("cloud")}
       >
-        <Way name="Run in cloud" says={noCloud ?? "on claude.ai, from GitHub"} />
+        <Way name="Run in cloud" says={noCloud ?? `on claude.ai${from}`} />
         <Kbd keys="4" />
       </MenuItem>
       <MenuSeparator className="kd-ctx-rule" />

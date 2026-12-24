@@ -162,7 +162,7 @@ const hasRef = (folder: string, ref: string): Promise<boolean> =>
     () => false,
   );
 
-/** Whether your `branch` in `folder` lacks commits GitHub's has. Rejects when each has commits the other lacks. */
+/** Whether your `branch` in `folder` lacks commits origin's has. Rejects when each has commits the other lacks. */
 async function isBehind(folder: string, branch: string): Promise<boolean> {
   const [theirs, mine] = [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
   const holds = (all: string, part: string) =>
@@ -172,7 +172,7 @@ async function isBehind(folder: string, branch: string): Promise<boolean> {
     );
   if (await holds(mine, theirs)) return false;
   if (!(await holds(theirs, mine)))
-    throw new Error(`Your ${branch} in ${folder} and GitHub's each have commits the other lacks.`);
+    throw new Error(`Your ${branch} in ${folder} and origin's each have commits the other lacks.`);
   return true;
 }
 
@@ -189,7 +189,7 @@ async function branchFromOrigin(folder: string, branch: string, undo: (() => Pro
 }
 
 /**
- * Goes on in the worktree `dir`, which was made for `branch` before: as it is, with what GitHub has since. A merge that
+ * Goes on in the worktree `dir`, which was made for `branch` before: as it is, with what origin has since. A merge that
  * only moves forward, so git refuses where it would write over a file you changed there.
  */
 async function goOnIn(dir: string, folder: string, branch: string): Promise<void> {
@@ -268,7 +268,7 @@ export class Worktrees {
       const dir = join(this.root, folderOf(repository), treeOf(branch));
       const checkout = checkoutOf(onDisk(folder));
       if (!(await hasRef(folder, `refs/remotes/origin/${branch}`)))
-        throw new Error(`${folder} doesn't have GitHub's ${branch} yet.`);
+        throw new Error(`${folder} doesn't have origin's ${branch} yet.`);
       await this.#backOn(dir, folder, branch);
       if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch);
       else

@@ -84,7 +84,11 @@ const newIn = async (page: Page, name: string, text: string) => {
 };
 const where = async (page: Page) => {
   await page.getByRole("button", { name: /^Where it runs/ }).click();
-  await page.getByRole("menu", { name: "Where it runs" }).waitFor();
+  // The rows come a moment after the menu, and the last of them says they are all there.
+  await page
+    .getByRole("menu", { name: "Where it runs" })
+    .getByRole("menuitem", { name: /^Run as phases/ })
+    .waitFor();
 };
 
 const WINDOW: { board: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [
@@ -119,7 +123,9 @@ const WINDOW: { board: string; data: BridgeData; open: (page: Page) => Promise<v
       ...data,
       folder: {
         ...{ ...clean, earlier: 0, last: null, worktree: { ...offer, cant: "notes-app has no commit yet." } },
-        cloud: { refused: "claude.ai clones from GitHub, and this folder has no origin." },
+        cloud: {
+          refused: "A cloud session clones from GitHub or Azure DevOps, and this folder has no origin.",
+        },
       },
     },
     open: async (page) => {

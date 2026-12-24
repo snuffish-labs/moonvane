@@ -47,6 +47,22 @@ export function saidIn(body: string): Pick<Said, "what" | "text"> | null {
   return { what, text: [line[2] ?? "", ...rest].join("\n").trim() };
 }
 
+/** What may stand under the brief's line: nothing, a trailer, and what Claude Code signs its commits with. */
+const SIGNATURE = /^\s*$|^[\w-]+: |^🤖 |^https:/u;
+
+/**
+ * What a commit's message tells MoonVane, for a session whose brief asks for it there (plan CA2): the message ends with
+ * the line, signed or not. Null for an ordinary commit, and for one that has the line further up, as a squash of
+ * earlier commits may.
+ */
+export function saidInCommit(message: string): Pick<Said, "what" | "text"> | null {
+  const lines = message.split(/\r?\n/);
+  const at = lines.findLastIndex((line) => /^\s*moonvane: (asks you|done)[\s.]*$/i.test(line));
+  if (at < 0 || !lines.slice(at + 1).every((line) => SIGNATURE.test(line))) return null;
+  const what = /done/i.test(lines[at] ?? "") ? "done" : "asks";
+  return { what, text: lines.slice(0, at).join("\n").trim() };
+}
+
 const loginOf = (v: unknown) => (isObject(v) && typeof v.login === "string" ? v.login : null);
 
 function pullOf(v: unknown): Pull {
