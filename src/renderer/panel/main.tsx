@@ -14,7 +14,10 @@ import "./panel.css";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { counted, type Entry } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
+
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import { nameOf, shortPath } from "../window/sessions.js";
+
 import { Panel } from "./Panel.js";
 
 function App() {
@@ -61,6 +64,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("The panel page has no #root");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary view="The answer panel">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

@@ -858,6 +858,23 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(help).toEqual(["Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
   });
 
+  it("logs a window whose page died", async () => {
+    await closeSettings();
+    const page = await app.firstWindow();
+    const opened = app.waitForEvent("window");
+    await page.evaluate("moonvane.openSettings()");
+    await opened;
+    const logs = await app.evaluate(({ app }) => app.getPath("logs"));
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const settings = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url);
+      settings?.webContents.forcefullyCrashRenderer();
+    }, SETTINGS_URL);
+    await expect
+      .poll(() => readFileSync(join(logs, "main.log"), "utf8"))
+      .toMatch(/ error \[\w{6}\] the page of app:\/\/kladler\/settings\.html ended: \w+/);
+    await closeSettings();
+  });
+
   it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
     await app.evaluate(({ clipboard, Menu }) => {
       clipboard.writeText("");

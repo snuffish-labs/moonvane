@@ -1346,6 +1346,57 @@ describe("a card in Needs you", () => {
   });
 });
 
+describe("a view that can't be drawn", () => {
+  /** What fails here fails as an effect of History's runs, which React treats as it does a component that throws. */
+  const broken = () => {
+    const main = { fails: true, told: vi.fn(async (_view: string, _text: string) => "a1b2c3") };
+    const list = () => {
+      if (main.fails) throw new Error("the list has no end");
+      return Promise.resolve([]);
+    };
+    return { main, changes: { history: { list }, viewFailed: main.told } };
+  };
+
+  it("says so in its place while the sidebar still answers, and shows again once the cause is gone", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { main, changes } = broken();
+    const w = await open({ sessions: [] }, changes);
+    await w.list(two);
+    await click(/^History/, sidebar());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("History couldn't be shown");
+    // The error waits behind What went wrong.
+    expect(alert.textContent).not.toContain("the list has no end");
+    await click(/What went wrong/);
+    expect(alert.textContent).toContain("the list has no end");
+    // Main has it in its log, under the id the page shows.
+    expect(main.told).toHaveBeenCalledWith("History", expect.stringContaining("the list has no end"));
+    await waitFor(() => expect(alert.textContent).toContain("a1b2c3"));
+
+    fireEvent.click(row("Session b"));
+    await waitFor(() => expect(front()).toBe("Session b"));
+    expect(screen.queryByText("History couldn't be shown")).toBeNull();
+
+    await click(/^History/, sidebar());
+    main.fails = false;
+    await click("Show it again");
+    expect(await screen.findByRole("searchbox")).toBeTruthy();
+    expect(screen.queryByText("History couldn't be shown")).toBeNull();
+  });
+
+  it("says why when main couldn't log it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { main, changes } = broken();
+    main.told.mockRejectedValue(new Error("disk full"));
+    const w = await open({ sessions: [] }, changes);
+    await w.list(two);
+    await click(/^History/, sidebar());
+    await screen.findByRole("alert");
+    await click(/What went wrong/);
+    expect((await screen.findByText(/couldn't be written to MoonVane's log/)).textContent).toContain("disk full");
+  });
+});
+
 describe("a row's menu", () => {
   it("acts on its own session, not on the one shown", async () => {
     const start = vi.fn(async () => "a");
@@ -1599,21 +1650,22 @@ describe("the sessions' views", () => {
     await waitFor(() => expect(draws("b")).toBeGreaterThan(0));
   });
 
-  it("leave the others standing when one can't be drawn, and try it again once it is shown again", async () => {
+  it("leave the others standing when one can't be drawn, which says so in its place until it is drawn again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let broken = true;
     const onPhaseDone = (id: string) => {
       if (id === "b" && broken) throw new Error("no such phase");
       return () => undefined;
     };
-    await open({ sessions: two }, { plan: { onPhaseDone } });
+    await open({ sessions: two }, { plan: { onPhaseDone }, viewFailed: async () => "a1b2c3" });
     fireEvent.change(await boxIn("a"), { target: { value: "half a mess" } });
     await pick("Session b");
-    await says("Session b couldn't be drawn: no such phase. Show it again to try once more.");
+    expect((await screen.findByRole("alert")).textContent).toContain("This session couldn't be shown");
     await pick("Session a");
     expect((await boxIn("a")).value).toBe("half a mess");
     broken = false;
     await pick("Session b");
+    await click("Show it again");
     expect(await boxIn("b")).toBeTruthy();
   });
 });
@@ -1876,6 +1928,32 @@ describe("panes side by side", () => {
     expect(covered()).toBe(false);
   });
 
+  it("gives the chat back when the maximized plan can't be drawn", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fails = false;
+    const file = () => {
+      if (fails) throw new Error("the plan has no file");
+      return plan.file;
+    };
+    const failing = Object.defineProperty({ ...plan, title: "Session b" }, "file", { get: file });
+    await open({ sessions: two, plans: { b: failing } }, { viewFailed: async () => "a1b2c3" });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    fails = true;
+    await click("Maximize");
+    expect((await screen.findByRole("alert")).textContent).toContain("The plan couldn't be shown");
+    expect(covered()).toBe(false);
+    // Nor does its key hide the chat behind what has no Restore.
+    await leader("w", "f");
+    expect(covered()).toBe(false);
+    await says("Nothing stands beside this chat to maximize");
+    fails = false;
+    await click("Show it again");
+    expect(planPane()).not.toBeNull();
+    await click(/^Restore/);
+    expect(covered()).toBe(false);
+  });
+
   it("restores the plan before the pane it is in on Esc, also back from the Review tab with a sheet left open there", async () => {
     await open({ sessions: two, workspaces: [split], plans: { b: plan } });
     await showB();
@@ -1923,6 +2001,18 @@ describe("a cloud session", () => {
     };
     return { on, start, show, remove };
   }
+
+  it("says so in its own place when its view can't be drawn, and the next one shows", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const broken = { ...csv, id: "cloud-broken", name: "Broken", task: {} as unknown as string };
+    await open({ sessions: two }, { cloud: cloud([broken, csv]), viewFailed: async () => "e1" });
+    await press("1", { ctrlKey: true });
+    expect((await screen.findByRole("alert")).textContent).toContain("This cloud session couldn't be shown");
+    expect(sidebar().textContent).toContain("Session a");
+    await press("2", { ctrlKey: true });
+    await screen.findByRole("region", { name: "Runs on" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 
   it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
     const main = cloud([csv]);

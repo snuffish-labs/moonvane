@@ -702,6 +702,12 @@
   border-left: var(--rule) solid var(--line);
   background: var(--surface);
 }
+/* One that couldn't be drawn (ErrorBoundary) keeps the pane's place. */
+.kd-window-body > .kd-failed {
+  flex: none;
+  width: min(var(--plan-pane), 40%);
+  border-left: var(--rule) solid var(--line);
+}
 /* Over the chat (TL14): the pane takes the session, and its rows keep a width that reads. */
 .kd-plan-pane[data-maximized] {
   flex: 1;
@@ -832,13 +838,14 @@
 
 /* Below 960px the Plan pane stacks beneath the chat instead of claiming a fixed 640px beside it. */
 @media (max-width: 959px) {
-  .kd-window-session > .kd-window-body:has(> .kd-plan-pane) {
+  .kd-window-session > .kd-window-body:has(> :is(.kd-plan-pane, .kd-failed)) {
     flex-direction: column;
   }
   .kd-divider.kd-plan-divider {
     display: none;
   }
-  .kd-plan-pane {
+  .kd-plan-pane,
+  .kd-window-body > .kd-failed {
     width: auto;
     max-width: none;
     max-height: 45%;

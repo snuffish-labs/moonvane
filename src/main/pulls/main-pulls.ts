@@ -28,6 +28,8 @@ import type { MainSettings } from "../settings/main-settings.js";
 /** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_GET = "errors:get";
 const ERRORS_DISMISS = "errors:dismiss";
+/** A view of one of the windows that couldn't be drawn (MoonVaneBridge.viewFailed). */
+const VIEW_FAILED = "view:failed";
 
 /** Settings & daily spend read by the main window (the Settings window owns the rest). */
 const USAGE_WARNING = "usage:warning";
@@ -112,6 +114,15 @@ export function parsePushReadArg(value: unknown): { key: PullKey; range: PushRan
 export function parseErrorId(id: unknown): string {
   if (typeof id !== "string") throw new Error("An error id must be a string");
   return id;
+}
+
+/** The most of a failed view's text the log takes, so that one can't push the rest out of it. */
+const FAILURE_CHARS = 20_000;
+
+/** The view and its error's text the page sent to `view:failed`. */
+export function parseViewFailure(view: unknown, text: unknown): { view: string; text: string } {
+  if (typeof view !== "string" || typeof text !== "string") throw new Error("A view's failure must be text");
+  return { view: view.slice(0, 100), text: text.slice(0, FAILURE_CHARS) };
 }
 
 /** Session id and validated answer or surface reply payload for `needs-you:answer` and `needs-you:hold`. */
@@ -352,18 +363,30 @@ export function serveUsage(deps: ServeUsageDeps): void {
   handle(USAGE_DAYS, () => spend.days(now()));
 }
 
-export interface ServeErrorsDeps {
+export interface ServeErrorsDeps<E> {
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
   errorBanners: Pick<ErrorBannerQueue, "list" | "dismiss">;
+  ipcMain: { handle(channel: string, listener: (e: E, ...args: unknown[]) => unknown): void };
+  /** Whether a call comes from a page of MoonVane's: the window, Settings or the answer panel. */
+  fromOurs: (e: E) => boolean;
+  log: Pick<Log, "error">;
 }
 
-/** Non-modal runtime error banners for the main window: buffered initial list and dismissal. */
-export function serveErrors(deps: ServeErrorsDeps): void {
-  const { handle, errorBanners } = deps;
+/**
+ * Non-modal runtime error banners for the main window (buffered initial list and dismissal), and the log line of a view
+ * that couldn't be drawn, from any of the windows.
+ */
+export function serveErrors<E>(deps: ServeErrorsDeps<E>): void {
+  const { handle, errorBanners, ipcMain, fromOurs, log } = deps;
 
   handle(ERRORS_GET, () => errorBanners.list());
   handle(ERRORS_DISMISS, (id) => {
     errorBanners.dismiss(parseErrorId(id));
+  });
+  ipcMain.handle(VIEW_FAILED, (e, view, text) => {
+    if (!fromOurs(e)) throw new Error(`${VIEW_FAILED} is only for MoonVane's windows`);
+    const failed = parseViewFailure(view, text);
+    return log.error(`showing ${failed.view}`, failed.text);
   });
 }
 

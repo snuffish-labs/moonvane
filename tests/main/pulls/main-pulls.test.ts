@@ -556,12 +556,41 @@ describe("serveUsage and serveErrors IPC handlers", () => {
     serveErrors({
       handle: (ch, fn) => void handlers.set(ch, fn),
       errorBanners: queue,
+      ipcMain: { handle: vi.fn() },
+      fromOurs: () => true,
+      log: { error: vi.fn() },
     });
 
     expect(handlers.get("errors:get")?.()).toEqual([first]);
     expect(() => handlers.get("errors:dismiss")?.(42)).toThrow(/error id must be a string/);
     handlers.get("errors:dismiss")?.(first.id);
     expect(handlers.get("errors:get")?.()).toEqual([]);
+  });
+
+  it("puts a view that couldn't be drawn in main's log, from MoonVane's own windows only", () => {
+    const listeners = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
+    const log = openLog(tempDir("moonvane-log-"), "main", 1_000_000);
+    serveErrors({
+      handle: vi.fn(),
+      errorBanners: new ErrorBannerQueue(() => undefined),
+      ipcMain: { handle: (ch, fn) => void listeners.set(ch, fn) },
+      fromOurs: (e: FakeEvent) => e.role !== "other",
+      log,
+    });
+    const tell = (role: Role, ...args: unknown[]) =>
+      listeners.get("view:failed")?.({ role, senderFrame: null }, ...args);
+
+    for (const role of ["page", "panel", "settings"] as const) {
+      const id = tell(role, "History", `Error: no end, seen by the ${role}`);
+      expect(readFileSync(log.path, "utf8")).toContain(`[${id}] showing History: Error: no end, seen by the ${role}\n`);
+    }
+    const before = readFileSync(log.path, "utf8");
+    expect(() => tell("other", "History", "Error")).toThrow(/only for MoonVane's windows/);
+    expect(() => tell("page", "History", { stack: "Error" })).toThrow(/must be text/);
+    expect(readFileSync(log.path, "utf8")).toBe(before);
+    // One failure can't push the rest of the log out.
+    tell("page", "History", "x".repeat(1_000_000));
+    expect(readFileSync(log.path, "utf8").length).toBeLessThan(before.length + 25_000);
   });
 });
 

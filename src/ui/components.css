@@ -1064,6 +1064,12 @@ button.kd-session-clash:focus-visible {
 .kd-empty-stroke[data-bars] {
   stroke-width: var(--stroke-4);
 }
+.kd-empty-cross {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: var(--stroke-3);
+  stroke-linecap: round;
+}
 .kd-empty-dot {
   fill: var(--line-frame);
 }
@@ -1224,4 +1230,49 @@ button.kd-session-clash:focus-visible {
 .kd-divider:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* In place of a view that couldn't be drawn (ErrorBoundary): centred, and scrolled where it doesn't fit. */
+.kd-failed {
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 var(--space-6);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--fg);
+}
+.kd-failed > .kd-empty {
+  width: 100%;
+  margin: auto;
+}
+.kd-failed-title {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-failed-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  cursor: pointer;
+}
+.kd-failed-more:hover {
+  color: var(--fg);
+}
+.kd-failed-more:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-failed-text {
+  max-width: min(var(--chat-text), 100%);
+  margin: 0;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-failed-log {
+  margin: 0;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
 }

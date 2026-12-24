@@ -94,7 +94,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
-- **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`. One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
+- **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
@@ -711,7 +711,7 @@ the session view, with `ChatColumn` and `SurfaceStage`.
 The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
 gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its
 session is shown and then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and
-alerts are off. One that can't be drawn leaves the others standing, and the status bar says so. A review session's box
+alerts are off. One that can't be drawn leaves the others standing, and says so in its box (`ErrorBoundary`). A review session's box
 holds the review of its pull request instead.
 
 `WindowSession` fills a view with its chat, or a coordinator's. It is drawn again only for news of its own session:
@@ -1316,6 +1316,12 @@ six-character id and shown in a dismissible inline banner under the title bar (`
 `src/main/app/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
 before a window can open. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
 `main.log` on the clipboard.
+
+**A view that can't be drawn.** An error that a component throws would have React take down the whole window. So each
+view stands in an `ErrorBoundary`: the pages beside the sidebar, each session, each review and the Plan pane. Another
+one round the whole window, Settings and the answer panel catches the rest. It says so in the view's place, with
+the error under *What went wrong*, and sends it to `main.log` (`view:failed`). **Show it again** draws the view anew. Main logs a page whose process ended
+by itself (`render-process-gone`).
 
 **Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user
 marks it and writes what happened. Main checks the report, adds the version, commit and diagnostics, saves it under

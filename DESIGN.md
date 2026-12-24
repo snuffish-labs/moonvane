@@ -337,6 +337,14 @@ The page in place of the conversation and the overview (board `CO-landing`), lai
 - The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--pick`. A click on a number picks its row.
 - Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
 
+### A view that couldn't be shown
+
+In place of a view that failed to draw (boards `F-Failed` and `F-Failed-open`, `src/renderer/ErrorBoundary.tsx`): the main window's pages, a session, Settings or the menu-bar panel.
+
+- An [empty state](#empty-state) in the middle of the view's place, on `--surface`, inset `--space-6` at the sides; it scrolls where it doesn't fit.
+- The picture is the scene *failed*, the title "History couldn't be shown" in `--text-lg` weight 600, then a line on what still works and Show it again (secondary).
+- *What went wrong*, a ▸ and words in `--text-sm` `--fg-2`, opens under itself: the error's own text in mono `--text-sm` `--fg`, and where the log has it in `--text-sm` `--fg-2`.
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.
@@ -714,7 +722,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   rings (the sidebar with no sessions yet); *pulls*, two branches meeting at the Spark, their ends filled (Pull
   requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
   DevOps is signed in, and DevOps when the first read failed); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
-  that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
+  that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again); *failed*,
+  a `--error` cross on the halo over *calm*'s water in dashes, without the Spark ([a view that couldn't be shown](#a-view-that-couldnt-be-shown)).
 - **An empty session** (board `CT-state-empty`, `src/renderer/chat/EmptySession.tsx`) is a view of its own: a sky on `--pick-surface` that scrolls as one, its content at most `--composer` wide, inset `--space-8` (`--space-4` in a chat 540px wide or less). All its text on the sky is `--fg`.
   - The sky is drawn on a 700 × 480 grid and scales with the content. The Crescent Vane is the moon, on a `--hill-1` disc with 24 `--line-control` ticks; the message box covers its foot. Each earlier session in the folder is a `--fg` star: the newest six joined by a `--rule` `--line-control` line, the newest of all in `--accent` with a ring and its name and age in `--text-xs`, and up to twelve more loose. `--fg-3` specks are there without any session.
   - "What's next in shop-web?" (the folder's name) in `--text-lead` weight 700, tracking −0.01em, the path and branch in mono `--text-xs`, then the [message box](#message-box), two lines tall at rest. [What waits on you](#what-waits-on-you) stands between them, as wide as the box, with `--radius-2`, and scrolls with the sky.
