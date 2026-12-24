@@ -42,6 +42,41 @@ async function aheadOf(folder: string, from: string, sha: string): Promise<NonNu
   return { commits: Number(count.trim()), added: lines("insertion"), removed: lines("deletion") };
 }
 
+/** What a session's branch holds that the branch it started from lacks: its files with their lines, and its commits. */
+export type CloudWork = {
+  files: { path: string; added: number; removed: number }[];
+  /** Oldest first, each with its short id and first line. */
+  commits: { sha: string; subject: string }[];
+};
+
+/**
+ * Reads that from the folder's clone as the last look at GitHub left it, so it asks the network nothing. Null before
+ * the first push, and where the clone didn't know the branch it started from.
+ */
+export async function readWork(session: Pick<CloudSession, "folder" | "from" | "pushed">): Promise<CloudWork | null> {
+  const { folder, from, pushed } = session;
+  if (!pushed || !from) return null;
+  const [stat, log] = await Promise.all([
+    // A rename is a file gone and a file new, so every row is one path.
+    git(folder, ["diff", "--numstat", "--no-renames", `origin/${from}...${pushed.sha}`]),
+    git(folder, ["log", "--reverse", "--format=%h%x09%s", `origin/${from}..${pushed.sha}`]),
+  ]);
+  const rows = (out: string) =>
+    out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"));
+  return {
+    // A binary file has "-" for both counts.
+    files: rows(stat).map(([added, removed, ...path]) => ({
+      path: path.join("\t"),
+      added: Number(added) || 0,
+      removed: Number(removed) || 0,
+    })),
+    commits: rows(log).map(([sha = "", ...subject]) => ({ sha, subject: subject.join("\t") })),
+  };
+}
+
 /** Everything GitHub has of a session: its branch, and once that is pushed, its pull request. */
 export async function readGitHub(session: CloudSession, pull = readPull): Promise<Seen> {
   const pushed = await readPushed(session);

@@ -63,6 +63,8 @@ sending to the page, which listens with `on`.
 | `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and on its list of sessions after that. |
 | `cloud:remove` | ask | `cloud.remove(id)` | Takes a cloud session's row away. The session on claude.ai and its branch stay. |
 | `cloud:check` | ask | `cloud.check()` | Reads GitHub for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
+| `cloud:work` | ask | `cloud.work(id)` | The files, with their lines, and the commits a cloud session's branch has over the branch it started from, read from the folder's clone as the last read of GitHub left it. Null before the first push and where the start branch isn't known. |
+| `cloud:pull` | ask | `cloud.pull(id)` | Opens the cloud session's pull request on GitHub in the browser. Refuses before it has one, and an address that isn't on `github.com`. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

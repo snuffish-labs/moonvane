@@ -27,9 +27,9 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { type CloudSessions, cloudSessionLink } from "../cloud/cloud-sessions.js";
+import { type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
-import type { CloudWatch } from "../cloud/cloud-watch.js";
+import { type CloudWatch, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -101,6 +101,8 @@ const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
 const CLOUD_REMOVE = "cloud:remove";
 const CLOUD_CHECK = "cloud:check";
+const CLOUD_WORK = "cloud:work";
+const CLOUD_PULL = "cloud:pull";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -685,6 +687,8 @@ export function serveSessions<
   handle(CLOUD_SHOW, (id) => openExternal(cloudSessionLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_REMOVE, (id) => cloudSessions.remove(idOf(id)));
   handle(CLOUD_CHECK, () => cloudWatch.look());
+  handle(CLOUD_WORK, (id) => readWork(cloudSessions.get(idOf(id))));
+  handle(CLOUD_PULL, (id) => openExternal(cloudPullLink(cloudSessions.get(idOf(id)))));
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);

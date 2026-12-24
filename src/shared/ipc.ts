@@ -76,6 +76,7 @@ import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../main/cloud/cloud-watch.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
@@ -440,6 +441,13 @@ interface CloudBridge {
   remove(id: string): Promise<void>;
   /** Reads GitHub for every row now, and resolves when it has; a read that fails is on its row. */
   check(): Promise<void>;
+  /**
+   * The files and commits the session's branch has that the branch it started from lacks, as the last read of GitHub
+   * left them in the folder's clone; null before the first push and where the start branch isn't known.
+   */
+  work(id: string): Promise<CloudWork | null>;
+  /** Opens the session's pull request on GitHub in the browser; rejects before it has one. */
+  pull(id: string): Promise<void>;
 }
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */

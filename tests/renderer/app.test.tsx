@@ -8,6 +8,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
@@ -1583,7 +1584,7 @@ describe("a cloud session", () => {
     ...{ openedAt: Date.now() - 90_000, pushed: null, pull: null, readAt: null, failed: null, unread: null },
   };
   /** Main's cloud sessions, which the test changes as main would. */
-  function cloud(saved: CloudRow[]) {
+  function cloud(saved: CloudRow[], held: CloudWork | Error | null = null) {
     let push: (list: CloudRow[]) => void = () => undefined;
     const show = vi.fn(async () => undefined);
     const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
@@ -1597,7 +1598,12 @@ describe("a cloud session", () => {
       return () => undefined;
     };
     const check = vi.fn(async () => undefined);
-    return { on, start, show, remove, check };
+    const work = vi.fn(async () => {
+      if (held instanceof Error) throw held;
+      return held;
+    });
+    const pull = vi.fn(async () => undefined);
+    return { on, start, show, remove, check, work, pull };
   }
 
   it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
@@ -1704,7 +1710,65 @@ describe("a cloud session", () => {
     expect(main.check).toHaveBeenCalledOnce();
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(screen.getByText("Asks you")).toBeTruthy();
-    expect(screen.getByText(/^On draft PR 482, at \d/)).toBeTruthy();
+    expect(screen.getByText(/^its comment at \d/)).toBeTruthy();
+  });
+
+  it("lists what its branch holds under Claude's last word, and opens its pull request (plan CL8)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.\n\nWith tests.", at: minutes(3) };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const files = Array.from({ length: 9 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      added: i,
+      removed: i === 0 ? 3 : 0,
+    }));
+    const commits = [
+      { sha: "3f9c2a1", subject: "Add the CSV writer" },
+      { sha: "9a40c57", subject: "Test the CSV export" },
+    ];
+    const read = { ...csv, pushed, pull, readAt: minutes(1) };
+    const main = cloud([read, { ...read, id: "cloud-asks", name: "Asks", pull: { ...pull, said: null } }], {
+      files,
+      commits,
+    });
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByRole("heading", { name: "The list exports as CSV." })).toBeTruthy();
+    expect(screen.getByText("With tests.")).toBeTruthy();
+    expect(screen.getByText(/^Claude’s comment on draft pull request 482, \d/)).toBeTruthy();
+    const changed = (await screen.findByRole("heading", { name: /^Changed 9 files/ })).closest("section");
+    expect(changed?.querySelector("h4")?.textContent).toBe("Changed 9 files+36−3");
+    expect([...(changed?.querySelectorAll("li") ?? [])].map((li) => li.textContent).slice(0, 2)).toEqual([
+      "src/file-0.ts−3",
+      "src/file-1.ts+1",
+    ]);
+    expect(changed?.textContent).toContain("and 1 more");
+    const pushedList = screen.getByRole("heading", { name: "Pushed 2 commits" }).closest("section");
+    expect([...(pushedList?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+      "✓Add the CSV writer3f9c2a1",
+      "✓Test the CSV export9a40c57",
+    ]);
+    // Done is its last word: the view doesn't wonder whether it works now.
+    expect(screen.queryByText(/MoonVane can’t see whether it is working now/)).toBeNull();
+    expect(main.work).toHaveBeenCalledWith("cloud-csv");
+    await click("Open pull request 482");
+    expect(main.pull).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+
+    // Without a word from Claude that stands, the newest commit is the headline.
+    await act(async () => void fireEvent.click(row("Asks")));
+    expect(await screen.findByRole("heading", { name: "Test the CSV export" })).toBeTruthy();
+    expect(screen.getByText(/^Its newest commit, pushed at \d/)).toBeTruthy();
+    expect(screen.getByText(/^Read from GitHub at \d.*MoonVane can’t see whether it is working now\.$/)).toBeTruthy();
+  });
+
+  it("says why when what the branch holds can't be listed", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    const main = cloud([{ ...csv, pushed }], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByRole("heading", { name: "MoonVane can’t list what the branch holds." })).toBeTruthy();
+    expect(screen.getByText("git diff failed in /work/shop-web: bad object 9a40c57")).toBeTruthy();
   });
 
   it("is a card in Needs you while it asks you, which counts and opens claude.ai", async () => {

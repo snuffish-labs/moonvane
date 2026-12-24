@@ -33,6 +33,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
 import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import { Entries } from "../../src/main/needs-you/entries.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
@@ -132,6 +133,8 @@ export type BridgeData = {
   folder?: SessionFolder;
   /** The cloud sessions' rows, newest first. */
   cloud?: CloudRow[];
+  /** What each cloud session's branch holds, by the session's id. */
+  cloudWork?: Record<string, CloudWork>;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
@@ -333,6 +336,8 @@ export function installBridge(data: BridgeData): void {
       show: refused,
       remove: refused,
       check: refused,
+      work: async (id) => data.cloudWork?.[id] ?? null,
+      pull: refused,
     },
     workspaces: {
       on: (fn) => {

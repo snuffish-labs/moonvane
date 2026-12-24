@@ -1395,7 +1395,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
-  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20) },
+  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1443,6 +1443,21 @@ const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7, 5), {
   pushed: pushedAt(clockAt(7, 50), 4, { added: 212, removed: 20 }),
   pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
 });
+
+/** What the CSV session's branch holds once it is done (board CL-done); CL-open has its first three files and two commits. */
+const CSV_FILES = [
+  { path: "export.ts", added: 58, removed: 4 },
+  { path: "csv.ts", added: 41, removed: 0 },
+  { path: "toolbar.tsx", added: 12, removed: 5 },
+  { path: "list.tsx", added: 9, removed: 3 },
+  { path: "csv.test.ts", added: 52, removed: 0 },
+  { path: "strings.ts", added: 12, removed: 0 },
+];
+const CSV_COMMITS = [
+  { sha: "3f9c2a1", subject: "Add the CSV writer" },
+  { sha: "b71e04d", subject: "Export the report list as CSV" },
+  { sha: "9a40c57", subject: "Test the CSV export" },
+];
 
 const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
 
@@ -1546,7 +1561,40 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
     data: {
       ...beforeCoordinator,
-      cloud: [cloudRow("csv", "CSV export for reports", clockAt(9, 2), { pushed: csvPushed, readAt: clockAt(9, 16) })],
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          ...{ pushed: csvPushed, pull: cloudPull(482), readAt: clockAt(9, 16) },
+        }),
+        linterDone,
+      ],
+      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
+    },
+  },
+  {
+    board: "CL-done",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "The report list has a CSV export, with tests." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          pushed: {
+            ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
+            ...{ sha: "9a40c57", subject: "Test the CSV export" },
+          },
+          pull: {
+            ...cloudPull(482),
+            said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
+          },
+          readAt: clockAt(9, 34),
+        }),
+        linterDone,
+      ],
+      cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
     },
   },
   {

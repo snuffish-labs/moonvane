@@ -642,6 +642,8 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
     .cloud.show(id)
     .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
 
+const cloudWork = (id: string) => bridge().cloud.work(id);
+
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
   cloud: readonly CloudRow[];
@@ -659,6 +661,12 @@ function ShownCloud(props: {
         now={props.now}
         onOpen={() => openCloudWith(props.onError)(session.id)}
         onRemove={() => props.onRemove(session.id)}
+        readWork={cloudWork}
+        onOpenPull={() =>
+          void bridge()
+            .cloud.pull(session.id)
+            .catch((err: unknown) => props.onError(`Couldn't open the pull request: ${errorText(err)}`))
+        }
         onCheck={() =>
           void bridge()
             .cloud.check()

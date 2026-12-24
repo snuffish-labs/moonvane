@@ -688,6 +688,10 @@ describe("serveSessions IPC handlers", () => {
     await h.invoke("cloud:show", "cloud-1");
     expect(h.openExternal).toHaveBeenLastCalledWith(link);
     expect(() => h.invoke("cloud:show", "cloud-9")).toThrow("No cloud session cloud-9");
+    // Nothing is pushed, so its branch holds nothing to list.
+    expect(await h.invoke("cloud:work", "cloud-1")).toBeNull();
+    expect(() => h.invoke("cloud:work", "cloud-9")).toThrow("No cloud session cloud-9");
+    expect(() => h.invoke("cloud:pull", "cloud-1")).toThrow("Add a CSV export & tests has no pull request yet");
 
     // Without a browser to open it in, no row is left.
     h.openExternal.mockRejectedValueOnce(new Error("No browser"));

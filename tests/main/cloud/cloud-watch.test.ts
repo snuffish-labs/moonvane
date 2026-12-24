@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
-import { CLOUD_WATCH_MS, CloudWatch, readGitHub, readPushed } from "../../../src/main/cloud/cloud-watch.js";
+import { CLOUD_WATCH_MS, CloudWatch, readGitHub, readPushed, readWork } from "../../../src/main/cloud/cloud-watch.js";
 
 let root: string;
 beforeEach(() => {
@@ -108,6 +108,36 @@ describe("readPushed", () => {
     const { origin, work, session } = repositories();
     rmSync(origin, { recursive: true });
     await expect(readPushed(session)).rejects.toThrow(`git ls-remote failed in ${work}: `);
+  });
+});
+
+describe("readWork", () => {
+  it("lists the files and commits the branch has that its start branch lacks, oldest commit first", async () => {
+    const { cloud, session } = repositories();
+    expect(await readWork(session)).toBeNull();
+    commit(cloud, "Someone else's work", 200);
+    git(cloud, "push", "-q", "origin", "main");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    writeFileSync(join(cloud, "csv export.ts"), "one\ntwo\n");
+    writeFileSync(join(cloud, "logo.png"), Buffer.from([137, 80, 78, 71, 0, 1, 2]));
+    commit(cloud, "Export the report list\tas CSV\n\nWith tests.", 400);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    expect(await readWork({ ...session, pushed })).toEqual({
+      files: [
+        // From where the two parted: the subject's three lines for the one line main had then.
+        { path: "a.txt", added: 3, removed: 1 },
+        { path: "csv export.ts", added: 2, removed: 0 },
+        { path: "logo.png", added: 0, removed: 0 },
+      ],
+      commits: [
+        { sha: git(cloud, "rev-parse", "--short", "HEAD~1"), subject: "Add the CSV writer" },
+        { sha: git(cloud, "rev-parse", "--short", "HEAD"), subject: "Export the report list\tas CSV" },
+      ],
+    });
+    // Without a start branch there is nothing to compare with.
+    expect(await readWork({ ...session, from: null, pushed })).toBeNull();
   });
 });
 

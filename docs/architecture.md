@@ -793,6 +793,12 @@ time; what the first read after a launch finds is no news. Nothing is answered f
 `cloud:show`, which opens `https://claude.ai/code` once the session has pushed, since MoonVane doesn't know the
 session's address there, and the prefilled task before that.
 
+**What a cloud session's branch holds.** The open session lists the files and commits its branch has over the one it
+started from. `readWork` in `src/main/cloud/cloud-watch.ts` reads them for `cloud:work` from the folder's clone, as
+the last look at GitHub left it, so opening a row asks the network nothing; the view asks again when the row has a new
+commit. `cloud:pull` opens the pull request in the browser, and only at an address on `github.com`
+(`cloudPullLink`), since the address was read from `gh` and kept in a file.
+
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert

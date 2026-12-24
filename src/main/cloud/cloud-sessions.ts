@@ -104,6 +104,15 @@ function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): str
 export const cloudSessionLink = (session: CloudSession) =>
   session.pushed ? "https://claude.ai/code" : cloudLink(session.repository, cloudTask(session));
 
+/** The session's pull request on GitHub, for the browser. Throws before there is one, and on an address elsewhere. */
+export function cloudPullLink({ name, pull }: CloudSession): string {
+  if (!pull) throw new Error(`${name} has no pull request yet`);
+  // The address was read from gh and kept in a file: only GitHub's own pages are opened from it.
+  if (!URL.canParse(pull.url) || new URL(pull.url).origin !== "https://github.com")
+    throw new Error(`The pull request's address isn't on GitHub: ${pull.url}`);
+  return pull.url;
+}
+
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
   if (v === undefined || v === null) return null;

@@ -7,6 +7,7 @@ import {
   type CloudSession,
   CloudSessions,
   cloudBranch,
+  cloudPullLink,
   cloudSessionLink,
 } from "../../../src/main/cloud/cloud-sessions.js";
 
@@ -192,5 +193,19 @@ describe("the link of a saved cloud session", () => {
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
     expect(cloudSessionLink({ ...one, pushed })).toBe("https://claude.ai/code");
+  });
+});
+
+describe("cloudPullLink", () => {
+  it("is the pull request's page on GitHub, and no address a changed file names elsewhere", async () => {
+    const { sessions } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    expect(() => cloudPullLink(one)).toThrow("Add a CSV export to the report list. has no pull request yet");
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    expect(cloudPullLink({ ...one, pull })).toBe(pull.url);
+    for (const url of ["file:///etc/passwd", "https://github.com.evil.example/acme/shop-web/pull/482", "pull/482"])
+      expect(() => cloudPullLink({ ...one, pull: { ...pull, url } })).toThrow(
+        `The pull request's address isn't on GitHub: ${url}`,
+      );
   });
 });
