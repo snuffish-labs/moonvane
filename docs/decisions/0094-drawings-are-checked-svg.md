@@ -24,6 +24,10 @@ also load other files, name anything on the page by its id, and hold colours tha
   elements. The 2,000 a drawing may have are counted with every copy.
 - **Say what is wrong.** Each refusal names the line and what to write instead, and goes back to Claude when the surface
   opens or is patched. A drawing from `$data` is checked when it is drawn, and shows the reason in its place.
+- **State goes through the same check.** A value from `$ui` or `$data` is put in as the drawing is drawn, and has to be
+  what a written one would have to be.
+- **A press is one of the surface's own actions,** never a script, and only in a drawing written in the surface: `$data`
+  can hold what others wrote, and must not get to say what a press does.
 - **Ask for words.** A drawing without `alt` is refused, since nobody can read a picture aloud.
 
 ## Consequences

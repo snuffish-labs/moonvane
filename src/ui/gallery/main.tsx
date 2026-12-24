@@ -1923,6 +1923,49 @@ flowchart LR
           `}
         />
         <SurfaceRenderer
+          data={{ wide: "very" }}
+          dsl={`
+            surface "pressed" title="Drawings you press" slot=stage wait=false {
+              state { shelf="12" wide=50 }
+              slider bind=$ui.wide label="Width of the crate, cm" min=20 max=90
+              drawing label="Where crate 4711 stands" alt="Three shelves, and a crate on the one you pick." """
+<svg viewBox="0 0 520 190" font-size="13">
+  <g on-click='set($ui.shelf, "11")' label="Shelf 11">
+    <rect x="35" y="20" width="130" height="100" rx="6" fill="surface-high" stroke="fg-3" stroke-width="2"/>
+    <rect show='$ui.shelf == "11"' x="35" y="20" width="130" height="100" rx="6" fill="pick-surface" stroke="accent" stroke-width="3"/>
+    <path d="M35 70h130" stroke="fg-3" stroke-width="2"/>
+    <text x="100" y="144" text-anchor="middle" fill="fg-2">shelf 11</text>
+  </g>
+  <g on-click='set($ui.shelf, "12")' label="Shelf 12">
+    <rect x="195" y="20" width="130" height="100" rx="6" fill="surface-high" stroke="fg-3" stroke-width="2"/>
+    <rect show='$ui.shelf == "12"' x="195" y="20" width="130" height="100" rx="6" fill="pick-surface" stroke="accent" stroke-width="3"/>
+    <path d="M195 70h130" stroke="fg-3" stroke-width="2"/>
+    <text x="260" y="144" text-anchor="middle" fill="fg-2">shelf 12</text>
+  </g>
+  <g on-click='set($ui.shelf, "13")' label="Shelf 13">
+    <rect x="355" y="20" width="130" height="100" rx="6" fill="surface-high" stroke="fg-3" stroke-width="2"/>
+    <rect show='$ui.shelf == "13"' x="355" y="20" width="130" height="100" rx="6" fill="pick-surface" stroke="accent" stroke-width="3"/>
+    <path d="M355 70h130" stroke="fg-3" stroke-width="2"/>
+    <text x="420" y="144" text-anchor="middle" fill="fg-2">shelf 13</text>
+  </g>
+  <g fill="series-2" stroke="fg-3" stroke-width="2">
+    <rect show='$ui.shelf == "11"' x="55" y="80" width="{$ui.wide}" height="40" rx="3"/>
+    <rect show='$ui.shelf == "12"' x="215" y="80" width="{$ui.wide}" height="40" rx="3"/>
+    <rect show='$ui.shelf == "13"' x="375" y="80" width="{$ui.wide}" height="40" rx="3"/>
+  </g>
+  <text x="260" y="178" text-anchor="middle" font-weight="600">Crate 4711 is on shelf {$ui.shelf}, {$ui.wide} cm wide</text>
+</svg>
+"""
+              drawing label="A value that doesn't fit" alt="A dot" """
+<svg viewBox="0 0 520 60">
+  <circle cx="260" cy="30" r="12" fill="accent"/>
+  <rect x="300" y="18" width="{$data.wide}" height="24" fill="series-1"/>
+</svg>
+"""
+            }
+          `}
+        />
+        <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
           previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}

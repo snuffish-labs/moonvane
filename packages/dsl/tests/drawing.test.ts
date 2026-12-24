@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DrawingEl, parseAndValidateSurface, parseDrawing } from "../src/index.js";
+import { bindDrawing, type DrawingEl, type JsonObject, parseAndValidateSurface, parseDrawing } from "../src/index.js";
 
 const svg = (inside: string) => `<svg viewBox="0 0 100 60">${inside}</svg>`;
 
@@ -27,7 +27,7 @@ describe("parseDrawing", () => {
   <use href="#crate" x="30"/>
 </svg>
 `;
-    expect(drawn(src)).toEqual({
+    expect(drawn(src)).toMatchObject({
       tag: "svg",
       attrs: { viewBox: "0 0 100 60" },
       children: [
@@ -153,7 +153,7 @@ describe("parseDrawing", () => {
   });
 
   it("keeps an escape it doesn't know as it was written", () => {
-    expect(drawn(svg("<text>&nope; &#x110000; &constructor;</text>")).children).toEqual([
+    expect(drawn(svg("<text>&nope; &#x110000; &constructor;</text>")).children).toMatchObject([
       { tag: "text", attrs: {}, children: ["&nope; &#x110000; &constructor;"] },
     ]);
   });
@@ -264,6 +264,105 @@ describe("a drawing that moves", () => {
   });
 });
 
+describe("a drawing that follows the surface", () => {
+  const bound = (inside: string, ui: JsonObject, data: JsonObject = {}) =>
+    bindDrawing(drawn(svg(inside)), { ui, data });
+
+  it("draws an element only while its condition holds, and keeps the places of the rest", () => {
+    const src = '<g show="$ui.step >= 2"><rect/></g><circle show="$ui.step == 1"/><path d="M0 0"/>';
+    const [one, two] = [bound(src, { step: 1 }), bound(src, { step: 2 })];
+    expect(one.svg.children.map((el) => (typeof el === "string" ? el : el.tag))).toEqual(["", "circle", "path"]);
+    expect(two.svg.children.map((el) => (typeof el === "string" ? el : el.tag))).toEqual(["g", "", "path"]);
+    expect(one.shown).not.toBe(two.shown);
+  });
+
+  it("puts values into attributes and words", () => {
+    const src =
+      '<circle r="{$ui.size}" fill="{$data.tone}"/><text>{$ui.size} cm on {$data.shelf.name}{$ui.none}</text>';
+    const { svg: root, problems } = bound(src, { size: 12 }, { tone: "accent", shelf: { name: "A" } });
+    expect(problems).toEqual([]);
+    expect(root.children).toMatchObject([{ attrs: { r: "12", fill: "accent" } }, { children: ["12 cm on A"] }]);
+  });
+
+  it.each([
+    ["CSS", "1px;--x:url(//a.example)", '$data.v is "1px;--x:url(//a.example)", and has to be a number'],
+    ["nothing", undefined, "$data.v is empty, and has to be a number"],
+    ["an object", {}, '$data.v is "[object Object]"'],
+  ])("leaves out an attribute whose value is %s, and says so", (_, v, why) => {
+    const { svg: root, problems } = bound('\n<circle r="{$data.v}" cx="5"/>', {}, v === undefined ? {} : { v });
+    expect(root.children.at(-1)).toMatchObject({ attrs: { cx: "5" } });
+    expect(JSON.stringify(root)).not.toContain('"r"');
+    expect(problems).toEqual([{ line: 2, message: expect.stringContaining(`<circle> r: ${why}`) }]);
+  });
+
+  it("leaves a list or an object out of words, and says so", () => {
+    const { svg: root, problems } = bound(
+      "<text>on {$data.shelf}, {$database.name}</text>",
+      {},
+      { shelf: { name: "A" } },
+    );
+    expect(root.children).toMatchObject([{ children: ["on , {$database.name}"] }]);
+    expect(problems).toEqual([
+      { line: 1, message: expect.stringContaining("<text>: $data.shelf is a list or an object") },
+    ]);
+  });
+
+  it("moves only for as long as what is shown does", () => {
+    const src = '<g show="$ui.on"><set attributeName="x" to="1" begin="2s"/></g>';
+    expect([bound(src, { on: true }).moves, bound(src, { on: false }).moves]).toEqual([2, null]);
+  });
+
+  it.each([
+    ["an id", '<g id="{$ui.a}"/>'],
+    ["what a copy names", '<use href="{$ui.a}"/>'],
+    ["a clip", '<g clip-path="{$ui.a}"/>'],
+    ["an animation", '<g><animate attributeName="x" to="{$ui.a}" dur="1s"/></g>'],
+    ["part of a value", '<path d="M0 0L{$ui.a} 4"/>'],
+    ["a whole expression", '<rect width="{count($ui.a)}"/>'],
+  ])("can't bind %s", (_, inside) => {
+    expect(problemsOf(svg(inside))).toHaveLength(1);
+  });
+
+  it("refuses a condition that can't be read", () => {
+    expect(problemsOf(svg('<g show="$ui.step => 2"/>')).join()).toContain(`show="$ui.step => 2" can't be read: `);
+    expect(problemsOf('<svg viewBox="0 0 1 1" show="$ui.a"/>').join()).toContain("the <svg> can't have 'show'");
+  });
+});
+
+describe("a button in a drawing", () => {
+  it("has an action and words of its own, and neither is an attribute", () => {
+    const [button] = drawn(svg(`<g on-click='emit("pick", 4)' label="Shelf 4"><rect/></g>`)).children;
+    expect(button).toMatchObject({ attrs: {}, press: { label: "Shelf 4", action: { kind: "call", name: "emit" } } });
+  });
+
+  it.each([
+    ["without words", "<g on-click='refresh()'/>", "<g> needs label="],
+    ["with words and nothing to do", '<g label="A"/>', "has a label and no on-click"],
+    ["that isn't an action", `<g on-click="alert" label="A"/>`, "has to be an action"],
+    ["with more than an action", `<g on-click='refresh() href="https://a.example"' label="A"/>`, "has to be an action"],
+    ["with a surface of its own", `<g on-click='refresh()&#10;button "B"' label="A"/>`, "has to be an action"],
+    [
+      "in a button",
+      `<g on-click='refresh()' label="A"><g><rect on-click='refresh()' label="B"/></g></g>`,
+      "inside another one",
+    ],
+    ["that is copied", `<g id="a"><rect on-click='refresh()' label="A"/></g><use href="#a"/>`, "copies a button"],
+    [
+      "on part of a gradient",
+      `<linearGradient><stop on-click='refresh()' label="A"/></linearGradient>`,
+      "<stop> can't have",
+    ],
+  ])("is refused %s", (_, inside, why) => {
+    expect(problemsOf(svg(inside))).toEqual([expect.stringContaining(why)]);
+  });
+
+  it("is refused on the whole picture", () => {
+    expect(problemsOf(`<svg viewBox="0 0 1 1" on-click='refresh()' label="A"/>`).join()).toContain(
+      "the <svg> can't have",
+    );
+  });
+});
+
 describe("a drawing that is still being written", () => {
   const src = svg('<!-- a crate --><use href="#crate"/><g id="crate"><text x="1">4 &lt; 7</text><path d="M0 0"/></g>');
 
@@ -296,6 +395,13 @@ describe("a drawing on a surface", () => {
     expect(opened(`drawing alt="A crate" """\n<svg viewBox="0 0 1 1">\n<rect fill="tan"/>\n</svg>\n"""`)).toEqual([
       expect.stringMatching(/^2 invalid-drawing: Line 2 of this drawing: <rect> fill="tan" has to be a role token/),
     ]);
+  });
+
+  it("is refused when a button in it does what no button can", () => {
+    const press = (action: string) => opened(`drawing alt="A" """\n${svg(`<g on-click='${action}' label="A"/>`)}\n"""`);
+    expect(press("set($ui.step, 2)")).toEqual([]);
+    expect(press("set($data.step, 2)")).toEqual([expect.stringContaining("invalid-action-target")]);
+    expect(press("run(1)")).toEqual([expect.stringContaining("unknown-action")]);
   });
 
   it("is refused without a picture", () => {

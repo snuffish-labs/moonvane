@@ -2823,12 +2823,24 @@ button.kd-surf-asks:focus-visible {
 :where(.kd-surf-frame .kd-surf-drawing > figcaption:has(> .kd-surf-pin)) > .kd-button {
   margin-right: var(--control-sm);
 }
-.kd-surf-drawing svg[role="img"] {
+.kd-surf-drawing .kd-surf-flow-scroll > svg {
   display: block;
   width: 100%;
   margin-inline: auto;
   height: auto;
   fill: var(--fg);
+}
+.kd-surf-drawing-press {
+  /* All of its box, so a shape with no fill can be pressed in its middle. */
+  pointer-events: bounding-box;
+  outline-offset: var(--focus-offset);
+  cursor: pointer;
+}
+.kd-surf-drawing-press:hover {
+  outline: var(--rule) solid var(--line-control);
+}
+.kd-surf-drawing-press:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
 }
 
 /* Charts, sparklines, diagrams and drawings are tiles outside a mockup too (see Tiles below), and nodes stand on tone. */

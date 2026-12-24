@@ -1325,6 +1325,23 @@ describe("hints", () => {
   const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
   const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
 
+  it("press a button in a drawing, which is SVG and has no click of its own", () => {
+    vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
+    const onClick = vi.fn();
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <svg>
+          <title>Shelves</title>
+          {/* biome-ignore lint/a11y/useSemanticElements: a drawing's button is SVG */}
+          <g role="button" tabIndex={0} aria-label="Shelf 4" onClick={onClick} />
+        </svg>
+      </div>,
+    );
+    press("f", screen.getByRole("main"));
+    press("a");
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it("labels what can be clicked in the open sheet only, says HINTS, and typing a label clicks it", () => {
     const clicks = vi.fn();
     hintWin(

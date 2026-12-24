@@ -109,9 +109,11 @@ function hintsFor(root: ParentNode, letters: string): Hint[] {
 }
 
 /** A text field takes focus, as a click would put the caret there; anything else is clicked. */
-function press(el: HTMLElement): void {
+function press(el: HTMLElement | SVGElement): void {
   if (typing(el)) el.focus();
-  else el.click();
+  else if (el instanceof HTMLElement) el.click();
+  // A button in a drawing on a surface is SVG, which has no `click`.
+  else el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 }
 
 /** The hint key (f, unless the key map says otherwise) with no modifier, outside a text field. */

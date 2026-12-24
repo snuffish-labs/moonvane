@@ -499,7 +499,10 @@ function validateDrawing(ctx: ValidateCtx, node: DslNode): void {
   if (!body) addDiag(ctx, "invalid-drawing", "<drawing> needs its <svg>, or value=$data.*", node);
   if (body?.kind !== "string") return;
   const read = parseDrawing(body.value);
-  if (!("problems" in read)) return;
+  if ("drawing" in read) {
+    for (const action of read.drawing.presses) validateActionCall(ctx, action, node);
+    return;
+  }
   for (const { line, message } of read.problems) {
     addDiag(ctx, "invalid-drawing", `Line ${line} of this drawing: ${message}`, node);
   }
