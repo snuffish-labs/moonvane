@@ -65,6 +65,7 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { Limits } from "../shared/limits.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { bridge } from "./bridge.js";
@@ -235,8 +236,8 @@ function droppedPath(folder: File, notice: (message: string) => void): string | 
 function connection(shown: SessionSnapshot | undefined): string | null {
   // A review goes on without its session, and says itself when that has stopped.
   if (!shown || shown.connected || shown.info.pull) return null;
-  // Nothing connects to one that stopped, which the status bar says as its row does.
-  if (shown.info.stoppedAt !== undefined) return null;
+  // Nothing connects to one that stopped or waits in the queue, which the status bar says as its row does.
+  if (shown.info.stoppedAt !== undefined || shown.info.state === "queued") return null;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -271,6 +272,18 @@ function useWorkingSpinner(onError: (message: string) => void): void {
         (err) => onError(`Couldn't read the working spinner: ${err.message}`),
       ),
     [onError],
+  );
+}
+
+/** The limits coordinators' sessions are held to, for `views` and the rows; main pushes each change. */
+function useLimits(views: SessionViews, onError: (message: string) => void): void {
+  useEffect(
+    () =>
+      bridge().limits(
+        (limits) => views.setLimits(limits),
+        (err) => onError(`Couldn't read the limits of coordinators' sessions: ${err.message}`),
+      ),
+    [views, onError],
   );
 }
 
@@ -702,6 +715,7 @@ function useRows(
   now: number,
   reviews: ReadonlyMap<string, Reviewing>,
   comments: readonly NewComment[],
+  limits: Limits | null,
 ): SessionEntry[] {
   const plans = usePlans(sessions.map((s) => s.info.id));
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
@@ -721,6 +735,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
+        queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
@@ -733,7 +748,7 @@ function useRows(
     }),
     plans,
   );
-  return withClashes(coordinatorRows(rows, sessions), found);
+  return withClashes(coordinatorRows(rows, sessions, limits), found);
 }
 
 /**
@@ -864,12 +879,8 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id, cwd } = shown.info;
-    const place = {
-      id,
-      cwd,
-      worktrees: sessions.filter(({ info }) => info.startedBy === id).length,
-      starting: strip.starting,
-    };
+    const worktrees = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued").length;
+    const place = { id, cwd, worktrees, starting: strip.starting };
     return <WorksIn {...place} tab={tab} onTab={onTab} />;
   }
   if (!bare) return <PlanStrip {...strip} />;
@@ -882,10 +893,11 @@ function CoordinatorPage(props: {
   sessions: readonly SessionSnapshot[];
   pages: ReturnType<typeof useCoordinatorTab>;
   drafts: RuleDrafts;
+  limits: Limits | null;
   now: number;
   onOpen: (session: string) => void;
 }) {
-  const { coordinator, sessions, pages, drafts, now, onOpen } = props;
+  const { coordinator, sessions, pages, drafts, limits, now, onOpen } = props;
   if (!coordinator || !pages.onPage) return null;
   const { id, cwd } = coordinator.info;
   if (pages.tab === "Landing")
@@ -914,6 +926,7 @@ function CoordinatorPage(props: {
         source={bridge().rules}
         drafts={drafts}
         at={pages.draft}
+        limits={limits}
         now={now}
       />
     </Suspense>
@@ -1296,8 +1309,12 @@ function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewin
   return [reviews, onReviewing];
 }
 
-/** Whether a session has no Review tab, plan or Hand off: a review of a teammate's pull request, or a coordinator. */
-const isBare = (info: SessionInfo | undefined) => info?.pull !== undefined || info?.coordinator !== undefined;
+/**
+ * Whether a session has no Review tab, plan or Hand off: a review of a teammate's pull request, a coordinator, or one
+ * that is queued, which has no folder yet.
+ */
+const isBare = (info: SessionInfo | undefined) =>
+  info?.pull !== undefined || info?.coordinator !== undefined || info?.state === "queued";
 
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
@@ -1582,7 +1599,7 @@ function App({ views }: { views: SessionViews }) {
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
-  const entries = useRows(sessions, now, reviews, comments);
+  const entries = useRows(sessions, now, reviews, comments, views.limits);
   const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
@@ -1671,6 +1688,7 @@ function App({ views }: { views: SessionViews }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
+  useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
   const mentions = newMentions(discussions);
   const buildsRead = useBuilds(setNotice);
@@ -2418,6 +2436,7 @@ function App({ views }: { views: SessionViews }) {
         <CoordinatorPage
           coordinator={shown}
           drafts={views.ruleDrafts}
+          limits={views.limits}
           {...{ sessions, pages, now }}
           onOpen={setPicked}
         />

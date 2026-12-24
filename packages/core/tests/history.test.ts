@@ -9,6 +9,7 @@ import {
   historyMessages,
   historyPreview,
   historySession,
+  lastTool,
   listHistory,
   recentFolders,
   rewindPoint,
@@ -361,6 +362,22 @@ describe("history.ts", () => {
     const read = vi.fn(async () => Array.from({ length: 301 }, (_, i) => said(i)) as never);
     expect((await historyMessages(ID, read))[0]?.id).toBe("u1");
     expect((await historyMessages(ID, read, Number.POSITIVE_INFINITY))[0]?.id).toBe("u0");
+  });
+
+  it("lastTool names the tool called last in the last turn, and none of an earlier turn's or a subagent's", async () => {
+    const call = (uuid: string, name: string, ...by: string[]) =>
+      msg("assistant", uuid, [{ type: "tool_use", id: `t-${uuid}`, name, input: {} }], ...by);
+    const edited = msg("user", "r1", [{ type: "tool_result", tool_use_id: "t-a1", content: "ok" }]);
+    const last = (...entries: SessionMessage[]) => lastTool(ID, async () => entries);
+    const turn = [msg("user", "u1", "Fix it"), call("a0", "Read"), call("a1", "Edit")];
+    expect(await last()).toBeNull();
+    expect(await last(...turn)).toBe("Edit");
+    expect(await last(...turn, edited, call("s1", "Bash", "t-a1"))).toBe("Edit");
+    expect(await last(...turn, edited, msg("assistant", "a2", [{ type: "text", text: "Fixed" }]))).toBe("Edit");
+    expect(await last(...turn, edited, msg("user", "u2", "Now the tests"))).toBeNull();
+    // Sent while Claude worked, it is in the same turn.
+    const steered = Object.assign(msg("user", "u3", "Look at the footer too"), { isQueuedCommand: true });
+    expect(await last(...turn, edited, steered)).toBe("Edit");
   });
 
   it("historyMessages refuses anything but a session id", async () => {

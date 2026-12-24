@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(() => {
@@ -31,11 +32,20 @@ const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
 
 /** Draws the overview of the coordinator `co` among `sessions`. */
-function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}, tokens = 0, wakes = 0) {
+function show(
+  sessions: readonly SessionSnapshot[],
+  co: Partial<SessionSnapshot> = {},
+  tokens = 0,
+  wakes = 0,
+  limits: Limits | null = { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null },
+) {
   vi.useFakeTimers({ now: NOW });
-  const all = [snap("co", { coordinator: { mode: null, model: null }, tokens, wakes }, co), ...sessions];
+  const all = [
+    snap("co", { coordinator: { mode: null, model: null }, link: "c00d1a7e", tokens, wakes }, co),
+    ...sessions,
+  ];
   const onOpen = vi.fn();
-  const views = { subscribe: () => () => undefined, getSnapshot: () => all };
+  const views = { subscribe: () => () => undefined, getSnapshot: () => all, limits };
   render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
   return onOpen;
 }
@@ -81,6 +91,69 @@ describe("CoordinatorOverview", () => {
     fireEvent.click(within(group).getByRole("button", { name: /^Works too/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("6");
     expect(screen.queryByText("Not its own")).toBeNull();
+  });
+
+  it("has those that wait for a free place in a group of their own, and one that couldn't start under Stopped", () => {
+    const queued = { state: "queued" as const };
+    show([
+      lane("1", { title: "Idles" }),
+      lane("2", { title: "Waits", ...queued }, { status: "Queued" }),
+      lane("3", { title: "Can't", ...queued, error: "There is already a branch lanes/1." }, { status: "Queued" }),
+    ]);
+    expect(titles()).toEqual(["Stopped · 1", "Queued · 1", "Idle · 1", "Today"]);
+    expect(line("Waits")).toBe("Starts when one of the others is done · not started");
+    expect(line("Can't")).toBe("It couldn't start: There is already a branch lanes/1.");
+  });
+
+  it("says of a queued one until when the 5-hour window holds it back", () => {
+    const queued = { state: "queued" as const };
+    const window = { used: 80, resetsAt: NOW + 51 * 60_000 };
+    const limits = { sessions: 1, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window };
+    show([lane("1", { title: "Waits", ...queued }), lane("2", { title: "Waits too", ...queued })], {}, 0, 0, limits);
+    const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(line("Waits")).toBe(`Starts when the 5-hour window resets at ${at} · not started`);
+    expect(line("Waits too")).toBe(
+      `Starts once one of the others is done and the 5-hour window has reset at ${at} · not started`,
+    );
+  });
+
+  it("says what a queued one waits for in one order, and that the day's dollars are spent", () => {
+    const queued = { state: "queued" as const };
+    const window = { used: 80, resetsAt: NOW + 51 * 60_000 };
+    const spentUp = { c00d1a7e: 31 };
+    const limits = { sessions: 1, turns: 40, dollars: 30, spentUp, share: 80, raisedAt: null, window: null };
+    const its = [lane("1", { title: "Waits", ...queued }), lane("2", { title: "Waits too", ...queued })];
+    show(its, {}, 0, 0, limits);
+    expect(line("Waits")).toBe("Starts at midnight, as $31 is spent today · not started");
+    expect(line("Waits too")).toBe("Starts once one of the others is done and the day is over · not started");
+    cleanup();
+    show(its, {}, 0, 0, { ...limits, window });
+    const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(line("Waits too")).toBe(
+      `Starts once one of the others is done, the day is over and the 5-hour window has reset at ${at} · not started`,
+    );
+  });
+
+  it("says of a session that it is at its limit of turns, and not of one short of it", () => {
+    show([lane("1", { title: "Full", turns: 40 }, working), lane("2", { title: "Almost", turns: 39 }, working)]);
+    expect(line("Full")).toMatch(/40 turns · at its limit$/);
+    expect(line("Almost")).toMatch(/39 turns$/);
+  });
+
+  it("shows how many sessions run of as many as Settings lets, and none before that is known", () => {
+    show([lane("1", { title: "Works" }, working)], {}, 0, 0, {
+      sessions: 5,
+      turns: 40,
+      dollars: 30,
+      spentUp: {},
+      share: 80,
+      raisedAt: null,
+      window: null,
+    });
+    expect(screen.getByRole("progressbar", { name: "Sessions running" }).getAttribute("max")).toBe("5");
+    cleanup();
+    show([lane("1", { title: "Works" }, working)], {}, 0, 0, null);
+    expect(screen.queryByRole("progressbar", { name: "Sessions running" })).toBeNull();
   });
 
   it("says under each name what the session does, or how it was checked, and its counts", () => {

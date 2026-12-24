@@ -307,6 +307,9 @@ request and the sprint board. The example data is in `scripts/demo-data.ts`. The
 lossless animated WebP at 1200 wide, about half a minute long. They stay in `dist/demo` to look at. Commit the two
 files, and when the loop shows something new, change its description in `README.md` too.
 
+It films in Playwright's Chromium, which `npx playwright-core install chromium` downloads. To use a Chrome or Chromium
+you already have, set `CHROMIUM_PATH` to its program instead.
+
 ### The social preview
 
 `assets/readme/social-preview.png` (1280×640, Mocha) is the card GitHub shows when the repository's link is pasted in

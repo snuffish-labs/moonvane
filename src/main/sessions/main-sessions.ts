@@ -28,6 +28,7 @@ import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
+import type { CoordinatorLimits } from "../coordinator/limits.js";
 import type { Words } from "../coordinator/words.js";
 import type { Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
@@ -58,6 +59,9 @@ const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_LOOK = "session:look";
 const SESSION_FOLDER = "session:folder";
 const SESSION_WORKS_IN = "session:works-in";
+/** The limits coordinators' sessions are held to (main.ts pushes the changes). */
+const COORDINATOR_LIMITS = "coordinator:limits";
+const COORDINATOR_RAISE = "coordinator:raise";
 /** What coordinators decided without the user, and taking one of those back (main.ts pushes the changes). */
 const COORDINATOR_DECIDED = "coordinator:decided";
 const COORDINATOR_TAKE_BACK = "coordinator:take-back";
@@ -252,6 +256,7 @@ export interface MainSessionsDeps<
   sessions: Sessions;
   coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
+  limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
   landings: Pick<Landings, "of" | "move" | "push">;
   worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
@@ -352,6 +357,7 @@ export function serveSessions<
     makeChannel,
     sessions,
     coordinators,
+    limits,
     words,
     landings,
     worktrees,
@@ -534,6 +540,8 @@ export function serveSessions<
     return session;
   };
   handle(SESSION_WORKS_IN, async (id) => worksIn(listed(id).cwd));
+  handle(COORDINATOR_LIMITS, () => limits.now());
+  handle(COORDINATOR_RAISE, () => limits.raise());
   handle(COORDINATOR_DECIDED, () => words.decided());
   handle(COORDINATOR_TAKE_BACK, (decision) => {
     if (typeof decision !== "string") throw new Error("A decision's id must be a string");

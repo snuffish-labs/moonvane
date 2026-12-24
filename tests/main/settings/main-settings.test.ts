@@ -86,6 +86,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   let settingsOpen = true;
 
   const followPulls = vi.fn();
+  const limits = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
@@ -121,6 +122,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       keptItems: (k) => keptItems.push(k),
       repoCheckouts: (c) => repoCheckouts.push(c),
       followPulls,
+      limits,
     },
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -155,6 +157,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     sprintLooks,
     keptItems,
     followPulls,
+    limits,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -213,6 +216,12 @@ describe("MainSettings", () => {
     await h.store.set("workingSpinner", "arc");
     await h.store.set("usageWarning", "90");
     await h.store.set("handoffAt", "70");
+    expect(h.limits).not.toHaveBeenCalled();
+    await h.store.set("coordinatorSessions", "4");
+    expect(h.limits).toHaveBeenCalledTimes(1);
+    await h.store.set("coordinatorShare", "70");
+    await h.store.set("coordinatorTurns", "60");
+    await h.store.set("coordinatorDollars", "50");
     await h.store.set("queueOrder", "oldest");
     await h.store.set("readCode", "off");
     await h.store.set("statusRing", "off");
@@ -223,6 +232,7 @@ describe("MainSettings", () => {
     expect(h.spinners).toEqual(["arc"]);
     expect(h.usageWarnings).toEqual([90]);
     expect(h.handoffAts).toEqual([70]);
+    expect(h.limits).toHaveBeenCalledTimes(4);
     expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(1);
     expect(h.onReadSettingsChanged).toHaveBeenCalledTimes(1);
     expect(h.applyStatusRing).toHaveBeenCalledTimes(1);

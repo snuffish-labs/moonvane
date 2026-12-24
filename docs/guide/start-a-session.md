@@ -35,12 +35,23 @@ piece of work, or how the sessions are doing.
 
 It runs on Sonnet at low effort, which you can change from the session menu.
 
-When the work splits up, it proposes at most three sessions, each with a brief, a branch and the paths it may change.
+When the work splits up, it proposes sessions, each with a brief, a branch and the paths it may change.
 Nothing has started yet:
 
 1. Read the briefs above the card. Press **Edit a brief** (E) to change them, and Esc when you are done.
 2. Press **Start 3 sessions** (⌘↵), in the chat or in Needs you. Each session gets a worktree of its own and starts on its
    brief, in the mode and on the model you picked on home.
+
+Three of its sessions run at a time. The others wait in a queue, and MoonVane starts the next one when you mark one done
+(⌘D) or archive it. Click a queued session to read its brief. Change the number in Settings › Sessions, under Coordinator.
+
+Once your plan's 5-hour window is 80% used, new sessions wait until it resets, and the running ones go on. To let them
+start before that, press **Raise for today** (⇧L) under the coordinator's turn. They then start until the window is at
+90%, for the rest of the day.
+
+A coordinator and its sessions may cost $30 a day, at API prices. After that no new session starts and MoonVane doesn't
+wake the coordinator until midnight. The running ones go on, and the coordinator still answers what you write. It also
+can't write to a session that ran 40 turns, but you can. To go on at once, raise either number in Settings › Sessions.
 
 Beside the conversation, the **Overview** lists its sessions by what they need, with a line on each. Click one to open it.
 MoonVane builds the overview itself, so it costs no tokens.

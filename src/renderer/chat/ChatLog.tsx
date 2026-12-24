@@ -18,6 +18,7 @@ import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
+import { thenStarted, thenYou } from "./then.js";
 import {
   elapsed,
   groupTurns,
@@ -306,7 +307,7 @@ export function ChatLog(props: ChatLogProps) {
   return (
     <>
       <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
-        {turns.map((t) => {
+        {turns.map((t, i) => {
           const stands = !folds(t) || folding.stands(t.user.id);
           return (
             <Fragment key={idOf(t)}>
@@ -316,6 +317,8 @@ export function ChatLog(props: ChatLogProps) {
                   surface={surfaces.get(t.user.id)}
                   again={againAfter(t)}
                   asks={props.asks === true}
+                  then={thenYou(t, turns.slice(i + 1), Date.now())}
+                  began={thenStarted(t, turns.slice(i + 1), Date.now())}
                   open={stands}
                   look={t === look}
                   today={today}

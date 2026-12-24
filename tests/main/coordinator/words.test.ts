@@ -204,6 +204,7 @@ function launch() {
     nameOf: (id: string) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: () => false,
     conversation: async () => [],
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...about,
@@ -211,12 +212,14 @@ function launch() {
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
     tookBack: (id) => wakes.tookBack(id),
+    leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
   });
   const wakes: Wakes = new Wakes({
     ...about,
     words,
     checked: async () => null,
+    lastTool: async () => null,
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
       throw err;

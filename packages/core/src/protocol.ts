@@ -52,6 +52,12 @@ export type ProposalCard = {
   mode: PermissionMode | null;
   model: string | null;
   sessions: ProposedSession[];
+  /** How many of a coordinator's sessions run at a time, when more are proposed than there are places free. */
+  atATime?: number;
+  /** The dollars the coordinator and its sessions spent today, while that lets none of them start before midnight. */
+  spentToday?: number;
+  /** When the plan's 5-hour window resets, while it lets none of them start before that. */
+  waitsUntil?: number;
   /** Start was pressed, and main is making the worktrees. */
   starting?: true;
   /** Why the last Start started nothing. */
@@ -98,6 +104,8 @@ export type HostMsg =
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
+  /** The latest reading of each of the account's plan windows, once one is new. */
+  | { type: "rate-limits"; rateLimits: RateLimit[] }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -238,7 +246,8 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
- * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
+ * (ms since the epoch), how many more there are, and when it was `sent`, whose day its times without one are of (an
+ * older wake doesn't say). The first after MoonVane was quit has when that was, as `closedAt`. `word` is for one a coordinator sent under the user's word
  * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0092).
  * `answered` is for one under the user's answer to the coordinator's own question (decision 0086): when they answered.
  * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
@@ -251,7 +260,7 @@ export type SaidBy = {
   rule?: true;
   answered?: number;
   takenBack?: number;
-  wake?: { at: number; headline: string; more: number };
+  wake?: { at: number; headline: string; more: number; sent?: number; closedAt?: number };
   again?: StartedAgain;
 };
 
@@ -295,6 +304,24 @@ export type PoolMainMsg =
 /** Control messages the shared session pool process sends back to main. */
 export type PoolHostMsg =
   { type: "log"; id: string; stream: "stdout" | "stderr"; text: string } | { type: "exit"; id: string; code: number };
+
+const RATE_LIMIT_STATES: readonly unknown[] = [
+  "allowed",
+  "allowed_warning",
+  "rejected",
+] satisfies RateLimit["status"][];
+
+/** A plan window's reading, checked where it enters, as from a file. */
+export function isRateLimit(data: unknown): data is RateLimit {
+  if (typeof data !== "object" || data === null) return false;
+  const { window, utilization, resetsAt, status } = data as Record<string, unknown>;
+  const known = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n));
+  return typeof window === "string" && known(utilization) && known(resetsAt) && RATE_LIMIT_STATES.includes(status);
+}
+
+function rateLimitsOf(rateLimits: unknown): HostMsg | null {
+  return Array.isArray(rateLimits) && rateLimits.every(isRateLimit) ? { type: "rate-limits", rateLimits } : null;
+}
 
 /** A turn's spend: positive, finite dollars and a finite number of tokens, or not a message at all. */
 function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
@@ -547,6 +574,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["failed", failedOf],
   ["rewound", (m) => rewoundOf(m.left)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
+  ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
@@ -660,9 +688,13 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
 function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {
   if (data === undefined) return {};
   if (typeof data !== "object" || data === null) return null;
-  const { at, headline, more } = data as Record<string, unknown>;
-  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
-  return whole ? { wake: { at, headline, more } } : null;
+  const { at, headline, more, sent, closedAt } = data as Record<string, unknown>;
+  if (typeof at !== "number" || typeof headline !== "string" || typeof more !== "number") return null;
+  const times = {
+    ...(typeof sent === "number" ? { sent } : {}),
+    ...(typeof closedAt === "number" ? { closedAt } : {}),
+  };
+  return { wake: { at, headline, more, ...times } };
 }
 
 function againOf(data: unknown): Pick<SaidBy, "again"> | null {
@@ -815,9 +847,6 @@ export function previewDoc(html: string): string {
     `</head><body>${html}</body></html>`
   );
 }
-
-/** How many of the sessions a coordinator started may be open at a time; one marked done doesn't count. */
-export const OPEN_SESSIONS = 3;
 
 /** The most characters a standing rule may have, and what a coordinator suggests as one: it is one case, not a page of them. */
 export const RULE_CHARS = 200;
