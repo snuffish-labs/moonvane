@@ -181,7 +181,7 @@ describe("the file tree beside its boards", () => {
       await compare(page, "pull", "FT-suggested", mode);
       const folders = await open("pull", mode);
       await folders.getByRole("button", { name: "Folders" }).click();
-      await folders.getByRole("button", { name: "Clock.cs", exact: true }).click();
+      await folders.locator('li[data-path$="/Clock.cs"] .kd-file-go').click();
       await compare(folders, "pull", "FT-folders", mode);
     }, 60_000);
 
@@ -278,6 +278,27 @@ describe("the file tree beside its boards", () => {
     }));
     expect(box.height).toBeLessThan(18);
     expect(from.top).toBeGreaterThanOrEqual(box.bottom - 0.1);
+    await page.close();
+  }, 60_000);
+
+  it("reads a chapter alone from where you are in it, and goes to its row with ⇧C", async () => {
+    const page = await open("pull", "mocha");
+    const rail = page.getByRole("complementary", { name: "Context" });
+    const top = () =>
+      page.getByRole("article", { name: /Harvest\.cs$/ }).evaluate((file) => file.getBoundingClientRect().top);
+    await page.locator('li[data-path$="/Harvest.cs"] .kd-file-go').click();
+    const was = await top();
+    await rail.getByRole("button", { name: "Read this chapter" }).click();
+    expect(await page.locator(".kd-review-file").count()).toBe(18);
+    expect(await top()).toBeCloseTo(was, 0);
+    expect((await marked(page)).name).toBe("Harvest.cs");
+    await page.keyboard.press("]");
+    await page.keyboard.press("]");
+    await rail.getByText("Chapter 2 of 4").waitFor();
+    // Another chapter is read from its top.
+    expect(await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTop)).toBe(0);
+    await page.keyboard.press("Shift+C");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toContain("2 · Harvests book a room");
     await page.close();
   }, 60_000);
 

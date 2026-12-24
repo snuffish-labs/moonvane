@@ -24,16 +24,26 @@ function review(scrollTop: number, above = 0) {
   diffs.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
   const articles = [...diffs.children];
   const listed = [file("src/b.ts"), file("src/a.ts"), file("docs/c.md")];
-  const { result } = renderHook(() => {
-    const order = useFileOrder({ current: root }, listed, NO_CHAPTERS, null);
-    order.files.forEach((f, at) => {
-      const el = articles[listed.indexOf(f)] as HTMLElement;
-      el.getBoundingClientRect = () => new DOMRect(0, above + at * HEIGHT - diffs.scrollTop, 800, HEIGHT);
-      diffs.append(el);
-    });
-    return order;
-  });
-  return { diffs, order: () => result.current };
+  // Read this chapter leaves the files of `reading` alone.
+  const { result, rerender } = renderHook(
+    ({ reading }: { reading: string[] | null }) => {
+      const shown = listed.filter((f) => reading === null || reading.includes(f.path));
+      const order = useFileOrder({ current: root }, shown, NO_CHAPTERS, reading && 0);
+      for (const el of articles) el.remove();
+      order.files.forEach((f, at) => {
+        const el = articles[listed.indexOf(f)] as HTMLElement;
+        el.getBoundingClientRect = () => new DOMRect(0, above + at * HEIGHT - diffs.scrollTop, 800, HEIGHT);
+        diffs.append(el);
+      });
+      return order;
+    },
+    { initialProps: { reading: null as string[] | null } },
+  );
+  const read = (reading: string[] | null) => {
+    result.current.keepPlace();
+    rerender({ reading });
+  };
+  return { diffs, order: () => result.current, read };
 }
 
 it("keeps the place of every open review when one of them is switched", () => {
@@ -52,4 +62,14 @@ it("stays with what is above the files while that is being read", () => {
   const { diffs, order } = review(300, 2000);
   act(() => order().onFolders(true));
   expect(diffs.scrollTop).toBe(300);
+});
+
+it("keeps the place in a file of the chapter you read alone, and starts one without it at its top", () => {
+  const { diffs, read } = review(1200);
+  read(["src/a.ts", "docs/c.md"]);
+  expect(diffs.scrollTop).toBe(200);
+  read(null);
+  expect(diffs.scrollTop).toBe(1200);
+  read(["docs/c.md"]);
+  expect(diffs.scrollTop).toBe(0);
 });
