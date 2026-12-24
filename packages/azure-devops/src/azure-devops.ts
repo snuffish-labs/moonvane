@@ -196,6 +196,12 @@ export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promis
 
 const notYours = (id: number) => `!${id} isn't yours: only your own pull requests are worked on here`;
 
+/** A pull request's branch in MoonVane's worktree: the folder, the commit it is at and the files it changes. */
+type CheckedOut = { cwd: string; head: string; files: FirstReadAsk["files"] };
+
+/** The worktree moved on to newer commits while Claude read it, so the answer may mix the two. */
+class BranchMoved extends Error {}
+
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 const NO_DISCUSSIONS = "Settings › Accounts has Claude read no discussions";
 
@@ -864,9 +870,7 @@ export class AzureDevOps {
   private async askLinked<T>(
     key: WorkItemKey,
     pullId: number,
-    ask: (
-      at: Awaited<ReturnType<AzureDevOps["worktree"]>> & { pull: Awaited<ReturnType<typeof linkedPull>>; head: string },
-    ) => Promise<T>,
+    ask: (at: CheckedOut & { pull: Awaited<ReturnType<typeof linkedPull>> }) => Promise<T>,
   ): Promise<T> {
     const linked = this.knownItem(key)?.item.pulls.find((p) => p.id === pullId);
     if (!linked || "error" in linked) throw new Error(`!${pullId} isn't among the item's pull requests`);
@@ -880,16 +884,7 @@ export class AzureDevOps {
       const reading = { tree: worktreeDir(this.clones, pull) };
       this.checking.add(reading);
       try {
-        const { cwd, files } = await this.worktree(pull, null, auth);
-        const head = await headOf(cwd);
-        // The clone may have taken minutes, and Settings can say no meanwhile.
-        if (!this.mayRead(pull)) throw new Error(NO_READING);
-        const answer = await ask({ cwd, files, pull, head });
-        if (!this.mayRead(pull)) throw new Error(NO_READING);
-        // A first read shares the worktree, and moves it to what was pushed since.
-        if ((await headOf(cwd)) !== head)
-          throw new Error(`!${pullId} got new commits while Claude read it. Ask Claude again.`);
-        return answer;
+        return await this.readCode(pull, null, auth, (at) => ask({ ...at, pull }));
       } finally {
         this.checking.delete(reading);
       }
@@ -1376,9 +1371,9 @@ export class AzureDevOps {
     return this.viewed.of(this.pull(key));
   }
 
-  /** You marked a file viewed, or not any more; rejects when that couldn't be kept for the next launch. */
-  async markViewed(key: PullKey, file: ViewedFile, on: boolean): Promise<void> {
-    const kept = this.viewed.mark(this.pull(key), file, on);
+  /** You marked files viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  async markViewed(key: PullKey, files: readonly ViewedFile[], on: boolean): Promise<void> {
+    const kept = this.viewed.mark(this.pull(key), files, on);
     this.tell(null);
     try {
       await kept;
@@ -1472,6 +1467,7 @@ export class AzureDevOps {
   async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
     this.current(key);
     const { pull, auth } = await this.signed(key);
+    await this.stillYou(pull, auth);
     const { settles, vote } = review;
     const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
     try {
@@ -1499,6 +1495,7 @@ export class AzureDevOps {
   async reply(key: PullKey, reply: PostReply): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     try {
       await postReply(pull, reply, auth, this.deps.fetch);
     } catch (err) {
@@ -1515,6 +1512,7 @@ export class AzureDevOps {
   async reReview(key: PullKey, text: string): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     await postReReview(
       pull,
       pull.reviewers.map((r) => r.id),
@@ -1535,6 +1533,7 @@ export class AzureDevOps {
     this.merging.add(at);
     try {
       const { pull, auth } = await this.yours(key);
+      await this.stillYou(pull, auth);
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
       return state;
@@ -1668,7 +1667,8 @@ export class AzureDevOps {
       const text = pushContext(id, iteration, read, threads);
       return { head, text, push: { iteration, answered, threads: read.threads.length } };
     } catch (err) {
-      if (this.turn !== turn) return null;
+      // Another push came meanwhile, maybe before a sync said so: the next read is of both.
+      if (this.turn !== turn || err instanceof BranchMoved) return null;
       const why = this.deps.log.error(`Claude's read of push ${iteration} to pull request ${id}`, err);
       return { head, text: unreadPushContext(id, iteration, why), push: { iteration, answered: null, threads: 0 } };
     }
@@ -1721,6 +1721,7 @@ export class AzureDevOps {
   async push(key: PullKey): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     await pushFix(this.clones, pull, auth);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void this.sync.sync("sync");
@@ -1738,6 +1739,7 @@ export class AzureDevOps {
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
     const turn = this.turn;
+    const account = this.whose();
     this.current(key);
     const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
@@ -1747,27 +1749,29 @@ export class AzureDevOps {
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
       (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
     );
-    if (this.turn !== turn) throw new Error("That pull request isn't in the inbox any more");
+    if (this.turn !== turn || this.whose() !== account)
+      throw new Error("That pull request isn't in the inbox any more");
     if (threads.length === 0) return [];
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
     const known = this.nextSteps.get(at);
     if (known !== undefined) return known;
-    const read = (async () => {
-      const { cwd, files } = await this.worktree(pull, null, auth);
-      const ask = {
-        title: pull.title,
-        source: pull.source,
-        target: pull.target,
-        files,
-        threads: threads.map((t) => ({
-          id: t.id,
-          path: t.path,
-          line: t.line,
-          said: t.comments.map((c) => `${c.author}: ${c.text}`),
-        })),
-      };
-      return this.askRead(threadsReadRequest(cwd, ask), (output) => suggestionsOf(output, ask));
-    })();
+    const read = this.forYou(() =>
+      this.readCode(pull, null, auth, ({ cwd, files }) => {
+        const ask = {
+          title: pull.title,
+          source: pull.source,
+          target: pull.target,
+          files,
+          threads: threads.map((t) => ({
+            id: t.id,
+            path: t.path,
+            line: t.line,
+            said: t.comments.map((c) => `${c.author}: ${c.text}`),
+          })),
+        };
+        return this.askRead(threadsReadRequest(cwd, ask), (output) => suggestionsOf(output, ask));
+      }),
+    );
     this.nextSteps.set(at, read);
     // A failed read can be asked again.
     read.catch(() => {
@@ -1791,7 +1795,7 @@ export class AzureDevOps {
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
     const known = this.pushReads.get(at);
     if (known !== undefined) return known;
-    const read = this.askPush(pull, range);
+    const read = this.forYou(() => this.askPush(pull, range));
     this.pushReads.set(at, read);
     // A failed read can be asked again.
     read.catch(() => {
@@ -1804,31 +1808,28 @@ export class AzureDevOps {
     const { pull, auth } = await this.signed(found);
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
       throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
-    const { cwd, files } = await this.worktree(pull, range, auth);
-    const ask = {
-      title: pull.title,
-      author: pull.author.name,
-      from: range.from,
-      to: range.to,
-      files,
-      threads: await this.openThreads(pull, auth),
-    };
-    const read = await this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
-    return { read, threads: ask.threads };
+    const threads = await this.openThreads(pull, auth);
+    const read = await this.readCode(pull, range, auth, ({ cwd, files }) => {
+      const { from, to } = range;
+      const ask = { title: pull.title, author: pull.author.name, from, to, files, threads };
+      return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
+    });
+    return { read, threads };
   }
 
   /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
-    const { cwd, files } = await this.worktree(pull, null, auth);
-    const ask: FirstReadAsk = {
-      title: pull.title,
-      author: pull.author.name,
-      source: pull.source,
-      target: pull.target,
-      files,
-    };
-    return this.askRead(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
+    return this.readCode(pull, null, auth, ({ cwd, files }) => {
+      const ask: FirstReadAsk = {
+        title: pull.title,
+        author: pull.author.name,
+        source: pull.source,
+        target: pull.target,
+        files,
+      };
+      return this.askRead(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
+    });
   }
 
   /** Asks Claude in an empty folder of its own: Claude Code starts in one, and the prompt holds all it needs. */
@@ -1851,11 +1852,29 @@ export class AzureDevOps {
     return askHost(host, request, (value) => parse(readOnlyReplyOf(value).structuredOutput));
   }
 
-  /** The pull request checked out in MoonVane's worktree, and its changed files: all, or those of the pushes in `range`. */
-  private async worktree(pull: PullCheckout & PullRef, range: PushRange | null, auth: string) {
+  /**
+   * Has Claude read a pull request's code, checked out in MoonVane's worktree: every read of code goes through here, so
+   * none starts, or is answered, where Settings says no by then. `range` leaves out the files other pushes changed.
+   */
+  private async readCode<T>(
+    pull: PullCheckout & PullRef,
+    range: PushRange | null,
+    auth: string,
+    ask: (at: CheckedOut) => Promise<T>,
+  ): Promise<T> {
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
     const cwd = await checkoutPull(this.clones, pull, auth);
+    const head = await headOf(cwd);
     const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
-    return { cwd, files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })) };
+    // The clone may have taken minutes, and Settings can say no meanwhile.
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    const changed = files.map(({ path, status, added, removed }) => ({ path, status, added, removed }));
+    const answer = await ask({ cwd, head, files: changed });
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    // Reads of one pull request share its worktree, and the next one moves it to what was pushed since.
+    if ((await headOf(cwd)) !== head)
+      throw new BranchMoved(`!${pull.id} got new commits while Claude read it. Ask Claude again.`);
+    return answer;
   }
 
   /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
@@ -2002,6 +2021,18 @@ export class AzureDevOps {
     this.pull(key);
     const auth = await this.auth();
     return { pull: this.pull(key), auth };
+  }
+
+  /**
+   * Before each write to a pull request: throws unless `auth`, which the write goes out with, is still the person's it
+   * was read for. `az login` in a terminal changes who that is between two syncs.
+   */
+  private async stillYou(pull: InboxPull, auth: string): Promise<void> {
+    if ((await yourId(pull.organization, auth, this.deps.fetch, new Map())) === pull.me) return;
+    void this.sync.sync("sync");
+    throw new Error(
+      "Azure DevOps is signed in as someone else since your pull requests were read, so nothing was sent. MoonVane is reading them again.",
+    );
   }
 
   private async auth(): Promise<string> {

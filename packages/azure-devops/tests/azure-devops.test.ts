@@ -78,6 +78,7 @@ const devOpsFetch = (async (url: string | URL | Request, init?: RequestInit) => 
   if (String(url).includes("/profiles/me")) {
     return Response.json({ id: "me", displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" });
   }
+  if (String(url).includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: "me" } });
   return Response.json({ value: [{ accountName: "shop" }] });
 }) as typeof fetch;
 
@@ -724,8 +725,8 @@ describe("operations on one pull request", () => {
     const first = await syncedWith([pull(1), pull(2)], changes);
     await first.d.diff(keyOf(1), null);
     expect(viewed(first.d)).toEqual([undefined, undefined]);
-    await first.d.markViewed(keyOf(1), { path: "a.ts", blob: blobOf("a\n") }, true);
-    await first.d.markViewed(keyOf(1), { path: "b.ts", blob: blobOf("b\n") }, true);
+    await first.d.markViewed(keyOf(1), [{ path: "a.ts", blob: blobOf("a\n") }], true);
+    await first.d.markViewed(keyOf(1), [{ path: "b.ts", blob: blobOf("b\n") }], true);
     expect(viewed(first.d)).toEqual([{ seen: 2, files: 2 }, undefined]);
     first.d.stop();
 
@@ -903,6 +904,42 @@ describe("operations on one pull request", () => {
     await expect(d.merge(keyOf(1), choice)).rejects.toThrow("!1 is being merged already");
     expect(await first).toBe("merged");
     expect(writes).toBe(1);
+  });
+
+  it("sends nothing as someone else than whose pull requests are shown, says so, and reads the inbox again", async () => {
+    let who = "me";
+    const sent: string[] = [];
+    const cli = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: who } });
+      if (init?.method === "POST" || init?.method === "PATCH" || init?.method === "PUT") {
+        sent.push(`${who} ${init.method} ${new URL(at).pathname}`);
+        return Response.json({});
+      }
+      if (at.includes("/pullRequests/1?"))
+        return Response.json({ status: "active", lastMergeSourceCommit: { commitId: "a".repeat(40) } });
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { dir, head: before } = origin();
+    const { d, child } = await syncedWith([yourPull(1)], cli, { readCode: true, neverRead: {} });
+    const tree = (await d.own(keyOf(1))?.checkout()) ?? "";
+    writeFileSync(join(tree, "a.txt"), "two\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    const { post, reply, reReview, merge, push } = operations(d, keyOf(1));
+    // The Azure CLI was signed in as someone else in a terminal.
+    who = "kim";
+    let syncs = child.sent.length;
+    for (const [name, send] of Object.entries({ post, reply, reReview, merge, push })) {
+      await expect(send(), name).rejects.toThrow("signed in as someone else since your pull requests were read");
+      await vi.waitFor(() => expect(child.sent.length, name).toBeGreaterThan(syncs));
+      syncs = child.sent.length;
+      child.reply(synced([yourPull(1)]));
+    }
+    expect(sent).toEqual([]);
+    expect(git(dir, "rev-parse", "feature")).toBe(before);
+    who = "me";
+    await reply();
+    expect(sent).toEqual(["me POST /shop/p1/_apis/git/repositories/r1/pullRequests/1/threads/1/comments"]);
   });
 
   it("pushes a fix and syncs after it", async () => {
@@ -1143,6 +1180,85 @@ describe("Claude's reads of a pull request", () => {
     expect(hosts).toHaveLength(1);
   });
 
+  /** Yours !1 and Ana's !2 in the inbox, with each read of Claude's held between its clone and Claude until `go`. */
+  async function cloning(first: number) {
+    const { head } = origin();
+    const reading: Reading = { readCode: true, neverRead: {} };
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    let cloned = false;
+    const base = readsFetch(() => [thread(1)]);
+    const holds = (async (url: string | URL | Request, init?: RequestInit) => {
+      // The changed files, listed once the branch is checked out.
+      if (String(url).includes("/iterations/")) {
+        cloned = true;
+        await held;
+      }
+      return base(url, init);
+    }) as typeof fetch;
+    const pulls = [yourPull(1), pull(2)].filter((p) => p.id === first).map((p) => ({ ...p, head }));
+    const t = await syncedWith(pulls, holds, reading);
+    const tree = join(t.profile, "pull-clones", "shop", `r1-pr-${first}`);
+    return { ...t, reading, tree, go, cloned: () => vi.waitFor(() => expect(cloned).toBe(true)) };
+  }
+  const asksOf = (d: AzureDevOps) => ({
+    suggest: () => d.suggest(keyOf(1)),
+    readPush: () => d.readPush(keyOf(1), { from: 1, to: 2 }),
+  });
+  const off = (reading: Reading) => Object.assign(reading, { readCode: false });
+  const optedOut = (reading: Reading) => Object.assign(reading, { neverRead: { "shop/r1": "shop / Payments / web" } });
+
+  it.each([
+    ["suggest", "code reading turned off", off],
+    ["suggest", "the repository opted out", optedOut],
+    ["readPush", "code reading turned off", off],
+    ["readPush", "the repository opted out", optedOut],
+  ] as const)("starts no Claude for %s with %s while the branch was cloned", async (name, _, change) => {
+    const { d, hosts, reading, go, cloned } = await cloning(1);
+    const read = asksOf(d)[name]();
+    await cloned();
+    change(reading);
+    d.readSettingsChanged();
+    go();
+    await expect(read).rejects.toThrow("Settings › Accounts has Claude read no code in this repository");
+    expect(hosts).toEqual([]);
+  });
+
+  it("starts no first read turned off while its branch was cloned, and reads it once it is on again", async () => {
+    const { d, hosts, reading, go, cloned } = await cloning(2);
+    await cloned();
+    reading.readCode = false;
+    d.readSettingsChanged();
+    go();
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 2: null }));
+    expect(hosts).toEqual([]);
+    reading.readCode = true;
+    d.readSettingsChanged();
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(firstReadsOf(d)).toEqual({ 2: "reading" });
+  });
+
+  it.each(["suggest", "readPush"] as const)(
+    "keeps nothing of %s for an account that signed out, or of a commit that was replaced, while Claude read",
+    async (name) => {
+      const { d, hosts, tree, go } = await cloning(1);
+      go();
+      const moved = asksOf(d)[name]();
+      await vi.waitFor(() => expect(hosts).toHaveLength(1));
+      git(tree, "commit", "--quiet", "--allow-empty", "-m", "pushed");
+      const structuredOutput = { suggestions: [], summary: "Two.", threads: [] };
+      hosts[0]?.child.reply({ type: "done", result: "", structuredOutput });
+      await expect(moved).rejects.toThrow("got new commits");
+      const read = asksOf(d)[name]();
+      await vi.waitFor(() => expect(hosts).toHaveLength(2));
+      await d.signOut();
+      hosts[1]?.child.reply({ type: "done", result: "", structuredOutput });
+      await expect(read).rejects.toThrow("sign-in changed");
+    },
+  );
+
   it("reads your own pull request only once you open its review (issue 584)", async () => {
     const { head } = origin();
     const { d, hosts } = await syncedWith(
@@ -1248,7 +1364,7 @@ describe("Claude's reads of a pull request", () => {
         t.child.reply(synced([{ ...yourPull(1), head }]));
         await vi.waitFor(() => expect(t.d.branchOf(keyOf(1))?.head).toBe(head));
       };
-      return { ...t, before, head, tree, sync, pushes };
+      return { ...t, dir, before, head, tree, sync, pushes };
     }
     const readsOf = (hosts: { child: FakeChild }[]) =>
       hosts.filter((h) => (h.child.sent[0] as { what: string }).what === "Claude's read of the push");
@@ -1300,6 +1416,30 @@ describe("Claude's reads of a pull request", () => {
       expect(readsOf(hosts)).toEqual([]);
     });
 
+    it("tells nothing of a push another one replaced while Claude read it, and then of both", async () => {
+      const { d, hosts, before, head, sync, pushes, dir, tree, child } = await pushed();
+      await sync();
+      pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
+      const told = d.branchNews(keyOf(1), before);
+      await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
+      git(dir, "commit", "--quiet", "--allow-empty", "-m", "third");
+      const third = git(dir, "rev-parse", "feature");
+      pushes.push({ id: 3, sourceRefCommit: { commitId: third } });
+      // As another read of the pull request does, which shares the worktree and can know of the push before a sync does.
+      git(tree, "fetch", "--quiet", dir, "feature");
+      git(tree, "checkout", "--quiet", third);
+      const structuredOutput = { summary: "Two.", threads: [] };
+      readsOf(hosts)[0]?.child.reply({ type: "done", result: "", structuredOutput });
+      expect(await told).toBeNull();
+      child.reply(synced([{ ...yourPull(1), head: third }]));
+      await vi.waitFor(() => expect(d.branchOf(keyOf(1))?.head).toBe(third));
+      const both = d.branchNews(keyOf(1), before);
+      await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(2));
+      expect(readsOf(hosts)[1]?.child.sent[0]).toMatchObject({ prompt: expect.stringContaining("Since push 1") });
+      readsOf(hosts)[1]?.child.reply({ type: "done", result: "", structuredOutput });
+      expect(await both).toMatchObject({ head: third, push: { iteration: 3 } });
+    });
+
     it("still tells of one Claude couldn't read, and says why", async () => {
       const { d, hosts, before, head, sync, pushes } = await pushed();
       await sync();
@@ -1311,6 +1451,35 @@ describe("Claude's reads of a pull request", () => {
       expect(push).toMatchObject({ head, push: { iteration: 2, answered: null } });
       expect(newsOf(push?.text ?? "")?.said).toMatch(/weren't summarised: .*error id 1/);
     });
+  });
+
+  it("gives no next steps to someone else the Azure CLI signed in while it read the threads", async () => {
+    const { head } = origin();
+    let who = "me";
+    let threadsRead = false;
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const base = readsFetch(() => [thread(1)]);
+    const cli = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).includes("/profiles/me"))
+        return Response.json({ id: who, displayName: who, emailAddress: `${who}@shop.example`, publicAlias: who });
+      if (who === "me" && threadsRead && String(url).includes("/threads?")) await held;
+      return base(url, init);
+    }) as typeof fetch;
+    const { d, hosts, states } = await syncedWith([{ ...yourPull(1), head }], cli, { readCode: true, neverRead: {} });
+    // The sync's own read of the threads, for new comments.
+    await vi.waitFor(() => expect(states.some(([, added]) => added !== null)).toBe(true));
+    threadsRead = true;
+    const steps = d.suggest(keyOf(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    who = "kim";
+    d.readPullsNow();
+    await vi.waitFor(() => expect(d.state().state).toBe("syncing"));
+    go();
+    await expect(steps).rejects.toThrow("isn't in the inbox any more");
+    expect(hosts).toEqual([]);
   });
 
   it("clears cached next steps and push reads on sign-out so the next account asks fresh", async () => {

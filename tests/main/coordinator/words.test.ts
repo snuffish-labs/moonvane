@@ -523,6 +523,18 @@ describe("the end of a word", () => {
     expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
   });
 
+  it("doesn't come before the folder of what a session finished is read", async () => {
+    const { by, filter, report, sessions, process, note, list } = await atWork();
+    await note(by, ORDER);
+    sessions.markDone(filter, true);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.markFinished(() => false);
+    expect(sessions.list().find((s) => s.id === report)).toMatchObject({ done: true });
+    expect(await list(by)).toMatchObject({ words: [{ good: true }] });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
+  });
+
   it("comes once none of the coordinator's sessions is open, with all the user typed before", async () => {
     const { by, filter, report, sessions, note, tell, list, type } = await atWork();
     const { word } = await note(by, ORDER);

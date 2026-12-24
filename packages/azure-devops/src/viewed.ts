@@ -10,13 +10,20 @@ export type ViewedFile = { path: string; blob: string | null };
 
 export const viewedKey = (p: PullKey) => `${p.organization}/${p.repositoryId}/${p.id}`;
 
-/** What the window asks to mark, checked where it enters main: the file, and whether it is viewed now. */
-export function viewedMarkOf(value: unknown): { key: PullKey; file: ViewedFile; on: boolean } {
+/** What the window asks to mark, checked where it enters main: the files, and whether they are viewed now. */
+export function viewedMarkOf(value: unknown): { key: PullKey; files: ViewedFile[]; on: boolean } {
   const key = pullKeyOf(value);
-  const { path, blob, on } = value as Record<string, unknown>;
-  if (typeof path !== "string" || (typeof blob !== "string" && blob !== null) || typeof on !== "boolean")
-    throw new Error("Marking a file viewed needs its path, its blob and whether it is viewed");
-  return { key, file: { path, blob }, on };
+  const { files, on } = value as Record<string, unknown>;
+  if (!Array.isArray(files) || typeof on !== "boolean")
+    throw new Error("Marking files viewed needs the files and whether they are viewed");
+  return { key, files: files.map(viewedFileOf), on };
+}
+
+function viewedFileOf(value: unknown): ViewedFile {
+  const { path, blob } = isObject(value) ? value : {};
+  if (typeof path !== "string" || (typeof blob !== "string" && blob !== null))
+    throw new Error("Marking a file viewed needs its path and its blob");
+  return { path, blob };
 }
 
 function marksOf(file: string, data: unknown): Map<string, Map<string, string | null>> {
@@ -69,12 +76,14 @@ export class ViewedFiles {
     return [...(this.#marks.get(viewedKey(pull)) ?? [])].map(([path, blob]) => ({ path, blob }));
   }
 
-  /** Marks a file viewed, or not any more. It counts at once; rejects when it couldn't be kept for the next launch. */
-  mark(pull: PullKey, { path, blob }: ViewedFile, on: boolean): Promise<void> {
+  /** Marks files viewed, or not any more. They count at once; rejects when they couldn't be kept for the next launch. */
+  mark(pull: PullKey, marked: readonly ViewedFile[], on: boolean): Promise<void> {
     const key = viewedKey(pull);
     const files = this.#marks.get(key) ?? new Map<string, string | null>();
-    if (on) files.set(path, blob);
-    else files.delete(path);
+    for (const { path, blob } of marked) {
+      if (on) files.set(path, blob);
+      else files.delete(path);
+    }
     if (files.size > 0) this.#marks.set(key, files);
     else this.#marks.delete(key);
     return this.#write();

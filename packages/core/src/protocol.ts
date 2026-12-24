@@ -235,7 +235,7 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
  * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
- * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0079).
+ * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0092).
  * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
  * first one after the session stopped and the user started it again.
  */

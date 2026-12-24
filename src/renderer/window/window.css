@@ -147,13 +147,26 @@ body,
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
   white-space: nowrap;
 }
+/*
+ * The folder and its slash give way before the name, which the sidebar's rail doesn't show. The share is so large that
+ * the name loses no part of a pixel to it, which would end it in an ellipsis.
+ */
+.kd-crumb-path {
+  display: flex;
+  flex-shrink: 100000;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+.kd-crumb-path > span[aria-hidden] {
+  flex: none;
+}
 .kd-crumb-place {
   overflow: hidden;
   font-family: var(--font-mono);
   text-overflow: ellipsis;
 }
 /* A view's name is short, so what is open in it gives way instead. */
-.kd-crumb-place[data-own] {
+.kd-crumb-path:has([data-own]) {
   flex: none;
 }
 .kd-crumb-title,
@@ -194,8 +207,13 @@ body,
   text-align: left;
   cursor: pointer;
 }
+/* Takes what is left, so the field is never narrower than its icon and key. */
 .kd-titlebar-search > span {
   flex: 1;
+  width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-titlebar-search svg,
 .kd-titlebar-theme svg {
@@ -207,16 +225,20 @@ body,
 .kd-titlebar-end {
   justify-content: flex-end;
 }
-/* While a session is dragged (WS4): where it can go. */
+/* While a session is dragged (WS4): where it can go, in the room there is, so the search stands still. */
 .kd-titlebar-drag {
+  flex: 1;
+  width: 0;
   overflow: hidden;
   color: var(--accent);
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .kd-titlebar-waiting {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   height: var(--control-sm);
@@ -230,6 +252,7 @@ body,
 }
 .kd-titlebar-theme {
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--control-md);
   height: var(--control-md);
@@ -249,6 +272,33 @@ body,
 .kd-titlebar button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+/* In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb. */
+@media (max-width: 1199px) {
+  .kd-crumb {
+    flex-basis: auto;
+  }
+  .kd-titlebar-search {
+    flex-shrink: 100000;
+    min-width: min-content;
+  }
+  .kd-titlebar-end {
+    flex: 1 0 auto;
+  }
+  /* During a drag its hint counts for more than the search, and less than the breadcrumb. */
+  .kd-titlebar-end:has(.kd-titlebar-drag) {
+    flex-shrink: 1000;
+  }
+  .kd-titlebar-drag {
+    flex: 0 1 auto;
+    width: auto;
+  }
+}
+/* Then the app's own name goes, since the session's says more. */
+@media (max-width: 719px) {
+  .kd-titlebar-name {
+    display: none;
+  }
 }
 
 .kd-sidebar {
@@ -299,6 +349,10 @@ body,
   stroke-width: var(--stroke-3);
   stroke-linecap: round;
 }
+/* As a session row's words: on the rail a card. */
+.kd-sidebar-words {
+  display: contents;
+}
 .kd-sidebar-entry-name {
   flex: 1;
 }
@@ -318,6 +372,43 @@ body,
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
+}
+.kd-sidebar-title {
+  display: flex;
+  align-items: center;
+}
+.kd-sidebar-title .kd-sidebar-caps {
+  padding-right: var(--space-1);
+}
+.kd-sidebar-sort {
+  display: flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-sidebar-sort svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-icon);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-sidebar-sort:hover,
+.kd-sidebar-sort[data-open] {
+  color: var(--fg);
+}
+/* Sorted by something else than your own order. */
+.kd-sidebar-sort[data-sorted] {
+  color: var(--accent);
+}
+.kd-sidebar-sort:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-sidebar-list {
   display: flex;
@@ -418,7 +509,7 @@ body,
   margin-top: var(--space-1);
 }
 /* Not on the rail, where nothing stands under a row: there the row keeps its rule, and its conflict lines as words. */
-@media (min-width: 960px) {
+.kd-window:not([data-rail="true"]) {
   .kd-workspace:has(> .kd-workspace-under) > .kd-session {
     border-bottom: 0;
   }
@@ -1169,22 +1260,16 @@ body,
   outline-offset: calc(-1 * var(--focus-width));
 }
 
-/* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
-@media (max-width: 959px) {
-  .kd-window {
-    grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
-  }
-  .kd-sidebar-divider {
-    display: none;
-  }
+/* The sidebar as a rail of status rings (docs/design/README.md, "Sidebar"): chosen at any width, always below 960px. */
+.kd-window[data-rail="true"] {
   .kd-titlebar-name {
     width: auto;
   }
   .kd-sidebar-caps:not(.kd-workspace-fly *),
+  .kd-sidebar-sort,
   .kd-sidebar-empty,
   .kd-setup,
-  .kd-workspace-under,
-  .kd-window-hint {
+  .kd-workspace-under {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */
@@ -1200,13 +1285,43 @@ body,
     display: none;
   }
   .kd-sidebar-entry {
+    position: relative;
     justify-content: center;
     margin: 0 0 var(--space-2);
   }
+  /* How many wait stands beside the ring, which keeps its place over the others. */
+  .kd-rail-count {
+    position: absolute;
+    left: calc(50% + var(--space-3));
+    color: var(--waiting);
+    font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  }
+  /* --waiting is under 4.5:1 on --surface-high in Latte: the ring keeps the colour. */
+  .kd-sidebar-entry:is(:hover, [aria-current="true"]) > .kd-rail-count {
+    color: var(--fg);
+  }
+  /* A classic scrollbar would take a third of the rail. A row cut at the list's end says there is more. */
+  .kd-sidebar-list {
+    scrollbar-width: none;
+  }
+  .kd-rail-word {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--fg-2);
+    font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kd-session:is(:hover, [aria-current="true"]) > .kd-rail-word,
+  .kd-workspace-row:is(:hover, [aria-current="true"]) > .kd-rail-word {
+    color: var(--fg);
+  }
   /* Hidden from sight only: the row keeps its name and status for a screen reader. */
-  .kd-sidebar-entry > :not(.kd-ring, .kd-sidebar-plus),
-  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark),
+  .kd-sidebar-words,
+  .kd-session-words,
   .kd-workspace-main > * {
+    /* Boxes of their own inside, so a screen reader hears a space between the name and the status. */
+    display: grid;
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1214,15 +1329,112 @@ body,
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /*
+   * What a row or an entry says, in a card beside it while you point at it or reach it with the keyboard. The card is
+   * in its button, so a click on it opens the same. Pressing the row itself hides it, so a drag's picture is of the
+   * row alone, and so does the row's right-click menu.
+   */
+  .kd-sidebar-entry,
+  .kd-session {
+    anchor-name: --kd-rail;
+    anchor-scope: --kd-rail;
+  }
+  .kd-sidebar
+    button:hover:not(:active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)), .kd-workspace[data-open] > *)
+    > :is(.kd-sidebar-words, .kd-session-words),
+  .kd-sidebar:not(:has(button:hover, [data-open]))
+    button:focus-visible:not(:active)
+    > :is(.kd-sidebar-words, .kd-session-words) {
+    position: fixed;
+    position-anchor: --kd-rail;
+    top: anchor(top);
+    left: calc(anchor(right) + var(--space-2));
+    /* A row low on the rail has its card upwards, so all of it stays on screen. */
+    position-try-fallbacks: flip-block;
+    z-index: var(--z-flyout);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+    align-items: center;
+    box-sizing: border-box;
+    width: var(--sidebar);
+    height: auto;
+    padding: var(--space-2) var(--space-3);
+    overflow: visible;
+    border: var(--rule) solid var(--line-pop);
+    border-radius: var(--radius-2);
+    background: var(--surface-raised);
+    color: var(--fg);
+    clip-path: none;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: kd-workspace-in var(--motion-state) ease-out;
+    }
+  }
+  /* Bridges the gap to the row, so the pointer keeps the row hovered on its way across. */
+  .kd-sidebar-words::before,
+  .kd-session-words::before {
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: var(--space-2);
+    content: "";
+  }
+  .kd-session-words > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path) {
+    grid-column: 1 / -1;
+  }
+  .kd-sidebar-count:not([data-line]) {
+    grid-area: 1 / 1;
+    justify-self: end;
+  }
+  .kd-sidebar-words > .kd-sidebar-entry-name {
+    grid-area: 1 / 1;
+    font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  }
+  /* How many wait is a line under the name, as a session's status is. */
+  .kd-sidebar-count[data-line] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    color: var(--fg-2);
+    font-size: var(--text-xs);
+  }
+  .kd-sidebar-own {
+    margin: var(--space-1);
+    padding: var(--space-2) 0;
+    font-size: var(--text-xs);
+    text-align: center;
+  }
   .kd-sidebar .kd-session {
-    grid-template-columns: var(--ring-md);
-    justify-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: var(--space-half);
+    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+  }
+  /* A line down its left says that a coordinator and its sessions are one group. */
+  .kd-workspace-led {
+    box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }
   /* With no room to indent them, a coordinator and its sessions are told from the next row by having no rule between. */
   .kd-workspace-led > :not(:last-child) > .kd-session {
     border-bottom-color: transparent;
   }
-  /* Split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
+  /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
+  .kd-workspace-row {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-half);
+    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+  }
+  .kd-workspace-main {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* Below 960px split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
+@media (max-width: 959px) {
+  .kd-window-hint,
   .kd-workspace-panes,
   .kd-window-stage[data-split] > [data-quiet] {
     display: none;
@@ -1231,16 +1443,6 @@ body,
     position: static;
     width: auto;
     height: 100%;
-  }
-  /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
-  .kd-workspace-row {
-    position: relative;
-    justify-content: center;
-    padding: var(--space-2) var(--space-1);
-  }
-  .kd-workspace-main {
-    position: absolute;
-    inset: 0;
   }
 }
 

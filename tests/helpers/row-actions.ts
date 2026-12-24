@@ -12,5 +12,6 @@ export const rowActions = (over: Partial<RowActions> = {}): RowActions => ({
   runPlan: vi.fn(),
   backToCli: vi.fn(),
   archive: vi.fn(),
+  pin: vi.fn(),
   ...over,
 });
