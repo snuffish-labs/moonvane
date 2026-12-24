@@ -464,6 +464,21 @@ describe("home", () => {
       expect(onNewPlan).toHaveBeenCalledTimes(2);
     });
 
+    it("hears a key pressed before the menu has the focus, or while the plans are read", async () => {
+      let read = (_plans: OpenPlan[]) => {};
+      const later = vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve)));
+      const { onNewPlan } = await home({ openPlans: later });
+      await where();
+      // The menu's button still has the focus when P comes, and N is one of the plans' keys.
+      fireEvent.keyDown(document.querySelector(".kd-home-where") as HTMLElement, { key: "p" });
+      expect(later).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "n" });
+      expect(onNewPlan).not.toHaveBeenCalled();
+      await act(async () => read([plan("Checkout rewrite", 3)]));
+      expect(onNewPlan).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
     it("opens no menu for a folder left before its plans were read", async () => {
       let read = (_plans: OpenPlan[]) => {};
       await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
