@@ -206,7 +206,7 @@ function useFound(host: RefObject<HTMLElement | null>, notes: readonly AttachedN
     const sizes = new ResizeObserver(soon);
     const watchSizes = () => {
       sizes.disconnect();
-      for (const el of [log, ...log.children]) if (el !== host.current) sizes.observe(el);
+      for (const el of [log, ...log.children]) sizes.observe(el);
     };
     watchSizes();
     const drawn = new MutationObserver((changes) => {
@@ -243,8 +243,12 @@ function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[],
       timer = window.setTimeout(() => now.current.onPoint(id), POINT_MS);
     };
     const onMove = (e: PointerEvent) => {
-      // On a note or its number it stays as it is; and a press may be the start of a selection.
+      // A press may be the start of a selection.
       if (e.buttons !== 0) return;
+      // Heard here, so a number that comes under a pointer at rest, as after Add, opens nothing.
+      const number = (e.target as Element).closest<HTMLElement>("[data-note]");
+      if (number) return go(number.dataset.note ?? null);
+      // On an open note it stays open.
       if (host.current?.contains(e.target as Node)) {
         clearTimeout(timer);
         at = undefined;
@@ -340,11 +344,11 @@ export function NoteLayer({ noted }: { noted: Noted }) {
             <button
               type="button"
               className="kd-noting-n"
+              data-note={id}
               style={{ left: end.right, top: end.top }}
               aria-label={`Note ${n + 1}`}
               aria-expanded={open}
               onFocus={() => show(id)}
-              onPointerEnter={() => show(id)}
               onClick={() => show(id)}
             >
               {n + 1}

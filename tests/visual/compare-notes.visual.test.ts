@@ -121,6 +121,7 @@ async function select(page: Page, text: string) {
   await page.mouse.down();
   await page.mouse.move(box.right + 4, box.y, { steps: 4 });
   await page.mouse.up();
+  await page.getByRole("button", { name: /^Note ?Q$/ }).waitFor();
 }
 
 /** How far down a line stands from the answer's first. */
@@ -151,7 +152,6 @@ describe("a note on a part of the conversation, beside its boards", () => {
       const before = await topOf(page, "Refunds made before today");
 
       await select(page, LINES);
-      await page.getByRole("button", { name: "Note" }).waitFor();
       await compare("select");
 
       await page.keyboard.press("q");
@@ -162,6 +162,10 @@ describe("a note on a part of the conversation, beside its boards", () => {
       await compare("write");
 
       await page.keyboard.press("Enter");
+      // The number comes where the pointer rests, which isn't pointing at it.
+      await page.getByRole("button", { name: "Note 1", exact: true }).waitFor();
+      await page.waitForTimeout(300);
+      expect(await page.getByRole("group", { name: "Note 1", exact: true }).count()).toBe(0);
       await sizeAs(page, "attached");
       await select(page, STRIPE);
       await page.keyboard.press("q");
@@ -173,7 +177,7 @@ describe("a note on a part of the conversation, beside its boards", () => {
       await compare("attached");
 
       await page.locator(".kd-turn").getByText(LINES).hover();
-      await page.getByRole("group", { name: "Note 1" }).waitFor();
+      await page.getByRole("group", { name: "Note 1", exact: true }).waitFor();
       expect(await marked(page)).toEqual([[STRIPE], [LINES]]);
       await compare("mark");
       // The pointer can go from the text to the note's buttons.

@@ -335,8 +335,7 @@ export function ChatLog(props: ChatLogProps) {
             {props.cards}
           </div>
         </div>
-        <div ref={place.end} />
-        {props.over}
+        <div ref={place.end}>{props.over}</div>
       </div>
       <Missed news={missed ? news : null} onJump={jump} />
     </>

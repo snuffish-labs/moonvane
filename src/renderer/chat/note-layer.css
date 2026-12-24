@@ -1,5 +1,5 @@
 /* Over the conversation (DESIGN.md "Notes"): Note by a selection, the note you write, and the marks of those attached. */
-.kd-chat:has(> .kd-noting) {
+.kd-chat:has(.kd-noting) {
   position: relative;
 }
 /* What you select looks as it does once a note holds it. */
