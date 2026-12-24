@@ -231,3 +231,13 @@ const named: FileDiff[] = [
 ];
 export const names: BridgeData = { ...orchard, diffs: named };
 export const states: BridgeData = { ...orchard, diffs: inStates, pullDiffs: inStates };
+
+/** The boards' files 20 times over, each in a folder of its own, with a line or two of each: a big pull request. */
+const thousand = Array.from({ length: 20 }, (_, i) =>
+  files.map((f) => ({
+    ...f,
+    path: `area-${String(i).padStart(2, "0")}/${f.path}`,
+    hunks: f.hunks.slice(0, 1).map((h) => ({ ...h, lines: h.lines.slice(0, 2) })),
+  })),
+).flat();
+export const big: BridgeData = { ...orchard, diffs: thousand, pullDiffs: thousand };

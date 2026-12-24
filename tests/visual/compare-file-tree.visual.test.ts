@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { CHANGED, DRAFTS, names, orchard, SPACED, states, VIEWED } from "./file-tree-data.js";
+import { big, CHANGED, DRAFTS, names, orchard, SPACED, states, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -592,6 +592,23 @@ const keyed = (page: Page) =>
     };
   });
 
+/** How many rows the list has, drawn or not. */
+const listed = (page: Page) =>
+  page.locator(".kd-tree").evaluate((tree) => Number((tree as HTMLElement).style.getPropertyValue("--rows")));
+
+/** Scrolls the list down from its top until `row` is drawn. */
+async function scrollTo(page: Page, row: Locator) {
+  const list = page.locator(".kd-review-files-list");
+  for (let top = 0; (await row.count()) === 0; top += 100) {
+    const end = await list.evaluate((el, y) => {
+      el.scrollTop = y;
+      return el.scrollTop < y;
+    }, top);
+    await page.waitForTimeout(20);
+    if (end && (await row.count()) === 0) throw new Error("The list has no such row");
+  }
+}
+
 describe("the keys in a file list", () => {
   for (const kind of ["session", "pull"] as const)
     it(`walk the whole list in sight, with the diffs left where they are, in a ${kind}'s review`, async () => {
@@ -599,14 +616,12 @@ describe("the keys in a file list", () => {
       await page.locator(".kd-tree-row[data-here]").focus();
       const seen = { row: "treeitem", inSight: true, wide: true, ring: "2px solid -2px", read: 0 };
       await page.keyboard.press("Home");
-      const rows = await page.getByRole("treeitem").count();
+      const rows = await listed(page);
       for (let i = 0; i < rows; i++) {
         expect(await keyed(page), `row ${i}`).toEqual(seen);
         await page.keyboard.press("ArrowDown");
       }
-      expect(await page.evaluate(() => document.activeElement === document.querySelector(".kd-tree")?.lastChild)).toBe(
-        true,
-      );
+      expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.at)).toBe(String(rows - 1));
       // Up again, where the line that names the folders scrolled away lies over the list.
       for (let i = rows - 1; i >= 0; i--) {
         expect(await keyed(page), `row ${i}, going up`).toEqual(seen);
@@ -654,6 +669,7 @@ describe("the keys in a file list", () => {
       [/^3 · /, "ArrowRight"],
     ] as const) {
       const chapter = page.getByRole("treeitem", { name });
+      await scrollTo(page, chapter);
       await chapter.focus();
       await page.keyboard.press(key);
       expect(await chapter.getAttribute("aria-expanded")).toBe("true");
@@ -694,4 +710,67 @@ describe("the keys in a file list", () => {
     expect(await row.evaluate((el) => el === document.activeElement)).toBe(true);
     await page.close();
   });
+});
+
+/**
+ * Scrolls the list to `top`, and in the frame that shows it says how many rows are drawn, how much of the list's box
+ * none of them covers, and where in it the folder `name` stands.
+ */
+const drawnAt = (page: Page, top: number | null, name = "") =>
+  page.locator(".kd-review-files-list").evaluate(
+    async (list, [to, folder]) => {
+      if (to !== null) list.scrollTop = to;
+      // After the frame's scroll event, before it is painted.
+      await new Promise(requestAnimationFrame);
+      const box = list.getBoundingClientRect();
+      const rows = [...list.querySelectorAll(".kd-tree-row")];
+      const covered = rows.reduce((sum, row) => {
+        const at = row.getBoundingClientRect();
+        return sum + Math.max(0, Math.min(at.bottom, box.bottom) - Math.max(at.top, box.top));
+      }, 0);
+      const named = rows.find((row) => row.querySelector(".kd-cut-name")?.textContent === folder);
+      return {
+        count: rows.length,
+        bare: box.height - covered,
+        y: named && named.getBoundingClientRect().top - box.top,
+      };
+    },
+    [top, name] as const,
+  );
+
+describe("a file list of 1,000 files", () => {
+  it("draws only the rows in sight, in the frame that shows them", async () => {
+    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
+    expect(await listed(page)).toBeGreaterThan(1000);
+    for (const top of [0, 150, 700, 9000, 21_000, 12_345, 200, 99_999]) {
+      const { count, bare } = await drawnAt(page, top);
+      expect(count, `at ${top}`).toBeLessThan(100);
+      // The list has 4px of its own over the first row and under the last.
+      expect(bare, `at ${top}`).toBeLessThan(5);
+    }
+    await page.close();
+  }, 60_000);
+
+  it("keeps the focus on a row scrolled away, and the rows in sight in place as it folds", async () => {
+    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
+    const at = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.at);
+    await page.getByRole("treeitem", { name: "area-00" }).focus();
+    await drawnAt(page, 12_000);
+    expect(await at()).toBe("0");
+    await page.keyboard.press("ArrowDown");
+    expect(await at()).toBe("1");
+    expect(await keyed(page)).toMatchObject({ row: "treeitem", inSight: true });
+
+    await page.keyboard.press("Home");
+    await scrollTo(page, page.getByRole("treeitem", { name: "area-10" }));
+    const read = await page.locator(".kd-review-files-list").evaluate((el) => el.scrollTop);
+    const before = await drawnAt(page, read + 400, "area-10");
+    expect(before.y).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowLeft");
+    expect(await page.getByRole("treeitem", { name: "area-00" }).getAttribute("aria-expanded")).toBe("false");
+    const after = await drawnAt(page, null, "area-10");
+    expect(after.y).toBeCloseTo(before.y ?? Number.NaN, 0);
+    expect(after.bare).toBeLessThan(0.5);
+    await page.close();
+  }, 60_000);
 });

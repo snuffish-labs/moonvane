@@ -19,7 +19,9 @@ const rowAt = (target: EventTarget) => {
   const el = target as Element;
   return el.closest('[role="menu"]') ? null : el.closest<HTMLElement>(".kd-tree-row");
 };
-const indexOf = (row: Element | null) => (row?.parentElement ? [...row.parentElement.children].indexOf(row) : -1);
+const indexOf = (row: HTMLElement | null) => Number(row?.dataset.at ?? -1);
+const rowNo = (list: HTMLElement | null, at: number) =>
+  list?.querySelector<HTMLElement>(`:scope > [data-at="${at}"]`) ?? null;
 
 /**
  * A chapter the review's own keys go to, by its place among them. Its row comes into sight, and takes the focus once
@@ -51,23 +53,32 @@ export function useTreeFocus(
   const [on, setOn] = useState<string | null>(null);
   const held = rows.findIndex((row) => row.id === on);
   const was = useRef({ rows, held, here });
+  const handed = useRef(false);
+  /** The focus goes to row `to`, which comes into sight. The row that has it is always drawn, but not before then. */
+  const go = (to: number) => {
+    const row = rows[to];
+    if (!row || !list.current) return;
+    showRow(list.current, rows, to, false);
+    if (to === held) rowNo(list.current, to)?.focus({ preventScroll: true });
+    else {
+      handed.current = true;
+      setOn(row.id);
+    }
+  };
   useLayoutEffect(() => {
     const last = was.current;
     was.current = { rows, held, here };
+    if (handed.current) rowNo(list.current, held)?.focus({ preventScroll: true });
+    handed.current = false;
     if (held >= 0 || on === null) return;
     setOn(null);
     if (last.here !== here || document.activeElement !== document.body) return;
     // By the rows themselves: a folder that is empty now goes too, so the places have changed.
     const after = new Set(last.rows.slice(last.held + 1).map((row) => row.id));
     const left = rows.flatMap((row, i) => (after.has(row.id) ? [i] : []));
-    const next = list.current?.children[left.find((i) => rows[i]?.kind === "file") ?? left[0] ?? rows.length - 1];
-    const foot = list.current?.closest("nav")?.querySelector(".kd-review-files-foot button");
-    ((next ?? foot) as HTMLElement | null | undefined)?.focus();
+    if (rows.length > 0) go(left.find((i) => rows[i]?.kind === "file") ?? left[0] ?? rows.length - 1);
+    else list.current?.closest("nav")?.querySelector<HTMLElement>(".kd-review-files-foot button")?.focus();
   });
-  const go = (to: number) => {
-    (list.current?.children[to] as HTMLElement | undefined)?.focus({ preventScroll: true });
-    if (list.current) showRow(list.current, rows, to, false);
-  };
   // Once drawn: the chapter's row can come with what asked for it.
   useEffect(() => {
     if (!asked) return;
