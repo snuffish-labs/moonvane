@@ -17,9 +17,9 @@ function call(name: string, input: Record<string, unknown>, failed = false, cont
     { type: "tool-result", toolCallId: id, content, state: failed ? "error" : "complete" },
   ];
 }
-const read = (path: string) => call("Read", { file_path: path });
+export const read = (path: string) => call("Read", { file_path: path });
 /** An edit that adds and removes as many lines as said. */
-const edit = (path: string, added: number, removed = 0) => {
+export const edit = (path: string, added: number, removed = 0) => {
   const lines = (n: number, word: string) => Array.from({ length: n }, (_, i) => `${word} ${i}`).join("\n");
   return call("Edit", { file_path: path, old_string: lines(removed, "old"), new_string: lines(added, "new") });
 };

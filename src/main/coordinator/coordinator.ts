@@ -1,6 +1,7 @@
 // The coordinators (decision 0071): one session per repository that plans and watches the repository's other sessions.
-// Starts them, answers what their tools ask from what main already holds, and starts the sessions they propose once the
-// user presses Start. No Electron import, so tests drive it directly.
+// Starts them, answers what their tools ask from what main already holds, starts the sessions they propose once the
+// user presses Start, and sends those a message only under a word of the user's. No Electron import, so tests drive it
+// directly.
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
@@ -8,6 +9,7 @@ import { basename, join } from "node:path";
 import { git } from "@moonvane/core/diff";
 import {
   type CoordinateCall,
+  type HostMsg,
   MESSAGE_CHARS,
   OPEN_SESSIONS,
   type ProposalCard,
@@ -20,7 +22,8 @@ import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
-import type { SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { Words } from "./words.js";
 import type { Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
@@ -30,7 +33,7 @@ type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
     Sessions,
-    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession" | "linkOf"
+    "list" | "start" | "startFor" | "ensureRunning" | "send" | "say" | "working" | "claudeSession" | "linkOf"
   > | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
@@ -40,10 +43,14 @@ type CoordinatorsDeps = {
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
   /** Makes the worktrees of the sessions it starts. */
   worktrees: Pick<Worktrees, "make">;
+  /** What the user typed to each, the words from it and what was sent under them. */
+  words: Words;
 };
 
 /** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
 type StartedSession = { name: string; folder: string; branch: string } & ({ id: string } | { error: string });
+
+type Call<T extends CoordinateCall["tool"]> = Extract<CoordinateCall, { tool: T }>;
 
 /** What answers one call of a coordinator's tools. */
 type Reply = (answer: { value: Record<string, unknown> } | { error: string }) => void;
@@ -106,6 +113,9 @@ export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   return text === undefined ? null : cut(text);
 }
 
+/** The sessions coordinator `id` started that are open: one marked done isn't, also while it still runs. */
+const openOf = (list: readonly SessionInfo[], id: string) => list.filter((s) => s.startedBy === id && !s.done);
+
 /** What the session last told its coordinator, in a stored conversation; null when that holds no report. */
 function lastReportOf(messages: readonly UIMessage[]): Report | null {
   const report = messages
@@ -151,9 +161,16 @@ export class Coordinators {
 
   /**
    * The id of the coordinator of `folder`'s repository, once it runs: the one it has, which keeps what its sessions
-   * start with, or a new one whose sessions start with `startsWith`.
+   * start with, or a new one whose sessions start with `startsWith`. `item` is the one home named in the message that
+   * comes next.
    */
-  async start(folder: string, startsWith: StartsWith): Promise<string> {
+  async start(folder: string, startsWith: StartsWith, item: SessionItem | null = null): Promise<string> {
+    const id = await this.#running(folder, startsWith);
+    if (item) this.#deps.words.named(this.#sessions().linkOf(id), item);
+    return id;
+  }
+
+  async #running(folder: string, startsWith: StartsWith): Promise<string> {
     const open = this.of(folder);
     if (!open) {
       const cwd = homeOf(folder);
@@ -166,7 +183,7 @@ export class Coordinators {
       if (this.of(folder)?.id === open.id) throw err;
     }
     // It was being archived: the message is for a new one.
-    return this.start(folder, startsWith);
+    return this.#running(folder, startsWith);
   }
 
   /**
@@ -195,6 +212,25 @@ export class Coordinators {
     this.#proposals.delete(id);
     // One whose worktrees are being made answers once they are gone again.
     if (!proposal.card.starting) proposal.reply({ error: NOTHING_STARTED });
+  }
+
+  /** A message from session `id`'s host. What the user typed to a coordinator is all its words can come from. */
+  heard(id: string, msg: HostMsg): void {
+    if (msg.type !== "sent" && msg.type !== "rewound") return;
+    const list = this.#sessions().list();
+    if (!list.find((s) => s.id === id)?.coordinator) return;
+    const link = this.#sessions().linkOf(id);
+    if (msg.type === "sent") this.#deps.words.typed(link, msg.text);
+    else this.#deps.words.rewound(link, msg.left);
+    this.follow(this.#sessions().list());
+  }
+
+  /** The sessions as they are now: a coordinator's words end once none of its own is open. */
+  follow(list: readonly SessionInfo[]): void {
+    const known = list.flatMap((s): [string, number][] =>
+      s.coordinator && s.link !== undefined ? [[s.link, openOf(list, s.id).length]] : [],
+    );
+    this.#deps.words.follow(new Map(known));
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
@@ -239,9 +275,7 @@ export class Coordinators {
 
   /** Throws when coordinator `id` may not have `count` more of its sessions open. */
   #checkFree(id: string, count: number): void {
-    const open = this.#sessions()
-      .list()
-      .filter((s) => s.startedBy === id && !s.done).length;
+    const open = openOf(this.#sessions().list(), id).length;
     const free = Math.max(0, OPEN_SESSIONS - open);
     if (count <= free) return;
     throw new Error(
@@ -299,22 +333,72 @@ export class Coordinators {
     }
   }
 
-  async #call(id: string, call: Exclude<CoordinateCall, { tool: "start_sessions" }>): Promise<Record<string, unknown>> {
+  async #call(id: string, call: Exclude<CoordinateCall, Call<"start_sessions">>): Promise<Record<string, unknown>> {
     const repository = repositoryIn(this.#coordinator(id).cwd);
     const others = this.#sessions()
       .list()
       .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
-    if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
-    const session = others.find((s) => s.link === call.id);
-    // The same words for one that is elsewhere: another repository's sessions are none of its business.
-    if (!session) throw new Error(`No open session ${call.id} in this repository.`);
-    const claude = this.#sessions().claudeSession(session.id);
-    const messages = claude === null ? [] : await this.#deps.conversation(claude);
-    return {
-      ...(await this.#now(session, id)),
-      lastAnswer: lastAnswerOf(messages),
-      lastReport: lastReportOf(messages),
+    const other = (link: string): SessionInfo => {
+      const session = others.find((s) => s.link === link);
+      // The same words for one that is elsewhere: another repository's sessions are none of its business.
+      if (!session) throw new Error(`No open session ${link} in this repository.`);
+      return session;
     };
+    const { words } = this.#deps;
+    switch (call.tool) {
+      case "list_sessions":
+        return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+      case "read_session": {
+        const session = other(call.id);
+        const claude = this.#sessions().claudeSession(session.id);
+        const messages = claude === null ? [] : await this.#deps.conversation(claude);
+        return {
+          ...(await this.#now(session, id)),
+          lastAnswer: lastAnswerOf(messages),
+          lastReport: lastReportOf(messages),
+        };
+      }
+      case "note_word": {
+        const { id: word, quote } = words.note(this.#sessions().linkOf(id), call.quote);
+        return { word, quote };
+      }
+      case "list_words":
+        return {
+          words: words.list(this.#sessions().linkOf(id)).map(({ id: word, quote, saidAt, ended }) => ({
+            ...{ word, quote, saidAt, good: ended === null },
+            ...(ended ? { ended: ended.why } : {}),
+          })),
+        };
+      case "message_session":
+        return this.#message(id, other(call.session), call);
+    }
+  }
+
+  /**
+   * Sends `session` a message of coordinator `id`'s, which no card asks the user about. So all that lets it is checked
+   * here: the session is one it started and still open, the word is a good one of its own, and the log has the message
+   * before the session does. Nothing here waits, so what was checked still holds when it is sent.
+   */
+  #message(id: string, session: SessionInfo, call: Call<"message_session">): { decision: string; at: number } {
+    const name = this.#deps.nameOf(session.id);
+    if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
+    if (session.done) throw new Error(`${name} is marked done, so nothing more goes to it.`);
+    if (!call.word.trim())
+      throw new Error("Every message needs a word: note_word makes one from what the person typed to you.");
+    const text = call.text.trim();
+    const summary = call.summary.replace(/\s+/g, " ").trim();
+    if (!text) throw new Error("The message is empty.");
+    if (text.length > MESSAGE_CHARS)
+      throw new Error(`The message is longer than the ${MESSAGE_CHARS} characters one may have.`);
+    if (!summary) throw new Error("The message has no summary, which tells the person what you sent and why.");
+    const { words } = this.#deps;
+    const own = this.#sessions().linkOf(id);
+    const word = words.good(own, call.word.trim());
+    const { id: decision, at } = words.decide(own, { session: call.session, text, summary, word: word.id });
+    const by = { who: "coordinator", label: "decided without you", word: word.quote } as const;
+    if (this.#sessions().say(session.id, text, by)) return { decision, at };
+    words.undecide(own, decision);
+    throw new Error(`${name} isn't running, so it didn't get the message.`);
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */
