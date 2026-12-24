@@ -112,7 +112,7 @@ import { hasStart, Reviews } from "./sessions/review.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
-import { WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
 import {
@@ -831,7 +831,9 @@ const workLeft = new WorkLeft({
   sessions: () => sessions?.list() ?? [],
   read: workLeftIn,
   note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
-  failed: (cwd, err) => log.error(`reading what isn't committed or pushed in ${cwd}`, err),
+  readBranch: branchIn,
+  noteBranch: (cwd, branch) => sessions?.noteBranch(cwd, branch),
+  failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
   settled: () => sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id)),
   inFront: () => !quitting && win?.isFocused() === true,
 });

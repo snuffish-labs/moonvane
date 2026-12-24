@@ -64,8 +64,11 @@ export interface SessionEntry {
   name: string;
   ring: RingState;
   status: string;
-  age: string;
+  /** How long its status has read so; absent where the status says all there is, as a coordinator's on its sessions. */
+  age?: string;
   path: string;
+  /** The folder the breadcrumb names in place of the path: where the coordinator that started it works. */
+  project?: string;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
   /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
@@ -512,6 +515,7 @@ function PaneHint({ vim, rows, shown }: { vim: VimKeys; rows: readonly Workspace
 /** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
 function statusWords(shown: SessionEntry | undefined, count: number): string {
   if (!shown) return count === 0 ? "No sessions running" : count === 1 ? "1 session" : `${count} sessions`;
+  if (shown.age === undefined) return shown.status;
   return [shown.ring === "waiting" ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
 }
 
@@ -648,7 +652,7 @@ function ownView(selected: string | null, pull: string | null, item: string | nu
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(selected: string | null, shown: SessionEntry | undefined): string {
   if (selected === DEVOPS) return "DevOps";
-  return shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.path ?? "all projects");
+  return shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
 }
 
 /** The breadcrumb's end: what covers the shown session's view, and the buttons to what else can. */

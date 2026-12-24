@@ -225,6 +225,17 @@ export function move(rows: readonly Workspace[], session: string, to: Target, ne
   });
 }
 
+/**
+ * Puts `session` in the pane that holds `beside`, as a tab, and leaves that pane and its row on what they show. The
+ * rows stay as they are when `beside` is in none.
+ */
+export function join(rows: readonly Workspace[], session: string, beside: string, newId: NewId): Workspace[] {
+  const at = find(rows, beside);
+  if (!at) return [...rows];
+  const joined = move(rows, session, { pane: at.pane.id, zone: "centre" }, newId);
+  return activate(activate(joined, at.pane.active), at.row.focus);
+}
+
 /** Shows `session` in its pane and makes it the one its row focuses. */
 export function activate(rows: readonly Workspace[], session: string): Workspace[] {
   const at = find(rows, session);
