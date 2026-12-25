@@ -99,7 +99,8 @@ function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void 
   const working: PlanView = { ...phasePlan, phases: phasePlan.phases.map((p) => ({ ...p, done: p.number < 2 })) };
   const data = phase2({ said: { "1": [{ ...phaseHello, messages: [asked] }], [NEXT]: [nextSaid] }, handoff });
   let tellPlan: (plan: PlanView) => void = () => undefined;
-  let tellDone: (done: PhaseDone) => void = () => undefined;
+  let ended: PhaseDone | null = null;
+  let tellDone: (done: PhaseDone | null) => void = () => undefined;
   let tellNext: (next: PhaseNext) => void = () => undefined;
   return {
     data,
@@ -111,7 +112,8 @@ function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void 
       };
       bridge.plan.onPhaseDone = (id, fn) => {
         if (id === "1") tellDone = fn;
-        fn(null);
+        // The window asks again as it draws the session anew, and main then says what it said last.
+        fn(id === "1" ? ended : null);
         return () => undefined;
       };
       bridge.plan.onPhaseNext = (fn) => {
@@ -125,7 +127,8 @@ function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void 
       "Phase 2 ends": () => {
         say("1", chat([asked, done]));
         tellPlan(phasePlan);
-        tellDone({ ...phaseDone, tests: phaseDone.tests && { ...phaseDone.tests, at: Date.now() - 60_000 } });
+        ended = { ...phaseDone, tests: phaseDone.tests && { ...phaseDone.tests, at: Date.now() - 60_000 } };
+        tellDone(ended);
       },
       "The next phase starts": () => tellNext({ from: "1", step: "started", ...startsFromHandoff(data, handoff) }),
     },
