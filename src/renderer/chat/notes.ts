@@ -2,7 +2,8 @@
 // own words and a line that says what they are: what is quoted in `> ` lines, then what you wrote about it. Pure.
 
 import { NOTES } from "../../shared/copied.js";
-import { insideOpenFence, openAfterEach } from "./fences.js";
+import { closed, openAfterEach } from "./fences.js";
+import { fileName, splitFiles } from "./files.js";
 import type { Place } from "./quoting.js";
 
 export interface Note {
@@ -21,13 +22,6 @@ export interface AttachedNote extends Note {
 /** A quoted line, as `withNotes` writes it. */
 const QUOTED = /^ {0,3}>(?: (.*))?$/;
 
-/** What you wrote, with a ``` block you left open closed, so what comes after it isn't code. */
-function closed(text: string): string {
-  if (!insideOpenFence(text)) return text;
-  const longest = Math.max(...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length));
-  return `${text}\n${"`".repeat(longest)}`;
-}
-
 /** What you wrote in a note, where a line you quote yourself doesn't start the next note. */
 function noteText(text: string): string {
   const lines = closed(text).split("\n");
@@ -35,10 +29,12 @@ function noteText(text: string): string {
   return lines.map((line, i) => (inFence[i] ? line : line.replace(/^( {0,3})(\\*>)/, "$1\\$2"))).join("\n");
 }
 
-/** What a message says first: its own words, or those of its first note. */
+/** What a message says first: its own words, or those of its first note, or the name of its first file. */
 export function gistOf(message: string): string {
-  const { words, notes } = splitNotes(message);
-  return words || notes[0]?.text || notes[0]?.quote || "";
+  const { words: said, notes } = splitNotes(message);
+  const { words, files } = splitFiles(said);
+  const [file] = files;
+  return words || notes[0]?.text || notes[0]?.quote || (file ? fileName(file) : "");
 }
 
 /** The message Claude gets: your words, then the notes. `splitNotes` reads it back. */

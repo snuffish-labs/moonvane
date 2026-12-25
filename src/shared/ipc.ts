@@ -550,6 +550,8 @@ export type MoonVaneBridge = {
   ): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
+  /** Where a file attached to a message is on disk; empty for one with no path. Unlike `pathOf`, tells main nothing. */
+  filePath(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */

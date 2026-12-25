@@ -3424,6 +3424,8 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
         else expect(await bottom(queued.locator(".kd-queued-words").first())).toBeLessThanOrEqual(await bottom(queued));
         await expectAsks(page);
       }
+      // Attach files never squeezes the text to a word a line.
+      expect((await box.boundingBox())?.width).toBeGreaterThan(60);
       // A pasted image stays in sight too, with the button that removes it.
       await pasteInto(box, await picture(page));
       const remove = page.getByRole("button", { name: "Remove pasted image 1" });

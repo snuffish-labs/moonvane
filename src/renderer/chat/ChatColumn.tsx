@@ -13,12 +13,14 @@ import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
+import { withFiles } from "./files.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { NoteLayer } from "./NoteLayer.js";
 import { gistOf } from "./notes.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
+import { useFiles } from "./use-files.js";
 import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
@@ -27,6 +29,9 @@ import { waitsFor } from "./waiting.js";
 export type WatchWaits = (fn: (since: ReadonlyMap<string, number>, held: ReadonlySet<string>) => void) => () => void;
 
 const NO_WAITS = { since: new Map<string, number>(), held: new Set<string>() };
+
+/** Where a file attached to a message is: only the preload can ask Electron. */
+const pathOnDisk = (file: File) => bridge().filePath(file);
 
 /** What your side of a turn that waits on you says; null while nothing waits. */
 function waitOf(props: ChatSlotProps, since: number | undefined) {
@@ -130,6 +135,7 @@ export function ChatColumn(props: ChatColumnProps) {
   };
   const send = counted(props.send);
   const noted = useNotes(props, { send, sendBeside: counted(props.sendBeside) });
+  const files = useFiles(props, pathOnDisk);
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
@@ -237,14 +243,14 @@ export function ChatColumn(props: ChatColumnProps) {
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
         onChange={props.setDraft}
-        onSend={noted.sendWith}
+        onSend={(words) => noted.sendWith(withFiles(words, files.take()))}
         onEscape={() => {
           if (busy) stop();
           return busy;
         }}
         disabled={!props.live}
         placeholder={props.placeholder}
-        errors={props.errors}
+        errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
@@ -255,6 +261,7 @@ export function ChatColumn(props: ChatColumnProps) {
         onRemoveAttachment={props.removeAttachment}
         onReplaceAttachment={props.replaceAttachment}
         notes={noted}
+        files={files}
         focusSignal={props.focusSignal + startersUsed + noted.done + arrivals}
       />
       {isEmpty && (

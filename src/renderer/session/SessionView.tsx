@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
+import { splitFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { splitNotes } from "../chat/notes.js";
 import { saidBy } from "../chat/said.js";
@@ -184,7 +185,7 @@ export function SessionView({
       const said = extractText(m);
       // A click or reply on a surface is DSL the user never wrote.
       if (parseSurfaceChatMessage(said)) continue;
-      const text = splitNotes(said).words;
+      const text = splitFiles(splitNotes(said).words).words;
       if (!text) continue;
       if (out[out.length - 1] !== text) out.push(text);
     }
