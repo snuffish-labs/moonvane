@@ -18,7 +18,9 @@ const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, 
 /** Drawn where it can be seen, which text for a screen reader alone isn't: that is in a box of one pixel. */
 function isShown(el: Element): boolean {
   const { width, height } = el.getBoundingClientRect();
-  return width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  // A dropdown may lie unseen over what draws it, where a click still reaches it.
+  const opacityProperty = !(el instanceof HTMLSelectElement);
+  return width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty });
 }
 
 /** An element's text without its key chips. */
@@ -138,13 +140,15 @@ function point(el: HTMLElement) {
   return { init, pointer };
 }
 
+const FOCUSABLE = "button, a[href], input, textarea, select, summary, [tabindex]";
+
 /** Presses the mouse on `el`, for the `nth` time in a row. */
 function click(el: HTMLElement, nth = 1): void {
   const { init, pointer } = point(el);
   const mouse = { ...init, detail: nth };
   el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
   if (el.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 })))
-    el.closest<HTMLElement>("button, a[href], input, textarea, select, summary, [tabindex]")?.focus();
+    (el.closest("label")?.control ?? el.closest<HTMLElement>(FOCUSABLE))?.focus();
   el.dispatchEvent(new PointerEvent("pointerup", pointer));
   el.dispatchEvent(new MouseEvent("mouseup", mouse));
   el.dispatchEvent(new MouseEvent("click", mouse));
@@ -192,11 +196,19 @@ function pickIn(field: HTMLSelectElement, text: string): void {
   field.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function write(text: string): void {
-  const field = focused();
-  if (field instanceof HTMLSelectElement) return pickIn(field, text);
-  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
-    throw new Error("No field was open to write in.");
+const isField = (el: Element) =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+
+async function write(text: string): Promise<void> {
+  // A sheet or a palette that opened just now may still be loading.
+  const field = await until(() => {
+    const el = focused();
+    return isField(el) ? el : undefined;
+  }, "No field was open to write in.");
+  if (field instanceof HTMLSelectElement) {
+    pickIn(field, text);
+    return;
+  }
   // React keeps a field's value itself, and hears of a new one only when it is set past what it put on the element.
   const own = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
   Object.getOwnPropertyDescriptor(own, "value")?.set?.call(field, text);
@@ -241,7 +253,7 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   else if ("select" in does) {
     const { select: text } = does;
     select(text, await until(() => withText(text), `“${text}” wasn't there to select.`));
-  } else if ("write" in does) write(does.write);
+  } else if ("write" in does) await write(does.write);
   else {
     const happen = happens[does.happens];
     if (!happen) throw new Error(`Nothing is called “${does.happens}”.`);
