@@ -20,7 +20,8 @@ const onWindowResize = (fn: () => void) => {
 /**
  * The sidebar's width: the rail, or 200 to 400px, less where the view beside it would get under 720px. Both the choice
  * of the rail and the last full width are kept on this computer. `divider` is null in a window too narrow for anything
- * but the rail, where `toggle` only says why. While Settings or the Tour has its place (`covered`) it is at its full width.
+ * but the rail, where `toggle` only says why. While Settings or the Tour has its place (`covered`) it is at its full width
+ * (or 200px under 960px wide).
  */
 export function useSidebar(onNotice: (text: string) => void, covered: string | false) {
   const room = useSyncExternalStore(onWindowResize, () => window.innerWidth);
@@ -41,7 +42,14 @@ export function useSidebar(onNotice: (text: string) => void, covered: string | f
   useEffect(() => {
     if (folds) setDragged(null);
   }, [folds]);
-  const width = covered ? full.value : folds ? SIDEBAR.rail : (dragged ?? (chosen ? SIDEBAR.rail : full.value));
+  const width =
+    covered && folds
+      ? SIDEBAR.min
+      : covered
+        ? full.value
+        : folds
+          ? SIDEBAR.rail
+          : (dragged ?? (chosen ? SIDEBAR.rail : full.value));
   const toggle = useCallback(() => {
     if (covered) onNotice(`The sidebar is back when you leave ${covered}.`);
     else if (folds) onNotice(ONLY_RAIL);

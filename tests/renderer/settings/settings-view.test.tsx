@@ -235,7 +235,7 @@ describe("Settings", () => {
   it("says whether screens count and how the queue sorts", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Screens to review" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Surfaces to review" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("countScreens", "off"));
     fireEvent.click(screen.getByText("Oldest first"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("queueOrder", "oldest"));
@@ -336,7 +336,7 @@ describe("Settings", () => {
     expect(
       screen.getAllByText("~/.claude").map((c) => c.closest(".kd-settings-row")?.textContent?.split("~")[0]),
     ).toEqual(["Model", "Effort", "Permission mode"]);
-    expect(checked("Plan only")).toEqual([true]);
+    expect(checked("Plan")).toEqual([true]);
     // The model is unset: Claude Code's own default is the pick.
     expect(checked("Claude Code's default")).toEqual([true, false]);
     fireEvent.click(screen.getByText("Sonnet"));
@@ -538,10 +538,15 @@ describe("Settings", () => {
   });
 
   it("focuses the search on ⌘F, as its key chip says", () => {
-    view();
-    fireEvent.keyDown(window, { key: "f", metaKey: true });
-    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
-    expect(screen.getByText("⌘F")).toBeTruthy();
+    vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    try {
+      view();
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+      expect(screen.getByText("⌘F")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("finds Accounts by what it signs in to, and shows the sign-in there", () => {
@@ -654,7 +659,7 @@ describe("Settings", () => {
     expect(screen.getByText("~/shop-api · used just now")).toBeTruthy();
     const said = (text: string) => screen.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
     expect(said("Opus in .claude/settings.local.json")).toBeTruthy();
-    expect(said("Plan only in .claude/settings.json")).toBeTruthy();
+    expect(said("Plan in .claude/settings.json")).toBeTruthy();
     expect(screen.getByText("~/web · used 3h ago")).toBeTruthy();
     expect(screen.getByText("Uses your defaults")).toBeTruthy();
     expect(screen.getByText("Can't read its settings: settings.json is not an object")).toBeTruthy();
@@ -829,5 +834,150 @@ describe("Code and diffs", () => {
     open();
     expect(preview().querySelector("[data-wrap]")).not.toBeNull();
     expect(preview().firstElementChild?.hasAttribute("inert")).toBe(true);
+  });
+});
+
+describe("CS5 keyboard, search, select, and project guards", () => {
+  it("focuses and selects search on / and ⌘F, except while typing or a layer is open", () => {
+    vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    try {
+      view(undefined, snapshot, undefined, undefined, undefined, "theme");
+      const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+      // Focus starts elsewhere; / focuses and selects the query.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      fireEvent.keyDown(document.body, { key: "/" });
+      expect(document.activeElement).toBe(search);
+      expect([search.selectionStart, search.selectionEnd]).toEqual([0, 5]);
+
+      // Typing ignores /.
+      const other = document.body.appendChild(document.createElement("input"));
+      other.focus();
+      fireEvent.keyDown(other, { key: "/" });
+      expect(document.activeElement).toBe(other);
+      other.remove();
+
+      // Open menu blocks /; open dialog blocks both / and ⌘F.
+      const menu = document.body.appendChild(document.createElement("div"));
+      menu.setAttribute("role", "menu");
+      document.body.focus();
+      fireEvent.keyDown(document.body, { key: "/" });
+      expect(document.activeElement).not.toBe(search);
+      menu.remove();
+
+      const dialog = document.body.appendChild(document.createElement("div"));
+      dialog.setAttribute("role", "dialog");
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).not.toBe(search);
+      dialog.remove();
+
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).toBe(search);
+      expect([search.selectionStart, search.selectionEnd]).toEqual([0, 5]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("clears non-empty search on first Esc, blurs on second Esc, and guards view-exit Esc with layerOpen", () => {
+    const onBack = vi.fn();
+    view(undefined, snapshot, undefined, undefined, undefined, "theme", [], undefined, undefined, noOptOut, onBack);
+    const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(document.activeElement).not.toBe(search);
+    expect(onBack).not.toHaveBeenCalled();
+
+    for (const role of ["menu", "listbox"]) {
+      const layer = document.body.appendChild(document.createElement("div"));
+      layer.setAttribute("role", role);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      layer.remove();
+    }
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps data-view-focus on the search box when opened with a query, and on the active section otherwise", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    expect(search.hasAttribute("data-view-focus")).toBe(true);
+    expect(
+      screen.getByRole("navigation", { name: "Settings sections" }).querySelectorAll("button[data-view-focus]"),
+    ).toHaveLength(0);
+
+    cleanup();
+    view();
+    expect(screen.getByRole("searchbox", { name: "Search settings" }).hasAttribute("data-view-focus")).toBe(false);
+    expect(screen.getByRole("button", { name: "General" }).hasAttribute("data-view-focus")).toBe(true);
+  });
+
+  it("fuzzy-matches Accounts and Phone words and hides unmatched panels when only a row matches", () => {
+    view();
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+
+    fireEvent.change(search, { target: { value: "azdev" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeTruthy();
+    expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "read code" } });
+    expect(screen.getByText("Code in PRs and branches")).toBeTruthy();
+    expect(screen.queryByText("The Azure DevOps sign-in")).toBeNull();
+    expect(screen.queryByText("Local checkouts")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "paph" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Phone" })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "keep this computer awake" } });
+    expect(screen.getByText("Keep this computer awake")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Pair your phone" })).toBeNull();
+  });
+
+  it("keeps the worktree switch usable when a git project's Claude settings fail to parse", async () => {
+    const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
+    const projects: Project[] = [
+      {
+        path: "/home/me/broken-git",
+        name: "broken-git",
+        lastUsed: Date.now(),
+        sessions: 1,
+        overrides: { error: "Unexpected token" },
+        newWorktree: false,
+      },
+      {
+        path: "/home/me/broken-plain",
+        name: "broken-plain",
+        lastUsed: Date.now(),
+        sessions: 1,
+        overrides: { error: "Unexpected token" },
+      },
+    ];
+    view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.queryByRole("button", { name: "Change broken-plain" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change broken-git" }));
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(screen.getByText(/Model and mode are unavailable until the project's settings file parses\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Always start in a new worktree" }));
+    await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/broken-git", "newWorktree", "on"));
+  });
+
+  it("wraps native selects in .kd-select and lists sessionShortcuts under Keyboard without the stale note", () => {
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(screen.getByRole("combobox", { name: "Working spinner" }).closest(".kd-select")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+    expect(screen.getByText("Scroll the chat to the top")).toBeTruthy();
+    expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
   });
 });
