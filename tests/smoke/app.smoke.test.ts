@@ -842,7 +842,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
         ?.items.find((item) => item.role === "help")
         ?.submenu?.items.map((item) => item.label),
     );
-    expect(help).toEqual(["Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
+    expect(help).toEqual(["Tour", "", "Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
   });
 
   it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
