@@ -166,6 +166,59 @@ export function sprint51(now: number): SprintFound {
   };
 }
 
+const LONG = " when a customer has several open orders in different currencies and one of them is on hold";
+/** What an author wrote with a list and code in it. */
+export const RECEIPT = {
+  format: "html",
+  text: "<h3>What to change</h3><ul><li><b>Page:</b> The receipt from <code>mail/receipt.html</code> in <code>shop-web</code> (also <code>mail/refund.html</code>)</li><li><b>Font:</b> <code>assets/fonts/receipt/receipt-regular-latin-extended.woff2</code></li></ul><p>Prices line up on the right, and the total stands on its own line.</p>",
+} as const;
+
+/** Sprint 51 as a real one looks: long names, three middle columns with 4, 17 and 0 tasks, and 25 items without any. */
+export function fullSprint(now: number): SprintFound {
+  const found = sprint51(now);
+  if (!found.sprint) throw new Error("No sprint to fill");
+  const { sprint } = found;
+  const [first] = sprint.items;
+  if (!first) throw new Error("No item to fill the sprint with");
+  const longer = <T extends { title: string }>(i: T): T => ({ ...i, title: `${i.title}${LONG}` });
+  const steps = [
+    ...Array<string>(12).fill("To do"),
+    ...Array<string>(4).fill("Doing"),
+    ...Array<string>(17).fill("In review"),
+    ...Array<string>(14).fill("Done"),
+  ];
+  const category = { "To do": "proposed", Doing: "inProgress", "In review": "resolved", Done: "finished" } as const;
+  const all = sprint.items.flatMap((i) => i.tasks);
+  const tasks = steps.map((state, n) => {
+    const like = all[n % all.length] ?? first;
+    return {
+      ...longer(like),
+      ...{ id: 90500 + n, state, column: state, category: category[state as keyof typeof category] },
+    };
+  });
+  // Tasks of one item stand two in a row, so a column has many groups.
+  const parents = sprint.items.map((i, n) => ({
+    ...longer(i),
+    column: null,
+    tasks: tasks.filter((_, t) => Math.floor(t / 2) % sprint.items.length === n),
+  }));
+  const bare = Array.from({ length: 25 }, (_, n) => ({
+    ...longer(sprint.items[n % sprint.items.length] ?? first),
+    ...{ id: 9200 + n, column: null, tasks: [] },
+  }));
+  const name = "Sprint 51 - Winter release";
+  return {
+    ...found,
+    sprints: found.sprints.map((s) => (s.id === sprint.id ? { ...s, name } : s)),
+    sprint: {
+      ...sprint,
+      name,
+      columns: ["To do", "Doing", "In review", "Test", "Done"].map((c) => ({ name: c, done: c === "Done" })),
+      items: [...parents, ...bare],
+    },
+  };
+}
+
 /** Board connect-missing: a token without Work Items (Read & write), which only reading can tell. */
 export const MISSING: TokenRights = { workItems: "missing", teams: "has", builds: "has", code: "has", identity: "has" };
 

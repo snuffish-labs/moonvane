@@ -13,28 +13,52 @@
   justify-content: center;
   gap: var(--space-2);
 }
+/* Out of room, whole controls move to the next row: neither the arrows nor a choice's segments stack. */
 .kd-sprint-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--control-md);
-}
-.kd-sprint-head > .kd-sprint-nav {
-  margin-right: auto;
-}
-.kd-sprint-nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--control-md);
+}
+.kd-sprint-head > .kd-sprint-nav {
+  max-width: 100%;
+  margin-right: auto;
+}
+.kd-sprint-head .kd-segmented {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* The choice and its key chip. */
+.kd-sprint-shows {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-sprint-nav {
+  display: flex;
+  align-items: center;
   gap: var(--space-1);
+}
+.kd-sprint-nav > * {
+  flex: none;
 }
 .kd-sprint-menu {
   max-height: min(60vh, 480px);
   overflow-y: auto;
 }
 .kd-button.kd-sprint-name {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--fg);
   font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-sprint-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-sprint-figure {
   color: var(--fg-2);
@@ -180,6 +204,7 @@
 }
 .kd-sprint-task .kd-list-title {
   font: inherit;
+  white-space: normal;
 }
 .kd-sprint-task > svg {
   flex: none;

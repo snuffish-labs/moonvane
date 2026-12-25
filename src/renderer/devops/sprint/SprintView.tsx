@@ -347,17 +347,19 @@ function Choices({ look, onLook }: { look: SprintLook; onLook: (look: SprintLook
         ]}
         onChange={(to) => onLook({ ...look, mine: to === "mine" })}
       />
-      <Choice
-        label="How the sprint shows"
-        className="kd-sprint-mode"
-        value={look.mode}
-        options={[
-          ["items", "Items"],
-          ["board", "Board"],
-        ]}
-        onChange={(mode) => onLook({ ...look, mode })}
-      />
-      <Kbd keys="B" />
+      <span className="kd-sprint-shows">
+        <Choice
+          label="How the sprint shows"
+          className="kd-sprint-mode"
+          value={look.mode}
+          options={[
+            ["items", "Items"],
+            ["board", "Board"],
+          ]}
+          onChange={(mode) => onLook({ ...look, mode })}
+        />
+        <Kbd keys="B" />
+      </span>
     </>
   );
 }

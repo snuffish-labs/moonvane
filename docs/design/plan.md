@@ -1065,6 +1065,15 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC11.** Show the picked task beside the sprint board (board *sprint-board*)
   ([#1294](https://github.com/snuffish-labs/moonvane/issues/1294))
 
+## DV · A calm DevOps section
+
+With real, full data the DevOps views look messy: long titles, long descriptions and uneven columns
+([#1670](https://github.com/snuffish-labs/moonvane/issues/1670)). First what is broken, then a design for the whole
+section, picked from three directions; its steps come after the pick.
+
+- ✓ **DV1.** Keep long titles, lists and the sprint's head whole on the Sprint tab
+  ([#1671](https://github.com/snuffish-labs/moonvane/issues/1671)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
