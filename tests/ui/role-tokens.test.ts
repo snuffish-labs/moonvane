@@ -36,7 +36,7 @@ function usedVariables(text: string): string[] {
 }
 
 // Set by ui-sdk's popup positioning on the popup element, not by our code.
-const library = new Set(["--anchor-width", "--available-height"]);
+const library = new Set(["--anchor-width", "--available-height", "--available-width"]);
 
 describe("role tokens only", () => {
   it("finds hex, colour functions and Catppuccin variables, and leaves role tokens alone", () => {

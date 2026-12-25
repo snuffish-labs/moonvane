@@ -1,7 +1,9 @@
-// Naming someone in a comment on a work item: whom it can name, and the list that `@` opens (board item-mention).
+// Naming someone in a comment on a work item: whom it can name, and the list that `@` opens (board item-mention), or
+// `#` and `!` for what it can link (board item-link).
 
 import {
   type ItemComment,
+  type Linkable,
   type Mention,
   mentionsIn,
   type Person,
@@ -17,12 +19,15 @@ import {
   TriggerMenuList,
   TriggerMenuStatus,
 } from "@ui-sdk/react/trigger-menu";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { GitPullRequest } from "lucide-react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Found } from "../../../ui/components/Found.js";
 import { errorText } from "../../error-text.js";
 import { fuzzyMatch, ranked } from "../../fuzzy.js";
 import { Avatar } from "../../pulls/Avatar.js";
+import { TypeIcon } from "../TypeIcon.js";
+import type { LinkSearch } from "./Links.js";
 import { sendKey } from "./SendFrame.js";
 import "./mention.css";
 
@@ -75,7 +80,45 @@ export const namedIn = (text: string, people: People): { mentions: Mention[]; re
 });
 
 // A name has a few words. The list draws the matches itself, so nothing is left to filter.
-const AT: TriggerDefinition[] = [{ char: "@", spaces: 3, pattern: /\S/, filter: false }];
+const AT: TriggerDefinition = { char: "@", spaces: 3, pattern: /\S/, filter: false };
+
+/** One the list shows: its value is its sign and number, and `query` is what found it. */
+type Listed = { value: string; label: string; linkable: Linkable; query: string };
+
+const listed = (linkable: Linkable, query: string): Listed => ({
+  value: `${linkable.sign}${linkable.id}`,
+  label: String(linkable.id),
+  linkable,
+  query,
+});
+
+/** Opens the list of what `sign` links, with what its words or number find. */
+const linkTrigger = (sign: "#" | "!", { find }: Pick<LinkSearch, "find">): TriggerDefinition => ({
+  char: sign,
+  spaces: 3,
+  pattern: /\S/,
+  items: async (query) => (await find(sign, query)).map((one) => listed(one, query)),
+});
+
+/** An item or a pull request in the list: what it is, its number and its title. */
+function LinkRow({ value, label, linkable, query }: Listed) {
+  const at = fuzzyMatch(query, [linkable.title])?.marks[0];
+  return (
+    <TriggerMenuItem value={value} label={label} className="kd-mention-row">
+      {linkable.sign === "#" ? (
+        <TypeIcon type={linkable.type} />
+      ) : (
+        <GitPullRequest size={14} role="img" aria-label="Pull request" />
+      )}
+      <span className="kd-mention-id">{value}</span>
+      <span>
+        <Found text={linkable.title} at={at} from={0} />
+      </span>
+    </TriggerMenuItem>
+  );
+}
+
+const LISTS: Record<string, string> = { "@": "People", "#": "Work items", "!": "Pull requests" };
 
 /** Who `query` could mean, best first; nobody once it is someone's whole name, or a name that two of them have. */
 function suggested(query: string, people: readonly Teammate[]): Teammate[] {
@@ -86,12 +129,23 @@ function suggested(query: string, people: readonly Teammate[]): Teammate[] {
 }
 
 /** The field of a comment. While its list is open, the arrows, ↵, ⇥ and Esc are the list's. */
-export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { people: People }) {
-  const { people, onKeyDown, ...field } = props;
+export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { people: People; links: LinkSearch }) {
+  const { people, links, onKeyDown, ...field } = props;
+  const { find } = links;
+  const triggers = useMemo(() => [AT, linkTrigger("#", { find }), linkTrigger("!", { find })], [find]);
+  const [sign, setSign] = useState("@");
   // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const open = useRef(false);
   return (
-    <TriggerMenu triggers={AT} onOpenChange={(next) => (open.current = next)}>
+    <TriggerMenu
+      triggers={triggers}
+      onOpenChange={(next) => (open.current = next)}
+      onQueryChange={(_, { trigger }) => setSign(trigger)}
+      onSelect={(_, chosen) => {
+        // Until the list has what was typed since, ↵ mustn't put what an earlier number or word found in its place.
+        if ("query" in chosen.item && chosen.item.query !== chosen.match.query) chosen.preventDefault();
+      }}
+    >
       <TriggerMenuInput
         {...field}
         onKeyDown={(e) => {
@@ -99,22 +153,24 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
           onKeyDown?.(e);
         }}
       />
-      {String(field.value).includes("@") && (
+      {/[@#!]/.test(String(field.value)) && (
         <div className="kd-sr-only">
           <TriggerMenuStatus />
         </div>
       )}
       <TriggerMenuContent className="kd-mention" side="bottom" align="start" sideOffset={8}>
-        <TriggerMenuList aria-label="People">
-          {({ query }) =>
-            suggested(query, people.all).map((p) => (
-              <TriggerMenuItem key={p.id} value={p.id} label={p.name} className="kd-mention-row">
-                <Avatar name={p.name} avatar={p.avatar} />
-                <span>
-                  <Found text={p.name} at={fuzzyMatch(query, [p.name])?.marks[0]} from={0} />
-                </span>
-              </TriggerMenuItem>
-            ))
+        <TriggerMenuList aria-label={LISTS[sign]}>
+          {({ trigger, query, items }) =>
+            trigger !== "@"
+              ? (items as Listed[]).map((one) => <LinkRow key={one.value} {...one} />)
+              : suggested(query, people.all).map((p) => (
+                  <TriggerMenuItem key={p.id} value={p.id} label={p.name} className="kd-mention-row">
+                    <Avatar name={p.name} avatar={p.avatar} />
+                    <span>
+                      <Found text={p.name} at={fuzzyMatch(query, [p.name])?.marks[0]} from={0} />
+                    </span>
+                  </TriggerMenuItem>
+                ))
           }
         </TriggerMenuList>
       </TriggerMenuContent>

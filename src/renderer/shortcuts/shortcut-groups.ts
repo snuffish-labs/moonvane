@@ -256,6 +256,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         },
         { keys: "R", name: "Write in the discussion, on a work item's page and in Threads" },
         { keys: "@", name: "Name someone, in a comment on a work item" },
+        { keys: "#", name: "Link a work item, in a comment on one" },
+        { keys: "!", name: "Link a pull request, in a comment on a work item" },
         { keys: "M", name: "Move the work item to another state or sprint, from its page or the board" },
         { keys: "D", name: "Have Claude draft a reply, in Threads" },
         { keys: "P", name: "Show or hide the earlier messages of a long discussion, in Threads" },

@@ -103,7 +103,8 @@ item again. To change anything but the discussion, press **Open in Azure DevOps*
 1. On an item's page or in **Threads**, press R and write. To name someone, type `@` and the start of their
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
-2. Press ⌘↵. A sheet shows the item, the comment and who gets an email. Nothing is sent yet.
+   To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
+2. Press ⌘↵. A sheet shows the item, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.

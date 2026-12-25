@@ -7,6 +7,7 @@ import type {
   Inbox,
   ItemHistory,
   KnownSprint,
+  Linkable,
   Made,
   Moved,
   NewComment,
@@ -114,6 +115,7 @@ export type BridgeData = {
   found?: FoundWork;
   /** Who can get them. */
   teammates?: Teammate[];
+  linkables?: Linkable[];
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -607,6 +609,11 @@ export function installBridge(data: BridgeData): void {
       split: async () => data.split ?? refused(),
       teammates: async () => data.teammates ?? refused(),
       people: async () => data.teammates ?? [],
+      linkables: async (_, { sign, query }) =>
+        (data.linkables ?? []).filter((one) => {
+          if (one.sign !== sign) return false;
+          return /^\d+$/.test(query) ? one.id === Number(query) : one.title.toLowerCase().includes(query.toLowerCase());
+        }),
       createTasks: async () => data.tasksMade ?? refused(),
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: async ({ id }, upTo) => {

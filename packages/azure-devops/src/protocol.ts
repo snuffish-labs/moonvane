@@ -34,7 +34,8 @@ export type {
 export type { ReplyDraft, Summary } from "./item-words.js";
 export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
-export { type Mention, mentionsIn, type Person } from "./mentions.js";
+export type { Link, LinkAsk, Linkable } from "./links.js";
+export { type Mention, mentionsIn, type Person, type Reference, referencesIn } from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";

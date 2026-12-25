@@ -1,7 +1,7 @@
 // Writing in an item's discussion (plan DO11, decision 0059): the box, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
-import type { ItemComment, Mention, ReplyDraft, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { ItemComment, Link, Mention, ReplyDraft, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -12,6 +12,7 @@ import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { useGone } from "../../use-gone.js";
 import { isOurs } from "../ours.js";
+import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
@@ -122,6 +123,7 @@ function Field(props: {
   placeholder: string;
   readOnly: boolean;
   people: People;
+  links: LinkSearch;
   /** Null while there is nothing to post, or no way to. */
   post: (() => void) | null;
   onText: (text: string) => void;
@@ -129,7 +131,7 @@ function Field(props: {
   onEditing: (editing: boolean) => void;
   onLeave: () => void;
 }) {
-  const { id, field, written, placeholder, readOnly, people, post, onText, onEditing, onLeave } = props;
+  const { id, field, written, placeholder, readOnly, people, links, post, onText, onEditing, onLeave } = props;
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
     if (e.nativeEvent.isComposing) return;
@@ -144,6 +146,7 @@ function Field(props: {
         <MentionField
           ref={field}
           people={people}
+          links={links}
           rows={1}
           aria-label={`Write to the team on #${id}`}
           placeholder={placeholder}
@@ -157,6 +160,7 @@ function Field(props: {
         {!written && !readOnly && <Kbd keys="R" />}
       </div>
       <UnreadTeam text={written} people={people} />
+      <UnreadLinks error={links.error} />
     </>
   );
 }
@@ -233,12 +237,17 @@ export function Reply(
   },
 ) {
   const { id, item, comments, draft, onDraft, onLate, items, root, onChanged, onLeave, notNow } = props;
-  const { placeholder = "Write to the team, @ to name someone", postShown = false, draftKey = false } = props;
+  const {
+    placeholder = "Write to the team, @ to name someone, # or ! to link",
+    postShown = false,
+    draftKey = false,
+  } = props;
   const field = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(false);
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
   const { written, empty, shows } = standing(draft, editing);
   const people = usePeople(item, comments, written, items);
+  const links = useLinkSearch(item, items);
   const off = !item || item.readOnly !== undefined;
   const post = draft && !empty && !off ? () => setAsking(draft) : null;
   const edit = () => {
@@ -267,7 +276,7 @@ export function Reply(
         <p className="kd-write-text">{written}</p>
       ) : (
         <Field
-          {...{ id, field, written, placeholder, people, post }}
+          {...{ id, field, written, placeholder, people, links, post }}
           readOnly={item?.readOnly !== undefined}
           onEditing={setEditing}
           onLeave={leave}
@@ -291,7 +300,7 @@ export function Reply(
       {asking && item && (
         <SendSheet
           {...{ item, people, onDraft, onLate, onChanged }}
-          comment={items.comment}
+          items={items}
           draft={asking}
           onClose={(how) => {
             onClose(how);
@@ -321,18 +330,21 @@ function saidOf(answer: Answer): string {
   }
 }
 
-/** The text with whom it names marked, as it is sent. */
-function Marked({ text, mentions }: { text: string; mentions: Mention[] }) {
-  const ends = mentions.map((m) => m.at + 1 + m.name.length);
+/** The text with whom it names and what it links marked, as it is sent. */
+function Marked({ text, mentions, links }: { text: string; mentions: Mention[]; links: Link[] }) {
+  const marks = [
+    ...mentions.map(({ at, name }) => ({ at, end: at + 1 + name.length })),
+    ...links.map(({ at, id }) => ({ at, end: at + 1 + String(id).length })),
+  ].sort((a, b) => a.at - b.at);
   return (
     <p className="kd-send-text">
-      {mentions.map((m, i) => (
-        <span key={m.at}>
-          {text.slice(ends[i - 1] ?? 0, m.at)}
-          <b>@{m.name}</b>
+      {marks.map(({ at, end }, i) => (
+        <span key={at}>
+          {text.slice(marks[i - 1]?.end ?? 0, at)}
+          <b>{text.slice(at, end)}</b>
         </span>
       ))}
-      {text.slice(ends.at(-1) ?? 0)}
+      {text.slice(marks.at(-1)?.end ?? 0)}
     </p>
   );
 }
@@ -343,17 +355,19 @@ function SendSheet(
     item: WorkItemDetails;
     people: People;
     draft: Draft;
-    comment: ItemsBridge["comment"];
+    items: ItemsBridge;
     onChanged: () => void;
     onClose: (how: "sent" | "unsent") => void;
   },
 ) {
-  const { item, draft, onDraft, onLate, comment, onChanged, onClose } = props;
+  const { item, draft, onDraft, onLate, items, onChanged, onClose } = props;
   const text = draft.text.trim();
   // Only the team can still come: anyone new on the item isn't whom you saw it name.
   const [people, setPeople] = useState(props.people);
   if (people.team === "reading" && props.people.team !== "reading") setPeople(props.people);
-  const { mentions, reading } = namedIn(text, people);
+  const { mentions, reading: readingTeam } = namedIn(text, people);
+  const { numbered, links, reading: readingLinks } = useLinks(item, text, mentions, items);
+  const reading = readingTeam || readingLinks;
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   // Nothing more can come of this sheet: Send goes, and Close is left.
@@ -369,7 +383,7 @@ function SendSheet(
     if (busy || over || reading) return;
     setBusy(true);
     setAnswer(null);
-    comment(item, { draft: draft.id, text, mentions }).then(
+    items.comment(item, { draft: draft.id, text, mentions, ...(links.length > 0 && { links }) }).then(
       (sent) => {
         // What waits is listed over the page.
         if (sent.state === "sent" || sent.state === "waits") {
@@ -406,12 +420,13 @@ function SendSheet(
         </dd>
         <dt>Comment</dt>
         <dd>
-          <Marked text={text} mentions={mentions} />
+          <Marked {...{ text, mentions, links }} />
         </dd>
         <dt>Mentions</dt>
         <dd>
           <Named {...{ text, people }} />
         </dd>
+        <Linked numbered={numbered} />
       </dl>
       {answer && (
         <p className="kd-sheet-note kd-sheet-error" role="alert">

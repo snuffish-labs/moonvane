@@ -26,6 +26,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Titles are longer than names. */
+.kd-mention[data-trigger="#"],
+.kd-mention[data-trigger="!"] {
+  width: calc(2 * var(--menu));
+  max-width: var(--available-width);
+}
+.kd-mention-row > svg {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-mention-id {
+  flex: none;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
 .kd-mention-row > .kd-pulls-avatar {
   background: var(--fg-3);
 }

@@ -1114,6 +1114,9 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
   [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Picked on 2026-12-25 from three drawn directions:
   1, *At the @*.
 
+- ✓ **DV12.** Link items with `#` and pull requests with `!` in a comment, from the same list
+  ([#1720](https://github.com/snuffish-labs/moonvane/issues/1720)).
+
 ## PV · Pull requests as a list with the picked one beside it
 
 The Pull requests view left large parts of an open row empty and was hard to follow

@@ -393,6 +393,14 @@ export const itemData: BridgeData = {
     { id: "JF", name: "Jon Falk" },
     { id: "MR", name: "Mikael Roos" },
   ],
+  linkables: [
+    ...[story, ITEMS["item-bug"], stops].map(({ id, title, type }) => ({
+      ...{ sign: "#" as const, id, title, type },
+      project: "Payments",
+    })),
+    { sign: "!", id: 1493, title: "Retry declined card payments", project: "Payments", repositoryId: "r1" },
+    { sign: "!", id: 1468, title: "Mask card data in logs", project: "Payments", repositoryId: "r1" },
+  ],
   work,
   items: Object.fromEntries(Object.values(ITEMS).map((item) => [item.id, item])),
   checks: { 9012: CHECK },

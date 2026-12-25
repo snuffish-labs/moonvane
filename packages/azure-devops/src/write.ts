@@ -4,6 +4,7 @@
 import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
 import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
+import { type Link, linkOf, linkUrl } from "./links.js";
 import type { Mention } from "./mentions.js";
 import { type AskedField, askedOf } from "./moves.js";
 import { listOf } from "./work.js";
@@ -14,11 +15,12 @@ const COMMENTS_API = "api-version=7.1-preview.4";
 const PAGE = 50;
 
 /**
- * A comment as the sheet shows it, with every place it names someone, in order. `draft` names this one while it is
+ * A comment as the sheet shows it, with every place it names someone or links something, in order. `draft` names this one while it is
  * tried again, also with its text changed.
  */
 export type ReplyTo = Said & { draft: string };
-type Said = { text: string; mentions: Mention[] };
+/** `links` is absent when it links nothing, as in what waits since before there were any. */
+type Said = { text: string; mentions: Mention[]; links?: Link[] };
 
 /** A comment that got no answer: each text of it that was sent, and as whom, and the newest comment before the first. */
 export type SentBefore = { tries: Try[]; after: number };
@@ -43,14 +45,29 @@ const isMention = (value: unknown): value is Mention =>
   typeof value.name === "string" &&
   Number.isInteger(value.at);
 
-/** Whether each stands in `text` where it says, after the one before: nobody is named whom the text doesn't show. */
-function standIn(text: string, mentions: Mention[]): boolean {
+/** The words that are a link in what is sent, in order: whom it names, and what it links. */
+const marksIn = ({ mentions, links = [] }: Said) =>
+  [
+    ...mentions.map(({ id, name, at }) => ({ at, words: `@${name}`, person: id })),
+    ...links.map((link) => ({ at: link.at, words: `${link.sign}${link.id}`, link })),
+  ].sort((a, b) => a.at - b.at);
+
+/** Whether each stands in the text where it says, after the one before: nothing is named that the text doesn't show. */
+function standIn(said: Said): boolean {
   let from = 0;
-  return mentions.every(({ name, at }) => {
-    const free = at >= from && name.trim() !== "" && text.startsWith(`@${name}`, at);
-    from = at + 1 + name.length;
+  return marksIn(said).every(({ words, at }) => {
+    const free = at >= from && words.slice(1).trim() !== "" && said.text.startsWith(words, at);
+    from = at + words.length;
     return free;
   });
+}
+
+/** What a comment links: null when that isn't a list of links. */
+function linksOf(value: unknown): Link[] | null {
+  if (value === undefined) return [];
+  const links = Array.isArray(value) ? value.map(linkOf) : [null];
+  const all = links.filter((link) => link !== null);
+  return all.length === links.length ? all : null;
 }
 
 function saidOf(value: unknown): Said {
@@ -58,9 +75,13 @@ function saidOf(value: unknown): Said {
     const { text } = value;
     const named = Array.isArray(value.mentions) && value.mentions.every(isMention) ? value.mentions : null;
     const mentions = named?.map(({ id, name, at }) => ({ id, name, at }));
-    if (mentions && standIn(text, mentions)) return { text, mentions };
+    const links = linksOf(value.links);
+    if (mentions && links) {
+      const said: Said = { text, mentions, ...(links.length > 0 && { links }) };
+      if (standIn(said)) return said;
+    }
   }
-  throw new Error("A comment is a text and the people it names");
+  throw new Error("A comment is a text, the people it names and what it links");
 }
 
 /** A comment from the window, checked where it enters main. */
@@ -73,13 +94,15 @@ export function replyToOf(value: unknown): ReplyTo {
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
-/** The text as typed, as HTML: Markdown would change some of it. */
-function htmlOf({ text, mentions }: Said): string {
+/** The text as typed, as HTML: Markdown would change some of it. Azure DevOps links no bare number in HTML. */
+function htmlOf(said: Said, organization: string): string {
+  const { text } = said;
   let html = "";
   let from = text.length - text.trimStart().length;
-  for (const { id, name, at } of mentions) {
-    html += `${escaped(text.slice(from, at))}<a href="#" data-vss-mention="version:2.0,${id}">@${escaped(name)}</a>`;
-    from = at + 1 + name.length;
+  for (const { at, words, ...mark } of marksIn(said)) {
+    const [href, version] = "link" in mark ? [linkUrl(organization, mark.link), "1.0"] : ["#", `2.0,${mark.person}`];
+    html += `${escaped(text.slice(from, at))}<a href="${href}" data-vss-mention="version:${version}">${escaped(words)}</a>`;
+    from = at + words.length;
   }
   // HTML keeps no line breaks, no indents and no spaces after the first.
   const kept = (html + escaped(text.slice(from).trimEnd()))
@@ -184,7 +207,7 @@ export async function postComment(
   auth: string,
   get: typeof fetch,
 ): Promise<Sent> {
-  const now: Try = { html: htmlOf(reply), you };
+  const now: Try = { html: htmlOf(reply, item.organization), you };
   const said = await newest(item, before && before.after, auth, get);
   const earlier = before && arrivedOf(said, before);
   if (earlier) return { state: earlier.html === now.html && earlier.you === you ? "sent" : "arrived" };
@@ -306,7 +329,7 @@ function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Respons
       // Azure DevOps takes a text for HTML unless told.
       ...(markdown ? [{ op: "add", path: `/multilineFieldsFormat/${FIELD[what]}`, value: "Markdown" }] : []),
       ...filled.map(({ field, value }) => add(field, value)),
-      ...(comment ? [add("System.History", htmlOf(comment))] : []),
+      ...(comment ? [add("System.History", htmlOf(comment, item.organization))] : []),
     ],
   });
 }
@@ -342,7 +365,7 @@ async function landed({ item, you, auth, get }: Mover, change: Move | Edit): Pro
     (!unassigns(change) || !fields[ASSIGNED]) &&
     isObject(by) &&
     by.id === you &&
-    (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment))) &&
+    (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment, item.organization))) &&
     // A person comes back as more than the name that was filled in.
     filled.every(({ field, value }) => isObject(fields[field]) || String(fields[field]) === value)
   );

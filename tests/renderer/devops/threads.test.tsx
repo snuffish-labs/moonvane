@@ -127,6 +127,7 @@ function View(props: {
     split: vi.fn(),
     teammates: vi.fn(),
     people: vi.fn(async () => []),
+    linkables: vi.fn(async () => []),
     createTasks: vi.fn(),
     draft,
     sumUp,
@@ -446,7 +447,7 @@ it("keeps what you write with its discussion, also as a read moves that one or y
 
 it("asks for more where you wrote last", () => {
   showReplies();
-  expect(field().placeholder).toBe("Write to the team, @ to name someone");
+  expect(field().placeholder).toBe("Write to the team, @ to name someone, # or ! to link");
   goTo("Item 3");
   expect(field().placeholder).toBe("Write more");
 });

@@ -98,6 +98,8 @@ const toMove = async (p: Page) => {
   await p.getByRole("menuitem", { name: /Resolved/ }).waitFor();
   await p.keyboard.press("3");
   await p.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
+  // Send is off until the sheet shows what the number links.
+  await p.getByRole("dialog").getByText("!1493 Retry declined card payments").waitFor();
 };
 const toEdit = async (p: Page) => {
   await retries(p);
@@ -321,6 +323,17 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       await p.keyboard.press("r");
       await p.keyboard.type("@jo");
       await p.getByRole("option", { name: "Johanna Ek" }).waitFor();
+    },
+  },
+  {
+    board: "item-link",
+    data: items,
+    open: async (p) => {
+      await retries(p);
+      await ready(p);
+      await p.keyboard.press("r");
+      await p.keyboard.type("#card");
+      await p.getByRole("option", { name: /9052/ }).waitFor();
     },
   },
   {

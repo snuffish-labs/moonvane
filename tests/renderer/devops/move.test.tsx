@@ -53,7 +53,10 @@ function show(...answers: (() => Promise<Moved | Waits>)[]) {
   const onChanged = vi.fn();
   const onLate = vi.fn();
   const { unmount } = render(
-    <Page {...{ onChanged, onLate }} items={{ states, sprints, move, edit: vi.fn(), people: async () => [JONAS] }} />,
+    <Page
+      {...{ onChanged, onLate }}
+      items={{ states, sprints, move, edit: vi.fn(), people: async () => [JONAS], linkables: vi.fn(async () => []) }}
+    />,
   );
   return { sent, states, sprints, onChanged, onLate, unmount };
 }

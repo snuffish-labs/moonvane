@@ -11,7 +11,7 @@ const API = "api-version=7.1";
 /** Items read at once: Azure DevOps refuses more. */
 const PAGE = 200;
 /** The largest number an item can have; a query with a larger one is refused. */
-const LARGEST = 2 ** 31 - 1;
+export const LARGEST = 2 ** 31 - 1;
 
 const FIELDS = [
   "System.TeamProject",
@@ -66,6 +66,11 @@ function conditionsOf({ words, done }: WorkSearch, states: States): string[] {
       return `([System.WorkItemType] <> ${quoted(key.slice(0, cut))} OR [System.State] <> ${quoted(key.slice(cut + 1))})`;
     });
   }
+  return titled(words);
+}
+
+/** The conditions that keep to items with every one of the words in their title or as their number. */
+export function titled(words: string): string[] {
   return words
     .trim()
     .split(/\s+/)
@@ -143,17 +148,18 @@ export async function moreWork(
 
 const DATES = { created: "[System.CreatedDate]", changed: "[System.ChangedDate]" };
 
-/** The numbers of the project's items that `where` holds for, the latest by `order` first. */
-async function idsWhere(
+/** The numbers of the project's items that `where` holds for, the latest by `order` first, at most `top`. */
+export async function idsWhere(
   scope: WorkScope,
   where: readonly string[],
   order: WorkSearch["order"],
   auth: string,
   get: typeof fetch,
+  top = MOST,
 ) {
   const all = ["[System.TeamProject] = @project", ...where].join(" AND ");
   const query = `SELECT [System.Id] FROM WorkItems WHERE ${all} ORDER BY ${DATES[order]} DESC`;
-  const url = `${baseOf(scope)}/${encodeURIComponent(scope.projectId)}/_apis/wit/wiql?$top=${MOST}&${API}`;
+  const url = `${baseOf(scope)}/${encodeURIComponent(scope.projectId)}/_apis/wit/wiql?$top=${top}&${API}`;
   const answer = await postJson(url, { query }, auth, get);
   if (!isObject(answer) || !Array.isArray(answer.workItems)) throw new Error("Azure DevOps sent no work items");
   return answer.workItems.flatMap((w) => (isObject(w) && typeof w.id === "number" ? w.id : []));

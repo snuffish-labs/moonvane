@@ -17,6 +17,8 @@ import type {
   ItemHistory,
   KnownItem,
   KnownSprint,
+  LinkAsk,
+  Linkable,
   Linked,
   Made,
   MergeAsk,
@@ -804,6 +806,8 @@ export type ItemsBridge = {
   teammates(item: WorkItemKey): Promise<Teammate[]>;
   /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
   people(item: WorkItemKey): Promise<Teammate[]>;
+  /** What a comment on an item can link (plan DV12): by its number, or by words in the item's project. */
+  linkables(item: WorkItemKey, ask: LinkAsk): Promise<Linkable[]>;
   /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
   /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */

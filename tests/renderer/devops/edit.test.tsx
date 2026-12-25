@@ -66,6 +66,7 @@ async function open(item: WorkItemDetails, ...answers: (() => Promise<Moved>)[])
       split: vi.fn(),
       teammates: vi.fn(),
       people: vi.fn(async () => []),
+      linkables: vi.fn(async () => []),
       createTasks: vi.fn(),
       draft: vi.fn(),
       sumUp: vi.fn(),
