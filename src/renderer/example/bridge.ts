@@ -40,7 +40,7 @@ import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
 import type { ItemFollow } from "../../main/pulls/follows.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import type { Entry, PastAsk } from "../../shared/cards.js";
+import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { DecidedBy } from "../../shared/decided.js";
 import type { MoonVaneBridge, PastSession, SettingsSnapshot } from "../../shared/ipc.js";
@@ -197,7 +197,10 @@ export type BridgeData = {
 export function installBridge(data: BridgeData): void {
   if (Reflect.has(window, "moonvane"))
     throw new Error("This page already has a bridge, so it can't get the example one");
-  const { past, waiting, inbox, diffs } = data;
+  const { past, inbox, diffs } = data;
+  // What waits, and the answers in the outbox with what sends each.
+  let waiting = data.waiting;
+  let sending: { item: Waiting; at: number; leaves: ReturnType<typeof setTimeout> }[] = [];
   // Main gives every session a link.
   const linked = (s: SessionInfo): SessionInfo => ({ link: `link-${s.id}`, ...s });
   const sessions = data.sessions.map(linked);
@@ -225,7 +228,14 @@ export function installBridge(data: BridgeData): void {
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
   let pushDiscussions: (discussions: Discussions) => void = () => undefined;
-  let pushQueue: (waiting: Entry[]) => void = () => undefined;
+  const onQueue = new Set<(waiting: Entry[], sending: Waiting[]) => void>();
+  const pushQueue = (now: Entry[]) => {
+    waiting = now;
+    const held = sending.map((s) => s.item);
+    for (const fn of onQueue) fn(waiting, held);
+  };
+  // What waits from now on, for an example in which a session asks something meanwhile.
+  (window as unknown as { queue: (now: Entry[]) => void }).queue = pushQueue;
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,
@@ -368,13 +378,32 @@ export function installBridge(data: BridgeData): void {
     claudeDefaultModel: async () => "Opus 5.5 · high",
     needsYou: {
       onQueue: (fn) => {
-        pushQueue = (now) => fn(now, []);
+        onQueue.add(fn);
         pushQueue(waiting);
-        return () => undefined;
+        return () => onQueue.delete(fn);
       },
       answer: async () => false,
-      hold: async () => null,
-      undo: async () => false,
+      // As main's outbox holds an answer for the undo window it starts with.
+      hold: async (sessionId, msg) => {
+        const at = waiting.findIndex((e) => "sessionId" in e && e.sessionId === sessionId && e.card.id === msg.id);
+        const item = waiting[at];
+        if (!item || !("sessionId" in item)) return null;
+        const leaves = setTimeout(() => {
+          sending = sending.filter((s) => s.item !== item);
+          pushQueue(waiting);
+        }, 8000);
+        sending = [...sending, { item, at, leaves }];
+        pushQueue(waiting.filter((e) => e !== item));
+        return 8000;
+      },
+      undo: async (cardId) => {
+        const held = sending.find((s) => s.item.card.id === cardId);
+        if (!held) return false;
+        clearTimeout(held.leaves);
+        sending = sending.filter((s) => s !== held);
+        pushQueue(waiting.toSpliced(held.at, 0, held.item));
+        return true;
+      },
       onJump: (fn) => {
         (window as unknown as { jump: typeof fn }).jump = fn;
         return off;

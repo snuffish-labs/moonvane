@@ -164,6 +164,7 @@
   background: none;
   color: var(--fg);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  tab-size: var(--tab-width);
   white-space: pre;
   overflow-x: auto;
 }
@@ -258,6 +259,7 @@
   background: none;
   color: var(--fg);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  tab-size: var(--tab-width);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

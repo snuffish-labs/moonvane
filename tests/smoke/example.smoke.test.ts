@@ -121,7 +121,7 @@ describe("the Tour's example", () => {
     await expect.poll(() => frame.evaluate(reduced)).toBe(true);
   });
 
-  it("shows in the Tour, on a feature's page, and takes the keyboard from no one", async () => {
+  it("shows in the Tour, on a feature's page, plays its demonstration, and takes the keyboard from no one", async () => {
     await page.evaluate('document.getElementById("example")?.remove()');
     await page.getByRole("button", { name: /^Tour/ }).click();
     await page.getByRole("heading", { level: 1 }).waitFor();
@@ -130,8 +130,13 @@ describe("the Tour's example", () => {
       .last()
       .click();
     await page.getByRole("button", { name: "Undo an answer" }).click();
-    const example = page.frameLocator(".kd-tour-room > iframe[data-there]");
-    await example.getByText("Refund emails").first().waitFor({ timeout: 15_000 });
+    // By the Tour's own word: a look into the frame would count as the user going there.
+    const at = (step: string) => page.locator(`.kd-tour-example:has([aria-busy="false"]):has-text("${step}")`);
+    await at("1 of 3").waitFor({ timeout: 15_000 });
+    await page.keyboard.press("ArrowRight");
+    await at("2 of 3").waitFor();
+    await page.keyboard.press("ArrowRight");
+    await at("3 of 3").waitFor();
     expect(await page.evaluate("document.activeElement.textContent")).toBe("Undo an answer");
     await page.keyboard.press("Escape");
     await page.locator(".kd-tour").waitFor({ state: "detached" });
@@ -191,7 +196,8 @@ describe("the Tour's example", () => {
     const { box } = await open();
     await typing;
     expect(await typed()).toBe("not the example's");
-    expect(await alone("document.querySelector('button').focus(), document.hasFocus()")).toBe(false);
+    await alone("document.querySelector('button').focus()");
+    expect(await page.evaluate("document.activeElement.id")).toBe("mine");
     await page.keyboard.type("!");
     expect(await typed()).toBe("not the example's!");
 

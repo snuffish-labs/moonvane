@@ -1917,7 +1917,7 @@ is last.
 - ✓ **TR6.** The example frame, sealed off from your work
   ([#1756](https://github.com/snuffish-labs/moonvane/issues/1756)).
 
-- **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
+- ✓ **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
   ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
 
 - **TR8.** Demonstrations of starting a session and working in one

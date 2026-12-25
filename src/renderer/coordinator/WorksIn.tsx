@@ -4,10 +4,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorksIn as Place } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { useSingleKey } from "../chat/answer-key.js";
 import { errorText } from "../error-text.js";
+import { typing } from "../keys.js";
 import { TabList } from "../surface/TabList.js";
+import { stepTabs } from "../tabs.js";
 import { counted, shortPath } from "../window/sessions.js";
 import { calledIn } from "./folder-names.js";
 import { COORDINATOR_TABS, type CoordinatorTab } from "./place.js";
@@ -89,6 +92,7 @@ export function WorksIn(props: {
   const places = usePlaces(id, paths);
   const [refused, setRefused] = useState<string | null>(null);
   const asking = useRef(false);
+  const strip = useRef<HTMLElement>(null);
   const add = useCallback(() => {
     // The system's folder picker is open already.
     if (asking.current) return;
@@ -102,9 +106,26 @@ export function WorksIn(props: {
       });
   }, [id]);
   useSingleKey(!starting, "⇧a", add);
+  useEffect(() => {
+    if (starting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || typing(e.target) || sheetOpen() || strip.current?.closest("[hidden]")) return;
+      const inTabs =
+        e.target instanceof Element && e.target.getAttribute("role") === "tab" && strip.current?.contains(e.target);
+      stepTabs(e, COORDINATOR_TABS, tab, (next) => {
+        onTab(next);
+        if (inTabs) {
+          const at = COORDINATOR_TABS.indexOf(next);
+          strip.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[at]?.focus();
+        }
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [starting, tab, onTab]);
   return (
     <>
-      <section aria-label="Works in" className="kd-plan-strip kd-works-in" inert={starting}>
+      <section ref={strip} aria-label="Works in" className="kd-plan-strip kd-works-in" inert={starting}>
         <span className="kd-works-in-caps">Works in</span>
         <div className="kd-works-in-folders">
           {folders.map(({ folder, worktrees }) => (
@@ -121,7 +142,7 @@ export function WorksIn(props: {
         <Button variant="quiet" kbd="⇧A" onClick={add}>
           Add a folder
         </Button>
-        <TabList label="Coordinator" items={COORDINATOR_TABS} shown={tab} onShow={onTab} />
+        <TabList label="Coordinator" items={COORDINATOR_TABS} shown={tab} onShow={onTab} variant="underline" kbd="⇥" />
       </section>
       {refused !== null && (
         <p className="kd-works-in-refused" role="alert">

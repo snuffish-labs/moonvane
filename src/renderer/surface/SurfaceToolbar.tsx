@@ -4,6 +4,7 @@ import type { SurfaceSummary } from "@moonvane/dsl";
 import { ChevronDown, MessageSquare, Palette, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
 import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";
 
 const VIEWPORT_OPTIONS: readonly ViewportPreset[] = ["fit", 360, 768, 1280];
@@ -305,7 +306,7 @@ export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: F
           <span className="kd-surf-accept">Accept {recommended}</span>
         </Button>
       )}
-      <Button variant="primary" kbd="⌘↵" onClick={onSend}>
+      <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={onSend}>
         Send
       </Button>
     </footer>
