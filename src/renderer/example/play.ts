@@ -13,6 +13,9 @@ const MOST_WAIT_MS = 4000;
 const LOOK_MS = 25;
 /** Between two things done, for the app to draw the first. */
 const BEAT_MS = 80;
+/** How long nothing is drawn before a step starts, and how long that is waited for. */
+const STILL_MS = 60;
+const MOST_STILL_MS = 1000;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -108,6 +111,18 @@ async function until<T>(look: () => T | undefined, missing: string): Promise<T> 
   }
 }
 
+/** Ends once the page has stopped changing: code gets its colours late, and the cursor in it is then set back. */
+async function still(): Promise<void> {
+  const from = performance.now();
+  let changed = from;
+  const watch = new MutationObserver(() => {
+    changed = performance.now();
+  });
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  while (performance.now() - changed < STILL_MS && performance.now() - from < MOST_STILL_MS) await wait(LOOK_MS);
+  watch.disconnect();
+}
+
 const NAMED: Record<string, string> = {
   ...{ "↵": "Enter", Esc: "Escape", Tab: "Tab", Space: " ", "⌫": "Backspace" },
   ...{ "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight" },
@@ -145,6 +160,8 @@ function pressOn(on: HTMLElement, { key = "", shiftKey }: KeyboardEventInit): vo
 function press(init: KeyboardEventInit): void {
   const on = focused();
   if (on.dispatchEvent(new KeyboardEvent("keydown", init)) && on instanceof HTMLElement) pressOn(on, init);
+  // The browser says it only later. Code that gets its colours before that would put the cursor back where it was.
+  document.dispatchEvent(new Event("selectionchange"));
   on.dispatchEvent(new KeyboardEvent("keyup", init));
 }
 
@@ -325,6 +342,7 @@ export async function play({ does, shows: wanted }: Step, stage: Stage): Promise
   const shows = shownHere(wanted, stage.keys);
   // Else the step would pass without having done anything.
   if (does.length > 0 && find(shows)) throw new Error(`What it should show was there before it.`);
+  if (does.length > 0) await still();
   for (const one of does) await act(one, stage);
   const there = await until(() => find(shows), wordsFor(shows));
   there.scrollIntoView({ block: "nearest" });
