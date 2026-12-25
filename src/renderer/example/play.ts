@@ -57,11 +57,18 @@ function called(name: string, among: string, within: ParentNode = document): HTM
   return (all.find((c) => c.is === name) ?? all.find((c) => c.is.startsWith(name)))?.el;
 }
 
+/** `el`, or for one that leaves its layout to its children, the element that has a box around them. */
+const boxOf = (el: Element | null): Element | null =>
+  el && getComputedStyle(el).display === "contents" ? boxOf(el.parentElement) : el;
+
 /** The innermost shown element that has `text`, also when it is in several parts. */
 function withText(text: string, within: Element = document.body): Element | undefined {
   if (!plain(within.textContent).includes(text)) return undefined;
   const inside = [...within.children].filter((child) => plain(child.textContent).includes(text));
-  if (inside.length === 0) return isShown(within) ? within : undefined;
+  if (inside.length === 0) {
+    const box = boxOf(within);
+    return box && isShown(box) ? box : undefined;
+  }
   for (const child of inside) {
     const found = withText(text, child);
     if (found) return found;
@@ -80,7 +87,13 @@ function find(shown: Shown): Element | undefined {
     );
   }
   const field = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
-  return withText(shown) ?? field.find((f) => plain(f.value || f.placeholder).includes(shown) && isShown(f));
+  // A button drawn as an icon alone has its words in its label.
+  const icons = [...document.querySelectorAll("button[aria-label]")];
+  return (
+    withText(shown) ??
+    field.find((f) => plain(f.value || f.placeholder).includes(shown) && isShown(f)) ??
+    icons.find((b) => nameOf(b).startsWith(shown) && isShown(b))
+  );
 }
 
 /** What `look` finds, once it does; throws `missing` when it never does. */
@@ -295,4 +308,7 @@ export async function play({ does, shows }: Step, stage: Stage): Promise<void> {
   for (const one of does) await act(one, stage);
   const there = await until(() => find(shows), wordsFor(shows));
   there.scrollIntoView({ block: "nearest" });
+  // It also scrolls a name that is cut off, which then shows without its start.
+  for (let on: Element | null = there; on; on = on.parentElement)
+    if (getComputedStyle(on).overflowX === "hidden") on.scrollLeft = 0;
 }
