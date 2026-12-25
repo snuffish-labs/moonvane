@@ -102,10 +102,10 @@ it("lists every open item, with what it is part of, who has it and where it stan
   ];
   const { onOpen } = show(async () => found(items, { total: 214, old: 31 }));
   expect((await screen.findByRole("heading", { name: /214 open/ })).textContent).toBe(
-    "214 open items, 31 of them older than a year",
+    "214 open items, 31 of them older than a year.",
   );
   const [first, second] = screen.getAllByRole("listitem");
-  expect(first?.textContent).toBe("Item 9063 #9063Fewer lost ordersALAnna LindNewSprint 512d");
+  expect(first?.textContent).toBe("Item 9063#9063Fewer lost ordersALAnna LindNewSprint 512d");
   expect(second?.textContent).toContain("No parentSYouNew2d");
   fireEvent.click(within(first as HTMLElement).getByRole("button"));
   expect(onOpen).toHaveBeenCalledWith({ organization: "shop", id: 9063, title: "Item 9063" });
@@ -127,8 +127,38 @@ it("searches once typing rests, and shows only what the last words found", async
   expect(find.mock.calls.map(([s]) => s.words)).toEqual(["", "ref", "refund"]);
   await act(async () => answers.get("refund")?.(found([item(2)], { old: null })));
   await act(async () => answers.get("ref")?.(found([item(3)], { old: null })));
-  expect(screen.getByRole("heading", { name: "1 item with “refund”" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "1 item with “refund”." })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
+});
+
+it("marks the words you look for in the titles it found, and no words while you look for none", async () => {
+  vi.useFakeTimers();
+  const find = vi.fn(async ({ words }: WorkSearch) =>
+    found([item(1, { title: "Refund the order, and the Refunds page" })], words ? { old: null } : {}),
+  );
+  const { field } = show(find);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const marks = () => [...screen.getByRole("listitem").querySelectorAll("mark")].map((m) => m.textContent);
+  expect(marks()).toEqual([]);
+  type(field, "refund order");
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(marks()).toEqual(["Refund", "order", "Refund"]);
+  // A number is found with or without its #, so its # isn't looked for in the title.
+  type(field, "#1 page");
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(marks()).toEqual(["page"]);
+  // The row is still named by its whole title.
+  expect(screen.getByRole("button", { name: "Refund the order, and the Refunds page" })).toBeTruthy();
+});
+
+it("says who has an item on its picture, for a list too narrow for names", async () => {
+  show(async () =>
+    found([item(1, { assigned: { name: "Anna Lind" } }), item(2), item(3, { assigned: { name: "Sam", you: true } })]),
+  );
+  await screen.findByRole("button", { name: "Item 1" });
+  expect(
+    screen.getAllByRole("listitem").map((row) => row.querySelector("[title]:not(button)")?.getAttribute("title")),
+  ).toEqual(["Anna Lind", "Nobody", "You"]);
 });
 
 it("goes to the field on /, to the first row on ↵, and clears on Esc", async () => {
@@ -154,7 +184,7 @@ it("offers Azure DevOps's own search when nothing matches, and to clear the word
   expect(there.getAttribute("href")).toBe(
     "https://dev.azure.com/shop/Payments/_search?type=workitem&text=gift%20%26%20card",
   );
-  expect(screen.getByRole("heading").textContent).toBe("No items with “gift & card”");
+  expect(screen.getByRole("heading").textContent).toBe("No items with “gift & card”.");
   fireEvent.click(screen.getByRole("button", { name: /^Clear/ }));
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
@@ -183,7 +213,7 @@ it("says why the items couldn't be read, and reads them again", async () => {
   show(find);
   expect(await screen.findByText("Couldn't read the items. No network.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
-  await waitFor(() => expect(screen.getByRole("heading").textContent).toBe("Nothing is open"));
+  await waitFor(() => expect(screen.getByRole("heading").textContent).toBe("Nothing is open."));
 });
 
 it("keeps what a later search found when the next page of the one before comes after it", async () => {
@@ -251,16 +281,16 @@ it("says what is new, and the newest that nobody has", () => {
 it("lists done ones too, and what moved last first, from the View menu on V", async () => {
   const find = vi.fn(async (_: WorkSearch) => found([item(1)]));
   show(find);
-  await screen.findByRole("heading", { name: "1 open item" });
+  await screen.findByRole("heading", { name: "1 open item." });
   const pick = async (name: string) => {
     await act(async () => void fireEvent.keyDown(document.body, { key: "v" }));
     fireEvent.click(await screen.findByRole("menuitem", { name }));
   };
   await pick("Moved last");
-  expect(await screen.findByText("“Item 1” moved last, 2d ago.")).toBeTruthy();
+  expect(await screen.findByText("Last moved 2d ago: “Item 1”.")).toBeTruthy();
   expect(find).toHaveBeenLastCalledWith({ words: "", order: "changed", done: false });
   await pick("Done items too");
-  expect(await screen.findByRole("heading", { name: "1 item" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "1 item." })).toBeTruthy();
   expect(find).toHaveBeenLastCalledWith({ words: "", order: "changed", done: true });
   expect(screen.getByRole("button", { name: /^Moved last, open and done/ })).toBeTruthy();
 });

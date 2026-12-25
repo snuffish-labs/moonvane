@@ -240,9 +240,12 @@ A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts li
 
 ## Find any item
 
-Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first.
+Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first, one line each:
+the title and number, what it is part of, who has it, its state, its sprint and when it last moved. Where the panel
+beside the list leaves little room, the list leaves out what it is part of and the sprint, and the panel says both. Hover a picture for the name.
 
-- **Find one.** Press / and type words from its title, or its number. Done items are found too. **Esc** clears the words.
+- **Find one.** Press / and type words from its title, or its number. Done items are found too, and the words are
+  marked in the titles. **Esc** clears the words.
 - **Change the list.** Press V to put what moved last first, or to show done items too.
 
 It looks in titles and numbers only. When nothing matches, **Search there** opens the search in Azure DevOps, which also

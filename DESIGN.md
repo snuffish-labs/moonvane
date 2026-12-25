@@ -592,7 +592,11 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   while the panel shows it whole; without the panel it wraps to two lines and is cut after them, with its number
   beside its first line. A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
-  tone falls under AA on `--surface-high` in Latte.
+  tone falls under AA on `--surface-high` in Latte. *All items* (boards *all-items* and *all-items-found*,
+  `src/renderer/devops/search/AllItems.tsx`) is one group, named by its View button, so its rows start at the list's
+  edge with no name beside them, and a title is one line with or without the panel. Who has an item is their avatar
+  alone, with the name beside it from a list 1500px wide. Beside the panel, a list under 740px leaves out what an
+  item is part of and its sprint rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
 - **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After a flat list's
   sentence, on its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
   in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room

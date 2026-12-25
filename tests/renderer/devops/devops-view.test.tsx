@@ -670,7 +670,7 @@ it("finds in All items, and comes back from an item to the same words and row", 
   fireEvent.click(screen.getByRole("tab", { name: "All items" }));
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find by words or number" });
   fireEvent.change(field, { target: { value: "refund" } });
-  await screen.findByRole("heading", { name: "2 items with “refund”" });
+  await screen.findByRole("heading", { name: "2 items with “refund”." });
   // The window hears about it in an effect, which comes after the heading shows.
   await waitFor(() =>
     expect(onWords).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" }),
