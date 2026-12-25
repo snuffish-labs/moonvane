@@ -58,19 +58,18 @@ const working = () => cart(cartHello(now, true));
 
 /** What main does with the row of a session, as the user asks for it. */
 const keepsRows = (bridge: MoonVaneBridge) => {
-  let mine = row();
-  const change = (rest: Partial<SessionInfo>) => {
-    mine = { ...mine, ...rest };
-    list([mine, ...others]);
+  let rows = [row(), ...others];
+  const change = (id: string, to: (was: SessionInfo) => SessionInfo[]) => {
+    rows = rows.flatMap((s) => (s.id === id ? to(s) : [s]));
+    list(rows);
   };
-  bridge.rename = async (_, title) => change({ title });
-  bridge.markDone = async (_, on) => {
-    const { done: _was, ...rest } = mine;
-    mine = rest;
-    change(on ? { done: true, checked: { tests: "passed", count: 212 } } : {});
-  };
-  bridge.archive = async () => {
-    list(others);
+  bridge.rename = async (id, title) => change(id, (was) => [{ ...was, title }]);
+  bridge.markDone = async (id, on) =>
+    change(id, ({ done: _done, checked: _checked, ...was }) => [
+      { ...was, ...(on && { done: true, checked: { tests: "passed", count: 212 } }) },
+    ]);
+  bridge.archive = async (id) => {
+    change(id, () => []);
     return null;
   };
 };
