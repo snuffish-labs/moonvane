@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { PhoneAt, PhoneShown } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
@@ -6,7 +6,7 @@ import { CardPage } from "./CardPage.js";
 import { follow } from "./follow.js";
 import { ListPage } from "./ListPage.js";
 import { useNotify } from "./notify.js";
-import { SessionPage } from "./SessionPage.js";
+import { ClosedSession, SessionPage } from "./SessionPage.js";
 
 type Shown =
   | { view: "pair" }
@@ -31,6 +31,7 @@ export function PhonePage() {
   const [at, setAt] = useState(openedAt);
   const [round, setRound] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [said, setSaid] = useState("");
   const again = useCallback(() => setRound((n) => n + 1), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another round follows anew.
   useEffect(
@@ -59,29 +60,44 @@ export function PhonePage() {
   if (shown.view === "page") {
     const { heardAt, lost, of, shown: now } = shown;
     const heard = { computer: now.computer, heardAt, lost };
-    // The list came with every page; what you just opened comes in a moment.
-    if (at === LIST || of !== at) return <ListPage list={now} notify={notify} onOpen={setAt} {...heard} />;
     const back = () => setAt(LIST);
-    if (at.card !== null || !now.session)
-      return (
+    let inner: ReactNode;
+    // The list came with every page; what you just opened comes in a moment.
+    if ((at.session === null && at.card === null) || of !== at) {
+      inner = <ListPage list={now} notify={notify} onOpen={setAt} onSaid={setSaid} {...heard} />;
+    } else if (at.card !== null) {
+      inner = (
         <CardPage
           key={at.card}
           shown={now}
           onBack={back}
           onSession={(session) => setAt({ session, card: null })}
+          onSaid={setSaid}
           {...heard}
         />
       );
-    const { id } = now.session;
+    } else if (!now.session) {
+      inner = <ClosedSession onBack={back} {...heard} />;
+    } else {
+      const { id } = now.session;
+      inner = (
+        <SessionPage
+          key={id}
+          session={now.session}
+          draft={drafts[id] ?? ""}
+          onDraft={(text) => setDrafts((was) => ({ ...was, [id]: text }))}
+          onBack={back}
+          {...heard}
+        />
+      );
+    }
     return (
-      <SessionPage
-        key={id}
-        session={now.session}
-        draft={drafts[id] ?? ""}
-        onDraft={(text) => setDrafts((was) => ({ ...was, [id]: text }))}
-        onBack={back}
-        {...heard}
-      />
+      <main className="kp">
+        <p className="kd-sr-only" aria-live="polite">
+          {said}
+        </p>
+        {inner}
+      </main>
     );
   }
   return (

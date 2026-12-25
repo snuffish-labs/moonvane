@@ -43,7 +43,9 @@ The `CO-*` boards come from [the coordinator's clickable prototype](https://clau
 ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)), at 1440×900 in both themes: one made-up day, a screen per
 state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open. Both were drawn again from the build on
 2026-12-24, after direction *A · One picker for where it runs* that Snuffish picked; its row of buttons wins over the one
-on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards.
+on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards. `CO-pick` is home
+with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
+direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
 `CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-session-taken-back` and `CO-session-done` are a session the
 coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.

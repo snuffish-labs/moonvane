@@ -52,7 +52,7 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
     }
   };
   return (
-    <main className="kp">
+    <>
       <div
         className="kp-body"
         ref={body}
@@ -104,6 +104,18 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
           </button>
         </div>
       </form>
-    </main>
+    </>
+  );
+}
+
+/** Shown when a session viewed on the phone was closed or archived on the computer. */
+export function ClosedSession({ onBack, ...heard }: { onBack: () => void } & Heard) {
+  return (
+    <div className="kp-body">
+      <Top ring="idle" name={null} onBack={onBack} />
+      {heard.lost && <Lost {...heard} />}
+      <h1>Session closed</h1>
+      <p>It was archived or closed on your computer.</p>
+    </div>
   );
 }

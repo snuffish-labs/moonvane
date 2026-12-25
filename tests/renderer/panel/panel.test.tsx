@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Panel, type PanelSession } from "../../../src/renderer/panel/Panel.js";
@@ -121,13 +121,34 @@ describe("the menu-bar answer panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Path A: build uploads in this PR" }));
     expect(answer).toHaveBeenCalledExactlyOnceWith(surface, { surfaceReply: quickSurfaceReply("pr", "a") });
 
-    // One press is a whole answer only when you pick one.
+    // One press is a whole answer only when you pick one; Accept recommended still works.
     cleanup();
-    const { onOpen } = panel([{ ...surface, card: { ...surface.card, multi: true } }]);
+    const multi = panel([{ ...surface, card: { ...surface.card, multi: true } }]);
     expect(screen.getByText("You can pick more than one, in its session.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Path/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Accept recommended" }));
+    expect(multi.answer).toHaveBeenCalledExactlyOnceWith(
+      { ...surface, card: { ...surface.card, multi: true } },
+      { surfaceReply: quickSurfaceReply("pr", "b") },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Open MoonVane" }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("pr");
+    expect(multi.onOpen).toHaveBeenCalledExactlyOnceWith("pr");
+
+    // Zero-choice surface explains to open it in the session and keeps Accept recommended when set.
+    cleanup();
+    const emptySurf = { ...surface, card: { ...surface.card, choices: [] } };
+    const zero = panel([emptySurf]);
+    expect(screen.getByText("Open the surface in its session to review or reply.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Accept recommended" }));
+    expect(zero.answer).toHaveBeenCalledExactlyOnceWith(emptySurf, { surfaceReply: quickSurfaceReply("pr", "b") });
+  });
+
+  it("announces answered cards in an aria-live polite region", async () => {
+    const { container } = render(
+      <Panel waiting={[approval("a")]} problem="" answer={vi.fn(async () => true)} onOpen={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
+    await waitFor(() => expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Approve answered."));
   });
 
   const comment = {

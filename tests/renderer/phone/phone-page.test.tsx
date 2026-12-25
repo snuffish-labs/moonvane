@@ -15,13 +15,13 @@ const LIST: PhoneShown = {
       ...{ ring: "waiting", at: Date.now() - 4 * 60_000 },
     },
   ],
-  sessions: [{ id: "2", session: "2", name: "Checkout copy", line: "Idle", ring: "idle", at: Date.now() }],
+  sessions: [{ id: "2", session: "link-2", name: "Checkout copy", line: "Idle", ring: "idle", at: Date.now() }],
   session: null,
   card: null,
 };
 const words = (text: string) => [{ from: "claude" as const, text }];
 const SESSION: NonNullable<PhoneShown["session"]> = {
-  ...{ id: "2", name: "Checkout copy", ring: "working", line: "Run the tests", at: Date.now() - 6 * 60_000 },
+  ...{ id: "link-2", name: "Checkout copy", ring: "working", line: "Run the tests", at: Date.now() - 6 * 60_000 },
   running: true,
   latest: { words: [{ from: "you", text: "Round once" }, ...words("It is **rounded** once.")] },
   unread: [],
@@ -196,6 +196,7 @@ it("shows a card's whole command and Claude's last words, and goes back to the l
   await press("Allow");
   expect(posted).toEqual([["/api/answer", { session: "1", card: "c1", answer: { decision: "allow" } }]]);
   expect(screen.getByRole("heading", { name: "Needs you" })).toBeDefined();
+  expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Answered Refund table.");
   expect(streams.at(-1)?.path).toBe("/api/list");
 });
 
@@ -240,14 +241,20 @@ it("asks a card's questions one at a time, and sends them together", async () =>
   expect(posted).toEqual([["/api/answer", { session: "1", card: "c1", answer: { answers } }]]);
 });
 
-it("picks one of a surface's choices", async () => {
+it("picks one of a surface's choices and marks the recommended one without preselecting it", async () => {
   const choices = [
     { id: "a", title: "Compact" },
     { id: "b", title: "Wide" },
   ];
-  await open("Refund table", { card: { ...CARD, title: "Which layout?", ask: { kind: "pick", choices } }, session });
+  await open("Refund table", {
+    card: { ...CARD, title: "Which layout?", ask: { kind: "pick", choices, recommended: "b" } },
+    session,
+  });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Answer" }).disabled).toBe(true);
+  const wide = screen.getByRole("button", { name: /^Wide\s*Recommended$/ });
+  expect(wide.getAttribute("aria-pressed")).toBe("false");
   await press("Compact");
-  await press("Wide");
+  await act(async () => void fireEvent.click(wide));
   await press("Answer");
   expect(posted[0]?.[1]).toEqual({ session: "1", card: "c1", answer: { pick: "b" } });
 });
@@ -282,18 +289,46 @@ it("counts down to when an answer goes, and undoes it until then", async () => {
   await press("Undo Refund table");
   expect(posted).toEqual([["/api/undo", { session: "1", card: "c1" }]]);
   expect(screen.getByRole("alert").textContent).toBe(refusal);
+  refusal = null;
+  await press("Undo Refund table");
+  expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Undid Refund table.");
 });
 
 it("shows a session's last turn and sends it what you write, which waits while the turn runs", async () => {
   await open("Checkout copy", { session: SESSION });
+  expect(streams.at(-1)?.path).toBe("/api/list?session=link-2");
   expect(screen.getByText("Round once")).toBeDefined();
   expect(screen.getByText("Run the tests · 6 min")).toBeDefined();
   type("Message Claude", "Then this");
   await press("Send");
-  expect(posted).toEqual([["/api/message", { session: "2", text: "Then this" }]]);
+  expect(posted).toEqual([["/api/message", { session: "link-2", text: "Then this" }]]);
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("");
   act(() => streams.at(-1)?.say({ ...LIST, session: { ...SESSION, unread: ["Then this"] } }));
   expect(screen.getByText("Then this").nextSibling?.textContent).toBe("Goes to Claude when this turn ends");
+});
+
+it("says when an open session was closed or archived on the computer", async () => {
+  await open("Checkout copy", { session: null });
+  expect(screen.getByRole("heading", { name: "Session closed" })).toBeDefined();
+  expect(screen.getByText("It was archived or closed on your computer.")).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "No longer waiting" })).toBeNull();
+});
+
+it("animates only the first working row in the phone list", async () => {
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  act(() =>
+    streams.at(-1)?.say({
+      ...LIST,
+      sessions: [
+        { id: "2", session: "link-2", name: "Checkout copy", line: "Running tests", ring: "working", at: Date.now() },
+        { id: "3", session: "link-3", name: "Cart total", line: "Building", ring: "working", at: Date.now() - 1000 },
+      ],
+    }),
+  );
+  expect(document.querySelectorAll('[data-spinner="working"]')).toHaveLength(1);
+  expect(document.querySelectorAll('[data-spinner="none"]')).toHaveLength(1);
 });
 
 it("keeps what you wrote when it can't be sent, also while you look elsewhere", async () => {
@@ -456,11 +491,11 @@ it("opens what a tapped notification is about, whether the page was open or not"
   render(<PhonePage />);
   await waitFor(() => expect(streams.at(-1)?.path).toBe("/api/list?session=1&card=c1"));
   expect(location.search).toBe("");
-  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "2", card: null } })));
-  await waitFor(() => expect(streams.at(-1)?.path).toBe("/api/list?session=2"));
+  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "link-2", card: null } })));
+  await waitFor(() => expect(streams.at(-1)?.path).toBe("/api/list?session=link-2"));
   act(() => streams.at(-1)?.say({ ...LIST, session: SESSION }));
   type("Message Claude", "Then this");
-  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "2", card: null } })));
+  act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { session: "link-2", card: null } })));
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this");
-  expect(streams.filter((s) => s.path === "/api/list?session=2")).toHaveLength(1);
+  expect(streams.filter((s) => s.path === "/api/list?session=link-2")).toHaveLength(1);
 });
