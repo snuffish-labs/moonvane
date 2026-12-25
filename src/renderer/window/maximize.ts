@@ -2,6 +2,7 @@
 // Whoever draws the part keeps whether it is maximized; this holds what they share: the ways back, and focus.
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { isAside } from "../../ui/sheet-open.js";
 import { typing } from "../keys.js";
 
 /** Asks what covers the shown session's chat to give it back, as the message box's keys do before they focus it. */
@@ -11,9 +12,7 @@ export const uncoverChat = () => window.dispatchEvent(new Event(UNCOVER_CHAT));
 
 /** Whether a layer that Esc closes first is open; one left open in a view that has stepped aside doesn't count. */
 const layerOpen = () =>
-  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
-    (layer) => layer.closest("[hidden]") === null,
-  );
+  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some((layer) => !isAside(layer));
 
 /** What is maximized now, from the outside in: Esc restores the innermost, one at a time. */
 const restores: symbol[] = [];

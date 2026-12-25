@@ -6,6 +6,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { itemData as data, FOLLOWS, HELLO, ITEMS, MOVED, session, story, WAITS, work } from "./item-data.js";
+import { settingsStub } from "./settings-bridge.js";
 
 /**
  * Opens the example items of the DevOps mockups (boards item, item-bug, item-task and item-thin, that one read only)
@@ -217,3 +218,28 @@ it.each([
   },
   60_000,
 );
+
+it("keeps a comment half written on an item while you are in Settings", async () => {
+  const window = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  await window.addInitScript(installBridge, data);
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Meta+Shift+d");
+  await window.getByRole("button", { name: ITEMS.item.title }).click();
+  await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
+  await window.keyboard.press("r");
+  await window.keyboard.type("The order keeps the language");
+  await window.evaluate(settingsStub);
+  await window.locator(".kd-sidebar-settings").click();
+  await window.getByRole("heading", { level: 1, name: "General" }).waitFor();
+  expect(await window.getByText("The order keeps the language").isVisible()).toBe(false);
+  await window.locator(".kd-settings-section[aria-current]").press("Escape");
+  const box = window.locator("textarea:visible, [contenteditable]:visible, input:visible");
+  await box.first().waitFor();
+  const said = await box.evaluateAll((all) => all.map((e) => ("value" in e ? e.value : e.textContent)));
+  expect(said).toContain("The order keeps the language");
+  await window.close();
+});

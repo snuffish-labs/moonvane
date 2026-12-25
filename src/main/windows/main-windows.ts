@@ -1,5 +1,5 @@
 // Main-process controller for MoonVane's windows, page serving, context menus, link guards, tray, answer panel,
-// Settings window, system jump shortcut and application menu.
+// system jump shortcut and application menu.
 // No Electron import: Electron APIs enter through narrow interfaces so unit tests exercise every path directly.
 
 import { readFile } from "node:fs/promises";
@@ -16,7 +16,6 @@ import {
   PAGE_URL,
   PANEL_URL,
   pageFile,
-  SETTINGS_URL,
   staysInSubframe,
   staysInWindow,
   userPresses,
@@ -109,6 +108,8 @@ export interface WebContentsHandle {
   readonly session: {
     addWordToSpellCheckerDictionary(word: string): boolean;
   };
+  isLoadingMainFrame(): boolean;
+  once(event: "did-finish-load", listener: () => void): unknown;
   send(channel: string, ...args: unknown[]): void;
   setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void;
   on(event: "context-menu", listener: (e: unknown, params: ContextMenuEventParams) => void): unknown;
@@ -170,7 +171,6 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   preloads: {
     main: string;
     panel: string;
-    settings: string;
   };
   jumpKey: string;
   jumpChannel: string;
@@ -217,12 +217,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
     answerFromOutside: (sessionId: string, cardId: string, index: number) => void;
     refreshTray: () => void;
   };
-  settingsWindow: {
-    setPendingFind: (find: string) => void;
-    pushSettings: () => Promise<void>;
-    clearPendingFind: () => void;
-  };
-  onWindowsChanged?: (windows: { main: Win | null; panel: Win | null; settings: Win | null }) => void;
+  onWindowsChanged?: (windows: { main: Win | null; panel: Win | null }) => void;
   readPageFile?: (path: string) => Promise<Buffer>;
 }
 
@@ -431,14 +426,13 @@ export function appMenuTemplate(options: {
 const ENDS_AGAIN_MS = 60_000;
 
 /**
- * Owns MoonVane's main window, answer panel, Settings window, menu-bar status ring tray, `app://` page serving,
+ * Owns MoonVane's main window, answer panel, menu-bar status ring tray, `app://` page serving,
  * context menus, link/navigation guards, system jump shortcut, and application menu.
  */
 export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = unknown> {
   private readonly deps: MainWindowsDeps<Win, MenuHandle>;
   private main: Win | null = null;
   private panel: Win | null = null;
-  private settings: Win | null = null;
   private tray: TrayHandle<MenuHandle> | null = null;
   private trayMenu: MenuHandle | null = null;
   /** The main window was closed on macOS, so it is hidden until something opens it. */
@@ -458,12 +452,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     return this.panel;
   }
 
-  get settingsWindow(): Win | null {
-    return this.settings;
-  }
-
   private notifyWindows(): void {
-    this.deps.onWindowsChanged?.({ main: this.main, panel: this.panel, settings: this.settings });
+    this.deps.onWindowsChanged?.({ main: this.main, panel: this.panel });
   }
 
   private showFailure(title: string, context: string): (err: unknown) => void {
@@ -686,7 +676,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
 
   /** Takes MoonVane out of the Dock once only the Spark is left: without it, the Dock icon is the way back. */
   private leaveDock(): void {
-    if (this.closed && this.tray && !this.settings) this.deps.setInDock(false);
+    if (this.closed && this.tray) this.deps.setInDock(false);
   }
 
   showWindow(): void {
@@ -817,60 +807,28 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     }
   }
 
-  /** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
-  openSettings(find?: string): void {
-    if (find !== undefined) this.deps.settingsWindow.setPendingFind(find);
-    if (this.settings) {
-      if (find !== undefined) this.settings.webContents.send("settings:find");
-      this.settings.focus();
-      return;
-    }
-    const w = this.deps.createBrowserWindow({
-      // DESIGN.md: the Settings window is 1120×800.
-      width: 1120,
-      height: 800,
-      title: "Settings",
-      show: false,
-      webPreferences: {
-        preload: this.deps.preloads.settings,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-      },
-    });
-    w.once("ready-to-show", () => w.show());
-    this.openLinksOnPress(w, () => false);
-    this.attachContextMenu(w);
-    // Claude Code's file may have changed in the CLI meanwhile.
-    // Only logged: the window keeps what it shows, and a banner/dialog would take focus on every return.
-    w.on("focus", () =>
-      this.deps.settingsWindow
-        .pushSettings()
-        .catch((err: unknown) => this.deps.log.error("refreshing Settings on focus", err)),
-    );
-    w.on("closed", () => {
-      this.settings = null;
-      this.leaveDock();
-      this.notifyWindows();
-      this.deps.settingsWindow.clearPendingFind();
-    });
-    this.settings = w;
-    this.notifyWindows();
-    this.loadWindow(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
+  /** Settings in the main window, from the application menu (⌘,). */
+  openSettings(): void {
+    this.showWindow();
+    const page = this.main?.webContents;
+    const ask = () => page?.send("settings:open");
+    // A page still loading, at launch or after it ended, would never hear it.
+    if (page?.isLoadingMainFrame()) page.once("did-finish-load", ask);
+    else ask();
   }
 
   /**
-   * Who may read and change the settings, sign-ins and paired phones: the top frame of the main window on MoonVane's
-   * page or of the Settings window on its own, by exact address, so no frame in them and no other page can (decision 1666).
+   * Who may read and change the settings, sign-ins and paired phones: the main window's top frame on MoonVane's page, by
+   * its exact address, so no frame in it and no other page can (decision 1666).
    */
   fromSettings(e: IpcSenderEvent): boolean {
-    const isPageOf = (w: Win | null, url: string) =>
-      w !== null &&
-      e.sender === w.webContents &&
+    return (
+      this.main !== null &&
+      e.sender === this.main.webContents &&
       e.senderFrame !== null &&
-      e.senderFrame === w.webContents.mainFrame &&
-      e.senderFrame.url === url;
-    return isPageOf(this.main, PAGE_URL) || isPageOf(this.settings, SETTINGS_URL);
+      e.senderFrame === this.main.webContents.mainFrame &&
+      e.senderFrame.url === PAGE_URL
+    );
   }
 
   /** Installs MoonVane's application menu. */

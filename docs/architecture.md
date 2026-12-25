@@ -16,14 +16,12 @@ flowchart LR
   subgraph App["MoonVane (Electron)"]
     Main["Main process<br/>src/main/main.ts"]
     Win["Main window<br/>app://kladler"]
-    Set["Settings window<br/>settings.html"]
     Panel["Answer panel<br/>panel.html"]
   end
   Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
   Main --> Win
-  Main --> Set
   Main --> Panel
   Main -->|"utilityProcess.fork"| Host
   Main -->|"utilityProcess.fork"| Sync
@@ -37,7 +35,6 @@ flowchart LR
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
 | Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
-| Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
@@ -70,7 +67,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
-- **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
+- **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, app menu and the native right-click menu. [The window](#the-window)
 
 - **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/main/needs-you/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you: the cards, then what comes from Azure DevOps. [Needs you](#needs-you)
 
@@ -84,7 +81,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -1067,15 +1064,15 @@ claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessio
 `MainSettings` (`src/main/settings/main-settings.ts`) owns MoonVane's settings, key map, Claude Code defaults, project overrides and
 per-window look behind narrow Electron callbacks so tests exercise real files directly. MoonVane's settings live in one
 `settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
-in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
-`moonvane.settings`; main answers only that window and the main window's own page
-([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
+in an inline error banner and the defaults hold. Settings, a view of the main window
+(`src/renderer/settings/SettingsPage.tsx`), reads and changes them through `moonvane.settings`; main answers only the
+main window's own page ([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
 it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
 [settings reference](reference/settings.md).
 
-Claude Code's own settings (model, mode, permissions, projects) are read from its files each time the window asks or
-gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
+Claude Code's own settings (model, mode, permissions, projects) are read from its files each time Settings opens or
+the window gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
 that doesn't parse is never written over. A change to a project is written only into a folder on the recent list,
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from

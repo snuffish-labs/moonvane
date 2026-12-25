@@ -1,7 +1,10 @@
 import type { TeamChoices } from "@moonvane/azure-devops/protocol";
+import type { Page } from "playwright-core";
 import type { Project, SettingsSnapshot } from "../../src/shared/ipc.js";
 import type { PhoneState } from "../../src/shared/phone.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
+import { installBridge, windowReady } from "./bridge.js";
+import { railData } from "./rail-data.js";
 
 const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
@@ -42,17 +45,17 @@ const teams: TeamChoices["teams"] = [
   { ...shop, id: "t3", name: "Platform", yours: { sprint: null, people: 4 } },
 ];
 
-/** Main's side of `window.moonvane` for the Settings page: these answers, and nothing changes. */
+/** Main's side of `window.moonvane.settings`, over the window's own: these answers, and nothing changes. */
 export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() => {
   const phone = ${JSON.stringify(phone)};
   if (phone.code) phone.code.until = Date.now() + 112000;
   const settings = ${JSON.stringify({ ...settings, phone: phoneOn })};
   const teams = ${JSON.stringify(teams)};
   const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
-  window.moonvane = {
+  Object.assign(window.moonvane, {
     settings: {
       onChange(fn) { fn(settings); return () => {}; },
-      onFind() { return () => {}; },
+      onOpen() { return () => {}; },
       set: async () => {},
       repos: async () => [],
       pickRepoCheckout: async () => null,
@@ -88,10 +91,30 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() =>
         openTailscale: async () => {},
       },
     },
-  };
+  });
 })()`;
 
 export const settingsStub = settingsStubWith(
   { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] },
   false,
 );
+
+/** Opens Settings in the built main window at `url`, on the section named, with `stubs` over its bridge. */
+export async function showSettings(
+  page: Page,
+  url: string,
+  section: string,
+  stubs: readonly string[] = [settingsStub],
+): Promise<void> {
+  await page.addInitScript(installBridge, railData(10));
+  for (const stub of stubs) await page.addInitScript(stub);
+  await page.goto(new URL("index.html", url).href);
+  await windowReady(page);
+  // From a session, whose name the status bar then says.
+  await page.keyboard.press("Meta+3");
+  await page.locator('.kd-session[aria-current="true"]').waitFor();
+  await page.locator(".kd-sidebar-settings").click();
+  await page.getByRole("button", { name: section, exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: section }).waitFor();
+  await page.evaluate("document.fonts.ready");
+}

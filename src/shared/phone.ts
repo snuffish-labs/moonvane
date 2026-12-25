@@ -1,4 +1,4 @@
-// What Settings › Phone shows (decision 1651), as main sends it to the Settings window, and what a phone's page gets
+// What Settings › Phone shows (decision 1651), as main sends it to the page, and what a phone's page gets
 // and sends.
 
 import type { LatestTurn, Question, WaitingSurface } from "@moonvane/core/protocol";

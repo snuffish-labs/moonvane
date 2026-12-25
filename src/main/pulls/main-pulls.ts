@@ -31,7 +31,7 @@ const ERRORS_DISMISS = "errors:dismiss";
 /** A view of one of the windows that couldn't be drawn (MoonVaneBridge.viewFailed). */
 const VIEW_FAILED = "view:failed";
 
-/** Settings & daily spend read by the main window (the Settings window owns the rest). */
+/** Settings & daily spend read by the main window (Settings owns the rest). */
 const USAGE_WARNING = "usage:warning";
 const HANDOFF_AT = "handoff:at";
 const SPINNER = "look:spinner";
@@ -351,7 +351,7 @@ export interface ServeUsageDeps {
   now?: () => number;
 }
 
-/** The MoonVane settings and daily spend the main window reads; the Settings window owns the rest. */
+/** The MoonVane settings and daily spend the main window reads; Settings owns the rest. */
 export function serveUsage(deps: ServeUsageDeps): void {
   const { handle, settings, spend } = deps;
   const now = deps.now ?? (() => Date.now());
@@ -490,14 +490,7 @@ export interface ServeSettingsDeps<HandleEvent> {
   fromSettings: (e: HandleEvent) => boolean;
   settingsStore: Pick<
     MainSettings,
-    | "projects"
-    | "setProject"
-    | "openKeyMap"
-    | "snapshot"
-    | "takePendingFind"
-    | "set"
-    | "checkRepoKey"
-    | "setRepoCheckout"
+    "projects" | "setProject" | "openKeyMap" | "snapshot" | "set" | "checkRepoKey" | "setRepoCheckout"
   >;
   repositories: () => NamedRepo[];
   revealLogs: () => void;
@@ -546,10 +539,6 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for MoonVane's page");
     return settingsStore.snapshot();
-  });
-  ipcMain.handle("settings:take-find", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:take-find is only for MoonVane's page");
-    return settingsStore.takePendingFind();
   });
   ipcMain.handle("settings:repos", (e) => {
     if (!fromSettings(e)) throw new Error("settings:repos is only for MoonVane's page");

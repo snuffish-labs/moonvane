@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { type ElectronApplication, _electron as electron } from "playwright-core";
+import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
 
@@ -43,22 +43,20 @@ afterAll(async () => {
   await app?.close();
 });
 
-const SETTINGS_URL = "app://kladler/settings.html";
-
-/** Closes a Settings window an earlier test left open, and waits until main has let go of it. */
-async function closeSettings(): Promise<void> {
-  await app.evaluate(({ BrowserWindow }, url) => {
-    for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL() === url) w.destroy();
-  }, SETTINGS_URL);
-  await expect
-    .poll(() =>
-      app.evaluate(
-        ({ BrowserWindow }, url) => BrowserWindow.getAllWindows().some((w) => w.webContents.getURL() === url),
-        SETTINGS_URL,
-      ),
-    )
-    .toBe(false);
+/** Opens Settings from the application menu, in the window it already has. */
+async function openSettings(): Promise<Page> {
+  const page = await app.firstWindow();
+  const windows = app.windows().length;
+  await app.evaluate(({ Menu }) => {
+    const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+    items.find((i) => i.label === "Settings…")?.click();
+  });
+  await page.getByRole("navigation", { name: "Settings sections" }).waitFor();
+  expect(app.windows()).toHaveLength(windows);
+  return page;
 }
+
+const closeSettings = (page: Page) => page.getByRole("button", { name: "Back to your sessions" }).click();
 
 describe("the built app", () => {
   it("opens one window on MoonVane's renderer, which shows the native session view", async () => {
@@ -159,15 +157,11 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await (await show("off")).getByText("Drawings with code are off").waitFor();
 
     const file = join(profileDir, "settings.json");
-    const opened = app.waitForEvent("window", (w) => w.url() === SETTINGS_URL);
-    await app.evaluate(({ Menu }) => {
-      const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
-      items.find((i) => i.label === "Settings…")?.click();
-    });
-    const settings = await opened;
     const flip = async () => {
-      await settings.getByRole("button", { name: "Sessions" }).click();
+      const settings = await openSettings();
+      await settings.getByRole("button", { name: "Sessions", exact: true }).click();
       await settings.getByRole("switch", { name: "Drawings with code" }).click();
+      await closeSettings(settings);
     };
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": true');
@@ -187,7 +181,6 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(new Set(processes).size).toBe(3);
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
-    await closeSettings();
     // Neither a surface nor its frames were ever the session's, so they leave with the page.
     await page.reload();
   }, 60_000);
@@ -669,14 +662,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
         parentUuid: null,
       })}\n`,
     );
-    const opened = app.waitForEvent("window");
-    await app.evaluate(({ Menu }) => {
-      for (const item of Menu.getApplicationMenu()?.items ?? []) {
-        item.submenu?.items.find((i) => i.label === "Settings…")?.click();
-      }
-    });
-    const settings = await opened;
-    expect(settings.url()).toBe("app://kladler/settings.html");
+    const settings = await openSettings();
     await settings.getByRole("heading", { name: "General" }).waitFor();
     // The file each section saves to, as the boards name it: the home folder shown as ~.
     await settings.getByText(`Saved as you change · ${profileDisplay}/settings.json`).waitFor();
@@ -691,7 +677,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await settings.getByRole("radiogroup", { name: "Open at launch" }).getByText("Home", { exact: true }).click();
     const file = join(profileDir, "settings.json");
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"openAt": "home"');
-    await settings.getByRole("button", { name: "Appearance" }).click();
+    await settings.getByRole("button", { name: "Appearance", exact: true }).click();
     await settings.getByRole("radiogroup", { name: "Theme" }).getByText("Latte", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
     // The file is on disk once the rename lands, but main sets the theme only when its event loop gets back to the
@@ -747,20 +733,20 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await settings.getByTitle("Mauve").click();
     await expect.poll(primary).toBe(mauve);
     // Claude Code's defaults go to Claude Code's own file, not MoonVane's.
-    await settings.getByRole("button", { name: "Sessions" }).click();
+    await settings.getByRole("button", { name: "Sessions", exact: true }).click();
     await settings.getByText("Plan only", { exact: true }).click();
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
     // The session menu's Reset reads the same mode back from Claude Code's file.
     expect(await page.evaluate(`moonvane.claudeDefaultMode(${JSON.stringify(join(home, "project"))})`)).toBe("plan");
-    await settings.getByRole("button", { name: "Permissions" }).click();
+    await settings.getByRole("button", { name: "Permissions", exact: true }).click();
     await settings.getByRole("button", { name: "Remove Bash(npm test)" }).click();
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
     // Projects reads Claude Code's history in main, for the main window's page too.
     expect(JSON.stringify(await page.evaluate("moonvane.settings.projects()"))).toContain("past-project");
-    await settings.getByRole("button", { name: "Projects" }).click();
+    await settings.getByRole("button", { name: "Projects", exact: true }).click();
     await settings.getByText(/^Projects · \d+$/).waitFor();
     // A project's own mode goes to its local file; the window can't name a folder that isn't a project.
     await expect(settings.evaluate(`moonvane.settings.setProject("${home}", "model", "opus")`)).rejects.toThrow(
@@ -773,7 +759,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await settings.getByText("Accept edits in .claude/settings.local.json").waitFor();
     // Keyboard › off lets go of ⌥⌘J for other apps; on takes it back.
     const held = () => app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("Alt+CommandOrControl+J"));
-    await settings.getByRole("button", { name: "Keyboard" }).click();
+    await settings.getByRole("button", { name: "Keyboard", exact: true }).click();
     const jump = settings.getByRole("switch", { name: "Next waiting card from any app" });
     await jump.click();
     await expect.poll(held).toBe(false);
@@ -781,7 +767,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await jump.click();
     await expect.poll(held).toBe(true);
     // Needs you & alerts: the trust card waits, so the badge counts it until the badge is turned off.
-    await settings.getByRole("button", { name: "Needs you & alerts" }).click();
+    await settings.getByRole("button", { name: "Needs you & alerts", exact: true }).click();
     const badge = () => app.evaluate(({ app }) => app.getBadgeCount());
     const before = await badge();
     expect(before).toBeGreaterThan(0);
@@ -796,11 +782,11 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
     // Advanced copies the same diagnostics as Help's menu.
     await app.evaluate(({ clipboard }) => clipboard.writeText(""));
-    await settings.getByRole("button", { name: "Advanced" }).click();
-    await settings.getByRole("button", { name: "Copy diagnostics" }).click();
+    await settings.getByRole("button", { name: "Advanced", exact: true }).click();
+    await settings.getByRole("button", { name: "Copy diagnostics", exact: true }).click();
     await settings.getByText("Copied to the clipboard.").waitFor();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("MoonVane");
-    await settings.close();
+    await closeSettings(settings);
   }, 30_000);
 
   it("switches light or dark from the title bar, saved as Settings' theme", async () => {
@@ -816,19 +802,22 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"theme": "latte"');
   });
 
-  it("opens Settings at the palette's row, also when the Settings window is already open", async () => {
-    // A failed test above can leave Settings open, and then no new window would come.
-    await closeSettings();
+  it("opens Settings at the palette's row, and goes back on Esc", async () => {
     const page = await app.firstWindow();
-    const opened = app.waitForEvent("window");
-    await page.evaluate(`moonvane.openSettings("Permission mode")`);
-    const settings = await opened;
-    const search = settings.getByRole("searchbox", { name: "Search settings" });
+    const ask = async (row: string) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("dialog").getByRole("combobox").fill(row);
+      await page.keyboard.press("Enter");
+    };
+    const search = page.getByRole("searchbox", { name: "Search settings" });
+    await ask("Permission mode");
     await expect.poll(() => search.inputValue()).toBe("Permission mode");
-    await page.evaluate(`moonvane.openSettings("Theme")`);
-    await expect.poll(() => search.inputValue()).toBe("Theme");
-    await expect(page.evaluate(`moonvane.openSettings(42)`)).rejects.toThrow(/short string/);
-    await settings.close();
+    await ask("Working spinner");
+    await expect.poll(() => search.inputValue()).toBe("Working spinner");
+    await page.getByRole("heading", { level: 1 }).first().click();
+    await page.keyboard.press("Escape");
+    await page.locator(".kd-session-view").waitFor();
+    await search.waitFor({ state: "detached" });
   });
 
   it("keeps its profile in its own folder, not loose in the parent config dir", async () => {
@@ -851,23 +840,6 @@ sandbox label="Another" "<p>Beside it</p>"`,
         ?.submenu?.items.map((item) => item.label),
     );
     expect(help).toEqual(["Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
-  });
-
-  it("logs a window whose page died", async () => {
-    await closeSettings();
-    const page = await app.firstWindow();
-    const opened = app.waitForEvent("window");
-    await page.evaluate("moonvane.openSettings()");
-    await opened;
-    const logs = await app.evaluate(({ app }) => app.getPath("logs"));
-    await app.evaluate(({ BrowserWindow }, url) => {
-      const settings = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url);
-      settings?.webContents.forcefullyCrashRenderer();
-    }, SETTINGS_URL);
-    await expect
-      .poll(() => readFileSync(join(logs, "main.log"), "utf8"))
-      .toMatch(/ error \[\w{6}\] the page of app:\/\/kladler\/settings\.html ended: \w+/);
-    await closeSettings();
   });
 
   it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {
@@ -1035,21 +1007,12 @@ describe("the built app, launched again", () => {
   });
 
   it("forgets a trusted folder from Settings › Permissions", async () => {
-    await app.evaluate(({ Menu }) => {
-      for (const item of Menu.getApplicationMenu()?.items ?? []) {
-        item.submenu?.items.find((i) => i.label === "Settings…")?.click();
-      }
-    });
-    // After a launch the menu-bar panel may open late, so the next window isn't always Settings.
-    const settingsWindow = () => app.windows().find((w) => w.url() === "app://kladler/settings.html");
-    await expect.poll(settingsWindow).toBeDefined();
-    const settings = settingsWindow();
-    if (!settings) throw new Error("No Settings window");
-    await settings.getByRole("button", { name: "Permissions" }).click();
+    const settings = await openSettings();
+    await settings.getByRole("button", { name: "Permissions", exact: true }).click();
     await settings.getByRole("button", { name: `Forget ${join(home, "project")}` }).click();
     const file = join(profileDir, "settings.json");
     await expect.poll(() => JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({});
-    await settings.close();
+    await closeSettings(settings);
   }, 30_000);
 
   // Last: Playwright's own page doesn't come back from a crash, so nothing after this could use it.
@@ -1071,6 +1034,10 @@ describe("the built app, launched again", () => {
     await expect
       .poll(() => inWindow("[!!window.before, document.body.innerText]").catch(() => null), { timeout: 30_000 })
       .toEqual([false, expect.stringContaining("MoonVane's window stopped and was drawn again")]);
+    const logs = await app.evaluate(({ app }) => app.getPath("logs"));
+    expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(
+      / error \[\w{6}\] the page of app:\/\/kladler\/ ended: \w+/,
+    );
     const list = "new Promise((r) => { const off = moonvane.sessions((l) => { off(); r(l); }); })";
     expect(await inWindow(list)).toMatchObject([{ id: "1", state: "running", title: "Fix the login" }]);
   }, 60_000);

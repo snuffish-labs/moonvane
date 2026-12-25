@@ -376,7 +376,6 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     openAt: async () => "last",
-    openSettings: async () => {},
     claudeDefaultMode: async () => null,
     claudeDefaultModel: async () => "Opus 5.5 · high",
     needsYou: {
@@ -493,7 +492,7 @@ export function installBridge(data: BridgeData): void {
     viewFailed: async () => "a1b2c3",
     settings: {
       onChange: off,
-      onFind: off,
+      onOpen: off,
       set: refused,
       follow: refused,
       about: refused,

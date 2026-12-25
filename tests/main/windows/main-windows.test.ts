@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
-import { DRAWING_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL, SETTINGS_URL } from "../../../src/main/app/shell.js";
+import { DRAWING_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
 import type { TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import {
   appMenuTemplate,
@@ -47,6 +47,8 @@ interface FakeWindow extends WindowHandle {
   readonly sent: { channel: string; args: unknown[] }[];
   readonly loadedUrls: string[];
   bounds: WindowRect;
+  /** Its page. */
+  loading: boolean;
   destroyed: boolean;
   minimized: boolean;
   maximized: boolean;
@@ -63,6 +65,7 @@ interface FakeWindow extends WindowHandle {
   windowOpenHandler: ((details: { url: string }) => { action: "deny" }) | null;
   emitWindow(event: "ready-to-show" | "leave-full-screen" | "closed" | "focus" | "blur"): void;
   emitClose(): { defaultPrevented: boolean };
+  finishLoad(): void;
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
   emitInput(input: WindowInputEvent): void;
@@ -83,6 +86,7 @@ interface FakeWindow extends WindowHandle {
 function createFakeWindow(options: WindowCreationOptions): FakeWindow {
   const winOnce = new Map<string, (() => void)[]>();
   const winOn = new Map<string, ((...args: unknown[]) => void)[]>();
+  const wcOnce = new Map<string, (() => void)[]>();
   const wcOn = new Map<string, ((...args: unknown[]) => void)[]>();
   const sent: { channel: string; args: unknown[] }[] = [];
   const loadedUrls: string[] = [];
@@ -102,6 +106,13 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
   const webContents: WebContentsHandle = {
     mainFrame,
     session: { addWordToSpellCheckerDictionary: actions.addWord },
+    isLoadingMainFrame: () => win.loading,
+    once(event, listener) {
+      const list = wcOnce.get(event) ?? [];
+      list.push(listener);
+      wcOnce.set(event, list);
+      return webContents;
+    },
     send(channel, ...args) {
       sent.push({ channel, args });
     },
@@ -129,6 +140,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     sent,
     loadedUrls,
     bounds: { x: 0, y: 0, width: options.width, height: options.height },
+    loading: false,
     destroyed: false,
     minimized: false,
     maximized: false,
@@ -228,6 +240,11 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
       for (const fn of winOn.get("close") ?? []) fn(e);
       return { defaultPrevented };
     },
+    finishLoad() {
+      win.loading = false;
+      for (const fn of wcOnce.get("did-finish-load") ?? []) fn();
+      wcOnce.delete("did-finish-load");
+    },
     emitContextMenu(params) {
       for (const fn of wcOn.get("context-menu") ?? []) fn({}, params);
     },
@@ -322,7 +339,6 @@ function createHarness(
     workArea?: WindowRect;
     failWindowLoad?: Error;
     openExternalError?: Error;
-    pushSettingsError?: Error;
   } = {},
 ) {
   const root = tempDir("kladler-main-windows-");
@@ -356,11 +372,6 @@ function createHarness(
   const onMainWindowFocused = vi.fn();
   const answerFromOutside = vi.fn();
   const refreshTray = vi.fn();
-  const setPendingFind = vi.fn();
-  const pushSettings = vi.fn(async () => {
-    if (overrides.pushSettingsError) throw overrides.pushSettingsError;
-  });
-  const clearPendingFind = vi.fn();
   const onWindowsChanged = vi.fn();
 
   const windows = new MainWindows<FakeWindow, FakeMenu>({
@@ -370,7 +381,6 @@ function createHarness(
     preloads: {
       main: join(root, "dist", "preload", "preload.cjs"),
       panel: join(root, "dist", "preload", "preload-panel.cjs"),
-      settings: join(root, "dist", "preload", "preload-settings.cjs"),
     },
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
@@ -433,11 +443,6 @@ function createHarness(
       answerFromOutside,
       refreshTray,
     },
-    settingsWindow: {
-      setPendingFind,
-      pushSettings,
-      clearPendingFind,
-    },
     onWindowsChanged,
   });
 
@@ -476,9 +481,6 @@ function createHarness(
     onMainWindowFocused,
     answerFromOutside,
     refreshTray,
-    setPendingFind,
-    pushSettings,
-    clearPendingFind,
     onWindowsChanged,
   };
 }
@@ -684,7 +686,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       platform: "linux",
       appName: "MoonVane",
       iconsDir: join(closing.root, "icons"),
-      preloads: { main: "p1", panel: "p2", settings: "p3" },
+      preloads: { main: "p1", panel: "p2" },
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
@@ -714,7 +716,6 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       },
       globalShortcut: { isRegistered: () => false, register: () => true },
       alerts: { onMainWindowFocused: vi.fn(), answerFromOutside: vi.fn(), refreshTray: vi.fn() },
-      settingsWindow: { setPendingFind: vi.fn(), pushSettings: vi.fn(async () => {}), clearPendingFind: vi.fn() },
     });
     custom.createWindow(PAGE_URL);
     slowWin.destroyed = true;
@@ -798,7 +799,7 @@ describe("openLinksOnPress and context menus", () => {
     expect(h.openExternal).toHaveBeenLastCalledWith("claude://session/abc");
 
     // will-navigate allows same-origin and blocks off-origin (opening externally only when pressed)
-    expect(w.emitWillNavigate(`${PAGE_ORIGIN}/settings.html`).defaultPrevented).toBe(false);
+    expect(w.emitWillNavigate(`${PAGE_ORIGIN}/panel.html`).defaultPrevented).toBe(false);
     expect(w.emitWillNavigate("https://evil.example").defaultPrevented).toBe(true);
     expect(h.openExternal).toHaveBeenCalledTimes(2);
 
@@ -974,21 +975,6 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(h.setInDock.mock.lastCall).toEqual([false]);
   });
 
-  it("stays in the Dock while Settings is open, and leaves with it only when the main window is closed", () => {
-    const h = createHarness({ platform: "darwin", statusRing: true });
-    const w = h.windows.createWindow(PAGE_URL);
-    h.windows.applyStatusRing();
-    h.windows.openSettings();
-    h.createdWindows.at(-1)?.emitWindow("closed");
-    expect(h.setInDock).not.toHaveBeenCalled();
-
-    h.windows.openSettings();
-    w.emitClose();
-    expect(h.setInDock).not.toHaveBeenCalled();
-    h.createdWindows.at(-1)?.emitWindow("closed");
-    expect(h.setInDock.mock.lastCall).toEqual([false]);
-  });
-
   it("creates and destroys the status ring tray, updates counts/menus, and escapes & on Linux", () => {
     const mac = createHarness({ platform: "darwin", statusRing: true });
     mac.windows.createWindow(PAGE_URL);
@@ -1156,7 +1142,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(from(w.mainFrame, {})).toBe(false);
     expect(from(panel.mainFrame, panel.webContents)).toBe(false);
 
-    for (const url of [PANEL_URL, SETTINGS_URL, `${PAGE_URL}other.html`, "https://example.com/"]) {
+    for (const url of [PANEL_URL, `${PAGE_ORIGIN}/settings.html`, `${PAGE_URL}other.html`, "https://example.com/"]) {
       w.mainFrame.url = url;
       expect(from(w.mainFrame)).toBe(false);
     }
@@ -1165,66 +1151,26 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(from(w.mainFrame)).toBe(false);
   });
 
-  it("opens one Settings window with split preload, forwards find queries, refreshes on focus, and guards senders", async () => {
+  it("opens Settings in the main window, bringing a hidden or minimized one back, and never in a window of its own", () => {
     const h = createHarness();
-    h.windows.openSettings("theme");
-
-    expect(h.setPendingFind).toHaveBeenCalledWith("theme");
-    const sw = h.windows.settingsWindow;
-    expect(sw).not.toBeNull();
-    expect(sw?.options).toMatchObject({
-      width: 1120,
-      height: 800,
-      title: "Settings",
-      show: false,
-      webPreferences: {
-        preload: join(h.root, "dist", "preload", "preload-settings.cjs"),
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-      },
-    });
-    expect(sw?.loadedUrls).toEqual([SETTINGS_URL]);
-    sw?.emitWindow("ready-to-show");
-    expect(sw?.visible).toBe(true);
-
-    // Asking again focuses the same window and notifies settings:find only when find is given
+    const w = h.windows.createWindow(PAGE_URL);
+    w.visible = false;
     h.windows.openSettings();
+    expect(w.visible).toBe(true);
+    expect(w.sent).toEqual([{ channel: "settings:open", args: [] }]);
+    h.windows.openSettings();
+    expect(w.sent).toHaveLength(2);
     expect(h.createdWindows).toHaveLength(1);
-    expect(sw?.focusedCount).toBe(1);
-    expect(sw?.sent).toEqual([]);
-
-    h.windows.openSettings("vim");
-    expect(h.setPendingFind).toHaveBeenLastCalledWith("vim");
-    expect(sw?.sent).toEqual([{ channel: "settings:find", args: [] }]);
-    expect(sw?.focusedCount).toBe(2);
-
-    // Settings window blocks all in-window navigation (even app://)
-    expect(sw?.emitWillNavigate(PAGE_URL).defaultPrevented).toBe(true);
-
-    // Focus refreshes settings
-    sw?.emitWindow("focus");
-    expect(h.pushSettings).toHaveBeenCalledTimes(1);
-
-    // fromSettings checks sender, mainFrame, and exact SETTINGS_URL
-    expect(h.windows.fromSettings({ sender: sw?.webContents, senderFrame: sw?.mainFrame ?? null })).toBe(true);
-    expect(h.windows.fromSettings({ sender: sw?.webContents, senderFrame: { url: PAGE_URL } })).toBe(false);
-    expect(h.windows.fromSettings({ sender: {}, senderFrame: sw?.mainFrame ?? null })).toBe(false);
-    expect(h.windows.fromSettings({ sender: sw?.webContents, senderFrame: null })).toBe(false);
-
-    // Closing clears window and pending find
-    sw?.emitWindow("closed");
-    expect(h.windows.settingsWindow).toBeNull();
-    expect(h.clearPendingFind).toHaveBeenCalledTimes(1);
   });
 
-  it("logs focus refresh errors in Settings without surfacing a modal or banner error", async () => {
-    const h = createHarness({ pushSettingsError: new Error("disk error") });
+  it("asks for Settings once the page has loaded, when it is chosen while the page still loads", () => {
+    const h = createHarness();
+    const w = h.windows.createWindow(PAGE_URL);
+    w.loading = true;
     h.windows.openSettings();
-    h.windows.settingsWindow?.emitWindow("focus");
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(h.onError).not.toHaveBeenCalled();
+    expect(w.sent).toEqual([]);
+    w.finishLoad();
+    expect(w.sent).toEqual([{ channel: "settings:open", args: [] }]);
   });
 
   const submenuOf = (item: MenuItemSpec | undefined): MenuItemSpec[] =>
@@ -1238,6 +1184,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
 
   it("builds the macOS application menu without Reload/Reset Zoom and wires Settings and Help actions", () => {
     const mac = createHarness({ platform: "darwin" });
+    mac.windows.createWindow(PAGE_URL);
     mac.windows.setMenu();
     const macMenu = mac.getAppMenu()?.template ?? [];
     expect(macMenu[0]).toMatchObject({ label: "MoonVane" });
@@ -1255,7 +1202,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
 
     const settingsItem = clickMenuLabel(submenuOf(macMenu[0]), "Settings…");
     expect(settingsItem).toMatchObject({ accelerator: "CommandOrControl+," });
-    expect(mac.windows.settingsWindow).not.toBeNull();
+    expect(mac.createdWindows[0]?.sent).toEqual([{ channel: "settings:open", args: [] }]);
 
     const helpItems = submenuOf(macMenu.find((m) => "role" in m && m.role === "help"));
     expect(clickMenuLabel(helpItems, "Reveal logs")).toBeDefined();

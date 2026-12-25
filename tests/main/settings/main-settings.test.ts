@@ -84,7 +84,6 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   let dark = true;
   let jumpAvailable = true;
   let loginOpen = false;
-  let settingsOpen = true;
 
   const followPulls = vi.fn();
   const phone = vi.fn();
@@ -113,7 +112,6 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     applyStatusRing,
     windows: () => [target],
     sendSettingsChanged: (s) => snapshots.push(s),
-    hasSettingsWindow: () => settingsOpen,
     notifyMain: {
       usageWarning: (p) => usageWarnings.push(p),
       handoffAt: (p) => handoffAts.push(p),
@@ -177,9 +175,6 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     },
     setJumpAvailable: (v: boolean) => {
       jumpAvailable = v;
-    },
-    setSettingsOpen: (v: boolean) => {
-      settingsOpen = v;
     },
   };
 }
@@ -343,20 +338,13 @@ describe("MainSettings", () => {
     expect(h.target.inserted.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("tracks pendingFind, formats tilde paths in snapshot, and validates project overrides", async () => {
+  it("formats tilde paths in snapshot, and validates project overrides", async () => {
     const projectDir = tempDir("kladler-project-");
     const h = harness({
       listHistory: async () => [
         { sessionId: "s1", cwd: projectDir, lastModified: 1000, firstPrompt: "hi", title: "Session", gitBranch: null },
       ],
     });
-
-    h.store.setPendingFind("Keyboard");
-    expect(h.store.takePendingFind()).toBe("Keyboard");
-    expect(h.store.takePendingFind()).toBeNull();
-    h.store.setPendingFind("Vim");
-    h.store.clearPendingFind();
-    expect(h.store.takePendingFind()).toBeNull();
 
     const snap = await h.store.snapshot();
     expect(snap.file).toBe("~/.config/moonvane/settings.json");

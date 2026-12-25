@@ -49,7 +49,6 @@ import type { Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
-import { FIND_MAX } from "../settings/main-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import type { Looked } from "./looked.js";
 import { checkoutOf, onDisk, repositoryIn, repositoryOf } from "./repository.js";
@@ -137,8 +136,7 @@ const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
 /** A surface saved to its project's kit, from the stage or History. */
 const SURFACE_SAVE_TEMPLATE = "surface:save-template";
-/** The palette's Open Settings, the title bar's light/dark toggle and window controls. */
-const SETTINGS_OPEN = "settings:open";
+/** The title bar's light/dark toggle and window controls. */
 const THEME_TOGGLE = "theme:toggle";
 const WINDOW_CONTROL = "window:control";
 /** The Review tab's diffs (src/shared/ipc.ts's ReviewBridge). */
@@ -230,13 +228,6 @@ function parseStartArg(arg: unknown) {
   if (!isTextOrNull(worktree) || (coordinate && worktree !== null))
     throw new Error("A new worktree takes the message its branch is named after, and no coordinator");
   return { cwd, item, coordinate, worktree, mode: modeOf(mode), model: modelOf(model) };
-}
-
-export function parseSettingsFind(find: unknown): string | undefined {
-  if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
-    throw new Error("A settings search must be a short string");
-  }
-  return find;
 }
 
 export function parseHistorySearchArg(arg: unknown): { query: string; ids: string[] } {
@@ -349,7 +340,6 @@ export interface MainSessionsDeps<
   flushNeedsYou: (sessionId: string) => Promise<void>;
   /** Opens the system's folder picker, headed `title`. */
   pickFolder: (title: string) => Promise<string | null>;
-  openSettings: (find?: string) => void;
   controlWindow: (action: WindowControlAction) => void;
   openExternal: (url: string) => Promise<void>;
   settings: {
@@ -435,7 +425,6 @@ export function serveSessions<
     drafts,
     flushNeedsYou,
     pickFolder,
-    openSettings,
     controlWindow,
     openExternal,
     settings,
@@ -825,7 +814,6 @@ export function serveSessions<
       dockBadge: settings.dockBadge(),
     });
   handle(SETUP_CHECKS, currentSetupChecks);
-  handle(SETTINGS_OPEN, (find) => openSettings(parseSettingsFind(find)));
   handle(THEME_TOGGLE, () => settings.toggleTheme());
   handle(WINDOW_CONTROL, (action) => controlWindow(parseWindowControl(action)));
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.

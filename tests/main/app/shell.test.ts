@@ -356,13 +356,13 @@ describe("shell.ts", () => {
         }),
       ).toBe(false);
     }
-    // Settings window (`staysIn = () => false`) refuses loopback subframes too.
+    // A window that stays nowhere (`staysIn = () => false`) refuses loopback subframes too.
     expect(
       staysInSubframe({
         target: "http://127.0.0.1:5200/",
         current: "about:blank",
-        parentUrl: "app://kladler/settings.html",
-        initiatorUrl: "app://kladler/settings.html",
+        parentUrl: "app://kladler/panel.html",
+        initiatorUrl: "app://kladler/panel.html",
         isDirectChild: true,
         staysIn: () => false,
       }),
@@ -392,7 +392,7 @@ describe("shell.ts", () => {
 
   it("gives web permissions only to MoonVane's own pages, and only to copy text", () => {
     expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
-    expect(allowsPermission("clipboard-sanitized-write", "app://kladler/settings.html")).toBe(true);
+    expect(allowsPermission("clipboard-sanitized-write", "app://kladler/panel.html")).toBe(true);
     // vc's screens and the Live pane are loopback frames: they get nothing, not even the clipboard.
     expect(allowsPermission("clipboard-sanitized-write", "http://127.0.0.1:5173/screen.html")).toBe(false);
     for (const p of ["media", "geolocation", "notifications", "clipboard-read", "fullscreen"]) {
@@ -448,7 +448,7 @@ describe("shell.ts", () => {
     expect(pageFile("/w", "app://kladler/assets/.hidden.js")).toBeNull();
     expect(pageFile("/w", "app://kladler/assets/x.map")).toBeNull();
     expect(pageFile("/w", "app://kladler/index.html")).toBeNull();
-    expect(pageFile("/w", "app://kladler/settings.html")?.path).toBe("/w/settings.html");
+    expect(pageFile("/w", "app://kladler/panel.html")?.path).toBe("/w/panel.html");
     expect(pageFile("/w", "app://other/")).toBeNull();
   });
 

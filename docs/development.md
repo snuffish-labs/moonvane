@@ -184,7 +184,7 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 `tests/visual/*.visual.test.ts` in Chromium with reduced motion:
 
 - **Component gallery.** At 1440×900, a screenshot of the Mocha and the Latte half, and axe over the page.
-- **Settings.** At the Settings window's 1120×800, with a stub of main's bridge: each section in Mocha and Latte, and
+- **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge: each view in Mocha and Latte, and axe over
   each. A view that calls the bridge in a way the stub lacks throws a page error, which fails the check.

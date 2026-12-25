@@ -39,9 +39,6 @@ import { editorLink } from "./editor.js";
 import { readKeyMap, rebind, watchKeyMap, writeKeyMap } from "./key-map.js";
 import { setAutostart } from "./login-item.js";
 
-/** Maximum length accepted for a Settings search query from the palette. */
-export const FIND_MAX = 200;
-
 /** How many projects Settings › Projects lists. */
 const PROJECTS = 30;
 
@@ -75,7 +72,6 @@ export interface MainSettingsDeps {
   applyStatusRing: () => void;
   windows: () => readonly LookTarget[];
   sendSettingsChanged: (snapshot: SettingsSnapshot) => void;
-  hasSettingsWindow: () => boolean;
   notifyMain: {
     usageWarning: (percent: number | null) => void;
     handoffAt: (percent: number) => void;
@@ -117,8 +113,6 @@ export class MainSettings {
   /** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
   private keysBroken: string | null = null;
   private stopKeyWatch: (() => void) | null = null;
-  /** A search the palette asked Settings to open at, until the Settings page takes it. */
-  private pendingFind: string | null = null;
   // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
   private queue: Promise<unknown> = Promise.resolve();
   /** Inserted CSS key per window for Settings' Density, Code font and Accent, removed on the next change. */
@@ -278,20 +272,6 @@ export class MainSettings {
       .catch((err: unknown) => this.deps.log.error("setting reduced motion", err));
   }
 
-  setPendingFind(find: string): void {
-    this.pendingFind = find;
-  }
-
-  takePendingFind(): string | null {
-    const find = this.pendingFind;
-    this.pendingFind = null;
-    return find;
-  }
-
-  clearPendingFind(): void {
-    this.pendingFind = null;
-  }
-
   /** Writes MoonVane's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */
   private async saveSettings(change: Partial<Settings>): Promise<void> {
     const next = { ...this.settings, ...change };
@@ -368,7 +348,7 @@ export class MainSettings {
     await setAutostart(this.autostartFile(), this.deps.linuxExecPath, value === "on");
   }
 
-  /** What the Settings window shows; Claude Code's file is read each time, since the CLI may have changed it. */
+  /** What Settings shows; Claude Code's file is read each time, since the CLI may have changed it. */
   async snapshot(): Promise<SettingsSnapshot> {
     const claude = await readClaudeDefaults(this.claudeSettingsFile()).catch((err: unknown) => {
       this.deps.log.error("reading Claude Code's settings", err);
@@ -386,9 +366,8 @@ export class MainSettings {
     };
   }
 
-  /** Sends a fresh snapshot to the Settings window while it is open. */
+  /** Sends the page a fresh snapshot, for Settings. */
   async pushSettings(): Promise<void> {
-    if (!this.deps.hasSettingsWindow()) return;
     this.deps.sendSettingsChanged(await this.snapshot());
   }
 
@@ -552,7 +531,7 @@ export class MainSettings {
     return editorLink(checkout, path, line);
   }
 
-  /** Applies one setting change from the Settings window, serialized with other writes. */
+  /** Applies one setting change from Settings, serialized with other writes. */
   set(key: unknown, value: unknown): Promise<void> {
     const claude = claudeChangeOf(key, value);
     return this.inTurn(async () => {

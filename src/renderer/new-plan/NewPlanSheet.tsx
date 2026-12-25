@@ -44,7 +44,7 @@ function endText({ phaseEnd, git }: PhaseEnding, folder: string): string {
   return `${AT_END[phaseEnd]} Change this in Settings › Sessions.`;
 }
 
-/** What follows a phase, read again when the window gets the focus back, as from the Settings window. */
+/** What follows a phase, read again when the window gets the focus back. */
 function useEnding(read: () => Promise<PhaseEnding>, onError: (message: string) => void): PhaseEnding | null {
   const [ending, setEnding] = useState<PhaseEnding | null>(null);
   const latest = useRef({ read, onError });

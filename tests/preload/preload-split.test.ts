@@ -119,7 +119,6 @@ const PRIVILEGED_TOP_KEYS = [
   "recentFolders",
   "onSetupChecks",
   "openAt",
-  "openSettings",
   "toggleTheme",
   "controlWindow",
   "claudeDefaultMode",
@@ -142,62 +141,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("preload-settings.cts (Settings window minimal bridge)", () => {
-  type SettingsWindowBridge = Pick<MoonVaneBridge, "settings">;
-
-  it("exposes ONLY window.moonvane.settings and viewFailed, and zero privileged main-window methods", () => {
-    const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-settings.cts");
-    expect(env.exposedName).toBe("moonvane");
-    expect(Object.keys(env.bridge)).toEqual(["settings", "viewFailed"]);
-    // Must never attach session:port forwarding or any other top-level listener on load.
-    expect(env.listeners.size).toBe(0);
-
-    for (const forbidden of [...PRIVILEGED_TOP_KEYS, "sessions", "needsYou", "pulls"]) {
-      expect(env.bridge).not.toHaveProperty(forbidden);
-    }
-
-    const settings = env.bridge.settings as Record<string, unknown>;
-    expect(Object.keys(settings).sort()).toEqual(
-      [
-        "about",
-        "claude",
-        "clearRepoCheckout",
-        "copyDiagnostics",
-        "devOps",
-        "follow",
-        "forgetFolder",
-        "neverRead",
-        "onChange",
-        "onFind",
-        "openKeyMap",
-        "phone",
-        "pickRepoCheckout",
-        "projects",
-        "readAgain",
-        "removeRule",
-        "resetKeyMap",
-        "revealLogs",
-        "set",
-        "setProject",
-        "repos",
-      ].sort(),
-    );
-    expect(Object.keys(settings.claude as Record<string, unknown>).sort()).toEqual([
-      "account",
-      "clearToken",
-      "setToken",
-    ]);
-    expect(Object.keys(settings.devOps as Record<string, unknown>).sort()).toEqual([
-      "account",
-      "signIn",
-      "signOut",
-      "teams",
-    ]);
-  });
-
-  it("routes all Settings and DevOps calls to their IPC channels and handles stale replies and onFind cleanly", async () => {
+describe("preload.cts settings", () => {
+  it("routes all Settings and DevOps calls to their IPC channels and handles stale replies cleanly", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const env = loadPreloadFile<SettingsWindowBridge>("src/preload/preload-settings.cts");
+    const env = loadPreloadFile<MoonVaneBridge>("src/preload/preload.cts");
 
     // onChange suppresses stale initial reply when a push arrives first and cleans up on unsubscribe.
     const seen: unknown[] = [];
@@ -218,20 +165,6 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
     await flush();
     expect(errorSpy).toHaveBeenCalledWith("IPC settings:get failed:", boom);
     off2();
-
-    // onFind takes pending query on mount and on nudge, and suppresses after unsubscribe.
-    const finds: string[] = [];
-    const stopFind = env.bridge.settings.onFind((text) => finds.push(text));
-    env.nextInvoke("settings:take-find").resolve("Accounts");
-    await flush();
-    expect(finds).toEqual(["Accounts"]);
-    env.emit("settings:find");
-    env.nextInvoke("settings:take-find").resolve(null);
-    await flush();
-    expect(finds).toEqual(["Accounts"]);
-    stopFind();
-    env.emit("settings:find");
-    expect(env.invokeCalls.filter((c) => c.channel === "settings:take-find")).toHaveLength(2);
 
     // Every direct invoke method forwards the expected channel and arguments.
     void env.bridge.settings.set("theme", "latte");

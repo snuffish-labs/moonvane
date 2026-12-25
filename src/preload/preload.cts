@@ -198,7 +198,6 @@ const bridge: MoonVaneBridge = {
     },
     onEarlier: (fn) => subscribe("needs-you:earlier", "needs-you:earlier-get", fn),
   },
-  openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   controlWindow: (action) => ipcRenderer.invoke("window:control", action),
   history: {
@@ -392,23 +391,12 @@ const bridge: MoonVaneBridge = {
   viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
-    onFind(fn) {
-      let active = true;
-      // Main only nudges; the page takes the find itself, so one asked before the page listens isn't lost.
-      const take = () =>
-        void ipcRenderer.invoke("settings:take-find").then(
-          (text: string | null) => {
-            if (active && text !== null) fn(text);
-          },
-          (err: unknown) => {
-            if (active) console.error("IPC settings:take-find failed:", err);
-          },
-        );
-      ipcRenderer.on("settings:find", take);
-      take();
+    onOpen(fn) {
+      openSettings = fn;
+      if (settingsAsked) fn();
+      settingsAsked = false;
       return () => {
-        active = false;
-        ipcRenderer.off("settings:find", take);
+        openSettings = null;
       };
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
@@ -448,6 +436,14 @@ const bridge: MoonVaneBridge = {
     },
   },
 };
+// Settings asked for before the page listens waits for it.
+let openSettings: (() => void) | null = null;
+let settingsAsked = false;
+ipcRenderer.on("settings:open", () => {
+  if (openSettings) openSettings();
+  else settingsAsked = true;
+});
+
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
 
 // No port means main refused; the page then counts a failed connect and tries again.

@@ -6,9 +6,11 @@ change saves as you make it. Each setting, with its values and default, is in th
 
 ## Open Settings
 
-Press ⌘, or choose **Settings** from the palette (⌘K). The sections run down the left: General, Appearance, Sessions,
-Needs you & alerts, Permissions, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
+Press ⌘, or click **Settings** at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
+Sessions, Needs you & alerts, Permissions, Phone, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
 field to find a row in any section; the letters only need to come in order.
+
+Press Esc, or **Back to your sessions**, to go back to where you were. Your sessions run on meanwhile.
 
 ## Change the look
 
@@ -17,7 +19,7 @@ Under **Appearance**:
 ![Settings open on Appearance: the sections down the left, and Theme, Accent, Density, Text size, Code font, Dock icon, Working spinner and Reduce motion on the right, each with its choices](images/settings-appearance.png#gh-dark-mode-only)
 ![Settings open on Appearance: the sections down the left, and Theme, Accent, Density, Text size, Code font, Dock icon, Working spinner and Reduce motion on the right, each with its choices](images/settings-appearance-latte.png#gh-light-mode-only)
 
-- **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the main
+- **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the
   window, or Space then T, switches between them too.
 - **Accent** swaps the brand colour, mauve by default, which the Crescent Vane and the main buttons wear.
 - **Density**, **Text size** and **Code font** change how much fits on screen.

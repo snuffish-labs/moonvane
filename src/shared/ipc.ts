@@ -231,7 +231,7 @@ export type HistoryBridge = {
   plans(): Promise<PastPlan[]>;
 };
 
-/** What the Settings window shows: MoonVane's own settings, and Claude Code's defaults or why they can't be read. */
+/** What Settings shows: MoonVane's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & {
   claude: ClaudeDefaults | { error: string };
   /** Where MoonVane's settings.json is, with the home folder as `~`, for each section's "Saved as you change". */
@@ -280,12 +280,12 @@ export type SettingKey =
   | "hlPanes"
   | KeyRow;
 
-/** The settings, for the Settings window (plan M2); main answers only that window. */
+/** The settings, for Settings (plan M2); main answers only the main window's page (decision 1666). */
 export type SettingsBridge = {
   /** Calls `fn` with the settings now, then after each change, until the returned function is called. */
   onChange(fn: (settings: SettingsSnapshot) => void): () => void;
-  /** Calls `fn` with each search the palette opens Settings at, until the returned function is called. */
-  onFind(fn: (text: string) => void): () => void;
+  /** Calls `fn` each time the application menu asks for Settings, until the returned function is called. */
+  onOpen(fn: () => void): () => void;
   /**
    * Saves one setting where it lives (MoonVane's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
@@ -329,7 +329,7 @@ export type SettingsBridge = {
   phone: PhoneBridge;
 };
 
-/** Settings › Phone (decision 1651); main answers only the Settings window. */
+/** Settings › Phone (decision 1651); main answers only the main window's page. */
 export type PhoneBridge = {
   /** Calls `fn` with the steps, the code and the paired phones now, then after each change, until the returned function is called. */
   onChange(fn: (state: PhoneState) => void): () => void;
@@ -345,7 +345,7 @@ export type PhoneBridge = {
   openTailscale(): Promise<void>;
 };
 
-/** Settings › Accounts' Claude subscription token; main answers only the Settings window and never returns the token. */
+/** Settings › Accounts' Claude subscription token; main answers only the main window's page and never returns the token. */
 export type ClaudeAccountBridge = {
   /** Who the active subscription token (keychain or fallback file) signs in as, asked of Claude Code. */
   account(): Promise<ClaudeAccountState>;
@@ -355,7 +355,7 @@ export type ClaudeAccountBridge = {
   clearToken(): Promise<ClaudeAccountState>;
 };
 
-/** Settings › Accounts' Azure DevOps sign-in; main answers only the Settings window. */
+/** Settings › Accounts' Azure DevOps sign-in; main answers only the main window's page. */
 export type DevOpsBridge = {
   /** Who the kept sign-in is now, asked of Azure DevOps. */
   account(): Promise<DevOpsState>;
@@ -636,11 +636,6 @@ export type MoonVaneBridge = {
   onSetupChecks(fn: (checks: SetupCheck[]) => void, onError?: (err: Error) => void): () => void;
   /** Settings › General's Open at launch, read once as the window opens. */
   openAt(): Promise<OpenAt>;
-  /**
-   * Opens the Settings window, or brings it forward (the palette's Open Settings); with `find`, searching for it (a
-   * row's label, plan M2 P2).
-   */
-  openSettings(find?: string): Promise<void>;
   /** The title bar's switch: the other of Mocha and Latte from the one showing, kept as Settings' Theme. */
   toggleTheme(): Promise<void>;
   /** Closes, minimises or toggles maximise on the main window (for platforms where MoonVane draws the traffic lights). */

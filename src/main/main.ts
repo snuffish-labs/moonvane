@@ -748,7 +748,6 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   preloads: {
     main: join(root, "dist", "preload", "preload.cjs"),
     panel: join(root, "dist", "preload", "preload-panel.cjs"),
-    settings: join(root, "dist", "preload", "preload-settings.cjs"),
   },
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
@@ -815,15 +814,9 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     answerFromOutside: (sessionId, cardId, index) => alerts.answerFromOutside(sessionId, cardId, index),
     refreshTray: () => alerts.refreshTray(),
   },
-  settingsWindow: {
-    setPendingFind: (find) => settingsStore.setPendingFind(find),
-    pushSettings: () => settingsStore.pushSettings(),
-    clearPendingFind: () => settingsStore.clearPendingFind(),
-  },
-  onWindowsChanged: ({ main, panel: nextPanel, settings }) => {
+  onWindowsChanged: ({ main, panel: nextPanel }) => {
     win = main;
     panel = nextPanel;
-    settingsWin = settings;
   },
 });
 
@@ -1288,8 +1281,6 @@ async function copyDiagnostics(): Promise<void> {
   }
 }
 
-let settingsWin: BrowserWindow | null = null;
-
 /** MoonVane's settings, key map, Claude Code defaults and window look (src/main/settings/main-settings.ts). */
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
@@ -1310,8 +1301,7 @@ const settingsStore = new MainSettings({
   unregisterJump: () => globalShortcut.unregister(JUMP_KEY),
   applyStatusRing,
   windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
-  sendSettingsChanged: (snapshot) => settingsWin?.webContents.send("settings:changed", snapshot),
-  hasSettingsWindow: () => settingsWin !== null,
+  sendSettingsChanged: (snapshot) => win?.webContents.send("settings:changed", snapshot),
   notifyMain: {
     usageWarning: (percent) => win?.webContents.send(USAGE_WARNING_CHANGED, percent),
     handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
@@ -1414,11 +1404,10 @@ const phoneLink = new PhoneLink({
     pushKey: () => phonePushes.key(),
     onOpen: (links) => phoneFollows.want(links),
   },
-  onChange: (state) => settingsWin?.webContents.send("phone:changed", state),
+  onChange: (state) => win?.webContents.send("phone:changed", state),
   onError: (what, err) => log.error(what, err),
 });
 
-const openSettings = (find?: string): void => windows.openSettings(find);
 const fromSettings = (e: IpcMainInvokeEvent): boolean => windows.fromSettings(e);
 
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
@@ -1539,7 +1528,7 @@ app.whenReady().then(async () => {
         title: "Choose local checkout folder",
         properties: ["openDirectory"],
       };
-      const r = settingsWin ? await dialog.showOpenDialog(settingsWin, options) : await dialog.showOpenDialog(options);
+      const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
   });
@@ -1702,7 +1691,6 @@ app.whenReady().then(async () => {
         const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
         return r.canceled ? null : (r.filePaths[0] ?? null);
       },
-      openSettings,
       controlWindow: (action) => windows.controlMainWindow(action),
       openExternal: (url) => shell.openExternal(url),
       settings: {
@@ -1759,7 +1747,7 @@ app.whenReady().then(async () => {
       handle,
       errorBanners,
       ipcMain: ipc,
-      fromOurs: (e) => isPage(e) || fromPanel(e) || fromSettings(e),
+      fromOurs: (e) => isPage(e) || fromPanel(e),
       log,
     });
     serveFeedback({

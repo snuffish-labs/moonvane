@@ -9,6 +9,7 @@ import { NEEDS_YOU_START, type NeedsYouAt } from "../needs-you/place.js";
 import type { Asked } from "../pulls/asked.js";
 import { type OpenAt, PULLS_START, type PullsAt } from "../pulls/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
+import { SETTINGS_START, type SettingsAt } from "../settings/place.js";
 import { isCloud } from "./sessions.js";
 
 /**
@@ -40,7 +41,11 @@ type Places = {
   history: HistoryAt;
   /** The cloud session you went to last. */
   cloud: { id: string | null };
+  /** With the view it was opened from, which it goes back to. */
+  settings: SettingsAt & { back: OpensSettings };
 };
+/** Settings opened again from Settings keeps the way back it had. */
+type OpensSettings = Exclude<keyof Places, "settings">;
 export type View = keyof Places;
 export type Route = { view: View } & Places;
 type OtherView = Exclude<View, "session">;
@@ -77,6 +82,7 @@ export const START: Route = {
   devops: DEVOPS_START,
   history: HISTORY_START,
   cloud: { id: null },
+  settings: { ...SETTINGS_START, back: "session" },
 };
 
 /** What stays of a session once you go elsewhere: that you are in Review, where you find the next one too. */
@@ -96,9 +102,19 @@ function inSession(from: Route, { view: _, own, ...open }: ToSession): SessionAt
 /** The route after going from `from` to `to`. */
 export function moved(from: Route, to: To): Route {
   if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
+  if (to.view === "settings") {
+    const { view, ...open } = to;
+    // Not `left`: you come back to the session as it was, with its Review or its page.
+    const back = from.view === "settings" ? from.settings.back : from.view;
+    return { ...from, view, settings: { ...from.settings, ...open, back } };
+  }
   const { view, ...open } = to;
   return { ...from, session: left(from.session), view, [view]: { ...from[view], ...open } };
 }
+
+/** The route on the way back from Settings, with every view as it was when Settings opened. */
+export const backFromSettings = (from: Route): Route =>
+  from.view === "settings" ? { ...from, view: from.settings.back } : from;
 
 /** The session a route shows; null where it shows another view. */
 export const sessionOf = ({ view, session }: Route): string | null => (view === "session" ? session.id : null);
@@ -166,9 +182,17 @@ export function useRoute() {
       ...{ devops: within("devops"), history: within("history") },
     };
   }, []);
+  const settings = useMemo(
+    () => ({
+      change: (to: (was: SettingsAt) => SettingsAt) =>
+        setRoute((was) => ({ ...was, settings: { ...was.settings, ...to(was.settings) } })),
+      back: () => setRoute(backFromSettings),
+    }),
+    [],
+  );
   const landed = useCallback(
     () => setRoute((was) => (was.session.land ? { ...was, session: { ...was.session, land: null } } : was)),
     [],
   );
-  return { route, go, change, landed };
+  return { route, go, change, settings, landed };
 }

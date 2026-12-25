@@ -25,7 +25,7 @@ import {
 } from "./devops-data.js";
 import { FOLLOWS, HELLO, ITEMS, itemData, session, story, WAITS, work } from "./item-data.js";
 import { brokenLabels } from "./labels.js";
-import { settingsStub } from "./settings-bridge.js";
+import { settingsStub, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 import { DRAFT, discussions, SUMMARY, THREADS } from "./thread-data.js";
 
@@ -595,17 +595,14 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     async ({ board, account, follows, ready }) => {
       const errors: string[] = [];
       const page = await newPage(errors);
-      await page.addInitScript(settingsStub);
-      await page.addInitScript(`(() => {
+      const connected = `(() => {
         const { settings } = window.moonvane;
         const account = settings.devOps.account;
         settings.devOps.account = async () => ({ ...(await account()), ...${JSON.stringify(account)} });
         const onChange = settings.onChange;
         settings.onChange = (fn) => onChange((now) => fn({ ...now, team: ${JSON.stringify(follows)} }));
-      })()`);
-      await page.goto(new URL("settings.html", url).href);
-      await page.evaluate("document.fonts.ready");
-      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      })()`;
+      await showSettings(page, url, "Accounts", [settingsStub, connected]);
       await page.getByText(ready).first().waitFor();
       await write(page, board, board);
       expect(errors).toEqual([]);

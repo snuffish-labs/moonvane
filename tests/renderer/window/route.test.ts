@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpenAt } from "../../../src/renderer/pulls/place.js";
 import {
+  backFromSettings,
   chatOf,
   moved,
   overOf,
@@ -51,6 +52,28 @@ describe("going from one view to another", () => {
     // Never opened: as it starts.
     const fresh = to.view === "session" ? { ...START.session, id: to.id } : START[to.view];
     expect(moved(here, only(to))[to.view]).toEqual(fresh);
+  });
+});
+
+describe("going into Settings and back", () => {
+  it.each(PLACES)("comes back to $view just as it was", (from) => {
+    const here = moved(START, from);
+    const there = moved(here, { view: "settings", section: "vim", query: "" });
+    expect([there.view, there.settings.section]).toEqual(["settings", "vim"]);
+    expect(backFromSettings(there)).toEqual({ ...here, settings: there.settings });
+  });
+
+  it("comes back to a session's Review, also after Settings was asked for twice", () => {
+    const review = moved(START, { view: "session", id: "2", over: "review" });
+    const twice = moved(moved(review, { view: "settings" }), { view: "settings", query: "Theme" });
+    const back = backFromSettings(twice);
+    expect([sessionOf(back), overOf(back), twice.settings.query]).toEqual(["2", "review", "Theme"]);
+  });
+
+  it("opens the section you were in last, and stays put when Settings doesn't show", () => {
+    const first = moved(START, { view: "settings", section: "vim", query: "" });
+    expect(moved(backFromSettings(first), { view: "settings" }).settings.section).toBe("vim");
+    expect(backFromSettings(START)).toBe(START);
   });
 });
 

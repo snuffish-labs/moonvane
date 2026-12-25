@@ -1,5 +1,5 @@
-// The Settings window (plan M2): sections on the left with one search over every row, the chosen section's rows on
-// the right. Saved as you change; there is no Apply.
+// Settings (plan M2, SE2): its sections in the sidebar's place, with one search over every row, and the chosen section's
+// rows in the rest of the window. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import {
@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import "./settings.css";
 import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
 import type { PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
@@ -19,12 +20,13 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { errorText } from "../error-text.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { modKey } from "../keys.js";
+import { modKey, typing } from "../keys.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { PhoneSettings } from "./Phone.js";
+import type { SettingsAt } from "./place.js";
 import { ON_OFF, type Row, SECTIONS, type Section } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 
@@ -225,8 +227,10 @@ type Props = {
   /** Opens the system's About panel for MoonVane. */
   onAbout: () => Promise<void>;
   mac: boolean;
-  /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
-  find: string;
+  at: SettingsAt;
+  onAt: (change: (was: SettingsAt) => SettingsAt) => void;
+  /** Back to the view Settings was opened from: the button over the sections, and Esc outside a field. */
+  onBack: () => void;
 };
 
 /** The rules shown for a search: all of them without one. */
@@ -259,12 +263,10 @@ export function SettingsView({
   onSetProject,
   onAbout,
   mac,
-  find,
+  at: { section: shown, query },
+  onAt,
+  onBack,
 }: Props) {
-  // A find that names a section, as the shortcuts sheet's Keyboard settings button does, opens that section.
-  const named = SECTIONS.find((s) => s.title.toLowerCase() === find.trim().toLowerCase());
-  const [shown, setShown] = useState(named?.id ?? SECTIONS[0]?.id);
-  const [query, setQuery] = useState(named ? "" : find);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -278,6 +280,16 @@ export function SettingsView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mac]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const overlaid = e.target instanceof Element && e.target.closest('[role="dialog"]') !== null;
+      if (e.key !== "Escape" || e.defaultPrevented || e.repeat || overlaid || typing(e.target)) return;
+      e.preventDefault();
+      onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onBack]);
 
   const q = query.trim().toLowerCase();
   // MoonVane's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
@@ -318,7 +330,10 @@ export function SettingsView({
 
   return (
     <div className="kd-settings">
-      <nav className="kd-settings-nav" aria-label="Settings sections">
+      <nav className="kd-settings-nav" aria-label="Settings sections" data-nav-list=".kd-settings-section">
+        <Button variant="secondary" kbd="Esc" onClick={onBack}>
+          Back to your sessions
+        </Button>
         <div className="kd-settings-search">
           <input
             aria-label="Search settings"
@@ -326,7 +341,10 @@ export function SettingsView({
             type="search"
             placeholder="Search settings"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const { value } = e.target;
+              onAt((was) => ({ ...was, query: value }));
+            }}
           />
           <Kbd keys={`${mac ? "⌘" : "Ctrl"}F`} />
         </div>
@@ -336,10 +354,8 @@ export function SettingsView({
             type="button"
             className="kd-settings-section"
             aria-current={!q && s.id === shown ? "page" : undefined}
-            onClick={() => {
-              setQuery("");
-              setShown(s.id);
-            }}
+            data-view-focus={(!q && s.id === shown) || undefined}
+            onClick={() => onAt(() => ({ section: s.id, query: "" }))}
           >
             <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
               {ICONS[s.id]}
@@ -352,7 +368,7 @@ export function SettingsView({
           MoonVane · About
         </button>
       </nav>
-      <main className="kd-settings-main">
+      <div className="kd-settings-main">
         {error && (
           <p className="kd-settings-error" role="alert">
             {error}
@@ -407,7 +423,7 @@ export function SettingsView({
             )}
           </section>
         ))}
-      </main>
+      </div>
     </div>
   );
 }

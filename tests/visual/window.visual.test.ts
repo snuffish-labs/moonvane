@@ -22,12 +22,13 @@ import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, emailHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
+import { settingsStub } from "./settings-bridge.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -2052,6 +2053,36 @@ describe("a review session", () => {
     expect(errors).toEqual([]);
   }, 30_000);
 
+  // The first is open in Pull requests, the second over its session: Settings must keep both.
+  it.each([
+    ["Pull requests", undefined],
+    ["its session", data.review],
+  ] as const)("keeps what you are writing in a review in %s while you are in Settings", async (_, review) => {
+    const comment = { id: 1, author: "Jonas B.", text: "Why three?", published: new Date(now).toISOString() };
+    const { page, errors } = await open({
+      review,
+      threads: [
+        { id: 7, status: "active", path: "src/a.ts", line: 1, removed: false, iteration: 1, comments: [comment] },
+      ],
+    });
+    await start(page);
+    const region = page.getByRole("region", { name: "Review !1482" });
+    await region.getByRole("button", { name: "Reply" }).click();
+    await page.keyboard.type("Azure asks for it");
+    await page.evaluate(settingsStub);
+    await page.locator(".kd-sidebar-settings").click();
+    await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
+    expect(await region.isVisible()).toBe(false);
+    // Keys are Settings' now: j walks its sections, and moves nothing in the review behind.
+    await page.keyboard.press("j");
+    expect(await page.evaluate("document.activeElement.textContent")).toBe("Appearance");
+    await page.keyboard.press("Escape");
+    await region.waitFor();
+    expect(await region.getByRole("textbox", { name: "Reply in thread 7" }).inputValue()).toBe("Azure asks for it");
+    await page.close();
+    expect(errors).toEqual([]);
+  });
+
   it("toggles zen mode in a pane that only the hidden sidebar makes wide, and ⌘L leaves it for Ask Claude", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
     const { page, errors } = await open({
@@ -2523,6 +2554,91 @@ async function openSteps(page: Page, width: number) {
   }
   await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
 }
+
+describe("Settings over what you were doing", () => {
+  const session = { cwd: "/Users/me/app", state: "running", startedAt: now } as const;
+  const open = async (waiting: BridgeData["waiting"]) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(
+      installBridge,
+      withEntries({
+        past: [],
+        sessions: [{ ...session, id: "1", title: "Fix login redirect" }],
+        waiting,
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [emailHello(now, false)] },
+      }),
+    );
+    // The application menu's ⌘, as the window hears it.
+    await page.addInitScript(`{
+      window.moonvane.settings.onOpen = (fn) => {
+        window.chooseSettings = fn;
+        return () => {};
+      };
+    }`);
+    await page.goto(url);
+    await windowReady(page);
+    return page;
+  };
+
+  it("keeps an answer half written in Needs you", async () => {
+    const page = await open([
+      {
+        sessionId: "1",
+        since: now,
+        card: {
+          kind: "question",
+          id: "q1",
+          questions: [
+            {
+              question: "Which page?",
+              header: "Page",
+              multiSelect: false,
+              options: [{ label: "Home", description: "" }],
+            },
+          ],
+        },
+      },
+    ]);
+    await page.keyboard.press("Meta+0");
+    const answer = page.getByRole("textbox", { name: "Other answer" });
+    await answer.fill("The checkout");
+    await page.evaluate(settingsStub);
+    await page.evaluate("window.chooseSettings()");
+    await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
+    expect(await answer.isVisible()).toBe(false);
+    await page.locator(".kd-settings-section[aria-current]").press("Escape");
+    await answer.waitFor();
+    expect(await answer.inputValue()).toBe("The checkout");
+    await page.close();
+  });
+
+  it("asks you to close an open sheet first, and leaves it as it is", async () => {
+    const page = await open([]);
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /Model, effort and mode/ }).click();
+    await page.getByRole("button", { name: "Run as phases…" }).click();
+    await page.getByRole("button", { name: /^New plan/ }).click();
+    const goal = page.getByRole("textbox", { name: "What should be done at the end?" });
+    await goal.fill("Orders in the customer's language");
+    await page.evaluate("window.chooseSettings()");
+    const notice = page.getByText("Close what is open here first, then open Settings.");
+    await notice.waitFor();
+    // The window hears ⌘K once the sheet has lost the focus. It closes, and Settings still doesn't open unseen.
+    await page.evaluate("document.activeElement.blur()");
+    await page.keyboard.press("Meta+k");
+    await page.locator(".kd-palette-find").waitFor();
+    await page.evaluate("window.chooseSettings()");
+    await page.locator(".kd-palette-find").waitFor({ state: "detached" });
+    expect(await goal.inputValue()).toBe("Orders in the customer's language");
+    expect(await page.locator(".kd-settings-nav").count()).toBe(0);
+    await page.close();
+  });
+});
 
 describe("the chat in two sides", () => {
   it.each([

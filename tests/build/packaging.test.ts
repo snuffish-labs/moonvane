@@ -24,7 +24,7 @@ describe("packaging configuration and release gate", () => {
     );
   });
 
-  it("builds and packages minimal per-window preloads (preload-settings.cjs and preload-panel.cjs) under dist/**", () => {
+  it("builds and packages the answer panel's minimal preload (preload-panel.cjs) under dist/**", () => {
     const builder = read("electron-builder.yml");
     expect(builder).toMatch(/^files:\s*\n\s+-\s+dist\/\*\*/m);
     const tsconfig = JSON.parse(read("tsconfig.build.json")) as {
@@ -34,9 +34,7 @@ describe("packaging configuration and release gate", () => {
     expect(tsconfig.include).toContain("src/**/*.cts");
     expect(tsconfig.compilerOptions?.outDir).toBe("dist");
     const main = read("src/main/main.ts");
-    expect(main).toContain('join(root, "dist", "preload", "preload-settings.cjs")');
     expect(main).toContain('join(root, "dist", "preload", "preload-panel.cjs")');
-    expect(existsSync(join(root, "src", "preload", "preload-settings.cts"))).toBe(true);
     expect(existsSync(join(root, "src", "preload", "preload-panel.cts"))).toBe(true);
   });
 

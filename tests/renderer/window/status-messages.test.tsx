@@ -57,6 +57,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onPanes={vi.fn()}
       rowActions={rowActions()}
       route={routeTo({ view: "home" })}
+      behind={routeTo({ view: "home" })}
       meters={null}
       setup={null}
       banner={null}

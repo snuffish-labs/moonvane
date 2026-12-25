@@ -82,7 +82,7 @@ export class PhoneLink {
     });
   }
 
-  /** Shows a code that pairs one phone. Only a press in the Settings window may ask for it. */
+  /** Shows a code that pairs one phone. Only a press in Settings may ask for it. */
   offer(): void {
     if (this.address.state !== "works") throw new Error("The address has to work before a phone can be paired.");
     const { until } = this.deps.phones.offer();

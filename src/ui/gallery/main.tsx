@@ -724,6 +724,7 @@ function WindowSample() {
         workCrumb={null}
         pullsStatus={null}
         route={route}
+        behind={route}
         go={go}
         onPick={show}
         onTheme={() => undefined}
