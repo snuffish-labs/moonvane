@@ -97,11 +97,12 @@ export function answerSettings(
       if (key === "model" || key === "defaultMode") return inClaude({ [key]: value });
       if (key === "effort") {
         level = value;
-        return snapshot.tell();
+        // The page reads it again with each change of Claude Code's file.
+        return inClaude({});
       }
       setOwn(key, value);
     },
-    effort: async () => ({ ...effort, level }),
+    effort: async () => ({ ...effort, model: modelName(now) ?? effort.model, level }),
     removeRule: async (list, rule) => {
       if (!("error" in now.claude))
         inClaude({ rules: { ...now.claude.rules, [list]: now.claude.rules[list].filter((r) => r !== rule) } });
@@ -154,5 +155,8 @@ export function answerSettings(
   } satisfies Partial<MoonVaneBridge["settings"]>);
 }
 
+/** The model that new sessions start with, as Claude Code calls it, when another than the example's was picked. */
+const modelName = ({ claude }: SettingsSnapshot) =>
+  "error" in claude ? undefined : { sonnet: "Sonnet 5", haiku: "Haiku 4.5" }[claude.model ?? ""];
 const HOST = "studio-mac.example.ts.net";
 const REPOS = ["shop-web", "shop-api"].map((name) => ({ key: `contoso/${name}`, name: `contoso / shop / ${name}` }));
