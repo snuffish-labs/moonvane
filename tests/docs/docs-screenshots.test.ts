@@ -46,6 +46,13 @@ const PICTURES = [
   ["coordinator-two", "compare/build/CO-two"],
   ["rail", "compare/build/SR-rail-10"],
   ["phone-pair", "compare/build/PH-pair"],
+  ["devops-my-work", "compare/build/my-work"],
+  ["devops-item", "compare/build/item"],
+  ["devops-item-folded", "compare/build/item-folded"],
+  ["devops-sprint", "compare/build/sprint"],
+  ["devops-board", "compare/build/sprint-board"],
+  ["devops-threads", "compare/build/threads"],
+  ["devops-all-items", "compare/build/all-items"],
   ["settings-appearance", "settings-appearance"],
   ["settings-alerts", "settings-needs-you"],
 ] as const;

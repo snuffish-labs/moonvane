@@ -28,7 +28,7 @@ beforeAll(async () => {
   if (!local) throw new Error("vite preview printed no local URL");
   url = new URL("index.html", local).href;
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  mkdirSync(shots, { recursive: true });
+  mkdirSync(resolve(shots, "every"), { recursive: true });
 }, 60_000);
 
 afterAll(async () => {
@@ -606,6 +606,60 @@ describe("all items as a table of one-line rows", () => {
     expect(new Set(await main.locator("mark").allTextContents()).size).toBeGreaterThan(0);
     expect(new Set(await rowHeights(main))).toEqual(new Set([32]));
     await page.screenshot({ path: resolve(shots, "rows-all-items-found.png") });
+    await page.close();
+  });
+});
+
+describe("every tab with full data", () => {
+  /** What reaches past the right edge of the row it stands in, and each row that reaches past the view's. */
+  const out = (page: Page) =>
+    page.evaluate(() => {
+      const view = document.querySelector(".kd-work");
+      if (!view) return ["no DevOps view"];
+      const edge = Math.min(innerWidth, Math.ceil(view.getBoundingClientRect().right));
+      const rows = ".kd-work-head, .kd-work-foot, .kd-list-head, .kd-list-row, .kd-thread-row, .kd-sprint-task";
+      // A heading that only a screen reader hears is clipped away, and what it says isn't laid out.
+      const seen = [...view.querySelectorAll<HTMLElement>(rows)].filter((r) => getComputedStyle(r).clipPath === "none");
+      return seen.flatMap((row) => {
+        const right = Math.min(edge, row.getBoundingClientRect().right) + 1;
+        return [row, ...row.querySelectorAll<HTMLElement>("*")]
+          .filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > right)
+          .map((e) => `${e.className}: ${e.textContent?.slice(0, 40)}`);
+      });
+    });
+
+  it.concurrent.each(
+    ([1000, 1440, 2200] as const).flatMap((width) =>
+      (["dark", "light"] as const).flatMap((scheme) => [
+        [width, scheme, "open"] as const,
+        [width, scheme, "folded"] as const,
+      ]),
+    ),
+  )("keeps every row inside the window at %i px, %s, the sidebar %s", async (width, colorScheme, sidebar) => {
+    const page = await tabAt(width, "My work", colorScheme, { discussions: discussions(THREADS) });
+    if (sidebar === "folded") {
+      await page.keyboard.press("Meta+Shift+b");
+      await page.getByRole("button", { name: /^Fold sidebar/ }).waitFor({ state: "detached" });
+    }
+    const shot = async (tab: string) => {
+      await page.screenshot({ path: resolve(shots, "every", `${tab}-${width}-${colorScheme}-${sidebar}.png`) });
+      expect(await out(page), tab).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), tab).toBe(true);
+    };
+    await shot("my-work");
+    await page.getByRole("tab", { name: "Sprint" }).click();
+    await page.getByRole("button", { name: /^Sprint: / }).waitFor();
+    await page.getByRole("tabpanel", { name: "Sprint" }).locator(".kd-list-title").first().waitFor();
+    await shot("sprint");
+    await page.keyboard.press("b");
+    await page.locator(".kd-board .kd-list-title").first().waitFor();
+    await shot("sprint-board");
+    await page.getByRole("tab", { name: /^Threads/ }).click();
+    await page.getByRole("tabpanel", { name: "Threads" }).locator(".kd-thread-title").first().waitFor();
+    await shot("threads");
+    await page.getByRole("tab", { name: "All items" }).click();
+    await page.getByRole("tabpanel", { name: "All items" }).locator(".kd-list-title").first().waitFor();
+    await shot("all-items");
     await page.close();
   });
 });

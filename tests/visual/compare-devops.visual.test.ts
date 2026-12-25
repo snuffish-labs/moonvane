@@ -571,7 +571,7 @@ beforeAll(async () => {
   if (!local) throw new Error("vite preview printed no local URL");
   url = new URL("index.html", local).href;
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  mkdirSync(out, { recursive: true });
+  mkdirSync(resolve(out, "build"), { recursive: true });
 }, 60_000);
 
 afterAll(async () => {
@@ -606,7 +606,8 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
   };
   const write = async (page: Page, board: string, as: string) => {
     expect(await brokenLabels(page)).toEqual([]);
-    const build = await page.screenshot();
+    // The guide pictures the build alone (scripts/docs-screenshots.ts).
+    const build = await page.screenshot({ path: resolve(out, "build", `${as}-${mode}.png`) });
     await sideBySide(page, `${as} · ${mode}`, await boardOf(board, mode), build, resolve(out, `${as}-${mode}.png`));
     await page.close();
   };
