@@ -47,32 +47,31 @@ export function pointAt(el: Element | null): void {
 
 const seen = new WeakSet<CSSStyleSheet>();
 
-/** `rules` that draw a focus or the pointer on something, for the elements that have the example's own. */
-const stateRules = (rules: CSSRuleList): string[] =>
-  [...rules].flatMap((rule) => {
-    if (rule instanceof CSSStyleRule)
-      return /:(focus|hover)/.test(rule.cssText)
-        ? rule.cssText
-            .replaceAll(":focus-visible", `[${ATTRIBUTE}="visible"]`)
-            .replaceAll(":focus-within", `:is([${ATTRIBUTE}], :has([${ATTRIBUTE}]))`)
-            .replaceAll(":focus", `[${ATTRIBUTE}]`)
-            .replaceAll(":hover", `[${POINTED}]`)
-        : [];
-    if (!(rule instanceof CSSGroupingRule)) return [];
-    const inside = stateRules(rule.cssRules);
-    return inside.length > 0 ? `${rule.cssText.slice(0, rule.cssText.indexOf("{"))}{${inside.join("\n")}}` : [];
-  });
+/**
+ * Has each rule in `sheet` that draws a focus, or the pointer on something, do so for the elements that have the
+ * example's own too. The copy stands right after its rule, so what wins over that one wins over the copy.
+ */
+function mirrorStates(sheet: CSSStyleSheet | CSSGroupingRule): void {
+  for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+    const rule = sheet.cssRules[i];
+    if (rule instanceof CSSStyleRule) {
+      if (!/:(focus|hover)/.test(rule.cssText)) continue;
+      const copy = rule.cssText
+        .replaceAll(":focus-visible", `[${ATTRIBUTE}="visible"]`)
+        .replaceAll(":focus-within", `:is([${ATTRIBUTE}], :has([${ATTRIBUTE}]))`)
+        .replaceAll(":focus", `[${ATTRIBUTE}]`)
+        .replaceAll(":hover", `[${POINTED}]`);
+      sheet.insertRule(copy, i + 1);
+    } else if (rule instanceof CSSGroupingRule) mirrorStates(rule);
+  }
+}
 
 /** Has the style sheets loaded so far draw the example's own focus and pointer too. */
 function wearStates(): void {
-  for (const sheet of [...document.styleSheets]) {
+  for (const sheet of document.styleSheets) {
     if (seen.has(sheet)) continue;
     seen.add(sheet);
-    const rules = stateRules(sheet.cssRules);
-    if (rules.length === 0) continue;
-    const style = document.head.appendChild(document.createElement("style"));
-    style.textContent = rules.join("\n");
-    if (style.sheet) seen.add(style.sheet);
+    mirrorStates(sheet);
   }
 }
 
