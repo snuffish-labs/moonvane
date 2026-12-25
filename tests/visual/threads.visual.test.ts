@@ -208,3 +208,47 @@ it("keeps the focus on the last discussion that waits as X moves it among the qu
   expect(await window.locator(".kd-threads-quiet:focus").count()).toBe(1);
   await window.close();
 });
+
+it("keeps a discussion two lines high whatever its title and its last words are, with the whole title beside it", async () => {
+  const window = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  const long = "Send the receipt again when the customer asks for it ".repeat(4).trim();
+  await window.addInitScript(
+    installBridge,
+    withEntries({
+      past: [],
+      decisions: "[]",
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      work,
+      discussions: discussions(THREADS.map((t, i) => (i === 0 ? { ...t, title: long } : t))),
+      diffs: [],
+    }),
+  );
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Control+Shift+d");
+  await window.getByRole("tab", { name: /^Threads/ }).click();
+  const rows = window.locator(".kd-thread-row");
+  await rows.first().waitFor();
+  const heights = await rows.evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height));
+  expect(long.length).toBeGreaterThan(200);
+  expect(new Set(heights).size).toBe(1);
+  // The title, the last words, and the row's own padding: no third line.
+  const lines = await rows.first().evaluate((r) => {
+    const [title, note] = [r.querySelector(".kd-thread-title"), r.querySelector(".kd-item-note")];
+    if (!title || !note) throw new Error("the row has no title or no last words");
+    return [title, note].map((e) =>
+      Math.round(e.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(e).lineHeight)),
+    );
+  });
+  expect(lines).toEqual([1, 1]);
+  // Age and count stay whole at the right.
+  const age = rows.first().locator(".kd-thread-top > .kd-item-mono");
+  expect(await age.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(
+    await window.getByRole("heading", { level: 2, name: long }).evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
+  expect(await window.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await window.close();
+});
