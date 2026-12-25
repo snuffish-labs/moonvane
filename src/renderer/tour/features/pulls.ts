@@ -4,6 +4,7 @@ const DEVOPS = "An Azure DevOps sign-in.";
 
 export const PULLS: FeatureGroup = {
   name: "Pull requests",
+  starts: async () => (await import("../../example/starts/pulls.js")).starts,
   features: [
     {
       id: "pull-request-list",
@@ -16,6 +17,22 @@ export const PULLS: FeatureGroup = {
       line: ["pulls"],
       views: ["pulls"],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          { says: "You are in a session.", does: [], shows: "Say why in the refund email" },
+          {
+            says: "⇧⌘P shows the pull requests. The top line says which to review next.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "Review Mikael's order history next.",
+          },
+          {
+            says: "Yours come after, each with why. What waits for others is folded until you click it.",
+            does: [{ click: "6 waiting for others" }],
+            shows: "Elif has 2 comments from you",
+          },
+        ],
+      },
     },
     {
       id: "claudes-first-read",
@@ -24,6 +41,21 @@ export const PULLS: FeatureGroup = {
       wayIn: "The end of a teammate's row; point at the bars.",
       needs: `${DEVOPS.slice(0, -1)}, and Claude allowed to read the code.`,
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "Claude has read each one that waits for you. Its row ends with how long a review takes.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "28 min",
+          },
+          {
+            says: "Red bars mean a likely bug. Pick the row to read what Claude found.",
+            does: [{ click: "Checkout: retry failed card payments" }],
+            shows: "Likely bug:",
+          },
+        ],
+      },
     },
     {
       id: "pull-request-beside-the-list",
@@ -34,6 +66,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Open the row or folded group, or close the row, then fold its group"],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "The first one that waits for you is open already.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "The order history loads 20 orders at a time",
+          },
+          {
+            says: "Click another to read what it does, how it stands and what to read first.",
+            does: [{ click: "Checkout: retry failed card payments" }],
+            shows: "Cards declined for a temporary reason are tried again",
+          },
+          {
+            says: "On one of yours it says what is in the way, and what Claude can do about it.",
+            does: [{ click: "Checkout: keep the cart when the session expires" }],
+            shows: "Claude works on your branch.",
+          },
+        ],
+      },
     },
     {
       id: "find-and-view-pull-requests",
@@ -47,6 +99,28 @@ export const PULLS: FeatureGroup = {
         "PRs: Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears",
       ],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          { says: "The list goes by what's next.", does: [{ press: "⇧⌘P" }], shows: "Yours, needs you" },
+          {
+            says: "Press / and type a part of a title, a number or a person.",
+            does: [{ press: "/" }, { write: "ledger" }],
+            shows: "2 of",
+          },
+          { says: "Esc brings the whole list back.", does: [{ press: "Esc" }], shows: "Yours, needs you" },
+          {
+            says: "V opens View, where you group and sort the list and leave things out.",
+            does: [{ press: "V" }],
+            shows: "Sort inside a group",
+          },
+          {
+            says: "Pick Repository and each repository has a group of its own.",
+            does: [{ click: "Repository", in: "View" }, { press: "Esc" }],
+            shows: "Group by repository",
+          },
+        ],
+      },
     },
     {
       id: "next-to-review",
@@ -60,6 +134,26 @@ export const PULLS: FeatureGroup = {
         "PRs: Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed",
       ],
       place: "pulls",
+      demonstration: {
+        from: "a list from before",
+        steps: [
+          {
+            says: "The list was read 12 minutes ago.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "synced 12m ago",
+          },
+          {
+            says: "N goes to the next one that waits for your review.",
+            does: [{ press: "N" }],
+            shows: "Keeps one row per merchant and month",
+          },
+          {
+            says: "R reads the list again at once. Mikael has pushed since, so his is next now.",
+            does: [{ press: "R" }],
+            shows: "Review Mikael's order history next.",
+          },
+        ],
+      },
     },
     {
       id: "stacked-pull-requests",
@@ -68,6 +162,21 @@ export const PULLS: FeatureGroup = {
       wayIn: "“Review !n first” on a row.",
       needs: DEVOPS,
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "Anna has two on the ledger. The second builds on the first, so it stands right under it.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "Review !1471 first",
+          },
+          {
+            says: "Pick the second to read why the first goes before it.",
+            does: [{ click: "Ledger: export payouts as CSV" }],
+            shows: "Its branch starts from al/payout-read-model",
+          },
+        ],
+      },
     },
     {
       id: "dependency-updates",
@@ -77,6 +186,27 @@ export const PULLS: FeatureGroup = {
       keys: "↵",
       needs: DEVOPS,
       place: "pulls",
+      demonstration: {
+        from: "updates",
+        steps: [
+          {
+            says: "Dependency updates are folded into one line, with how many passed.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "5 dependency updates",
+          },
+          {
+            says: "Unfold them, and those that passed can go in one go.",
+            does: [{ click: "5 dependency updates" }],
+            shows: "Review 4 together",
+          },
+          { says: "↵ opens the first.", does: [{ press: "↵" }], shows: "Dependency updates, 1 of 4" },
+          {
+            says: "Finish with your vote, and the next one opens. In this example nothing is posted.",
+            does: [{ press: "⇧⌘↵" }, { click: "Approve" }, { press: "⌘↵" }],
+            shows: "Dependency updates, 2 of 4",
+          },
+        ],
+      },
     },
     {
       id: "merge-your-own",
@@ -87,6 +217,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Merge your own that is ready, once you confirm it"],
       place: "pulls",
+      demonstration: {
+        from: "one to merge",
+        steps: [
+          {
+            says: "One of yours has its votes and a build that passed.",
+            does: [{ press: "⇧⌘P" }, { click: "Receipt email: show VAT per line" }],
+            shows: "Merge…",
+          },
+          {
+            says: "M asks before it merges, and says who approved.",
+            does: [{ press: "M" }],
+            shows: "Merge !1477 into main?",
+          },
+          {
+            says: "⌘↵ sends it. This is an example, so nothing is merged in Azure DevOps.",
+            does: [{ press: "⌘↵" }],
+            shows: "Merge sent",
+          },
+        ],
+      },
     },
     {
       id: "solve-with-claude",
@@ -97,6 +247,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Have Claude start on what is in the way of your own: a conflict, a failed build or comments"],
       place: "pulls",
+      demonstration: {
+        from: "a conflict",
+        steps: [
+          {
+            says: "One of yours conflicts with main.",
+            does: [{ press: "⇧⌘P" }, { click: "Checkout: keep the cart when the session expires" }],
+            shows: "Solve with Claude",
+          },
+          {
+            says: "S has Claude start on it, in a session on that branch.",
+            does: [{ press: "S" }],
+            shows: "conflicts with main. Solve it on this branch.",
+          },
+          {
+            says: "Claude says how it solved it. Nothing is pushed until you do that.",
+            does: [{ happens: "Claude solves it" }],
+            shows: "The 14 cart tests pass.",
+          },
+        ],
+      },
     },
     {
       id: "start-review",
