@@ -6,7 +6,7 @@ import { startWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { sheetOpen } from "../../ui/sheet-open.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
@@ -124,7 +124,7 @@ function useDoneKey(on: boolean, onDone: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || sheetOpen()) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || layerOpen()) return;
       e.preventDefault();
       e.stopPropagation();
       onDone();

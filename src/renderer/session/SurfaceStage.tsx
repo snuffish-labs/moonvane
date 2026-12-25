@@ -52,6 +52,32 @@ function formatAsker(item: SurfaceSnapshotItem): string {
   return item.asker.kind === "subagent" ? `Subagent ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main session";
 }
 
+/** Moves focus and selection across a tablist on ArrowLeft, ArrowRight, Home, and End. */
+function onTabKeyDown(
+  e: React.KeyboardEvent<HTMLDivElement>,
+  ids: readonly string[],
+  activeId: string | null,
+  onSelect: (id: string) => void,
+): void {
+  if (ids.length === 0) return;
+  const current = Math.max(0, ids.indexOf(activeId ?? ""));
+  const next =
+    e.key === "ArrowRight"
+      ? (current + 1) % ids.length
+      : e.key === "ArrowLeft"
+        ? (current - 1 + ids.length) % ids.length
+        : e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? ids.length - 1
+            : -1;
+  const id = ids[next];
+  if (id === undefined) return;
+  e.preventDefault();
+  onSelect(id);
+  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+}
+
 function StageSwitcher({
   surfaces,
   streaming,
@@ -64,16 +90,23 @@ function StageSwitcher({
   onSelect: (id: string) => void;
 }) {
   const showStreamingTab = streaming !== null && streaming.slot !== "inline";
-  const tabCount = surfaces.length + (showStreamingTab ? 1 : 0);
-  if (tabCount <= 1) return null;
+  const ids = [...surfaces.map((s) => s.id), ...(showStreamingTab ? [STREAMING_TAB_ID] : [])];
+  if (ids.length <= 1) return null;
+  const selectedId = activeId !== null && ids.includes(activeId) ? activeId : ids[0];
   return (
-    <div className="kd-stage-strip" role="tablist" aria-label="Open surfaces">
+    <div
+      className="kd-stage-strip"
+      role="tablist"
+      aria-label="Open surfaces"
+      onKeyDown={(e) => onTabKeyDown(e, ids, selectedId ?? null, onSelect)}
+    >
       {surfaces.map((s) => (
         <button
           key={s.id}
           type="button"
           role="tab"
-          aria-selected={s.id === activeId}
+          aria-selected={s.id === selectedId}
+          tabIndex={s.id === selectedId ? 0 : -1}
           className="kd-stage-tab"
           onClick={() => onSelect(s.id)}
         >
@@ -88,7 +121,8 @@ function StageSwitcher({
           key={STREAMING_TAB_ID}
           type="button"
           role="tab"
-          aria-selected={activeId === STREAMING_TAB_ID}
+          aria-selected={selectedId === STREAMING_TAB_ID}
+          tabIndex={selectedId === STREAMING_TAB_ID ? 0 : -1}
           className="kd-stage-tab kd-stage-tab-streaming"
           onClick={() => onSelect(STREAMING_TAB_ID)}
         >
@@ -288,13 +322,26 @@ function PinnedSurfaceDock({
         {() => (
           <>
             {pinned.length > 1 && (
-              <div className="kd-stage-strip" role="tablist" aria-label="Pinned surfaces">
+              <div
+                className="kd-stage-strip"
+                role="tablist"
+                aria-label="Pinned surfaces"
+                onKeyDown={(e) =>
+                  onTabKeyDown(
+                    e,
+                    pinned.map((s) => s.id),
+                    activePinned.id,
+                    onSelect,
+                  )
+                }
+              >
                 {pinned.map((s) => (
                   <button
                     key={s.id}
                     type="button"
                     role="tab"
                     aria-selected={s.id === activePinned.id}
+                    tabIndex={s.id === activePinned.id ? 0 : -1}
                     className="kd-stage-tab"
                     onClick={() => onSelect(s.id)}
                   >

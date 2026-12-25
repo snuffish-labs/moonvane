@@ -6,11 +6,10 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { KEYED_PLANS } from "../home/choices.js";
 import { PlanWords } from "../home/WhereItems.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, windowKey } from "../keys.js";
 import { RunIn, type RunPlace } from "./RunIn.js";
 
 /** Mounted while open. A failure stays in the dialog, so another plan can be picked. */
@@ -71,7 +70,7 @@ export function RunPhase(props: {
   const onKeyDown = (e: KeyboardEvent) => {
     // The window behind it has keys of its own.
     e.stopPropagation();
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (windowKey(e.nativeEvent, isMac()) === "enter") {
       e.preventDefault();
       if (plan) start(plan.file);
       return;
@@ -101,9 +100,9 @@ export function RunPhase(props: {
             <h2 className="kd-handoff-title">Run a phase</h2>
             <p className="kd-sheet-note">The next phase of a plan in {folder}.</p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" disabled={busy} onClick={onClose}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={onClose}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
