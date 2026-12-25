@@ -9,6 +9,21 @@ import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 
 const SAYS = ["One.", "Two.", "Three."];
 
+/** Says which example it is at, in a view another can stand over, as the window has it. */
+function Shown() {
+  const { run, onReached } = usePlay(SAYS);
+  return (
+    <button type="button" onClick={onReached}>
+      {run}
+    </button>
+  );
+}
+const Covered = ({ mode }: { mode: "hidden" | "visible" }) => (
+  <Activity mode={mode}>
+    <Shown />
+  </Activity>
+);
+
 /** A demonstration of three steps, whose example gets to each step at once when `arrive` says so. */
 function play(reduced = false) {
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
@@ -86,24 +101,17 @@ describe("a demonstration", () => {
 
   it("takes a new example for a step that another view covered before it was done", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    let run = -1;
-    const Shown = () => {
-      const now = usePlay(SAYS);
-      run = now.run;
-      return <button type="button" onClick={now.onReached} />;
+    const { rerender, getByRole } = render(<Covered mode="visible" />);
+    const run = () => getByRole("button", { hidden: true }).textContent;
+    const goAway = () => {
+      rerender(<Covered mode="hidden" />);
+      rerender(<Covered mode="visible" />);
     };
-    const covered = (mode: "hidden" | "visible") => (
-      <Activity mode={mode}>
-        <Shown />
-      </Activity>
-    );
-    const { rerender, getByRole } = render(covered("visible"));
-    const goAway = () => ["hidden", "visible"].forEach((mode) => rerender(covered(mode as "hidden")));
     goAway();
-    expect(run).toBe(1);
+    expect(run()).toBe("1");
     act(() => getByRole("button").click());
     goAway();
-    expect(run).toBe(1);
+    expect(run()).toBe("1");
   });
 });
 
