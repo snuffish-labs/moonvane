@@ -59,14 +59,16 @@
 }
 .kd-text-size {
   display: flex;
-  align-items: center;
   gap: var(--space-2);
+}
+/* The percent box is as tall as the buttons it stands beside. */
+.kd-text-size > .kd-segmented {
+  align-self: stretch;
 }
 .kd-text-percent {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--control-md);
   padding: 0 var(--space-2);
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
@@ -80,7 +82,8 @@
 }
 .kd-text-percent input {
   /* Three digits; the arrow keys step it, so no spin buttons. */
-  width: var(--control-md);
+  width: 3ch;
+  padding: 0;
   appearance: textfield;
   border: 0;
   outline: 0;

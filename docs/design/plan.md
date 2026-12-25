@@ -1842,6 +1842,9 @@ sweep of the app found missing and settings for how code shows in reviews. Why t
 - ✓ **SE4.** Code and diffs, a section with a preview and settings for how code shows in reviews, board `SE-code`
   ([#1665](https://github.com/snuffish-labs/moonvane/issues/1665)).
 
+- ✓ **ZO1.** ⌘+ and ⌘− zoom the whole app, and the level is kept as Text size
+  ([#1687](https://github.com/snuffish-labs/moonvane/issues/1687)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

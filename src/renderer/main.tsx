@@ -79,7 +79,7 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
-import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
+import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
 import { bridge } from "./bridge.js";
@@ -243,6 +243,13 @@ function switchTheme(notice: (message: string) => void): void {
   bridge()
     .toggleTheme()
     .catch((err: unknown) => notice(`Couldn't switch light or dark: ${errorText(err)}`));
+}
+
+/** The palette's zoom; main steps the text size and saves it. */
+function zoomApp(zoom: Zoom, notice: (message: string) => void): void {
+  bridge()
+    .settings.zoom(zoom)
+    .catch((err: unknown) => notice(`Couldn't zoom: ${errorText(err)}`));
 }
 
 /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
@@ -2429,6 +2436,7 @@ function App({ views }: { views: SessionViews }) {
           next,
           review: () => showOver("review"),
           shortcuts: () => setOverlay("shortcuts"),
+          zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
         }}
       />

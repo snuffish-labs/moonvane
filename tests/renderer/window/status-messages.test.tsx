@@ -167,6 +167,7 @@ describe("the status bar's earlier messages", () => {
       next: vi.fn(),
       review: vi.fn(),
       shortcuts: vi.fn(),
+      zoom: vi.fn(),
       settings: vi.fn(),
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());

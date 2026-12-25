@@ -3,6 +3,7 @@
 import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
+import type { Zoom } from "../../shared/settings.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
@@ -202,6 +203,8 @@ export interface PaletteContext {
   next(): void;
   review(): void;
   shortcuts(): void;
+  /** Zooms every window, as ⌘+ and ⌘− do. */
+  zoom(zoom: Zoom): void;
   /** Opens Settings; with `find`, searching for it. */
   settings(find?: string): void;
 }
@@ -410,6 +413,9 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
       "rail narrow widen collapse expand toggle",
     ),
+    command("zoom-in", "Zoom in", modKey(c.mac, "+"), () => c.zoom("in"), "bigger larger text size"),
+    command("zoom-out", "Zoom out", modKey(c.mac, "−"), () => c.zoom("out"), "smaller text size"),
+    command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
     ...sectionsOn(c.mac).flatMap((s) =>

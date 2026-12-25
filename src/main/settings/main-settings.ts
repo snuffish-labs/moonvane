@@ -95,6 +95,8 @@ export interface MainSettingsDeps {
     phone: (on: boolean) => void;
     limits: () => void;
   };
+  /** Every window has this zoom now, 1 being 100%. */
+  onZoomed: (factor: number) => void;
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
   onReadSettingsChanged: () => void;
@@ -133,7 +135,7 @@ export class MainSettings {
   private queue: Promise<unknown> = Promise.resolve();
   /** The model whose effort Settings last showed, so a pick there is never saved for another one. */
   private effortShownFor: string | null = null;
-  /** Inserted CSS key per window for Settings' Density, Code font and Accent, removed on the next change. */
+  /** Inserted CSS key per window for Settings' Density, Code font, Accent and Text size, removed on the next change. */
   private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
 
   constructor(deps: MainSettingsDeps) {
@@ -244,7 +246,9 @@ export class MainSettings {
 
   /** Applies zoom and look CSS once a window's page finishes loading (a load drops inserted styles). */
   onWindowLoaded(target: LookTarget): void {
-    target.setZoomFactor(zoomFactor(this.settings.textSize));
+    const zoom = zoomFactor(this.settings.textSize);
+    target.setZoomFactor(zoom);
+    this.deps.onZoomed(zoom);
     const pending = this.lookStyles.get(target) ?? Promise.resolve(null);
     this.lookStyles.set(
       target,
@@ -258,9 +262,11 @@ export class MainSettings {
     const before = this.lookStyles.get(target) ?? Promise.resolve(null);
     const next = before
       .then(async (old) => {
-        if (old) await target.removeInsertedCSS(old);
         const css = lookCss(this.settings);
-        return css ? target.insertCSS(css) : null;
+        // The new one first: with neither, the window would blink to its default look on every zoom step.
+        const added = css ? await target.insertCSS(css) : null;
+        if (old) await target.removeInsertedCSS(old);
+        return added;
       })
       .catch((err: unknown) => {
         this.deps.log.error("setting the density, code font and accent", err);
@@ -331,8 +337,9 @@ export class MainSettings {
     for (const target of this.deps.windows()) {
       if (change.textSize) target.setZoomFactor(zoomFactor(this.settings.textSize));
       if (change.reduceMotion) this.reduceMotion(target);
-      if (change.density || change.codeFont || change.accent) this.applyLook(target);
+      if (change.density || change.codeFont || change.accent || change.textSize) this.applyLook(target);
     }
+    if (change.textSize) this.deps.onZoomed(zoomFactor(this.settings.textSize));
   }
 
   /** Saves a key map Settings › Vim changed, and tells the window at once rather than waiting for the watcher. */
@@ -600,7 +607,12 @@ export class MainSettings {
       else if (keys) await this.saveKeyMap(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
-      } else await this.saveSettings(changeOf(key, value, this.settings));
+      } else {
+        const change = changeOf(key, value, this.settings);
+        // A zoom key held down goes on at the end of the range, where there is nothing to save.
+        if (key === "zoom" && change.textSize === this.settings.textSize) return;
+        await this.saveSettings(change);
+      }
       await this.pushSettings();
     });
   }

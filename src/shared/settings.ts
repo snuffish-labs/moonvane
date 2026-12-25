@@ -13,6 +13,12 @@ export const TEXT_SIZES = ["small", "default", "large"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number] | number;
 export const TEXT_PERCENT = { min: 75, max: 150 } as const;
 
+export const ZOOMS = ["in", "out", "reset"] as const;
+/** What the zoom keys, the View menu and the palette ask of the text size. */
+export type Zoom = (typeof ZOOMS)[number];
+/** Percentage points one Zoom in or out takes. */
+const ZOOM_STEP = 10;
+
 export const DOCK_ICONS = ["auto", "mocha", "latte"] as const;
 export type DockIcon = (typeof DOCK_ICONS)[number];
 /** System follows the OS; On reduces motion in every window, whatever the OS says. Chromium has no way to force it off. */
@@ -407,6 +413,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   const devOps = devOpsOf(key, value, now);
   if (devOps) return devOps;
   if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
+  if (key === "zoom") return { textSize: zoomed(value, now.textSize) };
   const removed = removalOf(key, value, now);
   if (removed) return removed;
   throw new Error(`There is no setting "${String(key)}"`);
@@ -509,13 +516,16 @@ export function themeSource(theme: Theme): "system" | "dark" | "light" {
 }
 
 /**
- * The style main puts into every window for Settings' Density, Code font and Accent, or null for the stylesheet's
+ * The style main puts into every window for Settings' Density, Code font, Accent and Text size, or null for the stylesheet's
  * own. Each takes tokens: Compact `--density-compact` (fine pointers only, so touch targets don't shrink), System
  * `--font-mono-system`, an accent its `--accent-<name>` set (one colour for links, picks and the primary fill).
+ * `--zoom` is the window's zoom, for what must keep its size on screen: the room for macOS's own traffic lights.
  */
-export function lookCss(look: Pick<Settings, "density" | "codeFont" | "accent">): string | null {
+export function lookCss(look: Pick<Settings, "density" | "codeFont" | "accent" | "textSize">): string | null {
   const a = look.accent;
+  const zoom = zoomFactor(look.textSize);
   const rules = [
+    zoom === 1 ? "" : `html:root { --zoom: ${zoom}; }`,
     a === "mauve"
       ? ""
       : `html:root { --accent: var(--accent-${a}); --pick: var(--accent-${a}); --primary: var(--accent-${a}); ` +
@@ -531,6 +541,17 @@ export function lookCss(look: Pick<Settings, "density" | "codeFont" | "accent">)
 export function zoomFactor(size: TextSize): number {
   if (typeof size === "number") return size / 100;
   return size === "small" ? 0.9 : size === "large" ? 1.15 : 1;
+}
+
+/** The text size one zoom step from `size`: a named size where one has that percent, so Settings shows it picked. */
+function zoomed(value: unknown, size: TextSize): TextSize {
+  const zoom = ZOOMS.find((z) => z === value);
+  if (!zoom) throw new Error(`Zoom must be one of ${ZOOMS.join(", ")}`);
+  if (zoom === "reset") return "default";
+  const step = zoom === "in" ? ZOOM_STEP : -ZOOM_STEP;
+  const percent = Math.round(zoomFactor(size) * 100) + step;
+  const next = Math.min(TEXT_PERCENT.max, Math.max(TEXT_PERCENT.min, percent));
+  return TEXT_SIZES.find((t) => zoomFactor(t) === next / 100) ?? next;
 }
 
 function trustedFoldersOf(value: unknown, file: string): Record<string, string> {

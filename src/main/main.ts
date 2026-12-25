@@ -789,6 +789,9 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   revealLogs: () => shell.showItemInFolder(log.path),
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
+  zoom: (zoom) => {
+    settingsStore.set("zoom", zoom).catch(showFailure("MoonVane couldn't save the zoom", "saving the zoom"));
+  },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
   watchDrawings: () => drawingGuard.watch(),
@@ -1324,6 +1327,7 @@ const settingsStore = new MainSettings({
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
   },
+  onZoomed: (factor) => windows.placeTrafficLights(factor),
   onSettingsChanged: () => {
     alerts.onSettingsChanged();
     keepAwake.look();

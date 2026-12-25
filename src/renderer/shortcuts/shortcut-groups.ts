@@ -50,6 +50,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show workspace 1 to 9" },
         { keys: modKey(mac, "B", true), name: "Fold the sidebar to a rail of icons, or unfold it" },
+        { keys: `${modKey(mac, "+")} / ${modKey(mac, "−")}`, name: "Zoom the whole app in or out" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
         {

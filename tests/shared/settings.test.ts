@@ -6,7 +6,9 @@ import {
   archiveChange,
   changeOf,
   DEFAULT_SETTINGS,
+  lookCss,
   readSettings,
+  type TextSize,
   themeSource,
   writeSettings,
   zoomFactor,
@@ -99,6 +101,26 @@ describe("MoonVane's settings", () => {
       writeFileSync(f, content);
       await expect(readSettings(f)).rejects.toThrow(error);
     }
+  });
+
+  it("steps the zoom by 10 points from any size, names a size that has one, and stops at both ends", () => {
+    const from = (textSize: TextSize, zoom: string) =>
+      changeOf("zoom", zoom, { ...DEFAULT_SETTINGS, textSize }).textSize;
+    expect(from("default", "out")).toBe("small");
+    expect(from("small", "out")).toBe(80);
+    expect(from(80, "out")).toBe(75);
+    expect(from(75, "out")).toBe(75);
+    expect(from("small", "in")).toBe("default");
+    expect(from("large", "in")).toBe(125);
+    expect(from(145, "in")).toBe(150);
+    expect(from(150, "in")).toBe(150);
+    expect(from(75, "reset")).toBe("default");
+    expect(() => from("default", "more")).toThrow(/Zoom must be one of in, out, reset/);
+  });
+
+  it("tells the page its zoom, for what keeps its size on screen, and nothing at 100%", () => {
+    expect(lookCss({ ...DEFAULT_SETTINGS, textSize: 75 })).toBe("html:root { --zoom: 0.75; }");
+    expect(lookCss(DEFAULT_SETTINGS)).toBeNull();
   });
 
   it("check a change from the Settings window", () => {

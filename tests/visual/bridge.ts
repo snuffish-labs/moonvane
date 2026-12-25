@@ -502,6 +502,7 @@ export function installBridge(data: BridgeData): void {
       set: refused,
       follow: refused,
       about: refused,
+      zoom: refused,
       removeRule: refused,
       forgetFolder: refused,
       effort: refused,

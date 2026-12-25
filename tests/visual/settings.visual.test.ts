@@ -6,7 +6,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SECTIONS } from "../../src/renderer/settings/sections.js";
 import { brokenLabels } from "./labels.js";
-import { showSettings } from "./settings-bridge.js";
+import { settingsStub, showSettings } from "./settings-bridge.js";
 
 /**
  * Opens Settings in the built window (`npm run build`'s dist/renderer) in Chromium at 1120×800, with a stub of main's
@@ -77,4 +77,27 @@ describe.each([
     await page.close();
     expect(issues).toEqual([]);
   }, 60_000);
+
+  it("draws the custom text size's box as tall as the buttons beside it, with room for three digits", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1120, height: 800 },
+      colorScheme,
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const custom = `(() => {
+      const { settings } = window.moonvane;
+      const { onChange } = settings;
+      settings.onChange = (fn) => onChange((s) => fn({ ...s, textSize: 150 }));
+    })()`;
+    await showSettings(page, url, "Appearance", [settingsStub, custom]);
+    const row = page.locator(".kd-text-size");
+    const buttons = await row.locator(".kd-segmented").boundingBox();
+    const box = await row.locator(".kd-text-percent").boundingBox();
+    expect([box?.y, box?.height]).toEqual([buttons?.y, buttons?.height]);
+    const input = row.getByRole("spinbutton");
+    expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: resolve(shots, `settings-text-size-custom-${mode}.png`) });
+    await page.close();
+  });
 });

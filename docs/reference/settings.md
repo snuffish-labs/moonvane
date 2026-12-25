@@ -14,7 +14,7 @@ or a default here differs from the code's.
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, pane and DSL surface follows it. The main window's light or dark switch saves here too. |
-| `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and DSL surfaces scale together. |
+| `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and DSL surfaces scale together. ⌘+ and ⌘− (Ctrl elsewhere) step it by 10. |
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
 | `workingSpinner` | `orbit`, `turn`, `twinkle`, `arc`, `still` | `"orbit"` | How a working session's Crescent Vane moves; the page sets it as `data-working-spinner` on its root. |
 | `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. |
