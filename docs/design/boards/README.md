@@ -118,3 +118,8 @@ the session beside it is filler. They win over the older Settings boards on wher
 `SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
 build's has one.
+
+The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
+pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
+`FN-chat` over a session, `FN-none` with nothing found, and `FN-two` with two panes open. They draw the box and the marks;
+the window around them is filler.

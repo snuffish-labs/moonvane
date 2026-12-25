@@ -1848,6 +1848,21 @@ sweep of the app found missing and settings for how code shows in reviews. Why t
 - ✓ **ZO1.** ⌘+ and ⌘− zoom the whole app, and the level is kept as Text size
   ([#1687](https://github.com/snuffish-labs/moonvane/issues/1687)).
 
+## FN · Find with ⌘F
+
+⌘F finds text in what you are looking at: every match marked, a count, and ↵ and ⇧↵ to step through them. Snuffish picked
+*Box in the pane* from [three drawn directions](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA) on 2026-12-25. The
+tracking issue is [#1711](https://github.com/snuffish-labs/moonvane/issues/1711). In order.
+
+- ✓ **FN1.** Find in a review's diffs, in a file that is folded or not drawn too, boards `FN-diff` and `FN-none`
+  ([#1712](https://github.com/snuffish-labs/moonvane/issues/1712)).
+
+- **FN2.** Find in a session's chat and stage, boards `FN-chat` and `FN-two`
+  ([#1713](https://github.com/snuffish-labs/moonvane/issues/1713)).
+
+- **FN3.** Find in the other views, and the guide
+  ([#1714](https://github.com/snuffish-labs/moonvane/issues/1714)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

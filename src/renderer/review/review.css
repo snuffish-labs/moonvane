@@ -190,10 +190,16 @@
 }
 /* The diffs and the overview ruler at their right (RX16). */
 .kd-review-ruled {
+  /* The find box stands over the diffs at their top right. */
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+.kd-review-ruled > .kd-find {
+  right: calc(var(--ruler) + var(--space-4));
+  max-width: calc(100% - var(--ruler) - 2 * var(--space-4));
 }
 .kd-ruler {
   position: relative;

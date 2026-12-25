@@ -626,7 +626,7 @@ export function PullReview({
     },
     go: diffs.go,
   });
-  const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f));
+  const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f)) && !diffs.held(f.path, writing);
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {
@@ -1095,6 +1095,8 @@ export function PullReview({
               writing={writing}
               notes={rulerNotes}
               above={aboveFiles}
+              narrowed={listed.length < files.length}
+              onReveal={motions.unfold}
               file={(f) => {
                 const noted = hasNotes(f.path);
                 const inline = drafts.filter((d) => d.path === f.path && inlineDraft(d));
