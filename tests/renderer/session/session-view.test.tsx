@@ -13,6 +13,7 @@ import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import type { ChatSlot, ChatSlotProps, StartingSlot } from "../../../src/renderer/session/types.js";
 import { Starting } from "../../../src/renderer/window/Starting.js";
 import { NOTES } from "../../../src/shared/copied.js";
+import { withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
@@ -576,6 +577,42 @@ describe("a session view's stage", () => {
     open(hub, "notes", false);
     const view = stage()?.closest<HTMLElement>(".kd-session-view");
     expect(Number.parseInt(view?.style.getPropertyValue("--kd-stage-width") ?? "", 10)).toBeLessThan(50);
+  });
+
+  it("is found in with ⌘F, as the chat beside it is", async () => {
+    withHighlights();
+    const { hub } = await mount();
+    act(() => hub.submit("Where does the pallet go?"));
+    open(hub, "plan", false, "stage", 'text "The pallet goes in bay 4"');
+    const view = stage()?.closest(".kd-session-view");
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    await act(async () =>
+      fireEvent.change(screen.getByRole("textbox", { name: "Find" }), { target: { value: "pallet" } }),
+    );
+    expect(view?.querySelector(".kd-find-count")?.textContent).toBe("1 of 2");
+  });
+
+  it("has its folds found in too: a closed surface in the chat, and a pinned one that is collapsed", async () => {
+    withHighlights();
+    const { hub } = await mount();
+    open(hub, "ask", false, "inline", 'text "The crate goes in bay 2"');
+    act(() =>
+      hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value: { id: "ask" }, timestamp: 2 } as never),
+    );
+    open(hub, "kept", false, "stage", 'text "The barrel goes in bay 3"');
+    fireEvent.click(screen.getByRole("button", { name: /^Pin/ }));
+    // Collapsed to make room for another.
+    open(hub, "other", false);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    for (const word of ["crate", "barrel"]) {
+      expect(screen.getByText(new RegExp(word)).closest("[hidden]")).not.toBeNull();
+      await act(async () =>
+        fireEvent.change(screen.getByRole("textbox", { name: "Find" }), { target: { value: word } }),
+      );
+      expect(document.querySelector(".kd-find-count")?.textContent).toBe("1 of 1");
+      expect(screen.getByText(new RegExp(word)).closest("[hidden]")).toBeNull();
+    }
   });
 
   it("moves its divider between the least widths of the stage and the chat, and keeps it for every session", async () => {

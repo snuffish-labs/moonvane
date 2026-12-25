@@ -1,6 +1,7 @@
 // Where a review's lines say what ⌘F looks for, read from the diff itself: the page draws only the files near the view.
 
 import type { DiffLine, FileDiff } from "@moonvane/core";
+import { literally } from "../find/query.js";
 import { gapsOf, type OpenGaps } from "./gaps.js";
 
 /** A place in the diffs' text: a line, by its number on its side as `Place` in Diffs.tsx names it, and a column from 0. */
@@ -11,9 +12,6 @@ export type Match = Spot & { to: number; nth: number };
 
 /** The lines of each file's open gaps, by path. */
 type Gaps = ReadonlyMap<string, OpenGaps>;
-
-/** `query` as literal text, in any case. A regular expression, since lower-casing can change how long a text is. */
-const literally = (query: string) => new RegExp(query.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "giu");
 
 /** The lines a file shows once it is open, top to bottom: its hunks', and those of its open gaps. */
 function linesOf({ path, hunks }: FileDiff, gaps: Gaps): DiffLine[] {
