@@ -7,7 +7,7 @@ export const THE_APP: FeatureGroup = {
       id: "settings",
       name: "Settings",
       does: "Every setting in one place, with a search over all of them. A change is saved as you make it.",
-      wayIn: "Settings in the sidebar.",
+      wayIn: "Settings in More, the menu at the foot of the sidebar.",
       keys: "⌘, · {leader} ,",
       shortcuts: ["Everywhere: Open Settings", "Space: Settings"],
       commands: ["settings"],

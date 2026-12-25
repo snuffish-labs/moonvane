@@ -42,6 +42,7 @@ import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
+import { MoreMenu } from "./MoreMenu.js";
 import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
@@ -814,7 +815,7 @@ function Breadcrumb(
 }
 
 /** A sidebar entry's name, count and key, after its icon. On the rail they are its card, where a count in words has a line. */
-function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys: string }) {
+function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys?: string }) {
   return (
     <span className="kd-sidebar-words">
       <span className="kd-sidebar-entry-name">{name}</span>
@@ -823,7 +824,7 @@ function EntryWords({ name, count, keys }: { name: string; count?: number | stri
           {count}
         </span>
       )}
-      <Kbd keys={keys} />
+      {keys && <Kbd keys={keys} />}
     </span>
   );
 }
@@ -853,11 +854,17 @@ function NeedsYouEntry(props: { waiting: number; rail: boolean; view: View; mac:
   );
 }
 
-/** The sidebar's New session, marked while home shows. */
-function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; onNew: () => void }) {
+/** The + at the list's heading that starts a session, marked while home shows. On the rail it is an entry like the others. */
+function NewSessionEntry(props: { shown: boolean; rail: boolean; mac: boolean; onNew: () => void }) {
+  const { shown, rail, mac, onNew } = props;
   return (
-    <button type="button" className="kd-sidebar-entry" aria-current={shown || undefined} onClick={onNew}>
-      {/* The same 14px box as Needs you's ring, so the two names line up. */}
+    <button
+      type="button"
+      className="kd-sidebar-entry kd-sidebar-new"
+      title={rail ? undefined : "New session"}
+      aria-current={shown || undefined}
+      onClick={onNew}
+    >
       <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
         <path d="M7 2v10M2 7h10" />
       </svg>
@@ -866,15 +873,22 @@ function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; 
   );
 }
 
-/** The list's heading and its sort, with how many sessions moved since you looked beside it, or under it in a narrow sidebar. */
-function ListHead({ moved, order }: { moved: string | null | undefined; order: WindowProps["order"] }) {
+/**
+ * The list's heading, its sort and New session, with how many sessions moved since you looked beside the heading, or
+ * under it in a narrow sidebar.
+ */
+function ListHead(props: { moved: string | null | undefined; order: WindowProps["order"]; children: ReactNode }) {
+  const { moved, order, children } = props;
   return (
     <div className="kd-sidebar-head">
-      <div className="kd-sidebar-title">
-        <h2 className="kd-sidebar-caps">Workspaces</h2>
-        <SortMenu sort={order.sort} onSort={order.onSort} />
+      <div className="kd-sidebar-heading">
+        <div className="kd-sidebar-title">
+          <h2 className="kd-sidebar-caps">Workspaces</h2>
+          <SortMenu sort={order.sort} onSort={order.onSort} />
+        </div>
+        {moved && <p className="kd-sidebar-caps">{moved}</p>}
       </div>
-      {moved && <p className="kd-sidebar-caps">{moved}</p>}
+      {children}
     </div>
   );
 }
@@ -899,24 +913,6 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
 }
 
 type Sidebar = ReturnType<typeof useSidebar>;
-
-/**
- * At the sidebar's foot, folds it to the rail or unfolds it, where the window has room for both. One button does both,
- * so the focus stays on it. It shows no view, so j and k pass it.
- */
-function SidebarSwitch({ sidebar: { rail, divider, toggle }, mac }: { sidebar: Sidebar; mac: boolean }) {
-  if (!divider) return null;
-  return (
-    <button type="button" className="kd-sidebar-entry kd-sidebar-switch" onClick={toggle}>
-      {/* The window with its sidebar, and which way the edge goes, in the same 14px box as Needs you's ring. */}
-      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-        <rect x="1.5" y="2" width="11" height="10" rx="1.5" fill="none" />
-        <path d={rail ? "M5 2v10M7.8 5.2 9.6 7 7.8 8.8" : "M5 2v10M9.6 5.2 7.8 7 9.6 8.8"} fill="none" />
-      </svg>
-      <EntryWords name={rail ? "Unfold sidebar" : "Fold sidebar"} keys={modKey(mac, "B", true)} />
-    </button>
-  );
-}
 
 const SidebarEdge = ({ divider }: Sidebar) =>
   divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
@@ -1124,10 +1120,9 @@ export function Window(props: WindowProps) {
       <nav
         className="kd-sidebar"
         aria-label="Sessions"
-        data-nav-list=".kd-sidebar-entry:not(.kd-sidebar-switch), .kd-workspace > .kd-session, .kd-workspace-main"
+        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main"
       >
         <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
-        <NewSessionEntry shown={view === "home"} mac={mac} onNew={onNew} />
         <button
           type="button"
           className="kd-sidebar-entry"
@@ -1144,7 +1139,9 @@ export function Window(props: WindowProps) {
           <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={modKey(mac, "P", true)} />
         </button>
         <DevOpsEntry {...{ view, work, mac, go }} />
-        <ListHead moved={props.moved} order={order} />
+        <ListHead moved={props.moved} order={order}>
+          <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
+        </ListHead>
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           {rows.map((row, i) => (
@@ -1164,44 +1161,17 @@ export function Window(props: WindowProps) {
           ))}
           <OwnRow drag={drag} />
         </div>
-        <button
-          type="button"
-          className="kd-sidebar-entry kd-sidebar-history"
-          aria-current={view === "history" || undefined}
-          onClick={() => go({ view: "history" })}
-        >
-          {/* A clock in the same 14px box as Needs you's ring. */}
-          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-            <circle cx="7" cy="7" r="5.5" fill="none" />
-            <path d="M7 4v3l2 1.5" fill="none" />
-          </svg>
-          <EntryWords name="History" keys={modKey(mac, "Y")} />
-        </button>
-        <button type="button" className="kd-sidebar-entry" onClick={onTour}>
-          {/* A compass in the same 14px box as Needs you's ring. */}
-          <svg
-            width={14}
-            height={14}
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-            className="kd-sidebar-plus kd-sidebar-tour"
-          >
-            <circle cx="8" cy="8" r="6.5" fill="none" />
-            <path d="M10.8 5.2 9 9 5.2 10.8 7 7z" fill="none" />
-          </svg>
-          <EntryWords name="Tour" keys="F1" />
-        </button>
-        <button type="button" className="kd-sidebar-entry kd-sidebar-settings" onClick={onSettings}>
-          {/* Settings' own mark, in the same 14px box as Needs you's ring. */}
-          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-sidebar-plus">
-            <circle cx="8" cy="8" r="2.5" fill="none" />
-            <circle cx="8" cy="8" r="5.5" fill="none" strokeDasharray="2 1.5" />
-          </svg>
-          <EntryWords name="Settings" keys={modKey(mac, ",")} />
-        </button>
-        <SidebarSwitch sidebar={sidebar} mac={mac} />
         {setup}
-        <div className="kd-sidebar-foot">{meters}</div>
+        <div className="kd-sidebar-foot">
+          {meters}
+          <MoreMenu
+            {...{ mac, onSettings, onTour }}
+            shown={view === "history"}
+            onHistory={() => go({ view: "history" })}
+            onFold={sidebar.divider && sidebar.toggle}
+            rail={sidebar.rail}
+          />
+        </div>
       </nav>
       <SidebarEdge {...sidebar} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}

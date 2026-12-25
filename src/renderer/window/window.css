@@ -377,6 +377,11 @@ body,
 /* The list's heading, and how many sessions moved since you looked: beside it where both fit, else under it. */
 .kd-sidebar-head {
   display: flex;
+  align-items: flex-start;
+}
+.kd-sidebar-heading {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
   justify-content: space-between;
 }
@@ -465,10 +470,37 @@ body,
   border-color: var(--pick);
 }
 
-/* History sits at the sidebar's foot, under the sessions, and the usage under it. */
-.kd-sidebar-history {
-  margin-top: var(--space-2);
+/* New session at the list's heading, and More at the foot: an icon each. Their names are for a screen reader. */
+.kd-window[data-rail="false"] :is(.kd-sidebar-new, .kd-sidebar-more) {
+  flex: none;
+  margin: 0;
+  & .kd-sidebar-entry-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
+.kd-window[data-rail="false"] .kd-sidebar-new {
+  margin-right: var(--space-3);
+}
+.kd-window[data-rail="false"] .kd-sidebar-more {
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-sm);
+  padding: 0;
+}
+.kd-sidebar-more[data-open] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-sidebar-more-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* The usage and More are the sidebar's last line. */
 .kd-sidebar-foot {
   display: flex;
   padding: var(--space-2) var(--space-3);
@@ -1278,8 +1310,7 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-caps:not(.kd-workspace-fly *),
-  .kd-sidebar-sort,
+  .kd-sidebar-heading,
   .kd-sidebar-empty,
   .kd-setup,
   .kd-workspace-under {
@@ -1287,6 +1318,8 @@ body,
   }
   /* On the rail the usage stacks its two figures, without their names. */
   .kd-sidebar-foot {
+    /* More stands over the figures, as in the full sidebar it stands beside them. */
+    flex-direction: column-reverse;
     padding: var(--space-2) var(--space-1);
   }
   .kd-sidebar-foot .kd-usage-trigger {
@@ -1301,6 +1334,13 @@ body,
     position: relative;
     justify-content: center;
     margin: 0 0 var(--space-2);
+  }
+  .kd-sidebar-new {
+    flex: 1;
+  }
+  .kd-sidebar-more {
+    height: var(--control-sm);
+    margin: 0;
   }
   /* How many wait stands beside the ring, which keeps its place over the others. */
   .kd-rail-count {
@@ -1353,7 +1393,11 @@ body,
     anchor-scope: --kd-rail;
   }
   .kd-sidebar
-    button:hover:not(:active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)), .kd-workspace[data-open] > *)
+    button:hover:not(
+      :active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)),
+      .kd-workspace[data-open] > *,
+      [data-open]
+    )
     > :is(.kd-sidebar-words, .kd-session-words),
   .kd-sidebar:not(:has(button:hover, [data-open]))
     button:focus-visible:not(:active)
