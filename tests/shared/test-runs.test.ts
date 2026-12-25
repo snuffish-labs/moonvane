@@ -73,6 +73,9 @@ describe("testCounts", () => {
     "NODE_OPTIONS='--max-old-space-size=4096' ./node_modules/.bin/vitest run",
     "npx playwright test --grep \\\n  cart && echo done",
     "npm run test:unit",
+    "npm --prefix web test",
+    "npm --prefix=web run -s test",
+    "pnpm --filter shop-web run test",
     "cat > a.test.ts <<'EOF' && npx vitest run a.test.ts\nit(1)\nEOF",
     "git diff --name-only | xargs npx vitest related",
     "npx cross-env CI=1 jest",
@@ -91,6 +94,7 @@ describe("testCounts", () => {
     "cat vitest.config.ts",
     "npx prettier --check vitest.config.ts",
     "npm install -D vitest jest",
+    "npm --prefix test install",
     "grep -rn vitest src | head",
     "ls # npm test comes later",
   ])("doesn't take it for a test run where it only names a runner: %s", (command) => {
