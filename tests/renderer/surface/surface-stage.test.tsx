@@ -1402,4 +1402,40 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(parseSurfaceChatMessage(pinned)?.words).toBe("2 pins");
     expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
   });
+
+  it("supports arrow keys, Home/End, and roving tabIndex on stage and pinned tablists, and Ctrl↵ off macOS", () => {
+    const store = new SurfaceStore();
+    for (const [id, title] of [
+      ["a", "First"],
+      ["b", "Second"],
+      ["c", "Third"],
+    ]) {
+      act(() =>
+        store.applyChunk({
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.OPEN,
+          value: makeItem(`surface "${id}" title="${title}" slot=stage wait=true { text "${title}" }`),
+          timestamp: 1,
+        }),
+      );
+    }
+    act(() => store.select("a"));
+    render(<SurfaceStage store={store} onReply={vi.fn()} onAction={vi.fn()} />);
+
+    const tabs = () => screen.getAllByRole("tab");
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    tabs()[0]?.focus();
+    fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    fireEvent.keyDown(tabs()[1] as HTMLElement, { key: "End" });
+    expect(document.activeElement).toBe(tabs()[2]);
+    fireEvent.keyDown(tabs()[2] as HTMLElement, { key: "Home" });
+    expect(document.activeElement).toBe(tabs()[0]);
+    fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(tabs()[2]);
+
+    // jsdom isn't macOS, so SurfaceFooter's Send button shows Ctrl↵ instead of ⌘↵.
+    expect(screen.getByRole("button", { name: /^Send/ }).textContent).toBe("SendCtrl↵");
+  });
 });

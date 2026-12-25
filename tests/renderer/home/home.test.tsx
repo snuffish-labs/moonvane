@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { OpenPlan } from "../../../src/main/plans/plans.js";
 import type { CoordinatorHere, SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
+import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
 
@@ -21,8 +22,10 @@ const folderWith = (title: string): SessionFolder => ({
   last: { sessionId: `past-${title}`, title, at: NOW, result: null, end: "done" },
 });
 
-function Held(props: Omit<HomeProps, "draft">) {
-  return <Home {...props} draft={useHomeDraft()} />;
+function Held({ onClear, ...props }: Omit<HomeProps, "draft"> & { onClear?: (clear: () => void) => void }) {
+  const draft = useHomeDraft();
+  onClear?.(draft.clear);
+  return <Home {...props} draft={draft} />;
 }
 
 async function home(changes: Partial<HomeProps> = {}) {
@@ -729,6 +732,137 @@ describe("home", () => {
       fireEvent.keyDown(await where(), { key: "p" });
       expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the folder's plans: EACCES");
       expect(screen.queryByRole("menu")).toBeNull();
+    });
+  });
+
+  describe("file attachments, FolderDrop routing, and layerOpen guards", () => {
+    it("attaches files from the paperclip button, sends their paths, refuses them in cloud, and clears them on clear()", async () => {
+      vi.stubGlobal("moonvane", { filePath: (file: File) => `/work/${file.name}` });
+      try {
+        let clear = () => {};
+        const onStart = vi.fn<HomeProps["onStart"]>(async () => undefined);
+        const onOpenCloud = vi.fn<HomeProps["onOpenCloud"]>(async () => undefined);
+        const readFolder = async () => ({
+          ...folderWith("Old work"),
+          cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 2 } },
+        });
+        render(
+          <Held
+            mac={false}
+            lastFolder={null}
+            recent={recent}
+            now={NOW}
+            defaultModel="Opus 5.5 · high"
+            covered={false}
+            pickFolder={vi.fn(async () => null)}
+            readFolder={readFolder}
+            busy={[]}
+            onStart={onStart}
+            onOpenCloud={onOpenCloud}
+            openPlans={vi.fn(async () => [])}
+            onRunPlan={vi.fn(async () => undefined)}
+            onNewPlan={vi.fn()}
+            onReview={vi.fn(async () => undefined)}
+            onContinue={vi.fn(async () => undefined)}
+            onResume={vi.fn()}
+            onClear={(fn) => (clear = fn)}
+          />,
+        );
+        await act(async () => undefined);
+        const attach = screen.getByRole("button", { name: "Attach files" });
+        expect(attach.textContent).toBe("");
+        expect(attach.closest(".kd-composer-lead")).not.toBeNull();
+
+        const picker = screen.getByLabelText("Files to attach") as HTMLInputElement;
+        const doc = new File(["hello"], "report.pdf", { type: "application/pdf" });
+        fireEvent.change(picker, { target: { files: [doc] } });
+        expect(await screen.findByText("report.pdf")).toBeTruthy();
+
+        // Cloud session refuses attached files.
+        await pickCloud();
+        fireEvent.click(button(/^Open on claude\.ai/));
+        expect((await screen.findByRole("alert")).textContent).toContain("Remove the attached files");
+        expect(onOpenCloud).not.toHaveBeenCalled();
+
+        // Pick This folder and send a ! line with the attached file: goes as a message with its path.
+        fireEvent.click(within(await where()).getByRole("menuitem", { name: /^This folder/ }));
+        write("! check this");
+        await act(async () => void fireEvent.click(button(/^Send/)));
+        expect(onStart).toHaveBeenCalledTimes(1);
+        const first = onStart.mock.calls[0]?.[1];
+        expect(first?.text).toContain("! check this");
+        expect(first?.text).toContain("- /work/report.pdf");
+        await act(async () => clear());
+        expect(screen.queryByText("report.pdf")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("keeps FolderDrop quiet over Composer on file drags and routes folder drops to FolderDrop", async () => {
+      vi.stubGlobal("moonvane", { filePath: (file: File) => `/work/${file.name}` });
+      const onDropFolder = vi.fn();
+      try {
+        render(
+          <FolderDrop onDropFolder={onDropFolder}>
+            <Held
+              mac={false}
+              lastFolder={null}
+              recent={recent}
+              now={NOW}
+              defaultModel="Opus"
+              covered={false}
+              pickFolder={vi.fn(async () => null)}
+              readFolder={vi.fn(async (cwd) => folderWith(cwd))}
+              busy={[]}
+              onStart={vi.fn(async () => undefined)}
+              onOpenCloud={vi.fn(async () => undefined)}
+              openPlans={vi.fn(async () => [])}
+              onRunPlan={vi.fn(async () => undefined)}
+              onNewPlan={vi.fn()}
+              onReview={vi.fn(async () => undefined)}
+              onContinue={vi.fn(async () => undefined)}
+              onResume={vi.fn()}
+            />
+          </FolderDrop>,
+        );
+        await act(async () => undefined);
+        const composer = document.querySelector(".kd-composer") as HTMLElement;
+        const dropZone = document.querySelector(".kd-folder-drop") as HTMLElement;
+
+        const file = new File(["log"], "app.log", { type: "text/plain" });
+        fireEvent.dragEnter(composer, {
+          dataTransfer: { types: ["Files"], items: [{ kind: "file", type: "text/plain" }], files: [file] },
+        });
+        expect(dropZone.hasAttribute("data-folder-over")).toBe(false);
+
+        const folder = new File([""], "my-repo", { type: "" });
+        fireEvent.drop(composer, {
+          dataTransfer: {
+            types: ["Files"],
+            items: [{ kind: "file", type: "", webkitGetAsEntry: () => ({ isDirectory: true }) }],
+            files: [folder],
+          },
+        });
+        expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);
+        expect(screen.queryByRole("alert")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("guards Home shortcuts against open menus and dialogs via layerOpen", async () => {
+      const { onResume } = await home();
+      const menu = document.body.appendChild(document.createElement("div"));
+      menu.setAttribute("role", "menu");
+      fireEvent.keyDown(document.body, { key: "O", ctrlKey: true, shiftKey: true });
+      fireEvent.keyDown(document.body, { key: "l", ctrlKey: true });
+      menu.remove();
+      expect(onResume).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(box());
+
+      fireEvent.keyDown(document.body, { key: "l", ctrlKey: true });
+      expect(document.activeElement).toBe(box());
     });
   });
 });
