@@ -112,6 +112,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1651. The phone page comes from MoonVane itself, over Tailscale](1651-the-phone-page-comes-from-moonvane-over-tailscale.md) | Accepted | 2026-12-24 |
 | [1639. A cloud session on Azure DevOps clones it itself, and reports in its commits](1639-a-cloud-session-on-azure-devops-reports-in-its-commits.md) | Accepted | 2026-12-24 |
 | [1666. The main window changes the settings, and only its own page can](1666-the-main-window-changes-the-settings.md) | Accepted | 2026-12-24 |
+| [1710. The picked pull request stands beside the list](1710-the-picked-pull-request-stands-beside-the-list.md) | Accepted | 2026-12-25 |
 | [1709. One click reads an item beside its list, a double-click opens it](1709-one-click-reads-an-item-a-double-click-opens-it.md) | Accepted | 2026-12-25 |
 
 ## Adding a record

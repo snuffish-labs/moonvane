@@ -34,6 +34,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { useRoom } from "../list/room.js";
 import { fixable } from "../needs-you/Build.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { stepTabs } from "../tabs.js";
@@ -50,7 +51,7 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
-import { type Beside, BesideContext, ItemPanel, useBeside, useRoom } from "./ItemPanel.js";
+import { type Beside, BesideContext, ItemPanel, useBeside } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import { useMoves } from "./moves.js";

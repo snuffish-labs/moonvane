@@ -17,10 +17,13 @@ direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). 
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and
 `TL-new-dsl` shows the ideas that need new syntax.
 
-The `PL-*` boards come from [the Pull requests canvas](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw), direction *A · By
-what's next* ([decision 0060](../../decisions/0060-pull-requests-by-whats-next.md)). `PL-list` is the view itself and the
-others show one state each, at 1440×900 in both themes. Some also come as `-narrow` (900 wide) and `-ultrawide`. The
-canvas has every state at every width.
+The `PL-*` boards draw direction 1, *List and panel*, of
+[the canvas with three directions](https://claude.ai/artifact/WLbqvRn8KNdRwp6iE7uHNg)
+([decision 1710](../../decisions/1710-the-picked-pull-request-stands-beside-the-list.md)). `PL-list` is the view itself
+and the others show one state each, at 1440×900 in both themes. Some also come as `-narrow` (900 wide, drawn with the
+whole sidebar where the app folds it) and `-ultrawide`. `PL-find-none`, `PL-first`, `PL-empty`, `PL-failed` and `PL-out`
+show no list, so they are still those of
+[the canvas before it](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw).
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and

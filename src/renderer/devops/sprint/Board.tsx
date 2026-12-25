@@ -6,8 +6,9 @@ import type { Sprint, SprintItem, SprintWork, WorkItemKey } from "@moonvane/azur
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
 import { Chevron } from "../../list/ListGroup.js";
+import { useWindow } from "../../list/room.js";
 import { ItemPanel } from "../ItemPanel.js";
-import { type Sending, useMoves, useWindow } from "../moves.js";
+import { type Sending, useMoves } from "../moves.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { boardOf, type Card, type Column } from "./board-columns.js";

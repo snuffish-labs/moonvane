@@ -97,7 +97,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "A", name: "Review the whole pull request, where ↵ shows only what was pushed since your review" },
         { keys: "N", name: "Go to the next one to review" },
         { keys: "V", name: "Open View: group, sort, and what to leave out; ⌫ in it has everything back" },
-        { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears" },
+        { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears" },
         {
           keys: "R",
           name: "Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed",

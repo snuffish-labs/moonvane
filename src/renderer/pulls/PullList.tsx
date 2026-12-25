@@ -62,10 +62,11 @@ export const foldKey = (group: NextGroup) => `fold:${group}`;
 export const canFold = (group: NextGroup, only: boolean) => !only && folding(group);
 
 /**
- * What makes room for every group: a list of one kind (`only`), or a window wide enough to show others' too. `mixed`:
- * grouped by something else than what to do next, so the updates to review in one go stand apart.
+ * What makes room for every group: a list of one kind (`only`), or a window wide enough to show others' too. `beside`:
+ * the picked one stands beside the list. `mixed`: grouped by something else than what to do next, so the updates to
+ * review in one go stand apart.
  */
-export type Room = { only: boolean; wide: boolean; mixed: boolean };
+export type Room = { only: boolean; beside: boolean; wide: boolean; mixed: boolean };
 
 /** Whether a group is folded: as you left it, else when the list is long and something in it needs you more. */
 function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, room: Room): boolean {
@@ -105,7 +106,7 @@ export function linesOf(entries: NextPull[], folds: Folds, room: Room): Line[] {
   ];
 }
 
-export const VOTES: Record<Vote, string> = {
+const VOTES: Record<Vote, string> = {
   10: "approved",
   5: "approved with suggestions",
   0: "no vote yet",
@@ -114,7 +115,7 @@ export const VOTES: Record<Vote, string> = {
 };
 
 /** A vote's mark: ticked, crossed, on hold, or an empty ring until there is one. */
-export function VoteMark({ vote }: { vote: Vote }) {
+function VoteMark({ vote }: { vote: Vote }) {
   if (vote > 0) return <StatusRing state="done" size={14} />;
   if (vote === -10) return <StatusRing state="error" size={14} />;
   if (vote === 0) return <StatusRing state="idle" size={14} />;
@@ -240,8 +241,10 @@ export function PullList(props: {
   room: Room;
   /** The pull request open in place, by key; undefined where the picked one stands beside the list instead. */
   opened: string | null | undefined;
-  /** A click on a row: opens it in place, or closes it. */
+  /** A click on a row with none beside the list: opens it in place, or closes it. */
   onOpen: (key: string) => void;
+  /** What opens a row beside whose list the picked one stands: starts its review. */
+  onReview: (pull: InboxPull) => void;
   /** Reviews these one after another. */
   onTogether: (pulls: InboxPull[]) => void;
   /** The open row's body. */
@@ -264,6 +267,7 @@ export function PullList(props: {
     room,
     opened,
     onOpen,
+    onReview,
     onTogether,
     body,
     step,
@@ -323,7 +327,8 @@ export function PullList(props: {
         number={`!${p.id}`}
         picked={key === picked}
         onFocus={() => onPick(key)}
-        onOpen={() => onOpen(key)}
+        onOpen={() => (room.beside ? onReview(p) : onOpen(key))}
+        onPick={room.beside ? () => onPick(key) : undefined}
         columns={columns}
         cells={cells(entry)}
         {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}

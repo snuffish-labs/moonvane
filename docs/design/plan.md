@@ -1114,6 +1114,23 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
   [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Picked on 2026-12-25 from three drawn directions:
   1, *At the @*.
 
+## PV · Pull requests as a list with the picked one beside it
+
+The Pull requests view left large parts of an open row empty and was hard to follow
+([#1704](https://github.com/snuffish-labs/moonvane/issues/1704)). Picked on 2026-12-25: direction 1, *List and panel*
+([the three drawn](https://claude.ai/artifact/WLbqvRn8KNdRwp6iE7uHNg),
+[decision 1710](../decisions/1710-the-picked-pull-request-stands-beside-the-list.md)). The steps go in order, and the
+`PL-*` boards draw where they end.
+
+- ✓ **PV1.** The picked pull request in a panel beside the list, and under its row in a narrow view (boards *PL-list*,
+  *PL-own* and *PL-missing*) ([#1705](https://github.com/snuffish-labs/moonvane/issues/1705)).
+
+- **PV2.** One calm line for each pull request, and a small sentence over them (boards *PL-list* and *PL-folds*)
+  ([#1706](https://github.com/snuffish-labs/moonvane/issues/1706)).
+
+- **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
+  ([#1707](https://github.com/snuffish-labs/moonvane/issues/1707)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
