@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sheetOpen } from "../../ui/sheet-open.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { pressed, typing, windowKey } from "../keys.js";
 
 /** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
@@ -19,13 +19,13 @@ function isSingle(e: KeyboardEvent, key: string): boolean {
   return pressed(e, shift ? key.slice(1) : key) && e.shiftKey === shift && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
-/** A single key, such as R, ⇧R or ↵, anywhere in the window but in a text field or under a sheet, while `on`. */
+/** A single key, such as R, ⇧R or ↵, anywhere in the window but in a text field or under a sheet or menu, while `on`. */
 export function useSingleKey(on: boolean, key: string, onPress: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
       if (!isSingle(e, key)) return;
-      if (e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
+      if (e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
       if (walks(key, e.target)) return;
       if (key === "Enter" && e.target instanceof Element && e.target.closest(TAKES_ENTER)) return;
       e.preventDefault();
@@ -37,15 +37,15 @@ export function useSingleKey(on: boolean, key: string, onPress: () => void) {
 }
 
 /**
- * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet,
- * whose own ⌘↵ it may be, nor one that just took the place of another, so a held or doubled ⌘↵ answers only one.
+ * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet or
+ * menu, whose own ⌘↵ it may be, nor one that just took the place of another, so a held or doubled ⌘↵ answers only one.
  */
 export function useAnswerKey(on: boolean, mac: boolean, onAnswer: () => void) {
   const [shownAt] = useState(Date.now);
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) !== "enter" || e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
+      if (windowKey(e, mac) !== "enter" || e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
       if (Date.now() - shownAt < UNREAD_MS) return;
       e.preventDefault();
       onAnswer();

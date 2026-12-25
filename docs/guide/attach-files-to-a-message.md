@@ -1,10 +1,10 @@
 # Attach files to a message
 
-Give Claude a log, a PDF or any other file on your computer with your message, in a session or a coordinator's chat.
-Claude gets each file by its full path and reads it as it needs it, so the file stays where it is.
+Give Claude a log, a PDF or any other file on your computer with your message, on Home, in a session or in a
+coordinator's chat. Claude gets each file by its full path and reads it as it needs it, so the file stays where it is.
 
-1. Press **Attach files** under the message box and pick one file or several, or drop files on the box, or paste a
-   file you copied in Finder. Each waits in the box as a chip with its name and size; × removes it.
+1. Press **Attach files** under the message box (the paperclip icon on Home) and pick one file or several, or drop files
+   on the box, or paste a file you copied in Finder. Each waits in the box as a chip with its name and size; × removes it.
 2. Write your message, or send the files alone, and press **Send** (↵).
 
 The sent message shows the files' names under your words; point at one for its full path. A rewind to that message

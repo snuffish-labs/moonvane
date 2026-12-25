@@ -23,7 +23,7 @@ const MOST_PAYLOAD = 2000;
 const ACTION_NAME = /^[a-z][\w-]{0,40}$/i;
 
 /** How MoonVane looks where the drawing stands: each role token's colour now, and what the user asked for. */
-type Look = { colours: Record<string, string>; scheme: "light" | "dark"; reducedMotion: boolean };
+type Look = { colours: Record<string, string>; scheme: "light" | "dark"; reducedMotion: boolean; monoFont: string };
 
 function lookOf(place: Element): Look {
   const probe = place.appendChild(document.createElement("i"));
@@ -32,10 +32,12 @@ function lookOf(place: Element): Look {
     return getComputedStyle(probe).color;
   };
   const colours = Object.fromEntries(DRAWING_COLOURS.map((name) => [`--${name}`, colourOf(`var(--${name})`)]));
+  probe.style.fontFamily = "var(--font-mono)";
+  const monoFont = getComputedStyle(probe).fontFamily;
   // `color-scheme` reads back as it is written, "light dark", so this asks which of the two is showing.
   const scheme = colourOf("light-dark(white, black)") === colourOf("white") ? "light" : "dark";
   probe.remove();
-  return { colours, scheme, reducedMotion: matchMedia(REDUCED).matches };
+  return { colours, scheme, reducedMotion: matchMedia(REDUCED).matches, monoFont };
 }
 
 /** Runs in the frame, before anything of Claude's. */
@@ -59,9 +61,10 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     },
   };
   Object.assign(window, { moonvane });
-  const wear = ({ colours, scheme, reducedMotion }: Look) => {
+  const wear = ({ colours, scheme, reducedMotion, monoFont }: Look) => {
     const { style } = document.documentElement;
     for (const [name, colour] of Object.entries(colours)) style.setProperty(name, colour);
+    if (monoFont) style.setProperty("--font-mono", monoFont);
     style.colorScheme = scheme;
     moonvane.reducedMotion = reducedMotion;
   };
@@ -305,10 +308,14 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
     };
     const asked = [matchMedia("(prefers-color-scheme: dark)"), matchMedia(REDUCED)];
     for (const query of asked) query.addEventListener("change", send);
-    // The accent changes in another window, the Settings one.
+    const styles = new MutationObserver(send);
+    styles.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+    styles.observe(document.head, { childList: true, subtree: true, characterData: true });
+    // Also catch changes when returning from another window.
     window.addEventListener("focus", send);
     return () => {
       for (const query of asked) query.removeEventListener("change", send);
+      styles.disconnect();
       window.removeEventListener("focus", send);
     };
   }, []);
