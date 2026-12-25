@@ -192,6 +192,11 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **The Tour's example.** The example in a page on localhost, where a subdomain gives it an origin of its own. A test
   that shows one gives only the window the stub bridge (`installAtTop` in `tests/visual/top-bridge.ts`), and starts
   Chromium with `FOCUS_RULE`, as the app does.
+- **Every demonstration.** `tests/visual/demonstrations.visual.test.ts` plays each one in the Tour's list to its last
+  step, in the example as the Tour frames it. A step does what a person would and names what must be on screen after it, so
+  a key that was rebound or a button that was renamed fails there, by the feature's name. The last step's picture is in
+  `dist/screenshots/demonstrations/`. The steps stand with the feature in `src/renderer/tour/features/`, and what they
+  start from in `src/renderer/example/starts/`.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over

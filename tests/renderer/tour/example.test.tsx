@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../src/renderer/example/settings-data.js";
 import { Example } from "../../../src/renderer/tour/Example.js";
@@ -56,6 +56,8 @@ const say = (data: unknown, from: { source?: Window; origin?: string } = {}) =>
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ...from }));
   });
 
+const ignored = { onReached: () => undefined, onTaken: () => undefined };
+
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
     const told = show();
@@ -104,6 +106,21 @@ describe("the Tour's example", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show it again" }));
     act(() => void vi.advanceTimersByTime(200));
     expect(frame().src).not.toBe(src);
+  });
+
+  it("says at which step a demonstration stopped, and what was missing", () => {
+    const again = vi.fn();
+    const play = { step: 2, says: ["One.", "Two."], run: 0, again, back: vi.fn(), next: vi.fn(), ...ignored };
+    render(
+      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={play} />,
+    );
+    act(() => void vi.advanceTimersByTime(200));
+    say({ type: "failed", feature: "undo-an-answer", step: 2, why: "“Undo” didn't show." });
+    const said = within(screen.getByRole("alert"));
+    said.getByRole("heading", { name: "The demonstration stopped at step 2" });
+    said.getByText("“Undo” didn't show.");
+    fireEvent.click(said.getByRole("button", { name: "Play again" }));
+    expect(again).toHaveBeenCalledOnce();
   });
 
   it("gives up on one that never answers", () => {

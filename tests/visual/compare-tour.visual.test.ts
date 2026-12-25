@@ -69,7 +69,8 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await line.getByText("3 of 3").waitFor();
-    await page.frameLocator(".kd-tour-room > iframe").getByText("Sending · Retry failed webhooks").waitFor();
+    // By the Tour's own word: a look into the frame would count as the user going there.
+    await page.locator('.kd-tour-room[aria-busy="false"]').waitFor();
     await compare(page, `TR-play-${mode}`);
   });
 });

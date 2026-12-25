@@ -16,6 +16,7 @@ afterEach(cleanup);
 // The example is in example.test.tsx: here its frame only has to stand there.
 beforeAll(() => {
   Object.assign(window, { moonvane: { settings: { onChange: () => () => undefined } } });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -102,7 +103,7 @@ describe("the Tour", () => {
         enter();
         seen.push(feature.id);
         expect(document.activeElement?.getAttribute("aria-current"), feature.id).toBe("page");
-        expect(fact("Way in"), feature.id).toBeTruthy();
+        expect(fact("Way in") !== undefined, feature.id).toBe(feature.demonstration === undefined);
       }
       press("j");
     }
@@ -257,5 +258,27 @@ describe("Open, on a feature's page", () => {
     expect(button()).toBe("Open New sessionG");
     press("g");
     expect(none.acts.openHome).toHaveBeenCalledOnce();
+  });
+
+  it("steps through a demonstration with → and ←, and plays it again with ↵ from the feature you picked", () => {
+    show("undo-an-answer");
+    const example = within(screen.getByRole("region", { name: "Example" }));
+    const step = () => example.getByText(/^\d of \d$/).textContent;
+    expect(step()).toBe("1 of 3");
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(step()).toBe("3 of 3");
+    example.getByText("The card folds with Undo while the answer waits. Press U, or let it go.");
+    press("ArrowLeft");
+    expect(step()).toBe("2 of 3");
+    within(list()).getByRole("button", { name: "Undo an answer" }).focus();
+    press("Enter");
+    expect(step()).toBe("1 of 3");
+    press("ArrowRight");
+    screen.getByRole("button", { name: /^Open Needs you/ }).focus();
+    press("Enter");
+    expect(step()).toBe("2 of 3");
+    expect(fact("Way in")).toBeUndefined();
   });
 });

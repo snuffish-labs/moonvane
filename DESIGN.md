@@ -352,6 +352,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - A `--rule` dashed `--line-frame` edge, `--radius-1`, around all of it, and the same dashed line under its bar.
 - The bar, `--text-xs` `--fg-2`, inset `--space-1` `--space-2`: `EXAMPLE` in mono small caps, weight 600, `--waiting` on `--waiting-surface`, `--radius-1`, then the sentence.
 - The frame takes the page's rest. When it can't start, the empty state of [a view that couldn't be shown](#a-view-that-couldnt-be-shown) stands in its place.
+- The line under it when the feature plays: a solid `--rule` `--line` edge at its top, `--surface-raised`, inset `--space-2` `--space-3`, `--space-3` between its parts. *3 of 3* in mono `--text-xs` `--fg-2`, the step's sentence in `--text-sm`, a tick per step (`--space-4` by `--space-half`, `--accent` up to the one shown and `--line-control` after it), then a quiet **Back** (←) and a secondary **Next** (→). Back is disabled on the first step and Next on the last. The head then has a primary **Play again** (↵) before the button to the place.
 
 ### Status pill
 
