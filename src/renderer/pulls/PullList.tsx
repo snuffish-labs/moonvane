@@ -1,53 +1,34 @@
 // The pull requests by what to do next, as one list (plan PL2, boards PL-*): a sentence on top, then the groups of
-// next.ts on shared columns. Groups that need nothing from you are folded to a line.
+// next.ts, each row with why it stands there and how long it takes. Groups that need nothing from you are folded to a line.
 
-import type { InboxPull, Vote } from "@moonvane/azure-devops/protocol";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { Check, X } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import {
-  Chevron,
-  type Column,
-  GroupedList,
-  ListFold,
-  ListFolds,
-  ListGroup,
-  ListRow,
-  ListTogether,
-} from "../list/ListGroup.js";
-import { ageOf } from "../window/sessions.js";
+import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow, ListTogether } from "../list/ListGroup.js";
 import { Avatar } from "./Avatar.js";
-import { Found, ToRead } from "./FoundCells.js";
+import { Read } from "./FoundCells.js";
 import { markedRuns } from "./find.js";
-import { toRead } from "./found.js";
 import { foldOf, type Lead } from "./lead.js";
-import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, together, voters } from "./next.js";
+import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, together } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
 import type { Section, View } from "./view.js";
 import "./pull-list.css";
 
+/** Their names aren't written over them: each says what it is. */
 const COLUMNS: readonly Column[] = [
-  { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
-  { name: "Why", width: "minmax(0, 204px)", narrow: "minmax(0, 220px)", ultra: "240px" },
-  { name: "Repository", width: "110px", ultraOnly: true },
-  { name: "To read", width: "50px", ultra: "70px", wideOnly: true },
-  { name: "Claude found", width: "96px", ultra: "120px", wideOnly: true },
-  { name: "Build", width: "34px", ultra: "60px" },
-  { name: "Votes", width: "52px" },
-  { name: "Comments", width: "56px", wideOnly: true },
-  { name: "Age", width: "40px", numeric: true, wideOnly: true },
+  { name: "Why", width: "minmax(0, var(--pull-why))", quiet: true },
+  { name: "To read", width: "88px", numeric: true, quiet: true },
 ];
-
-/** With only your own listed, no row has what Claude read: the room is the next step's. */
-const OWN_COLUMNS = COLUMNS.map((c) =>
-  c.name === "To read" ? { ...c, name: "Next step" } : c.name === "Claude found" ? { ...c, quiet: true } : c,
-);
 
 /** The groups that need nothing from you, so they may be folded. */
 type Folding = "others" | "deps" | "drafts";
 const folding = (group: NextGroup): group is Folding => group === "others" || group === "deps" || group === "drafts";
+
+/** What an update that passed says. */
+const PASSED: Reason = { why: "rest", text: "Build passed", tone: null };
 
 /** Up to this many pull requests, all of them show: a short list has nothing to win by folding. */
 const SHORT = 6;
@@ -62,17 +43,17 @@ export const foldKey = (group: NextGroup) => `fold:${group}`;
 export const canFold = (group: NextGroup, only: boolean) => !only && folding(group);
 
 /**
- * What makes room for every group: a list of one kind (`only`), or a window wide enough to show others' too. `beside`:
- * the picked one stands beside the list. `mixed`: grouped by something else than what to do next, so the updates to
+ * What makes room for every group: a list of one kind (`only`), or a window with room for them all (`roomy`). `beside`:
+ * the picked one stands beside the list, and `wide` in two columns. `mixed`: grouped by something else than what to do next, so the updates to
  * review in one go stand apart.
  */
-export type Room = { only: boolean; beside: boolean; wide: boolean; mixed: boolean };
+export type Room = { only: boolean; roomy: boolean; beside: boolean; wide: boolean; mixed: boolean };
 
 /** Whether a group is folded: as you left it, else when the list is long and something in it needs you more. */
 function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, room: Room): boolean {
   if (room.only || !folding(group)) return false;
   const needed = entries.some((e) => !folding(e.group));
-  return folds[group] ?? (entries.length > SHORT && (group !== "others" || (needed && !room.wide)));
+  return folds[group] ?? (!room.roomy && entries.length > SHORT && (group !== "others" || needed));
 }
 
 /** The folds that make sure the pull request with `key` shows. */
@@ -106,46 +87,6 @@ export function linesOf(entries: NextPull[], folds: Folds, room: Room): Line[] {
   ];
 }
 
-const VOTES: Record<Vote, string> = {
-  10: "approved",
-  5: "approved with suggestions",
-  0: "no vote yet",
-  [-5]: "waits for author",
-  [-10]: "rejected",
-};
-
-/** A vote's mark: ticked, crossed, on hold, or an empty ring until there is one. */
-function VoteMark({ vote }: { vote: Vote }) {
-  if (vote > 0) return <StatusRing state="done" size={14} />;
-  if (vote === -10) return <StatusRing state="error" size={14} />;
-  if (vote === 0) return <StatusRing state="idle" size={14} />;
-  return (
-    <svg className="kd-ring" data-state="idle" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.25" />
-      <path d="M6.3 5.7v4.6M9.7 5.7v4.6" />
-    </svg>
-  );
-}
-
-/** As many marks as the column holds; more are counted. */
-const MARKS = 3;
-
-function Votes({ pull }: { pull: InboxPull }) {
-  const all = voters(pull);
-  const said = all.map((r) => `${r.id === pull.me ? "You" : r.name}: ${VOTES[r.vote]}`).join(", ");
-  const marks = all.length > MARKS ? all.slice(0, MARKS - 1) : all;
-  return (
-    <span className="kd-pull-votes" role="img" aria-label={said || "No reviewers"} title={said || undefined}>
-      {marks.map((r) => (
-        <VoteMark key={r.id} vote={r.vote} />
-      ))}
-      {marks.length < all.length && `+${all.length - marks.length}`}
-    </span>
-  );
-}
-
-const BUILDS = { passed: "Build passed", failed: "Build failed", running: "Build running" } as const;
-
 /** Something is on its way; it stands still, as waiting does. */
 export const RunningRing = () => (
   <svg className="kd-pull-running" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
@@ -154,30 +95,11 @@ export const RunningRing = () => (
   </svg>
 );
 
-/** The build: a pass is quiet, since it asks nothing of you. */
-function Build({ checks }: { checks: InboxPull["checks"] }) {
-  if ("error" in checks) return <span title={`Couldn't read the checks: ${checks.error}`}>?</span>;
-  if (checks.build === "none") return null;
-  return (
-    <span className="kd-pull-build" role="img" aria-label={BUILDS[checks.build]} title={BUILDS[checks.build]}>
-      {checks.build === "passed" && <Check aria-hidden="true" />}
-      {checks.build === "failed" && <StatusRing state="error" size={14} />}
-      {checks.build === "running" && <RunningRing />}
-    </span>
-  );
-}
-
-/** The open comments; none are left out, as nothing to see. */
-function Comments({ comments }: { comments: InboxPull["comments"] }) {
-  if ("error" in comments) return <span title={`Couldn't read the comments: ${comments.error}`}>?</span>;
-  if (comments.open === 0) return null;
-  return <span className="kd-pull-comments">{comments.open}</span>;
-}
-
-/** `viewed`: you have started on it, so its ring says how far you are. */
-function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["viewed"] }) {
-  const { reason, quiet, viewed } = props;
-  if (!reason) return null;
+/** `viewed`: you have started on it, so its ring says how far you are. `on`: it builds on the row above. */
+function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["viewed"]; on: boolean }) {
+  const { reason, quiet, viewed, on } = props;
+  // A draft can build on another with nothing else to say.
+  if (!reason) return on && <Elbow />;
   return (
     <span
       className="kd-pull-why"
@@ -185,6 +107,7 @@ function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["
       data-quiet={quiet || undefined}
       title={reason.text}
     >
+      {on && <Elbow />}
       {viewed && <ViewedRing {...viewed} />}
       {reason.tone === "error" && <X aria-hidden="true" />}
       {reason.tone === "success" && <Check aria-hidden="true" />}
@@ -193,17 +116,17 @@ function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["
   );
 }
 
-/** Before a row that builds on the one above it, which its reason says in words. */
+/** Before the reason of a row that builds on the one above it, which its reason says in words. */
 const Elbow = () => (
   <svg className="kd-pull-elbow" width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
     <path d="M3 0v6a2 2 0 0 0 2 2h7" />
   </svg>
 );
 
+/** Who wrote it, by picture; the row says the name after its title. */
 const Author = ({ pull }: { pull: InboxPull }) => (
-  <span className="kd-pull-author" title={pull.author.name}>
+  <span className="kd-pull-author" data-you={pull.group === "yours" || undefined} title={pull.author.name}>
     <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-    <span>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</span>
   </span>
 );
 
@@ -249,8 +172,8 @@ export function PullList(props: {
   onTogether: (pulls: InboxPull[]) => void;
   /** The open row's body. */
   body: (entry: NextPull) => ReactElement;
-  /** What to do about a row next, where a button does it; it takes the place of what Claude read. */
-  step: (entry: NextPull) => ReactElement | null;
+  /** What stands in the place of a row's reason while its next step is on its way. */
+  doing: (entry: NextPull) => string | null;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
   const {
@@ -270,50 +193,39 @@ export function PullList(props: {
     onReview,
     onTogether,
     body,
-    step,
+    doing,
     menu,
   } = props;
   const entries = sections.flatMap((s) => s.rows);
-  const columns = entries.every((e) => e.pull.group === "yours") ? OWN_COLUMNS : COLUMNS;
   // One by what's next holds one group; the others mix them, and don't fold.
   const groups = sections.map((s) => ({ ...s, group: room.mixed ? null : (s.rows[0]?.group ?? null) }));
   const folded = groups.filter((g) => g.group && isFolded(g.group, entries, folds, room));
   const open = groups.filter((g) => !folded.includes(g));
   const authored = (group: NextGroup) =>
     by === "repository" || (by === "next" && (group === "review" || group === "others" || group === "deps"));
-  const cells = (entry: NextPull): ReactNode[] => {
-    const { pull, group, reason } = entry;
-    const next = step(entry);
-    return [
-      // In a group of one person's, saying so on every row is noise.
-      authored(group) ? <Author key="author" pull={pull} /> : undefined,
-      // An update that passed, and is new to you, has nothing to say but where it goes.
-      group === "deps" && !reason ? (
-        pull.repository
-      ) : (
-        <Why
-          key="why"
-          reason={reason}
-          quiet={folding(group) && group !== "deps"}
-          viewed={group === "review" || group === "deps" ? pull.viewed : undefined}
-        />
-      ),
-      pull.repository,
-      // The next step spans both columns of what Claude read (pull-list.css).
-      next ? (
-        <span key="step" className="kd-pull-step">
-          {next}
-        </span>
-      ) : (
-        <ToRead key="to-read" pull={pull} />
-      ),
-      next ? null : <Found key="found" read={pull.firstRead} />,
-      <Build key="build" checks={pull.checks} />,
-      <Votes key="votes" pull={pull} />,
-      <Comments key="comments" comments={pull.comments} />,
-      ageOf(Math.max(0, now - Date.parse(pull.created))),
-    ];
+  const reasonOf = (entry: NextPull) => {
+    const { pull, group, on } = entry;
+    const now = doing(entry);
+    if (now) return now;
+    // An update that passed, and is new to you, says why it can go.
+    const reason = entry.reason ?? (group === "deps" ? PASSED : null);
+    const viewed = group === "review" || group === "deps" ? pull.viewed : undefined;
+    return (
+      <Why
+        reason={reason}
+        quiet={folding(group) && !(group === "deps" && reason?.tone)}
+        viewed={viewed}
+        on={on !== null}
+      />
+    );
   };
+  const cells = (entry: NextPull): ReactNode[] => [
+    <Fragment key="why">
+      {authored(entry.group) && <span className="kd-sr-only">by {entry.pull.author.name} </span>}
+      {reasonOf(entry)}
+    </Fragment>,
+    <Read key="read" pull={entry.pull} />,
+  ];
   const batch = room.mixed ? [] : together(entries);
   const row = (entry: NextPull) => {
     const p = entry.pull;
@@ -321,7 +233,8 @@ export function PullList(props: {
     return (
       <ListRow
         key={key}
-        icon={entry.on && key !== opened ? <Elbow /> : opened !== undefined && <Chevron open={key === opened} />}
+        // In a group of one person's, saying so on every row is noise.
+        icon={authored(entry.group) && <Author pull={p} />}
         title={p.title}
         marked={words.length > 0 && <Marked runs={markedRuns(p.title, words)} />}
         number={`!${p.id}`}
@@ -329,7 +242,7 @@ export function PullList(props: {
         onFocus={() => onPick(key)}
         onOpen={() => (room.beside ? onReview(p) : onOpen(key))}
         onPick={room.beside ? () => onPick(key) : undefined}
-        columns={columns}
+        columns={COLUMNS}
         cells={cells(entry)}
         {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
         menu={{
@@ -346,22 +259,21 @@ export function PullList(props: {
   };
   return (
     <>
-      <div className="kd-pull-top" role={words.length > 0 ? "status" : undefined}>
+      <div className="kd-pull-top" data-done={lead.done} role={words.length > 0 ? "status" : undefined}>
         {lead.done && <EmptyPicture scene="calm" />}
         <div>
           <h2 className="kd-pull-lead">{lead.lead}</h2>
-          <p className="kd-pulls-note">{lead.sub}</p>
+          {lead.sub && <p className="kd-pulls-note">{lead.sub}</p>}
         </div>
       </div>
       {children}
-      <GroupedList columns={columns}>
-        {open.map(({ key, group, title, rows }, at) => (
+      <GroupedList columns={COLUMNS} mark="var(--control-sm)" flat>
+        {open.map(({ key, group, title, rows }) => (
           <ListGroup
             key={key}
             title={title}
             count={rows.length}
-            note={toRead(rows.filter((e) => e.group === "review").map((e) => e.pull))}
-            heads={at === 0 ? columns : null}
+            heads={null}
             icon={rows.some(needsYou) && <StatusRing state="waiting" size={12} />}
             {...(group && canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}
           >
@@ -380,7 +292,7 @@ export function PullList(props: {
           </ListGroup>
         ))}
         {folded.length > 0 && (
-          <ListFolds>
+          <ListFolds title="Later">
             {folded.map(({ key, group, rows }) => (
               <ListFold
                 key={key}

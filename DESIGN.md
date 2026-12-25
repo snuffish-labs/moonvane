@@ -567,8 +567,8 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 What to do next, as rows on shared columns: the pull requests (boards `PL-*`) and DevOps (boards *my-work*, *sprint* and *parts*
 of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In code `src/renderer/list/ListGroup.tsx`.
 
-- **Lead.** Over the list, one sentence that says what to do next, in `--text-lead` weight 700, and why in
-  `--text-sm` `--fg-2` under it.
+- **Lead.** Over the list, one sentence that says what to do next, in `--text-md` weight 600, and what else there is in
+  `--text-sm` `--fg-2` after it on the same line, or under it where the list has no room for both.
 - **Group.** A heading in mono `--text-xs` weight 600 capitals, `--fg-2`, with its count: `REVIEW NOW, 5`. It lines up
   with the titles. A group that needs you has the waiting ring before it, at `--ring-sm`; one that can be folded has a
   chevron, and its heading is the button that folds it.
@@ -578,13 +578,13 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   title comes first, `--text-base` weight 600 on one line, then its number in mono `--text-xs` `--fg-2`, which stays
   when the title is cut; the whole title is the tooltip. A row with nothing in the first column gives its title that
   room. The picked row and the one under the pointer are on `--surface-high`, and focus draws its ring inside the row.
-- **Quiet when all is well.** Only what asks something of you has a colour: a passed build is a tick in `--fg`, a
-  failed one the error ring, a running one a half-filled ring in `--working`. Votes are one ring each: ticked, crossed,
-  on hold, or empty.
-- **Next step.** A secondary button with its key chip, where one press takes the item on; words in `--fg-2` while it has
-  to wait. It starts where *To read* does and spans *Claude found*, since such a row has neither. An open row has it in
-  its body, as the main button. Under 1100px of list only there.
-- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*; `flat` in code): the list of a view that has the
+- **Quiet when all is well.** Only what asks something of you has a colour, and in a group that waits for others nothing
+  has. A row holds no button: its next step is the main button beside the list, or under the open row.
+- **A pull request's row** (boards *PL-list* and *PL-folds*). The author's picture at `--control-sm`, left out in a group
+  that holds only yours; the title and its number; why it stands there in 172px, or 200px from an 1800px window; and at
+  the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
+  closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it.
+- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched*, *sprint* and *PL-list*; `flat` in code): the list of a view that has the
   picked item in a panel beside it. Over it one sentence on one line, what needs you in `--text-md` weight 600 and the
   rest of it in `--fg-2`, `--space-2` under the head. The columns' names stand once, in `--text-sm` `--fg-2` on a line
   `--space-6` high. A group is a `--rule` `--line` rule, then its name at the left edge in a column twice `--space-16`
@@ -603,8 +603,9 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   sentence, on its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
   in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room
   for them, and the words go under the sentence where they have none.
-- **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
-  stands under the title: what it does, the same lines as [beside the list](#list-in-groups), its buttons and the way to
+- **Open row** (board *PL-own-narrow*). In a view with no room for the panel, what is said of a pull request is a card
+  under its row: `--surface-raised`, `--radius-3`, inset `--space-3` `--space-4`, with a `--rule` `--line-control`
+  outline that is the focus ring while its row has focus. It says what it does, the same lines as [beside the list](#list-in-groups), its buttons and the way to
   Azure DevOps. One main button.
 - **Find and View.** At the head's right end: how fresh the list is, a `--control-md` box to find in, and a secondary
   button that opens a [menu](#menu) with caps headings, a `--icon-sm` tick before what is chosen, and a `--fg-2` note
@@ -618,7 +619,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Nothing left to do.** The calm picture, `--empty-picture-sm` wide, stands before the lead, and no row is open.
 - **Together.** Rows that can be done in one go are one block with the open row's outline: a line that says so in
   `--text-base` weight 600 with its one main button, then the rows. ↵ on the line does what the button does.
-- **Builds on.** A row that builds on the one over it has an elbow in `--fg-2` before its title.
+- **Builds on.** A row that builds on the one over it has an elbow in `--fg-2` before its reason.
 - **Beside the list** (boards *PL-list*, *PL-own* and *PL-list-ultrawide*, `src/renderer/pulls/PullDetail.tsx`). From a
   view of 1040px the picked pull request has a panel on the right instead, and no row opens. It is `--item-panel` wide,
   `--item-panel-wide` from an 1800px window, on `--surface-raised` with a `--rule` `--line` edge at its left, `--space-3`
@@ -627,7 +628,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   numbered reading order and the branch in mono. Only what stops it is in `--error`. From 2000px it takes the rest of
   the view, and what to read stands in two thirds of it with its code.
 - **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
-  `--fg-2`. Folded groups share one tile at the list's end.
+  `--fg-2`. Folded groups stand together at the list's end, in Pull requests under the name *Later*.
 - **Row that opens in place** (board *my-build-failed*). A 14px chevron before the icon turns 90°, and what the row holds
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
@@ -648,8 +649,9 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
 - **Roomy.** A list that sets it, such as DevOps's *My work* and *Sprint*, wraps a long title to a second line instead of cutting it,
   has `--space-6` between groups, and column names in `--text-sm`.
-- **Width.** Under 1100px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
-  columns are wider and extra ones, such as the repository, come in.
+- **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
+  extra ones come in. Under 640px of list, as beside the panel in a 1280px
+  window, a pull request group's name stands over its rows instead of at their edge.
 
 ### Menu
 
@@ -702,7 +704,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - Context rail (board V-PR, right of the diffs): `--inspector` wide until it is [resized](#divider), a `--rule` `--line` edge on its left, inset `--space-3`, its sections `--space-4` apart. At its head is the chapter you are in (board `FT-suggested`), over a `--rule` `--line` edge with `--space-4` above it, its parts `--space-1` apart: *Chapter 1 of 4* in small caps after a 12px still Spark with its minutes or "skim" at the right in mono `--text-xs` 400, the title in `--text-base` 600 `--fg`, then in `--text-sm` `--fg-2` its story, what to check as checks and *1 of 18 files viewed*, and a secondary *Read this chapter*, which is *All files* while it is read. A narrow review has it over the tree instead, inset `--space-3`: it stays put while the list scrolls, scrolls by itself past 40% of the column, and gives way in a short window, where the list keeps five rows. Then the file's name in mono `--text-sm` 600. Each section's head is a small caps label in `--fg-2` (*This file · Claude's read* after a 12px still Spark, *Used in this PR*, *Threads on this file · n*), then `--text-sm` `--fg-2` text. A check is a checkbox (filled `--done`) and its item; ticked, the item goes `--fg-3` and struck through. A use is the file's name and `:line` in mono `--text-xs`, the line in `--fg-3` at the right. A thread is a compact card: `--surface-raised`, a `--rule` `--line` edge, `--radius-2`, `--space-2` in; the author in bold and its age in mono `--text-xs` `--fg-3`, then the first comment, at most three lines. In a review session, *Ask Claude* (after a 12px still Spark) stands under *This file*: each question bold in `--text-sm`, over it the lines it was about as a mono `--text-xs` `--accent` link, then the answer's Markdown at `--text-sm`, what Claude is doing in `--fg-2`, a secondary Stop while it works, and the box with its `⌘L` chip; the turns scroll at half the window's height. Lines going with the next question stand over the box, with a quiet Remove. ⌘\\ hides it. It starts hidden below 1280px, where the sidebar, the tree and the rail would leave the diffs too little room, and below 960px it isn't shown.
 - Ask about lines (RX15): a box under the last line picked, on `--surface-raised` with a `--rule` `--line-control` edge, `--radius-2`, `--space-2` `--space-3` in, `--space-2` from the code around it. Its head is a 12px still Spark, *Ask Claude* in bold `--text-sm`, the lines (`Lines 95–97`) in mono `--text-xs` `--fg-2`, and at the right *only you see it* in `--text-sm` `--fg-2`. Then the turns as in the context rail's Ask Claude, *Read* and the files Claude read as links in mono `--text-xs`, the question's box with a `↵` chip while one is written, and the buttons from the left: Turn into comment (secondary, C), Ask more (secondary, `⌘L`), Dismiss (quiet, Esc). The C chip hides while a question is written, since C is a letter there. The lines keep the mark of picked lines while the box is open.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
-- Avatar (a person from Azure DevOps, in the pull request inbox and reviews): a `--control-sm` circle with their picture from Azure DevOps, cropped to fill it. Until it comes, and when there is none, the first letters of their first two names in `--text-xs` weight 600 `--on-primary` on `--accent`, or on `--fg-3` in your own pull request's threads and reviewers and in a sprint, where you are on `--pick`. Decorative: the name is beside it.
+- Avatar (a person from Azure DevOps, in the pull request inbox and reviews): a `--control-sm` circle with their picture from Azure DevOps, cropped to fill it. Until it comes, and when there is none, the first letters of their first two names in `--text-xs` weight 600 `--on-primary` on `--accent`, or on `--fg-2` for everyone but you in the pull request list and its panel, and on `--fg-3` in your own pull request's threads and reviewers and in a sprint, where you are on `--pick`. Decorative: the name is beside it.
 - A teammate's pull request's header (board V-PR): `!id` in mono `--fg-3`, the title bold, the author's avatar and name, then at the right the review's progress and **Finish review**. The progress is a 16px ring, a `--ring-stroke` `--line` circle with an arc of `--done` over it for the share of files viewed, drawn from the top and decorative, then `12 of 30 viewed · ~18 min left` in mono `--text-sm` `--fg-2`, `--space-2` after the ring; below 960px it goes. Finish review is one primary split button ([decision 0035](docs/decisions/0035-finish-review.md)). Its main part holds the label, how many drafts it sends as a count (mono `--text-xs` weight 600, `--primary` on `--on-primary`, `--radius-full`, inline padding `--space-2`; none at 0) and its `⇧⌘↵` key chip. The ▾ part (inline padding `--space-2`) sits past a `--rule` `--primary-active` edge, the two sharing the button's `--radius-1` corners; it opens a [menu](#menu) of the four votes, under it and aligned to its right edge, `--space-1` below. No vote is ever shown picked there: a vote opens Finish review with it chosen. Below 960px the ▾ goes and the votes wait in the sheet.
 - Finish review (the sheet Finish review opens): a [dialog](#dialog) titled "Finish review · !id", then "Nothing goes to Azure DevOps until you post." in `--fg-2`. Under the label "n drafts", each comment, reply and resolve or won't fix is a row (1px `--line` edge, `--radius-1`, `--space-1` apart): its file:line in mono `--text-xs` `--fg-2` over its text in `--text-sm`, each cut to one line, then quiet Jump and Remove. Then the line on what goes, the votes as option rows, none picked unless picked from the ▾, and the primary send button saying what it posts ("Post 2 comments and vote").
 - Merge dialog (board *Merge asks first*): a [dialog](#dialog) titled "Merge !id into main?", inset and spaced `--space-4`. The pull request's title in `--text-md` 600; who approved after a 14px done ring and the build after a 14px check, in `--text-sm`; then a checkbox (filled `--primary`) for each choice, `--space-2` apart as the lines above are; then in `--fg-2` what the merge changes. Secondary Not now and primary Merge into main stand at the right. A refusal comes in `--error` above them. While Azure DevOps is still merging, one line in `--fg-2` replaces all but the title.

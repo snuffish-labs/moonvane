@@ -30,6 +30,8 @@ export const TABS = [
 ] as const;
 export type PullTab = (typeof TABS)[number]["value"];
 
+/** From here the window has room for every group without folding. */
+const ROOMY = "(min-width: 1800px)";
 /** From here the panel beside the list has room for what to read beside the rest of it. */
 const WIDE = "(min-width: 2000px)";
 
@@ -107,9 +109,10 @@ export function usePullLines(
   const region = useRef<HTMLElement>(null);
   const beside = useRoom(region, shown);
   const wide = useWindow(WIDE);
+  const roomy = useWindow(ROOMY);
   // What is found shows wherever it stands, so no group is folded meanwhile.
   const mixed = view.group !== "next";
-  const room = { only: tabOn !== "everything" || finding || mixed, beside, wide, mixed };
+  const room = { only: tabOn !== "everything" || finding || mixed, roomy, beside, wide, mixed };
   const [folded, setFolds] = useState<Folds>({});
   // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
   const folds = { ...unfolded(entries, picked), ...folded };

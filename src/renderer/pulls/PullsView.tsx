@@ -27,7 +27,7 @@ import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
-import { type NextStep, StepInRow } from "./NextStep.js";
+import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
 import { PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
@@ -323,6 +323,13 @@ function InboxList(props: {
     };
     return { ...STEPS[step], kbd: "S", run };
   };
+  /** What is on its way for a pull request, which its row says instead of its reason. */
+  const doing = ({ pull, group }: NextPull) => {
+    if (starting.includes(keyOf(pull))) return "Starting Claude…";
+    const { head } = pull;
+    // One that Azure DevOps stopped has a reason again, and isn't ready.
+    return group === "ready" && head !== null && sent.includes(sentKey({ ...pull, head })) ? "Merge sent" : null;
+  };
   const nextStep = (e: NextPull): NextStep => {
     const ready = mergeOf(e, inbox, sent);
     if (ready === null) return claudeStep(e);
@@ -391,11 +398,7 @@ function InboxList(props: {
             onReview={onReview}
             onTogether={onTogether}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
-            // Once it is open, its body has the button.
-            step={(e) => {
-              const step = nextStep(e);
-              return step && (room.beside || keyOf(e.pull) !== opened) ? <StepInRow step={step} /> : null;
-            }}
+            doing={doing}
             menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
           >
             {chips}
