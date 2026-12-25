@@ -149,6 +149,8 @@ function click(el: HTMLElement, nth = 1): void {
   el.dispatchEvent(new PointerEvent("pointerup", pointer));
   el.dispatchEvent(new MouseEvent("mouseup", mouse));
   el.dispatchEvent(new MouseEvent("click", mouse));
+  // A click on a field's label is a click on the field, and only a trusted one gives it the focus.
+  if (el instanceof HTMLLabelElement) el.control?.focus();
 }
 
 function clickTwice(el: HTMLElement): void {
