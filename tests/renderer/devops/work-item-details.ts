@@ -18,7 +18,7 @@ export const details = (id: number, over: Partial<WorkItemDetails> = {}): WorkIt
   severity: null,
   foundIn: null,
   remaining: null,
-  related: { parent: null, children: [], beside: [] },
+  related: { parent: null, children: [] },
   comments: [],
   branches: [],
   pulls: [],

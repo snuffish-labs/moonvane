@@ -69,7 +69,6 @@ const details = parts<WorkItemDetails>({
     parts<Exclude<WorkItemDetails["related"], { error: string }>>({
       parent: orNull(parts<NearItem & { criteria: RichText | null }>({ ...NEAR, criteria: orNull(rich) })),
       children: list(near),
-      beside: list(near),
     }),
   ),
   comments: either(

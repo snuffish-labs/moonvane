@@ -60,7 +60,7 @@ it("tells Claude what the item says, the tasks it has and how others were split,
       format: "html",
       text: "<style>p { color: red }</style><ul><li\nstyle='x'>Both are given back</li><li>One receipt</li></ul>",
     },
-    related: { parent: null, children: [{ title: "Read the balance" }], beside: [] },
+    related: { parent: null, children: [{ title: "Read the balance" }] },
   } as unknown as WorkItemDetails;
   const like = [{ id: 9012, title: "Retry", tasks: [{ title: "Set the retries", hours: 4 }] }];
   const request = splitRequest("/empty", item, like);

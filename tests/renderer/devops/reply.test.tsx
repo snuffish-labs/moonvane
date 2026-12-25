@@ -34,7 +34,7 @@ const ITEM: WorkItemDetails = {
   severity: null,
   foundIn: null,
   remaining: null,
-  related: { parent: null, children: [], beside: [] },
+  related: { parent: null, children: [] },
   comments: [
     { id: 1, author: ANNA, text: { format: "html", text: "Which?" }, created: "2026-12-22T10:00:00Z", edited: false },
   ],

@@ -13,7 +13,7 @@ const SPRINT = "Payments\\Sprint 52";
 const ITEM: WorkItemDetails = {
   ...details(9063),
   sprint: SPRINT,
-  related: { parent: null, beside: [], children: [details(9070)] },
+  related: { parent: null, children: [details(9070)] },
 };
 const PEOPLE = [
   { id: "u1", name: "Elif Demir" },

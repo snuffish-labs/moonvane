@@ -6,12 +6,6 @@
   /* The button is taller than the words; the section is as high as one without it. */
   height: var(--leading-xs);
 }
-.kd-item-retitle {
-  margin-right: auto;
-}
-.kd-item-head:has(> .kd-item-retitle) > .kd-item-mono {
-  margin-right: 0;
-}
 .kd-edit {
   display: flex;
   flex-direction: column;

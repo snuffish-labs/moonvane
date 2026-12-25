@@ -15,7 +15,6 @@ const ITEM: WorkItemDetails = {
   ...{ title: "Retry card payments", state: "Active", sprint: "Payments\\Sprint 51", rev: 23, createdBy: ANNA },
   related: {
     parent: null,
-    beside: [],
     children: [details(9108), details(9109, { category: "finished" }), details(9110, { category: null })],
   },
 };

@@ -40,22 +40,47 @@
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
-.kd-item-head > :not(.kd-item-title) {
+.kd-item-head > * {
   flex: none;
 }
+/* What gives way in a narrow head: the buttons stay whole. */
 .kd-item-head > .kd-item-mono {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-item-head > a {
   text-decoration: none;
 }
+/* The title stands whole over the item's text (board item), with who has it under it. */
+.kd-item-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-item-top > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
 .kd-item-title {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-item-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 .kd-item-caps {
   margin: 0;
@@ -118,21 +143,42 @@
   flex: 1;
   min-height: 0;
 }
-.kd-item-main {
-  display: grid;
+/* The title and the text scroll as one. */
+.kd-item-scroll {
+  display: flex;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--space-6);
+  flex-direction: column;
+  gap: var(--space-4);
   min-width: 0;
   padding: var(--space-4) var(--space-6);
   overflow-y: auto;
 }
+.kd-item-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4) var(--space-6);
+  min-width: 0;
+}
 .kd-item-column {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   min-width: 0;
+}
+/* A part of the item's text: a rule, its name at the left edge as a flat list's group has it, and what it holds. */
+.kd-item-column > .kd-item-section {
+  display: grid;
+  grid-template-columns: calc(var(--space-16) * 2) minmax(0, 1fr);
+  gap: var(--space-2) 0;
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-item-column > .kd-item-section > h3 {
+  padding-right: var(--space-2);
+}
+.kd-item-column > .kd-item-section > :not(h3) {
+  grid-column: 2;
 }
 .kd-item-column:empty {
   display: none;
@@ -144,7 +190,7 @@
 }
 .kd-item-stands {
   margin: 0;
-  font: 700 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
 }
 .kd-item-check {
   display: flex;
@@ -411,10 +457,22 @@
     flex-direction: column;
     overflow-y: auto;
   }
+  /* The title stays first when the facts open over the text. */
+  .kd-item-scroll {
+    display: contents;
+  }
+  .kd-item-top {
+    order: -2;
+    padding: var(--space-4) var(--space-4) 0;
+  }
   .kd-item-main {
-    flex: none;
     padding: var(--space-4);
-    overflow: visible;
+  }
+  .kd-item-column > .kd-item-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-item-column > .kd-item-section > :not(h3) {
+    grid-column: 1;
   }
   .kd-item-fold {
     display: flex;

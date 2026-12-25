@@ -9,7 +9,7 @@ import { details, html, PARENT, TASK } from "./work-item-details.js";
 
 afterEach(cleanup);
 
-const CHILD = { ...TASK, related: { parent: { ...PARENT, criteria: null }, children: [], beside: [] } };
+const CHILD = { ...TASK, related: { parent: { ...PARENT, criteria: null }, children: [] } };
 const azure = (items: WorkItemDetails[], start = { folder: "/work/shop-api" as string | null, discussions: true }) => ({
   read: vi.fn(async ({ id }: WorkItemKey) => {
     const item = items.find((i) => i.id === id);

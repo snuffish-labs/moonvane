@@ -119,7 +119,7 @@ describe("one work item", () => {
       foundIn: null,
       remaining: 8,
       url: `${BASE}/Payments/_workitems/edit/9012`,
-      related: { parent: { id: 8801, title: "Fewer lost orders", criteria: null }, beside: [] },
+      related: { parent: { id: 8801, title: "Fewer lost orders", criteria: null } },
     });
     // The one you may not see is left out.
     expect("error" in item.related ? [] : item.related.children).toEqual([
@@ -128,9 +128,9 @@ describe("one work item", () => {
     ]);
   });
 
-  it("with nothing under it comes with what is beside it, and its parent's criteria", async () => {
+  it("with nothing under it comes with its parent's criteria, and reads none of its parent's other tasks", async () => {
     const criteria = "<ul><li>One email</li></ul>";
-    const { related } = await read({
+    const devops = azure({
       items: {
         9012: { fields: fields("Task", "Send the email", "Doing"), relations: [link("Reverse", 9000)] },
         9000: {
@@ -142,11 +142,12 @@ describe("one work item", () => {
         9013: { fields: fields("Task", "Translate it", "Doing") },
       },
     });
-    expect(related).toMatchObject({
-      parent: { id: 9000, criteria: { format: "html", text: criteria } },
+    const { related } = await readItem(KEY, "Basic x", devops.get, { states: new Map(), you: new Map() });
+    expect(related).toEqual({
+      parent: expect.objectContaining({ id: 9000, criteria: { format: "html", text: criteria } }),
       children: [],
-      beside: [{ id: 9013 }],
     });
+    expect(devops.asked.filter((url) => url.includes("/workitemsbatch?"))).toEqual([]);
   });
 
   it("with only a title has nothing else", async () => {
@@ -159,7 +160,7 @@ describe("one work item", () => {
       criteria: null,
       steps: null,
       remaining: null,
-      related: { parent: null, children: [], beside: [] },
+      related: { parent: null, children: [] },
       comments: [],
       attachments: [],
       branches: [],
@@ -335,7 +336,7 @@ describe("one work item", () => {
     const item = await read({
       items: { 9012: { fields: fields("Task", "Retry", "Doing"), relations: [link("Reverse", 8801)] } },
     });
-    expect(item.related).toEqual({ parent: null, children: [], beside: [] });
+    expect(item.related).toEqual({ parent: null, children: [] });
   });
 
   it("asks who you are again after that failed", async () => {

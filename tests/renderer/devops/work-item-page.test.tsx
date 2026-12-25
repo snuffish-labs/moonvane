@@ -46,7 +46,7 @@ const thin: WorkItemDetails = {
   severity: null,
   foundIn: null,
   remaining: null,
-  related: { parent: null, children: [], beside: [] },
+  related: { parent: null, children: [] },
   comments: [],
   branches: [],
   pulls: [],
@@ -66,7 +66,6 @@ const full: WorkItemDetails = {
   related: {
     parent: { ...near(8801, "Fewer lost orders", "inProgress"), criteria: null },
     children: [near(9107, "Add the queue", "finished"), near(9106, "Stop on cancel", "inProgress")],
-    beside: [],
   },
   comments: [
     { id: 1, author: { name: "Jonas B." }, text: html("A setting?"), created: "2026-12-22T10:00:00Z", edited: false },
@@ -161,7 +160,7 @@ describe("the work item page", () => {
       "Search is slow",
       "Where it stands",
       "1 of 2 tasks is done.",
-      "Description by Anna L.",
+      "Description",
       "Acceptance criteria",
       "Tasks, 1 of 2 done",
       "Discussion, 2",
@@ -196,6 +195,26 @@ describe("the work item page", () => {
     expect(onOpen).toHaveBeenLastCalledWith({ organization: "shop", id: 8801, title: "Fewer lost orders" });
   });
 
+  it("names the item in a short head, and gives its whole title and who has it over the text", async () => {
+    loaded(full);
+    await screen.findByText("Try the card again.");
+    const head = screen.getByText("#9012 · User Story · New").closest("header");
+    expect(head?.textContent).not.toContain("Search is slow");
+    const top = screen.getByRole("heading", { name: "Search is slow" }).closest("header");
+    expect(top).not.toBe(head);
+    expect(top?.textContent).toContain("You");
+    // Who wrote the description stands beside its Edit, not in the section's name.
+    const by = screen.getByText("Written by Anna L.");
+    expect(within(by.parentElement as HTMLElement).getByRole("button", { name: /Edit the description/ })).toBeTruthy();
+  });
+
+  it("says under the title that nobody has it, and that the description is yours", async () => {
+    loaded({ ...full, assigned: null, createdBy: { name: "Sam", you: true } });
+    await screen.findByText("Written by you");
+    const top = screen.getByRole("heading", { name: "Search is slow" }).closest("header");
+    expect(screen.getByText("Nobody has it").closest("header")).toBe(top);
+  });
+
   it("says once what an item with only a title lacks, and has no empty sections but those you can start", async () => {
     loaded(thin);
     await screen.findByText("This item is only a title so far.");
@@ -213,21 +232,20 @@ describe("the work item page", () => {
     expect(screen.getByRole("complementary").textContent).toContain("SprintNot in one");
   });
 
-  it("shows a bug's steps, and what its parent wants of a task beside the others", async () => {
+  it("shows a bug's steps, and what its parent wants of a task", async () => {
     const parent = { ...near(9000, "Tell the customer", "inProgress"), criteria: html("<ul><li>One email</li></ul>") };
     loaded({
       ...thin,
       steps: html("Refund an order."),
       severity: "2 - High",
       foundIn: "4.18",
-      related: { parent, children: [], beside: [near(9013, "Translate it", "inProgress")] },
+      related: { parent, children: [] },
     });
     await screen.findByText("Refund an order.");
     expect(headings()).toEqual([
       "Search is slow",
       "How to see it",
       "What it has to make true",
-      "Beside it in #9000",
       "Discussion",
       "Details",
       "Part of",
@@ -268,7 +286,7 @@ describe("the work item page", () => {
   });
 
   it("says what it couldn't look up, and shows an unknown state as one", async () => {
-    loaded({ ...full, failed: "states: 503", related: { parent: null, children: [near(1, "Odd", null)], beside: [] } });
+    loaded({ ...full, failed: "states: 503", related: { parent: null, children: [near(1, "Odd", null)] } });
     expect((await screen.findByRole("alert")).textContent).toContain("states: 503");
     expect(screen.getByRole("img", { name: "Unknown state" })).toBeTruthy();
   });
