@@ -49,10 +49,45 @@
 .kd-search > .kd-empty {
   margin: auto;
 }
+/* One group, named by the View button over it: no name beside the rows, which start at the list's edge. */
+.kd-search-list > .kd-list[data-flat] {
+  --kd-list-edge: 0px;
+}
+.kd-search-list > .kd-list[data-flat] > .kd-list-group {
+  display: block;
+}
+.kd-search-list .kd-list-group > .kd-list-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A sprint's own name can be long: it is cut where the column ends, not set over the cells before it. */
+.kd-search-list .kd-list-cell[data-numeric] {
+  justify-self: stretch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-search-who {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.kd-search-who > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Until the list has room for names, the picture says who, and its name is for who hears the row. */
+@container (max-width: 1499px) {
+  .kd-search-who > :last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 .kd-search-who > .kd-pulls-avatar {
   flex: none;

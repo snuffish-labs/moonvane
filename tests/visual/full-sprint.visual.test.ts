@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { FoundWork } from "@moonvane/azure-devops/protocol";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -531,6 +532,80 @@ describe("My work's rows", () => {
     // The repository takes at most half, and the gap between them is the title's.
     expect(branch && name && branch.width).toBeGreaterThanOrEqual((name?.width ?? 0) / 2 - 8);
     await page.screenshot({ path: resolve(shots, "rows-my-work-build.png") });
+    await page.close();
+  });
+});
+
+describe("all items as a table of one-line rows", () => {
+  const long = (words: string) => `${words} `.repeat(6).trim();
+  const rowHeights = (main: Locator) =>
+    main.locator(".kd-list-row").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+  const crowded: FoundWork = {
+    ...found,
+    items: found.items.map((item, n) =>
+      n === 1
+        ? {
+            ...item,
+            title: long("Send the receipt again when the customer asks"),
+            parent: { id: 8801, title: long("Everything a shop needs to answer its customers") },
+            state: "Ready for the next review",
+            sprint: "shop\\The sprint before the summer release",
+          }
+        : item,
+    ),
+  };
+
+  it.concurrent.each([
+    [1000, "dark", ["Part of", "State", "Sprint", "Moved"]],
+    [1280, "dark", ["State", "Moved"]],
+    [1440, "light", ["Part of", "State", "Sprint", "Moved"]],
+    [2200, "dark", ["Part of", "State", "Sprint", "Moved"]],
+    [2560, "light", ["Part of", "State", "Sprint", "Moved"]],
+  ] as const)(
+    "keeps a row one line at %i px, %s, whatever its title, what it is part of and its sprint are",
+    async (width, colorScheme, names) => {
+      const page = await tabAt(width, "All items", colorScheme, { found: crowded });
+      const main = page.getByRole("tabpanel", { name: "All items" });
+      await page.screenshot({ path: resolve(shots, `rows-all-items-${width}-${colorScheme}.png`) });
+      expect(new Set(await rowHeights(main))).toEqual(new Set([32]));
+      // A narrow list leaves out what the panel beside it says; at 1000 px there is no panel, so nothing is left out.
+      const heads = await main.locator(".kd-list > .kd-list-head > span").allTextContents();
+      expect(heads.filter(Boolean)).toEqual(names);
+      // Nothing runs out of its row, and the long title is cut before its number.
+      expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+      const row = main.getByRole("listitem").nth(1);
+      const [title, number, line] = await Promise.all(
+        [row.locator(".kd-list-title"), row.locator(".kd-list-number"), row.locator(".kd-list-row")].map((l) =>
+          l.boundingBox(),
+        ),
+      );
+      expect(await row.locator(".kd-list-title").evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
+      if (!title || !number || !line) throw new Error("The row has no title, number or line");
+      expect(number.x).toBeGreaterThanOrEqual(title.x + title.width);
+      expect(number.x + number.width).toBeLessThanOrEqual(line.x + line.width);
+      // Who has it is their picture, with the name beside it only in the widest list.
+      const who = main.getByRole("listitem").first().locator(".kd-search-who > :last-child");
+      const room = (await main.locator(".kd-list").boundingBox())?.width ?? 0;
+      expect(((await who.boundingBox())?.width ?? 0) > 1).toBe(room >= 1500);
+      expect(room >= 1500).toBe(width === 2560);
+      // No cell is set over the one beside it.
+      const cells = await row
+        .locator(".kd-list-cell")
+        .evaluateAll((all) => all.map((c) => [c.getBoundingClientRect().left, c.getBoundingClientRect().right]));
+      for (const [i, cell] of cells.entries()) expect(cell[0]).toBeGreaterThanOrEqual(cells[i - 1]?.[1] ?? 0);
+      await page.close();
+    },
+  );
+
+  it.concurrent("marks what Find found, in the same rows", async () => {
+    const page = await tabAt(1440, "All items");
+    const main = page.getByRole("tabpanel", { name: "All items" });
+    await page.keyboard.press("/");
+    await page.keyboard.type("refund");
+    await main.locator("mark").first().waitFor();
+    expect(new Set(await main.locator("mark").allTextContents()).size).toBeGreaterThan(0);
+    expect(new Set(await rowHeights(main))).toEqual(new Set([32]));
+    await page.screenshot({ path: resolve(shots, "rows-all-items-found.png") });
     await page.close();
   });
 });

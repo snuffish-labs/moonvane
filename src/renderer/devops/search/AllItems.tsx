@@ -3,13 +3,14 @@
 
 import type { FoundItem, FoundWork, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { Search as Loupe } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { modKey, typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../pulls/Avatar.js";
+import { markedRuns } from "../../pulls/find.js";
 import { useNear } from "../../review/near.js";
 import { sprintOf, type TabWords } from "../groups.js";
 import { ItemPanel, useBeside } from "../ItemPanel.js";
@@ -28,13 +29,14 @@ import "./search.css";
 const mac = navigator.userAgent.includes("Macintosh");
 const WEEK = 7 * 24 * 60 * 60_000;
 
-const COLUMNS: readonly Column[] = [
-  { name: "Part of", width: "minmax(0, 198px)", wideOnly: true },
-  { name: "Who", width: "minmax(0, 128px)" },
-  { name: "State", width: "minmax(0, 100px)" },
-  { name: "Sprint", width: "minmax(0, 88px)", numeric: true, wideOnly: true },
-  { name: "Moved", width: "48px", numeric: true },
-];
+// Who is a picture alone until the list is wide enough for names, so nothing is written over it.
+const PART: Column = { name: "Part of", width: "minmax(0, 160px)", ultra: "240px" };
+const WHO: Column = { name: "Who", width: "var(--control-sm)", ultra: "minmax(0, 128px)", quiet: true };
+const STATE: Column = { name: "State", width: "minmax(0, 72px)", ultra: "minmax(0, 100px)" };
+const SPRINT: Column = { name: "Sprint", width: "minmax(0, 72px)", ultra: "minmax(0, 128px)", numeric: true };
+const MOVED: Column = { name: "Moved", width: "48px", numeric: true };
+/** Beside the panel, a narrow list leaves out what an item is part of and its sprint, which the panel says. */
+const COLUMNS = { all: [PART, WHO, STATE, SPRINT, MOVED], few: [WHO, STATE, MOVED] } as const;
 
 /** Azure DevOps gives no more numbers than this for one search, so there may be more. */
 const MOST = 19_999;
@@ -64,18 +66,50 @@ function noteOf(work: FoundWork, { words, order }: WorkSearch, now: number): str
   if (words) return "In title and number, open and done.";
   if (order === "created") return newOnes(work, now);
   const [last] = work.items;
-  return last ? `“${last.title}” moved last, ${agoSince(last.changed, now)}.` : "";
+  // When it moved comes first: the line is cut where it ends, and a title can be long.
+  return last ? `Last moved ${agoSince(last.changed, now)}: “${last.title}”.` : "";
 }
 
 function Who({ assigned }: Pick<FoundItem, "assigned">) {
-  if (!assigned) return "Nobody";
+  const name = assigned ? (assigned.you ? "You" : assigned.name) : "Nobody";
   return (
-    <span className="kd-search-who" data-you={assigned.you}>
-      <Avatar name={assigned.name} avatar={assigned.avatar} />
-      <span>{assigned.you ? "You" : assigned.name}</span>
+    <span className="kd-search-who" data-you={assigned?.you} title={name}>
+      {assigned && <Avatar name={assigned.name} avatar={assigned.avatar} />}
+      <span>{name}</span>
     </span>
   );
 }
+
+/** The list's least width for all of its columns, in px: under it a title would have less room than they take. */
+const ROOMY = 740;
+
+/** Whether the list is too narrow for all of its columns. */
+function useFew(list: RefObject<HTMLElement | null>): boolean {
+  const [few, setFew] = useState(false);
+  // Before the first paint, so a narrow list doesn't show every column first.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    // A view that isn't shown has no width: it keeps what it had.
+    const measure = () => el.offsetWidth > 0 && setFew(el.offsetWidth < ROOMY);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [list]);
+  return few;
+}
+
+const Marked = ({ title, words }: { title: string; words: string }) =>
+  // A number is found with or without its #.
+  markedRuns(
+    title,
+    words
+      .toLowerCase()
+      .split(/\s+/)
+      .map((w) => w.replace(/^#/, ""))
+      .filter(Boolean),
+  ).map((r) => (r.on ? <mark key={r.at}>{r.text}</mark> : r.text));
 
 /** The end of the list while there is more to read, which it asks for as you come near it. */
 function More({ more, onMore }: { more: Extract<Search, { state: "found" }>["more"]; onMore: () => void }) {
@@ -116,40 +150,47 @@ function Found(props: {
   const { asked, work, more, now, picked, onPick, onMore, onOpen, readAt } = props;
   const startKey = useStartKey();
   const room = useBeside();
+  const list = useRef<HTMLDivElement>(null);
+  // Only with the panel beside it, which says what the list then leaves out.
+  const few = useFew(list) && room;
+  const columns = few ? COLUMNS.few : COLUMNS.all;
   const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
   return (
     <>
-      <GroupedList columns={COLUMNS} roomy>
-        <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total} heads={COLUMNS}>
-          {work.items.map((i) => (
-            <ListRow
-              key={i.id}
-              icon={
-                <ItemMark item={i}>
-                  <TypeIcon type={i.type} />
-                </ItemMark>
-              }
-              title={i.title}
-              number={`#${i.id}`}
-              onOpen={() => {
-                onPick(i.id);
-                onOpen({ organization: work.team.organization, id: i.id, title: i.title });
-              }}
-              picked={i === shown}
-              onFocus={() => onPick(i.id)}
-              onKeyDown={startKey(i)}
-              columns={COLUMNS}
-              cells={[
-                i.parent?.title ?? "No parent",
-                <Who key="who" assigned={i.assigned} />,
-                i.state,
-                sprintOf(i),
-                ageSince(i.changed, now),
-              ]}
-            />
-          ))}
-        </ListGroup>
-      </GroupedList>
+      <div ref={list} className="kd-search-list">
+        <GroupedList columns={columns} flat>
+          <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total} heads={null}>
+            {work.items.map((i) => (
+              <ListRow
+                key={i.id}
+                icon={
+                  <ItemMark item={i}>
+                    <TypeIcon type={i.type} />
+                  </ItemMark>
+                }
+                title={i.title}
+                marked={asked.words && <Marked title={i.title} words={asked.words} />}
+                number={`#${i.id}`}
+                onOpen={() => {
+                  onPick(i.id);
+                  onOpen({ organization: work.team.organization, id: i.id, title: i.title });
+                }}
+                picked={i === shown}
+                onFocus={() => onPick(i.id)}
+                onKeyDown={startKey(i)}
+                columns={columns}
+                cells={[
+                  ...(few ? [] : [i.parent?.title ?? "No parent"]),
+                  <Who key="who" assigned={i.assigned} />,
+                  i.state,
+                  ...(few ? [] : [sprintOf(i)]),
+                  ageSince(i.changed, now),
+                ]}
+              />
+            ))}
+          </ListGroup>
+        </GroupedList>
+      </div>
       {work.rest.length > 0 && <More key={work.rest.length} more={more} onMore={onMore} />}
       {room && shown && (
         <ItemPanel
@@ -278,9 +319,9 @@ export function AllItems(props: {
       )}
       {search.state === "found" && search.work && (
         <>
-          <div role="status">
-            <h2 className="kd-work-lead">{searchLead(search.work, search.asked)}</h2>
-            <p className="kd-work-note">{noteOf(search.work, search.asked, now)}</p>
+          <div className="kd-work-sum" role="status">
+            <h2>{searchLead(search.work, search.asked)}.</h2>
+            <p>{noteOf(search.work, search.asked, now)}</p>
           </div>
           {search.work.items.length > 0 ? (
             <Found

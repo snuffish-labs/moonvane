@@ -163,12 +163,12 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .r .w2{display:none}.r .av{width:20px}
 .g-sp{grid-template-columns:14px 14px minmax(0,1fr) 220px 66px 124px 48px 44px 72px}
 .g-my{grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}
-.g-al{grid-template-columns:14px minmax(0,1fr) 200px 130px 90px 60px 50px}
+.g-al{grid-template-columns:14px minmax(0,1fr) minmax(0,160px) 22px 72px 64px 44px}.g-al.few{grid-template-columns:14px minmax(0,1fr) 22px 72px 44px}.u .g-al{grid-template-columns:14px minmax(0,1fr) 240px 130px 90px 72px 50px}
 .g-nx{grid-template-columns:14px 14px minmax(0,1fr) 260px 66px 50px 60px}
 .gh.g-al h3{grid-column:1/3}
 .g-sp .strip,.g-my .strip{width:124px}
 .n .g-sp{grid-template-columns:14px 14px minmax(0,1fr) 90px 48px 66px}.n .g-sp .hn,.n .g-my .hn,.n .g-al .hn,.n .g-nx .hn{display:none}
-.n .g-my{grid-template-columns:14px 14px minmax(0,1fr) 210px 60px 44px}.n .g-al{grid-template-columns:14px minmax(0,1fr) 170px 90px 50px}.n .g-nx{grid-template-columns:14px 14px minmax(0,1fr) 190px 50px 50px}
+.n .g-my{grid-template-columns:14px 14px minmax(0,1fr) 210px 60px 44px}.n .g-nx{grid-template-columns:14px 14px minmax(0,1fr) 190px 50px 50px}
 .n .g-sp .strip{width:90px}.n .g-sp .w2{display:block;font-weight:400}
 .in{padding:8px 16px 16px 56px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px 32px;cursor:default}.n .in{grid-template-columns:minmax(0,1fr);padding-left:16px}.in>div{display:flex;flex-direction:column;gap:10px}
 .end{justify-self:end}
@@ -253,6 +253,7 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .n .fl:not(.cut) .g-mw{grid-template-columns:14px 14px minmax(0,1fr) 176px 40px}.n .fl:not(.cut) .nsp{display:none}
 .fl.cut .r{padding-block:0}.fl.cut .r .t>span:first-child{display:block;white-space:nowrap;text-overflow:ellipsis}
 .fl .w{line-height:1.4}.fl .w.wt{color:var(--waiting);font-weight:600}.fl .r:hover .w.wt,.fl .r.sel .w.wt{color:var(--fg)}
+.fl.al .fh{margin-left:0}.fa{border-top:1px solid var(--line);padding:4px 0}.fl mark{border-radius:4px;background:var(--pick-surface);color:inherit}
 /* DV5: the sprint's list */
 .g-sf{grid-template-columns:14px minmax(0,1fr) 66px 124px 48px 48px}.n .g-sf{grid-template-columns:14px minmax(0,1fr) 66px 96px 44px 40px}.n .g-sf.few{grid-template-columns:14px minmax(0,1fr) 96px 44px 40px}.u .g-sf{grid-template-columns:14px minmax(0,1fr) 220px 66px 124px 48px 48px}
 .g-sf .strip{width:auto}.g-sf .avs{justify-content:flex-end}.g-sf .tks{height:22px;padding:0;gap:6px;justify-self:start}
@@ -567,10 +568,11 @@ function threads(){
 /* ---- all items ---- */
 function all(){if(!room()||blind())return allList();const x=S.sel===9061?THIN:near(S.sel);return u()?wide(allList(),x):beside(allList,x)}
 function allList(){const w=whole('the backlog');if(w)return w;
+ const f=few(),g='g-al'+(f?' few':'');
  const q=S.q.toLowerCase(),a=BACK.filter(b=>!q?b[5]!=='Done':(b[2]+' #'+b[1]).toLowerCase().includes(q));
  return `<div class="scr" data-k="all"><div class="pad"><div class="br"><label class="fld fnd" style="width:${n()?260:360}px">${ico('find')}<input data-f="q" value="${esc(S.q)}" placeholder="Find by words or number" aria-label="Find items" style="border:0;background:none;color:inherit;font:inherit;flex:1;margin:0 8px;outline:none">${kbd('/')}</label><span class="grow"></span>${btn('sec',(n()?'View ':'Newest first, open items ')+ico('down'),'V','menu:view')}</div>
- ${vd(q?`${a.length?a.length:'No'} item${a.length===1?'':'s'} with “${esc(S.q)}”`:'214 open items, 31 of them older than a year',q?'In title and number, open and done.':'Three new ones came in since Friday. #9061 has nobody and no description.')}
- ${a.length?grp('g-al',q?'Found':'Newest first',a.map(([ty,no,t,ep,p,st,sp,ch])=>row('g-al',no,type(ty),t,'#'+no,`<span class="w hn ell">${ep||'No epic'}</span><span class="row w" style="gap:6px">${p?av(p)+P[p].n:'Nobody'}</span><span class="w">${st}</span>${mono(sp?(n()?sp:'Sprint '+sp):'','num hn')}${mono(ch,'num')}`,{e:'item:'+no})).join(''),col('Part of','hn')+col('Who')+col('State')+col('Sprint','num hn')+col('Moved','num')):empty('calm','Nothing matches. Older items that are closed are searched in Azure DevOps.',btn('sec','Search there ↗')+btn('sec','Clear','Esc','clear'))}
+ ${sumS(q?`${a.length?a.length:'No'} item${a.length===1?'':'s'} with “${esc(S.q)}”.`:'214 open items, 31 of them older than a year.',q?'In title and number, open and done.':'9 came in over the last week. #9061 has nobody.')}
+ ${a.length?`<div class="fl cut al"><div class="fh ${g}"><span></span><span></span>${f?'':col('Part of')}${col('')}${col('State')}${f?'':col('Sprint','num')}${col('Moved','num')}</div><div class="fa">${a.map(([ty,no,t,ep,p,st,sp,ch])=>{const r=row(g,no,type(ty),t,'#'+no,`${f?'':`<span class="w ell">${ep||'No parent'}</span>`}<span class="row w" style="gap:6px">${p?av(p)+(u()?P[p].n:''):u()?'Nobody':''}</span><span class="w ell">${st}</span>${f?'':mono(sp?'Sprint '+sp:'','num')}${mono(ch,'num')}`,{e:'item:'+no});return q?r.replace(esc(t),esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'ig'),m=>`<mark>${m}</mark>`)):r}).join('')}</div></div>`:empty('calm','Nothing matches. Older items that are closed are searched in Azure DevOps.',btn('sec','Search there ↗')+btn('sec','Clear','Esc','clear'))}
  ${q?'':`<p class="f2" style="text-align:center;font-size:12px">Showing 20 of 214. More are read as you scroll.</p>`}</div></div>`}
 
 /* ---- start, follow through ---- */
