@@ -100,7 +100,7 @@ export const retryThreads: PullThread[] = boardThreads.map((t) => {
 });
 
 const MIN = 60_000;
-/** Anna opened it, and has pushed twice since. */
+/** Anna opened it, and has pushed once since. */
 export const retryPushes: PullIteration[] = [
   {
     ...{ id: 1, author: "Anna L.", created: new Date(Date.now() - 180 * MIN).toISOString(), head: "1f0c2b9d4e" },
