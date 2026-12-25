@@ -174,6 +174,13 @@ describe("home", () => {
       expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "opus"), sent, "coordinate");
     });
 
+    it("gives them to no session of your own, such as one that reviews the folder", async () => {
+      const { onReview } = await home({ readFolder: reads(its) });
+      await coordinate();
+      await act(async () => void fireEvent.click(button(/^Review/)));
+      expect(onReview).toHaveBeenCalledExactlyOnceWith(at(KLADLER));
+    });
+
     it("leaves them as they are for a message sent before the folder was read", async () => {
       let answer = () => {};
       const read = new Promise<void>((resolve) => {

@@ -411,7 +411,7 @@ export function Home(props: HomeProps) {
     setStarting(true);
     setError(null);
     try {
-      await how({ cwd: folder, ...picks });
+      await how({ cwd: folder, ...picksOf(draft, undefined) });
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -436,8 +436,8 @@ export function Home(props: HomeProps) {
       const unread = !state && (draft.where === null || draft.where === "cloud");
       const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
       // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
-      if (where === "coordinate" && !state)
-        return props.onStart({ ...at, ...picksOf(draft, (await read()).coordinator) }, first(), where);
+      if (where === "coordinate")
+        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await read())).coordinator) }, first(), where);
       if (!cloud) return props.onStart(at, first(), where);
       const refusal = cloudRefusal(command, images.attachments.length);
       if (refusal) throw new Error(refusal);
@@ -446,7 +446,7 @@ export function Home(props: HomeProps) {
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
-      { cwd, ...picks },
+      { cwd, ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
       { text: messageWith("", parts).trim(), images: pictures() },
       draft.message.trim(),
