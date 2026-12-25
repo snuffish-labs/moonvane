@@ -1,4 +1,4 @@
-// The team in DevOps' header while its sprint shows (board sprint, menu Team): your other teams, or any in Settings.
+// The team in DevOps' head (board sprint, menu Team): your other teams, or any in Settings.
 
 import type { Team, TeamChoice, TeamChoices } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
@@ -42,8 +42,8 @@ export function TeamMenu(props: {
   }, [open, teams]);
   return (
     <Menu open={open} onOpenChange={onOpen}>
-      <MenuTrigger className="kd-button" data-variant="quiet" aria-label={`Team: ${nameOf(team)}`}>
-        <span>{nameOf(team)}</span>
+      <MenuTrigger className="kd-button kd-work-team" data-variant="quiet" aria-label={`Team: ${nameOf(team)}`}>
+        <span>{team.name}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent className="kd-ctx" aria-label="Team" align="start" sideOffset={4}>

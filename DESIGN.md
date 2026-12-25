@@ -435,6 +435,12 @@ In place of a view that failed to draw (boards `F-Failed` and `F-Failed-open`, `
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.
 
+### Head and keys of DevOps
+
+- One row over every tab of DevOps (boards *my-work*, *sprint*, *threads* and *all-items* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/DevOpsView.tsx`), `--bar-h` plus `--space-1` high with a `--rule` `--line` edge below and `--space-4` at the sides. The team's name is a quiet [button](#button) in `--text-md` weight 700 with a 14px chevron, set `--space-2` to the left so its text lines up with the page. Then the tabs, as high as the row: `--text-sm` weight 600 `--fg-2`, the one that shows in `--fg` over a `--accent` rule two `--rule` thick, and the chip of ⇥ after them.
+- At the right: when it was read in mono `--text-xs` `--fg-2`, secondary Stand-up on *My work*, and quiet *Azure DevOps ↗*. Under 880px of the view's own width the row leaves out when it was read; a team's name that is too long ends in an ellipsis, and nothing else in the row gives way.
+- The foot under the view, over a `--rule` `--line` edge: at most five keys for where you are, each its chips and then what it does in mono `--text-xs` `--fg-2`, `--space-4` apart, and `?` all keys at the right end. It is one line high. A key that has no room wraps out of sight whole, never cut.
+
 ### Band over an earlier read
 
 - Between a view's tabs and its content when what it shows is from an earlier read (boards *offline*, *error* and *expired* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/WorkBand.tsx`). One line across the view, `--space-2` `--space-6` inside (`--space-4` at the sides under 960px), with a `--rule` `--line` edge below: a 14px icon, what happened in weight 600 `--fg`, when it was read in `--fg-2`, both `--text-sm`, then one button.

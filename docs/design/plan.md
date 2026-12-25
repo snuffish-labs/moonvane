@@ -1071,8 +1071,40 @@ With real, full data the DevOps views look messy: long titles, long descriptions
 ([#1670](https://github.com/snuffish-labs/moonvane/issues/1670)). First what is broken, then a design for the whole
 section, picked from three directions; its steps come after the pick.
 
+Picked on 2026-12-25: direction 1, *List and panel*
+([the three drawn](https://claude.ai/artifact/LVvW7LyWvCBESszpobCnLE)). Every tab is a list of one-line rows with the
+picked item in the same panel beside it. Each step redraws its boards in `docs/design/devops/mockups.html` first. The
+steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
+
 - ✓ **DV1.** Keep long titles, lists and the sprint's head whole on the Sprint tab
   ([#1671](https://github.com/snuffish-labs/moonvane/issues/1671)).
+
+- ✓ **DV2.** One head row for the team, the tabs and the way out, and five keys at the foot with `?` for the rest
+  ([#1676](https://github.com/snuffish-labs/moonvane/issues/1676)).
+
+- **DV3.** The same panel for the picked item in every tab
+  ([#1677](https://github.com/snuffish-labs/moonvane/issues/1677)).
+
+- **DV4.** My work as one-line rows with the group at the left edge
+  ([#1678](https://github.com/snuffish-labs/moonvane/issues/1678)).
+
+- **DV5.** The sprint's items as one-line rows, their tasks in the panel
+  ([#1679](https://github.com/snuffish-labs/moonvane/issues/1679)).
+
+- **DV6.** The sprint board sized by what its columns hold
+  ([#1680](https://github.com/snuffish-labs/moonvane/issues/1680)).
+
+- **DV7.** Threads as one-line rows beside the discussion
+  ([#1681](https://github.com/snuffish-labs/moonvane/issues/1681)).
+
+- **DV8.** All items as a one-line table
+  ([#1682](https://github.com/snuffish-labs/moonvane/issues/1682)).
+
+- **DV9.** A work item's page with a whole title and a description that folds by its headings
+  ([#1683](https://github.com/snuffish-labs/moonvane/issues/1683)).
+
+- **DV10.** The section's states and sheets on the new rows, and a last look at three widths
+  ([#1684](https://github.com/snuffish-labs/moonvane/issues/1684)).
 
 ## Azure DevOps out of main
 
