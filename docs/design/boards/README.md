@@ -99,6 +99,8 @@ section of its own, in steps*. `PH-list`, `PH-empty`, `PH-lost`, `PH-card`, `PH-
 phone's page at 393×852 and twice the pixels, with the space iOS keeps for its own bars left empty. `PH-off`, `PH-setup`,
 `PH-pair` and `PH-paired` are Settings › Phone at 1120×800, drawn by hand over the built window. The pick showed `PH-list`,
 `PH-card`, `PH-session` and `PH-pair`; the others are the same drawing in the states it left out.
+The row *Keep this computer awake* was put into those four on 2026-12-25, from direction *A* that Snuffish picked from
+three ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that

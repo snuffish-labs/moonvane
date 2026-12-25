@@ -592,8 +592,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
   Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
-  count in mono, and scrolls by itself. A task is as under a row that opens in place, below its item in `--text-xs`
-  `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
+  count in mono, and scrolls by itself. A task is as under a row that opens in place, with its whole title on as many lines
+  as it takes, below its item in `--text-xs` `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
   `--rail`-wide tile with its name standing on end. From 2200px all stand side by side. The picked task has Move at its
   end, in line with its number (board *sprint-board-move* has it in a panel beside the board).
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,

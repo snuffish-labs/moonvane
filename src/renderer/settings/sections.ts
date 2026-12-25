@@ -401,6 +401,12 @@ export const SECTIONS: Section[] = [
             note: "See your sessions, answer Needs you and write to Claude from your iPhone, over Tailscale. While it is off, nothing can reach MoonVane.",
             options: ON_OFF,
           },
+          {
+            key: "phoneAwake",
+            label: "Keep this computer awake",
+            note: "While a session works or waits for you, so your phone reaches it. The screen may turn off. Closing the lid still puts it to sleep.",
+            options: ON_OFF,
+          },
         ],
       },
     ],
