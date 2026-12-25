@@ -15,8 +15,11 @@ import { findItems, type PaletteContext, paletteItems } from "../../../src/rende
 import { Palette } from "../../../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../../../src/renderer/palette/records.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import { written } from "../../../src/renderer/tour/features/feature.js";
+import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import type { HistoryBridge, PastDecision, PastSession } from "../../../src/shared/ipc.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -53,9 +56,43 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     zoom: vi.fn(),
     settings: vi.fn(),
     tour: vi.fn(),
+    keyMap: DEFAULT_KEY_MAP,
     ...over,
   };
 }
+
+it("finds every feature by its name, which opens the Tour on it, and one that is a command as that command", () => {
+  const tour = vi.fn();
+  const items = paletteItems(context({ tour }));
+  const commands = new Set(items.filter((i) => i.group === "Commands").map((i) => i.id));
+  for (const { features } of FEATURE_GROUPS) {
+    for (const feature of features) {
+      const its = (feature.commands ?? []).map((id) => `command-${id}`).filter((id) => commands.has(id));
+      const name = written(feature.name, true, DEFAULT_KEY_MAP);
+      const found = findItems(items, name).map((i) => i.id);
+      expect(found.includes(`feature-${feature.id}`), feature.id).toBe(its.length === 0);
+      for (const id of its) expect(found, feature.id).toContain(id);
+    }
+  }
+  const undo = items.find((i) => i.id === "feature-undo-an-answer");
+  expect(undo).toMatchObject({ group: "Features", label: "Undo an answer", detail: "Needs you · U" });
+  undo?.run();
+  expect(tour).toHaveBeenCalledExactlyOnceWith("undo-an-answer");
+  // A command that a session has is a feature's row while none is shown.
+  const none = paletteItems(context({ session: null }));
+  expect(none.some((i) => i.id === "feature-review")).toBe(true);
+});
+
+/** What the palette lists but the Tour's features, which come after everything else. */
+const withoutFeatures = (c: PaletteContext) => paletteItems(c).filter((i) => i.group !== "Features");
+
+it("lists the features after all you can go to, however well they match", () => {
+  const found = findItems(paletteItems(context()), "new");
+  const first = found.findIndex((i) => i.group === "Features");
+  expect(found[0]?.label).toBe("Start a session");
+  expect(found[first]?.label).toMatch(/^New /);
+  expect(found.slice(first).every((i) => i.group === "Features")).toBe(true);
+});
 
 it("finds the zoom, with its keys", () => {
   const zoom = vi.fn();
@@ -217,30 +254,40 @@ describe("the palette", () => {
     expect(options()).toEqual(["kladler", "dotfiles"]);
     fireEvent.click(screen.getByRole("tab", { name: "All" }));
     fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
-    expect(tab()).toBe("Settings");
+    expect(tab()).toBe("Features");
   });
 
   it("offers only the tabs with matches once something is typed, each with its count, and All for a picked tab with none", () => {
     render(<Palette items={paletteItems(context())} devOps={noDevOps} acts={context()} onClose={vi.fn()} />);
     const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
-    expect(tabs()).toEqual(["All", "Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"]);
+    expect(tabs()).toEqual([
+      "All",
+      "Needs you",
+      "Sessions",
+      "Screens and decisions",
+      "Commands",
+      "Settings",
+      "Features",
+    ]);
     fireEvent.keyDown(find(), { key: "Tab" });
     fireEvent.change(find(), { target: { value: "dot" } });
-    expect(tabs()).toEqual(["All 2", "Needs you 1", "Sessions 1"]);
+    expect(tabs()).toEqual(["All 3", "Needs you 1", "Sessions 1", "Features 1"]);
     expect(tab()).toBe("Needs you 1");
     // Tab and ⇧Tab step through the tabs that are there.
     fireEvent.keyDown(find(), { key: "Tab" });
     fireEvent.keyDown(find(), { key: "Tab" });
-    expect(tab()).toBe("All 2");
+    fireEvent.keyDown(find(), { key: "Tab" });
+    expect(tab()).toBe("All 3");
     fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
-    expect(tab()).toBe("Sessions 1");
+    expect(tab()).toBe("Features 1");
+    fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
     fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
     // Needs you has nothing for "show hist", so All lists the match; clearing the search brings Needs you back.
     fireEvent.change(find(), { target: { value: "show hist" } });
-    expect(tabs()).toEqual(["All 1", "Commands 1"]);
-    expect(tab()).toBe("All 1");
-    expect(options()).toEqual(["Show History"]);
+    expect(tabs()).toEqual(["All 3", "Commands 3"]);
+    expect(tab()).toBe("All 3");
+    expect(options()[0]).toBe("Show History");
     fireEvent.change(find(), { target: { value: "zebra" } });
     expect(tabs()).toEqual(["All 0"]);
     fireEvent.change(find(), { target: { value: "" } });
@@ -249,7 +296,7 @@ describe("the palette", () => {
   });
 
   it("lists the cards that wait, the sessions, then the commands, each with its key", () => {
-    const items = paletteItems(context()).filter((i) => i.group !== "Settings");
+    const items = withoutFeatures(context()).filter((i) => i.group !== "Settings");
     expect(items.map((i) => [i.group, i.label, i.detail ?? "", i.keys ?? ""])).toEqual([
       ["Needs you", "Approve Bash?", "dotfiles", ""],
       ["Sessions", "kladler", "Idle · ~/Projects/kladler", "⌘1"],
@@ -322,7 +369,7 @@ describe("the palette", () => {
     items[1]?.run();
     expect(c.openDecision).toHaveBeenCalledWith(cart);
     expect(c.reopen).toHaveBeenCalledOnce();
-    expect(findItems(paletteItems(c), "cart").map((i) => i.label)).toEqual([
+    expect(findItems(withoutFeatures(c), "cart").map((i) => i.label)).toEqual([
       "0004 Cart (superseded)",
       "Go to the next card that waits",
     ]);
@@ -358,7 +405,8 @@ describe("the palette", () => {
     expect(found("btw")).toEqual([]);
     // Commands named "Show …" come before a note that holds the word.
     expect(found("show")[0]).toBe("Show Needs you");
-    expect(found("show").at(-1)).toBe("rate Limits");
+    const jumps = items.filter((i) => i.group !== "Features");
+    expect(findItems(jumps, "show").at(-1)?.label).toBe("rate Limits");
   });
 
   it("lists the shown session's repository's decisions first, and none of an archived session", () => {
@@ -421,21 +469,21 @@ describe("the palette", () => {
         ["Next waiting card from any app", "Keyboard"],
       ]),
     );
-    expect(paletteItems(c).at(-1)?.group).toBe("Settings");
+    expect(withoutFeatures(c).at(-1)?.group).toBe("Settings");
     rows.find((i) => i.label === "Permission mode")?.run();
     expect(c.settings).toHaveBeenCalledWith("Permission mode");
     expect(findItems(paletteItems(c), "sessions permission").map((i) => i.label)).toEqual(["Permission mode"]);
   });
 
   it("finds by every word, in the label or the detail, a label match first", () => {
-    const items = paletteItems(context());
+    const items = withoutFeatures(context());
     expect(findItems(items, "dot").map((i) => i.label)).toEqual(["dotfiles", "Approve Bash?"]);
-    expect(findItems(items, "show hist").map((i) => i.label)).toEqual(["Show History"]);
+    expect(findItems(items, "show hist")[0]?.label).toBe("Show History");
     expect(findItems(items, "zebra")).toEqual([]);
   });
 
   it("finds fuzzily, across words and skipping letters, the best match first", () => {
-    const items = paletteItems(context());
+    const items = withoutFeatures(context());
     for (const query of ["startsess", "stse", "newses", "new"]) {
       expect(findItems(items, query)[0]?.label, query).toBe("Start a session");
     }
@@ -472,7 +520,7 @@ describe("the palette", () => {
   it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
     const c = context();
     const onClose = vi.fn();
-    render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={context()} onClose={onClose} />);
+    render(<Palette items={withoutFeatures(c)} devOps={noDevOps} acts={context()} onClose={onClose} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     expect(options()).toEqual([
@@ -481,6 +529,9 @@ describe("the palette", () => {
       "Show the Review tab",
       "Show earlier messages",
       "Show keyboard shortcuts",
+      // Found by their feature's name, "Show or hide the stage".
+      "Toggle surface stage",
+      "Switch to next open surface",
       // Settings › Vim's and Sessions' rows, which the palette finds as it finds every Settings row.
       "Show what comes next after",
       "No new sessions past this share of the 5-hour window",
@@ -489,10 +540,7 @@ describe("the palette", () => {
     expect(selected()).toContain("Show Needs you");
     fireEvent.keyDown(find(), { key: "ArrowDown" });
     expect(selected()).toContain("Show History");
-    fireEvent.keyDown(find(), { key: "ArrowUp" });
-    fireEvent.keyDown(find(), { key: "ArrowUp" });
-    fireEvent.keyDown(find(), { key: "ArrowUp" });
-    fireEvent.keyDown(find(), { key: "ArrowUp" });
+    for (let i = 0; i < 6; i++) fireEvent.keyDown(find(), { key: "ArrowUp" });
     expect(selected()).toContain("Show keyboard shortcuts");
     fireEvent.keyDown(find(), { key: "Enter" });
     expect(onClose).toHaveBeenCalledOnce();

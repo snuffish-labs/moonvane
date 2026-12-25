@@ -38,4 +38,17 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     await page.getByRole("heading", { name: "Dock menu" }).waitFor();
     await compare(page, `TR-listed-${mode}`);
   });
+
+  it("finds a feature, as TR-find has it", async () => {
+    const page = await open(mode, "mac", { ...start, waiting });
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /^Tour/ }).click();
+    await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.type("undo");
+    await page.getByRole("heading", { name: "Undo an answer" }).waitFor();
+    // The board has the focus out of the field, as after a click on the feature.
+    await page.getByRole("button", { name: "Undo an answer" }).click();
+    await compare(page, `TR-find-${mode}`);
+  });
 });

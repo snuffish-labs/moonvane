@@ -1,12 +1,14 @@
 // The Tour (plan TR3, boards TR-*): every feature in groups in the sidebar's place, and the picked feature's page in the
 // rest of the window: what it does, where to find it, and a button to where it is.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
-import { typing } from "../keys.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { modKey, typing } from "../keys.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
 import { FEATURE_GROUPS } from "./features/index.js";
+import { detailOf, findFeatures } from "./find-features.js";
 import { type PlaceActs, placeAt } from "./open-place.js";
 import type { TourAt } from "./place.js";
 import "./tour.css";
@@ -42,12 +44,30 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   const { feature, group } = pickedIn(at.feature);
   const say = (text: string) => written(text, mac, keys);
   const name = say(feature.name);
-  // One group is open at a time: the picked feature's, until you open or close one.
+  const search = useRef<HTMLInputElement>(null);
+  const finding = at.query.trim() !== "";
+  const groups = findFeatures(at.query, say);
+  const found = groups.reduce((n, g) => n + g.features.length, 0);
+  // One group is open at a time: the picked feature's, until you open or close one. A search opens all it finds.
   const [open, setOpen] = useState<{ group: string | null; for: string }>({ group: group.name, for: feature.id });
   if (open.for !== feature.id) setOpen({ group: group.name, for: feature.id });
+  /** The first match is picked as you type. */
+  const find = (query: string) => {
+    const [first] = query.trim() ? findFeatures(query, say) : [];
+    onAt((was) => ({ query, feature: first?.features[0]?.id ?? was.feature }));
+  };
   const place = feature.place && placeAt(feature.place, acts, onBack);
 
   useEffect(() => onShown(name), [onShown, name]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "f" || !(mac ? e.metaKey : e.ctrlKey)) return;
+      e.preventDefault();
+      search.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isPlain(e)) return;
@@ -66,15 +86,36 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
         <Button variant="secondary" kbd="Esc" onClick={onBack}>
           Back to your sessions
         </Button>
-        <p className="kd-tour-count">{FEATURES.length} features</p>
-        {FEATURE_GROUPS.map((g) => (
+        <div className="kd-tour-find">
+          <input
+            aria-label="Find a feature"
+            ref={search}
+            type="search"
+            placeholder="Find a feature"
+            value={at.query}
+            onChange={(e) => find(e.target.value)}
+            onKeyDown={(e) => {
+              // The next Esc leaves the field, as the window has it for every field.
+              if (e.key !== "Escape" || at.query === "") return;
+              e.preventDefault();
+              find("");
+            }}
+          />
+          <Kbd keys={modKey(mac, "F")} />
+        </div>
+        <p className="kd-tour-count">
+          {finding && `${found} of `}
+          {FEATURES.length} features
+        </p>
+        {found === 0 && <p className="kd-tour-none">No feature matches “{at.query.trim()}”.</p>}
+        {groups.map((g) => (
           <Group
             key={g.name}
             group={g}
-            open={open.group === g.name}
-            picked={g === group ? feature.id : null}
+            open={finding || open.group === g.name}
+            picked={g.name === group.name ? feature.id : null}
             say={say}
-            onOpen={(to) => setOpen({ group: to ? g.name : null, for: feature.id })}
+            onOpen={finding ? null : (to) => setOpen({ group: to ? g.name : null, for: feature.id })}
             onPick={(id) => onAt((was) => ({ ...was, feature: id }))}
           />
         ))}
@@ -84,9 +125,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           <div>
             <h1>{name}</h1>
             <p className="kd-tour-meta">
-              {[group.name, feature.keys && say(feature.keys), feature.noDemonstration && "no demonstration"]
-                .filter(Boolean)
-                .join(" · ")}
+              {detailOf(feature, group.name, say)}
+              {feature.noDemonstration && " · no demonstration"}
             </p>
           </div>
           {place && (
@@ -121,7 +161,8 @@ function Group(props: {
   /** The picked feature's id, where it is one of these. */
   picked: string | null;
   say: (text: string) => string;
-  onOpen: (open: boolean) => void;
+  /** Null while a search keeps every group it finds open. */
+  onOpen: ((open: boolean) => void) | null;
   onPick: (id: string) => void;
 }) {
   const { group, open, picked, say, onOpen, onPick } = props;
@@ -132,7 +173,8 @@ function Group(props: {
         className="kd-tour-group"
         aria-expanded={open}
         data-view-focus={(picked !== null && !open) || undefined}
-        onClick={() => onOpen(!open)}
+        disabled={onOpen === null}
+        onClick={() => onOpen?.(!open)}
       >
         <svg width={16} height={16} viewBox="0 0 18 18" aria-hidden="true">
           <path d={open ? "M4.5 7 9 11.5 13.5 7" : "M7 4.5 11.5 9 7 13.5"} />

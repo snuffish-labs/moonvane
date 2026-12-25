@@ -974,6 +974,19 @@ describe("the Tour", () => {
     expect((await heading()).textContent).toBe("Coordinate");
   });
 
+  it("opens on the feature picked in ⌘K, over what you searched for there", async () => {
+    await open({ sessions: two });
+    await click(/^Tour/, sidebar());
+    await heading();
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a feature" }), { target: { value: "undo" } });
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "push in this order" } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push in this order/ })));
+    expect((await heading()).textContent).toBe("Push in this order");
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" }).value).toBe("");
+    await says("Esc goes back to Session a");
+  });
+
   it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEY_MAP },

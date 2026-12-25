@@ -1908,7 +1908,7 @@ is last.
 - ✓ **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`
   ([#1753](https://github.com/snuffish-labs/moonvane/issues/1753)).
 
-- **TR4.** Find in the Tour, and every feature in ⌘K, board `TR-find`
+- ✓ **TR4.** Find in the Tour, and every feature in ⌘K, board `TR-find`
   ([#1754](https://github.com/snuffish-labs/moonvane/issues/1754)).
 
 - **TR5.** Example data the app can load

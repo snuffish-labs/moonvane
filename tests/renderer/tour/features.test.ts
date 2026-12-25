@@ -19,7 +19,17 @@ function paletteCommands(): string[] {
     ...{ mac: true, queue: [], sessions: [], numbered: [], visited: [], records: [], session: "s1" },
     ...{ inbox: { state: "signed-out" }, work: { state: "signed-out" }, sessionName: String },
     ...{ openPull: act, openItem: act, startItem: act, reopen: act, openDecision: act, openCard: act, go: act },
-    ...{ maximize: act, newSession: act, next: act, review: act, shortcuts: act, zoom: act, settings: act, tour: act },
+    ...{
+      maximize: act,
+      newSession: act,
+      next: act,
+      review: act,
+      shortcuts: act,
+      zoom: act,
+      settings: act,
+      tour: act,
+      keyMap: DEFAULT_KEY_MAP,
+    },
   };
   return paletteItems(context)
     .filter((i) => i.group === "Commands")

@@ -1825,7 +1825,10 @@ function App({ views }: { views: SessionViews }) {
     (find?: string) => openCover("Settings", { view: "settings", ...settingsAt(find) }),
     [openCover],
   );
-  const openTour = useCallback(() => openCover("the Tour", { view: "tour" }), [openCover]);
+  const openTour = useCallback(
+    (feature?: string) => openCover("the Tour", { view: "tour", ...(feature && { feature, query: "" }) }),
+    [openCover],
+  );
   const [tourCrumb, setTourCrumb] = useState("");
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
@@ -2169,7 +2172,7 @@ function App({ views }: { views: SessionViews }) {
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => openSettings()}
-      onTour={openTour}
+      onTour={() => openTour()}
       tourCrumb={tourCrumb}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
@@ -2481,6 +2484,7 @@ function App({ views }: { views: SessionViews }) {
           zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
           tour: openTour,
+          keyMap: vim.keys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}

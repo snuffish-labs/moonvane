@@ -27,9 +27,44 @@
   justify-content: space-between;
   margin-bottom: var(--space-2);
 }
+.kd-tour-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg-3);
+}
+.kd-tour-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-tour-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-tour-find input::placeholder {
+  color: var(--fg-3);
+}
+.kd-tour-none {
+  margin: 0;
+  padding: var(--space-1);
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+}
 .kd-tour-count {
   margin: 0;
-  padding: var(--space-half) var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
@@ -53,6 +88,9 @@
   color: var(--fg);
   font-weight: 600;
 }
+.kd-tour-group:disabled {
+  cursor: default;
+}
 .kd-tour-group > svg {
   flex: none;
   fill: none;
@@ -63,7 +101,7 @@
 .kd-tour-feature {
   padding-left: var(--space-8);
 }
-.kd-tour-group:hover,
+.kd-tour-group:hover:enabled,
 .kd-tour-feature:hover,
 .kd-tour-feature[aria-current="page"] {
   background: var(--surface-high);
@@ -96,12 +134,13 @@
 }
 .kd-tour-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
 }
 .kd-tour-head > .kd-button {
   flex: none;
+  margin-top: var(--space-1);
 }
 .kd-tour-head h1 {
   margin: 0;

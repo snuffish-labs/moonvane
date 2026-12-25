@@ -119,6 +119,65 @@ describe("the Tour", () => {
     }
   });
 
+  describe("with a search", () => {
+    const field = () => screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" });
+    const find = (value: string) => fireEvent.change(field(), { target: { value } });
+    const count = () => document.querySelector(".kd-tour-count")?.textContent;
+    const names = () => [...list().querySelectorAll(".kd-tour-group, .kd-tour-feature")].map((b) => b.textContent);
+    const all = FEATURE_GROUPS.flatMap((g) => g.features).length;
+
+    it("leaves only what matches, under its groups, and shows the first", () => {
+      show("dock-menu");
+      find("undo");
+      expect(names()).toEqual([
+        ...["Needs you1", "Undo an answer"],
+        ...["Coordinator1", "Decided without you, and Take back"],
+        ...["On your iPhone1", "Answer a card, with Undo"],
+      ]);
+      expect([heading(), count()]).toEqual(["Undo an answer", `3 of ${all} features`]);
+      // The picked one is where the focus goes on the way out of the field.
+      expect(document.querySelector("[data-view-focus]")?.textContent).toBe("Undo an answer");
+
+      find("");
+      expect([heading(), count(), open()]).toEqual(["Undo an answer", `${all} features`, ["Needs you"]]);
+    });
+
+    it("finds a feature by its key, its group and its way in", () => {
+      show();
+      find("⌘J");
+      expect(heading()).toBe("Go to the next card that waits");
+      find("iphone");
+      expect(names()[0]).toMatch(/^On your iPhone/);
+      find("overview ruler");
+      expect(heading()).toBe("Overview ruler");
+      cleanup();
+      show(null, {}, false);
+      find("CtrlJ");
+      expect(heading()).toBe("Go to the next card that waits");
+    });
+
+    it("says when nothing matches, and keeps the feature you were on", () => {
+      show("landing");
+      find(" qzx ");
+      expect(within(list()).getByText("No feature matches “qzx”.")).toBeTruthy();
+      expect([names(), heading(), count()]).toEqual([[], "Landing", `0 of ${all} features`]);
+    });
+
+    it("is reached with ⌘F, and Esc empties it, then leaves it, before it leaves the Tour", () => {
+      const { onBack } = show();
+      fireEvent.keyDown(document.body, { key: "f", metaKey: true });
+      expect(document.activeElement).toBe(field());
+      find("undo");
+      press("Escape");
+      expect([field().value, document.activeElement === field()]).toEqual(["", true]);
+      press("Escape");
+      expect(document.activeElement?.textContent).toBe("Undo an answer");
+      expect(onBack).not.toHaveBeenCalled();
+      press("Escape");
+      expect(onBack).toHaveBeenCalledOnce();
+    });
+  });
+
   it("goes back with Esc and its button", () => {
     const { onBack } = show();
     press("Escape");

@@ -172,6 +172,7 @@ describe("the status bar's earlier messages", () => {
       zoom: vi.fn(),
       settings: vi.fn(),
       tour: vi.fn(),
+      keyMap: DEFAULT_KEY_MAP,
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());
     expect(list()).not.toBeNull();

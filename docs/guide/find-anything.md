@@ -11,7 +11,7 @@ History finds what ran before, and ⌘F finds text in what you are looking at.
 3. Press ↵ to open it.
 
 The palette searches the cards in Needs you, the sessions, the screens and decisions, your pull requests, your
-work items, the commands and every row in Settings. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
+work items, the commands, every row in Settings and every feature. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. `#` does the same for
 your work items, and `#9012` finds item 9012 in Azure DevOps even when it isn't yours. ⌘↵ on a work item
 [starts a session from it](see-your-work-in-azure-devops.md#start-a-session-from-an-item). Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
@@ -20,6 +20,15 @@ first, so ⌘K then ↵ goes back to it.
 A past screen reopens its session. A past decision opens History with that decision picked, and the preview shows what
 you picked and the surface as it was. Type a word from the options, the reason, the cost or your note to find it. The
 decisions of the repository you were last in come first. Archived sessions' decisions are not listed.
+
+## Find a feature
+
+To find out whether MoonVane can do something, press ⌘K and type what it is about, such as `undo`. Under **Features**,
+after the other results, each feature has its group and keys, and ↵ opens the Tour on it: what it does, where to find it
+and what it needs. A feature that is a command has only the command's row, and ↵ runs it.
+
+The Tour (F1) lists every feature. Press ⌘F there and type to keep only those whose name, group, keys or way in match.
+Esc empties the field, a second Esc leaves it, and a third leaves the Tour.
 
 ## Go to a file, symbol or line of a pull request
 
@@ -52,8 +61,8 @@ large. A diff is searched whole, also the files you haven't scrolled to and thos
 turns in a chat and folded parts of a description. Going to a match opens what hides it.
 
 What the box can't search it says under the field, such as unchanged lines that a diff hides. Open those lines, and they
-are searched too. In the list of pull requests, DevOps' **All items**, History and Settings, ⌘F goes to the view's own
-search field.
+are searched too. In the list of pull requests, DevOps' **All items**, History, Settings and the Tour, ⌘F goes to the
+view's own search field.
 
 ## Go there without the palette
 

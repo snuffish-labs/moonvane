@@ -52,7 +52,7 @@ export const COORDINATOR: FeatureGroup = {
       id: "take-back",
       name: "Decided without you, and Take back",
       does: "Lists what it told its sessions on your word, and which word. Take back ends that word.",
-      wayIn: "Under one of its turns.",
+      wayIn: "Under one of its turns; Take back undoes the newest.",
       keys: "U takes back the newest",
       needs: "A coordinator.",
       shortcuts: ["Session: Take back what a coordinator decided last without you"],
