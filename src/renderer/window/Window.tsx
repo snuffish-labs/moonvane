@@ -1,5 +1,14 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type CSSProperties, type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
@@ -10,6 +19,7 @@ import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
 import {
@@ -232,9 +242,28 @@ interface WindowProps {
   children: ReactNode;
 }
 
-/** Whether a key went to a sheet or popover, which covers the session the window's keys act on. */
+/** Whether a key went to a sheet or popover, or any dialog is open over the window. */
 const inDialog = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="dialog"]') !== null;
+const underDialog = (target: EventTarget | null) => inDialog(target) || sheetOpen();
+const skipsBackspace = (e: KeyboardEvent) => e.repeat || typing(e.target);
+// ⌘K still opens the palette once focus has left an open sheet; other shortcuts wait for it to close.
+const skipsKey = (e: KeyboardEvent, key: string | null) =>
+  inDialog(e.target) || (key !== "k" && sheetOpen()) || (key === "backspace" && skipsBackspace(e));
+const onMainTab = (main: HTMLElement | null) => {
+  const active = document.activeElement;
+  return active instanceof Element && main?.contains(active) === true && active.closest('[role="tab"]') !== null;
+};
+/** Keeps focus on the tablist when switching Coordinator tabs by click or arrow keys. */
+function useRouteFocus(main: RefObject<HTMLElement | null>, viewKey: string, tabKey: string): void {
+  const at = useRef({ viewKey, tabKey, n: 0 });
+  if (at.current.viewKey !== viewKey) {
+    at.current = { viewKey, tabKey, n: at.current.n + 1 };
+  } else if (at.current.tabKey !== tabKey) {
+    at.current = { viewKey, tabKey, n: onMainTab(main.current) ? at.current.n : at.current.n + 1 };
+  }
+  useViewFocus(main, String(at.current.n));
+}
 
 type Over = SessionAt["over"];
 
@@ -560,12 +589,12 @@ function PaneHint({ vim, rows, shown }: { vim: VimKeys; rows: readonly Workspace
   return (
     <span className="kd-window-hint">
       <Kbd keys={keyLabel(leader)} />
-      <Kbd keys="w" />
+      <Kbd keys="W" />
       <span>pane keys</span>
       <span className="kd-window-hint-list">In the list:</span>
-      <Kbd keys="v" />
-      <Kbd keys="s" />
-      <Kbd keys="t" />
+      <Kbd keys="V" />
+      <Kbd keys="S" />
+      <Kbd keys="T" />
       <span>place beside, below, as a tab</span>
     </span>
   );
@@ -982,19 +1011,19 @@ export function Window(props: WindowProps) {
     vim.keys.leader,
   );
   const typedKeys = leaderTyped.toLowerCase();
-  useViewFocus(main, `${view}:${rowOf(route)}:${over}`);
+  useRouteFocus(main, `${view}:${rowOf(route)}:${over}`, route.session.page.tab);
   useEffect(keepFocus, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, keys.current, vim)) return;
+      const key = windowKey(e, mac);
+      // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and once while held.
+      if (skipsKey(e, key)) return;
       if (opensShortcuts(e)) {
         e.preventDefault();
         return onShortcuts();
       }
-      const key = windowKey(e, mac);
-      // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
-      // Held, it would go on to the session shown next.
-      if (key === null || (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target)))) return;
+      if (key === null) return;
       const act = keyAction(key, {
         pull,
         coordinator,
@@ -1039,8 +1068,9 @@ export function Window(props: WindowProps) {
   // to CLI, which ends it here, so never from under a sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (underDialog(e.target)) return;
       // Held down, it would go on to end the session shown next.
-      const back = windowKey(e, mac) === "⇧e" && !e.repeat && !inDialog(e.target);
+      const back = windowKey(e, mac) === "⇧e" && !e.repeat;
       if (!(back || startsHere(e, mac)) || !ordinary || session === null) return;
       e.preventDefault();
       if (back) rowActions.backToCli(session);

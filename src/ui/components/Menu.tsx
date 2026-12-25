@@ -138,7 +138,13 @@ export function ContextMenu({
                       ›
                     </span>
                   </MenuSubTrigger>
-                  <MenuSubContent className="kd-ctx" sideOffset={4}>
+                  <MenuSubContent
+                    className="kd-ctx"
+                    sideOffset={4}
+                    onKeyDown={(e) => {
+                      if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
+                    }}
+                  >
                     {entry.items.map((item) => (
                       <Action key={item.label} item={item} />
                     ))}
