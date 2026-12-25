@@ -23,6 +23,9 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 - **Waiting for others.** Your part is done, and it waits to be tested or closed.
 - **Untouched for over a month.** Nobody has changed it for 30 days, whatever its state.
 
+![My work: the team and the tabs on one row, a sentence that says two items need you, then the groups Needs you, With Claude, Next, Waiting for others and Untouched for over a month, one line for each item with its state, sprint and when it moved, and the picked item in a panel beside the list with the comment that waits and a field to answer it](images/devops-my-work.png#gh-dark-mode-only)
+![My work: the team and the tabs on one row, a sentence that says two items need you, then the groups Needs you, With Claude, Next, Waiting for others and Untouched for over a month, one line for each item with its state, sprint and when it moved, and the picked item in a panel beside the list with the comment that waits and a field to answer it](images/devops-my-work-latte.png#gh-light-mode-only)
+
 The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
 shows the state by your team's own name, the sprint and when the item last changed. The sentence over the list says
 what needs you first, then how much is with Claude, in progress and next. A long title is cut to one line while the
@@ -75,9 +78,15 @@ and discussion, each with its name at the left. Beside them stand its state, spr
 item it is part of, its sessions, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
 shows what its parent item has to make true.
 
+![A work item's page: a short head with the number, kind and state, the whole title and who has it, then Where it stands, Description and Acceptance criteria, each with its name at the left, and the item's details, sessions, code and attachments beside them](images/devops-item.png#gh-dark-mode-only)
+![A work item's page: a short head with the number, kind and state, the whole title and who has it, then Where it stands, Description and Acceptance criteria, each with its name at the left, and the item's details, sessions, code and attachments beside them](images/devops-item-latte.png#gh-light-mode-only)
+
 A long description is folded: you see what stands before its first heading, then one line for each heading. Press → to
 open the next line and ← to fold the last one, with ⇧ all of them, or click a line. A long text without headings shows
 its first lines and **Show all**. Folding changes nothing in Azure DevOps.
+
+![A long description, folded: its first paragraph, then one line for each of its four headings with how many points it has and their first words](images/devops-item-folded.png#gh-dark-mode-only)
+![A long description, folded: its first paragraph, then one line for each of its four headings with how many points it has and their first words](images/devops-item-folded-latte.png#gh-light-mode-only)
 
 What waits for you stands first. When your build failed on the item, the page shows why. **Fix in a session** (S) starts
 a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
@@ -184,6 +193,9 @@ The sentence on top says how the sprint goes, and the items come in groups:
 - **Moving.** Someone changed it since.
 - **Done.** One line, until you open it.
 
+![The Sprint tab as a list: the sprint and its dates, Everyone or Mine, List or Board, a sentence that says how the sprint goes, then the groups Standing still and Moving and a line for what is done, each item one line with who works on it, a piece for each task and when it moved, and the picked item in a panel beside the list](images/devops-sprint.png#gh-dark-mode-only)
+![The Sprint tab as a list: the sprint and its dates, Everyone or Mine, List or Board, a sentence that says how the sprint goes, then the groups Standing still and Moving and a line for what is done, each item one line with who works on it, a piece for each task and when it moved, and the picked item in a panel beside the list](images/devops-sprint-latte.png#gh-light-mode-only)
+
 MoonVane leaves out weekends and the team's days off, and it doesn't use hours. After the sentence it says how much of
 the current sprint is done and how many of its working days are gone.
 
@@ -200,6 +212,9 @@ team made none. J and K go through a column, H and L to the one beside it, and �
 a narrow column until you open it. **V** groups the tasks by item or person, or not at all. Items without
 tasks wait on one line at the foot of a column, by their state; click the line, or go to it with J and press ↵, to
 see them.
+
+![The sprint as a board: a column for each of the team's states with its tasks as cards, each with its title, its number, the item it belongs to and who has it, the columns in between stacked, what is done in a narrow column, and the picked task in a panel beside the board](images/devops-board.png#gh-dark-mode-only)
+![The sprint as a board: a column for each of the team's states with its tasks as cards, each with its title, its number, the item it belongs to and who has it, the columns in between stacked, what is done in a narrow column, and the picked task in a panel beside the board](images/devops-board-latte.png#gh-light-mode-only)
 
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
@@ -234,6 +249,9 @@ Press ⇥ until **Threads** shows, or click it. It lists the discussions that me
 A sentence over the list says how many wait for your answer, and since when. Each discussion is two lines: the item's
 title, then the last words, with their age and the number of messages at the right.
 
+![The Threads tab: a sentence that says how many wait for your answer, the discussions under Waits for you and You wait for others, two lines each, the quiet ones folded to one line, and the picked discussion beside the list with the comment that waits marked over a field to answer it](images/devops-threads.png#gh-dark-mode-only)
+![The Threads tab: a sentence that says how many wait for your answer, the discussions under Waits for you and You wait for others, two lines each, the quiet ones folded to one line, and the picked discussion beside the list with the comment that waits marked over a field to answer it](images/devops-threads-latte.png#gh-light-mode-only)
+
 J and K move through the list and show the whole discussion beside it, with what waits for you marked. N goes to the next
 one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
 days; after that, only discussions on your own items show here.
@@ -248,6 +266,9 @@ A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts li
 Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first, one line each:
 the title and number, what it is part of, who has it, its state, its sprint and when it last moved. Where the panel
 beside the list leaves little room, the list leaves out what it is part of and the sprint, and the panel says both. Hover a picture for the name.
+
+![The All items tab: a field to find an item, a sentence that says how many items are open, then one line for each item with its title and number, what it is part of, who has it, its state, its sprint and when it moved, and the picked item in a panel beside the list](images/devops-all-items.png#gh-dark-mode-only)
+![The All items tab: a field to find an item, a sentence that says how many items are open, then one line for each item with its title and number, what it is part of, who has it, its state, its sprint and when it moved, and the picked item in a panel beside the list](images/devops-all-items-latte.png#gh-light-mode-only)
 
 - **Find one.** Press / and type words from its title, or its number. Done items are found too, and the words are
   marked in the titles. **Esc** clears the words.
