@@ -59,7 +59,7 @@ const opened: KnownItem = {
     severity: null,
     foundIn: null,
     remaining: 2,
-    related: { parent: { ...near, criteria: html }, children: [], beside: [near] },
+    related: { parent: { ...near, criteria: html }, children: [] },
     comments: [{ id: 1, author: { name: "Sam" }, text: html, created: at, edited: false, mentionsYou: true }],
     branches: ["feature/9"],
     pulls: [

@@ -253,7 +253,6 @@ const withTasks = (id: number) =>
     description: { format: "markdown", text: `What ${id} says` },
     related: {
       parent: null,
-      beside: [],
       children: [
         near(11, "Alert rule", "Doing", "inProgress"),
         near(12, "Runbook", "Shipped", "finished"),
@@ -959,7 +958,7 @@ it("shows the picked task beside the board in a wide window, with what it is for
     criteria: said("- One email\n- No double charge"),
   };
   items.read.mockImplementation(async ({ id }) =>
-    details(id, { description: said(`What ${id} says`), related: { parent, children: [], beside: [] } }),
+    details(id, { description: said(`What ${id} says`), related: { parent, children: [] } }),
   );
   await press("b");
   const panel = screen.getByRole("complementary", { name: "#11" });

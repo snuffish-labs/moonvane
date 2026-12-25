@@ -79,10 +79,7 @@ export type WorkItemDetails = NearItem & {
   foundIn: string | null;
   /** Hours left, where the team fills them in. */
   remaining: number | null;
-  /** `beside` is the parent's other items, only for an item with none of its own. */
-  related:
-    | { parent: (NearItem & { criteria: RichText | null }) | null; children: NearItem[]; beside: NearItem[] }
-    | { error: string };
+  related: { parent: (NearItem & { criteria: RichText | null }) | null; children: NearItem[] } | { error: string };
   comments: ItemComment[] | { error: string };
   branches: string[];
   /** The pull requests linked last. */
@@ -207,7 +204,7 @@ async function nearItems(ids: number[], r: Reader): Promise<NearItem[]> {
 
 export const CRITERIA = "Microsoft.VSTS.Common.AcceptanceCriteria";
 
-async function relatedOf(item: Json, id: number, r: Reader): Promise<WorkItemDetails["related"]> {
+async function relatedOf(item: Json, r: Reader): Promise<WorkItemDetails["related"]> {
   try {
     const [parentId] = linkedIds(item, "System.LinkTypes.Hierarchy-Reverse");
     const parent = parentId
@@ -217,15 +214,12 @@ async function relatedOf(item: Json, id: number, r: Reader): Promise<WorkItemDet
           throw err;
         })
       : null;
-    const children = childIds(item);
-    const beside = parent && children.length === 0 ? childIds(parent).filter((other) => other !== id) : [];
     return {
       parent: parent && {
         ...(await nearOf(parentId, fieldsOf(parent), r)),
         criteria: richTextOf(parent, CRITERIA),
       },
-      children: await nearItems(children, r),
-      beside: await nearItems(beside, r),
+      children: await nearItems(childIds(item), r),
     };
   } catch (err) {
     return { error: reason(err) };
@@ -425,7 +419,7 @@ export async function readItem(
   const read = links.slice(-PULLS);
   const [near, related, comments, pulls] = await Promise.all([
     nearOf(id, fields, r),
-    relatedOf(item, id, r),
+    relatedOf(item, r),
     commentsOf(project, id, r).catch((err: unknown) => ({ error: reason(err) })),
     Promise.all(read.map((link) => pullOf(link, r))),
   ]);

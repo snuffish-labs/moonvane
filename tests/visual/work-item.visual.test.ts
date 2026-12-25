@@ -219,6 +219,76 @@ it.each([
   60_000,
 );
 
+it("sets an item's whole title under a short head, and a part's name beside its text where there is room", async () => {
+  const window = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  await window.addInitScript(installBridge, data);
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Meta+Shift+d");
+  await window.getByRole("button", { name: ITEMS.item.title }).click();
+  await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
+  const laidOut = () =>
+    window.evaluate(() => {
+      const box = (of: string, within: ParentNode = document) => {
+        const found = within.querySelector(of);
+        if (!found) throw new Error(`no ${of}`);
+        return found.getBoundingClientRect();
+      };
+      const title = document.querySelector(".kd-item-title");
+      const parts = [...document.querySelectorAll(".kd-item-column > .kd-item-section")];
+      const described = parts.find((part) => part.querySelector("h3")?.textContent === "Description");
+      if (!title || !described) throw new Error("no title or description");
+      const [name, text] = [box("h3", described), box(".kd-item-read", described)];
+      return {
+        head: document.querySelector(".kd-item-head")?.textContent,
+        cut: title.scrollWidth > title.clientWidth,
+        lines: Math.round(title.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(title).lineHeight)),
+        underHead: title.getBoundingClientRect().top >= box(".kd-item-head").bottom,
+        beside: text.left >= name.right && text.top < name.bottom + 40,
+        over: text.left === name.left && text.top >= name.bottom,
+      };
+    });
+  expect(await laidOut()).toEqual({
+    head: "My workEsc#9012 · User Story · ActiveActiveMOpen in Azure DevOps ↗",
+    cut: false,
+    lines: 1,
+    underHead: true,
+    beside: true,
+    over: false,
+  });
+  // Too narrow for its title on one line: it wraps, and a part's name stands over its text.
+  await window.setViewportSize({ width: 640, height: 900 });
+  await vi.waitFor(async () =>
+    expect(await laidOut()).toMatchObject({ cut: false, lines: 2, beside: false, over: true }),
+  );
+  // The facts open over the text, and the title stays first.
+  await window.keyboard.press("d");
+  const tops = await window.evaluate(() =>
+    [".kd-item-title", ".kd-item-rail", ".kd-item-fold"].map(
+      (of) => document.querySelector(of)?.getBoundingClientRect().top ?? Number.NaN,
+    ),
+  );
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  expect(new Set(tops).size).toBe(3);
+  // A head too narrow for its words cuts them, and keeps the state's menu whole.
+  await window.setViewportSize({ width: 400, height: 900 });
+  const head = await window.evaluate(() => {
+    const words = document.querySelector(".kd-item-head > .kd-item-mono");
+    const menu = document.querySelector(".kd-item-head > .kd-item-mono + *");
+    const edge = document.querySelector(".kd-item-head")?.getBoundingClientRect().right ?? Number.NaN;
+    return {
+      menu: menu?.textContent,
+      cut: words !== null && words.scrollWidth > words.clientWidth,
+      within: (menu?.getBoundingClientRect().right ?? Number.NaN) <= edge,
+    };
+  });
+  expect(head).toEqual({ menu: "ActiveM", cut: true, within: true });
+  await window.close();
+});
+
 it("keeps a comment half written on an item while you are in Settings", async () => {
   const window = await browser.newPage({
     viewport: { width: 1440, height: 900 },

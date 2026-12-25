@@ -429,7 +429,6 @@ const picked: WorkItemDetails = {
       },
     },
     children: [],
-    beside: [],
   },
   comments: [],
   branches: [],

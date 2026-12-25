@@ -49,7 +49,7 @@ const details: WorkItemDetails = {
   description: { format: "markdown", text: "Try the card again for a while before we give up." },
   ...{ criteria: null, steps: null, severity: null, foundIn: null, remaining: 8, failed: null, morePulls: 0 },
   ...{ comments: [], branches: [], pulls: [], attachments: [] },
-  related: { parent: null, children: [], beside: [] },
+  related: { parent: null, children: [] },
 };
 const said = { id: 1, author: { name: "Anna L." }, created: at };
 const thread: Discussion = {

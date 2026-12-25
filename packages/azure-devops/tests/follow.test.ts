@@ -17,7 +17,7 @@ function details(id: number, over: Partial<WorkItemDetails> = {}): WorkItemDetai
     ...near(id),
     ...{ project: "Payments", rev: 4, sprint: "Payments", createdBy: { name: "Anna" } },
     ...{ description: null, criteria: null, steps: null, severity: null, foundIn: null, remaining: null },
-    related: { parent: null, children: [], beside: [] },
+    related: { parent: null, children: [] },
     ...{ comments: [], branches: [], pulls: [], morePulls: 0, attachments: [], failed: null, url: `https://x/${id}` },
     ...over,
   };
@@ -31,7 +31,7 @@ const STATES: StateChoice[] = [
   { name: "Removed", category: "finished", removes: true },
 ];
 const story = near(9012, { type: "Story", state: "Active" });
-const task = details(9106, { related: { parent: { ...story, criteria: null }, children: [], beside: [] } });
+const task = details(9106, { related: { parent: { ...story, criteria: null }, children: [] } });
 const linked = { id: 1493, repositoryId: "r1" } as WorkItemDetails["pulls"][number];
 
 const read = (items: WorkItemDetails[], states = STATES) => ({
@@ -93,7 +93,7 @@ describe("when it is merged", () => {
   it("resolves a bug where the team tests it after, and leaves a story whose tasks are its work", async () => {
     const bug = details(9120, { type: "Bug" });
     expect((await whenMerged(bug, merged(), read([bug]))).changes).toMatchObject([{ move: { to: "Resolved" } }]);
-    const whole = details(9012, { ...story, related: { parent: null, children: [jonas], beside: [] } });
+    const whole = details(9012, { ...story, related: { parent: null, children: [jonas] } });
     expect((await whenMerged(whole, merged(), read([whole]))).changes).toEqual([]);
   });
 

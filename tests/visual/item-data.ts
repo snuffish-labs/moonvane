@@ -45,7 +45,7 @@ const page = (item: NearItem, over: Partial<WorkItemDetails>): WorkItemDetails =
   severity: null,
   foundIn: null,
   remaining: null,
-  related: { parent: null, children: [], beside: [] },
+  related: { parent: null, children: [] },
   comments: [],
   branches: [],
   pulls: [],
@@ -111,7 +111,6 @@ export const ITEMS = {
     related: {
       parent: { ...near(8801, "Feature", "Fewer lost orders", "Active", "inProgress"), criteria: null },
       children: tasks,
-      beside: [],
     },
     comments: [
       said(1, jonas, "Can the number of tries be a setting? Support will ask for it.", 5),
@@ -139,7 +138,6 @@ export const ITEMS = {
       related: {
         parent: { ...near(8790, "Feature", "Card data stays safe", "Active", "inProgress"), criteria: null },
         children: [],
-        beside: [],
       },
       pulls: [pull(1468, "Refunds: mask card data before anything is logged", 0)],
     },
@@ -153,7 +151,6 @@ export const ITEMS = {
     related: {
       parent: { ...story, criteria: list("ul", [lastEmail]) },
       children: [],
-      beside: tasks.filter((t) => t !== email),
     },
   }),
   "item-thin": page(
@@ -256,7 +253,7 @@ export const readsOf = (rows: readonly (Row & { tasks?: readonly Row[] })[] = []
   Object.fromEntries(
     rows.map((row) => [
       row.id,
-      page(nearOf(row), { related: { parent: null, children: (row.tasks ?? []).map(nearOf), beside: [] } }),
+      page(nearOf(row), { related: { parent: null, children: (row.tasks ?? []).map(nearOf) } }),
     ]),
   );
 

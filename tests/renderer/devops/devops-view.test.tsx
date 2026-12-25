@@ -282,7 +282,6 @@ it("goes back from an item's parent to the item, then to the list", async () => 
     related: {
       parent: { ...item(9, 1, { title: "Fewer lost orders" }), assigned: null, criteria: null },
       children: [],
-      beside: [],
     },
     comments: [],
     branches: [],
@@ -378,7 +377,6 @@ it("shows the picked item in a panel beside My work when the window has room, an
           { ...task, id: 11, title: "Alert rule", category: "inProgress" },
           { ...task, id: 12, title: "Queue", state: "Done", category: "finished" },
         ],
-        beside: [],
       },
     });
   });

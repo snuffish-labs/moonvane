@@ -123,14 +123,8 @@ function Section(props: { title: string; edit?: ReactNode; children: ReactNode }
   const { title, edit, children } = props;
   return (
     <section className="kd-item-section">
-      {edit ? (
-        <div className="kd-item-section-head">
-          <h3 className="kd-item-caps">{title}</h3>
-          {edit}
-        </div>
-      ) : (
-        <h3 className="kd-item-caps">{title}</h3>
-      )}
+      <h3 className="kd-item-caps">{title}</h3>
+      {edit && <div className="kd-item-section-head">{edit}</div>}
       {children}
     </section>
   );
@@ -494,15 +488,21 @@ function PartOf({ parent, onOpen }: { parent: NearItem; onOpen: (item: OpenItem)
   );
 }
 
-const describedBy = ({ description, createdBy }: WorkItemDetails) =>
-  description ? `Description by ${createdBy.you ? "you" : createdBy.name}` : "Description";
-
-/** The description, or what starts one. */
+/** The description under who wrote it, or what starts one. */
 function Description({ item, edit }: { item: WorkItemDetails; edit: ReactNode }) {
-  const { description } = item;
-  if (!description) return edit && <Section title={describedBy(item)}>{edit}</Section>;
+  const { description, createdBy } = item;
+  if (!description) return edit && <Section title="Description">{edit}</Section>;
+  const by = <span className="kd-item-note">Written by {createdBy.you ? "you" : createdBy.name}</span>;
   return (
-    <Section title={describedBy(item)} edit={edit}>
+    <Section
+      title="Description"
+      edit={
+        <>
+          {by}
+          {edit}
+        </>
+      }
+    >
       <div className="kd-item-read">
         <RichText text={description} />
       </div>
@@ -534,7 +534,7 @@ function Body(props: {
 }) {
   const { item, checked, now, onOpen, edits, here } = props;
   const { related } = item;
-  const { parent, children, beside } = "error" in related ? { parent: null, children: [], beside: [] } : related;
+  const { parent, children } = "error" in related ? { parent: null, children: [] } : related;
   // What a task has to make true is written on the item it is part of.
   const wanted = !item.criteria && children.length === 0 ? parent?.criteria : null;
   const editing = edits?.editing?.what;
@@ -555,7 +555,7 @@ function Body(props: {
         {props.children}
         {editor("title", "Title")}
         <Standing {...{ item, checked, now }} waits={here?.says ?? null} keyed={props.keyed} />
-        {editor("description", describedBy(item)) || (
+        {editor("description", "Description") || (
           <Description item={item} edit={canDescribe(item) && edit("description")} />
         )}
         {item.steps && (
@@ -582,11 +582,6 @@ function Body(props: {
         {children.length > 0 && (
           <Section title={`Tasks, ${done(children)} of ${children.length} done`}>
             <Near items={children} onOpen={onOpen} />
-          </Section>
-        )}
-        {parent && beside.length > 0 && (
-          <Section title={`Beside it in #${parent.id}`}>
-            <Near items={beside} onOpen={onOpen} />
           </Section>
         )}
         <Discussion comments={item.comments} now={now} reply={props.reply} />
@@ -654,7 +649,8 @@ const First = ({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null 
 function ItemBody(
   props: {
     shown: ReturnType<typeof useItem>;
-    id: WorkItemKey;
+    /** The item, with its title until it is read. */
+    id: OpenItem;
     items: ItemsBridge;
     now: number;
     onOpen: (item: OpenItem) => void;
@@ -679,38 +675,54 @@ function ItemBody(
       <ReadFailed shown={props.said ? { ...shown, error: null } : shown} now={props.now} keyed={main !== undefined} />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
-          <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
-            {!item && error === null && <p className="kd-item-note">Reading #{id}…</p>}
-            {item && (
-              <>
-                <div className="kd-item-fold">
-                  <First item={item} fix={here?.fix} />
-                  <span>{item.state}</span>
-                  <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
-                  <InDevOps item={item} />
-                  <Button variant="quiet" {...(main && { kbd: "D" })} aria-expanded={details} onClick={onDetails}>
-                    Details
-                  </Button>
-                </div>
-                <Body
-                  {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
-                  onOpen={props.onOpen}
-                  reply={props.reply}
-                  edits={props.edits}
-                  here={here}
-                >
-                  {history && (
-                    <History
-                      // A save since then belongs in it.
-                      key={item.rev}
-                      {...{ item, items, now: props.now, keyed: main !== undefined }}
-                      person={(person) => <Person person={person} />}
-                      onClose={onHistory}
-                    />
-                  )}
-                </Body>
-              </>
-            )}
+          <div className="kd-item-scroll">
+            <header className="kd-item-top">
+              <div>
+                <h2 className="kd-item-title">{(item ?? props.id).title}</h2>
+                {item && props.edits && !props.edits.editing && (
+                  <EditButton what="title" keyed={firstPart(item) === "title"} edits={props.edits} />
+                )}
+              </div>
+              {item && (
+                <p className="kd-item-who">
+                  {item.assigned && <Person person={item.assigned} />}
+                  {item.assigned ? nameOf(item.assigned) : "Nobody has it"}
+                </p>
+              )}
+            </header>
+            <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
+              {!item && error === null && <p className="kd-item-note">Reading #{id}…</p>}
+              {item && (
+                <>
+                  <div className="kd-item-fold">
+                    <First item={item} fix={here?.fix} />
+                    <span>{item.state}</span>
+                    <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
+                    <InDevOps item={item} />
+                    <Button variant="quiet" {...(main && { kbd: "D" })} aria-expanded={details} onClick={onDetails}>
+                      Details
+                    </Button>
+                  </div>
+                  <Body
+                    {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
+                    onOpen={props.onOpen}
+                    reply={props.reply}
+                    edits={props.edits}
+                    here={here}
+                  >
+                    {history && (
+                      <History
+                        // A save since then belongs in it.
+                        key={item.rev}
+                        {...{ item, items, now: props.now, keyed: main !== undefined }}
+                        person={(person) => <Person person={person} />}
+                        onClose={onHistory}
+                      />
+                    )}
+                  </Body>
+                </>
+              )}
+            </div>
           </div>
           {item && (
             <>
@@ -742,14 +754,13 @@ const InDevOps = ({ item }: { item: WorkItemDetails }) => (
   </a>
 );
 
-/** An item's name in a head: its type, its title and its number. */
-function Named({ item, open }: { item: WorkItemDetails | null; open: OpenItem }) {
+/** An item in a head: its number and, once it is read, its type and state. Its title stands whole under the head. */
+function Numbered({ item, open }: { item: WorkItemDetails | null; open: OpenItem }) {
   return (
-    <>
-      {item && <TypeIcon type={item.type} />}
-      <h2 className="kd-item-title">{(item ?? open).title}</h2>
-      <span className="kd-item-mono">#{open.id}</span>
-    </>
+    <span className="kd-item-mono">
+      #{open.id}
+      {item && ` · ${item.type} · ${item.state}`}
+    </span>
   );
 }
 
@@ -961,12 +972,7 @@ export function WorkItemPage(
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
           {props.from}
         </Button>
-        <Named item={item} open={props.item} />
-        {item && edits && !writing && (
-          <span className="kd-item-retitle">
-            <EditButton what="title" keyed={firstPart(item) === "title"} edits={edits} />
-          </span>
-        )}
+        <Numbered item={item} open={props.item} />
         {item && (
           <MoveMenu
             items={items}
@@ -1037,7 +1043,7 @@ export function WorkItemBeside(props: {
       onMouseDown={() => window.addEventListener("mouseup", props.onRest, { once: true })}
     >
       <header className="kd-item-head">
-        <Named item={shown.item} open={props.item} />
+        <Numbered item={shown.item} open={props.item} />
         <Button variant="quiet" kbd="↵" onClick={props.onFull}>
           Open
         </Button>

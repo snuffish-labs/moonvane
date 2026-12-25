@@ -70,9 +70,10 @@ On a Monday it goes back to Friday. Pull requests in repositories that Claude ma
 
 ## Read an item
 
-The item's page has its description, acceptance criteria, tasks and discussion. Beside them stand its state, sprint, the
+The item's page starts with its whole title and who has it. Under that come its description, acceptance criteria, tasks
+and discussion, each with its name at the left. Beside them stand its state, sprint, the
 item it is part of, its sessions, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
-shows what its parent item has to make true, and the tasks beside it.
+shows what its parent item has to make true.
 
 What waits for you stands first. When your build failed on the item, the page shows why. **Fix in a session** (S) starts
 a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
