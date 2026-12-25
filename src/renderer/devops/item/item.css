@@ -27,6 +27,7 @@
   height: 100%;
   container: kd-item / inline-size;
 }
+.kd-item:focus,
 .kd-item-main:focus {
   outline: none;
 }

@@ -27,7 +27,7 @@ import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
-import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
+import { type Gap, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
@@ -61,6 +61,8 @@ type FileDiffProps = {
   lines: () => Promise<string[]>;
   /** Told how many lines the file has, once they are read. */
   onRead?: (count: number) => void;
+  /** Told the lines of the gaps that are open, by the hunk each gap is before, and an empty map once they close. */
+  onGaps?: (opened: OpenGaps) => void;
   /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
@@ -84,6 +86,7 @@ export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDisca
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
+  onGaps: (file: FileDiff, opened: OpenGaps) => void;
 };
 
 /** The review's functions for its files, in one ref: they are other ones at each draw, which would draw every file. */
@@ -138,6 +141,7 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
       })}
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
+      onGaps={(opened) => acts.current.onGaps(file, opened)}
       {...(revert && { revert: (hunk: Hunk) => revert(file.path, hunk) })}
       {...(onOpen && { onOpen: (line: number | null) => onOpen(file.path, line) })}
     />
@@ -429,6 +433,7 @@ export function FileDiffView(props: FileDiffProps) {
     keepDrawn = false,
     lines,
     onRead,
+    onGaps,
     revert,
     split,
     shut,
@@ -493,6 +498,14 @@ export function FileDiffView(props: FileDiffProps) {
     setOpen((was) => new Set(was).add(gap.before));
     readWhole();
   };
+
+  const opened = useMemo(() => openGaps(file, open, whole.state === "read" ? whole.lines : null), [file, open, whole]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `onGaps` is another one at each draw.
+  useEffect(() => {
+    if (opened.size === 0) return;
+    onGaps?.(opened);
+    return () => onGaps?.(new Map());
+  }, [opened]);
 
   useRangeGaps(article, file, range.settled, { open, whole: whole.state, openGap });
 
@@ -612,9 +625,8 @@ export function FileDiffView(props: FileDiffProps) {
   const gapView = (before: number) => {
     const gap = gaps.get(before);
     if (!gap) return null;
-    if (open.has(before) && whole.state === "read") {
-      return rows(gapLines(gap, whole.lines), `gap ${before}`);
-    }
+    const read = opened.get(before);
+    if (read) return rows(read, `gap ${before}`);
     const size = gap.to === null ? null : gap.to - gap.from + 1;
     return (
       <button

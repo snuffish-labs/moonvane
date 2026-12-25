@@ -1,0 +1,64 @@
+/* The find box (⌘F, board FN-diff), at the top right of the pane it searches. */
+.kd-find {
+  position: absolute;
+  z-index: var(--z-raised);
+  top: var(--space-3);
+  right: var(--space-4);
+  box-sizing: border-box;
+  width: var(--find-box);
+  max-width: calc(100% - 2 * var(--space-4));
+  padding: var(--space-2);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-find-field {
+  box-sizing: border-box;
+  flex: 1 1 var(--space-16);
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-find-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--rule));
+}
+.kd-find-count {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+}
+.kd-find-count[data-none] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-find .kd-button {
+  height: var(--control-md);
+  padding: 0 var(--space-1);
+}
+.kd-find-left-out {
+  margin: 0;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+
+/* What it found, and the match gone to. */
+::highlight(kd-found) {
+  background-color: var(--found);
+}
+::highlight(kd-found-now) {
+  background-color: var(--primary);
+  color: var(--on-primary);
+}

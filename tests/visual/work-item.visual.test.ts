@@ -423,3 +423,23 @@ it("keeps a comment half written on an item while you are in Settings", async ()
   expect(said).toContain("The order keeps the language");
   await window.close();
 });
+
+it.each<[string, BridgeData]>([
+  ["couldn't be read", { ...data, items: {} }],
+  ["was read", data],
+])("goes back with Esc after a click on the page of an item that %s, also on its title", async (_, shown) => {
+  const window = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  await window.addInitScript(installBridge, shown);
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Control+Shift+d");
+  const row = window.locator(".kd-list").getByRole("button", { name: ITEMS.item.title });
+  const page = window.locator("section.kd-item");
+  for (const part of [".kd-item-title", ".kd-item-body", ".kd-work-foot"]) {
+    await row.press("Enter");
+    await page.locator(part).click();
+    await window.keyboard.press("Escape");
+    await row.waitFor({ timeout: 5000 });
+  }
+  await window.close();
+});

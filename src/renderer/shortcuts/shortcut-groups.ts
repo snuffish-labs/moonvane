@@ -38,6 +38,10 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "Everywhere",
       rows: [
         { keys: modKey(mac, "K"), name: "Jump with the palette" },
+        {
+          keys: modKey(mac, "F"),
+          name: "Find in a review's diffs; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes",
+        },
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "N", true), name: "Show home, where a session starts" },
         { keys: modKey(mac, "T"), name: "Pick New worktree on home, or take it off" },
