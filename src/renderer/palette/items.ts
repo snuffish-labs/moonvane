@@ -331,9 +331,9 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
         command(
           "maximize-beside",
           "Maximize or restore the stage or the plan",
-          undefined,
+          modKey(c.mac, "S", true),
           () => c.maximize("beside"),
-          "full zoom surface phases",
+          "full zoom surface phases stage",
         ),
         command(
           "surface-next",

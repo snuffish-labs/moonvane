@@ -10,6 +10,7 @@ import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
 import {
@@ -230,7 +231,17 @@ type OnShown = { session: string | null; over: Over; onOver: (over: Over) => voi
 type KeyProps = OnShown &
   Pick<
     WindowProps,
-    "rows" | "go" | "onPick" | "onNext" | "onNew" | "onPalette" | "onRename" | "onMarkDone" | "onArchive" | "onHandOff"
+    | "rows"
+    | "go"
+    | "onPick"
+    | "onNext"
+    | "onNew"
+    | "onPalette"
+    | "onRename"
+    | "onMarkDone"
+    | "onArchive"
+    | "onHandOff"
+    | "onPanes"
   > & {
     /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
     pull: boolean;
@@ -240,17 +251,19 @@ type KeyProps = OnShown &
     onSidebar: () => void;
   };
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
+/** Keys that must not act on repeat, while typing, or while a layer covers the window. */
+const blockedKey = (key: string, e: KeyboardEvent) =>
+  (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target))) ||
+  (key === "⇧s" && (e.repeat || inDialog(e.target) || layerOpen()));
+
+/** The keys that act on the selected session: ⇧⌘R the Review tab, ⇧⌘S maximize, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   if (p.session === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
+  if (key === "⇧s" && p.over === null) return () => p.onPanes({ maximize: "beside" });
   if (p.coordinator && (key === "⇧r" || key === "⇧h")) return undefined;
   // There it asks for re-review.
-  if (key === "⇧r") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
-  if (key === "r") return p.onRename;
-  if (key === "d") return p.onMarkDone;
-  if (key === "backspace") return p.onArchive;
-  if (key === "⇧h") return p.onHandOff;
-  return undefined;
+  if (key === "⇧r" && p.over !== "pull") return () => p.onOver(p.over ? null : "review");
+  return { r: p.onRename, d: p.onMarkDone, backspace: p.onArchive, "⇧h": p.onHandOff }[key];
 }
 
 /**
@@ -434,6 +447,17 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
             run: done(() => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId)),
           },
         ];
+  const maximizeCmd: LineCommand[] =
+    sessionId === null || p.pull || over !== null
+      ? []
+      : [
+          {
+            name: "maximize",
+            detail: "Maximize or restore the stage or the plan",
+            keys: modKey(mac, "S", true),
+            run: done(() => p.onPanes({ maximize: "beside" })),
+          },
+        ];
   return [
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
@@ -473,6 +497,7 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     },
     { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.go({ view: "devops" })) },
     { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(p.onNew) },
+    ...maximizeCmd,
     ...surfaceCmds,
     { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
   ];
@@ -934,6 +959,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onShortcuts,
     onSidebar,
+    onPanes,
     zen: props.zen,
     onCommandLine: openCommand,
     onMessages: openMessages,
@@ -965,7 +991,7 @@ export function Window(props: WindowProps) {
       const key = windowKey(e, mac);
       // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
       // Held, it would go on to the session shown next.
-      if (key === null || (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target)))) return;
+      if (key === null || blockedKey(key, e)) return;
       const act = keyAction(key, {
         pull,
         coordinator,
@@ -978,6 +1004,7 @@ export function Window(props: WindowProps) {
         onArchive,
         onHandOff,
         onSidebar,
+        onPanes,
       });
       if (!act) return;
       e.preventDefault();
@@ -1004,6 +1031,7 @@ export function Window(props: WindowProps) {
     onArchive,
     onHandOff,
     onSidebar,
+    onPanes,
     vim,
   ]);
   // The row menu's keys for the shown session: ⌥⌘N, which windowKey leaves alone, a session in its folder, and ⇧⌘E Back

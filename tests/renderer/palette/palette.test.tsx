@@ -260,7 +260,7 @@ describe("the palette", () => {
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
       ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Maximize or restore the pane", "", ""],
-      ["Commands", "Maximize or restore the stage or the plan", "", ""],
+      ["Commands", "Maximize or restore the stage or the plan", "", "⇧⌘S"],
       ["Commands", "Switch to next open surface", "", ""],
       ["Commands", "Pin active surface", "", ""],
       ["Commands", "Unpin pinned surface", "", ""],

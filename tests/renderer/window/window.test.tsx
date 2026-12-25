@@ -2861,6 +2861,69 @@ describe("the sidebar's workspaces", () => {
       paneWin("e");
       expect(screen.getByRole("contentinfo").textContent).not.toContain("pane keys");
     });
+
+    it("maximizes what stands beside the chat with ⇧⌘S / Ctrl+Shift+S, including INSERT mode, coordinators, and Vim keys off", () => {
+      const { onPanes } = paneWin("c", { vim: { ...VIM, vimKeys: false } });
+      const box = document.createElement("textarea");
+      screen.getByRole("main").appendChild(box);
+      box.focus();
+      fireEvent.keyDown(box, { key: "S", metaKey: true, shiftKey: true });
+      fireEvent.keyDown(screen.getByRole("main"), { key: "s", metaKey: true, shiftKey: true });
+      fireEvent.keyDown(box, { key: "S", metaKey: true, shiftKey: true, repeat: true });
+      expect(onPanes.mock.calls).toEqual([[{ maximize: "beside" }], [{ maximize: "beside" }]]);
+
+      // Coordinator session allows ⇧⌘S; Linux uses Ctrl+Shift+S.
+      cleanup();
+      const onCoord = vi.fn();
+      win(false, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: oneRowEach([{ ...entry("c1", "Coordinator"), coordinator: true }]),
+        route: onSession("c1"),
+        onPanes: onCoord,
+      });
+      fireEvent.keyDown(screen.getByRole("main"), { key: "S", ctrlKey: true, shiftKey: true });
+      expect(onCoord.mock.calls).toEqual([[{ maximize: "beside" }]]);
+
+      // Blocked behind Review, on a pull-request review session, or while a dialog/listbox layer is open.
+      cleanup();
+      const onBlocked = paneWin("c", { route: onSession("c", "review") }).onPanes;
+      fireEvent.keyDown(screen.getByRole("main"), { key: "S", metaKey: true, shiftKey: true });
+      expect(onBlocked).not.toHaveBeenCalled();
+
+      cleanup();
+      const onPull = vi.fn();
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: oneRowEach([{ ...entry("p1", "PR #1"), pull: true }]),
+        route: onSession("p1"),
+        onPanes: onPull,
+      });
+      fireEvent.keyDown(screen.getByRole("main"), { key: "S", metaKey: true, shiftKey: true });
+      expect(onPull).not.toHaveBeenCalled();
+
+      cleanup();
+      const onLayer = paneWin("c").onPanes;
+      const listbox = document.createElement("div");
+      listbox.setAttribute("role", "listbox");
+      document.body.appendChild(listbox);
+      fireEvent.keyDown(screen.getByRole("main"), { key: "S", metaKey: true, shiftKey: true });
+      listbox.remove();
+      expect(onLayer).not.toHaveBeenCalled();
+    });
+
+    it("lists and runs :maximize from the command line with its ⇧⌘S chip", () => {
+      const { onPanes } = paneWin("c");
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      const input = screen.getByRole("combobox", { name: "Command" });
+      fireEvent.change(input, { target: { value: "maximize" } });
+      expect(screen.getByRole("option", { name: /maximize/ }).textContent).toContain("⇧⌘S");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(onPanes.mock.calls).toEqual([[{ maximize: "beside" }]]);
+
+      cleanup();
+      paneWin("c", { route: onSession("c", "review") });
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      fireEvent.change(screen.getByRole("combobox", { name: "Command" }), { target: { value: "maximize" } });
+      expect(screen.queryByRole("option", { name: /maximize/ })).toBeNull();
+    });
   });
 
   describe("dragging a session", () => {

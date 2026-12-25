@@ -92,7 +92,7 @@ Vim keys, which are on by default.
 | X | Move the shown session to a row of its own |
 | = | Even out the sizes of the panes |
 | Z | Maximize the pane, or restore it |
-| F | Maximize what stands beside the chat: the stage, or the plan when no stage shows |
+| F | Maximize what stands beside the chat: the stage, or the plan when no stage shows (also ⇧⌘S) |
 
 In the sidebar, put focus on a session (with J and K, or L into a group's slide-out) and press V, S or T to place it
 beside, below or as a tab of the pane you are in. A key that can't act says why in the status bar, such as "No pane

@@ -734,11 +734,13 @@ describe("a session view's stage", () => {
   it("fills the session with the stage on Maximize, keeps the message being written, and restores on Esc", async () => {
     const { hub } = await mount();
     open(hub, "notes", false);
+    expect(screen.getByRole("button", { name: "Maximize" }).textContent).toContain("Ctrl⇧S");
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Message/ });
     fireEvent.change(box, { target: { value: "half a mess" } });
     act(() => box.focus());
     command("maximize-stage");
     expect(chatHidden()).toBe(true);
+    expect(screen.getByRole("button", { name: "Restore" }).textContent).toContain("Ctrl⇧S");
     expect(document.activeElement?.contains(stage())).toBe(true);
     // A question that comes meanwhile waits: it restores nothing on its own.
     open(hub, "ask", true);
@@ -747,6 +749,25 @@ describe("a session view's stage", () => {
     expect(chatHidden()).toBe(false);
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe("half a mess");
+  });
+
+  it("reopens a hidden stage straight into fullscreen and restores focus to the message box", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    tool("Hide stage");
+    expect(stage()).toBeNull();
+    expect(document.querySelector(".kd-session-view")?.hasAttribute("data-has-stage")).toBe(true);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Message/ });
+    fireEvent.change(box, { target: { value: "draft kept" } });
+    act(() => box.focus());
+    command("maximize-stage");
+    expect(stage()).not.toBeNull();
+    expect(chatHidden()).toBe(true);
+    expect(document.activeElement?.contains(stage())).toBe(true);
+    command("maximize-stage");
+    expect(chatHidden()).toBe(false);
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("draft kept");
   });
 
   it("leaves Esc to a field in the stage, and comes back beside the chat once hidden", async () => {
