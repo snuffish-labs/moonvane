@@ -203,7 +203,7 @@ function Criteria(props: { title: string; text: Text; from?: string; check?: Cri
 /** What is going on comes first, and what is done last. */
 const ORDER: NearItem["category"][] = ["inProgress", "resolved", "proposed", null, "finished"];
 
-function Near({ items, onOpen }: { items: NearItem[]; onOpen: (item: OpenItem) => void }) {
+export function Near({ items, onOpen }: { items: NearItem[]; onOpen: (item: OpenItem) => void }) {
   return (
     <ul className="kd-item-tile kd-item-near">
       {items

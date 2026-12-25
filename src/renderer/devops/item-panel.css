@@ -1,0 +1,118 @@
+/* The picked item beside its list (boards my-work, sprint, sprint-board, all-items). The list's page makes room for
+   it and scrolls; the panel stays, as tall as the tab. */
+.kd-work-main {
+  container: kd-work-main / size;
+}
+.kd-work {
+  --beside: var(--item-panel);
+}
+@media (min-width: 2200px) {
+  .kd-work {
+    --beside: var(--item-panel-wide);
+  }
+}
+.kd-work-page:has(> .kd-item-panel) {
+  max-width: none;
+  padding-right: calc(var(--beside) + var(--space-4));
+}
+/* First in the page, and its margins take back its own height and the page's gap after it, so every tab's own parts
+   keep their places. */
+.kd-item-panel {
+  position: sticky;
+  top: 0;
+  order: -1;
+  align-self: flex-end;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: var(--beside);
+  height: 100cqh;
+  margin: calc(-1 * var(--space-4)) calc(-1 * (var(--beside) + var(--space-4)))
+    calc(var(--space-4) - var(--page-gap) - 100cqh) 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-item-panel:focus {
+  outline: none;
+}
+.kd-item-panel > * {
+  flex: none;
+}
+.kd-item-panel > :is(h2, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-item-panel > h2 {
+  font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
+}
+.kd-item-panel > header,
+.kd-item-panel-who,
+.kd-item-panel-does,
+.kd-item-panel ul[aria-label] > li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.kd-item-panel > header > .kd-button {
+  margin-left: auto;
+}
+.kd-item-panel-who {
+  color: var(--fg-2);
+}
+.kd-item-panel-who:empty {
+  display: none;
+}
+.kd-item-panel-does > .kd-board-move {
+  margin-block: 0;
+}
+.kd-item-panel section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-item-panel .kd-item-link {
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: var(--space-half);
+}
+.kd-item-panel ul[aria-label] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-item-panel ul[aria-label] > li {
+  align-items: start;
+}
+/* Its tasks that are left, one under the other on the panel's own surface. Whose each is shows by its face, and where
+   it stands by its ring. */
+.kd-item-panel .kd-item-near {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 0;
+  background: none;
+}
+.kd-item-panel .kd-item-near button {
+  padding-block: var(--space-1);
+}
+.kd-item-panel .kd-item-near button[data-yours="true"]:not(:hover) {
+  background: none;
+}
+.kd-item-panel .kd-item-near-title {
+  grid-column: 2;
+}
+.kd-item-panel .kd-item-near .kd-item-mono {
+  display: none;
+}
+.kd-item-panel :is(.kd-item-near button, .kd-item-link):focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

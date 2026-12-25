@@ -25,7 +25,7 @@ import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
-import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
@@ -897,6 +897,32 @@ it("shows the picked task beside the board in a wide window, with what it is for
   expect(screen.queryByRole("complementary", { name: "#11" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Fewer lost orders" }));
   expect(await screen.findByText("What 1 says")).toBeTruthy();
+});
+
+it("shows the picked item beside the sprint's list when the window has room, and follows the pick", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1300));
+  const { items } = await show(readOf(sprint()));
+  items.read.mockImplementation(async ({ id }) =>
+    details(id, { description: { format: "markdown", text: `What ${id} says` } }),
+  );
+  expect(await within(screen.getByRole("complementary", { name: "#1" })).findByText("What 1 says")).toBeTruthy();
+  act(() => screen.getByRole("button", { name: "Item 2" }).focus());
+  expect(await within(screen.getByRole("complementary", { name: "#2" })).findByText("What 2 says")).toBeTruthy();
+  expect(screen.queryByRole("complementary", { name: "#1" })).toBeNull();
+  // A task under an item has the focus without being picked, so M isn't for the item beside the list.
+  act(() => screen.getByRole("button", { name: "Item 1" }).focus());
+  await press("l");
+  act(() => screen.getByRole("button", { name: "Alert rule" }).focus());
+  expect(screen.getByRole("complementary", { name: "#1" })).toBeTruthy();
+  await press("m");
+  expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+  expect(items.states).not.toHaveBeenCalled();
+  // The line of what is done has no item to show, and the panel's room stays.
+  act(() => screen.getByRole("button", { name: "1 done" }).focus());
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(screen.getByText("What is done shows when you open this line.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Item 2" }));
+  expect(screen.getByRole("heading", { name: "Item 2" })).toBeTruthy();
 });
 
 it("says why the picked task couldn't be read beside the board", async () => {

@@ -237,9 +237,9 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .gh:not(.g-sp):not(.g-my):not(.g-al):not(.g-nx){padding-left:36px}
 .strip .x{background:var(--fg-3)}.pb u.g{background:var(--fg-3)}
 .r.fold1{display:flex;gap:10px}.fold1 b{font-weight:600}.fold1 span.ell{color:var(--fg-2);font-size:12px;flex:1}.thl .fold1{align-items:center;margin-top:8px}
-.in{padding:6px 8px 12px;gap:12px 10px}.l .in{grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}.l .in>div:first-child{grid-column:3/4;padding-right:22px}.l .in>div:last-child{grid-column:4/9}.n .in{padding-left:56px}
-.cols{gap:10px;padding:2px 8px 12px 48px}.l .cols,.u .cols{grid-template-columns:minmax(0,1fr) repeat(3,201px)}.n .cols{padding-left:48px}
-.l .in>div:only-child{grid-column:3/9}
+.in{padding:6px 8px 12px;gap:12px 10px}.l .in:not(.n .in){grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}.l .in>div:first-child{grid-column:3/4;padding-right:22px}.l .in:not(.n .in)>div:last-child{grid-column:4/9}.n .in{padding-left:56px}
+.cols{gap:10px;padding:2px 8px 12px 48px}.l .cols:not(.n .cols),.u .cols{grid-template-columns:minmax(0,1fr) repeat(3,201px)}.n .cols{padding-left:48px}
+.l .in:not(.n .in)>div:only-child{grid-column:3/9}
 
 </style>
 <style>
@@ -348,7 +348,7 @@ const PREV=[['story',8921,'Pick a delivery day at checkout','ED',24,31,'Two more
 // The mockup: one state, one render. Each board in BOARDS is a state you can also reach by clicking.
 const D0={view:'sprint',mode:'Items',who:'Everyone',sp:51,open:{9040:1},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',hist:0,q:''};
 let S={theme:'mocha',w:1440,fit:1,board:'sprint',...D0};
-const n=()=>S.w<960,u=()=>S.w>2000;
+let tight=0;const n=()=>tight||S.w<960,u=()=>S.w>2000;
 
 /* ---- shell ---- */
 const PRI='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.500" aria-hidden="true"><circle cx="3.500" cy="3" r="1.600"/><circle cx="3.500" cy="11" r="1.600"/><circle cx="10.500" cy="11" r="1.600"/><path d="M3.500 4.600V9.400M10.500 9.400V5.500A2 2 0 0 0 8.500 3.500H6.500"/></svg>';
@@ -427,17 +427,24 @@ function board(){
  const mid=st.slice(1,-1),t=TASKS.find(x=>x.n===S.bt)||mail;
  const open=S.sit==='doneopen'&&!u();
  return `<div class="bw"><div class="pad g16 fill" style="flex:1;min-height:0">${bar(n()?'':btn('sec','Group by item '+ico('down'),'V','menu:view'))}<div class="slim">${lateI}<b>Two of ten items won’t be done by Friday</b><span class="f2 ell">Anna has ${h(P.AL.left)} left and ${h(P.AL.has)} to do it in</span></div>
- <div class="board" style="grid-template-columns:${u()?`2fr repeat(${mid.length},1fr) 2fr`:open?'1fr 1fr 1fr':mid.length>2||(!mid[1])?`1.2fr ${mid.length>2?'1fr':'1.2fr'} 44px`:'1.25fr 1fr 44px'}">${c(st[0][0],st[0][1])}${u()?mid.map(m=>c(...m)).join(''):`<div class="stack" style="grid-template-rows:${mid.length>2?'1.4fr 1fr 1fr':mid.length>1?'1.7fr 1fr':'1fr'}">${mid.map(m=>c(...m)).join('')}</div>`}${open?c('x',st.at(-1)[1]):done}</div></div>${n()?'':`<aside class="rail" style="width:${u()?520:340}px;gap:14px">${peek(t)}</aside>`}</div>`}
+ <div class="board" style="grid-template-columns:${u()?`2fr repeat(${mid.length},1fr) 2fr`:open?'1fr 1fr 1fr':mid.length>2||(!mid[1])?`1.2fr ${mid.length>2?'1fr':'1.2fr'} 44px`:'1.25fr 1fr 44px'}">${c(st[0][0],st[0][1])}${u()?mid.map(m=>c(...m)).join(''):`<div class="stack" style="grid-template-rows:${mid.length>2?'1.4fr 1fr 1fr':mid.length>1?'1.7fr 1fr':'1fr'}">${mid.map(m=>c(...m)).join('')}</div>`}${open?c('x',st.at(-1)[1]):done}</div></div>${n()?'':panel(t)}</div>`}
 const TDESC={[mail.n]:'One email when the third try is declined: the order could not be paid, with a link to pay again. Not when the order was cancelled meanwhile.',[stopT.n]:'Take the order’s retry out of the queue when the order is cancelled, also when the worker already holds it.'};
-const peek=t=>`<div class="row">${ring(t.s)}${mono('#'+t.n)}<span class="grow"></span>${btn('q','Open','↵','task:'+t.n)}</div><h2 class="h18">${esc(t.t)}</h2><div class="row f2">${av(t.p)}${P[t.p].n}${t.h?`<span>${h(t.h)} left</span>`:''}${t.end>4?`<span class="er row" style="gap:4px">${lateI}done ${endName(t.end)}</span>`:''}</div><p ${TDESC[t.n]?'':'class="f2"'}>${TDESC[t.n]||'No description.'}</p><div class="row rel">${btn('pri','Start with Claude','S','start:'+t.n,t.s==='x')}${btn('sec','Move','M','menu:move',ro())}${S.menu==='move'&&S.view==='sprint'?moveMenu('right:0;top:32px'):''}</div><section><h3>From #${t.it}</h3>${lk(esc(t.item.t),'item:'+t.it)}${t.item===it?CR.slice(3).map(c=>ln(ring(c[0]),c[1])).join(''):''}</section>${t.item===it&&!S.sent.mail?`<section style="flex:none">${reply({c:1})}</section>`:''}`;
+/** The picked item beside its list (DV3): the same panel in every tab, 400 px wide from a 1280 px window, 480 px from 2200 px. */
+const room=()=>S.w>=1280;
+const pan=x=>{const tk=!!x.it,ts=(x.ts||[]).filter(t=>t.s!=='x'),who=tk?x.p:x.own,ask=['mail','mask','alert'].find(id=>!S.sent[id]&&TH.find(t=>t.id===id)?.it.n===(tk?x.it:x.n));
+ return `<div class="row">${tk?ring(x.s):type(x.type)}${mono(`#${x.n} · ${tk?'Task':TYN[x.type]||'Story'} · ${stateOf(x)}`)}<span class="grow"></span>${btn('q','Open','↵',(tk?'task:':'item:')+x.n)}</div><h2 class="h18">${esc(x.t)}</h2><div class="row f2">${who?av(who)+P[who].n:esc(x.who1||'Nobody has it')}${tk?(x.h?`<span>${h(x.h)} left</span>`:'')+(x.end>4?`<span class="er row" style="gap:4px">${lateI}done ${endName(x.end)}</span>`:''):` · Sprint ${x.sp1||51}${x.ts?.length?` · ${x.ts.length-ts.length} of ${x.ts.length} tasks done`:''}`}</div><div class="row rel">${btn('pri','Start with Claude','S','start:'+x.n,x.s==='x')}${btn('sec','Move','M','menu:move',ro())}${S.menu==='move'&&S.view==='sprint'?moveMenu('right:0;top:32px'):''}</div>${ask?`<section style="flex:none">${ask==='mail'?reply({c:tk}):replyFor(TH.find(t=>t.id===ask))}</section>`:''}${ts.length?`<section><h3>Tasks, ${ts.length} left</h3>${ts.map(t=>ln(ring(t.s),esc(t.t),av(t.p))).join('')}</section>`:''}<section><h3>Description</h3><p ${x===it||TDESC[x.n]?'':'class="f2"'}>${x===it?DESC:TDESC[x.n]||'No description.'}</p></section>${tk?`<section><h3>From #${x.it}</h3>${lk(esc(x.item.t),'item:'+x.it)}${x.item===it?CR.slice(3).map(c=>ln(ring(c[0]),c[1])).join(''):''}</section>`:''}`};
+const panel=x=>`<aside class="rail" style="width:${S.w>=2200?480:400}px;gap:14px">${pan(x)}</aside>`;
+/** A list with its picked item's panel, each scrolling alone. The list is drawn as a narrow window draws it. */
+const slim=f=>{tight=1;try{return f()}finally{tight=0}};
+const beside=(f,x,l=slim(f))=>`<div class="bw"><div class="n" style="display:flex;flex:1;min-width:0">${l.replace('<div class="scr"','<div class="scr" style="flex:1;min-width:0"')}</div>${panel(x)}</div>`;
 function sprint(){
  const w=whole(`sprint ${S.sp}`);if(w)return w;
  if(S.sit==='empty')return `<div class="scr"><div class="pad" style="display:flex">${bar()}${empty('sprint','Sprint 51 has no items yet.',btn('sec','Show sprint 52',']','sp:1')+btn('sec','Find items to add','/','go:all'))}</div></div>`;
  if(S.sit==='nosprint')return empty('sprint','Payments doesn’t work in sprints, so there is no sprint to show. All items has everything, newest first.',btn('sec','All items','','go:all'));
  if(S.sp===51&&S.mode==='Board')return board();
- const l=`<div class="scr" data-k="sp"><div class="pad">${S.sp===50?sprintPrev():S.sp===52?sprintNext():sprintItems()}</div></div>`;
- if(!u())return l;
- return S.sp===51?wide(l,ITEMS.find(i=>i.n===S.sel)||it):wide(l,near(S.sel))}
+ const l=()=>`<div class="scr" data-k="sp"><div class="pad">${S.sp===50?sprintPrev():S.sp===52?sprintNext():sprintItems()}</div></div>`;
+ const x=S.sp===51?ITEMS.find(i=>i.n===S.sel)||it:near(S.sel);
+ return u()?wide(l(),x):room()?beside(l,x):l()}
 /** From about 2000 px the picked item stands beside the list. */
 const near=no=>ITEMS.concat(TASKS).find(i=>i.n===no)||(b=>b?{n:b[1],t:b[2],type:b[0],who1:b[4],st1:b[5],sp1:b[6]}:it)(BACK.concat(NEXT.map(n=>[n[0],n[1],n[2],'',n[3],'New','52']),PREV.map(p=>[p[0],p[1],p[2],'',p[3],'Done','50'])).find(b=>b[1]===no));
 function wide(l,x){const tk=!!x.it;
@@ -451,16 +458,16 @@ const LOG=`$ npm test -- log-scan
 41 passed, 1 failed`;
 const failBody=()=>`<div class="in"><div><p class="read">Claude read the log. The webhook’s error path logs the whole answer from the card provider, and your mask is only on the normal path.</p><pre class="log">${LOG}</pre><div class="row" style="gap:8px;flex-wrap:wrap">${btn('pri','Fix in a session','S','go:fix')}${btn('sec','Open the log ↗','O')}${btn('q','Not now','X','later')}</div></div><div>${secH('Build')}${ln(ring('bad'),'feature/9052-mask-logs','25m')}${ln(ico('pr'),lk('!1468 Refunds: mask card data before anything is logged'))}${secH('Part of')}${lk('#9052 '+esc(bug.t),'item:9052')}</div></div>`;
 const askBody=(id)=>{const t=TH.find(x=>x.id===id);return `<div class="in"><div>${id==='mail'?reply():replyFor(t)}</div><div>${secH('The thread')}${ln(ico('msg'),lk(`All ${t.msgs} messages`,'th:'+id))}${secH('On')}${lk(`#${t.it.n} ${esc(t.it.t)}`,'item:'+t.it.n)}</div></div>`};
-function my(){const l=myList();if(!u()||blind()||S.sit)return l;const m={'n-mail':it,'n-fail':mask,'n-mask':bug,'n-alert':ALERT,'m-stop':stopT,'m-mail':mail,'m-log':logT};return wide(l,m[S.sel]||near({'m-doc':DOCS.n,'m-s0':ST1.n,'m-s1':ST2.n}[S.sel]))}
+function my(){if(!room()||blind()||S.sit)return myList();const m={'n-mail':it,'n-fail':mask,'n-mask':bug,'n-alert':ALERT,'m-stop':stopT,'m-mail':mail,'m-log':logT};const x=m[S.sel]||near({'m-doc':DOCS.n,'m-s0':ST1.n,'m-s1':ST2.n}[S.sel]);return u()?wide(myList(),x):beside(myList,x)}
 function myList(){
  const w=whole('your work');if(w)return w;
  const hd=col('Why')+col('','hn')+col('Left','num hn')+col('Done by','num')+col('Moved','num');
  if(S.sit==='empty')return empty('calm','Nothing in Azure DevOps is yours right now, and nobody waits for you.',btn('sec','See the sprint','','go:sprint'));
  const R=(id,ty,t,no,c,o)=>row('g-my',id,(o.body&&!u()?act(id,S.open[id]):'<span></span>')+(o.ic||type(ty)),t,no,c,o);
- const need=[S.sent.mail?'':R('n-mail','story',it.t,'#9012',mCells('Anna asks you about the email','','','2h'),{e:'item:9012',body:askBody('mail')}),
+ const need=[S.sent.mail?'':R('n-mail','story',it.t,'#9012',mCells('Anna asks you about the email','','','2h'),{e:'item:9012',body:tight?'':askBody('mail')}),
   S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,mCells('✗ Build failed',mask.h,'','25m','er'),{e:'task:'+mask.n,body:failBody()}),
-  S.sent.mask?'':R('n-mask','bug',bug.t,'#9052',mCells('Sara asks you about cleaning the logs','','','3h'),{e:'item:9052',body:askBody('mask')}),
-  S.sent.alert?'':R('n-alert','story',ALERT.t,'#9055',mCells('Jonas asks you about the 15 minutes','','','1d'),{e:'item:9055',body:askBody('alert')})].filter(Boolean);
+  S.sent.mask?'':R('n-mask','bug',bug.t,'#9052',mCells('Sara asks you about cleaning the logs','','','3h'),{e:'item:9052',body:tight?'':askBody('mask')}),
+  S.sent.alert?'':R('n-alert','story',ALERT.t,'#9055',mCells('Jonas asks you about the 15 minutes','','','1d'),{e:'item:9055',body:tight?'':askBody('alert')})].filter(Boolean);
  const first=!S.sent.mail;
  return `<div class="scr" data-k="my"><div class="pad">${vd(first?'Answer Anna, then write the email':S.sent.fix?'Write the email next':'Fix the build, then write the email',`You have ${h(P.SN.left)} left in this sprint and ${h(P.SN.has)} to do it in, so your own work fits. ${first?'The email can’t start before Anna has an answer.':''}`)}
  ${need.length?grp('g-my',`Needs you, ${need.length}`,need.join(''),hd,1):''}
@@ -530,7 +537,7 @@ function threads(){
  return `${list}<div class="scr" data-k="thr" style="flex:1"><div class="pad g16"><div class="row"><div style="flex:1"><h2 class="h18">${esc(t.it.t)}</h2><p class="f2">${no}${t.why?`, ${P[t.who].n} ${t.why.replace(/ (Anna|Mikael)$/,'')}`.replace(/, (Anna L\.|Mikael R\.) you asked/,', you asked $1'):''}</p></div>${btn('sec','Open the '+(t.pr?'pull request':'item'),'↵',t.pr?'':'item:'+t.it.n)}</div><div class="thr">${body}${ans}</div></div></div>`}
 
 /* ---- all items ---- */
-function all(){const l=allList();return !u()||blind()?l:wide(l,S.sel===9061?THIN:near(S.sel))}
+function all(){if(!room()||blind())return allList();const x=S.sel===9061?THIN:near(S.sel);return u()?wide(allList(),x):beside(allList,x)}
 function allList(){const w=whole('the backlog');if(w)return w;
  const q=S.q.toLowerCase(),a=BACK.filter(b=>!q?b[5]!=='Done':(b[2]+' #'+b[1]).toLowerCase().includes(q));
  return `<div class="scr" data-k="all"><div class="pad"><div class="br"><label class="fld fnd" style="width:${n()?260:360}px">${ico('find')}<input data-f="q" value="${esc(S.q)}" placeholder="Find by words or number" aria-label="Find items" style="border:0;background:none;color:inherit;font:inherit;flex:1;margin:0 8px;outline:none">${kbd('/')}</label><span class="grow"></span>${btn('sec',(n()?'View ':'Newest first, open items ')+ico('down'),'V','menu:view')}</div>
@@ -613,7 +620,7 @@ function menus(){const m=S.menu,x=n()?52:240;
  const box=(l,t,b,w=248)=>`<div style="position:absolute;inset:0;z-index:19" data-a="menu:"></div><div class="menu" role="menu" style="${l};top:${t}px;width:${w}px">${b}</div>`;
  if(m==='team')return box(`left:${x+84}px`,86,`<h3>Team</h3>${mi('shop / Payments','','',2,'Sprint 51, 6 people')}${mi('shop / Checkout','','',0,'Sprint 51, 5 people')}${mi('shop / Platform','','',0,'Works without sprints')}<hr>${mi('Another team…','','go:connect')}`);
  if(m==='sprint')return box(`left:${x+70}px`,174,`<h3>Sprints</h3>${mi('Sprint 52','','spto:52',0,'25 Jan to 5 Feb, 5 items')}${mi('Sprint 51','','spto:51',S.sp===51?2:0,'11 to 22 Jan, now')}${mi('Sprint 50','','spto:50',0,'28 Dec to 8 Jan, 9 of 11 done')}${mi('Sprint 49','','',0,'14 to 25 Dec, 8 of 8 done')}<hr>${mi('Older sprints…')}`);
- return box('right:'+(S.view==='sprint'&&S.mode==='Board'&&!n()?(u()?544:364):24)+'px',174,S.view==='all'?`<h3>Order</h3>${mi('Newest first','','',2)}${mi('Moved last')}${mi('Backlog order')}<hr><h3>Show</h3>${mi('Open items','','',2)}${mi('Done items too')}${mi('Only stories and bugs')}<hr>${mi('State…')}${mi('Person…')}${mi('Epic…')}`:S.mode==='Board'?`<h3>Group by</h3>${mi('Item','','',2)}${mi('Person')}${mi('Nothing')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine')}${mi('Only what is late')}`:`<h3>Group by</h3>${mi('Finish','','',2,'Not by Friday, by Friday, done')}${mi('Person')}${mi('Epic')}${mi('Type')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine',S.who==='Mine'?2:0)}${mi('Done items','','',2)}${mi('Bugs only')}<p class="f2" style="padding:6px 8px;font-size:11px">Remembered for Payments</p>`)}
+ return box('right:'+(S.view==='sprint'&&S.mode==='Board'&&!n()?(u()?504:424):24)+'px',174,S.view==='all'?`<h3>Order</h3>${mi('Newest first','','',2)}${mi('Moved last')}${mi('Backlog order')}<hr><h3>Show</h3>${mi('Open items','','',2)}${mi('Done items too')}${mi('Only stories and bugs')}<hr>${mi('State…')}${mi('Person…')}${mi('Epic…')}`:S.mode==='Board'?`<h3>Group by</h3>${mi('Item','','',2)}${mi('Person')}${mi('Nothing')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine')}${mi('Only what is late')}`:`<h3>Group by</h3>${mi('Finish','','',2,'Not by Friday, by Friday, done')}${mi('Person')}${mi('Epic')}${mi('Type')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine',S.who==='Mine'?2:0)}${mi('Done items','','',2)}${mi('Bugs only')}<p class="f2" style="padding:6px 8px;font-size:11px">Remembered for Payments</p>`)}
 
 /* ---- the shared parts, state by state ---- */
 function parts(){const rr=(c,s)=>`<div class="lb"><span class="f2">${s}</span><div class="r g-x ${c}" style="grid-template-columns:14px minmax(0,1fr) 44px 60px;border:0">${type('story')}<span class="t">Show VAT per line on the receipt email${mono('#9047')}</span>${mono('15 h','num')}<span class="num row er" style="gap:5px;font-weight:600;font-size:12px">${lateI}Tue 26</span></div></div>`;

@@ -115,9 +115,11 @@
   border-left: var(--rule) solid var(--line);
 }
 .kd-work-page {
+  /* Named, since the panel beside a list takes exactly one of them back. */
+  --page-gap: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--page-gap);
   max-width: calc(var(--composer) * 2);
   padding: var(--space-4) var(--space-6) var(--space-6);
 }

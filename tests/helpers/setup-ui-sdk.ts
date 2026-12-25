@@ -43,4 +43,7 @@ export const windowOf = (matches: boolean) => (media: string) =>
     removeListener: () => undefined,
     dispatchEvent: () => false,
   }) as MediaQueryList;
+/** What `matchMedia` answers in a window this many px wide, for each query's own `min-width`. */
+export const windowAt = (width: number) => (media: string) =>
+  windowOf(width >= Number(/min-width: (\d+)px/.exec(media)?.[1] ?? Number.NaN))(media);
 const wideWindow = windowOf(false);
