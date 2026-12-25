@@ -57,6 +57,7 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() =>
       onChange(fn) { fn(settings); return () => {}; },
       onOpen() { return () => {}; },
       set: async () => {},
+      effort: async () => ({ model: "Opus 5.6", level: "high", levels: ["low", "medium", "high", "xhigh"] }),
       repos: async () => [],
       pickRepoCheckout: async () => null,
       clearRepoCheckout: async () => {},

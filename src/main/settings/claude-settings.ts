@@ -4,6 +4,7 @@
 
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { modelKey, savedEffort } from "@moonvane/core/default-model";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
 
@@ -23,9 +24,14 @@ export type ClaudeDefaults = {
   rules: Record<RuleList, string[]>;
 };
 
+/** The efforts Claude Code keeps for a model; its Max holds for one session only. */
+export const SAVED_EFFORTS = ["low", "medium", "high", "xhigh"] as const;
+type SavedEffort = (typeof SAVED_EFFORTS)[number];
+
 export type ClaudeChange =
   | { model: (typeof MODELS)[number] | null }
   | { defaultMode: PermissionMode | null }
+  | { effort: { model: string; level: SavedEffort | null } }
   | { removeRule: { list: RuleList; rule: string } };
 
 /** Claude Code's defaults; none set when the file isn't there. Throws on a file Claude Code couldn't read either. */
@@ -66,29 +72,66 @@ export async function writeClaudeDefault(link: string, change: ClaudeChange): Pr
   if ("model" in change) {
     if (change.model === null) delete data.model;
     else data.model = change.model;
-  } else {
-    const before = data.permissions ?? {};
-    if (typeof before !== "object" || before === null || Array.isArray(before)) {
-      throw new Error(`${file}: "permissions" is not an object`);
-    }
-    const permissions: Record<string, unknown> = { ...before };
-    if ("removeRule" in change) {
-      const { list, rule } = change.removeRule;
-      const rules = permissions[list];
-      if (!Array.isArray(rules) || !rules.includes(rule)) {
-        throw new Error(`"${rule}" is not in ${file}'s permissions.${list} any more`);
-      }
-      permissions[list] = rules.filter((r) => r !== rule);
-    } else if (change.defaultMode === null) delete permissions.defaultMode;
-    else permissions.defaultMode = change.defaultMode;
-    data.permissions = permissions;
-  }
+  } else if ("effort" in change) {
+    const { model, level } = change.effort;
+    data.modelSettings = withEffort(file, data.modelSettings, change.effort);
+    // An older model with no effort of its own takes the file's one, so that goes too.
+    if (level === null && savedEffort(model, undefined, data.effortLevel) !== undefined) delete data.effortLevel;
+  } else data.permissions = withPermission(file, data.permissions, change);
   const mode = await stat(file).then(
     (s) => s.mode & 0o777,
     () => 0o600,
   );
   await mkdir(dirname(file), { recursive: true });
   await writeJsonAtomic(file, data, mode);
+}
+
+/** `modelSettings` with one model's effort set or, with null, removed; all else it holds stays. */
+function withEffort(file: string, before: unknown, { model, level }: { model: string; level: SavedEffort | null }) {
+  const all = objectIn(file, "modelSettings", before);
+  const { effortLevel: _, ...rest } = objectIn(file, `modelSettings.${model}`, all[model]);
+  return { ...all, [model]: level === null ? rest : { ...rest, effortLevel: level } };
+}
+
+/** `permissions` with its default mode set or, with null, removed, or without one rule; all else it holds stays. */
+function withPermission(
+  file: string,
+  before: unknown,
+  change: Extract<ClaudeChange, { defaultMode: unknown } | { removeRule: unknown }>,
+) {
+  const permissions = { ...objectIn(file, "permissions", before ?? {}) };
+  if ("removeRule" in change) {
+    const { list, rule } = change.removeRule;
+    const rules = permissions[list];
+    if (!Array.isArray(rules) || !rules.includes(rule)) {
+      throw new Error(`"${rule}" is not in ${file}'s permissions.${list} any more`);
+    }
+    permissions[list] = rules.filter((r) => r !== rule);
+  } else if (change.defaultMode === null) delete permissions.defaultMode;
+  else permissions.defaultMode = change.defaultMode;
+  return permissions;
+}
+
+function objectIn(file: string, name: string, value: unknown = {}): Record<string, unknown> {
+  if (!isObject(value)) throw new Error(`${file}: "${name}" is not an object`);
+  return value;
+}
+
+/** The effort Claude Code starts the model `id` on, as the file has it; null when unset. */
+export async function readEffort(file: string, id: string): Promise<string | null> {
+  const { modelSettings, effortLevel } = await readObject(file);
+  const name = modelKey(id);
+  const own = objectIn(file, `modelSettings.${name}`, objectIn(file, "modelSettings", modelSettings)[name]);
+  const level = savedEffort(id, own.effortLevel, effortLevel) ?? null;
+  return level === null ? null : String(level);
+}
+
+/** An effort Claude Code keeps, or null for its own default. */
+export function effortOf(value: unknown): SavedEffort | null {
+  if (value === null) return null;
+  const known = SAVED_EFFORTS.find((e) => e === value);
+  if (!known) throw new Error(`The effort must be one of ${SAVED_EFFORTS.join(", ")}`);
+  return known;
 }
 
 /** One change from Settings, checked where it enters main; null asks for Claude Code's own default. */

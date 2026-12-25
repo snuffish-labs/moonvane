@@ -10,6 +10,7 @@ import { NEEDS_YOU_START } from "../../../src/renderer/needs-you/place.js";
 import { Panel } from "../../../src/renderer/panel/Panel.js";
 import { counted, type Waiting } from "../../../src/shared/cards.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
+import { allCount } from "../../helpers/all-count.js";
 
 const at = "2026-12-20T09:00:00Z";
 const read = { at, error: null, signInRefused: false, offline: false, next: null } as const;
@@ -53,6 +54,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
       chime: nothing,
       tellPhones: () => undefined,
       leftAlone: () => false,
+      hasCoordinator: () => false,
       jumpTo: nothing,
     },
     setBadge: (count) => (badge = count),
@@ -61,7 +63,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
     readSettings: () => ({ ...DEFAULT_SETTINGS, sound: "off" }),
     ...{ sessionName: name, card: nothing, answerCard: () => false, now: () => new Date(at) },
   });
-  const list = new Entries((change) => alerts.onEntriesChanged(change), name);
+  const list = new Entries((change) => alerts.onEntriesChanged(change), name, allCount);
   // Each source hands over its own, in no order that says how they stand together.
   list.onComments(
     [

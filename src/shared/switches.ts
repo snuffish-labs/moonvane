@@ -4,6 +4,8 @@
  * `systemJump`: ⌥⌘J (Ctrl+Alt+J) brings MoonVane forward on the next waiting card from any app. `notifications`: a card
  * that opens while the window is out of sight shows as a notification. `dockBadge`: the waiting count on the app icon. `statusRing`: the Spark in the menu bar.
  * `countScreens`: a screen that waits for the user's pick counts in Needs you, its badge and its alerts.
+ * `countComments`, `countMentions`, `countBuilds`: comments on your pull requests, mentions of you and failed builds on
+ * your branches reach Needs you, its badge and its alerts. `finishNotices`: a turn that ends out of sight notifies.
  * `readCode`: Claude reads the code of pull requests that wait on you (the first read, in MoonVane's own clone).
  * `readDiscussions`: Claude gets what people wrote under a work item: in a session from it (plan DO10), for a draft reply and for a
  * summary (DO15).
@@ -20,6 +22,10 @@ export const SWITCHES = [
   "dockBadge",
   "statusRing",
   "countScreens",
+  "countComments",
+  "countMentions",
+  "countBuilds",
+  "finishNotices",
   "readCode",
   "readDiscussions",
   "codeDrawings",

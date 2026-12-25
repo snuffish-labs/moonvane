@@ -1836,7 +1836,7 @@ sweep of the app found missing and settings for how code shows in reviews. Why t
 - ✓ **SE2.** Settings takes the sidebar's place, and its window goes, boards `SE-settings` and `SE-entry`
   ([#1663](https://github.com/snuffish-labs/moonvane/issues/1663)).
 
-- **SE3.** Default effort, what from Azure DevOps reaches Needs you, and an alert when a session finishes
+- ✓ **SE3.** Default effort, what from Azure DevOps reaches Needs you, and an alert when a session finishes
   ([#1664](https://github.com/snuffish-labs/moonvane/issues/1664)).
 
 - **SE4.** Code and diffs, a section with a preview and settings for how code shows in reviews, board `SE-code`
