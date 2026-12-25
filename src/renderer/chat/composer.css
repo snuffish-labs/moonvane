@@ -252,6 +252,16 @@
 .kd-composer-lead > .kd-button {
   flex: none;
 }
+/*
+ * Beside the button the hints would keep a word to a line, and their height would push Send out of a short chat.
+ * Beside a one-line box the button would leave the text a word to a line as well.
+ */
+@container kd-column (max-width: 360px) {
+  .kd-composer-lead > .kd-composer-hint,
+  .kd-composer-frame[data-line] .kd-composer-lead {
+    display: none;
+  }
+}
 
 /* A pasted image waiting under the text, with × beside it to remove it. */
 .kd-attachments {
@@ -382,7 +392,8 @@
     .kd-attachment .kd-thumb > img {
       max-width: var(--control-md);
     }
-    .kd-composer-row > .kd-kbd {
+    .kd-composer-row > .kd-kbd,
+    .kd-composer-lead {
       display: none;
     }
   }
