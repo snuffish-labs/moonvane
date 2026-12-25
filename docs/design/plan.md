@@ -1935,7 +1935,7 @@ is last.
 - ✓ **TR12.** Demonstrations of pull requests
   ([#1762](https://github.com/snuffish-labs/moonvane/issues/1762)).
 
-- **TR13.** Demonstrations of work items
+- ✓ **TR13.** Demonstrations of work items
   ([#1763](https://github.com/snuffish-labs/moonvane/issues/1763)).
 
 - **TR14.** Demonstrations of finding things, Settings and your iPhone
