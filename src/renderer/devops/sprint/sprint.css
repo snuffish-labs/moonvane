@@ -177,12 +177,6 @@
   padding: var(--space-1) var(--space-2);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-.kd-sprint-none {
-  margin: 0;
-  padding: var(--space-2);
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
 .kd-sprint-task {
   position: relative;
   display: flex;
@@ -208,9 +202,6 @@
 .kd-sprint-task:hover {
   background: var(--surface-high);
 }
-.kd-sprint-task[data-me] {
-  background: var(--pick-surface);
-}
 .kd-sprint-task-foot {
   display: flex;
   align-items: center;
@@ -219,6 +210,17 @@
 }
 .kd-sprint-task-foot > .kd-sprint-person {
   margin-left: auto;
+}
+/* The item a task belongs to, after its number: one line, cut before who has it. */
+.kd-sprint-task-of {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-sprint-menu-note {
   margin: 0;

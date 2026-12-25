@@ -271,6 +271,53 @@ describe("a full sprint", () => {
     await page.close();
   });
 
+  it.concurrent("stacks the columns in between by what they hold, and marks your tasks by your picture alone", async () => {
+    const page = await sprintAt(1440, "board");
+    const stack = page.locator(".kd-board-middle");
+    const tile = (name: string) => stack.getByRole("region", { name, exact: true }).boundingBox();
+    const [doing, review, test, all] = await Promise.all([
+      tile("Doing"),
+      tile("In review"),
+      tile("Test"),
+      stack.boundingBox(),
+    ]);
+    // An empty column is the line of its name, the fullest has half the stack or more, and all of them fit.
+    expect(test?.height).toBeLessThan(48);
+    expect(Math.ceil(review?.height ?? 0)).toBeGreaterThanOrEqual(Math.floor((all?.height ?? 0) / 2));
+    expect(doing?.height).toBeGreaterThan(80);
+    expect(await stack.evaluate((s) => s.scrollHeight <= s.clientHeight)).toBe(true);
+    // The items without tasks are one line at the foot of the column of their state.
+    const line = stack.getByRole("region", { name: "Doing" }).getByRole("button", { name: /^21 items without tasks/ });
+    expect((await line.boundingBox())?.height).toBeLessThan(40);
+    // A task of yours has the same ground as any other.
+    const own = page.locator(".kd-sprint-task").filter({ has: page.locator(".kd-sprint-person[data-me]") });
+    expect(await own.first().evaluate((c) => getComputedStyle(c).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    // A card's last line has its number and its item's title, cut before who has it.
+    const foot = page.locator(".kd-sprint-task-foot").first();
+    const [of, who] = await Promise.all(
+      [foot.locator(".kd-sprint-task-of"), foot.locator(".kd-sprint-person")].map((l) => l.boundingBox()),
+    );
+    expect(of && who && of.x + of.width).toBeLessThanOrEqual(who?.x ?? 0);
+    expect((await foot.boundingBox())?.height).toBeLessThan(30);
+    // J goes on from the column's last task to the line, and Enter opens it.
+    await stack.getByRole("region", { name: "Doing" }).locator(".kd-list-title").last().focus();
+    await page.keyboard.press("j");
+    expect(await line.evaluate((l) => l === document.activeElement)).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent))
+      .toMatch(/^Move the monthly payout/);
+    // The column scrolls to the first item it showed.
+    const [first, column] = await Promise.all(
+      [page.locator(":focus"), stack.getByRole("region", { name: "Doing" })].map((l) => l.boundingBox()),
+    );
+    expect(first && first.y + first.height).toBeLessThanOrEqual((column?.y ?? 0) + (column?.height ?? 0));
+    // With its items shown the column holds the most, so the room is now its own.
+    expect(Math.ceil((await tile("Doing"))?.height ?? 0)).toBeGreaterThanOrEqual(Math.floor((all?.height ?? 0) / 2));
+    await page.screenshot({ path: resolve(shots, "full-board-bare-1440.png") });
+    await page.close();
+  });
+
   it.concurrent("keeps a list in a description as its author wrote it, beside the board", async () => {
     const page = await sprintAt(1440, "board");
     const point = page

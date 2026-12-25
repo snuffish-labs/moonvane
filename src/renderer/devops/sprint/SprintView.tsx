@@ -377,7 +377,7 @@ function Shown(
         items={items}
         mine={mine}
         group={look.boardGroup}
-        lead={whole.lead}
+        sum={<Sum lead={whole.lead} pace={paceOf(sprint, items)} />}
         {...{ sending, ...at }}
       />
     );
