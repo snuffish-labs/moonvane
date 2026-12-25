@@ -133,6 +133,13 @@ const OPEN = {
   b: { card: question, session: asking },
   "1": { card: null, session: rounding },
 };
+const MINUTES = { a: 4, b: 9, "1": 6 };
+/** What a phone gets for a session, its minutes from now: the consts' own are from when this file loaded, which gets late. */
+const opened = (id: keyof typeof OPEN) => {
+  const { card, session } = OPEN[id];
+  const at = ago(MINUTES[id]);
+  return { card: card && { ...card, at }, session: { ...session, at } };
+};
 
 async function check(page: Page): Promise<void> {
   await page.evaluate(axe.source);
@@ -198,7 +205,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
       webDist,
       shown: ({ session }) => ({
         ...list,
-        ...(session === "a" || session === "b" || session === "1" ? OPEN[session] : { session: null, card: null }),
+        ...(session === "a" || session === "b" || session === "1" ? opened(session) : { session: null, card: null }),
       }),
       sends: {},
       pushKey: async () => "",
