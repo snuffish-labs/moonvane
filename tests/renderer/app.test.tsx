@@ -965,7 +965,7 @@ describe("the Tour", () => {
     await click("Coordinate");
     await press("g");
     expect((await box()).value).toBe("Fix the totals");
-    await screen.findByRole("button", { name: /Coordinate/ });
+    expect(screen.queryByRole("button", { name: /Coordinate/ })).toBeNull();
     expect(start).not.toHaveBeenCalled();
     expect(heard).toHaveLength(said);
 

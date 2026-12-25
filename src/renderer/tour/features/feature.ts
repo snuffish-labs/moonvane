@@ -31,8 +31,6 @@ export type Place =
   | "review"
   | "needs-you"
   | "home"
-  | "home:coordinate"
-  | "home:cloud"
   | "pulls"
   | "history"
   | "history:decisions"

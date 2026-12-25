@@ -9,7 +9,7 @@ export const CLOUD: FeatureGroup = {
       does: "Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed.",
       wayIn: "Where it runs on New session, then Run in cloud (4).",
       needs: "A repository whose origin is on GitHub or Azure DevOps.",
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "cloud-rows",
@@ -17,7 +17,7 @@ export const CLOUD: FeatureGroup = {
       does: "Each cloud session says where it stands: Opened, Pushed, Asks you or Done.",
       wayIn: "First under WORKSPACES in the sidebar.",
       needs: "A cloud session, and gh for its pull request.",
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "the-open-cloud-session",
@@ -26,7 +26,7 @@ export const CLOUD: FeatureGroup = {
       wayIn: "Its row in the sidebar.",
       needs: "A cloud session.",
       views: ["cloud"],
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "review-a-cloud-branch",
@@ -35,7 +35,7 @@ export const CLOUD: FeatureGroup = {
       wayIn: "Review, in the open cloud session.",
       keys: "⇧⌘R",
       needs: "A cloud session that has pushed.",
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "bring-home",
@@ -43,7 +43,7 @@ export const CLOUD: FeatureGroup = {
       does: "Makes a worktree on its branch and starts a session there, to go on with the work on this computer.",
       wayIn: "Bring home, in a cloud session that is Done.",
       needs: "A cloud session that is Done.",
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "cloud-on-azure-devops",
@@ -51,7 +51,7 @@ export const CLOUD: FeatureGroup = {
       does: "A cloud session there says how it goes in its commits, so its row works the same.",
       wayIn: "Run in cloud, in a folder whose origin is on Azure DevOps.",
       needs: "A token for Azure DevOps in your claude.ai environment.",
-      place: "home:cloud",
+      place: "home",
     },
     {
       id: "open-a-pull-request",
@@ -60,7 +60,7 @@ export const CLOUD: FeatureGroup = {
       wayIn: "In a cloud session with a pushed Azure DevOps branch.",
       keys: "⌘↵ opens it",
       needs: "A cloud session and an Azure DevOps sign-in.",
-      place: "home:cloud",
+      place: "home",
     },
   ],
 };

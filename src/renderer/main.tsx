@@ -2243,7 +2243,7 @@ function App({ views }: { views: SessionViews }) {
           onBack={covers.back}
           onShown={setTourCrumb}
           keys={vim.keys}
-          acts={{ go, sessions: entries, visited, setWhere: homeDraft.setWhere, setOverlay }}
+          acts={{ go, sessions: entries, visited, openHome: () => openHome(), setOverlay }}
           mac={mac}
         />
       </Cover>

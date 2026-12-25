@@ -35,7 +35,7 @@ function show(feature: string | null = null, acts: Partial<PlaceActs> = {}, mac 
       const there = typeof to === "function" ? to(START) : to;
       if (there) went.push(there);
     },
-    ...{ sessions: [], visited: [], setWhere: vi.fn(), setOverlay: vi.fn() },
+    ...{ sessions: [], visited: [], openHome: vi.fn(), setOverlay: vi.fn() },
     ...acts,
   };
   const memory = { lastG: { at: 0 }, typed: { at: 0, field: null } };
@@ -187,23 +187,25 @@ describe("the Tour", () => {
 });
 
 describe("Open, on a feature's page", () => {
-  const button = () => screen.getByRole("button", { name: /^Open / }).textContent;
+  const button = () => screen.getByRole("button", { name: /^Open .*G$/ }).textContent;
 
   it("goes to the view with G and does nothing there", () => {
     const { went, acts } = show("undo-an-answer");
     expect(button()).toBe("Open Needs youG");
     press("g");
     expect(went).toEqual([{ view: "needs-you" }]);
-    expect(acts.setWhere).not.toHaveBeenCalled();
     expect(acts.setOverlay).not.toHaveBeenCalled();
   });
 
-  it("picks where a session runs on New session, and leaves the rest of home to you", () => {
-    const { went, acts } = show("coordinate");
-    expect(button()).toBe("Open New session on CoordinateG");
-    press("g");
-    expect(went).toEqual([{ view: "home" }]);
-    expect(acts.setWhere).toHaveBeenCalledExactlyOnceWith("coordinate");
+  it("shows New session as ⌘N does, with nothing picked in it, for what starts there", () => {
+    for (const feature of ["coordinate", "run-in-cloud"]) {
+      const { went, acts } = show(feature);
+      expect(button()).toBe("Open New sessionG");
+      press("g");
+      expect(acts.openHome).toHaveBeenCalledOnce();
+      expect(went).toEqual([]);
+      cleanup();
+    }
   });
 
   it("goes back and opens the palette over your own view", () => {
@@ -243,6 +245,6 @@ describe("Open, on a feature's page", () => {
     const none = show("message-box", { sessions: sessions.slice(2) });
     expect(button()).toBe("Open New sessionG");
     press("g");
-    expect(none.went).toEqual([{ view: "home" }]);
+    expect(none.acts.openHome).toHaveBeenCalledOnce();
   });
 });

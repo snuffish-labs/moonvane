@@ -9,7 +9,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "A session that splits your work into others, watches them and keeps you out of what you have already settled.",
       wayIn: "Where it runs on New session, then Coordinate (2).",
       needs: "A git repository.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "its-proposal",
@@ -22,7 +22,7 @@ export const COORDINATOR: FeatureGroup = {
         "Session: Edit the briefs a coordinator proposes",
         "Session: Start the sessions a coordinator proposes",
       ],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "its-sessions",
@@ -30,7 +30,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "Each works in a folder and on a branch of its own, and tells the coordinator how it went.",
       wayIn: "Indented under the coordinator's row in the sidebar.",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "its-overview",
@@ -38,7 +38,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "Its sessions by what they need, and what they cost today. It uses no tokens.",
       wayIn: "Beside the coordinator's conversation.",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "wakes",
@@ -46,7 +46,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing.",
       wayIn: "“MoonVane woke it” in its conversation; click for all it was told.",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "take-back",
@@ -56,7 +56,7 @@ export const COORDINATOR: FeatureGroup = {
       keys: "U takes back the newest",
       needs: "A coordinator.",
       shortcuts: ["Session: Take back what a coordinator decided last without you"],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "rules",
@@ -66,7 +66,7 @@ export const COORDINATOR: FeatureGroup = {
       keys: "A adds a rule",
       needs: "A coordinator.",
       shortcuts: ["Session: Add a standing rule, on a coordinator's Rules"],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "reply-to-a-session",
@@ -79,7 +79,7 @@ export const COORDINATOR: FeatureGroup = {
         "Session: Reply to the session that asks, or open the one shown, under a coordinator's turn",
         "Session: Make a standing rule of a session's question, under a coordinator's turn",
       ],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "coordinator-notes",
@@ -92,7 +92,7 @@ export const COORDINATOR: FeatureGroup = {
         "Session: Edit the note you are on, on a coordinator's Notes",
         "Session: Write a note, on a coordinator's Notes",
       ],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "landing",
@@ -105,7 +105,7 @@ export const COORDINATOR: FeatureGroup = {
         "Session: Open Landing, once all of a coordinator's sessions are done",
         "Session: Move the picked session down or up the order, on a coordinator's Landing",
       ],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "push-in-this-order",
@@ -115,7 +115,7 @@ export const COORDINATOR: FeatureGroup = {
       keys: "⌘↵",
       needs: "A coordinator; Azure DevOps for the pull requests.",
       shortcuts: ["Session: Push a coordinator's sessions in this order, on its Landing"],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "several-repositories",
@@ -125,7 +125,7 @@ export const COORDINATOR: FeatureGroup = {
       keys: "⇧A",
       needs: "A coordinator.",
       shortcuts: ["Session: Add a folder a coordinator works in"],
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "its-own-questions",
@@ -133,7 +133,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "When two of its sessions would collide and nothing you said settles it, it asks you which goes first.",
       wayIn: "Over its message box, and a card in Needs you.",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "start-it-again",
@@ -142,7 +142,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "On the turn that stopped, or under the coordinator's turn.",
       keys: "R",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
     {
       id: "queue-and-limits",
@@ -161,7 +161,7 @@ export const COORDINATOR: FeatureGroup = {
       does: "It says which sessions were cut off, and lets them go on where a rule of yours says so.",
       wayIn: "Its first turn once MoonVane opens again.",
       needs: "A coordinator.",
-      place: "home:coordinate",
+      place: "home",
     },
   ],
 };
