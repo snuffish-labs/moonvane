@@ -214,7 +214,9 @@ describe("how a pull request stands", () => {
     expect(of({ open: 2, yours: { answered: 0, all: 2 } })).toBe("2 of your comments aren't answered");
     expect(of({ open: 2, yours: { answered: 1, all: 1 } })).toBe("Your comment is answered");
     expect(of({ open: 2, yours: { answered: 3, all: 3 } })).toBe("Your 3 comments are answered");
-    expect(of({ open: 2, yours: { answered: 0, all: 0 } })).toBeNull();
+    // With none of your own, how many are open says that a discussion is under way.
+    expect(of({ open: 2, yours: { answered: 0, all: 0 } })).toBe("2 open comments");
+    expect(of({ open: 0, yours: { answered: 0, all: 0 } })).toBeNull();
     expect(of({ error: "HTTP 500" })).toBe("Couldn't read the comments: HTTP 500");
   });
 

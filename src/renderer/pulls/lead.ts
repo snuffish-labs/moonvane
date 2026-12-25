@@ -2,8 +2,8 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { ageOf } from "../window/sessions.js";
-import { inTime, minutesOf } from "./found.js";
-import { answersOf, count, type NextPull, shortName, together, type Why } from "./next.js";
+import { toRead } from "./found.js";
+import { count, type NextPull, shortName, together, type Why } from "./next.js";
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const number = (n: number) => NUMBERS[n] ?? String(n);
@@ -27,30 +27,14 @@ const listed = (words: string[]) =>
 
 const nextUp = (p: InboxPull) => `Review ${shortName(p.author.name)}'s ${topicOf(p.title) ?? `!${p.id}`} next.`;
 
-/** The first review's reason, as a sentence. */
-function whyFirst({ pull, reason }: NextPull): string {
-  const answers = answersOf(pull);
-  if (reason?.why === "pushed" && answers)
-    return `${shortName(pull.author.name)} has pushed, and ${
-      answers.all === 1
-        ? "your comment is"
-        : `${number(answers.answered).toLowerCase()} of your ${number(answers.all).toLowerCase()} comments are`
-    } answered.`;
-  if (reason?.why === "pushed") return `${shortName(pull.author.name)} has pushed since your review.`;
-  if (reason?.why === "last-vote") return "Your vote is the only one missing.";
-  if (reason?.why === "team") return "It asks your team.";
-  return reason?.text.startsWith("Waited") ? `It has w${reason.text.slice(1)}.` : "It was just opened.";
-}
-
-/** What Claude has of the first one: how long it takes, or how far the reading is; null when nobody asked it. */
-function readFirst(review: NextPull[]): string | null {
-  const [first] = review;
-  if (!first) return null;
-  const minutes = minutesOf(first.pull);
-  if (minutes !== null) return `About ${inTime(minutes)} to read.`;
-  if (first.pull.firstRead?.state !== "reading") return null;
-  const queued = review.filter((e) => e.pull.firstRead?.state === "queued").length;
-  return `Claude is reading it now${queued === 0 ? "" : `, and has ${queued} more in line`}.`;
+/** How long what waits for your review takes, or how far Claude is with it; null when nobody asked it. */
+function readNote(review: NextPull[]): string | null {
+  if (review[0]?.pull.firstRead?.state === "reading") {
+    const queued = review.filter((e) => e.pull.firstRead?.state === "queued").length;
+    return `Claude is reading it now${queued === 0 ? "" : `, and has ${queued} more in line`}.`;
+  }
+  const time = toRead(review.map((e) => e.pull));
+  return time && `A${time.slice(1)}.`;
 }
 
 /** What stops your own, in the order the rules look for it. */
@@ -91,21 +75,21 @@ function elsewhere(left: NextPull[]): string | null {
 function restLead(entries: NextPull[], merge: string | null, left: NextPull[], whole: boolean): Lead {
   const others = elsewhere(left);
   const updates = entries.filter((e) => e.group === "deps").length;
-  const toRead =
+  const updatesLeft =
     updates > 0 ? `${count(updates, "dependency update")} ${updates === 1 ? "is" : "are"} left to review.` : null;
-  if (merge) return { lead: merge, sub: sentences(others, toRead) || "Nothing waits for your review." };
+  if (merge) return { lead: merge, sub: sentences(others, updatesLeft) || "Nothing waits for your review." };
   const waiting = entries.filter((e) => e.group === "others").length;
   return {
     lead: others || !whole ? "Nothing here needs you." : "You're done. Nothing here needs you.",
     sub:
-      sentences(others, waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, toRead) ||
+      sentences(others, waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, updatesLeft) ||
       "Only your drafts are left.",
     ...(others || !whole ? {} : { done: true }),
   };
 }
 
 /**
- * The sentence over the list, and the line under it that says why. `left`: those the tab or the view leaves out.
+ * The sentence over the list, and what else there is after it. `left`: those the tab or the view leaves out.
  * `whole`: the latest sync read everything, so what isn't here isn't there.
  */
 export function leadOf(entries: NextPull[], left: NextPull[], whole: boolean): Lead {
@@ -117,8 +101,8 @@ export function leadOf(entries: NextPull[], left: NextPull[], whole: boolean): L
   const merge = ready > 0 ? `${number(ready)} of yours ${ready === 1 ? "is" : "are"} ready to merge.` : null;
   if (first)
     return {
-      lead: sentences(nextUp(first.pull), stops && needYou(stuck, "own")),
-      sub: sentences(whyFirst(first), readFirst(of("review")), stops ?? merge),
+      lead: nextUp(first.pull),
+      sub: sentences(stops ? needYou(stuck, "own") : merge, readNote(of("review"))),
     };
   if (!stops) return restLead(entries, merge, left, whole);
   const own = entries.filter((e) => e.pull.group === "yours").length;

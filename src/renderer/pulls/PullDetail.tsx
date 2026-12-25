@@ -360,7 +360,9 @@ export function PullPanel(
       }}
     >
       <header>
-        <Avatar name={pull.author.name} avatar={pull.author.avatar} />
+        <span className="kd-pull-author" data-you={pull.group === "yours" || undefined}>
+          <Avatar name={pull.author.name} avatar={pull.author.avatar} />
+        </span>
         <strong>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</strong>
         <span className="kd-list-number" title={pull.repository}>
           !{pull.id} · {pull.repository}

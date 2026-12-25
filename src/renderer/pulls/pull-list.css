@@ -1,26 +1,35 @@
 /* The pull requests as one list (boards PL-*): what only they have, on top of the shared list in groups. */
 .kd-pull-lead {
   margin: 0;
-  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
 }
 /* With nothing left to do, the calm picture stands before the sentence (board PL-done). */
-.kd-pull-top {
+.kd-pull-top[data-done] {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
+/* One line, and a second only where the list is too narrow for both. */
+.kd-pull-top:not([data-done]) > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
 .kd-pull-top > .kd-empty-picture {
   width: var(--empty-picture-sm);
 }
-.kd-pull-author {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.kd-pulls-main {
+  --pull-why: 172px;
 }
-.kd-pull-author > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (min-width: 1800px) {
+  .kd-pulls-main {
+    --pull-why: 200px;
+  }
+}
+/* Yours stands out among the others', as in DevOps. */
+.kd-pull-author:not([data-you]) > .kd-pulls-avatar {
+  background: var(--fg-2);
 }
 .kd-pull-why {
   display: block;
@@ -32,7 +41,7 @@
 .kd-pull-why[data-quiet] {
   color: var(--fg-2);
 }
-.kd-pull-why[data-tone="error"] {
+.kd-pull-why[data-tone="error"]:not([data-quiet]) {
   color: var(--error);
 }
 .kd-pull-why[data-tone="success"] {
@@ -52,27 +61,11 @@
   margin-right: var(--space-1);
   vertical-align: middle;
 }
-.kd-pull-to-read {
-  display: grid;
-  gap: var(--space-half);
-  color: var(--fg);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  white-space: nowrap;
-}
-/* How much changed, neutral: a large one isn't wrong. */
-.kd-pull-size {
-  height: var(--space-half);
-  border-radius: var(--radius-full);
-  background: var(--fg-2);
-}
-.kd-pull-found {
+/* How long it takes, and its bars when there is something to look closer at. */
+.kd-pull-read {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-.kd-pull-found[data-kind] {
-  color: var(--fg);
+  gap: var(--space-1);
 }
 .kd-pull-bars {
   flex: none;
@@ -93,40 +86,12 @@
   fill: none;
   stroke: currentcolor;
 }
-.kd-pull-elbow {
+.kd-pull-elbow,
+.kd-pull-why > .kd-pull-elbow {
+  color: var(--fg-2);
   fill: none;
   stroke: currentcolor;
   stroke-width: var(--stroke-3);
-}
-.kd-pull-votes {
-  display: flex;
-  align-items: center;
-  gap: var(--space-half);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-/* The next step has the room of To read and Claude found, which that row has nothing for. */
-.kd-list-cell:has(> .kd-pull-step) {
-  grid-column: span 2;
-}
-.kd-list-cell:has(> .kd-pull-step) + .kd-list-cell {
-  display: none;
-}
-/* Above the title's cover, which takes the clicks beside it. */
-.kd-pull-step > .kd-button {
-  position: relative;
-}
-.kd-pull-comments {
-  color: var(--fg);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-pull-build {
-  display: grid;
-  place-items: center start;
-  color: var(--fg);
-}
-.kd-pull-build > svg:not(.kd-ring) {
-  width: var(--ring-md);
-  height: var(--ring-md);
 }
 .kd-pull-running {
   color: var(--working);
@@ -198,6 +163,26 @@
   text-decoration: underline;
   text-decoration-color: var(--line-control);
   text-underline-offset: var(--space-half);
+}
+/* In a narrow view the open row stays a row, and what is said of it is a card under it (board PL-own-narrow). */
+.kd-list :is(.kd-list-rows, .kd-list-within) > [data-open]:has(> .kd-list-body > .kd-pull-body) {
+  outline: none;
+}
+.kd-list-body:has(> .kd-pull-body) {
+  display: block;
+  margin: var(--space-1) 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  outline: var(--rule) solid var(--line-control);
+  outline-offset: calc(-1 * var(--rule));
+  background: var(--surface-raised);
+}
+.kd-list-row:has(> .kd-list-name > .kd-list-title:focus) + .kd-list-body:has(> .kd-pull-body) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+[data-open] > .kd-list-row:has(+ .kd-list-body > .kd-pull-body) .kd-list-title:focus::after {
+  outline: var(--focus-width) solid var(--focus);
 }
 .kd-pull-body {
   display: flex;
@@ -317,9 +302,18 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-/* Its initials say who it is where there is no room for the name. */
-@container (max-width: 1100px) {
-  .kd-pull-author > :last-child {
-    display: none;
+/* The rows' gap is wider here, and a fold's title stays over their titles. */
+@container (min-width: 1500px) {
+  .kd-pulls-main .kd-list-fold > .kd-list-name {
+    margin-left: var(--space-1);
+  }
+}
+/* A list this narrow has no room for the groups' names at its edge, so they stand over their rows. */
+@container (max-width: 640px) {
+  .kd-pulls-main .kd-list[data-flat] > .kd-list-group {
+    display: block;
+  }
+  .kd-pulls-main .kd-list[data-flat] > .kd-list-group > .kd-list-head {
+    padding-bottom: var(--space-half);
   }
 }

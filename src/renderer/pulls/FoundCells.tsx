@@ -14,32 +14,26 @@ export function Bars({ kind }: { kind?: Remark["kind"] }) {
   );
 }
 
-/** The bar's shortest and longest, and what makes 330 changed lines the longest. */
-const BAR = { min: 6, max: 40, perRoot: 2.2 };
+/** What a read that isn't done says on hover. */
+const SAID: Partial<Record<NonNullable<InboxPull["firstRead"]>["state"], string>> = {
+  queued: "In line for Claude to read",
+  reading: "Claude is reading it",
+};
 
-/** How long a review takes over a bar for how much changed; nothing before Claude has read it. */
-export function ToRead({ pull }: { pull: InboxPull }) {
+/** How long a review takes, with bars when there is something to look closer at; else how far Claude's read is. */
+export function Read({ pull }: { pull: InboxPull }) {
+  const found = foundOf(pull.firstRead);
+  if (!found || !pull.firstRead) return null;
+  const { state } = pull.firstRead;
   const minutes = minutesOf(pull);
-  if (minutes === null) return null;
   const { stats } = pull;
-  const lines = "error" in stats ? null : stats.added + stats.removed;
-  const width = Math.min(BAR.max, Math.max(BAR.min, Math.sqrt(lines ?? 0) * BAR.perRoot));
-  const changed = "error" in stats ? undefined : `${stats.files} files, +${stats.added} −${stats.removed}`;
+  const changed = "error" in stats ? null : `${stats.files} files, +${stats.added} −${stats.removed}`;
+  const said = found.title ?? SAID[state] ?? `Claude found: ${found.text}`;
   return (
-    <span className="kd-pull-to-read" title={changed}>
-      {minutes} min
-      {lines !== null && <span className="kd-pull-size" style={{ width }} />}
-    </span>
-  );
-}
-
-export function Found({ read }: { read: InboxPull["firstRead"] }) {
-  const found = foundOf(read);
-  if (!found) return null;
-  return (
-    <span className="kd-pull-found" data-kind={found.kind ?? undefined} title={found.title}>
+    <span className="kd-pull-read" title={[said, changed].filter((s) => s !== null).join(". ")}>
       {found.kind && <Bars kind={found.kind} />}
-      {found.text}
+      {found.kind && minutes !== null && <span className="kd-sr-only">{found.text}, </span>}
+      {minutes === null ? found.text : `${minutes} min`}
     </span>
   );
 }

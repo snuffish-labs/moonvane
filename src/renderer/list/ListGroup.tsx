@@ -61,6 +61,7 @@ export function GroupedList(props: {
 }) {
   const { columns, mark = "var(--ring-md)", roomy, flat, children } = props;
   const style = {
+    "--kd-list-mark": mark,
     "--kd-list-columns": tracks(
       mark,
       columns.filter((c) => !c.ultraOnly).map((c) => c.width),
@@ -82,7 +83,7 @@ export function GroupedList(props: {
       style={style}
       data-nav-list=".kd-list-title"
     >
-      {flat && (
+      {flat && columns.some((c) => !c.quiet) && (
         <div className="kd-list-head">
           <span />
           <span />
@@ -147,9 +148,21 @@ export function ListGroup(props: {
   );
 }
 
-/** Groups folded to a line each, on one tile. */
-export function ListFolds({ children }: { children: ReactNode }) {
-  return <ul className="kd-list-rows">{children}</ul>;
+/** Groups folded to a line each, on one tile, or under a name of their own in a flat list. */
+export function ListFolds({ title, children }: { title?: string; children: ReactNode }) {
+  const id = useId();
+  const rows = <ul className="kd-list-rows">{children}</ul>;
+  if (!title) return rows;
+  return (
+    <section className="kd-list-group" aria-labelledby={id}>
+      <div className="kd-list-head">
+        <h2 id={id} className="kd-list-caps">
+          {title}
+        </h2>
+      </div>
+      {rows}
+    </section>
+  );
 }
 
 /** A folded group: how many it holds, and what matters in it. */
@@ -267,6 +280,10 @@ export function ListRow(props: {
     name.current?.focus();
     pressed.onClick(e);
   };
+  const handedOn = {
+    onClick: onCell,
+    onDoubleClick: (e: MouseEvent) => onTooltip(e) && pressed.onDoubleClick?.(),
+  };
   const spans = cells[0] === undefined;
   // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
   const wraps = useContext(Roomy);
@@ -278,7 +295,10 @@ export function ListRow(props: {
   );
   const row = (
     <>
-      <span className="kd-list-mark">{icon}</span>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, as for a cell. */}
+      <span className="kd-list-mark" {...handedOn}>
+        {icon}
+      </span>
       <span className="kd-list-name" data-spans={spans || undefined}>
         <button ref={name} type="button" className="kd-list-title" title={title} {...pressed} {...focus}>
           {marked || title}
@@ -290,14 +310,7 @@ export function ListRow(props: {
         (c, i) =>
           !(spans && i === 0) && (
             // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; a cell with a tooltip stands over it and hands its click on.
-            <span
-              key={c.name}
-              id={`${id}${i}`}
-              className="kd-list-cell"
-              onClick={onCell}
-              onDoubleClick={(e) => onTooltip(e) && pressed.onDoubleClick?.()}
-              {...shown(c)}
-            >
+            <span key={c.name} id={`${id}${i}`} className="kd-list-cell" {...handedOn} {...shown(c)}>
               {cells[i]}
             </span>
           ),
