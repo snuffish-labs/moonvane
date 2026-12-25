@@ -28,6 +28,13 @@ export function useUnfold(at: RefObject<Element | null>, onUnfold: (match: Range
   }, [at]);
 }
 
+/** Whether the fold around `match`, which `fold` selects and which cuts off what is too long for it, hides it. */
+export function cutsOff(match: Range, fold: string): boolean {
+  const seen = match.startContainer.parentElement?.closest(fold)?.getBoundingClientRect();
+  const at = match.getBoundingClientRect();
+  return seen !== undefined && (at.bottom > seen.bottom || at.right > seen.right);
+}
+
 function Unseen({ onUnfold, children }: { onUnfold: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useUnfold(box, () => {

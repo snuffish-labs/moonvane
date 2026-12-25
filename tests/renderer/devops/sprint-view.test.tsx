@@ -25,6 +25,7 @@ import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
+import { findWord } from "../../helpers/find.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -241,6 +242,24 @@ it("shows what stands still, what moves and, on one line, what is done", async (
   fireEvent.click(screen.getByRole("button", { name: "1 done" }));
   expect(groups()).toContain("Done, 1");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 3" }));
+});
+
+it("has what is done found with ⌘F, in the list and on the board, and shows it", async () => {
+  await show(readOf(sprint()));
+  const { count, field } = await findWord("Item 3");
+  expect(count).toBe("1 of 1");
+  expect(groups()).toContain("Done, 1");
+  // The rows that come don't take the focus from the box.
+  expect(document.activeElement).toBe(field);
+});
+
+it("has the board's folded column found with ⌘F", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  const { count, field } = await findWord("Task 13");
+  expect(count).toBe("1 of 1");
+  expect(tasksIn("Released")).toEqual(["Task 13"]);
+  expect(document.activeElement).toBe(field);
 });
 
 /** A task as an item's read has it. */

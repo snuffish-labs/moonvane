@@ -3,6 +3,7 @@ import type { WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { findWord } from "../../helpers/find.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { Editing } from "../../../src/renderer/devops/item/Edit.js";
 import { foldOf } from "../../../src/renderer/devops/item/folds.js";
@@ -341,5 +342,15 @@ describe("a long description on an item's page", () => {
     expect(screen.getByRole("heading", { name: "Why" })).toBeTruthy();
     expect(document.querySelector("[data-unfold]")).toBeNull();
     expect(screen.queryByText("unfold, fold")).toBeNull();
+  });
+});
+
+describe("⌘F on an item's page", () => {
+  it("counts a folded part's words once, and unfolds the part", async () => {
+    await open(STORY);
+    expect(screen.queryByText("Move the clock one hour forward")).toBeNull();
+    const { count } = await findWord("clock one hour");
+    expect(count).toBe("1 of 1");
+    expect(unfolded()).toEqual([expect.stringContaining("How to test")]);
   });
 });

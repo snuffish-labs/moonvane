@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
+import { findWord } from "../../helpers/find.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
@@ -622,6 +623,12 @@ describe("a long discussion", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
   }
   const said = () => screen.queryAllByText(/^Said \d+$/, { selector: ".kd-thread *" }).map((e) => e.textContent);
+
+  it("has its earlier messages found with ⌘F, and shows them", async () => {
+    open(long(21, 13), async () => null);
+    expect((await findWord("Said 3")).count).toBe("1 of 1");
+    expect(said()[0]).toBe("Said 1");
+  });
 
   it("folds but for its last comments, with the others in short, and unfolds with P", async () => {
     const sumUp = vi.fn(async (_: unknown, upTo: number) => ({ upTo, text: "Agreed: the ledger's dates." }));

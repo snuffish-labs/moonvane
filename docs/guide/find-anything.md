@@ -1,7 +1,7 @@
 # Find anything
 
-Get to a session, a card, a past conversation or a setting without the mouse. The palette finds what is open now;
-History finds what ran before.
+Get to a session, a card, a past conversation or a setting without the mouse. The palette finds what is open now,
+History finds what ran before, and ⌘F finds text in what you are looking at.
 
 ## Jump with the palette
 
@@ -36,6 +36,23 @@ nothing while you type in a text field: press Esc first.
 
 Symbols are found in C#, Razor, TypeScript, JavaScript, Python, PowerShell and SQL (what a script creates or alters). In
 other languages the list may be short or empty, or name something that isn't a declaration.
+
+## Find text in what you are looking at
+
+![The find box at the top right of a review's diffs: the word room in the field, 3 of 22, buttons with their keys for the previous match, the next and close, and each match marked in the code](images/find.png#gh-dark-mode-only)
+![The find box at the top right of a review's diffs: the word room in the field, 3 of 22, buttons with their keys for the previous match, the next and close, and each match marked in the code](images/find-latte.png#gh-light-mode-only)
+
+1. Press ⌘F, in a text box too. The box opens at the top right of the pane you are in.
+2. Type what you look for. Every match is marked, and the box counts them. It takes your text as it stands, in any case.
+3. Press ↵ for the next match and ⇧↵ for the previous one.
+4. Press Esc to close the box. The marks go, and you are back where you were.
+
+It works in a review's diffs, a session's chat and stage, Needs you, DevOps, a pull request's tabs and a file opened
+large. A diff is searched whole, also the files you haven't scrolled to and those that are folded. So are folded
+turns in a chat and folded parts of a description. Going to a match opens what hides it.
+
+What the box can't search it says under the field, such as unchanged lines that a diff hides. Open those lines, and they
+are searched too. In DevOps' **All items**, History and Settings, ⌘F goes to the view's own search field.
 
 ## Go there without the palette
 

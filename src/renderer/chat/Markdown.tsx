@@ -24,6 +24,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
 import { letGo } from "../review/code-field.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
@@ -307,20 +308,24 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
         {parsed ? (
           <Tabs className="kd-preview-tabs" value={mode} onValueChange={(next) => next && setMode(next as Mode)}>
             {bar}
-            <div className="kd-preview-body">
-              <TabsPanel value="preview" className="kd-md">
-                {parsed.frontmatter && <pre className="kd-preview-front">{parsed.frontmatter}</pre>}
-                <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
-                  {parsed}
-                </Markdown>
-              </TabsPanel>
-              <TabsPanel value="source">{code}</TabsPanel>
-            </div>
+            <Findable>
+              <div className="kd-preview-body">
+                <TabsPanel value="preview" className="kd-md">
+                  {parsed.frontmatter && <pre className="kd-preview-front">{parsed.frontmatter}</pre>}
+                  <Markdown {...FILE} components={{ a: ExternalLink, pre: CodeBlock }}>
+                    {parsed}
+                  </Markdown>
+                </TabsPanel>
+                <TabsPanel value="source">{code}</TabsPanel>
+              </div>
+            </Findable>
           </Tabs>
         ) : (
           <>
             {bar}
-            <div className="kd-preview-body">{code}</div>
+            <Findable>
+              <div className="kd-preview-body">{code}</div>
+            </Findable>
           </>
         )}
       </DialogContent>

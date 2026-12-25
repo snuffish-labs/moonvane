@@ -18,6 +18,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { Folded } from "../../find/unfold.js";
 import { clicks } from "../../list/clicks.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
@@ -255,6 +256,17 @@ function Picked(props: {
         onScroll={onScroll}
       >
         {first && <Earlier comments={[first, ...rest]} {...{ open, onOpen, now, item, items }} root={props.root} />}
+        {!open && first && (
+          <Folded
+            open={false}
+            onUnfold={() => {
+              toStart();
+              setOpen(true);
+            }}
+          >
+            {() => [first, ...rest].map((c) => <Comment key={c.id} comment={c} now={now} />)}
+          </Folded>
+        )}
         {(open ? comments : comments.slice(folded)).map((c) =>
           waits && c.id === thread.comment.id ? (
             <Waiting key={c.id} thread={thread} comment={c} now={now} onNotNow={drafted ? null : onSetAside} />
@@ -427,7 +439,9 @@ export function Threads(
               <b>{quiet.length} quiet</b>
               <span className="kd-item-note">Nobody waits for anybody</span>
             </button>
-            {open && <ul>{quiet.map(rowOf)}</ul>}
+            <Folded open={open} onUnfold={() => setUnfolded(true)}>
+              {() => <ul>{quiet.map(rowOf)}</ul>}
+            </Folded>
           </section>
         )}
       </div>

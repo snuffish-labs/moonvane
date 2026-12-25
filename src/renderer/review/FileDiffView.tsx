@@ -672,7 +672,7 @@ export function FileDiffView(props: FileDiffProps) {
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
       {!folded && large && (
-        <p className="kd-review-note">
+        <p className="kd-review-note" data-large="">
           {foldedAs}{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show

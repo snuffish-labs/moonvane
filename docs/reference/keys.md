@@ -41,7 +41,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | Keys | Does |
 | --- | --- |
 | ⌘K | Jump with the palette |
-| ⌘F | Find in a review's diffs, or a session's chat and stage; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes |
+| ⌘F | Find in what you are looking at; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes |
 | ⌘N | Start a session |
 | ⇧⌘N | Show home, where a session starts |
 | ⌘T | Pick New worktree on home, or take it off |

@@ -7,6 +7,7 @@ import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef,
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useFindField } from "../../find/find-key.js";
 import { modKey, typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../pulls/Avatar.js";
@@ -266,6 +267,7 @@ export function AllItems(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  useFindField(field);
   const onFieldKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && words) {
       // The first Esc clears it; the next leaves the field, as in every other one.

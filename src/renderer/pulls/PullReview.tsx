@@ -20,6 +20,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { inCode, isSelecting, letGo, useCursor } from "../review/code-field.js";
 import { useSplit } from "../review/code-look.js";
@@ -978,62 +979,64 @@ export function PullReview({
           />
         </>,
       )}
-      {tab === "iterations" && (
-        <PushesTab
-          pushes={pushes}
-          target={pull.target}
-          now={now}
-          threads={all}
-          changes={(r) => diff({ organization, repositoryId, id }, r)}
-          pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
-          onOpen={openPushes}
-        />
-      )}
-      {tab === "overview" && (
-        <OverviewTab
-          pull={pull}
-          files={files}
-          viewed={viewed}
-          drafts={sendable}
-          older={drafts.length - sendable.length}
-          now={now}
-          step={step}
-          onStep={setStep}
-          lines={lines}
-          commentsOn={(path) =>
-            commentsOn(
-              path,
-              drafts.filter((d) => isOn(d, path, head)),
-            )
-          }
-          mac={mac}
-          onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-          onJump={jumpToDraft}
-          readAgain={readAgain}
-          pushed={pushed}
-          onNew={openPushes}
-          onFinish={() => setPosting({ vote: null })}
-        />
-      )}
-      {tab === "threads" && (
-        <ThreadsTab
-          threads={all}
-          drafts={drafts}
-          files={files}
-          isLost={(t) => isLost(t, shownRange)}
-          pushes={readyOr(pushes, [])}
-          pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
-          onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
-          now={now}
-          me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
-          thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
-          onReply={(t) => repliesOf(t).onWrite(true)}
-          settles={settling.settles}
-          onSettle={settling.settle}
-          onShow={showThread}
-          onOpenFile={openInCheckout}
-        />
-      )}
+      <OtherTab tab={tab}>
+        {tab === "iterations" && (
+          <PushesTab
+            pushes={pushes}
+            target={pull.target}
+            now={now}
+            threads={all}
+            changes={(r) => diff({ organization, repositoryId, id }, r)}
+            pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
+            onOpen={openPushes}
+          />
+        )}
+        {tab === "overview" && (
+          <OverviewTab
+            pull={pull}
+            files={files}
+            viewed={viewed}
+            drafts={sendable}
+            older={drafts.length - sendable.length}
+            now={now}
+            step={step}
+            onStep={setStep}
+            lines={lines}
+            commentsOn={(path) =>
+              commentsOn(
+                path,
+                drafts.filter((d) => isOn(d, path, head)),
+              )
+            }
+            mac={mac}
+            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+            onJump={jumpToDraft}
+            readAgain={readAgain}
+            pushed={pushed}
+            onNew={openPushes}
+            onFinish={() => setPosting({ vote: null })}
+          />
+        )}
+        {tab === "threads" && (
+          <ThreadsTab
+            threads={all}
+            drafts={drafts}
+            files={files}
+            isLost={(t) => isLost(t, shownRange)}
+            pushes={readyOr(pushes, [])}
+            pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
+            onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
+            now={now}
+            me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
+            thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
+            onReply={(t) => repliesOf(t).onWrite(true)}
+            settles={settling.settles}
+            onSettle={settling.settle}
+            onShow={showThread}
+            onOpenFile={openInCheckout}
+          />
+        )}
+      </OtherTab>
       <Notices
         waitsFor={waitsFor}
         rangeError={rangeError}
@@ -1167,6 +1170,10 @@ export function PullReview({
     </section>
   );
 }
+
+/** What stands instead of the diffs, which have a find box of their own. */
+const OtherTab = ({ tab, children }: { tab: ReviewTab; children: ReactNode }) =>
+  tab === "files" ? null : <Findable>{children}</Findable>;
 
 /**
  * What the review says above its tab: what couldn't be read, and on Files the notes with no file while there are no

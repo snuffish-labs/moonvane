@@ -18,6 +18,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { Folded } from "../../find/unfold.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { ItemPanel, useBeside } from "../ItemPanel.js";
 import { type Found, TasksSheet } from "../item/Tasks.js";
@@ -192,7 +193,9 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
   }, [splitting]);
   // Unfolding takes away the button that had focus: the first item it showed gets it.
   useEffect(() => {
-    if (doneShown) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    // ⌘F opens it too, and goes on.
+    if (doneShown && !document.activeElement?.closest(".kd-find"))
+      list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [doneShown]);
   const rows = [...groups.flatMap((g) => g.items), ...(doneShown ? done : [])].map((i) => String(i.id));
   if (!doneShown && done.length > 0) rows.push(DONE);
@@ -253,6 +256,11 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
                 onOpen={unfold}
               />
             </ListFolds>
+          )}
+          {!doneShown && (
+            <Folded open={false} onUnfold={unfold}>
+              {() => done.map(row)}
+            </Folded>
           )}
         </GroupedList>
       </div>

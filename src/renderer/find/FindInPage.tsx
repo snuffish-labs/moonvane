@@ -1,10 +1,9 @@
 import { type RefObject, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { typing } from "../keys.js";
 import { FindBox } from "./FindBox.js";
 import { useFindKey } from "./find-key.js";
 import { markFound } from "./marks.js";
-import { bring, type Found, findIn, firstInSight, unreadIn } from "./page-text.js";
+import { bring, type Found, findIn, firstInSight, live, settle, unreadIn } from "./page-text.js";
 import { leftOutOf } from "./query.js";
 import { unfoldAround } from "./unfold.js";
 
@@ -18,7 +17,11 @@ const NOTHING: Found & { unread: string[] } = { matches: [], gists: [], unread: 
 
 /** Where a match starts. Claude's next words replace the text they go on from, which sends the range in it to its start. */
 type Place = { match: Range; text: Node; at: number };
-const placeOf = (match: Range): Place => ({ match, text: match.startContainer, at: match.startOffset });
+const placeOf = (match: StaticRange): Place => ({
+  match: live(match),
+  text: match.startContainer,
+  at: match.startOffset,
+});
 function startOf({ match, text, at }: Place): Range {
   if (!text.isConnected || at > (text.textContent ?? "").length) return match;
   const start = document.createRange();
@@ -27,11 +30,11 @@ function startOf({ match, text, at }: Place): Range {
 }
 
 /** The first of `matches` at or after where `from` starts, going round the end to the first. */
-const nextFrom = (matches: readonly Range[], place: Place) => {
+const nextFrom = (matches: readonly StaticRange[], place: Place) => {
   const from = startOf(place);
   return Math.max(
     0,
-    matches.findIndex((m) => m.compareBoundaryPoints(Range.START_TO_START, from) >= 0),
+    matches.findIndex((m) => from.comparePoint(m.startContainer, m.startOffset) >= 0),
   );
 };
 
@@ -68,14 +71,14 @@ export function FindInPage(props: {
       for (let el = around?.closest("details:not([open])"); el; el = el.parentElement?.closest("details:not([open])"))
         el.setAttribute("open", "");
       // Drawn at once, since the match is another range once its text is.
-      if (!to || !flushSync(() => unfoldAround(to))) break;
+      if (!to || !flushSync(() => unfoldAround(live(to)))) break;
       shown = look(wanted);
     }
     const match = shown.matches[i];
     now.current = match ? placeOf(match) : null;
     setFound(shown);
     setAt(i);
-    if (match && pane.current) bring(match, pane.current, field.current?.closest(".kd-find") ?? null);
+    if (match && pane.current) bring(live(match), pane.current, field.current?.closest(".kd-find") ?? null);
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for what is typed; what it calls is new each draw.
@@ -97,7 +100,9 @@ export function FindInPage(props: {
     const all = look(looked);
     setFound(all);
     if (!now.current) return;
-    const i = nextFrom(all.matches, now.current);
+    // Its text was drawn anew: as many matches as there were are the same ones.
+    const same = !now.current.text.isConnected && all.matches.length === found.matches.length;
+    const i = same ? at : nextFrom(all.matches, now.current);
     const match = all.matches[i];
     if (match) now.current = placeOf(match);
     setAt(i);
@@ -141,9 +146,11 @@ export function FindInPage(props: {
     // Esc pressed outside the box leaves the focus there.
     if (field.current?.closest(".kd-find")?.contains(document.activeElement)) {
       const scrolls = now.current?.match.startContainer.parentElement?.closest<HTMLElement>('[tabindex="-1"]');
-      if (back instanceof HTMLElement && back.isConnected && typing(back)) back.focus({ preventScroll: true });
+      if (back instanceof HTMLElement && back.isConnected && back !== document.body)
+        back.focus({ preventScroll: true });
       else (scrolls ?? pane.current?.querySelector<HTMLElement>('[tabindex="-1"]'))?.focus({ preventScroll: true });
     }
+    if (pane.current) settle(pane.current);
     now.current = null;
     onOpen(false);
   };

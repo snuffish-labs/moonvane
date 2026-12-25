@@ -32,6 +32,8 @@ const SHOTS = {
   "chat-latte.png": "compare/build/CT-open-latte.png",
   "review.png": "compare/build/V-Review-mocha.png",
   "review-latte.png": "compare/build/V-Review-latte.png",
+  "find.png": "compare/build/FN-diff-mocha.png",
+  "find-latte.png": "compare/build/FN-diff-latte.png",
   "pr-inbox.png": "compare/build/PL-list-mocha.png",
   "pr-inbox-latte.png": "compare/build/PL-list-latte.png",
   "pr-review.png": "compare/build/PRD-Session-mocha.png",

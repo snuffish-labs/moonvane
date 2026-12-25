@@ -166,6 +166,10 @@ it("goes to the field on /, to the first row on ↵, and clears on Esc", async (
   await screen.findByRole("button", { name: "Item 1" });
   fireEvent.keyDown(document.body, { key: "/" });
   expect(document.activeElement).toBe(field);
+  fireEvent.keyDown(field, { key: "Escape" });
+  field.blur();
+  fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+  expect(document.activeElement).toBe(field);
   fireEvent.keyDown(field, { key: "Enter" });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 1" }));
   type(field, "refund");
