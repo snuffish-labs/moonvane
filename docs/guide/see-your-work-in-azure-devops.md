@@ -21,7 +21,9 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 - **Untouched for over a month.** Nobody has changed it for 30 days, whatever its state.
 
 The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
-shows the state by your team's own name, the sprint and when the item last changed.
+shows the state by your team's own name, the sprint and when the item last changed. The sentence over the list says
+what needs you first, then how much is with Claude, in progress and next. A long title is cut to one line while the
+panel beside the list shows it whole; in a smaller window it takes two lines, and the sprint is left out.
 
 Move with J and K, and press ↵ or click to open an item. When there is room, from a window about 1280 pixels wide, the
 item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the

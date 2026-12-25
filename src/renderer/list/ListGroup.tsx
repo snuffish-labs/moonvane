@@ -36,8 +36,14 @@ export type Column = {
 /** The grid tracks of `columns`, after the row's icon and its title. */
 const tracks = (mark: string, widths: readonly string[]) => `${mark} minmax(34%, 1fr) ${widths.join(" ")}`;
 
-/** Whether the list wraps its titles. */
+/** Whether the list wraps its titles, with each row's number after its last word. */
 const Roomy = createContext(false);
+
+const shown = (c: Column) => ({
+  "data-numeric": c.numeric,
+  "data-wide-only": c.wideOnly,
+  "data-ultra-only": c.ultraOnly,
+});
 
 export function GroupedList(props: {
   columns: readonly Column[];
@@ -45,9 +51,14 @@ export function GroupedList(props: {
   mark?: string;
   /** A long title wraps instead of being cut, with more room between the groups. */
   roomy?: boolean;
+  /**
+   * Rows without a tile, a rule between the groups, and each group's name at the left edge of its rows. The columns'
+   * names stand once, over the list, and a title that wraps ends after two lines.
+   */
+  flat?: boolean;
   children: ReactNode;
 }) {
-  const { columns, mark = "var(--ring-md)", roomy, children } = props;
+  const { columns, mark = "var(--ring-md)", roomy, flat, children } = props;
   const style = {
     "--kd-list-columns": tracks(
       mark,
@@ -63,8 +74,26 @@ export function GroupedList(props: {
     ),
   } as React.CSSProperties;
   return (
-    <div className="kd-list" data-roomy={roomy} style={style} data-nav-list=".kd-list-title">
-      <Roomy value={roomy ?? false}>{children}</Roomy>
+    <div
+      className="kd-list"
+      data-roomy={roomy || undefined}
+      data-flat={flat || undefined}
+      style={style}
+      data-nav-list=".kd-list-title"
+    >
+      {flat && (
+        <div className="kd-list-head">
+          <span />
+          <span />
+          {columns.map((c) => (
+            <span key={c.name} {...shown(c)}>
+              {!c.quiet && c.name}
+            </span>
+          ))}
+        </div>
+      )}
+      {/* A flat row keeps its number beside the title, where it stays when the title is cut after two lines. */}
+      <Roomy value={(roomy ?? false) && !flat}>{children}</Roomy>
     </div>
   );
 }
@@ -73,12 +102,6 @@ export function GroupedList(props: {
 export const Chevron = ({ open }: { open: boolean }) => (
   <ChevronRight className="kd-list-chevron" data-open={open || undefined} aria-hidden="true" />
 );
-
-const shown = (c: Column) => ({
-  "data-numeric": c.numeric,
-  "data-wide-only": c.wideOnly,
-  "data-ultra-only": c.ultraOnly,
-});
 
 /** A group: `heads` are the columns' names, which only the list's first group shows. */
 export function ListGroup(props: {

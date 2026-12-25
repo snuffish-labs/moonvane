@@ -125,7 +125,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
   {
     name: "devops",
     keys: ["Meta+Shift+d"],
-    open: (p) => p.getByRole("heading", { name: "3 in progress, 1 to start next" }).waitFor(),
+    open: (p) => p.getByRole("heading", { name: "3 in progress, 1 to start next." }).waitFor(),
   },
   {
     name: "devops-sprint",

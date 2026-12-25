@@ -246,6 +246,78 @@
 .kd-list[data-roomy] .kd-list-number {
   margin-left: var(--space-half);
 }
+/* A flat list (DESIGN.md, "List in groups", *Flat*): no tiles, a rule over each group, its name at the left edge of
+   its rows, and the columns' names once over the list. */
+.kd-list[data-flat] {
+  --kd-list-edge: calc(var(--space-16) * 2);
+  gap: 0;
+}
+.kd-list[data-flat] > .kd-list-head {
+  min-height: var(--space-6);
+  margin-left: var(--kd-list-edge);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-list[data-flat] > .kd-list-group {
+  display: grid;
+  grid-template-columns: var(--kd-list-edge) minmax(0, 1fr);
+  gap: 0;
+  padding: var(--space-1) 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-list[data-flat] .kd-list-group > .kd-list-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+.kd-list[data-flat] .kd-list-group > .kd-list-head > .kd-list-mark:empty {
+  display: none;
+}
+.kd-list[data-flat] .kd-list-group > .kd-list-head > .kd-list-mark {
+  height: 1lh;
+}
+.kd-list[data-flat] .kd-list-heading,
+.kd-list[data-flat] .kd-list-caps {
+  white-space: normal;
+}
+.kd-list[data-flat] .kd-list-rows {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.kd-list[data-flat] .kd-list-rows > li + li {
+  border-top: 0;
+}
+.kd-list[data-flat] .kd-list-row {
+  min-height: calc(var(--control-md) + var(--space-1));
+  padding-block: 0;
+}
+/* A row's number can be a name, such as the repository of a build: it leaves the title half of their room. */
+.kd-list[data-flat] .kd-list-number {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-list[data-flat] .kd-list-cell:not([data-numeric]) {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-list[data-flat][data-roomy] .kd-list-row {
+  padding-block: var(--space-1);
+}
+.kd-list[data-flat][data-roomy] .kd-list-row:not(.kd-list-fold, .kd-list-together) > .kd-list-name {
+  display: flex;
+}
+.kd-list[data-flat][data-roomy] .kd-list-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 @container (max-width: 1100px) {
   .kd-list-body,
   .kd-list-head,

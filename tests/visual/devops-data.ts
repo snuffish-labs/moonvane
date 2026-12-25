@@ -398,6 +398,15 @@ export const myWork = (now: number): Extract<Work, { state: "synced" }> => ({
   items: MINE.map((item) => item(now)),
 });
 
+/** My work as a real one looks: long titles and a long name for the sprint. */
+export const fullWork = (now: number): Extract<Work, { state: "synced" }> => {
+  const work = myWork(now);
+  return {
+    ...work,
+    items: work.items.map((i) => ({ ...i, title: `${i.title}${LONG}`, sprint: `${i.sprint} - Winter release` })),
+  };
+};
+
 /** Board stand-up. */
 export const standUp = (now: number): StandUp => ({
   since: new Date(now - 3 * DAY).toISOString(),

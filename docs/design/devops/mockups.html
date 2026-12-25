@@ -240,6 +240,22 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .in{padding:6px 8px 12px;gap:12px 10px}.l .in:not(.n .in){grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}.l .in>div:first-child{grid-column:3/4;padding-right:22px}.l .in:not(.n .in)>div:last-child{grid-column:4/9}.n .in{padding-left:56px}
 .cols{gap:10px;padding:2px 8px 12px 48px}.l .cols:not(.n .cols),.u .cols{grid-template-columns:minmax(0,1fr) repeat(3,201px)}.n .cols{padding-left:48px}
 .l .in:not(.n .in)>div:only-child{grid-column:3/9}
+/* DV4: flat lists. One sentence, the columns' names once, then each group's name at the left edge of its one-line rows */
+.pad.fp{padding-top:8px;gap:8px}.sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;flex:none;min-height:20px}.sum b{font-size:14.5px;font-weight:600}.sum .f2{flex:1;min-width:0}
+.fl{display:flex;flex-direction:column;flex:none}
+.g-mw{grid-template-columns:14px 14px minmax(0,1fr) 176px 72px 40px}.u .g-mw{grid-template-columns:14px 14px minmax(0,1fr) 200px 200px 64px}
+.fh{display:grid;align-items:center;gap:12px;height:24px;margin-left:128px;padding:0 8px;color:var(--fg-2);font-size:12px}.fh .num{text-align:right}
+.fg{display:grid;grid-template-columns:128px minmax(0,1fr);border-top:1px solid var(--line);padding:4px 0}
+.fg>h3{display:flex;align-items:flex-start;gap:8px;padding:8px 8px 0}.fg>h3 svg{flex:none;margin-top:2px}
+.fl .r{gap:12px;min-height:32px;padding:4px 8px;border-top:0;border-radius:4px;box-sizing:border-box}
+.fl .r .t{display:flex;align-items:baseline;gap:8px;min-width:0}.fl .r .t .mono{margin:0;flex:none}
+.fl .r .t>span:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.5}
+.n .fl:not(.cut) .g-mw{grid-template-columns:14px 14px minmax(0,1fr) 176px 40px}.n .fl:not(.cut) .nsp{display:none}
+.fl.cut .r{padding-block:0}.fl.cut .r .t>span:first-child{display:block;white-space:nowrap;text-overflow:ellipsis}
+.fl .w{line-height:1.4}.fl .w.wt{color:var(--waiting);font-weight:600}
+.fl .it{outline:1px solid var(--line-control);outline-offset:-1px;border-top:0!important;border-radius:4px}.fl .it.sel{outline:2px solid var(--focus)}
+.fl .in,.l .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr);padding:4px 12px 12px 56px}.u .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr) 260px}
+.fl .in>div,.l .fl .in:not(.n .in)>div{grid-column:auto!important;padding-right:0}
 
 </style>
 <style>
@@ -459,24 +475,28 @@ const LOG=`$ npm test -- log-scan
 const failBody=()=>`<div class="in"><div><p class="read">Claude read the log. The webhook’s error path logs the whole answer from the card provider, and your mask is only on the normal path.</p><pre class="log">${LOG}</pre><div class="row" style="gap:8px;flex-wrap:wrap">${btn('pri','Fix in a session','S','go:fix')}${btn('sec','Open the log ↗','O')}${btn('q','Not now','X','later')}</div></div><div>${secH('Build')}${ln(ring('bad'),'feature/9052-mask-logs','25m')}${ln(ico('pr'),lk('!1468 Refunds: mask card data before anything is logged'))}${secH('Part of')}${lk('#9052 '+esc(bug.t),'item:9052')}</div></div>`;
 const askBody=(id)=>{const t=TH.find(x=>x.id===id);return `<div class="in"><div>${id==='mail'?reply():replyFor(t)}</div><div>${secH('The thread')}${ln(ico('msg'),lk(`All ${t.msgs} messages`,'th:'+id))}${secH('On')}${lk(`#${t.it.n} ${esc(t.it.t)}`,'item:'+t.it.n)}</div></div>`};
 function my(){if(!room()||blind()||S.sit)return myList();const m={'n-mail':it,'n-fail':mask,'n-mask':bug,'n-alert':ALERT,'m-stop':stopT,'m-mail':mail,'m-log':logT};const x=m[S.sel]||near({'m-doc':DOCS.n,'m-s0':ST1.n,'m-s1':ST2.n}[S.sel]);return u()?wide(myList(),x):beside(myList,x)}
+/* One sentence, then one-line rows on shared columns with each group's name at the left edge of its rows (DV4). */
+const fcells=(w,sp,ch,c='')=>`<span class="w ell ${c}">${w}</span><span class="w ell nsp">${sp}</span>${mono(ch,'num')}`;
+const fgrp=(t,rows,w)=>`<section class="fg"><h3>${w?ring('wait',12):''}<span>${t}</span></h3><div role="rowgroup">${rows}</div></section>`;
+const asks=id=>`${P[TH.find(t=>t.id===id).who].n} asks you`;
 function myList(){
  const w=whole('your work');if(w)return w;
- const hd=col('Why')+col('','hn')+col('Left','num hn')+col('Done by','num')+col('Moved','num');
  if(S.sit==='empty')return empty('calm','Nothing in Azure DevOps is yours right now, and nobody waits for you.',btn('sec','See the sprint','','go:sprint'));
- const R=(id,ty,t,no,c,o)=>row('g-my',id,(o.body&&!u()?act(id,S.open[id]):'<span></span>')+(o.ic||type(ty)),t,no,c,o);
- const need=[S.sent.mail?'':R('n-mail','story',it.t,'#9012',mCells('Anna asks you about the email','','','2h'),{e:'item:9012',body:tight?'':askBody('mail')}),
-  S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,mCells('✗ Build failed',mask.h,'','25m','er'),{e:'task:'+mask.n,body:failBody()}),
-  S.sent.mask?'':R('n-mask','bug',bug.t,'#9052',mCells('Sara asks you about cleaning the logs','','','3h'),{e:'item:9052',body:tight?'':askBody('mask')}),
-  S.sent.alert?'':R('n-alert','story',ALERT.t,'#9055',mCells('Jonas asks you about the 15 minutes','','','1d'),{e:'item:9055',body:tight?'':askBody('alert')})].filter(Boolean);
- const first=!S.sent.mail;
- return `<div class="scr" data-k="my"><div class="pad">${vd(first?'Answer Anna, then write the email':S.sent.fix?'Write the email next':'Fix the build, then write the email',`You have ${h(P.SN.left)} left in this sprint and ${h(P.SN.has)} to do it in, so your own work fits. ${first?'The email can’t start before Anna has an answer.':''}`)}
- ${need.length?grp('g-my',`Needs you, ${need.length}`,need.join(''),hd,1):''}
- ${grp('g-my','With Claude, 1',R('m-stop','task',stopT.t,'#'+stopT.n,mCells('Working, 12 min in “Stop retries on cancel”',stopT.h,'Mon','now'),{e:'go:session',ic:spark(14)}),need.length?'':hd)}
- ${grp('g-my','Next, 2',R('m-mail','task',mail.t,'#'+mail.n,mCells(first?'After your answer to Anna':'Ready to start',mail.h,'Tue','3d'),{e:'task:'+mail.n,body:`<div class="in"><div><p class="read">${TDESC[mail.n]}</p><div class="row">${btn('pri','Start with Claude','S','start:'+mail.n)}${btn('sec','Move','M','menu:move')}</div></div><div>${secH('Part of')}${lk('#9012 '+esc(it.t),'item:9012')}</div></div>`})+R('m-log','task',logT.t,'#'+logT.n,mCells('After the build is fixed',logT.h,'Tue','4d'),{e:'task:'+logT.n}))}
- ${folded('wait')?'':grp('g-my','Waiting for others, 1',R('m-doc','task',DOCS.t,'#'+DOCS.n,mCells('Support reads your draft','','','4d'),{}))}
- ${folded('old')?'':grp('g-my','Untouched for over a month, 2',[ST1,ST2].map((x,k)=>R('m-s'+k,'task',x.t,'#'+x.n,mCells(k?'Still in sprint 44':'Still in sprint 46','','',k?'63d':'47d'),{body:`<div class="in"><div><p class="f2">Is this still yours to do? Nothing has happened since ${k?'16 November':'2 December'}.</p><div class="row" style="flex-wrap:wrap">${btn('sec','Move to the backlog…','B','ov:stale')}${btn('sec','Close it…','X','ov:stale')}${btn('q','Keep it','K','tog:m-s'+k)}</div></div></div>`})).join(''))}
- ${fold([folded('wait')&&['wait','1 waiting for others','Support reads your draft'],folded('old')&&['old','2 untouched for over a month','The oldest for 63 days']].filter(Boolean))}
- </div></div>`}
+ const R=(id,ty,t,no,c,o)=>row('g-mw',id,(o.body&&!u()?act(id,S.open[id]):'<span></span>')+(o.ic||type(ty)),t,no,c,o);
+ const ask=(id,rid,ty,x,ago)=>S.sent[id]?'':R(rid,ty,x.t,'#'+x.n,fcells(asks(id),'Sprint 51',ago,'wt'),{e:'item:'+x.n,body:tight?'':askBody(id)});
+ const need=[ask('mail','n-mail','story',it,'2h'),
+  S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,fcells('✗ Build failed','Sprint 51','25m','er'),{e:'task:'+mask.n,body:failBody()}),
+  ask('mask','n-mask','bug',bug,'3h'),ask('alert','n-alert','story',ALERT,'1d')].filter(Boolean);
+ const q=need.length-(S.sent.fix?0:1),what=[q>1?`${q} questions`:q?`${asks(['mail','mask','alert'].find(k=>!S.sent[k])).replace(/\.? asks you/,'’s')} question`:'',S.sent.fix?'':'a failed build'].filter(Boolean).join(' and ');
+ const old=[ST1,ST2].map((x,k)=>R('m-s'+k,'task',x.t,'#'+x.n,fcells('Active',k?'Sprint 44':'Sprint 46',k?'63d':'47d'),{e:'task:'+x.n,body:`<div class="in"><div><p class="f2">Is this still yours to do? Nothing has happened since ${k?'16 November':'2 December'}.</p><div class="row" style="flex-wrap:wrap">${btn('sec','Move to the backlog…','B','ov:stale')}${btn('sec','Close it…','X','ov:stale')}${btn('q','Keep it','Y','tog:m-s'+k)}</div></div></div>`})).join('');
+ return `<div class="scr" data-k="my"><div class="pad fp"><p class="sum"><b>${need.length?`${need.length} ${need.length>1?'need':'needs'} you: ${what}.`:'Nothing needs you.'}</b><span class="f2 ell">${need.length?'Then ':''}1 with Claude, 2 to start next.</span></p>
+ <div class="fl${tight||u()?' cut':''}"><div class="fh g-mw"><span></span><span></span><span></span>${col('State')}${col('Sprint','nsp')}${col('Moved','num')}</div>
+ ${need.length?fgrp(`Needs you, ${need.length}`,need.join(''),1):''}
+ ${fgrp('With Claude, 1',R('m-stop','task',stopT.t,'#'+stopT.n,fcells(lk('Working, 12 min in “Stop retries on cancel”','go:session'),'Sprint 51','now'),{e:'go:session',ic:spark(14)}))}
+ ${fgrp('Next, 2',R('m-mail','task',mail.t,'#'+mail.n,fcells('To do','Sprint 51','3d'),{e:'task:'+mail.n})+R('m-log','task',logT.t,'#'+logT.n,fcells('To do','Sprint 51','4d'),{e:'task:'+logT.n}))}
+ ${fgrp('Waiting for others, 1',R('m-doc','task',DOCS.t,'#'+DOCS.n,fcells('In review','Sprint 51','4d'),{e:'task:'+DOCS.n}))}
+ ${fgrp('Untouched for over a month, 2',old)}
+ </div></div></div>`}
 
 /* ---- work item ---- */
 function reply(o={}){if(S.sent.mail)return sentNote('Your answer is on #9012, 1 min ago.','th:mail');

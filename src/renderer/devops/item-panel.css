@@ -29,8 +29,8 @@
   box-sizing: border-box;
   width: var(--beside);
   height: 100cqh;
-  margin: calc(-1 * var(--space-4)) calc(-1 * (var(--beside) + var(--space-4)))
-    calc(var(--space-4) - var(--page-gap) - 100cqh) 0;
+  margin: calc(-1 * var(--page-top)) calc(-1 * (var(--beside) + var(--space-4)))
+    calc(var(--page-top) - var(--page-gap) - 100cqh) 0;
   padding: var(--space-4);
   overflow-y: auto;
   border-left: var(--rule) solid var(--line);
