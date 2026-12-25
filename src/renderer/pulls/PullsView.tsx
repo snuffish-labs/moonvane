@@ -43,16 +43,19 @@ import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
-/** The keys the list answers to, at its foot. */
+/** The keys the list answers to, at its foot, with the picked one beside it. */
 const FOOT: readonly [keys: readonly string[], what: string][] = [
+  [["J", "K"], "next, previous"],
+  [["↵"], "review"],
+  [["S"], "start with Claude"],
+  [["N"], "next to review"],
+  [["⇥"], "switch list"],
+];
+/** The same in a narrow view, where the picked one opens under its row. */
+const NARROW_FOOT: typeof FOOT = [
   [["J", "K"], "next, previous"],
   [["L", "H"], "open, close here"],
   [["↵"], "review"],
-  [["N"], "next to review"],
-  [["S"], "start with Claude"],
-  [["⇥"], "switch list"],
-  [["V"], "group, sort, filter"],
-  [["/"], "find"],
 ];
 /** While the View menu is open, where the keys are its. */
 const VIEW_FOOT: typeof FOOT = [
@@ -202,11 +205,11 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
 }
 
 /** The keys that act now. */
-function footOf(inbox: Inbox, { viewing, find, listed }: PullLines): typeof FOOT {
+function footOf(inbox: Inbox, { viewing, find, listed, room }: PullLines): typeof FOOT {
   if (inbox.state === "failed") return FAILED_FOOT;
   if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
-  if (find.words.length === 0) return FOOT;
+  if (find.words.length === 0) return room.beside ? FOOT : NARROW_FOOT;
   return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
 }
 
@@ -221,6 +224,10 @@ function Foot({ keys: foot }: { keys: typeof FOOT }) {
           {what}
         </span>
       ))}
+      <span>
+        <Kbd keys="?" />
+        all keys
+      </span>
     </footer>
   );
 }
@@ -255,11 +262,11 @@ function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow:
 /** The bridge's `moonvane.pulls.merge`: asked only by the dialog's button. */
 type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask: MergeAsk) => Promise<MergeState>;
 
-/** The list's share of the view beside the picked one, in percent: five parts of eight at first. */
-const LIST = { usual: 62.5, min: 40, max: 65 };
+/** The list's share of a wide view beside the picked one, in percent. */
+const LIST = { usual: 58.5, min: 40, max: 65 };
 type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
 
-/** The inbox itself: its head, the list with what stands over it, the picked one beside it when wide, and its keys. */
+/** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
   inbox: Inbox;
   now: number;
@@ -293,7 +300,7 @@ function InboxList(props: {
     startStep,
     starting,
   } = props;
-  const { all, listed, find, viewing, at, opened, wide } = lines;
+  const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
   const foot = footOf(inbox, lines);
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
@@ -335,7 +342,7 @@ function InboxList(props: {
     step: nextStep(e),
   });
   const width = usePanelSize("pull-list", LIST);
-  const beside = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
+  const shown = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
   return (
     <section
       ref={lines.region}
@@ -376,17 +383,18 @@ function InboxList(props: {
             folds={lines.folds}
             onFold={lines.fold}
             room={lines.room}
-            opened={wide ? undefined : opened}
+            opened={room.beside ? undefined : opened}
             onOpen={(key) => {
               lines.pick(key);
               lines.toggle(key);
             }}
+            onReview={onReview}
             onTogether={onTogether}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
             // Once it is open, its body has the button.
             step={(e) => {
               const step = nextStep(e);
-              return step && (wide || keyOf(e.pull) !== opened) ? <StepInRow step={step} /> : null;
+              return step && (room.beside || keyOf(e.pull) !== opened) ? <StepInRow step={step} /> : null;
             }}
             menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
           >
@@ -394,17 +402,27 @@ function InboxList(props: {
           </PullList>
         )}
       </div>
-      {wide && beside && (
+      {room.beside && shown && (
         <>
-          <Divider
-            {...width}
-            className="kd-pull-divider"
-            what="pull request list"
-            dir="row"
-            step={5}
-            unit={shareOfParent}
+          {room.wide && (
+            <Divider
+              {...width}
+              className="kd-pull-divider"
+              what="pull request list"
+              dir="row"
+              step={5}
+              unit={shareOfParent}
+            />
+          )}
+          <PullPanel
+            entry={shown}
+            picked={isPicked(shown.pull)}
+            now={now}
+            wide={room.wide}
+            onRest={lines.refocus}
+            {...acts(shown)}
+            {...props.reads}
           />
-          <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} {...props.reads} />
         </>
       )}
       {foot.length > 0 && <Foot keys={foot} />}
@@ -429,7 +447,7 @@ function InboxList(props: {
 
 /**
  * The pull request inbox (⇧⌘P, plan M3 R3): teammates' Azure DevOps pull requests you review, and your own, by what
- * to do next (plan PL2), the first one open in place (plan PL3), or beside the list in a wide window.
+ * to do next (plan PL2), with the picked one beside them, or open under its row in a narrow view (plan PV).
  */
 export function PullsView({
   inbox,
@@ -503,10 +521,11 @@ export function PullsView({
   wrap?: boolean;
 }) {
   const entries = inbox.state === "synced" ? byNext(inbox.pulls, now) : [];
-  const inList = usePullLines(entries, at.row, (row) => onAt((was) => (was.row === row ? was : { ...was, row })));
   // By its key, so a sync's new copy of the open one keeps its review open.
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
+  const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
+  const inList = usePullLines(entries, at.row, onPick, !reviewed);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));

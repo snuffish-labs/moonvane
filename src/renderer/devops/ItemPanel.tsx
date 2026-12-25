@@ -8,16 +8,7 @@ import type {
   WorkItemDetails,
   WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
-import {
-  createContext,
-  type ReactNode,
-  type RefObject,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Chevron } from "../list/ListGroup.js";
@@ -26,7 +17,6 @@ import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, RichText } from "./item/RichText.js";
 import { Asked, useAsked } from "./item/WaitsHere.js";
 import { CriterionRing, Near, type OpenItem, Person, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
-import { useWindow } from "./moves.js";
 import { isOurs } from "./ours.js";
 import { threadKey } from "./place.js";
 import { ItemMark, StartButton } from "./with-claude.js";
@@ -52,28 +42,6 @@ export type Beside = {
 };
 
 export const BesideContext = createContext<Beside | null>(null);
-
-/** The view's least width for a list of about 640px beside the panel: what a 1280px window leaves beside the sidebar. */
-const LEAST = 1040;
-
-/** Whether the view has room for the panel beside a list, kept current as the window or the sidebar is resized. */
-export function useRoom(root: RefObject<HTMLElement | null>, shown: boolean): boolean {
-  const window1280 = useWindow("(min-width: 1280px)");
-  const [fits, setFits] = useState<boolean | null>(null);
-  // Before the first paint, so a list beside a wide sidebar doesn't show the panel first.
-  useLayoutEffect(() => {
-    const el = shown ? root.current : null;
-    if (!el) return;
-    // A view that isn't shown has no width: it keeps what it had.
-    const measure = () => el.offsetWidth > 0 && setFits(el.offsetWidth >= LEAST);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    return () => resized.disconnect();
-  }, [root, shown]);
-  // Until it is measured, by the window alone.
-  return fits ?? window1280;
-}
 
 /** Whether the list that asks has room for its picked item beside it. */
 export const useBeside = (): boolean => useContext(BesideContext)?.room ?? false;

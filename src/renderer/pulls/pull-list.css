@@ -93,15 +93,6 @@
   fill: none;
   stroke: currentcolor;
 }
-.kd-pull-look {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  overflow-wrap: anywhere;
-}
 .kd-pull-elbow {
   fill: none;
   stroke: currentcolor;
@@ -148,107 +139,92 @@
 .kd-pull-running > path {
   fill: currentcolor;
 }
-/* An open pull request (boards PL-list and PL-own): what it does under its title, what is new or in the way under Why,
-   and the facts at the end. */
-.kd-pull-says,
-.kd-pull-news,
-.kd-pull-panel-story {
+/* What is said of the picked one (boards PL-list and PL-own), beside the list or under its row. */
+.kd-pull-part {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
 }
-.kd-list-body > .kd-pull-says {
-  grid-column: 2 / 4;
-}
-.kd-list-body > .kd-pull-news {
-  grid-column: 4 / 7;
-}
-.kd-list-body > .kd-pull-facts {
-  grid-column: 7 / -1;
-}
-.kd-pull-does,
-.kd-pull-what {
-  margin: 0;
+.kd-pull-part > * {
+  min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
+}
+.kd-pull-part p {
+  margin: 0;
 }
 .kd-pull-does {
-  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
 }
-.kd-pull-what {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  font-weight: 600;
-}
-/* What gets it out of the way reads on from the line that names it. */
-.kd-pull-news > .kd-pulls-note {
-  margin-top: calc(var(--space-2) * -1);
-  line-height: var(--leading-sm);
-  overflow-wrap: anywhere;
-}
-.kd-pull-facts {
+.kd-pull-lines {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  min-width: 0;
   margin: 0;
   padding: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
   list-style: none;
 }
-.kd-pull-facts > li {
+.kd-pull-lines > li,
+.kd-pull-remark {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
-.kd-pull-facts > li[data-tone="error"] {
+/* On the line's first row of text, however many it takes. */
+:is(.kd-pull-lines > li, .kd-pull-remark) > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: 1lh;
+  color: var(--fg-2);
+}
+.kd-pull-lines > [data-mark="failed"] > svg,
+.kd-pull-lines > [data-mark="failed"] strong,
+.kd-pull-remark[data-kind="bug"],
+.kd-pull-remark[data-kind="bug"] > svg {
   color: var(--error);
 }
-.kd-pull-facts > li > svg {
-  flex: none;
+:is(.kd-pull-lines, .kd-pull-remark) .kd-pull-bars[data-kind="ask"] {
+  color: var(--warning);
 }
-.kd-pull-facts > li > svg:not(.kd-ring) {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--fg-2);
+:is(.kd-pull-lines, .kd-pull-remark) .kd-pull-bars[data-kind="bug"] {
+  color: var(--error);
 }
-.kd-pull-facts a,
-.kd-pull-branch {
+.kd-pull-link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: var(--space-half);
+}
+.kd-pull-body {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
   min-width: 0;
-  overflow: hidden;
-  color: inherit;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
-.kd-pull-branch {
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+/* The picked one beside the list, where the view has room (list/room.ts). */
+.kd-pulls:has(> .kd-pull-panel) {
+  --beside: var(--item-panel);
+  grid-template-columns: minmax(0, 1fr) var(--beside);
 }
-/* A long vote wraps before a name does. */
-.kd-pull-facts > li:has(.kd-pull-voted) > .kd-pull-fact {
-  flex: none;
-  max-width: 60%;
+.kd-pulls:has(> .kd-pull-panel) > .kd-pulls-main {
+  grid-area: 2 / 1;
 }
-.kd-pull-fact {
-  overflow-wrap: break-word;
+@media (min-width: 1800px) {
+  .kd-pulls:has(> .kd-pull-panel) {
+    --beside: var(--item-panel-wide);
+  }
 }
-/* A name beside its vote breaks between words only; a policy or an error has the line to itself and breaks anywhere. */
-.kd-pull-fact:last-child {
-  min-width: 0;
-}
-.kd-pull-voted {
-  margin-left: auto;
-  color: var(--fg-2);
-  text-align: right;
-}
-/* The picked one beside the list, in a window of 2000px and up. */
 @media (min-width: 2000px) {
   .kd-pulls:has(> .kd-pull-panel) {
     grid-template-columns: var(--pull-list) minmax(0, 1fr);
-  }
-  .kd-pulls:has(> .kd-pull-panel) > .kd-pulls-main {
-    grid-area: 2 / 1;
   }
 }
 /* Over the list's edge, half of it on each side. */
@@ -260,67 +236,83 @@
 .kd-pull-panel {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
   min-height: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-y: auto;
   border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
-.kd-pull-panel-head {
+.kd-pull-panel:focus {
+  outline: none;
+}
+.kd-pull-panel > * {
+  flex: none;
+}
+.kd-pull-panel > header {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: var(--rule) solid var(--line);
 }
-.kd-pull-panel-head > h2 {
-  min-width: 0;
+.kd-pull-panel > header > .kd-button {
+  flex: none;
+  margin-left: auto;
+  text-decoration: none;
+}
+.kd-pull-panel > header > .kd-button > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.kd-pull-panel h2 {
   margin: 0;
-  overflow: hidden;
-  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.kd-pull-panel-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  min-height: 0;
-  padding: var(--space-4);
-  overflow-y: auto;
-}
-.kd-pull-panel .kd-pull-does {
   font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
-.kd-pull-panel-columns {
+/* In a wide window what to read, with its lines, stands beside the rest. */
+.kd-pull-columns {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-8);
 }
-.kd-pull-panel-facts,
-.kd-pull-panel-facts > section {
+.kd-pull-columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.kd-pull-order {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-pull-order > li {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-pull-order > li > :last-child {
   min-width: 0;
 }
-.kd-pull-panel-facts {
-  gap: var(--space-4);
+.kd-pull-order .kd-tour-no {
+  width: 1lh;
+  height: 1lh;
+  font: inherit;
+  font-size: var(--text-xs);
 }
-.kd-pull-panel-story > .kd-pulls-caps:not(:first-child) {
-  margin-top: var(--space-4);
+.kd-pull-order code,
+.kd-pull-branch {
+  display: block;
+  padding: 0;
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* Its initials say who it is where there is no room for the name. */
 @container (max-width: 1100px) {
   .kd-pull-author > :last-child {
     display: none;
-  }
-  /* As on the board: the rings in the row say how the votes stand, and the review has the rest. */
-  .kd-list-body > .kd-pull-facts {
-    display: none;
-  }
-  .kd-list-body > .kd-pull-says {
-    grid-column: 2;
-  }
-  .kd-list-body > .kd-pull-news {
-    grid-column: 3 / -1;
   }
 }

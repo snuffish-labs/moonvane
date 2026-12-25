@@ -1,6 +1,16 @@
 import type { InboxPull, Reviewer } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { newsOf, policyLines, readLine, saysOf, yourComments } from "../../../src/renderer/pulls/detail.js";
+import {
+  branchLine,
+  newsOf,
+  policyLines,
+  readLine,
+  saysOf,
+  standingOf,
+  toReadOf,
+  votesOf,
+  yourComments,
+} from "../../../src/renderer/pulls/detail.js";
 import { byNext } from "../../../src/renderer/pulls/next.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -92,21 +102,27 @@ describe("what an open pull request says it does", () => {
   it("takes Claude's words once it has read it, and says how long a review takes", () => {
     const firstRead = { state: "read" as const, read };
     expect(saysOf(pull({ firstRead }))).toEqual({ by: "claude", text: "Loads older orders as you scroll." });
-    expect(readLine(firstRead)).toBe("About 12 min to review. No tests added.");
-    expect(readLine(null)).toBeNull();
+    expect(toReadOf(pull({ firstRead }))).toEqual({
+      heading: "Read it in this order, 12 min",
+      order: [{ title: "The paging itself.", path: "src/orders.ts", remark: null }],
+      found: "No likely bug. No tests added.",
+    });
+    expect(readLine(firstRead)).toBeNull();
+    expect(readLine({ state: "queued" })).toBe("You can start now. Claude's read joins when it's done.");
+    expect(toReadOf(pull())).toBeNull();
   });
 });
 
 describe("what is new or in the way", () => {
-  it("says who pushed, and what to read first", () => {
+  it("says who pushed", () => {
     expect(news(pull({ group: "updated", firstRead: { state: "read", read } }))).toEqual({
       heading: "New since your review",
       what: "Mikael has pushed",
-      more: "Start with src/orders.ts. The paging itself.",
+      more: null,
     });
   });
 
-  it("quotes your comment that has no answer yet, before what Claude says to read", () => {
+  it("quotes your comment that has no answer yet, in one that was pushed or waits", () => {
     const comments = (unanswered: string) => ({ open: 1, yours: { answered: 3, all: 4, unanswered } });
     const quoted = (words: string, over: Partial<InboxPull> = {}) =>
       news(pull({ group: "updated", firstRead: { state: "read", read }, comments: comments(words), ...over }))?.more;
@@ -115,7 +131,7 @@ describe("what is new or in the way", () => {
     );
     expect(quoted("@<8C2F-11> is this safe?")).toBe("Not answered yet: “is this safe?”");
     // Nothing but a suggested change has no words to quote.
-    expect(quoted("```suggestion\nretry()\n```")).toBe("Start with src/orders.ts. The paging itself.");
+    expect(quoted("```suggestion\nretry()\n```")).toBeNull();
     const waits = { group: "reviewed" as const, reviewers: [vote("me", "Sam K", -5)] };
     expect(quoted("Is this safe?", waits)).toBe("Not answered yet: “Is this safe?”");
     expect(quoted("Is this safe?", { ...waits, reviewers: [vote("me", "Sam K", 10)] })).toBeNull();
@@ -164,22 +180,76 @@ describe("what is new or in the way", () => {
   });
 });
 
-describe("the policies of an open pull request", () => {
-  it("lists those that don't pass, or says in one line that all do", () => {
-    expect(policyLines(checks("passed", check("CI"), check("Linked work item")))).toEqual([
-      { id: "all", state: "passed", text: "Every policy passed" },
+describe("how a pull request stands", () => {
+  const texts = (lines: { text: string }[]) => lines.map((l) => l.text);
+
+  it("names the policies that must pass and don't, counts the others, or says in one line that all passed", () => {
+    expect(texts(policyLines(checks("passed", check("CI"), check("Linked work item")), null))).toEqual([
+      "Every policy passed",
     ]);
-    expect(policyLines(checks("failed", check("CI", { state: "failed" }), check("Linked work item")))).toEqual([
-      { id: "CI", state: "failed", text: "CI, failed" },
+    const optional = [
+      check("Sonar", { state: "failed", blocking: false }),
+      check("Preview", { state: "running", blocking: false }),
+    ];
+    const running = check("Linked work item", { state: "running" });
+    const some = checks("failed", check("CI", { state: "failed" }), running, ...optional);
+    expect(texts(policyLines(some, null))).toEqual([
+      "CI failed",
+      "Linked work item isn't done",
+      "2 optional checks haven't passed",
     ]);
-    expect(policyLines(checks("passed"))).toEqual([]);
+    expect(policyLines(some, null).at(-1)?.more).toBe("Sonar, failed\nPreview, not done");
+    // The reason over them names the failed build already.
+    expect(texts(policyLines(some, "build"))).toEqual([
+      "Linked work item isn't done",
+      "2 optional checks haven't passed",
+    ]);
+    expect(texts(policyLines(checks("passed"), null))).toEqual([]);
+    expect(texts(policyLines({ error: "403" }, null))).toEqual(["Couldn't read the checks: 403"]);
   });
 
-  it("says how many of your comments wait for an answer, or that they couldn't be read", () => {
+  it("says how your comments stand, or that they couldn't be read", () => {
     const of = (comments: InboxPull["comments"]) => yourComments(pull({ comments }))?.text ?? null;
     expect(of({ open: 2, yours: { answered: 3, all: 4 } })).toBe("1 of your comments isn't answered");
     expect(of({ open: 2, yours: { answered: 0, all: 2 } })).toBe("2 of your comments aren't answered");
-    expect(of({ open: 2, yours: { answered: 1, all: 1 } })).toBeNull();
+    expect(of({ open: 2, yours: { answered: 1, all: 1 } })).toBe("Your comment is answered");
+    expect(of({ open: 2, yours: { answered: 3, all: 3 } })).toBe("Your 3 comments are answered");
+    expect(of({ open: 2, yours: { answered: 0, all: 0 } })).toBeNull();
     expect(of({ error: "HTTP 500" })).toBe("Couldn't read the comments: HTTP 500");
+  });
+
+  it("says the votes in one sentence, you first, and names each on hover", () => {
+    const of = (...reviewers: Reviewer[]) => votesOf(pull({ reviewers }));
+    const me = (v: Reviewer["vote"]) => vote("me", "Sam K", v);
+    expect(of(me(0))?.text).toBe("You haven't voted");
+    expect(of(vote("sara", "Sara K", 0), me(0))?.text).toBe("You and Sara haven't voted");
+    expect(of(me(-5), vote("elif", "Elif D", 10))).toEqual({
+      text: "Elif approved, and you wait for the author",
+      all: "You: waits for author\nElif D: approved",
+    });
+    const three = [vote("a", "Anna L", 10), vote("j", "Jonas B", 10), vote("s", "Sara K", 10)];
+    expect(of(...three, { ...vote("e", "Elif D", 0), required: true }, vote("m", "Mia Ö", -10))?.text).toBe(
+      "Anna and 2 more approved, Mia rejected it, and Elif must still vote",
+    );
+    expect(of()).toBeNull();
+    expect(votesOf(mine({ reviewers: [vote("anna", "Anna L", -5)] }))?.text).toBe("Anna waits for you");
+  });
+
+  it("starts with what is in the way of your own, and says nothing twice", () => {
+    const lines = (p: InboxPull) => byNext([p], NOW).flatMap((e) => standingOf(e).map((l) => l.lead ?? l.text));
+    const ci = checks("failed", check("CI", { state: "failed" }));
+    expect(lines(mine({ checks: ci }))).toEqual(["Build failed", "Elif approved"]);
+    expect(lines(mine({ reviewers: [vote("elif", "Elif D", 0)] }))).toEqual(["Elif hasn't voted"]);
+    // Of one to review, what is new stands over this.
+    expect(lines(pull({ checks: ci }))).toEqual(["Build failed, Mikael fixes it", "You haven't voted", "CI failed"]);
+    expect(lines(pull({ firstRead: { state: "failed", error: "no clone" }, checks: checks("passed") }))).toEqual([
+      "You haven't voted",
+    ]);
+  });
+
+  it("says the branch, how much changes and how old it is", () => {
+    expect(branchLine(pull(), NOW)).toBe("feature/orders into main, 9 files, +312 −48, opened 2 days ago");
+    const young = { created: "2026-12-22T09:30:00Z", stats: { error: "HTTP 500" } };
+    expect(branchLine(pull(young), NOW)).toBe("feature/orders into main, opened 2 hours ago");
   });
 });
