@@ -88,6 +88,8 @@ const SHOTS = {
   "coordinator-two-latte.png": "compare/build/CO-two-latte.png",
   "rail.png": "compare/build/SR-rail-10-mocha.png",
   "rail-latte.png": "compare/build/SR-rail-10-latte.png",
+  "phone-pair.png": "compare/build/PH-pair-mocha.png",
+  "phone-pair-latte.png": "compare/build/PH-pair-latte.png",
   "settings-appearance.png": "settings-appearance-mocha.png",
   "settings-appearance-latte.png": "settings-appearance-latte.png",
   "settings-alerts.png": "settings-needs-you-mocha.png",

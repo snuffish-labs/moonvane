@@ -201,6 +201,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
         ...(session === "a" || session === "b" || session === "1" ? OPEN[session] : { session: null, card: null }),
       }),
       sends: {},
+      pushKey: async () => "",
       onOpen: () => undefined,
       onError: (e: unknown) => errors.push(e),
     };
@@ -216,6 +217,8 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
     });
     const page = await context.newPage();
+    // The other boards are of a phone that was asked already.
+    await page.addInitScript("delete window.PushManager");
     await page.goto(`${url}/#${phones.offer().code}`);
     await page.getByLabel("Code").waitFor();
     await page.evaluate("document.fonts.ready");
@@ -229,6 +232,14 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     };
     await page.getByText("studio-mac · heard from just now").waitFor();
     await shot("PH-list");
+    const other = await context.newPage();
+    await other.addInitScript("Object.defineProperty(Notification, 'permission', { get: () => 'default' })");
+    await other.goto(url);
+    await other.getByText("Hear when something needs you").waitFor();
+    await other.evaluate("document.fonts.ready");
+    await other.screenshot({ path: resolve(out, "build", `PH-notify-${mode}.png`) });
+    await check(other);
+    await other.close();
     await page.getByRole("button", { name: /Refund table/ }).click();
     await page.getByRole("button", { name: "Allow" }).waitFor();
     await shot("PH-card");
@@ -325,7 +336,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     expect(errors).toEqual([]);
     await context.close();
     const sheet = await browser.newPage();
-    const names = ["code", "list", "empty", "lost", "card", "question", "session", "answered"];
+    const names = ["code", "list", "empty", "lost", "card", "question", "session", "answered", "notify"];
     for (const name of names.map((n) => `PH-${n}`)) await beside(sheet, name, mode, 393, 852);
     await sheet.close();
     await new Promise((done) => proxy.close(done));

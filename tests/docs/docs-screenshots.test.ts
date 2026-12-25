@@ -45,6 +45,7 @@ const PICTURES = [
   ["coordinator-landing", "compare/build/CO-landing"],
   ["coordinator-two", "compare/build/CO-two"],
   ["rail", "compare/build/SR-rail-10"],
+  ["phone-pair", "compare/build/PH-pair"],
   ["settings-appearance", "settings-appearance"],
   ["settings-alerts", "settings-needs-you"],
 ] as const;

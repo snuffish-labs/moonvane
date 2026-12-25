@@ -1775,7 +1775,7 @@ PH6 and PH7.
 - ✓ **PH5.** Read and write to a session from the phone
   ([#1648](https://github.com/snuffish-labs/moonvane/issues/1648)).
 
-- **PH6.** A notification on the phone when something needs you
+- ✓ **PH6.** A notification on the phone when something needs you
   ([#1649](https://github.com/snuffish-labs/moonvane/issues/1649)).
 
 - **PH7.** Keep the computer awake while a session works, and the guide page

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { PhoneAt, PhoneList, PhoneRow } from "../../shared/phone.js";
+import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import type { Notify } from "./notify.js";
 import { type Heard, Lost, Problem, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { when } from "./times.js";
@@ -38,8 +40,10 @@ function Row({ row, now, onOpen, onUndo }: RowProps) {
   );
 }
 
-/** Boards PH-list, PH-empty, PH-lost and PH-answered. */
-export function ListPage({ list, onOpen, ...heard }: { list: PhoneList; onOpen: (at: PhoneAt) => void } & Heard) {
+type Props = { list: PhoneList; notify: Notify; onOpen: (at: PhoneAt) => void } & Heard;
+
+/** Boards PH-list, PH-empty, PH-lost, PH-answered and PH-notify. */
+export function ListPage({ list, notify, onOpen, ...heard }: Props) {
   const now = useNow(heard, list.waiting.some((r) => r.until !== undefined) ? 1000 : 30_000);
   const [problem, setProblem] = useState<string | null>(null);
   const undo = async ({ id }: PhoneRow, session: string) => setProblem(await send("/api/undo", { session, card: id }));
@@ -58,6 +62,21 @@ export function ListPage({ list, onOpen, ...heard }: { list: PhoneList; onOpen: 
         <h1>Needs you</h1>
         {heard.lost ? <Lost {...heard} /> : <p className="kp-note">{list.computer} · heard from just now</p>}
         {problem && <Problem>{problem}</Problem>}
+        {notify.problem && <Problem>{notify.problem}</Problem>}
+        {notify.asking === "ask" && (
+          <section className="kp-rows kp-ask">
+            <h2 className="kp-name">Hear when something needs you</h2>
+            <p className="kp-line">A notification names the session, never the command or the question.</p>
+            <div className="kp-ask-buttons">
+              <Button variant="secondary" onClick={notify.notNow}>
+                Not now
+              </Button>
+              <Button variant="primary" onClick={notify.turnOn}>
+                Turn on
+              </Button>
+            </div>
+          </section>
+        )}
         {list.waiting.length > 0 ? (
           rows(list.waiting, ({ session, id }) => ({ session, card: id }))
         ) : (
@@ -68,6 +87,11 @@ export function ListPage({ list, onOpen, ...heard }: { list: PhoneList; onOpen: 
             <h2>Sessions</h2>
             {rows(list.sessions, ({ id }) => ({ session: id, card: null }))}
           </>
+        )}
+        {notify.asking === "later" && (
+          <button type="button" className="kp-link" onClick={notify.turnOn}>
+            Turn on notifications
+          </button>
         )}
       </div>
     </main>
