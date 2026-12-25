@@ -5,10 +5,12 @@
 import type { SettingKey } from "../../../shared/ipc.js";
 import type { KeyMap } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
+import type { Start } from "../../example/start.js";
 import { keyLabel } from "../../keys.js";
 import type { SECTION_NAMES } from "../../settings/section-names.js";
 import type { ShortcutGroup } from "../../shortcuts/shortcut-groups.js";
 import type { View } from "../../window/route.js";
+import type { Demonstration } from "./demonstration.js";
 
 /** A row of the `?` sheet: its tab and its name. Not its keys, which a tab can have twice. */
 export type ShortcutClaim = `${ShortcutGroup["title"]}: ${string}`;
@@ -59,6 +61,7 @@ export interface Feature extends Claims {
   needs?: string;
   /** None for what is outside the window. */
   place?: Place;
+  demonstration?: Demonstration;
   /** Why the Tour can't demonstrate it. */
   noDemonstration?: string;
 }
@@ -66,6 +69,8 @@ export interface Feature extends Claims {
 export interface FeatureGroup {
   name: string;
   features: readonly Feature[];
+  /** What its demonstrations start from, by name; loaded in the example alone. */
+  starts?: () => Promise<Record<string, () => Start>>;
 }
 
 /** The Mac's modifiers as `modKey` and `altKey` write them on other systems. */

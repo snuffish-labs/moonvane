@@ -6,6 +6,9 @@ import { type ExampleAnswer, type ExampleLook, type Show, showIn, windowAround }
 import type { KeyMap } from "../../shared/key-map.js";
 import { lookCss } from "../../shared/look.js";
 import { errorText } from "../error-text.js";
+import type { Step } from "../tour/features/demonstration.js";
+import type { Stage } from "./play.js";
+import type { Start } from "./start.js";
 
 /** Longer than a slow computer takes to draw the window, which it can't tell from one that never will. */
 const MOST_START_MS = 15_000;
@@ -26,15 +29,38 @@ function wear(look: ExampleLook): void {
 const whyNot = (err: unknown) =>
   /dynamically imported module|preload CSS/.test(errorText(err)) ? "A file of it couldn't be read." : errorText(err);
 
-/** Starts the app on the example data, and ends once it is drawn and hears keys. */
-async function start(keys: KeyMap): Promise<void> {
-  const [{ installBridge }, { withEntries }, demo, { settings, vim }] = await Promise.all([
-    import("./bridge.js"),
-    import("./with-entries.js"),
-    import("./demo-data.js"),
-    import("./settings-data.js"),
-  ]);
-  installBridge(withEntries({ ...demo.start, waiting: demo.waiting, settings: { ...settings, keyMap: keys } }));
+/** A feature's demonstration with its steps left to play, or none. */
+type Playing = { steps: readonly Step[]; stage: Stage; at: number };
+
+/** What `id`'s demonstration starts from, and its steps; the app at work and no steps for a feature without one. */
+async function demonstrationOf(id: string): Promise<{ start: Start; steps: readonly Step[] }> {
+  const { FEATURE_GROUPS } = await import("../tour/features/index.js");
+  const group = FEATURE_GROUPS.find((g) => g.features.some((f) => f.id === id));
+  const shown = group?.features.find((f) => f.id === id)?.demonstration;
+  const steps = shown?.steps ?? [];
+  if (shown?.from === undefined) {
+    const { start, waiting } = await import("./demo-data.js");
+    return { start: { data: { ...start, waiting } }, steps };
+  }
+  const start = (await group?.starts?.())?.[shown.from];
+  if (!start) throw new Error(`Nothing is called “${shown.from}”.`);
+  return { start: start(), steps };
+}
+
+/** Starts the app on what the feature's demonstration starts from, and ends once it is drawn and hears keys. */
+async function start(feature: string, keys: KeyMap): Promise<Playing> {
+  const [{ installBridge }, { withEntries }, { settings, vim }, { setClock }, { installFocus }, { start, steps }] =
+    await Promise.all([
+      import("./bridge.js"),
+      import("./with-entries.js"),
+      import("./settings-data.js"),
+      import("./start.js"),
+      import("./focus.js"),
+      demonstrationOf(feature),
+    ]);
+  if (start.at !== undefined) setClock(start.at);
+  installFocus();
+  installBridge(withEntries({ ...start.data, settings: { ...settings, keyMap: keys } }));
   window.moonvane.onVimKeys = (fn) => {
     fn({ ...vim, keys });
     return () => undefined;
@@ -57,27 +83,46 @@ async function start(keys: KeyMap): Promise<void> {
   window.removeEventListener("error", onError);
   if (failed !== null) throw new Error(failed);
   if (!hearsKeys()) throw new Error("It took too long.");
+  return { steps, stage: { keys, happens: start.happens ?? {} }, at: 0 };
 }
 
-let started: Promise<void> | null = null;
+let started: Promise<Playing> | null = null;
+/** The last thing asked for: a step waits for the one before it. */
+let asked: Promise<void> = Promise.resolve();
 
-async function show({ feature, step, look, keys }: Show): Promise<void> {
-  wear(look);
+async function show({ feature, step, keys }: Show): Promise<void> {
+  let playing: Playing;
   try {
-    started ??= start(keys);
-    await started;
+    started ??= start(feature, keys);
+    playing = await started;
   } catch (err) {
-    answer({ type: "failed", feature, step, why: `The example couldn't start. ${whyNot(err)}` });
+    answer({ type: "failed", feature, step: 0, why: `The example couldn't start. ${whyNot(err)}` });
     return;
   }
-  if (step === 0) answer({ type: "there", feature, step });
-  else answer({ type: "failed", feature, step, why: `This demonstration has no step ${step}.` });
+  const { steps, stage } = playing;
+  if (step > steps.length) {
+    answer({ type: "failed", feature, step, why: `This demonstration has no step ${step}.` });
+    return;
+  }
+  const { play } = await import("./play.js");
+  for (const next of steps.slice(playing.at, step)) {
+    try {
+      await play(next, stage);
+    } catch (err) {
+      answer({ type: "failed", feature, step: playing.at + 1, why: errorText(err) });
+      return;
+    }
+    playing.at += 1;
+  }
+  answer({ type: "there", feature, step });
 }
 
 window.addEventListener("message", (e: MessageEvent<unknown>) => {
   if (e.source !== window.parent || e.origin !== around) return;
   const said = showIn(e.data);
-  if (said) void show(said);
+  if (!said) return;
+  wear(said.look);
+  asked = asked.then(() => show(said));
 });
 
 // Esc gives the keyboard back, when it is the user's: a demonstration's own keys aren't trusted.
