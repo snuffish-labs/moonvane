@@ -5,6 +5,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { splitFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
@@ -15,6 +16,7 @@ import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
+import { isMac, windowKey } from "../keys.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
@@ -167,12 +169,13 @@ export function SessionView({
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-      if (e.key.toLowerCase() === "l" && !e.shiftKey) {
+      if (e.defaultPrevented || sheetOpen()) return;
+      const key = windowKey(e, isMac());
+      if (key === "l") {
         e.preventDefault();
         uncoverChat();
         setFocusSignal((n) => n + 1);
-      } else if (e.key === "." && !e.shiftKey && snap.state.busy) {
+      } else if (key === "." && snap.state.busy) {
         e.preventDefault();
         client.send({ type: "interrupt" });
       }

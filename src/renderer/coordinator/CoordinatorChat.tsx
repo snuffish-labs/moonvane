@@ -85,7 +85,7 @@ function useDecided(
   /** By the coordinator's link; null until it has been read. */
   const [all, setAll] = useState<DecidedBy | null>(null);
   useEffect(
-    () => watch(setAll, (err) => onProblem(`Couldn't read what it decided without you: ${err.message}`)),
+    () => watch(setAll, (err) => onProblem(`Couldn't read what it decided without you: ${errorText(err)}`)),
     [watch, onProblem],
   );
   const own = (self?.link !== undefined && all?.[self.link]) || [];

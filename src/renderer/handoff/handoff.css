@@ -21,18 +21,6 @@
   line-height: var(--leading-lg);
   font-weight: 700;
 }
-.kd-handoff-close {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--fg-3);
-  cursor: pointer;
-}
-.kd-handoff-close:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
 .kd-handoff-body {
   display: flex;
   flex: 1;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffOutline } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../../../src/main/plans/handoffs.js";
 import { HandoffSheet } from "../../../src/renderer/handoff/HandoffSheet.js";
@@ -169,7 +169,38 @@ describe("HandoffSheet", () => {
     // The footer's Close, beside the header's Esc.
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(props.onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Close, Esc" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Close\s*Esc$/ }));
     expect(props.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows reading copy while loading or failing in readOnly mode", async () => {
+    let fail = (_err: Error) => {};
+    sheet(
+      new Promise<WrittenHandoff>((_, reject) => {
+        fail = reject;
+      }),
+      { readOnly: true },
+    );
+    expect(screen.getByText("Reading the handoff…")).toBeTruthy();
+    expect(screen.queryByText("Writing the handoff…")).toBeNull();
+    fail(new Error("ENOENT"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the handoff: ENOENT");
+  });
+
+  it("guards Save only against double saves while one is in flight and shows Default mode", async () => {
+    let finish = (_saved: WrittenHandoff) => {};
+    const save = vi.fn(() => new Promise<WrittenHandoff>((resolve) => (finish = resolve)));
+    const props = sheet(Promise.resolve(written), { save });
+    expect(await screen.findByRole("textbox", { name: "Next steps" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Mode" }).textContent).toContain("Default mode");
+    expect(screen.getByRole("combobox", { name: "Mode" }).textContent).not.toContain("Your mode");
+    const saveButton = screen.getByRole("button", { name: /^Save only/ });
+    fireEvent.click(saveButton);
+    fireEvent.click(saveButton);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Next steps" }), { key: "s", metaKey: true });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(saveButton).toHaveProperty("disabled", true);
+    finish(written);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
   });
 });

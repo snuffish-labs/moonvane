@@ -18,3 +18,7 @@
   margin: 0 auto;
   padding: 0 var(--space-4) var(--space-4);
 }
+/* Focus lands here when a cloud session opens; the buttons inside keep their own rings. */
+.kd-window-session[data-view-focus]:focus {
+  outline: none;
+}
