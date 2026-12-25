@@ -1004,7 +1004,8 @@ export function WorkItemPage(
     />
   );
   return (
-    <section ref={root} className="kd-item" aria-label={`#${props.item.id}`}>
+    // A click beside its text would else give the focus to the window's main region, where the page's keys don't act.
+    <section ref={root} className="kd-item" aria-label={`#${props.item.id}`} tabIndex={-1}>
       <header className="kd-item-head">
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
           {props.from}
