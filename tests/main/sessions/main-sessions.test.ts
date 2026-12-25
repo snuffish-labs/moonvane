@@ -110,7 +110,7 @@ function createHarness(
     },
   ];
   const sessions = {
-    list: vi.fn((): { cwd: string }[] => sessionList),
+    list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
     stop: vi.fn(async () => {}),
@@ -596,17 +596,18 @@ describe("serveSessions IPC handlers", () => {
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 
     expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
-    h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
+    const its = { id: "7", state: "running", startedAt: 0, coordinator: { mode: "auto", model: "opus" } } as const;
+    h.coordinators.of.mockReturnValue({ ...its, cwd: h.repoA });
+    h.sessions.list.mockReturnValue([
+      { id: "8", cwd: h.repoA, state: "running", startedAt: 0, startedBy: "7" },
+      { id: "9", cwd: h.repoA, state: "queued", startedAt: 0, startedBy: "7" },
+      { id: "10", cwd: h.repoA, state: "running", startedAt: 0 },
+    ]);
+    const coordinator = { folder: h.repoA, running: 1, mode: "auto", model: "opus" };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator });
     // For one that came to work here too it is this repository's folder, not the one it runs in.
-    h.coordinators.of.mockReturnValue({
-      id: "7",
-      cwd: "/work/web",
-      folders: [h.repoA],
-      state: "running",
-      startedAt: 0,
-    });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
+    h.coordinators.of.mockReturnValue({ ...its, cwd: "/work/web", folders: [h.repoA] });
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator });
   });
 
   it("says of a new worktree what it misses, whether the project wants one, and who works in the folder", async () => {

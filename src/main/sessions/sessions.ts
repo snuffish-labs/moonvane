@@ -31,7 +31,7 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  */
 export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true };
 
-/** What the sessions a coordinator starts run with: the Mode and Model picked when it was started; null is the user's own. */
+/** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
@@ -523,6 +523,15 @@ export class Sessions {
   addFolder(id: string, folder: string): void {
     const entry = this.entry(id);
     entry.info = { ...entry.info, folders: [...(entry.info.folders ?? []), folder] };
+    this.changed();
+  }
+
+  /** The sessions coordinator `id` starts from now on, those in its queue too, start with `coordinator`; the others keep theirs. */
+  setStartsWith(id: string, coordinator: StartsWith): void {
+    const entry = this.entry(id);
+    entry.info = { ...entry.info, coordinator };
+    for (const e of this.entries.values())
+      if (e.info.startedBy === id && e.info.state === "queued") Object.assign(e, coordinator);
     this.changed();
   }
 

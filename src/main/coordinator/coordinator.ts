@@ -57,6 +57,7 @@ type CoordinatorsDeps = {
     | "start"
     | "startFor"
     | "queue"
+    | "setStartsWith"
     | "startQueued"
     | "noteCantStart"
     | "addFolder"
@@ -313,9 +314,8 @@ export class Coordinators {
   }
 
   /**
-   * The id of the coordinator of `folder`'s repository, once it runs: the one it has, which keeps what its sessions
-   * start with, or a new one whose sessions start with `startsWith`. `item` is the one home named in the message that
-   * comes next.
+   * The id of the coordinator of `folder`'s repository, once it runs: the one it has or a new one. The sessions it starts
+   * from now on start with `startsWith`. `item` is the one home named in the message that comes next.
    */
   async start(folder: string, startsWith: StartsWith, item: SessionItem | null = null): Promise<string> {
     const id = await this.#running(folder, startsWith);
@@ -331,12 +331,24 @@ export class Coordinators {
     }
     try {
       await this.#sessions().ensureRunning(open.id);
+      this.#startWith(open.id, startsWith);
       return open.id;
     } catch (err) {
       if (this.of(folder)?.id === open.id) throw err;
     }
     // It was being archived: the message is for a new one.
     return this.#running(folder, startsWith);
+  }
+
+  /** Coordinator `id` starts its sessions with `startsWith` from now on, and a proposal that waits for you says so. */
+  #startWith(id: string, startsWith: StartsWith): void {
+    const { mode, model } = this.#coordinator(id).coordinator;
+    if (mode === startsWith.mode && model === startsWith.model) return;
+    this.#sessions().setStartsWith(id, startsWith);
+    const proposal = this.#proposals.get(id);
+    if (!proposal) return;
+    proposal.card = { ...proposal.card, ...startsWith };
+    this.#show(id, proposal);
   }
 
   /**
@@ -717,7 +729,8 @@ export class Coordinators {
       this.#hold(id, -places);
       if (dropped()) proposal.reply({ error: errorOf(err) });
       else {
-        proposal.card = { ...card, problem: errorOf(err) };
+        const { mode, model } = proposal.card;
+        proposal.card = { ...card, mode, model, problem: errorOf(err) };
         this.#show(id, proposal);
       }
       this.startWaiting();

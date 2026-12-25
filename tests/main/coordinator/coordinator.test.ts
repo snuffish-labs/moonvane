@@ -144,13 +144,14 @@ describe("starting a coordinator", () => {
     expect(coordinators.of(web)).toBeNull();
     // It runs in the repository's own folder, which stays when the worktree goes.
     const id = await coordinators.start(tree, { mode: "auto", model: "opus" });
-    expect(await coordinators.start(web, { mode: "plan", model: "haiku" })).toBe(id);
     const link = join(root, "link");
     symlinkSync(web, link);
     expect(await coordinators.start(link, PICKS)).toBe(id);
-    // The second start changes nothing of what the first one's sessions start with.
+    expect(await coordinators.start(web, { mode: "plan", model: "haiku" })).toBe(id);
+    // Its sessions start with what was picked last, also after a relaunch.
+    expect(sessions.open()).toMatchObject([{ coordinator: { mode: "plan", model: "haiku" } }]);
     expect(sessions.list()).toMatchObject([
-      { id, cwd: web, title: "Coordinator · shop-web", coordinator: { mode: "auto", model: "opus" } },
+      { id, cwd: web, title: "Coordinator · shop-web", coordinator: { mode: "plan", model: "haiku" } },
     ]);
     expect(coordinators.of(tree)?.id).toBe(id);
     expect(await coordinators.start(repo("shop-api"), PICKS)).not.toBe(id);
@@ -342,6 +343,37 @@ describe("a proposal", () => {
     for (const briefs of [undefined, "Fix it", [], [1], [FILTER.brief, "One more"]])
       expect(c.coordinators.startProposal(c.id, card, briefs)).toBe(false);
     expect(c.sessions.list()).toHaveLength(1);
+  });
+
+  it("starts its sessions with a mode and model picked while its card waits, which the card shows at once", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    await c.propose(FILTER);
+    c.press(FILTER.brief);
+    await c.result();
+    await c.propose(EXPORT);
+    const waiting = c.cards().at(-1);
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    expect(c.cards().at(-1)).toEqual({ ...waiting, mode: "plan", model: "haiku" });
+    // The same pick again tells the card nothing.
+    const shown = c.cards().length;
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    expect(c.cards()).toHaveLength(shown);
+    c.press(EXPORT.brief);
+    await vi.waitFor(() => expect(c.sessions.list()).toHaveLength(3));
+    expect(c.sessions.open().slice(1)).toMatchObject([
+      { title: FILTER.name, mode: "auto", model: "opus" },
+      { title: EXPORT.name, mode: "plan", model: "haiku" },
+    ]);
+  });
+
+  it("keeps a mode and model picked while its worktrees were made on the card that says why they weren't", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    git(c.web, "branch", EXPORT.branch);
+    await c.propose(EXPORT);
+    c.press(EXPORT.brief);
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toContain("already a branch"));
+    expect(c.cards().at(-1)).toMatchObject({ mode: "plan", model: "haiku" });
   });
 
   it("stays open and says why when a check fails, with the briefs as they were edited, and can start again", async () => {

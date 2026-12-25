@@ -678,7 +678,10 @@ export function serveSessions<
     const coordinator = coordinators.of(folder);
     if (!coordinator) return { ...read, cloud };
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
-    return { ...read, cloud, coordinator: its ?? coordinator.cwd };
+    const running = sessions
+      .list()
+      .filter((s) => s.startedBy === coordinator.id && (s.state === "starting" || s.state === "running")).length;
+    return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);
