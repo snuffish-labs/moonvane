@@ -220,6 +220,16 @@
   outline-offset: calc(var(--focus-width) * -1);
 }
 /* Board my-build-failed: why and the log under the title, the build under the columns. */
+/* A comment that waits for you, in the row's state. */
+.kd-work-asks {
+  color: var(--waiting);
+  font-weight: 600;
+}
+/* On --surface-high the tone falls under AA in Latte. */
+.kd-list-row:hover .kd-work-asks,
+[data-picked] > .kd-list-row .kd-work-asks {
+  color: var(--fg);
+}
 .kd-work-bad {
   color: var(--error);
   font-weight: 600;

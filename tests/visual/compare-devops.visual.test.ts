@@ -153,7 +153,7 @@ const mine: BridgeData = {
 /** The picked item is read, beside the list. */
 const beside = (p: Page) => p.getByRole("complementary").getByRole("heading", { name: "Description" }).waitFor();
 const mineReady = async (p: Page) => {
-  await p.getByRole("heading", { name: "Needs you, 1", exact: true }).waitFor();
+  await p.getByRole("heading", { name: /^Needs you, \d+$/ }).waitFor();
   await beside(p);
 };
 /** Opens a row of My work in place. */

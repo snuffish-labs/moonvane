@@ -45,13 +45,14 @@ export const OLD = "Untouched for over a month";
 /** An item in a map or a list of rows. */
 export const keyOf = (i: WorkItemKey) => `${i.organization}/${i.id}`;
 
-/** `failed` are the rows of Needs you, and `items` those of the other groups. */
+/** `failed` are the rows of Needs you whose build failed. Its `items` have a comment that waits for you. */
 export type WorkGroup = { title: string; items: WorkItemRow[]; failed: Failed[] };
 
 /**
  * Your open items by what they need from you, whatever each team calls its states: those whose build failed first, then
- * those with a session open, which may be fixing it. An old one you kept as it is now stands among the others. Empty
- * groups are left out.
+ * those of `asked`, the discussions that wait for you, then those with a session open, which may be fixing a build and
+ * keep their place whatever waits on them.
+ * An old one you kept as it is now stands among the others. Empty groups are left out.
  */
 export function groupWork(
   all: readonly WorkItemRow[],
@@ -59,14 +60,19 @@ export function groupWork(
   sessions: readonly SessionEntry[],
   builds: readonly ExplainedBuild[],
   kept: Settings["keptItems"],
+  asked: readonly WorkItemKey[],
 ): WorkGroup[] {
   const claude = all.filter((i) => sessionFor(i, sessions));
   const failed = failedOf(all, sessions, builds);
-  const items = all.filter((i) => !claude.includes(i) && !failed.some((f) => f.item === i));
+  // One with a session keeps the row that opens it, as one whose build failed does.
+  const waits = all.filter(
+    (i) => !claude.includes(i) && !failed.some((f) => f.item === i) && asked.some((d) => keyOf(d) === keyOf(i)),
+  );
+  const items = all.filter((i) => !claude.includes(i) && !waits.includes(i) && !failed.some((f) => f.item === i));
   const untouched = (i: WorkItemRow) => now - Date.parse(i.changed) > UNTOUCHED && kept[keyOf(i)] !== i.changed;
   const fresh = (category: WorkItemRow["category"]) => items.filter((i) => i.category === category && !untouched(i));
   return [
-    { title: NEEDS, items: [], failed },
+    { title: NEEDS, items: waits, failed },
     { title: "With Claude", items: claude },
     { title: "In progress", items: fresh("inProgress") },
     { title: "Next", items: fresh("proposed") },
@@ -77,6 +83,10 @@ export function groupWork(
     .filter((g) => g.items.length + g.failed.length > 0);
 }
 
+/** "a comment", "comments" or "3 comments": `counted` when another kind stands beside it. */
+const some = (n: number, one: string, many: string, counted: boolean) =>
+  n === 1 ? `a ${one}` : counted ? `${n} ${many}` : many;
+
 /**
  * The view's sentence: what needs you, then how much is under way and how much comes next. Without anything that needs
  * you, the rest is all of it.
@@ -84,7 +94,7 @@ export function groupWork(
 export function headline(groups: readonly WorkGroup[]): { lead: string; rest: string | null } {
   const count = (title: string) => groups.find((g) => g.title === title)?.items.length ?? 0;
   const failed = groups.find((g) => g.title === NEEDS)?.failed.length ?? 0;
-  const [claude, ongoing, next] = [count("With Claude"), count("In progress"), count("Next")];
+  const [asked, claude, ongoing, next] = [count(NEEDS), count("With Claude"), count("In progress"), count("Next")];
   const rest = [
     claude > 0 && `${claude} with Claude`,
     ongoing > 0 && `${ongoing} in progress`,
@@ -92,11 +102,17 @@ export function headline(groups: readonly WorkGroup[]): { lead: string; rest: st
   ]
     .filter(Boolean)
     .join(", ");
-  if (failed > 0)
+  if (failed + asked > 0) {
+    const both = failed > 0 && asked > 0;
+    const what = [
+      asked > 0 && some(asked, "comment", "comments", both),
+      failed > 0 && some(failed, "failed build", "failed builds", both),
+    ].filter(Boolean);
     return {
-      lead: failed === 1 ? "1 needs you: a build failed." : `${failed} need you: builds failed.`,
+      lead: `${failed + asked} ${failed + asked === 1 ? "needs" : "need"} you: ${what.join(" and ")}.`,
       rest: rest ? `Then ${rest}.` : null,
     };
+  }
   if (rest === "") return { lead: "Nothing to start right now.", rest: null };
   return { lead: claude + ongoing === 0 ? `Nothing in progress, ${rest}.` : `${rest}.`, rest: null };
 }

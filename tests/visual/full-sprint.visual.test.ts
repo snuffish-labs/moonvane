@@ -342,6 +342,38 @@ describe("My work's rows", () => {
     },
   );
 
+  it.concurrent.each(["dark", "light"] as const)(
+    "say who asks in the waiting tone, and in the text's own on the picked row, %s",
+    async (colorScheme) => {
+      const page = await tabAt(1440, "My work", colorScheme);
+      const needs = page.getByRole("tabpanel", { name: "My work" }).getByRole("region", { name: /^Needs you, 1/ });
+      const asks = needs.getByText("Anna L. asks you");
+      /** The colour of the words, and what a token is here. */
+      const colours = () =>
+        asks.evaluate((words) => {
+          const of = (token: string) => {
+            const probe = words.appendChild(document.createElement("i"));
+            probe.style.color = `var(${token})`;
+            const { color } = getComputedStyle(probe);
+            probe.remove();
+            return color;
+          };
+          return { words: getComputedStyle(words).color, fg: of("--fg"), waiting: of("--waiting") };
+        });
+      // The view opens on it, and --waiting is under AA on the picked row's surface in Latte.
+      expect(await needs.getByRole("button", { name: /^Retry declined/ }).getAttribute("aria-current")).toBe("true");
+      const picked = await colours();
+      expect(picked.words).toBe(picked.fg);
+      await page.keyboard.press("j");
+      await page.mouse.move(0, 0);
+      const beside = await colours();
+      expect(beside.words).toBe(beside.waiting);
+      expect(beside.waiting).not.toBe(beside.fg);
+      await page.screenshot({ path: resolve(shots, `rows-my-work-asks-${colorScheme}.png`) });
+      await page.close();
+    },
+  );
+
   it.concurrent("wrap a long title to two lines where no panel shows it whole, with its number beside it", async () => {
     const page = await tabAt(1000, "My work");
     const main = page.getByRole("tabpanel", { name: "My work" });

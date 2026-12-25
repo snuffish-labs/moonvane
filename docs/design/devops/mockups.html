@@ -252,7 +252,7 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .fl .r .t>span:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.5}
 .n .fl:not(.cut) .g-mw{grid-template-columns:14px 14px minmax(0,1fr) 176px 40px}.n .fl:not(.cut) .nsp{display:none}
 .fl.cut .r{padding-block:0}.fl.cut .r .t>span:first-child{display:block;white-space:nowrap;text-overflow:ellipsis}
-.fl .w{line-height:1.4}.fl .w.wt{color:var(--waiting);font-weight:600}
+.fl .w{line-height:1.4}.fl .w.wt{color:var(--waiting);font-weight:600}.fl .r:hover .w.wt,.fl .r.sel .w.wt{color:var(--fg)}
 .fl .it{outline:1px solid var(--line-control);outline-offset:-1px;border-top:0!important;border-radius:4px}.fl .it.sel{outline:2px solid var(--focus)}
 .fl .in,.l .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr);padding:4px 12px 12px 56px}.u .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr) 260px}
 .fl .in>div,.l .fl .in:not(.n .in)>div{grid-column:auto!important;padding-right:0}
@@ -484,10 +484,9 @@ function myList(){
  if(S.sit==='empty')return empty('calm','Nothing in Azure DevOps is yours right now, and nobody waits for you.',btn('sec','See the sprint','','go:sprint'));
  const R=(id,ty,t,no,c,o)=>row('g-mw',id,(o.body&&!u()?act(id,S.open[id]):'<span></span>')+(o.ic||type(ty)),t,no,c,o);
  const ask=(id,rid,ty,x,ago)=>S.sent[id]?'':R(rid,ty,x.t,'#'+x.n,fcells(asks(id),'Sprint 51',ago,'wt'),{e:'item:'+x.n,body:tight?'':askBody(id)});
- const need=[ask('mail','n-mail','story',it,'2h'),
-  S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,fcells('✗ Build failed','Sprint 51','25m','er'),{e:'task:'+mask.n,body:failBody()}),
-  ask('mask','n-mask','bug',bug,'3h'),ask('alert','n-alert','story',ALERT,'1d')].filter(Boolean);
- const q=need.length-(S.sent.fix?0:1),what=[q>1?`${q} questions`:q?`${asks(['mail','mask','alert'].find(k=>!S.sent[k])).replace(/\.? asks you/,'’s')} question`:'',S.sent.fix?'':'a failed build'].filter(Boolean).join(' and ');
+ const need=[S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,fcells('✗ Build failed','Sprint 51','25m','er'),{e:'task:'+mask.n,body:failBody()}),
+  ask('mail','n-mail','story',it,'2h'),ask('mask','n-mask','bug',bug,'3h'),ask('alert','n-alert','story',ALERT,'1d')].filter(Boolean);
+ const q=need.length-(S.sent.fix?0:1),f=S.sent.fix?0:1,what=[q>1?(f?q+' ':'')+'comments':q?'a comment':'',f?'a failed build':''].filter(Boolean).join(' and ');
  const old=[ST1,ST2].map((x,k)=>R('m-s'+k,'task',x.t,'#'+x.n,fcells('Active',k?'Sprint 44':'Sprint 46',k?'63d':'47d'),{e:'task:'+x.n,body:`<div class="in"><div><p class="f2">Is this still yours to do? Nothing has happened since ${k?'16 November':'2 December'}.</p><div class="row" style="flex-wrap:wrap">${btn('sec','Move to the backlog…','B','ov:stale')}${btn('sec','Close it…','X','ov:stale')}${btn('q','Keep it','Y','tog:m-s'+k)}</div></div></div>`})).join('');
  return `<div class="scr" data-k="my"><div class="pad fp"><p class="sum"><b>${need.length?`${need.length} ${need.length>1?'need':'needs'} you: ${what}.`:'Nothing needs you.'}</b><span class="f2 ell">${need.length?'Then ':''}1 with Claude, 2 to start next.</span></p>
  <div class="fl${tight||u()?' cut':''}"><div class="fh g-mw"><span></span><span></span><span></span>${col('State')}${col('Sprint','nsp')}${col('Moved','num')}</div>
