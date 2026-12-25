@@ -247,8 +247,8 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     match, "No feature matches “x”." stands in the list's place. Esc empties the box, again leaves it, and then leaves
     the Tour. ⌘K lists the features too, and ↵ there opens the Tour on one.
 
-  - *A feature's page* has its name, its group and keys, and what it does, over rows with the way in, what it needs and,
-    where it can't be demonstrated, why. The keys are this computer's, and the leader, hint and command line keys are
+  - *A feature's page* has its name, its group and keys, and what it does. One that isn't demonstrated has rows under it
+    with the way in, what it needs and why it has no demonstration. The keys are this computer's, and the leader, hint and command line keys are
     those you bound. **Open Needs you** (G), with the view's own name, leaves the Tour for the place where the feature is
     and presses nothing there. For a feature in a session it names the session of yours you had in front of you last, or
     New session when there is none. What is outside the window has no such button.
@@ -260,6 +260,12 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it when you
     press in it or tab to it, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it can't
     start, its place says why and offers to show it again.
+
+  - *A demonstration* plays in the example when you pick its feature: one step after another with the real keys and
+    controls, each with a sentence under the frame, and it stops on the last. → and ← go a step on or back and ↵ plays it
+    from the start; after any of the first two, or once you go into the example, nothing advances by itself. With Reduce
+    motion on the first step shows and → goes on. A step that doesn't get where it should stops it, and the frame's place
+    says which step and what was missing.
 
   - *Going back* shows the view you came from as you left it, with what you wrote on New session, and the status bar names
     it. The Tour and Settings can stand over each other, and Esc then goes one step back. Opened again, the Tour shows the
