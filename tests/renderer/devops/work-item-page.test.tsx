@@ -126,6 +126,7 @@ function show(
     split: vi.fn(),
     teammates: vi.fn(),
     people: vi.fn(async () => []),
+    linkables: vi.fn(async () => []),
     createTasks: vi.fn(),
     picture: () => Promise.reject(new Error("none")),
   };

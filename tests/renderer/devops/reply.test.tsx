@@ -1,7 +1,15 @@
 /** @vitest-environment jsdom */
 // Writing in an item's discussion (plan DO11): what the sheet shows is what is sent, and nothing goes without it.
 
-import type { ReplyTo, Sent, Teammate, Waits, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type {
+  LinkAsk,
+  Linkable,
+  ReplyTo,
+  Sent,
+  Teammate,
+  Waits,
+  WorkItemDetails,
+} from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,6 +26,11 @@ const ANNA = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000008" };
 const JOHANNA = { name: "Johanna Ek", id: "00000000-0000-4000-8000-000000000012" };
 /** Another account of the same name as someone on the item. */
 const OTHER_ANNA = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000013" };
+
+const LINKABLES: Linkable[] = [
+  { sign: "#", id: 9052, title: "Webhook writes to the log", type: "Bug", project: "Payments" },
+  { sign: "!", id: 1493, title: "Retry declined cards", project: "Shop", repositoryId: "r1" },
+];
 
 const ITEM: WorkItemDetails = {
   organization: "shop",
@@ -83,6 +96,9 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
   });
   const onBack = vi.fn();
   const people = vi.fn(async (): Promise<Teammate[]> => [JOHANNA, OTHER_ANNA]);
+  const linkables = vi.fn(async (_: unknown, { sign, query }: LinkAsk) =>
+    LINKABLES.filter((one) => one.sign === sign && String(one.id) === query),
+  );
   const onLate = vi.fn();
   const onSettings = vi.fn();
   const items = {
@@ -97,6 +113,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
     split: vi.fn(),
     teammates: vi.fn(),
     people,
+    linkables,
     createTasks: vi.fn(),
     states: vi.fn(),
     sprints: vi.fn(),
@@ -112,7 +129,17 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
     </Claude>,
   );
   await screen.findByText("Which?");
-  return { sent, read, people, onBack, onLate, onSettings, unmount, becomes: (next: WorkItemDetails) => (item = next) };
+  return {
+    sent,
+    read,
+    people,
+    linkables,
+    onBack,
+    onLate,
+    onSettings,
+    unmount,
+    becomes: (next: WorkItemDetails) => (item = next),
+  };
 }
 
 const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
@@ -295,6 +322,40 @@ it("names only people on the item when the team can't be read, and says so", asy
       "@anna l., who gets an email from Azure DevOps. Only people on the item can be named, since the team couldn't be read: Azure DevOps answered 503",
     ),
   );
+});
+
+it("links the items and pull requests its numbers mean, and says what each is before it is sent", async () => {
+  const { sent } = await open();
+  write("#9052 is fixed in !1493, not in #77. See !1493");
+  postKey(field());
+  const dialog = await sheet();
+  // Until they are read, the sheet can't show all that is sent.
+  postKey(dialog);
+  expect(sent).toEqual([]);
+  await screen.findByText("Webhook writes to the log");
+  const links = [...dialog.querySelectorAll("dd")].at(-1);
+  expect([...(links?.children ?? [])].map((line) => line.textContent)).toEqual([
+    "#9052 Webhook writes to the log",
+    "!1493 Retry declined cards",
+    "#77 isn't an item here, so it stays text",
+  ]);
+  postKey(dialog);
+  const pull = { sign: "!", id: 1493, project: "Shop", repositoryId: "r1" };
+  expect(sent[0]?.links).toEqual([
+    { sign: "#", id: 9052, project: "Payments", at: 0 },
+    { ...pull, at: 18 },
+    { ...pull, at: 41 },
+  ]);
+});
+
+it("sends a number it couldn't read as text, and says why", async () => {
+  const { sent, linkables } = await open();
+  linkables.mockRejectedValue(new Error("Azure DevOps answered 503"));
+  write("See #9052");
+  postKey(field());
+  await screen.findByText("#9052 couldn't be read, so it stays text: Azure DevOps answered 503");
+  postKey(await sheet());
+  expect(sent).toEqual([{ draft: expect.any(String), text: "See #9052", mentions: [] }]);
 });
 
 it("means who is on the item by a name that someone else in the team has too", async () => {

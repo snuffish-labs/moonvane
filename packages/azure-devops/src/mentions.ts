@@ -26,3 +26,16 @@ export function mentionsIn(text: string, people: readonly Person[]): Mention[] {
     return [{ id: found.id, name, at: index }];
   });
 }
+
+/** A number after `#` or `!`, and where its sign stands. */
+export type Reference = { sign: "#" | "!"; id: number; at: number };
+
+/** Every item (`#12`) and pull request (`!12`) that `text` may link, in order, but for one in a person's name. */
+export function referencesIn(text: string, mentions: readonly Mention[]): Reference[] {
+  // Only as a word of its own: C#7, page#12 and #12a are no numbers of anything.
+  return [...text.matchAll(/(?<=^|[\s([{"'])([#!])([1-9]\d{0,9})(?![\p{L}\p{N}_-]|[.,]\d)/gu)].flatMap((found) => {
+    const { index: at } = found;
+    if (mentions.some((m) => at > m.at && at <= m.at + m.name.length)) return [];
+    return [{ sign: found[1] === "#" ? "#" : "!", id: Number(found[2]), at }];
+  });
+}

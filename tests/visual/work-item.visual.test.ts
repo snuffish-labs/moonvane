@@ -137,6 +137,40 @@ it.each([
         await window.getByRole("dialog", { name: "Comment on #9012" }).getByText("Johanna Ek, who gets").waitFor();
         await window.keyboard.press("Escape");
         await window.getByRole("textbox").fill("");
+        // # finds items and ! pull requests, by their words or number.
+        await window.keyboard.type("As in #card");
+        const found = window.getByRole("listbox", { name: "Work items" });
+        await found.getByRole("option").first().waitFor();
+        expect(await found.getByRole("option").count()).toBe(2);
+        await window.screenshot({ path: resolve(shots, `item-link-1440-${mode}.png`) });
+        await check(window, "the items to link");
+        await window.keyboard.press("ArrowDown");
+        await window.keyboard.press("Enter");
+        expect(await window.getByRole("textbox").inputValue()).toBe("As in #9052 ");
+        await window.keyboard.type("and !1493");
+        await window
+          .getByRole("listbox", { name: "Pull requests" })
+          .getByText("Retry declined card payments")
+          .waitFor();
+        await window.screenshot({ path: resolve(shots, `item-link-pull-1440-${mode}.png`) });
+        await window.keyboard.press("Tab");
+        // ↵ before the list has the whole number doesn't pick what its first digits found.
+        await window.keyboard.type("#9052");
+        await found.getByRole("option", { name: /9052/ }).waitFor();
+        await window.keyboard.type("1");
+        await window.keyboard.press("Enter");
+        expect(await window.getByRole("textbox").inputValue()).toMatch(/ #90521\n?$/);
+        await window.getByRole("textbox").fill("As in #9052 and !1493 ");
+        // What comes after a number is the sentence, so ↵ is the field's.
+        await window.keyboard.type("too");
+        await window.getByRole("listbox").waitFor({ state: "detached" });
+        await window.keyboard.press("Enter");
+        expect(await window.getByRole("textbox").inputValue()).toBe("As in #9052 and !1493 too\n");
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("dialog").getByText("!1493 Retry declined card payments").waitFor();
+        await window.screenshot({ path: resolve(shots, `item-link-send-1440-${mode}.png`) });
+        await window.keyboard.press("Escape");
+        await window.getByRole("textbox").fill("");
         await window.keyboard.type("@Anna L. in the customer’s. The order keeps the language they checked out in.");
         await window.screenshot({ path: resolve(shots, `item-reply-1440-${mode}.png`) });
         await window.keyboard.press("Meta+Enter");
@@ -157,6 +191,8 @@ it.each([
         await window.keyboard.press("Escape");
         await people.waitFor({ state: "detached" });
         await window.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
+        // Send waits until the sheet shows what the number links.
+        await window.getByRole("dialog").getByText("!1493 Retry declined card payments").waitFor();
         await window.screenshot({ path: resolve(shots, `item-moving-1440-${mode}.png`) });
         // Not the page under it, whose keys the sheet has: axe asks for some there.
         await check(window, "the move", ".kd-sheet");

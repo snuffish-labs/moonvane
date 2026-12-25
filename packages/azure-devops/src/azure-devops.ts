@@ -56,6 +56,7 @@ import {
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
+import { type LinkAsk, type Linkable, linkables } from "./links.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
@@ -966,6 +967,12 @@ export class AzureDevOps {
     const follows = team?.organization === organization && team.project === project;
     const of = follows ? team : await defaultTeamOf(organization, project, auth, fetch);
     return (await membersOf(of, auth, fetch)).map(({ account: _, ...person }) => person);
+  }
+
+  /** What a comment on an item can link: what has the number asked for, or what the words may mean in its project. */
+  async linkables(key: WorkItemKey, ask: LinkAsk): Promise<Linkable[]> {
+    const item = this.person.item(key) ?? (await this.item(key));
+    return linkables(ask, item, await this.auth(), this.deps.fetch);
   }
 
   /**

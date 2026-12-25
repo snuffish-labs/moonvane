@@ -27,7 +27,7 @@ type Asked = { key: string; way: Way; error: string | null };
 
 /** Letting go of old items: each is read when you ask, and only Send on `sheet` sends the move. */
 export function useLetGo(props: {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "people">;
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "people" | "linkables">;
   onLate: (why: string) => void;
   onClosed: () => void;
   /** Whether you are still in the list, and not in something that opened over it. */

@@ -12,6 +12,7 @@ export { beforeOf } from "./history.js";
 export { pullKeyOf } from "./inbox.js";
 export { pictureOf, sessionItemOf, workItemKeyOf } from "./item.js";
 export { upToOf } from "./item-words.js";
+export { linkAskOf } from "./links.js";
 export { setAsideOf } from "./mention-notes.js";
 export { mergeOf } from "./merge.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";

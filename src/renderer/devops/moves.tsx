@@ -21,6 +21,7 @@ export type Sending = {
     | "teammates"
     | "createTasks"
     | "people"
+    | "linkables"
   >;
   /** An item may have moved, or be new. */
   onSent: () => void;

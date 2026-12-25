@@ -182,6 +182,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     split: vi.fn(),
     teammates: vi.fn(async (): Promise<Teammate[]> => []),
     people: vi.fn(async () => []),
+    linkables: vi.fn(async () => []),
     createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),

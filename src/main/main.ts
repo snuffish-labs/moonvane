@@ -15,6 +15,7 @@ import {
   beforeOf,
   criteriaToCheck,
   editOf,
+  linkAskOf,
   linkedPullOf,
   moreOf,
   moveOf,
@@ -280,6 +281,7 @@ const ITEM_DRAFT = "item:draft";
 const ITEM_SUM_UP = "item:sum-up";
 const ITEM_TEAMMATES = "item:teammates";
 const ITEM_PEOPLE = "item:people";
+const ITEM_LINKABLES = "item:linkables";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const OUTBOX_GET = "outbox:get";
@@ -1832,6 +1834,7 @@ app.whenReady().then(async () => {
     handle(ITEM_SPRINTS, (key) => devOps.itemSprints(workItemKeyOf(key)));
     handle(ITEM_TEAMMATES, (item) => devOps.teammates(workItemKeyOf(item)));
     handle(ITEM_PEOPLE, (item) => devOps.people(workItemKeyOf(item)));
+    handle(ITEM_LINKABLES, (ask) => devOps.linkables(workItemKeyOf(ask), linkAskOf(ask)));
     handle(ITEM_EDIT, (ask) => devOps.change(workItemKeyOf(ask), editOf(ask)));
     handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
     handle(ITEM_LINK, (ask) => devOps.link(workItemKeyOf(ask), linkedPullOf(ask)));

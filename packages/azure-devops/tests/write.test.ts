@@ -93,6 +93,29 @@ it("names people the way Azure DevOps knows them, and only those the text names"
   });
 });
 
+it("links the items and pull requests its numbers mean, beside whom it names", async () => {
+  const text = "#9001 & !1493, @Anna L.";
+  const item = { sign: "#", id: 9001, project: "Pay ments", at: 0 };
+  const pull = { sign: "!", id: 1493, project: "Shop", repositoryId: "r1", at: 8 };
+  const mentions = [{ id: ANNA, name: "Anna L.", at: 15 }];
+  const reply = replyToOf({ draft: "d", text, mentions, links: [item, pull] });
+  const { get, posts } = discussion();
+  await postComment(ITEM, reply, null, YOU, "Basic x", get);
+  const org = "https://dev.azure.com/shop";
+  expect(posts[0]?.body).toEqual({
+    text: `<div><a href="${org}/Pay%20ments/_workitems/edit/9001" data-vss-mention="version:1.0">#9001</a> &amp; <a href="${org}/Shop/_git/r1/pullrequest/1493" data-vss-mention="version:1.0">!1493</a>, <a href="#" data-vss-mention="version:2.0,${ANNA}">@Anna L.</a></div>`,
+  });
+  // Nothing is linked that the text doesn't show, or shows as something else.
+  for (const links of [
+    [{ ...item, id: 9002 }],
+    [{ ...pull, sign: "#" }],
+    [{ ...item, at: 1 }],
+    [{ ...item, project: 1 }],
+    "x",
+  ])
+    expect(() => replyToOf({ draft: "d", text, mentions, links })).toThrow("what it links");
+});
+
 it("doesn't name Anna where the text says one of two people called Anna L.", async () => {
   const people = [
     { id: YOU, name: "Anna L." },

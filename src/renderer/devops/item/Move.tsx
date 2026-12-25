@@ -17,6 +17,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../error-text.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
+import { Linked, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
 import { SendFrame } from "./SendFrame.js";
@@ -333,7 +334,7 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
   );
 }
 
-type Sends = Pick<ItemsBridge, "move" | "edit" | "people">;
+type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 
 /** What the sheet is about. */
 const titleOf = ({ item, to }: Asking) =>
@@ -453,8 +454,11 @@ function ChangeSheet(props: SheetProps) {
   const { item, to, text, onText, onClose } = props;
   const said = text.trim();
   const people = usePeople(item, "error" in item.comments ? [] : item.comments, said, props.items);
-  const { mentions, reading } = namedIn(said, people);
-  const sending = useSending(props, said ? { text: said, mentions } : null);
+  const search = useLinkSearch(item, props.items);
+  const { mentions, reading: readingTeam } = namedIn(said, people);
+  const { numbered, links, reading: readingLinks } = useLinks(item, said, mentions, props.items);
+  const reading = readingTeam || readingLinks;
+  const sending = useSending(props, said ? { text: said, mentions, ...(links.length > 0 && { links }) } : null);
   const { asks, answer, busy, over, send } = sending;
   const stays = isEdit(to) ? null : openTasks(item, to);
   return (
@@ -499,19 +503,26 @@ function ChangeSheet(props: SheetProps) {
         <dd>
           <MentionField
             people={people}
+            links={search}
             className="kd-move-field"
             rows={3}
             aria-label="Comment"
-            placeholder={sending.wantsComment ? "Needed, @ to name someone" : "Optional, @ to name someone"}
+            placeholder={
+              sending.wantsComment
+                ? "Needed, @ to name someone, # or ! to link"
+                : "Optional, @ to name someone, # or ! to link"
+            }
             value={text}
             disabled={busy || over}
             onChange={(e) => onText(e.target.value)}
           />
+          <UnreadLinks error={search.error} />
         </dd>
         <dt>Mentions</dt>
         <dd>
           <Named text={said} people={people} />
         </dd>
+        <Linked numbered={numbered} />
       </dl>
       {stays && <p className="kd-move-stays">{stays}</p>}
     </SendFrame>

@@ -89,6 +89,7 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
       sprints: vi.fn(),
       teammates: vi.fn(),
       people: vi.fn(async () => []),
+      linkables: vi.fn(async () => []),
     },
     ...{
       move: vi.fn(),

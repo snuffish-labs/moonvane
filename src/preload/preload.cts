@@ -282,6 +282,8 @@ const bridge: MoonVaneBridge = {
     move: ({ organization, id }, move) => ipcRenderer.invoke("item:move", { organization, id, ...move }),
     teammates: ({ organization, id }) => ipcRenderer.invoke("item:teammates", { organization, id }),
     people: ({ organization, id }) => ipcRenderer.invoke("item:people", { organization, id }),
+    linkables: ({ organization, id }, { sign, query }) =>
+      ipcRenderer.invoke("item:linkables", { organization, id, sign, query }),
     createTasks: ({ organization, id }, tasks) =>
       ipcRenderer.invoke("item:create-tasks", { organization, id, ...tasks }),
     edit: ({ organization, id }, edit) => ipcRenderer.invoke("item:edit", { organization, id, ...edit }),
