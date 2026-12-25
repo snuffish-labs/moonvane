@@ -582,6 +582,15 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Next step.** A secondary button with its key chip, where one press takes the item on; words in `--fg-2` while it has
   to wait. It starts where *To read* does and spans *Claude found*, since such a row has neither. An open row has it in
   its body, as the main button. Under 1100px of list only there.
+- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched*; `flat` in code): the list of a view that has the
+  picked item in a panel beside it. Over it one sentence on one line, what needs you in `--text-md` weight 600 and the
+  rest of it in `--fg-2`, `--space-2` under the head. The columns' names stand once, in `--text-sm` `--fg-2` on a line
+  `--space-6` high. A group is a `--rule` `--line` rule, then its name at the left edge in a column twice `--space-16`
+  wide, `--space-2` in, and its rows beside it with `--space-1` over and under them; a long name wraps. A row is 32px
+  (`--control-md` and `--space-1`), with no tile and no hairline; the picked row and the one under the pointer are on
+  `--surface-high` with `--radius-1`. Cells stay on one line and end in an ellipsis. The title is cut to one line
+  while the panel shows it whole; without the panel it wraps to two lines and is cut after them, with its number
+  beside its first line.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.

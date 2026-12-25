@@ -117,11 +117,37 @@
 .kd-work-page {
   /* Named, since the panel beside a list takes exactly one of them back. */
   --page-gap: var(--space-6);
+  --page-top: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--page-gap);
   max-width: calc(var(--composer) * 2);
-  padding: var(--space-4) var(--space-6) var(--space-6);
+  padding: var(--page-top) var(--space-6) var(--space-6);
+}
+/* My work (board my-work): its sentence stands close under the head, and the columns' names close under it. */
+.kd-work-mine {
+  --page-gap: var(--space-2);
+  --page-top: var(--space-2);
+}
+/* One sentence over a flat list: what needs you, then the rest of it in --fg-2 on the same line. */
+.kd-work-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.kd-work-sum > h2 {
+  margin: 0;
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-work-sum > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-work-lead {
   margin: 0;
@@ -196,6 +222,7 @@
 /* Board my-build-failed: why and the log under the title, the build under the columns. */
 .kd-work-bad {
   color: var(--error);
+  font-weight: 600;
 }
 .kd-work-builds,
 .kd-work-failed {
@@ -209,6 +236,12 @@
 }
 .kd-work-failed > :last-child {
   grid-column: 3 / -1;
+}
+/* Beside the panel there is no room for the build beside its log: it comes under it. */
+@container (max-width: 1100px) {
+  .kd-list[data-flat] .kd-work-failed > div {
+    grid-column: 2 / -1;
+  }
 }
 .kd-work-failed > div {
   display: flex;
@@ -280,6 +313,6 @@
 }
 @media (max-width: 959px) {
   .kd-work-page {
-    padding: var(--space-4);
+    padding: var(--page-top) var(--space-4) var(--space-4);
   }
 }

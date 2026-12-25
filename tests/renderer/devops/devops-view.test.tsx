@@ -217,19 +217,25 @@ it("groups your items by what their state means, by its own name, with its type 
     ["Waiting for others, 1"],
     ["Untouched for over a month, 1"],
   ]);
-  expect(within(groups[2] as HTMLElement).getByRole("listitem").textContent).toBe("Item 3 #3Klar för testSprint 513d");
+  expect(within(groups[2] as HTMLElement).getByRole("listitem").textContent).toBe("Item 3#3Klar för testSprint 513d");
   expect(within(groups[2] as HTMLElement).getByRole("img", { name: "Bug" })).toBeTruthy();
-  expect(within(groups[1] as HTMLElement).getByRole("listitem").textContent).toBe("Item 2 #2Redo2d");
-  expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next" })).toBeTruthy();
+  expect(within(groups[1] as HTMLElement).getByRole("listitem").textContent).toBe("Item 2#2Redo2d");
+  expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next." })).toBeTruthy();
+  // The columns' names stand once, over the list, and not in any group's own heading.
+  const list = document.querySelector(".kd-list") as HTMLElement;
+  expect(list.firstElementChild?.textContent).toBe("StateSprintMoved");
+  expect(list.textContent?.match(/Moved/g)).toHaveLength(1);
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], [], {}))).toBe(
-    "Nothing to start right now",
-  );
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], [], {}))).toBe(
-    "Nothing in progress, 1 to start next",
-  );
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], [], {}))).toEqual({
+    lead: "Nothing to start right now.",
+    rest: null,
+  });
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], [], {}))).toEqual({
+    lead: "Nothing in progress, 1 to start next.",
+    rest: null,
+  });
 });
 
 it("is named by the open item in the breadcrumb and status bar", () => {
@@ -659,7 +665,7 @@ it("lists items with an open session first, by what the session does, which open
     session("d"),
   ];
   const { onStart, onSession } = show(read([item(1, 1), item(2, 2)]), never, never, allSessions(open));
-  expect(screen.getByRole("heading", { name: "1 with Claude, 1 in progress" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "1 with Claude, 1 in progress." })).toBeTruthy();
   const [first] = screen.getAllByRole("region").slice(1);
   expect(within(first as HTMLElement).getByRole("heading").textContent).toBe("With Claude, 1");
   expect(within(first as HTMLElement).getByRole("button", { name: "Item 2" })).toBeTruthy();
@@ -965,12 +971,26 @@ const showFailed = (
 ) => show(work, never, never, sessions, never, builds);
 const rowsOf = (group: RegExp) => within(screen.getByRole("region", { name: group })).getAllByRole("listitem");
 
+it("says how many need you before the rest, and only that when nothing else is yours", () => {
+  const items = [item(1, 1), item(2, 2, { category: "proposed" }), item(3, 3)];
+  expect(headline(groupWork(items, NOW, [], [failed({ items: [1] }), failed({ items: [3], id: 6 })], {}))).toEqual({
+    lead: "2 need you: builds failed.",
+    rest: "Then 1 to start next.",
+  });
+  expect(headline(groupWork([item(1, 1)], NOW, [], [failed({ items: [1] })], {}))).toEqual({
+    lead: "1 needs you: a build failed.",
+    rest: null,
+  });
+});
+
 it("lists an item whose build failed first, and opens it in place to why, with a session that fixes it", () => {
   const opened = vi.fn();
   vi.stubGlobal("open", opened);
   const build = failed();
   const { onFix, onStart } = showFailed([build]);
-  expect(screen.getByRole("heading", { name: "1 needs you, 1 in progress" })).toBeTruthy();
+  // What needs you is the sentence; the rest of your work follows it, quieter.
+  expect(screen.getByRole("heading", { name: "1 needs you: a build failed." })).toBeTruthy();
+  expect(screen.getByText("Then 1 in progress.")).toBeTruthy();
   const [row] = rowsOf(/^Needs you, 1/) as [HTMLElement];
   expect(row.textContent).toContain("✗ Build failed");
   expect(screen.queryByText("The error path logs them.")).toBeNull();

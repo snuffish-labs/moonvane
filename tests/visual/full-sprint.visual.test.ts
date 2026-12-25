@@ -1,10 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium, type Locator } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { foundWork, fullSprint, myWork, RECEIPT } from "./devops-data.js";
+import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "./devops-data.js";
 import { ITEMS, readsOf } from "./item-data.js";
 import { DRAFT, discussions, THREADS } from "./thread-data.js";
 
@@ -40,7 +40,7 @@ const sprint = fullSprint(now);
 const found = foundWork(now);
 const data: BridgeData = {
   ...{ past: [], decisions: "[]", sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
-  work: myWork(now),
+  work: fullWork(now),
   discussions: discussions(THREADS.slice(0, 1)),
   drafts: { 9012: DRAFT },
   sprint,
@@ -115,7 +115,12 @@ describe("the head and the keys of DevOps", () => {
 });
 
 /** A tab of DevOps in a window this wide. */
-async function tabAt(width: number, tab: "My work" | "Sprint" | "All items", colorScheme: "dark" | "light" = "dark") {
+async function tabAt(
+  width: number,
+  tab: "My work" | "Sprint" | "All items",
+  colorScheme: "dark" | "light" = "dark",
+  more: Partial<BridgeData> = {},
+) {
   if (tab === "Sprint") return sprintAt(width, "items", colorScheme);
   const page = await browser.newPage({
     viewport: { width, height: 900 },
@@ -124,7 +129,7 @@ async function tabAt(width: number, tab: "My work" | "Sprint" | "All items", col
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
   page.setDefaultTimeout(10_000);
-  await page.addInitScript(installBridge, withEntries(data));
+  await page.addInitScript(installBridge, withEntries({ ...data, ...more }));
   await page.goto(url);
   await windowReady(page);
   await page.keyboard.press("Meta+Shift+d");
@@ -166,7 +171,7 @@ describe("the picked item beside its list", () => {
       });
       // The page's own parts start where they do without the panel.
       const top = await main.locator(".kd-work-page > :not(.kd-item-panel)").first().boundingBox();
-      expect(top && top.y - first.tab.y).toBe(16);
+      expect(top && top.y - first.tab.y).toBe(tab === "My work" ? 8 : 16);
       // The list ends where the panel starts, and nothing scrolls sideways.
       const list = await main.locator(".kd-list").first().boundingBox();
       expect(list && list.x + list.width).toBeLessThanOrEqual(first.panel.x);
@@ -293,6 +298,96 @@ describe("a full sprint", () => {
     );
     expect(chip?.y).toBeLessThan((choice?.y ?? 0) + (choice?.height ?? 0));
     expect(await rowsOf(page.locator(".kd-sprint-nav > .kd-button"))).toBe(1);
+    await page.close();
+  });
+});
+
+describe("My work's rows", () => {
+  /** The heights of what `at` finds in My work. */
+  const heights = (page: Page, at: string) =>
+    page
+      .getByRole("tabpanel", { name: "My work" })
+      .locator(at)
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+
+  it.concurrent.each(["dark", "light"] as const)(
+    "are one line each beside the panel, with every group's name at the left edge of its rows, %s",
+    async (colorScheme) => {
+      const page = await tabAt(1440, "My work", colorScheme);
+      const main = page.getByRole("tabpanel", { name: "My work" });
+      await page.getByRole("complementary").waitFor();
+      await page.screenshot({ path: resolve(shots, `rows-my-work-${colorScheme}.png`) });
+      // However long its title is, a row is as high as one line.
+      const rows = await heights(page, ".kd-list-row");
+      expect(rows.length).toBeGreaterThan(5);
+      expect(new Set(rows)).toEqual(new Set([32]));
+      // A group is its rows, the room around them and the rule over it.
+      const group = main.getByRole("region", { name: /^Next/ });
+      expect((await group.boundingBox())?.height).toBe(2 * 32 + 2 * 4 + 1);
+      // Its name starts at the list's own edge, and its row beside it.
+      const [list, name, row] = await Promise.all(
+        [main.locator(".kd-list"), group.getByRole("heading"), group.locator(".kd-list-row").first()].map((l) =>
+          l.boundingBox(),
+        ),
+      );
+      expect(name && list && name.x - list.x).toBe(8);
+      expect(row && list && row.x - list.x).toBe(128);
+      // A long title is cut, and its number still shows.
+      const title = group.locator(".kd-list-title").first();
+      expect(await title.evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
+      const number = await group.getByText("#9108").boundingBox();
+      expect(number && row && number.x + number.width).toBeLessThan((row?.x ?? 0) + (row?.width ?? 0));
+      expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+      await page.close();
+    },
+  );
+
+  it.concurrent("wrap a long title to two lines where no panel shows it whole, with its number beside it", async () => {
+    const page = await tabAt(1000, "My work");
+    const main = page.getByRole("tabpanel", { name: "My work" });
+    await page.screenshot({ path: resolve(shots, "rows-my-work-1000.png") });
+    // Each would take four lines or more: two show, and the rest is cut.
+    expect(new Set(await heights(page, ".kd-list-title"))).toEqual(new Set([39]));
+    const row = main.getByRole("listitem").filter({ hasText: "#9170" });
+    expect(await row.locator(".kd-list-title").evaluate((t) => t.scrollHeight > t.clientHeight)).toBe(true);
+    const [box, number] = [await row.boundingBox(), await row.getByText("#9170").boundingBox()];
+    expect(number && box && number.y >= box.y && number.y + number.height <= box.y + box.height).toBe(true);
+    expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+    await page.close();
+  });
+
+  it.concurrent("keep every column on the list at the narrowest window with the panel", async () => {
+    // A failed build puts a chevron before each row's kind, which is the least room the columns get.
+    const page = await tabAt(1280, "My work", "dark", { builds: failedBuild(now, [9052]) });
+    const main = page.getByRole("tabpanel", { name: "My work" });
+    const panel = await page.getByRole("complementary").boundingBox();
+    const ends = await main
+      .locator(".kd-list-row > :last-child, .kd-list > .kd-list-head > :last-child")
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().right));
+    expect(ends.length).toBeGreaterThan(5);
+    expect(Math.max(...ends)).toBeLessThanOrEqual((panel?.x ?? 0) - 16);
+    expect(new Set(await heights(page, ".kd-list-row"))).toEqual(new Set([32]));
+    await page.close();
+  });
+
+  it.concurrent("leave the branch of a build that is for none of your items half of its room", async () => {
+    const builds = failedBuild(now);
+    if (builds.state !== "synced") throw new Error("No failed build to show");
+    const page = await tabAt(1440, "My work", "dark", {
+      builds: {
+        ...builds,
+        items: builds.items.map((b) => ({ ...b, repository: "payments-service-backend-and-workers" })),
+      },
+    });
+    const row = page.getByRole("tabpanel", { name: "My work" }).getByRole("listitem").first();
+    const [name, branch] = await Promise.all(
+      [row.locator(".kd-list-name"), row.getByRole("button", { name: "feature/9052-mask-logs", exact: true })].map(
+        (l) => l.boundingBox(),
+      ),
+    );
+    // The repository takes at most half, and the gap between them is the title's.
+    expect(branch && name && branch.width).toBeGreaterThanOrEqual((name?.width ?? 0) / 2 - 8);
+    await page.screenshot({ path: resolve(shots, "rows-my-work-build.png") });
     await page.close();
   });
 });

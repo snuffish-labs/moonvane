@@ -77,23 +77,28 @@ export function groupWork(
     .filter((g) => g.items.length + g.failed.length > 0);
 }
 
-/** The view's sentence: how much is under way and how much comes next. */
-export function headline(groups: readonly WorkGroup[]): string {
+/**
+ * The view's sentence: what needs you, then how much is under way and how much comes next. Without anything that needs
+ * you, the rest is all of it.
+ */
+export function headline(groups: readonly WorkGroup[]): { lead: string; rest: string | null } {
   const count = (title: string) => groups.find((g) => g.title === title)?.items.length ?? 0;
   const failed = groups.find((g) => g.title === NEEDS)?.failed.length ?? 0;
   const [claude, ongoing, next] = [count("With Claude"), count("In progress"), count("Next")];
-  if (failed + claude > 0)
-    return [
-      failed > 0 && `${failed} ${failed === 1 ? "needs" : "need"} you`,
-      claude > 0 && `${claude} with Claude`,
-      ongoing > 0 && `${ongoing} in progress`,
-      next > 0 && `${next} to start next`,
-    ]
-      .filter(Boolean)
-      .join(", ");
-  if (ongoing + next === 0) return "Nothing to start right now";
-  if (ongoing === 0) return `Nothing in progress, ${next} to start next`;
-  return next === 0 ? `${ongoing} in progress` : `${ongoing} in progress, ${next} to start next`;
+  const rest = [
+    claude > 0 && `${claude} with Claude`,
+    ongoing > 0 && `${ongoing} in progress`,
+    next > 0 && `${next} to start next`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  if (failed > 0)
+    return {
+      lead: failed === 1 ? "1 needs you: a build failed." : `${failed} need you: builds failed.`,
+      rest: rest ? `Then ${rest}.` : null,
+    };
+  if (rest === "") return { lead: "Nothing to start right now.", rest: null };
+  return { lead: claude + ongoing === 0 ? `Nothing in progress, ${rest}.` : `${rest}.`, rest: null };
 }
 
 /** The sprint an item is in, by its own name; null for one in no sprint, whose path is only the project. */

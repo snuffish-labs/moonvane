@@ -87,11 +87,15 @@ import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-const COLUMNS: readonly Column[] = [
-  { name: "State", width: "minmax(0, 200px)" },
-  { name: "Sprint", width: "minmax(0, 200px)", wideOnly: true },
-  { name: "Moved", width: "64px", numeric: true },
-];
+// The state gives way first where the list is at its narrowest beside the panel.
+const STATE: Column = { name: "State", width: "minmax(0, 200px)", narrow: "minmax(0, 176px)" };
+const SPRINT: Column = { name: "Sprint", width: "minmax(0, 200px)", narrow: "72px" };
+const MOVED: Column = { name: "Moved", width: "64px", narrow: "40px", numeric: true };
+/** My work's columns. A narrow list whose titles wrap gives the sprint's room to them. */
+const COLUMNS = {
+  cut: [STATE, SPRINT, MOVED],
+  wrapped: [STATE, { ...SPRINT, wideOnly: true }, MOVED],
+} as const;
 
 const failedKey = ({ item, builds }: Failed) => (item ? keyOf(item) : buildId(builds[0]));
 const keysOf = (g: WorkGroup) => [...g.failed.map(failedKey), ...g.items.map(keyOf)];
@@ -249,7 +253,10 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
     ...{ items, onLate, onClosed: toPicked },
     here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
   });
-  const [last] = mine;
+  const { lead, rest } = headline(groups);
+  // Something beside the list shows the picked item's title whole, so the rows cut theirs to one line.
+  const cut = wide ? shown !== undefined : room;
+  const columns = cut ? COLUMNS.cut : COLUMNS.wrapped;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
@@ -268,7 +275,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
       item={item}
       builds={builds}
       now={now}
-      columns={COLUMNS}
+      columns={columns}
       cells={[item && sprintOf(item), ageSince(builds[0].finished, now)]}
       {...unfolds(key)}
       onOpen={() => {
@@ -291,7 +298,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
       key={keyOf(i)}
       item={i}
       now={now}
-      columns={COLUMNS}
+      columns={columns}
       cells={[i.state, sprintOf(i)]}
       {...unfolds(keyOf(i))}
       onOpen={() => openItem(i)}
@@ -306,22 +313,18 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
     />
   );
   const list = (
-    <div className="kd-work-page">
-      <div>
-        <h2 className="kd-work-lead">{headline(groups)}</h2>
-        {last && (
-          <p className="kd-work-note">
-            “{last.title}” moved last, {agoSince(last.changed, now)}.
-          </p>
-        )}
+    <div className="kd-work-page kd-work-mine">
+      <div className="kd-work-sum">
+        <h2>{lead}</h2>
+        {rest && <p>{rest}</p>}
       </div>
-      <GroupedList columns={COLUMNS} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy>
-        {groups.map((g, at) => (
+      <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut} flat>
+        {groups.map((g) => (
           <ListGroup
             key={g.title}
             title={g.title}
             count={g.failed.length + g.items.length}
-            heads={at === 0 ? COLUMNS : null}
+            heads={null}
             icon={
               g.title === NEEDS && (
                 <span className="kd-sprint-mark">
@@ -350,7 +353,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={startKey(i)}
-                  columns={COLUMNS}
+                  columns={columns}
                   cells={[
                     session ? <OpenSession key="session" session={session} /> : i.state,
                     sprintOf(i),
