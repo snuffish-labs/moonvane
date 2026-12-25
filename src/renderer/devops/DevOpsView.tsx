@@ -65,12 +65,14 @@ import {
   canFill,
   type ReadAt,
   SprintBand,
-  SprintHead,
   SprintPage,
   sprintReadAt,
+  sprintReadWhen,
   sprintWords,
+  teamPage,
 } from "./sprint/SprintTab.js";
 import { MARK } from "./sprint/SprintView.js";
+import { TeamMenu } from "./sprint/TeamMenu.js";
 import { type SprintState, useSprint } from "./sprint/useSprint.js";
 import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
@@ -102,33 +104,61 @@ function readWhen(read: Read, now: number): string | null {
   return `${read.error ? "read" : "synced"} ${agoSince(read.at, now)}`;
 }
 
+/** Where your own items are in Azure DevOps: in the project of the one that moved last. */
+function yoursIn(work: Work): string | null {
+  const last = work.state === "synced" ? work.items[0] : undefined;
+  if (!last) return null;
+  return `https://dev.azure.com/${encodeURIComponent(last.organization)}/${encodeURIComponent(last.project)}/_workitems/assignedtome`;
+}
+
+/** When what shows was read and where it is in Azure DevOps: a team's sprint and items are in its own project. */
+function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Read, work: Work, now: number) {
+  if (!read) return { when: readWhen(synced, now), href: yoursIn(work) };
+  return team ? { when: sprintReadWhen(read, now), href: teamPage(team, page) } : { when: null, href: null };
+}
+
+/** The one row over every tab (board my-work): the team you follow, the tabs, when what shows was read, the way out. */
 function Head(props: {
-  work: Work;
-  read: Read;
-  now: number;
+  /** The team you follow, whose menu follows another; null shows the area's name. */
+  team: Team | null;
+  /** Whose teams the menu has asked for: another account's are asked for anew. */
+  signed: boolean;
+  menu: Omit<ComponentProps<typeof TeamMenu>, "team">;
+  when: string | null;
+  /** What shows, in Azure DevOps. */
+  href: string | null;
   /** Null where U doesn't write your stand-up. */
   onStandUp: (() => void) | null;
+  children: ReactNode;
 }) {
-  const { work, read, now, onStandUp } = props;
-  const last = work.state === "synced" ? work.items[0] : undefined;
+  const { team, signed, menu, when, href, onStandUp, children } = props;
   return (
     <header className="kd-work-head">
-      <h1 className="kd-work-title">DevOps</h1>
-      <span className="kd-work-read">{readWhen(read, now)}</span>
+      {team ? (
+        <>
+          <h1 className="kd-sr-only">{team.name}</h1>
+          <TeamMenu key={String(signed)} team={team} {...menu} />
+        </>
+      ) : (
+        <h1 className="kd-work-title">DevOps</h1>
+      )}
+      {children}
+      <span className="kd-work-read">{when}</span>
       {onStandUp && (
         <Button variant="secondary" kbd="U" onClick={onStandUp}>
           Stand-up
         </Button>
       )}
-      {last && (
+      {href && (
         <a
           className="kd-button"
-          data-variant="secondary"
-          href={`https://dev.azure.com/${encodeURIComponent(last.organization)}/${encodeURIComponent(last.project)}/_workitems/assignedtome`}
+          data-variant="quiet"
+          href={href}
           target="_blank"
           rel="noreferrer"
+          aria-label="Open in Azure DevOps"
         >
-          Open in Azure DevOps ↗
+          Azure DevOps ↗
         </a>
       )}
     </header>
@@ -382,27 +412,29 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
   return children;
 }
 
-const LISTS: readonly Keys[] = ["work", "opens", "sprint", "board", "all"];
 /** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a row that opens in place. */
 type Keys = DevOpsTab | "board" | "opens";
-const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[] = [
-  [["J", "K"], "next, previous"],
-  [["L", "H"], "open, close here", ["sprint", "opens"]],
-  [["L", "H"], "next column, previous", ["board"]],
-  [["[", "]"], "sprint before, after", ["sprint", "board"]],
-  [["N"], "next that waits", ["threads"]],
-  [["PgUp", "PgDn"], "scroll the discussion", ["threads"]],
-  [["R"], "reply", ["threads"]],
-  [["D"], "draft with Claude", ["threads"]],
-  [["X"], "not now, put back", ["threads"]],
-  [["↵"], "open"],
-  [["/"], "find", ["all"]],
-  [["M"], "move", ["board"]],
-  [["V"], "group, filter", ["sprint", "board"]],
-  [["V"], "order, done", ["all"]],
-  [["S"], "start with Claude", LISTS],
-  [["U"], "stand-up", ["work", "opens"]],
-];
+type Hint = readonly [keys: readonly string[], what: string];
+const NEXT: Hint = [["J", "K"], "next, previous"];
+const OPEN: Hint = [["↵"], "open"];
+const START: Hint = [["S"], "start with Claude"];
+const STAND_UP: Hint = [["U"], "stand-up"];
+const IN_PLACE: Hint = [["L", "H"], "open, close here"];
+/** At most five keys for where you are; `?` lists the rest. */
+const FOOT: Record<Keys, readonly Hint[]> = {
+  work: [NEXT, OPEN, START, STAND_UP],
+  opens: [NEXT, IN_PLACE, OPEN, START, STAND_UP],
+  sprint: [NEXT, IN_PLACE, [["[", "]"], "sprint before, after"], OPEN, START],
+  board: [NEXT, [["L", "H"], "next column, previous"], [["M"], "move"], OPEN, START],
+  threads: [
+    NEXT,
+    [["N"], "next that waits"],
+    [["R"], "reply"],
+    [["D"], "draft with Claude"],
+    [["X"], "not now, put back"],
+  ],
+  all: [NEXT, [["/"], "find"], [["V"], "order, done"], OPEN, START],
+};
 
 function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean): Keys {
   if (shown === "work" && opens) return "opens";
@@ -424,14 +456,20 @@ function opensIn(
 function Foot({ on }: { on: Keys }) {
   return (
     <footer className="kd-work-foot">
-      {FOOT.filter(([, , only]) => !only || only.includes(on)).map(([keys, what]) => (
-        <span key={what}>
-          {keys.map((k) => (
-            <Kbd key={k} keys={k} />
-          ))}
-          {what}
-        </span>
-      ))}
+      <div className="kd-work-keys">
+        {FOOT[on].map(([keys, what]) => (
+          <span key={what}>
+            {keys.map((k) => (
+              <Kbd key={k} keys={k} />
+            ))}
+            {what}
+          </span>
+        ))}
+      </div>
+      <span>
+        <Kbd keys="?" />
+        all keys
+      </span>
     </footer>
   );
 }
@@ -876,22 +914,15 @@ export function DevOpsView(
     );
   return (
     <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1} data-focus-back>
-      {read ? (
-        <SprintHead
-          key={String(signed)}
-          state={read}
-          team={team}
-          page={page}
-          now={now}
-          bridge={sprint}
-          {...{ picking, onPicking }}
-          onFollow={follow}
-          onSettings={() => onSignIn()}
-        />
-      ) : (
-        <Head work={work} read={synced} now={now} onStandUp={standUp.onOpen} />
-      )}
-      <Tabs work={work} discussions={discussions} shown={shown} onTab={setTab} />
+      <Head
+        team={readable ? team : null}
+        signed={signed}
+        menu={{ teams: sprint.teams, open: picking, onOpen: onPicking, onFollow: follow, onSettings: () => onSignIn() }}
+        {...headOf(read, team, page, synced, work, now)}
+        onStandUp={standUp.onOpen}
+      >
+        <Tabs work={work} discussions={discussions} shown={shown} onTab={setTab} />
+      </Head>
       {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
       {!read && synced.state === "synced" && (
         <WorkBand

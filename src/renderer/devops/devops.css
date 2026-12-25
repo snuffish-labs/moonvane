@@ -1,8 +1,9 @@
-/* DevOps (docs/design/README.md, "DevOps"; boards my-work, loading, error-first): a head, the tabs, then the page. */
+/* DevOps (docs/design/README.md, "DevOps"; boards my-work, loading, error-first): one head row, then the page. */
 .kd-work {
   display: flex;
   flex-direction: column;
   height: 100%;
+  container: kd-work / inline-size;
 }
 .kd-work:focus {
   outline: none;
@@ -10,32 +11,64 @@
 .kd-work-head {
   display: flex;
   align-items: center;
+  flex: none;
   gap: var(--space-3);
-  min-height: calc(var(--bar-h) + var(--space-2));
+  height: calc(var(--bar-h) + var(--space-1));
   padding: 0 var(--space-4);
   box-sizing: border-box;
   border-bottom: var(--rule) solid var(--line);
+  white-space: nowrap;
 }
-.kd-work-title {
+.kd-work-title,
+.kd-button.kd-work-team {
   margin: 0;
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+/* Its text lines up with the page under it. A long name is the one part of the row that gives way. */
+.kd-button.kd-work-team {
+  min-width: 0;
+  margin-left: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+}
+.kd-work-team > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-work-team > svg,
+.kd-work-head > :not(.kd-work-team) {
+  flex: none;
 }
 .kd-work-read {
   margin-left: auto;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-work-read:empty + * {
+  margin-left: auto;
+}
+/* Beside the sidebar in a small window the row holds the tabs and the buttons, not when it was read. */
+@container kd-work (max-width: 879px) {
+  .kd-work-read {
+    visibility: hidden;
+    width: 0;
+    overflow: hidden;
+  }
+}
 .kd-work-tabs {
   display: flex;
   align-items: center;
+  align-self: stretch;
   gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
 }
+.kd-work-tabs > [role="tablist"] {
+  display: flex;
+  align-self: stretch;
+}
+/* The same rule over the name as under it, so the name stands in the middle of the row. */
 .kd-work-tabs button {
-  padding: var(--space-2) var(--space-3);
+  padding: 0 var(--space-3);
   border: 0;
-  border-bottom: calc(var(--rule) * 2) solid transparent;
+  border-block: calc(var(--rule) * 2) solid transparent;
   background: none;
   color: var(--fg-2);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
@@ -217,13 +250,28 @@
 .kd-work-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-1) var(--space-4);
   border-top: var(--rule) solid var(--line);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-work-foot > span {
+/* The tabs' keys on one line: a key that doesn't fit wraps out of sight whole, and `?` after them lists it. */
+.kd-work-keys {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  min-width: 0;
+  height: calc(1lh + 2 * var(--rule));
+  overflow: hidden;
+}
+.kd-work-keys,
+.kd-work-keys + span {
+  white-space: nowrap;
+}
+.kd-work-foot span {
   display: flex;
   align-items: center;
   gap: var(--space-2);

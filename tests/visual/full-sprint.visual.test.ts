@@ -64,6 +64,45 @@ async function sprintAt(width: number, mode: "board" | "items", colorScheme: "da
   return page;
 }
 
+/** On how many rows they stand. */
+const rowsOf = async (of: Locator) =>
+  new Set(await of.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))).size;
+
+describe("the head and the keys of DevOps", () => {
+  it.concurrent.each([
+    [1000, "items"],
+    [1000, "board"],
+    [1440, "items"],
+    [2200, "board"],
+  ] as const)("stand on one row each at %i px over the sprint's %s", async (width, mode) => {
+    const page = await sprintAt(width, mode);
+    const head = page.locator(".kd-work-head");
+    await page.screenshot({ path: resolve(shots, `full-rows-${mode}-${width}.png`) });
+    // The team, every tab with the key that steps them, and the way out: none is cut or pushed out of the row.
+    const parts = head.locator(":is(.kd-work-team, [role=tab], .kd-kbd, a)");
+    expect(await parts.count()).toBe(7);
+    expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+    expect((await head.boundingBox())?.height).toBe(44);
+    // A key that has no room goes whole, and `?` stays.
+    const keys = page.locator(".kd-work-keys > span");
+    const tops = await keys.evaluateAll((all) => all.map((k) => Math.round(k.getBoundingClientRect().top)));
+    const shown = tops.filter((top) => top === tops[0]).length;
+    expect(shown).toBeGreaterThanOrEqual(2);
+    expect(await keys.count()).toBeLessThanOrEqual(5);
+    expect(
+      await page.locator(".kd-work-keys").evaluate((k) => k.clientHeight / (k.firstElementChild?.clientHeight ?? 1)),
+    ).toBe(1);
+    await page.keyboard.press("?");
+    await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
+    await page.keyboard.press("Escape");
+    // My work has one button more in the row.
+    await page.getByRole("tab", { name: /^My work/ }).click();
+    await head.getByRole("button", { name: /^Stand-up/ }).waitFor();
+    expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+    await page.close();
+  });
+});
+
 describe("a full sprint", () => {
   it.concurrent.each([
     [1000, "dark"],
@@ -108,18 +147,15 @@ describe("a full sprint", () => {
     [1440, "board"],
   ] as const)("keeps the head's choices and arrows whole at %i px over its %s", async (width, mode) => {
     const page = await sprintAt(width, mode);
-    /** On how many rows they stand. */
-    const rows = async (of: Locator) =>
-      new Set(await of.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))).size;
     await page.screenshot({ path: resolve(shots, `full-head-${mode}-${width}.png`) });
     for (const choice of await page.locator(".kd-sprint-head .kd-segmented").all())
-      expect(await rows(choice.locator(".kd-segment"))).toBe(1);
+      expect(await rowsOf(choice.locator(".kd-segment"))).toBe(1);
     // The chip of B stays beside the choice it changes.
     const [choice, chip] = await Promise.all(
       [".kd-sprint-mode", ".kd-sprint-mode + *"].map((of) => page.locator(of).boundingBox()),
     );
     expect(chip?.y).toBeLessThan((choice?.y ?? 0) + (choice?.height ?? 0));
-    expect(await rows(page.locator(".kd-sprint-nav > .kd-button"))).toBe(1);
+    expect(await rowsOf(page.locator(".kd-sprint-nav > .kd-button"))).toBe(1);
     await page.close();
   });
 });
