@@ -52,7 +52,8 @@ large. A diff is searched whole, also the files you haven't scrolled to and thos
 turns in a chat and folded parts of a description. Going to a match opens what hides it.
 
 What the box can't search it says under the field, such as unchanged lines that a diff hides. Open those lines, and they
-are searched too. In DevOps' **All items**, History and Settings, ⌘F goes to the view's own search field.
+are searched too. In the list of pull requests, DevOps' **All items**, History and Settings, ⌘F goes to the view's own
+search field.
 
 ## Go there without the palette
 
