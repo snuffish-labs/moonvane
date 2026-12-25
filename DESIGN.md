@@ -592,8 +592,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
   Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
-  count in mono, and scrolls by itself. A task is as under a row that opens in place, below its item in `--text-xs`
-  `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
+  count in mono, and scrolls by itself. A task is as under a row that opens in place, with its whole title on as many lines
+  as it takes, below its item in `--text-xs` `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
   `--rail`-wide tile with its name standing on end. From 2200px all stand side by side. The picked task has Move at its
   end, in line with its number (board *sprint-board-move* has it in a panel beside the board).
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
@@ -828,7 +828,8 @@ The page MoonVane serves to a paired iPhone (boards `PH-*`) uses the same role t
 - **Page:** `--surface`, `--space-4` at the sides, `--space-3` between its parts, and the space iOS keeps for its bars outside it. A card's buttons stand in a bar at the bottom over a `--line` hairline, `--space-3` apart, the primary at the right.
 - **Rows:** in one `--surface-raised` frame, `--rule` `--line`, `--radius-3`, a hairline between them: the status ring (the working spinner while it works), the name in weight 600, one line of `--text-sm` `--fg-2` that is cut, and the time at the right.
 - **An answered row:** the done ring, what you said and `goes in 6 s` as its line, and Undo as a link at its right (board `PH-answered`).
-- **Links:** the way back, Open the session and Undo are `--accent` weight 600, 36px high. The top line stays while the page scrolls under it.
+- **The card that asks for notifications:** a frame as the rows', `--space-3` inside, its title in weight 600 with a `--text-sm` line under it, and two 48px buttons, `--space-3` apart (board `PH-notify`).
+- **Links:** the way back, Open the session, Undo and Turn on notifications are `--accent` weight 600, 36px high. The top line stays while the page scrolls under it.
 - **Words:** yours at the right on `--pick-surface`, `--radius-2`, at most 85% wide; Claude's across the page in `--leading-read`. What the session does now stands under them in `--text-sm`, `--working` while it works.
 - **Choices:** one under the other, at least 48px high, a `--rule` `--line-control` edge and `--radius-2`; a picked one has a `--pick` edge on `--pick-surface`.
 - **Command:** mono `--text-sm` on `--surface-sunken` with a `--rule` `--line-control` edge, `--radius-2`. It wraps and is never cut, since you approve what it says.

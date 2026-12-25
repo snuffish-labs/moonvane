@@ -5,6 +5,7 @@ import { errorText } from "../error-text.js";
 import { CardPage } from "./CardPage.js";
 import { follow } from "./follow.js";
 import { ListPage } from "./ListPage.js";
+import { useNotify } from "./notify.js";
 import { SessionPage } from "./SessionPage.js";
 
 type Shown =
@@ -16,9 +17,18 @@ type Shown =
 
 const LIST: PhoneAt = { session: null, card: null };
 
+/** What a tapped notification opens: the page's address has it when that opened the page, and it goes from there. */
+function openedAt(): PhoneAt {
+  const named = new URLSearchParams(location.search);
+  const at = { session: named.get("session"), card: named.get("card") };
+  if (at.session === null && at.card === null) return LIST;
+  history.replaceState(null, "", "/");
+  return at;
+}
+
 export function PhonePage() {
   const [shown, setShown] = useState<Shown | null>(null);
-  const [at, setAt] = useState(LIST);
+  const [at, setAt] = useState(openedAt);
   const [round, setRound] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const again = useCallback(() => setRound((n) => n + 1), []);
@@ -35,13 +45,22 @@ export function PhonePage() {
       }),
     [round, at],
   );
+  const notify = useNotify(shown?.view === "page");
+  useEffect(() => {
+    // From phone-push.js, when the page was open already.
+    // The same card stays as it is, with what you typed on it.
+    const onTapped = ({ data }: MessageEvent<PhoneAt>) =>
+      setAt((was) => (was.session === data.session && was.card === data.card ? was : data));
+    navigator.serviceWorker?.addEventListener("message", onTapped);
+    return () => navigator.serviceWorker?.removeEventListener("message", onTapped);
+  }, []);
   if (!shown) return null;
   if (shown.view === "pair") return <Pair onPaired={again} />;
   if (shown.view === "page") {
     const { heardAt, lost, of, shown: now } = shown;
     const heard = { computer: now.computer, heardAt, lost };
     // The list came with every page; what you just opened comes in a moment.
-    if (at === LIST || of !== at) return <ListPage list={now} onOpen={setAt} {...heard} />;
+    if (at === LIST || of !== at) return <ListPage list={now} notify={notify} onOpen={setAt} {...heard} />;
     const back = () => setAt(LIST);
     if (at.card !== null || !now.session)
       return (

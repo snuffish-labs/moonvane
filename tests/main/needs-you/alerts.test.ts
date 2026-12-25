@@ -160,6 +160,8 @@ function harness(initial: Partial<AlertSettings> = {}) {
   let chimes = 0;
   const trays: { count: number; entries: readonly TrayEntry[] }[] = [];
   const jumps: string[] = [];
+  const phoned: string[] = [];
+  let leftAlone = false;
   const answers: [string, unknown][] = [];
 
   const host: AlertsHost = {
@@ -179,6 +181,8 @@ function harness(initial: Partial<AlertSettings> = {}) {
     chime: () => {
       chimes++;
     },
+    leftAlone: () => leftAlone,
+    tellPhones: (e) => phoned.push(e.card.id),
     updateTray: (count, entries) => trays.push({ count, entries }),
     jumpTo: (cardId) => jumps.push(cardId),
     windowState: () => winState,
@@ -207,6 +211,10 @@ function harness(initial: Partial<AlertSettings> = {}) {
     bounces,
     trays,
     jumps,
+    phoned,
+    leave: () => {
+      leftAlone = true;
+    },
     answers,
     names,
     openCards,
@@ -597,6 +605,35 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     h.entries.onBuilds(builds());
     h.entries.onBuilds(builds(later));
     expect(h.notices).toHaveLength(1);
+  });
+
+  it("tells your phones of what comes while you're away, whatever the computer shows, but not in quiet hours", () => {
+    const h = harness({ notifications: false, quietHours: "22:00-08:00" });
+    const come = (card: Card) => h.entries.onCards([waiting("1", card)], [waiting("1", card)], []);
+    h.setWindow(null);
+    come(approval);
+    h.setWindow({ visible: true, minimized: false, focused: true });
+    come({ ...approval, id: "looking" });
+    h.setWindow({ visible: true, minimized: false, focused: false });
+    come({ ...approval, id: "away" });
+    h.setNow(23);
+    come({ ...approval, id: "night" });
+    expect(h.phoned).toEqual(["a1", "away"]);
+  });
+
+  it("tells your phones of a card you left waiting in front of you, once, and not of one you answered", () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.setWindow({ visible: true, minimized: false, focused: true });
+    const [answered, left] = [waiting("1", approval), waiting("1", { ...approval, id: "left" })];
+    h.entries.onCards([answered, left], [answered, left], []);
+    vi.advanceTimersByTime(60_000);
+    expect(h.phoned).toEqual([]);
+    h.entries.onCards([left], [], []);
+    h.leave();
+    vi.advanceTimersByTime(300_000);
+    expect(h.phoned).toEqual(["left"]);
+    vi.useRealTimers();
   });
 
   it("bounces once across cards and PR comments on a 0 -> >0 transition and respects dockBounce and chime", () => {

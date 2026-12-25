@@ -449,6 +449,7 @@ describe("Push in this order", () => {
   });
 
   it("opens pull requests too where main says so, and says which are open", () => {
+    vi.spyOn(Date, "now").mockReturnValue(NINE + 60_000);
     const at = (n: number) => ({ pushed: { at: NINE + n }, pull: { open: true, at: NINE + n } });
     const { tell } = show(landing({ pulls: true }), three());
     expect(words()).toBe("Pushes 3 branches and opens 3 pull requests in Azure DevOps, in this order.");

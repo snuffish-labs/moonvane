@@ -1065,6 +1065,15 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC11.** Show the picked task beside the sprint board (board *sprint-board*)
   ([#1294](https://github.com/snuffish-labs/moonvane/issues/1294))
 
+## DV · A calm DevOps section
+
+With real, full data the DevOps views look messy: long titles, long descriptions and uneven columns
+([#1670](https://github.com/snuffish-labs/moonvane/issues/1670)). First what is broken, then a design for the whole
+section, picked from three directions; its steps come after the pick.
+
+- ✓ **DV1.** Keep long titles, lists and the sprint's head whole on the Sprint tab
+  ([#1671](https://github.com/snuffish-labs/moonvane/issues/1671)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
@@ -1775,7 +1784,7 @@ PH6 and PH7.
 - ✓ **PH5.** Read and write to a session from the phone
   ([#1648](https://github.com/snuffish-labs/moonvane/issues/1648)).
 
-- **PH6.** A notification on the phone when something needs you
+- ✓ **PH6.** A notification on the phone when something needs you
   ([#1649](https://github.com/snuffish-labs/moonvane/issues/1649)).
 
 - **PH7.** Keep the computer awake while a session works, and the guide page

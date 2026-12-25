@@ -146,11 +146,33 @@ body {
   padding: var(--space-3) var(--space-4);
   border-top: var(--rule) solid var(--line);
 }
-.kp-foot .kd-button {
+.kp :is(.kp-foot, .kp-ask-buttons) .kd-button {
   flex: 1;
   justify-content: center;
   height: 48px;
   font-size: var(--text-base);
+}
+.kp-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kp .kp-ask {
+  padding: var(--space-3);
+}
+.kp .kp-ask h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kp .kp-ask p {
+  line-height: var(--leading-sm);
+}
+.kp-ask-buttons {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 /* A session's and a card's page. */
 .kp-link {

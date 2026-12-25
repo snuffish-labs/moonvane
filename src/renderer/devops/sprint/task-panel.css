@@ -32,7 +32,7 @@
 .kd-board-panel > header,
 .kd-board-who,
 .kd-board-does,
-.kd-board-panel li {
+.kd-board-panel ul[aria-label] > li {
   display: flex;
   gap: var(--space-2);
   align-items: center;
@@ -64,6 +64,6 @@
   padding: 0;
   list-style: none;
 }
-.kd-board-panel li {
+.kd-board-panel ul[aria-label] > li {
   align-items: start;
 }

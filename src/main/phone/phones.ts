@@ -3,8 +3,10 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { PairingCode, Phone } from "../../shared/phone.js";
+import { type PushTo, pushToOf } from "./web-push.js";
 
-type Kept = Phone & { hash: string };
+/** `push`: where its notifications go, while it takes them. */
+type Kept = Phone & { hash: string; push?: PushTo };
 
 const CODE_MS = 2 * 60_000;
 /** Without the letters and digits that look alike. */
@@ -28,7 +30,8 @@ const isKept = (v: unknown): v is Kept =>
   typeof v.name === "string" &&
   typeof v.pairedAt === "number" &&
   typeof v.seenAt === "number" &&
-  typeof v.hash === "string";
+  typeof v.hash === "string" &&
+  (v.push === undefined || (isObject(v.push) && pushToOf({ ...v.push, keys: v.push }) !== null));
 
 const shown = ({ id, name, pairedAt, seenAt }: Kept): Phone => ({ id, name, pairedAt, seenAt });
 
@@ -123,6 +126,26 @@ export class Phones {
     if (!phone || now - phone.seenAt < SEEN_MS) return;
     this.kept = this.kept.map((p) => (p.id === id ? { ...p, seenAt: now } : p));
     this.onChange();
+    await this.save();
+  }
+
+  /** Where the phones that take notifications get them. */
+  pushes(): PushTo[] {
+    return this.kept.flatMap(({ push }) => (push ? [push] : []));
+  }
+
+  /** Has a phone get notifications at `push`. */
+  async takePushes(id: string, push: PushTo): Promise<void> {
+    const phone = this.kept.find((p) => p.id === id);
+    if (!phone || JSON.stringify(phone.push) === JSON.stringify(push)) return;
+    this.kept = this.kept.map((p) => (p.id === id ? { ...p, push } : p));
+    await this.save();
+  }
+
+  /** The address `endpoint` takes no more. The phone may have given another since, which stays. */
+  async dropPush(endpoint: string): Promise<void> {
+    if (!this.kept.some((p) => p.push?.endpoint === endpoint)) return;
+    this.kept = this.kept.map(({ push, ...p }) => (push && push.endpoint !== endpoint ? { ...p, push } : p));
     await this.save();
   }
 

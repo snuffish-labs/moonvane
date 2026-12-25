@@ -22,7 +22,7 @@ type Deps = {
   webDist: string;
   port: number;
   /** What a phone shows and may do. */
-  page: Pick<ConstructorParameters<typeof PhoneDoor>[1], "shown" | "sends" | "onOpen">;
+  page: Pick<ConstructorParameters<typeof PhoneDoor>[1], "shown" | "sends" | "onOpen" | "pushKey">;
   onChange: (state: PhoneState) => void;
   onError: (what: string, err: unknown) => void;
 };
