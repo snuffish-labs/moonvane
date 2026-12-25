@@ -1929,7 +1929,7 @@ is last.
 - **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
   ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
 
-- **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
+- ✓ **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
   ([#1761](https://github.com/snuffish-labs/moonvane/issues/1761)).
 
 - **TR12.** Demonstrations of pull requests
