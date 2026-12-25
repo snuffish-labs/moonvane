@@ -1150,8 +1150,9 @@ MoonVane would otherwise call whatever address a phone names. One that Apple cal
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
 
 **Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
-a session works or a card in one waits for you, and lets go after that. It keeps the computer from sleeping by itself, not
-the screen from turning off nor a closed lid from putting it to sleep.
+a session works, starts or waits for you, background work included, and two minutes more, since a coordinator is woken a
+minute after the work it waits for. It keeps the computer from sleeping by itself, not the screen from turning off nor a
+closed lid from putting it to sleep.
 
 **Pairing.** Only a press in Settings makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

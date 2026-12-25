@@ -534,6 +534,7 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
 function tellAlerts(id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "background") alerts.onBackground(id, msg.running);
+  keepAwake.look();
 }
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
@@ -1385,8 +1386,7 @@ function writeTo(link: string, text: string): boolean {
 const keepAwake = new KeepAwake(powerSaveBlocker, {
   settings: () => settingsStore.current,
   sessions: () => sessions?.list() ?? [],
-  working: (id) => sessions?.working(id) ?? false,
-  waiting: () => needsYou.waiting.length > 0,
+  busy: () => alerts.busySessions,
 });
 const phoneLink = new PhoneLink({
   phones,
