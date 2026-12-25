@@ -51,6 +51,7 @@ import {
   nativeTheme,
   type OpenDialogOptions,
   powerMonitor,
+  powerSaveBlocker,
   protocol,
   safeStorage,
   screen,
@@ -104,6 +105,7 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
 import { linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
@@ -675,6 +677,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
         phoneLink.listChanged();
+        keepAwake.look();
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
@@ -883,6 +886,7 @@ const entries = new Entries(
     win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     phoneLink.listChanged();
+    keepAwake.look();
   },
   (id) => sessionMeta(id).sessionName,
 );
@@ -1322,6 +1326,7 @@ const settingsStore = new MainSettings({
   },
   onSettingsChanged: () => {
     alerts.onSettingsChanged();
+    keepAwake.look();
     pushSetupChecks();
   },
   onQueueSettingsChanged: () => needsYou.recount(),
@@ -1377,6 +1382,12 @@ function writeTo(link: string, text: string): boolean {
   phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
   return true;
 }
+const keepAwake = new KeepAwake(powerSaveBlocker, {
+  settings: () => settingsStore.current,
+  sessions: () => sessions?.list() ?? [],
+  working: (id) => sessions?.working(id) ?? false,
+  waiting: () => needsYou.waiting.length > 0,
+});
 const phoneLink = new PhoneLink({
   phones,
   tailscale: new Tailscale(),

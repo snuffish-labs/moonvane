@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -1148,6 +1148,10 @@ else as soon as you leave it waiting there. `phone-pushes.ts` says the session's
 carries it without reading it. A phone gives its address at `/api/push`, and only one of Apple's push service is taken:
 MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
+
+**Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
+a session works or a card in one waits for you, and lets go after that. It keeps the computer from sleeping by itself, not
+the screen from turning off nor a closed lid from putting it to sleep.
 
 **Pairing.** Only a press in Settings makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

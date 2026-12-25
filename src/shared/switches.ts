@@ -9,7 +9,8 @@
  * summary (DO15).
  * `followPulls`: a session from a work item offers to link its pull request and move its tasks (plan DO16).
  * `codeDrawings`: a surface may hold a page of Claude's with scripts, sealed off (decision 0095); new sessions get it.
- * `phone`: phones you paired reach MoonVane over Tailscale (decision 1651).
+ * `phone`: phones you paired reach MoonVane over Tailscale (decision 1651). `phoneAwake`: while that is on, the computer
+ * stays awake while a session works or waits for you.
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
  */
@@ -24,6 +25,7 @@ export const SWITCHES = [
   "codeDrawings",
   "followPulls",
   "phone",
+  "phoneAwake",
   "vimKeys",
   "modeChip",
   "listWrap",

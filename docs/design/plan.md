@@ -1778,7 +1778,7 @@ PH6 and PH7.
 - ✓ **PH6.** A notification on the phone when something needs you
   ([#1649](https://github.com/snuffish-labs/moonvane/issues/1649)).
 
-- **PH7.** Keep the computer awake while a session works, and the guide page
+- ✓ **PH7.** Keep the computer awake while a session works, and the guide page
   ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 
 ## SE · Settings inside the main window
