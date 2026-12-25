@@ -76,6 +76,17 @@ export const file = (
   blob: `blob-${path}`,
   hunks: [{ oldStart: 1, oldLines: removed, newStart: 1, newLines: added, section: "", lines }],
 });
+/** Says where the file's lines are in it, which `file` doesn't, so a step knows the diff has them all. */
+export const placed = (f: FileDiff): FileDiff => ({
+  ...f,
+  hunks: f.hunks.map((h) => ({
+    ...h,
+    oldStart: h.lines.find((l) => l.old)?.old ?? 0,
+    oldLines: h.lines.filter((l) => l.old).length,
+    newStart: h.lines.find((l) => l.new)?.new ?? 0,
+    newLines: h.lines.filter((l) => l.new).length,
+  })),
+});
 /** The V-PR board's pull request: !1482 with Claude's first read, its suggested order and comments. */
 export const reviewedPull: InboxPull = pull({
   id: 1482,
@@ -297,17 +308,7 @@ export const walkedDiffs: FileDiff[] = [
     line("add", "}", undefined, 10),
   ]),
   ...pullDiffs.filter((f) => f.path.startsWith("tests/") || f.path.startsWith("docs/")),
-].map((f) => ({
-  ...f,
-  // Where its lines are in the file, so the step knows the diff has them all.
-  hunks: f.hunks.map((h) => ({
-    ...h,
-    oldStart: h.lines.find((l) => l.old)?.old ?? 0,
-    oldLines: h.lines.filter((l) => l.old).length,
-    newStart: h.lines.find((l) => l.new)?.new ?? 0,
-    newLines: h.lines.filter((l) => l.new).length,
-  })),
-}));
+].map(placed);
 
 /** The review session of the board's pull request, as main lists it. */
 export const reviewSession: SessionInfo = {
