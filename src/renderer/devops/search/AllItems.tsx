@@ -158,8 +158,8 @@ function Found(props: {
   return (
     <>
       <div ref={list} className="kd-search-list">
-        <GroupedList columns={columns} flat>
-          <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total} heads={null}>
+        <GroupedList columns={columns}>
+          <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total}>
             {work.items.map((i) => (
               <ListRow
                 key={i.id}

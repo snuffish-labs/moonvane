@@ -334,13 +334,12 @@ export function MyWork(
         <h2>{lead}</h2>
         {rest && <p>{rest}</p>}
       </div>
-      <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut} flat>
+      <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
           <ListGroup
             key={g.title}
             title={g.title}
             count={g.failed.length + g.items.length}
-            heads={null}
             icon={
               g.title === NEEDS && (
                 <span className="kd-sprint-mark">

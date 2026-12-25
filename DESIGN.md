@@ -568,39 +568,36 @@ What to do next, as rows on shared columns: the pull requests (boards `PL-*`) an
 of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In code `src/renderer/list/ListGroup.tsx`.
 
 - **Lead.** Over the list, one sentence that says what to do next, in `--text-md` weight 600, and what else there is in
-  `--text-sm` `--fg-2` after it on the same line, or under it where the list has no room for both.
-- **Group.** A heading in mono `--text-xs` weight 600 capitals, `--fg-2`, with its count: `REVIEW NOW, 5`. It lines up
-  with the titles. A group that needs you has the waiting ring before it, at `--ring-sm`; one that can be folded has a
-  chevron, and its heading is the button that folds it.
-- **Columns.** The view names them once and every group uses them, so they line up down the list. The first group's
-  heading line carries their names in `--text-xs`; a column whose cells speak for themselves has none.
-- **Row.** 36px tall on a tile (`--surface-raised`, `--radius-3`) with a `--rule` `--line` hairline between rows. The
-  title comes first, `--text-base` weight 600 on one line, then its number in mono `--text-xs` `--fg-2`, which stays
-  when the title is cut; the whole title is the tooltip. A row with nothing in the first column gives its title that
-  room. The picked row and the one under the pointer are on `--surface-high`, and focus draws its ring inside the row.
+  `--text-sm` `--fg-2` after it on the same line, or under it where the list has no room for both. It stands `--space-2`
+  under the head.
+- **Group.** A `--rule` `--line` rule, then its name with its count in mono `--text-xs` weight 600 capitals, `--fg-2`:
+  `REVIEW NOW, 5`. The name stands at the left edge in a column twice `--space-16` wide, `--space-2` in, and wraps when
+  it is long. The rows stand beside it, with `--space-1` over and under them. A group that needs you has the waiting ring
+  before its name, at `--ring-sm`; one that can be folded has a chevron, and its name is the button that folds it.
+- **Columns.** The view names them once and every group uses them, so they line up down the list. Their names stand over
+  the list, in `--text-sm` `--fg-2` on a line `--space-6` high; a column whose cells speak for themselves has none.
+- **Row.** 32px (`--control-md` and `--space-1`), with no tile and no hairline. The title comes first, `--text-base`
+  weight 600, then its number in mono `--text-xs` `--fg-2`, which stays when the title is cut; the whole title is the
+  tooltip. A row with nothing in the first column gives its title that room. Cells stay on one line and end in an
+  ellipsis. The picked row and the one under the pointer are on `--surface-high` with `--radius-1`, and focus draws its
+  ring inside the row.
 - **Quiet when all is well.** Only what asks something of you has a colour, and in a group that waits for others nothing
   has. A row holds no button: its next step is the main button beside the list, or under the open row.
 - **A pull request's row** (boards *PL-list* and *PL-folds*). The author's picture at `--control-sm`, left out in a group
   that holds only yours; the title and its number; why it stands there in 172px, or 200px from an 1800px window; and at
   the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
   closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it.
-- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched*, *sprint* and *PL-list*; `flat` in code): the list of a view that has the
-  picked item in a panel beside it. Over it one sentence on one line, what needs you in `--text-md` weight 600 and the
-  rest of it in `--fg-2`, `--space-2` under the head. The columns' names stand once, in `--text-sm` `--fg-2` on a line
-  `--space-6` high. A group is a `--rule` `--line` rule, then its name at the left edge in a column twice `--space-16`
-  wide, `--space-2` in, and its rows beside it with `--space-1` over and under them; a long name wraps. A row is 32px
-  (`--control-md` and `--space-1`), with no tile and no hairline; the picked row and the one under the pointer are on
-  `--surface-high` with `--radius-1`. Cells stay on one line and end in an ellipsis. The title is cut to one line
-  while the panel shows it whole; without the panel it wraps to two lines and is cut after them, with its number
-  beside its first line. A state that asks something of you is weight 600 in its colour: a failed build in
+- **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
+  wraps to two lines and is cut after them, with its number beside its first line.
+- **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
   tone falls under AA on `--surface-high` in Latte. *All items* (boards *all-items* and *all-items-found*,
   `src/renderer/devops/search/AllItems.tsx`) is one group, named by its View button, so its rows start at the list's
   edge with no name beside them, and a title is one line with or without the panel. Who has an item is their avatar
   alone, with the name beside it from a list 1500px wide. Beside the panel, a list under 740px leaves out what an
   item is part of and its sprint rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
-- **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After a flat list's
-  sentence, on its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
+- **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After the lead, on
+  its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
   in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room
   for them, and the words go under the sentence where they have none.
 - **Open row** (board *PL-own-narrow*). In a view with no room for the panel, what is said of a pull request is a card
@@ -647,8 +644,6 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
   `--working` resolved, half `--working` in progress, `--surface-high` with a `--line-control` edge not started. The
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
-- **Roomy.** A list that sets it, such as DevOps's *My work* and *Sprint*, wraps a long title to a second line instead of cutting it,
-  has `--space-6` between groups, and column names in `--text-sm`.
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
   window, a pull request group's name stands over its rows instead of at their edge.

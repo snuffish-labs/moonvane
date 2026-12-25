@@ -237,9 +237,9 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: T acts on the row that has focus. */}
       <div ref={list} onKeyDown={onKey}>
         {/* Without the panel nothing shows a title whole, so a long one takes two lines. */}
-        <GroupedList columns={columns} roomy={!room} flat>
+        <GroupedList columns={columns} roomy={!room}>
           {groupsShown.map((g) => (
-            <ListGroup key={g.title} title={g.title} count={g.items.length} heads={null}>
+            <ListGroup key={g.title} title={g.title} count={g.items.length}>
               {g.items.map((i) => row(i))}
             </ListGroup>
           ))}

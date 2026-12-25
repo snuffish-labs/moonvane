@@ -1128,7 +1128,7 @@ The Pull requests view left large parts of an open row empty and was hard to fol
 - ✓ **PV2.** One calm line for each pull request, and a small sentence over them (boards *PL-list* and *PL-folds*)
   ([#1706](https://github.com/snuffish-labs/moonvane/issues/1706)).
 
-- **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
+- ✓ **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
   ([#1707](https://github.com/snuffish-labs/moonvane/issues/1707)).
 
 ## Azure DevOps out of main

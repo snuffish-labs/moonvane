@@ -249,7 +249,7 @@
 }
 /* Beside the panel there is no room for the build beside its log: it comes under it. */
 @container (max-width: 1100px) {
-  .kd-list[data-flat] .kd-work-failed > div {
+  .kd-list .kd-work-failed > div {
     grid-column: 2 / -1;
   }
 }
