@@ -85,16 +85,18 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
       .getByRole("article")
       .getByRole("checkbox", { name: new RegExp(`^Viewed .*/${name}$`) })
       .click();
-  // Another scope and back reads the files again, now with the changed ones.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
+  // The list goes back to its top with the diffs.
+  await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
+  // Another scope and back reads the files again, now with the changed ones. From the top, since an answer that comes
+  // at once can leave the list scrolled where it was, and the file waited for is drawn only near the top.
   if (kind === "session" && changed.length > 0)
     for (const name of ["Whole session", "Since my review"]) {
       await page.getByRole("button", { name }).click();
       await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
     }
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
-  // The list goes back to its top with the diffs.
-  await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
   return page;
 }
 
