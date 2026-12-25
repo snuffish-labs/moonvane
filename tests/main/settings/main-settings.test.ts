@@ -360,7 +360,9 @@ describe("MainSettings", () => {
 
   it("counts every quick zoom step, saves the last, and gives it to every window and to Settings", async () => {
     const h = harness();
-    await Promise.all([h.store.set("zoom", "out"), h.store.set("zoom", "out"), h.store.set("zoom", "out")]);
+    // Two more than there are steps: those save nothing.
+    await Promise.all(Array.from({ length: 5 }, () => h.store.set("zoom", "out")));
+    expect(h.onSettingsChanged).toHaveBeenCalledTimes(3);
     expect(h.target.zooms).toEqual([0.9, 0.8, 0.75]);
     expect(h.onZoomed.mock.calls).toEqual([[0.9], [0.8], [0.75]]);
     expect(h.snapshots.at(-1)?.textSize).toBe(75);
@@ -370,6 +372,23 @@ describe("MainSettings", () => {
     next.store.onWindowLoaded(next.target);
     expect(next.target.zooms).toEqual([0.75]);
     expect(next.onZoomed).toHaveBeenCalledWith(0.75);
+  });
+
+  it("never leaves a window without its look while it changes", async () => {
+    const h = harness();
+    await h.store.set("accent", "blue");
+    const order: string[] = [];
+    const { insertCSS, removeInsertedCSS } = h.target;
+    h.target.insertCSS = (css) => {
+      order.push("insert");
+      return insertCSS(css);
+    };
+    h.target.removeInsertedCSS = (key) => {
+      order.push("remove");
+      return removeInsertedCSS(key);
+    };
+    await h.store.set("zoom", "out");
+    await expect.poll(() => order).toEqual(["insert", "remove"]);
   });
 
   it("formats tilde paths in snapshot, and validates project overrides", async () => {

@@ -259,9 +259,11 @@ export class MainSettings {
     const before = this.lookStyles.get(target) ?? Promise.resolve(null);
     const next = before
       .then(async (old) => {
-        if (old) await target.removeInsertedCSS(old);
         const css = lookCss(this.settings);
-        return css ? target.insertCSS(css) : null;
+        // The new one first: with neither, the window would blink to its default look on every zoom step.
+        const added = css ? await target.insertCSS(css) : null;
+        if (old) await target.removeInsertedCSS(old);
+        return added;
       })
       .catch((err: unknown) => {
         this.deps.log.error("setting the density, code font and accent", err);
@@ -600,7 +602,12 @@ export class MainSettings {
       else if (keys) await this.saveKeyMap(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
-      } else await this.saveSettings(changeOf(key, value, this.settings));
+      } else {
+        const change = changeOf(key, value, this.settings);
+        // A zoom key held down goes on at the end of the range, where there is nothing to save.
+        if (key === "zoom" && change.textSize === this.settings.textSize) return;
+        await this.saveSettings(change);
+      }
       await this.pushSettings();
     });
   }

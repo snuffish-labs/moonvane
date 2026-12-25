@@ -34,6 +34,7 @@ export interface WindowRect {
 export interface WindowInputEvent {
   readonly type: string;
   readonly key?: string;
+  readonly code?: string;
   readonly isAutoRepeat?: boolean;
   readonly control?: boolean;
   readonly meta?: boolean;
@@ -368,11 +369,12 @@ export function clampPanelPosition(
 /**
  * The zoom a pressed key asks for: ⌘+ or ⌘− (Ctrl elsewhere), by what the key types, so it works on a layout where + is
  * its own key, one where it is ⇧=, and the numeric keypad. ⌘= zooms in too, as in browsers: it is ⌘+ without the ⇧.
+ * A Mac can leave the ⇧ out of the key it reports, so ⇧ on the = key counts, but not ⇧0, which types = on others.
  */
 export function zoomKey(input: WindowInputEvent, platform: NodeJS.Platform): Zoom | null {
   const mod = platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
   if (input.type !== "keyDown" || !mod || input.alt) return null;
-  if (input.key === "+" || (input.key === "=" && !input.shift)) return "in";
+  if (input.key === "+" || (input.key === "=" && (!input.shift || input.code === "Equal"))) return "in";
   return input.key === "-" ? "out" : null;
 }
 

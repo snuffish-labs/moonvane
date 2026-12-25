@@ -1245,6 +1245,8 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(press("linux", { key: "+", control: true })).toEqual(["in"]);
     expect(press("darwin", { key: "+", meta: true, shift: true })).toEqual(["in"]);
     expect(press("darwin", { key: "=", meta: true })).toEqual(["in"]);
+    expect(press("darwin", { key: "=", code: "Equal", meta: true, shift: true })).toEqual(["in"]);
+    expect(press("darwin", { key: "=", code: "Digit0", meta: true, shift: true })).toEqual([]);
     expect(press("darwin", { key: "-", meta: true })).toEqual(["out"]);
     expect(press("win32", { key: "-", control: true, isAutoRepeat: true })).toEqual(["out"]);
 
