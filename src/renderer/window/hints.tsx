@@ -101,7 +101,7 @@ function uncovered(el: HTMLElement, part: Edges): Edges {
 function hintsFor(root: ParentNode, letters: string): Hint[] {
   const shown = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((el) => {
     const inside = unclipped(el);
-    if (!isSeen(inside) || el.closest("[hidden], [inert], [data-no-hints]") !== null) return [];
+    if (!isSeen(inside) || el.closest('[hidden], [inert], [data-no-hints], [aria-hidden="true"]') !== null) return [];
     const part = uncovered(el, inside);
     return isSeen(part) ? [{ el, x: part.left, y: part.top }] : [];
   });
@@ -141,7 +141,9 @@ export function useHints(on: boolean, letters: HintLetters, key: string): { hint
     };
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
-      if (!settings.current.on || now.current.hints || !opensHints(e, settings.current.key)) return;
+      if (!settings.current.on || now.current.hints || e.defaultPrevented || !opensHints(e, settings.current.key))
+        return;
+      if ([...document.querySelectorAll('[role="menu"], [role="listbox"]')].some((m) => !isAside(m))) return;
       const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => !isAside(d));
       const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
       if (hints.length === 0) return;

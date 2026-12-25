@@ -38,9 +38,10 @@ function readPng(file: File): Promise<string> {
  */
 function keyOf(e: KeyboardEvent, mac: boolean): "send" | "undo" | Tool | null {
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (mod && e.key === "Enter") return "send";
+  if (mod && !e.shiftKey && !e.altKey && e.key === "Enter") return "send";
   if (typing(e.target) || e.altKey) return null;
   if (mod) return !e.shiftKey && e.key.toLowerCase() === "z" ? "undo" : null;
+  if (e.ctrlKey || e.metaKey) return null;
   return TOOLS.find((t) => t.key.toLowerCase() === e.key.toLowerCase())?.tool ?? null;
 }
 

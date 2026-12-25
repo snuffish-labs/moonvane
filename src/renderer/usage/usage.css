@@ -17,7 +17,10 @@
 }
 .kd-usage-trigger:hover {
   background: var(--surface-high);
-  color: var(--fg-2);
+  color: var(--fg);
+}
+.kd-usage-trigger:hover .kd-usage-chip[data-status] {
+  color: var(--fg);
 }
 .kd-usage-trigger:focus-visible {
   outline: var(--focus-width) solid var(--focus);

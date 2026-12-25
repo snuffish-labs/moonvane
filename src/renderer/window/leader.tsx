@@ -16,7 +16,7 @@ function opensLeader(e: KeyboardEvent, main: HTMLElement | null, on: boolean, le
   if (main && sheetOver(main)) return false;
   if (!(e.target instanceof Element)) return true;
   return (
-    e.target.closest('[role="dialog"]') === null &&
+    e.target.closest('[role="dialog"], [role="menu"], [role="menuitem"], [role="listbox"]') === null &&
     !e.target.matches('input, [role="switch"], [role="checkbox"], [role="radio"]')
   );
 }
@@ -128,7 +128,7 @@ export function LeaderPanel(props: {
           <Fragment key={i}>
             <span aria-hidden="true">›</span>
             <span className="kd-leader-space">
-              <Kbd keys={key} />
+              <Kbd keys={key.length === 1 ? key.toUpperCase() : key} />
             </span>
           </Fragment>
         ))}
@@ -136,7 +136,7 @@ export function LeaderPanel(props: {
         <span className="kd-leader-title">{title}</span>
         <span className="kd-leader-hint">A key below, or</span>
         <button type="button" className="kd-kbd kd-leader-esc" onClick={onClose}>
-          esc
+          Esc
         </button>
       </div>
       <div className="kd-leader-groups">

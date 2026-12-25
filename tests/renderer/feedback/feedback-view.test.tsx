@@ -253,6 +253,16 @@ describe("the feedback view", () => {
     expect(summary()).toHaveProperty("value", "Off by one");
     expect(sendButton()).toHaveProperty("disabled", false);
   });
+
+  it("ignores Shift/Alt on send and Ctrl/Meta on single-letter tool keys", () => {
+    const { send } = open();
+    fireEvent.change(summary(), { target: { value: "Guard check" } });
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true, altKey: true });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
+    expect(screen.getByRole("radio", { name: /Pin/ }).getAttribute("aria-checked")).toBe("true");
+  });
 });
 
 describe("extend", () => {
