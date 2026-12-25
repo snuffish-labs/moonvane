@@ -11,6 +11,7 @@ import {
   UNDO_WINDOWS,
   USAGE_WARNINGS,
 } from "../../shared/settings.js";
+import { SECTION_NAMES } from "./section-names.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
 export type Row = {
@@ -61,7 +62,7 @@ const ACCENT_OPTIONS = SWATCHES.map(({ value, label }) => ({ value, label }));
 export const SECTIONS: Section[] = [
   {
     id: "general",
-    title: "General",
+    title: SECTION_NAMES.general,
     groups: [
       {
         title: "Start",
@@ -83,7 +84,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "appearance",
-    title: "Appearance",
+    title: SECTION_NAMES.appearance,
     groups: [
       {
         title: "Theme",
@@ -179,7 +180,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "sessions",
-    title: "Sessions",
+    title: SECTION_NAMES.sessions,
     groups: [
       {
         title: "Defaults for new sessions",
@@ -280,7 +281,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "needs-you",
-    title: "Needs you & alerts",
+    title: SECTION_NAMES["needs-you"],
     groups: [
       {
         title: "What counts",
@@ -385,10 +386,10 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
-  { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
+  { id: "permissions", title: SECTION_NAMES.permissions, claude: true, rules: true, groups: [] },
   {
     id: "phone",
-    title: "Phone",
+    title: SECTION_NAMES.phone,
     phone: true,
     groups: [
       {
@@ -406,7 +407,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "accounts",
-    title: "Accounts",
+    title: SECTION_NAMES.accounts,
     accounts: true,
     groups: [
       {
@@ -442,10 +443,10 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
-  { id: "projects", title: "Projects", projects: true, groups: [] },
+  { id: "projects", title: SECTION_NAMES.projects, projects: true, groups: [] },
   {
     id: "keyboard",
-    title: "Keyboard",
+    title: SECTION_NAMES.keyboard,
     keys: true,
     groups: [
       {
@@ -463,7 +464,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "vim",
-    title: "Vim",
+    title: SECTION_NAMES.vim,
     keyMap: true,
     groups: [
       {
@@ -562,5 +563,5 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
-  { id: "advanced", title: "Advanced", advanced: true, groups: [] },
+  { id: "advanced", title: SECTION_NAMES.advanced, advanced: true, groups: [] },
 ];
