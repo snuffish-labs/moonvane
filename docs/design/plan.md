@@ -1923,10 +1923,10 @@ is last.
 - ✓ **TR8.** Demonstrations of starting a session and working in one
   ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
 
-- **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
+- ✓ **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
   ([#1759](https://github.com/snuffish-labs/moonvane/issues/1759)).
 
-- **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
+- ✓ **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
   ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
 
 - ✓ **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
