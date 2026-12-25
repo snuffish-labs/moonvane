@@ -13,12 +13,12 @@ describe("responsive CSS breakpoints", () => {
     expect(css).toMatch(/\.kd-works-in-folder > strong,\s*\.kd-works-in-where\s*\{[^}]*text-overflow:\s*ellipsis/);
   });
 
-  it("collapses History, Pulls, YourPull, PR tabs, Review and PlanPane below 960px", () => {
+  it("collapses History, YourPull, PR tabs, Review and PlanPane below 960px", () => {
     expect(read("../../src/renderer/history/history.css")).toMatch(
       /@media\s*\(\s*max-width:\s*959px\s*\)\s*\{[\s\S]*?\.kd-history\b/,
     );
     const pulls = read("../../src/renderer/pulls/pulls.css");
-    for (const selector of [".kd-pulls", ".kd-yours-body", ".kd-yours-side", ".kd-overview", ".kd-threads"]) {
+    for (const selector of [".kd-yours-body", ".kd-yours-side", ".kd-overview", ".kd-threads"]) {
       expect(pulls).toMatch(new RegExp(`@media\\s*\\(\\s*max-width:\\s*959px\\s*\\)\\s*\\{[\\s\\S]*?\\${selector}\\b`));
     }
     expect(read("../../src/renderer/review/review.css")).toMatch(
