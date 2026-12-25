@@ -345,6 +345,14 @@ In place of a view that failed to draw (boards `F-Failed` and `F-Failed-open`, `
 - The picture is the scene *failed*, the title "History couldn't be shown" in `--text-lg` weight 600, then a line on what still works and Show it again (secondary).
 - *What went wrong*, a ▸ and words in `--text-sm` `--fg-2`, opens under itself: the error's own text in mono `--text-sm` `--fg`, and where the log has it in `--text-sm` `--fg-2`.
 
+### The Tour's example
+
+The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/renderer/tour/Example.tsx`).
+
+- A `--rule` dashed `--line-frame` edge, `--radius-1`, around all of it, and the same dashed line under its bar.
+- The bar, `--text-xs` `--fg-2`, inset `--space-1` `--space-2`: `EXAMPLE` in mono small caps, weight 600, `--waiting` on `--waiting-surface`, `--radius-1`, then the sentence.
+- The frame takes the page's rest. When it can't start, the empty state of [a view that couldn't be shown](#a-view-that-couldnt-be-shown) stands in its place.
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.

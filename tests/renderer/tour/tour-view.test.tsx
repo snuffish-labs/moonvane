@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import type { PlaceActs } from "../../../src/renderer/tour/open-place.js";
 import { TOUR_START } from "../../../src/renderer/tour/place.js";
@@ -13,6 +13,17 @@ import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 
 afterEach(cleanup);
+// The example is in example.test.tsx: here its frame only has to stand there.
+beforeAll(() => {
+  Object.assign(window, { moonvane: { settings: { onChange: () => () => undefined } } });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
 
 const session = (id: string, more: Partial<SessionEntry> = {}): SessionEntry => ({
   ...{ id, name: `Session ${id}`, ring: "idle", status: "Idle", age: "now", path: `~/${id}` },

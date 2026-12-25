@@ -1914,7 +1914,7 @@ is last.
 - ✓ **TR5.** Example data the app can load
   ([#1755](https://github.com/snuffish-labs/moonvane/issues/1755)).
 
-- **TR6.** The example frame, sealed off from your work
+- ✓ **TR6.** The example frame, sealed off from your work
   ([#1756](https://github.com/snuffish-labs/moonvane/issues/1756)).
 
 - **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`

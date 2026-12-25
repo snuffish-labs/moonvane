@@ -43,7 +43,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { DecidedBy } from "../../shared/decided.js";
-import type { MoonVaneBridge, PastSession } from "../../shared/ipc.js";
+import type { MoonVaneBridge, PastSession, SettingsSnapshot } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
@@ -184,6 +184,8 @@ export type BridgeData = {
   workspaces?: Workspace[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
+  /** Settings, as main tells them to the page; it never says without them. */
+  settings?: SettingsSnapshot;
   /** A screenshot data URL for FeedbackView; when set, `feedback.ask()` opens the feedback dialog with it. */
   feedbackShot?: string;
 };
@@ -482,7 +484,10 @@ export function installBridge(data: BridgeData): void {
     },
     viewFailed: async () => "a1b2c3",
     settings: {
-      onChange: off,
+      onChange: (fn) => {
+        if (data.settings) fn(data.settings);
+        return () => undefined;
+      },
       onOpen: off,
       set: refused,
       follow: refused,

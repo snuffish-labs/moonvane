@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll } from "vitest";
-import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { allocator, DRAFT, PATH } from "../../src/renderer/example/diff-data.js";
+import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
@@ -22,7 +23,10 @@ export function builtPages(port: number) {
     const local = server.resolvedUrls?.local[0];
     if (!local) throw new Error("vite preview printed no local URL");
     url = new URL("index.html", local).href;
-    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+    browser = await chromium.launch({
+      args: [FOCUS_RULE],
+      ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
+    });
   }, 60_000);
   afterAll(async () => {
     await browser?.close();
@@ -38,7 +42,7 @@ export function builtPages(port: number) {
       userAgent: os === "mac" ? MAC : WINDOWS,
     });
     const page = await context.newPage();
-    await page.addInitScript(installBridge, data);
+    await installAtTop(page, data);
     await page.goto(url);
     await windowReady(page);
     return page;

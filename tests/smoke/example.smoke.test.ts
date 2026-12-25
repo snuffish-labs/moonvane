@@ -115,6 +115,22 @@ describe("the Tour's example", () => {
     await expect.poll(() => frame.evaluate(reduced)).toBe(true);
   });
 
+  it("shows in the Tour, on a feature's page, and takes the keyboard from no one", async () => {
+    await page.evaluate('document.getElementById("example")?.remove()');
+    await page.getByRole("button", { name: /^Tour/ }).click();
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page
+      .getByRole("button", { name: /^Needs you/ })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Undo an answer" }).click();
+    const example = page.frameLocator(".kd-tour-room > iframe[data-there]");
+    await example.getByText("Refund emails").first().waitFor({ timeout: 15_000 });
+    expect(await page.evaluate("document.activeElement.textContent")).toBe("Undo an answer");
+    await page.keyboard.press("Escape");
+    await page.locator(".kd-tour").waitFor({ state: "detached" });
+  });
+
   it("loads the build's fonts, views and workers from its own scheme", async () => {
     const { frame, box } = await open();
     const fonts = "document.fonts.ready.then((all) => [...all].some((f) => f.status === 'loaded'))";

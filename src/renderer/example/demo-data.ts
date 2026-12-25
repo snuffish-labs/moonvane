@@ -8,6 +8,7 @@ import type { Waiting } from "../../shared/cards.ts";
 import { SURFACE_EVENTS } from "../session/surface-store.ts";
 import type { BridgeData } from "./bridge.ts";
 import { pullList } from "./pull-list-data.ts";
+import { settings } from "./settings-data.ts";
 
 export const FOLDER = "/Users/me/Projects/shop-web";
 export const TASK = "Add a dark mode switch to Settings";
@@ -460,6 +461,7 @@ const at = new Date(now - MIN).toISOString();
 
 /** The window as the demo opens: three sessions at work, and the folder in Claude Code's history to start in. */
 export const start: BridgeData = {
+  settings,
   past: [
     {
       sessionId: "s",
