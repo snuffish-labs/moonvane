@@ -6,10 +6,15 @@ import { type Heard, Lost, Problem, Said, Top, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { lasted } from "./times.js";
 
-type Props = { shown: PhoneShown; onBack: () => void; onSession: (id: string) => void } & Heard;
+type Props = {
+  shown: PhoneShown;
+  onBack: () => void;
+  onSession: (id: string) => void;
+  onSaid: (text: string) => void;
+} & Heard;
 
 /** One card (boards PH-card and PH-question): what it asks, what Claude just said, and its answers at the bottom. */
-export function CardPage({ shown, onBack, onSession, ...heard }: Props) {
+export function CardPage({ shown, onBack, onSession, onSaid, ...heard }: Props) {
   const { card, session } = shown;
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,12 +24,14 @@ export function CardPage({ shown, onBack, onSession, ...heard }: Props) {
     setBusy(true);
     const why = await send("/api/answer", { session: session.id, card: card.id, answer: given });
     setBusy(false);
-    if (why === null) onBack();
-    else setProblem(why);
+    if (why === null) {
+      onSaid(`Answered ${card.name}.`);
+      onBack();
+    } else setProblem(why);
   };
   const waits = card?.at == null ? [] : [`waiting ${lasted(now - card.at)}`];
   const frame = (title: string, body: ReactNode, foot?: ReactNode) => (
-    <main className="kp">
+    <>
       <div className="kp-body">
         <Top
           ring={card ? "waiting" : "idle"}
@@ -43,7 +50,7 @@ export function CardPage({ shown, onBack, onSession, ...heard }: Props) {
         )}
       </div>
       {foot && <footer className="kp-foot">{foot}</footer>}
-    </main>
+    </>
   );
   if (!card)
     return frame("No longer waiting", <p>It was answered on your computer, or its session went on without it.</p>);
@@ -53,7 +60,8 @@ export function CardPage({ shown, onBack, onSession, ...heard }: Props) {
     return <Approval {...parts} detail={card.ask.detail} said={said} />;
   }
   if (card.ask.kind === "question") return <Questions {...parts} questions={card.ask.questions} />;
-  if (card.ask.kind === "pick") return <Pick {...parts} choices={card.ask.choices} />;
+  if (card.ask.kind === "pick")
+    return <Pick {...parts} choices={card.ask.choices} recommended={card.ask.recommended ?? null} />;
   return frame(card.title, <p>This one is answered in MoonVane on your computer.</p>);
 }
 
@@ -118,10 +126,19 @@ function Approval({ card, detail, said, busy, answer, frame }: Parts & { detail:
 }
 
 /** One choice of several, or with `many` one of those you can have together. */
-function Option(props: { title: string; line?: string | undefined; on: boolean; onPick: () => void }) {
+function Option(props: {
+  title: string;
+  line?: string | undefined;
+  recommended?: boolean;
+  on: boolean;
+  onPick: () => void;
+}) {
   return (
     <button type="button" className="kp-opt" aria-pressed={props.on} onClick={props.onPick}>
-      <span className="kp-name">{props.title}</span>
+      <span className="kp-opt-head">
+        <span className="kp-name">{props.title}</span>
+        {props.recommended && <span className="kp-rec">Recommended</span>}
+      </span>
       {props.line && <span className="kp-line">{props.line}</span>}
     </button>
   );
@@ -185,11 +202,26 @@ function Questions({ card, questions, busy, answer, frame }: Parts & { questions
   );
 }
 
-function Pick({ card, choices, busy, answer, frame }: Parts & { choices: { id: string; title: string }[] }) {
+function Pick({
+  card,
+  choices,
+  recommended,
+  busy,
+  answer,
+  frame,
+}: Parts & { choices: { id: string; title: string }[]; recommended: string | null }) {
   const [pick, setPick] = useState<string | null>(null);
   return frame(
     card.title,
-    choices.map((c) => <Option key={c.id} title={c.title} on={pick === c.id} onPick={() => setPick(c.id)} />),
+    choices.map((c) => (
+      <Option
+        key={c.id}
+        title={c.title}
+        recommended={recommended === c.id}
+        on={pick === c.id}
+        onPick={() => setPick(c.id)}
+      />
+    )),
     <Button variant="primary" disabled={busy || pick === null} onClick={() => pick !== null && void answer({ pick })}>
       Answer
     </Button>,
