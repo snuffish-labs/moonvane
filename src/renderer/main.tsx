@@ -2062,6 +2062,8 @@ function App({ views }: { views: SessionViews }) {
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
+    openCloud: openCloudWith(setNotice),
+    bringHome: (id) => void bringHome(id),
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2170,6 +2172,7 @@ function App({ views }: { views: SessionViews }) {
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
       onTheme={() => switchTheme(setNotice)}
+      onZoom={(zoom) => zoomApp(zoom, setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => openSettings()}
       onTour={() => openTour()}
@@ -2459,7 +2462,8 @@ function App({ views }: { views: SessionViews }) {
           sessions: order.rows.flatMap((r) => r.sessions),
           numbered: order.rows.map((r) => r.focus.id),
           visited,
-          session: bare ? null : session,
+          session,
+          reviewable: !bare,
           sessionName,
           openSurfaces: views.openSurfaces(),
           openSurface: (sessionId, surfaceId) => {
@@ -2481,9 +2485,12 @@ function App({ views }: { views: SessionViews }) {
           next,
           review: () => showOver("review"),
           shortcuts: () => setOverlay("shortcuts"),
+          feedback: () => bridge().feedback.ask(),
+          theme: () => switchTheme(setNotice),
           zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
           tour: openTour,
+          vimKeys: vim.vimKeys,
           keyMap: vim.keys,
         }}
       />
