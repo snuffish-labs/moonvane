@@ -606,6 +606,7 @@ export function installBridge(data: BridgeData): void {
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: async () => data.split ?? refused(),
       teammates: async () => data.teammates ?? refused(),
+      people: async () => data.teammates ?? [],
       createTasks: async () => data.tasksMade ?? refused(),
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: async ({ id }, upTo) => {

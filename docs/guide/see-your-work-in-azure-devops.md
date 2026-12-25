@@ -97,8 +97,9 @@ item again. To change anything but the discussion, press **Open in Azure DevOps*
 
 ## Reply to your team
 
-1. On an item's page or in **Threads**, press R and write. To name someone, type `@` and their name as the page shows it, such as
-   `@Anna L.`. That works for the people on the item: who made it, who has it, and who wrote in its discussion.
+1. On an item's page or in **Threads**, press R and write. To name someone, type `@` and the start of their
+   name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
+   or the project's own team for an item of another project. You can also write the whole name yourself.
 2. Press ⌘↵. A sheet shows the item, the comment and who gets an email. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 

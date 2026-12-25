@@ -251,6 +251,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Start a session from the work item, fix its failed build, or go to the session that is open",
         },
         { keys: "R", name: "Write in the discussion, on a work item's page and in Threads" },
+        { keys: "@", name: "Name someone, in a comment on a work item" },
         { keys: "M", name: "Move the work item to another state or sprint, from its page or the board" },
         { keys: "D", name: "Have Claude draft a reply, in Threads" },
         { keys: "P", name: "Show or hide the earlier messages of a long discussion, in Threads" },

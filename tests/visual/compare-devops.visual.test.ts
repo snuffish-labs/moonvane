@@ -313,6 +313,17 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     },
   },
   {
+    board: "item-mention",
+    data: items,
+    open: async (p) => {
+      await retries(p);
+      await ready(p);
+      await p.keyboard.press("r");
+      await p.keyboard.type("@jo");
+      await p.getByRole("option", { name: "Johanna Ek" }).waitFor();
+    },
+  },
+  {
     board: "item-move",
     data: items,
     open: async (p) => {

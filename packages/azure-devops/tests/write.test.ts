@@ -71,6 +71,8 @@ it("names nobody when it can't tell who is meant", () => {
   const anna = { id: ANNA, name: "Anna" };
   expect(mentionsIn("@Anna-Lena, can you?", [anna])).toEqual([]);
   expect(mentionsIn("@Anna, can you?", [anna, { id: YOU, name: "Anna" }])).toEqual([]);
+  // Capitals don't matter, and the text keeps its own.
+  expect(mentionsIn("Can you, @anna?", [anna])).toEqual([{ id: ANNA, name: "anna", at: 9 }]);
   // The same person twice is one.
   expect(mentionsIn("@Anna, can you?", [anna, { ...anna }])).toEqual([{ ...anna, at: 0 }]);
 });
