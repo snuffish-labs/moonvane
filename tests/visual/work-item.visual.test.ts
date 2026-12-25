@@ -85,7 +85,7 @@ it.each([
     // Text beside the list can be marked while the keys stay with the list.
     await window.getByText("When a card is declined for a temporary reason").click({ clickCount: 3 });
     expect(await window.evaluate(() => getSelection()?.toString())).toContain("When a card is declined");
-    expect(await window.evaluate(() => document.activeElement?.textContent)).toBe(`${ITEMS.item.title} #9012`);
+    expect(await window.evaluate(() => document.activeElement?.textContent)).toBe(ITEMS.item.title);
     await window.evaluate(() => getSelection()?.empty());
     await window.screenshot({ path: resolve(shots, `my-work-3440-${mode}.png`) });
     await check(window, "my work");
