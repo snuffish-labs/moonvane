@@ -109,9 +109,9 @@ async function receiptPicture(): Promise<File> {
   canvas.height = 360;
   const g = canvas.getContext("2d");
   if (!g) throw new Error("This browser can't draw the picture to paste");
-  g.fillStyle = "#ffffff";
+  g.fillStyle = "white";
   g.fillRect(0, 0, 640, 360);
-  g.fillStyle = "#1d1d1f";
+  g.fillStyle = "black";
   g.font = "600 28px sans-serif";
   g.fillText("Receipt, order 10482", 40, 60);
   g.font = "22px sans-serif";

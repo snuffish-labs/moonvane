@@ -14,10 +14,11 @@ export const CLOUD: FeatureGroup = {
       demonstration: {
         from: "a repository on GitHub",
         steps: [
+          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘N opens New session, and ⌘O then 1 picks the folder, shop-web.",
-            does: [{ press: "⌘N ⌘O 1" }],
-            shows: "Sprint board cleanup",
+            says: "⌘O picks the folder: shop-web.",
+            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            shows: "What’s next in shop-web?",
           },
           {
             says: "Where it runs has Run in cloud, since the repository is on GitHub.",
@@ -151,10 +152,11 @@ export const CLOUD: FeatureGroup = {
       demonstration: {
         from: "a repository on Azure DevOps",
         steps: [
+          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘N opens New session, and ⌘O then 1 picks shop-web, which is on Azure DevOps here.",
-            does: [{ press: "⌘N ⌘O 1" }],
-            shows: "Sprint board cleanup",
+            says: "⌘O picks shop-web, which is on Azure DevOps here.",
+            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            shows: "What’s next in shop-web?",
           },
           {
             says: "Run in cloud works the same. Pick it, and write the task.",

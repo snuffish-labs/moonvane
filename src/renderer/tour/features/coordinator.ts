@@ -14,10 +14,11 @@ export const COORDINATOR: FeatureGroup = {
       demonstration: {
         from: "no coordinator yet",
         steps: [
+          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘N opens New session, and ⌘O then 1 picks the folder, shop-web.",
-            does: [{ press: "⌘N ⌘O 1" }],
-            shows: "Sprint board cleanup",
+            says: "⌘O picks the folder: shop-web.",
+            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            shows: "What’s next in shop-web?",
           },
           {
             says: "Where it runs is a menu. Coordinate starts a session that splits up the work.",

@@ -1,11 +1,11 @@
 // What the demonstrations of the group Cloud sessions start from: the CSV export of shop-web's report list, which
 // claude.ai works on from 09:02 until it is brought home.
 
-import { homeBrief } from "../../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../../main/cloud/cloud-sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
 import {
+  CSV_BRIEF,
   CSV_DIFFS,
   cloudFolder,
   cloudRows,
@@ -84,15 +84,14 @@ export const starts: Record<string, () => Start> = {
   },
   "it is done": () => {
     const cloud = rows(rowsOf(csvDone));
-    const [csv] = rowsOf(csvDone);
     const [atHome] = csvHome.sessions;
-    if (!csv || !atHome) throw new Error("The CSV session isn't there");
+    if (!atHome) throw new Error("The CSV session isn't there");
     const answers = (bridge: MoonVaneBridge) => {
       bridge.cloud.on = cloud.on;
       bridge.cloud.home = async () => {
         list(csvHome.sessions);
         cloud.are(rowsOf(csvHome));
-        return { session: atHome.id, brief: homeBrief(csv, csvDone.cloudWork?.[csv.id] ?? null) };
+        return { session: atHome.id, brief: CSV_BRIEF };
       };
     };
     return {

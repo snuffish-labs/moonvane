@@ -86,8 +86,13 @@ export const STARTING: FeatureGroup = {
         from: "a session from a terminal",
         steps: [
           {
-            says: "The folder’s menu on New session has Resume a CLI session.",
-            does: [{ press: "⌘N ⌘O" }],
+            says: "⌘N opens New session.",
+            does: [{ press: "⌘N" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "⌘O opens the folder’s menu, which has Resume a CLI session.",
+            does: [{ press: "⌘O" }],
             shows: "Resume a CLI session…",
           },
           {

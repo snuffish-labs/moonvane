@@ -105,6 +105,25 @@ export const csvHome: BridgeData = {
   said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
 };
 
+/** What main has the session there told first (`homeBrief` in `src/main/cloud/cloud-home.ts`). */
+export const CSV_BRIEF = `This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.
+
+Its task was:
+
+Add a CSV export to the report list. Follow the PDF export and add tests.
+
+It pushed:
+
+${CSV_COMMITS.map((c) => `- ${c.sha} ${c.subject}`).join("\n")}
+
+Its draft pull request 482: https://github.com/acme/shop-web/pull/482
+
+It said it was done:
+
+The report list has a CSV export, with tests.
+
+Read what the branch changed since main, and tell me in a few lines where the work stands. Change nothing yet.`;
+
 /** The CSV session on Azure DevOps when its newest commit says that it is done, on board CL-azure-done. */
 export const csvOnAzure: BridgeData = {
   ...csvDone,
