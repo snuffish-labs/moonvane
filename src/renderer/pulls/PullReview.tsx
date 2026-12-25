@@ -16,7 +16,9 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
@@ -72,7 +74,7 @@ import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useS
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { useZen, ZenHead } from "./zen.js";
+import { arrowTab, useZen, ZenHead } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -244,6 +246,7 @@ function Thread({
   where,
   before = null,
   replies,
+  replyKey = false,
   onOpenFile,
 }: {
   thread: PullThread;
@@ -252,6 +255,7 @@ function Thread({
   /** The lines the thread is on as the diff shows them, for a suggested change in it; null where they aren't known. */
   before?: string[] | null;
   replies: Replies;
+  replyKey?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   return (
@@ -289,7 +293,7 @@ function Thread({
         <ReplyBox thread={thread.id} replies={replies} />
       ) : (
         <span>
-          <Button variant="quiet" onClick={() => replies.onWrite(true)}>
+          <Button variant="quiet" {...(replyKey ? { kbd: "R" } : {})} onClick={() => replies.onWrite(true)}>
             Reply
           </Button>
         </span>
@@ -318,7 +322,22 @@ function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
     if (text.trim()) replies.onAdd(text);
   };
   return (
-    <div className="kd-comment kd-review-box">
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons inside the reply box.
+    <div
+      className="kd-comment kd-review-box"
+      onKeyDown={(e) => {
+        // The review's own keys (Esc back, V, ⌘↵ Post) must not fire while a reply is being written.
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          add();
+        }
+      }}
+    >
       <textarea
         className="kd-review-input"
         aria-label={`Reply in thread ${thread}`}
@@ -326,15 +345,6 @@ function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
         autoFocus={replies.takesFocus}
         value={text}
         onChange={(e) => replies.onText(e.target.value)}
-        onKeyDown={(e) => {
-          // The review's own keys (Esc back, V, ⌘↵ Post) must not fire while a reply is being written.
-          e.stopPropagation();
-          if (e.key === "Escape") onCancel();
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            add();
-          }
-        }}
       />
       <span className="kd-review-box-actions">
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
@@ -379,6 +389,15 @@ function useShownRange(range: PushRange | null, stale: boolean): PushRange | nul
  * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
  * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
  */
+const anyNotes = (
+  rulerNotes: readonly RulerNote[],
+  all: readonly PullThread[],
+  drafts: readonly PullDraft[],
+  suggested: ReadonlySet<string>,
+) => rulerNotes.length > 0 || all.length > 0 || drafts.length > 0 || suggested.size > 0;
+const nonGeneratedCount = (files: readonly FileDiff[]) => files.filter((f) => !isGenerated(f)).length;
+const viewFocusOf = (tab: ReviewTab) => (tab === "files" ? { "data-view-focus": "" } : {});
+
 export function PullReview({
   pull,
   now,
@@ -820,10 +839,11 @@ export function PullReview({
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
   const totalSeen = progressOf(files, null, viewed, false).seen;
+  const finishDrafts = sendable.length + settling.settles.length;
   useReport(onReviewing, {
     id,
     title: pull.title,
-    drafts: drafts.length,
+    drafts: finishDrafts,
     viewed: totalSeen,
     all: toView(loaded, range),
     landed: at,
@@ -914,6 +934,7 @@ export function PullReview({
       chapter={narrow.narrow && chapterBlock}
       asked={listKeys.asked}
       ask={narrow.wide(asks.atFoot)}
+      openFile={openInCheckout}
     />
   );
   return (
@@ -921,7 +942,7 @@ export function PullReview({
       ref={root}
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
-      data-view-focus=""
+      {...viewFocusOf(tab)}
       data-narrow={narrow.narrow || undefined}
       data-room={narrow.room}
       tabIndex={-1}
@@ -965,7 +986,7 @@ export function PullReview({
             <HeadEnd
               onOverview={tab === "overview"}
               progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
-              drafts={sendable.length + settling.settles.length}
+              drafts={finishDrafts}
               mac={mac}
               onFinish={(vote) => setPosting({ vote })}
             />
@@ -973,7 +994,7 @@ export function PullReview({
           <ReviewTabs
             tab={tab}
             onTab={openTab}
-            files={files.length}
+            files={nonGeneratedCount(files)}
             threads={countOf(talk)}
             iterations={countOf(pushes)}
           />
@@ -989,6 +1010,7 @@ export function PullReview({
             changes={(r) => diff({ organization, repositoryId, id }, r)}
             pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
             onOpen={openPushes}
+            wrap={wrap}
           />
         )}
         {tab === "overview" && (
@@ -1015,6 +1037,7 @@ export function PullReview({
             pushed={pushed}
             onNew={openPushes}
             onFinish={() => setPosting({ vote: null })}
+            wrap={wrap}
           />
         )}
         {tab === "threads" && (
@@ -1028,12 +1051,15 @@ export function PullReview({
             onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
             now={now}
             me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
-            thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
+            thread={(t) => (
+              <Thread thread={t} now={now} replies={repliesOf(t)} replyKey onOpenFile={openMarkdownFile} />
+            )}
             onReply={(t) => repliesOf(t).onWrite(true)}
             settles={settling.settles}
             onSettle={settling.settle}
             onShow={showThread}
             onOpenFile={openInCheckout}
+            wrap={wrap}
           />
         )}
       </OtherTab>
@@ -1050,7 +1076,7 @@ export function PullReview({
       {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
       {askAlone(askBox, tab, files.length, loaded.state)}
       {tab === "files" && files.length > 0 && (
-        <>
+        <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files">
           <ReviewBody
             files={
               <WalkSlot
@@ -1097,6 +1123,7 @@ export function PullReview({
               acts={{ onToggle: toggle, ...commentActs, lines: (f) => lines(f.blob ?? "") }}
               writing={writing}
               notes={rulerNotes}
+              hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
               above={aboveFiles}
               narrowed={listed.length < files.length}
               onReveal={motions.unfold}
@@ -1137,8 +1164,8 @@ export function PullReview({
           >
             {askBox}
           </AskSheet>
-          <Tally left={suggestions.left} drafts={drafts.length} />
-        </>
+          <Tally left={suggestions.left} drafts={finishDrafts} />
+        </div>
       )}
       {peek.view}
       {goTo.palette({ files, chapters, current, lines })}
@@ -1173,7 +1200,11 @@ export function PullReview({
 
 /** What stands instead of the diffs, which have a find box of their own. */
 const OtherTab = ({ tab, children }: { tab: ReviewTab; children: ReactNode }) =>
-  tab === "files" ? null : <Findable>{children}</Findable>;
+  tab === "files" ? null : (
+    <div className="kd-pull-tabpanel" role="tabpanel" aria-label={`${tab[0]?.toUpperCase() ?? ""}${tab.slice(1)}`}>
+      <Findable>{children}</Findable>
+    </div>
+  );
 
 /**
  * What the review says above its tab: what couldn't be read, and on Files the notes with no file while there are no
@@ -1222,7 +1253,7 @@ function Notices(props: {
           Couldn't read the changes: {loaded.message}
         </p>
       )}
-      {loaded.state === "ready" && empty && <p className="kd-review-note">This pull request changes no files.</p>}
+      {loaded.state === "ready" && empty && <EmptyState scene="calm" line="This pull request changes no files." />}
     </>
   );
 }
@@ -1436,20 +1467,38 @@ function ReviewTabs(props: {
   iterations: number | null;
 }) {
   const { tab, onTab, files, threads, iterations } = props;
+  const list = useRef<HTMLDivElement>(null);
+  const labels: Record<ReviewTab, string> = {
+    overview: "Overview",
+    files: `Files · ${files}`,
+    threads: `Threads${threads === null ? "" : ` · ${threads}`}`,
+    iterations: `Iterations${iterations === null ? "" : ` · ${iterations}`}`,
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const next = arrowTab(e.key, REVIEW_TABS, tab);
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onTab(next);
+    const btn = list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[REVIEW_TABS.indexOf(next)];
+    btn?.focus();
+  };
   return (
-    <div className="kd-pull-tabs" role="tablist" aria-label="Review">
-      <button type="button" role="tab" aria-selected={tab === "overview"} onClick={() => onTab("overview")}>
-        Overview
-      </button>
-      <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => onTab("files")}>
-        Files · {files}
-      </button>
-      <button type="button" role="tab" aria-selected={tab === "threads"} onClick={() => onTab("threads")}>
-        Threads{threads === null ? "" : ` · ${threads}`}
-      </button>
-      <button type="button" role="tab" aria-selected={tab === "iterations"} onClick={() => onTab("iterations")}>
-        Iterations{iterations === null ? "" : ` · ${iterations}`}
-      </button>
+    <div className="kd-pull-tabs-bar">
+      <div ref={list} className="kd-pull-tabs" role="tablist" aria-label="Review" onKeyDown={onKeyDown}>
+        {REVIEW_TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            onClick={() => onTab(t)}
+          >
+            {labels[t]}
+          </button>
+        ))}
+      </div>
       <Kbd keys="⇥" />
     </div>
   );
@@ -1610,13 +1659,12 @@ function PostFoot({
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
-      <footer className="kd-review-foot kd-pull-keys">
-        {keys.map(([keys, what]) => (
-          <span key={what}>
-            {keys} {what}
-          </span>
-        ))}
-      </footer>
+      <KeysFooter
+        className="kd-review-foot kd-pull-keys"
+        hints={keys
+          .filter(([k]) => k !== "?")
+          .map(([k, what]): KeyHint => [k.includes(" ") ? k.split(" ") : [k], what])}
+      />
       {active && posting && (
         <PostSheet
           pull={pull}

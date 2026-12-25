@@ -41,12 +41,14 @@ session's name at the top opens; answer there what Claude waits on, and **Pull r
 left it.
 
 **Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
-Files when no comment is left to work through. To change code, fix it in a session.
+Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the two tabs. To change code,
+fix it in a session.
 
 ## Go through the comments
 
 Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how
-many comments there are to work through and how many are resolved. Press N or J for the next card, and K to go back.
+many comments there are to work through and how many are resolved. Press N, J or ↓ for the next card, K or ↑ to go
+back, and gg/G (or Home/End) for the ends. The footer lists the active shortcuts and ends with `?` for all keys.
 
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)

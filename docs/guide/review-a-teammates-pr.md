@@ -70,7 +70,9 @@ Tab and ⇧Tab step through **Everything**, **To review · n** and **Yours · n*
 Move with J and K, or go to the next one to review with N. The key bar at the foot shows **S start with Claude** only
 when one of your own pull requests is picked. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
 for **Start review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request).
-Esc in a review brings you back to its row, where J and K go on.
+Esc in a review brings you back to its row, where J and K go on. Inside a review, **Files · n** leaves out generated
+files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), definition peeks follow Settings ›
+*Wrap long lines*, and the Threads tab shows the **R** shortcut on **Reply**.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the panel says so, and you can start without it. If the read fails, the panel says why it stopped, and
