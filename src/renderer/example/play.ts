@@ -5,7 +5,7 @@ import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
-import { focused } from "./focus.js";
+import { focused, pointAt } from "./focus.js";
 
 /** How long what a step needs, or says must show, is waited for. */
 const MOST_WAIT_MS = 4000;
@@ -123,22 +123,64 @@ function press(init: KeyboardEventInit): void {
   on.dispatchEvent(new KeyboardEvent("keyup", init));
 }
 
-function click(el: HTMLElement): void {
+/** Moves the pointer onto `el`; what a mouse event there says of itself. */
+function point(el: HTMLElement) {
   el.scrollIntoView({ block: "nearest" });
   const box = el.getBoundingClientRect();
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-  const init = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, ...at };
+  const init = { bubbles: true, cancelable: true, composed: true, view: window, ...at };
   const pointer = { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true };
+  pointAt(el);
   el.dispatchEvent(new PointerEvent("pointerover", pointer));
   el.dispatchEvent(new MouseEvent("mouseover", init));
   el.dispatchEvent(new PointerEvent("pointermove", pointer));
   el.dispatchEvent(new MouseEvent("mousemove", init));
+  return { init, pointer };
+}
+
+/** Presses the mouse on `el`, for the `nth` time in a row. */
+function click(el: HTMLElement, nth = 1): void {
+  const { init, pointer } = point(el);
+  const mouse = { ...init, detail: nth };
   el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
-  if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
+  if (el.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 })))
     el.closest<HTMLElement>("button, a[href], input, textarea, select, summary, [tabindex]")?.focus();
   el.dispatchEvent(new PointerEvent("pointerup", pointer));
+  el.dispatchEvent(new MouseEvent("mouseup", mouse));
+  el.dispatchEvent(new MouseEvent("click", mouse));
+}
+
+function clickTwice(el: HTMLElement): void {
+  click(el);
+  click(el, 2);
+  el.dispatchEvent(new MouseEvent("dblclick", { ...point(el).init, detail: 2 }));
+}
+
+function openMenu(el: HTMLElement): void {
+  const { init } = point(el);
+  el.dispatchEvent(new MouseEvent("contextmenu", { ...init, button: 2, buttons: 2 }));
+}
+
+/** Selects `text` in `el` as a drag of the mouse over it does; the whole of `el` when it stands in several parts. */
+function select(text: string, el: Element): void {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const from = node.textContent?.indexOf(text) ?? -1;
+    if (from < 0) continue;
+    range.setStart(node, from);
+    range.setEnd(node, from + text.length);
+    break;
+  }
+  const { init, pointer } = point(el as HTMLElement);
+  el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 }));
+  const selection = getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  el.dispatchEvent(new PointerEvent("pointerup", pointer));
   el.dispatchEvent(new MouseEvent("mouseup", init));
-  el.dispatchEvent(new MouseEvent("click", init));
 }
 
 function write(text: string): void {
@@ -163,25 +205,32 @@ export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */
 export type Stage = { keys: KeyMap; happens: Record<string, () => void> };
 
-async function act(does: Act, { keys, happens }: Stage): Promise<void> {
-  if ("press" in does) {
-    for (const chip of does.press.split(" ")) {
-      // The app takes no answer to a card that has just come, as nobody has read it.
-      if (chip === "⌘↵") await wait(UNREAD_MS);
-      press(keyEvent(chip, keys));
-      await wait(BEAT_MS);
-    }
-    return;
+/** Does something with the mouse to the control `name`, once it is there. */
+async function on(name: string, region: string | undefined, mouse: (el: HTMLElement) => unknown): Promise<void> {
+  const control = () => {
+    const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
+    return within && called(name, CONTROLS, within);
+  };
+  mouse(await until(control, `“${name}” wasn't there to click.`));
+}
+
+async function pressAll(chips: string, keys: KeyMap): Promise<void> {
+  for (const chip of chips.split(" ")) {
+    // The app takes no answer to a card that has just come, as nobody has read it.
+    if (chip === "⌘↵") await wait(UNREAD_MS);
+    press(keyEvent(chip, keys));
+    await wait(BEAT_MS);
   }
-  if ("click" in does) {
-    const { click: name, in: region } = does;
-    const missing = `“${name}” wasn't there to click.`;
-    click(
-      await until(() => {
-        const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
-        return within && called(name, CONTROLS, within);
-      }, missing),
-    );
+}
+
+async function act(does: Act, { keys, happens }: Stage): Promise<void> {
+  if ("press" in does) await pressAll(does.press, keys);
+  else if ("click" in does) await on(does.click, does.in, does.twice ? clickTwice : click);
+  else if ("point" in does) await on(does.point, does.in, point);
+  else if ("menu" in does) await on(does.menu, does.in, openMenu);
+  else if ("select" in does) {
+    const { select: text } = does;
+    select(text, await until(() => withText(text), `“${text}” wasn't there to select.`));
   } else if ("write" in does) write(does.write);
   else {
     const happen = happens[does.happens];
