@@ -15,6 +15,8 @@ import type { FileDiff } from "@moonvane/core";
 import { fixMessage } from "../../../src/renderer/pulls/fix-message.js";
 import { reReviewDraft } from "../../../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
+import { CodeLooks } from "../../../src/renderer/review/code-look.js";
+import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import type { RingState } from "../../../src/ui/components/StatusRing.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 
@@ -345,6 +347,17 @@ describe("your pull request's files (#537)", () => {
     expect(fix).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Comments · 3" }));
     expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
+  });
+
+  it("lays the files out side by side when Settings says Split", async () => {
+    const look = { ...codeLookOf(DEFAULT_SETTINGS), diffLayout: "split" } as const;
+    const threads = vi.fn(() => Promise.resolve(THREADS));
+    const diff = vi.fn(() => Promise.resolve([CHANGED]));
+    render(<CodeLooks value={look}>{view(synced([pull()]), threads, {}, diff)}</CodeLooks>);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Work through comments/ })[0] as HTMLElement);
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    const file = await screen.findByRole("article", { name: "src/AdminTable.tsx" });
+    expect(file.querySelector(".kd-review-hunk")?.hasAttribute("data-split")).toBe(true);
   });
 
   it("opens on the files when every thread is resolved", async () => {

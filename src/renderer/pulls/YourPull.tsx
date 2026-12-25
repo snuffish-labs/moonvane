@@ -7,13 +7,14 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { CodeLooks } from "../review/code-look.js";
 import { FileDiffView } from "../review/FileDiffView.js";
 import { REVIEWERS, WithSidePanel } from "../review/panels.js";
 import { Avatar } from "./Avatar.js";
@@ -413,6 +414,7 @@ function YourFiles(props: {
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
 }) {
   const { pull, diff, lines, openFile } = props;
+  const { diffLayout } = useContext(CodeLooks);
   const { organization, repositoryId, id, head } = pull;
   const [files, setFiles] = useState<FilesLoading>({ state: "loading" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
@@ -447,7 +449,7 @@ function YourFiles(props: {
             folded={false}
             lines={() => lines(f.blob ?? "")}
             {...(openFile ? { onOpen: (line: number | null) => openFile(f.path, line) } : {})}
-            split={false}
+            split={diffLayout === "split"}
           />
         ))}
     </section>

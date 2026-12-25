@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -22,6 +23,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { isMac, typing } from "../keys.js";
 import { goToTop, useCodeField } from "./code-field.js";
+import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
@@ -166,7 +168,7 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 }
 
 /** How far a line's wrapped rows sit in: 4ch past its own indentation. */
-export const hangOf = (text: string): string => `${indentOf(text) + 4}ch`;
+export const hangOf = (text: string, tab: number): string => `${indentOf(text, tab) + 4}ch`;
 
 /** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
 function isWrapKey(e: KeyboardEvent): boolean {
@@ -188,12 +190,14 @@ function scrollLines(e: KeyboardEvent): boolean {
 }
 
 /**
- * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a file
+ * A file's Wrap: its unified lines wrap as Settings says until W or the header's Wrap switches them here; split lines always wrap, and a file
  * that shows no lines (folded, or binary) shows no Wrap.
  */
 function useWrap(split: boolean, folded: boolean, binary: boolean) {
-  const [wrap, setWrap] = useState(true);
-  const toggle = () => setWrap(!wrap);
+  const { wrapLines } = useContext(CodeLooks);
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const wrap = picked ?? wrapLines;
+  const toggle = () => setPicked(!wrap);
   return {
     // The article's data-wrap, which the CSS wraps by.
     data: wrap && !split ? true : undefined,
@@ -453,6 +457,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
+  const { tabWidth } = useContext(CodeLooks);
   const wrap = useWrap(split, folded, file.binary);
   useStayOnFold(article, folded);
   useHoveredName(article);
@@ -515,7 +520,7 @@ export function FileDiffView(props: FileDiffProps) {
         // Drawn afresh once an input method wrote in the lines.
         key={`${side} ${writes}`}
         className="kd-review-row"
-        style={{ "--hang": hangOf(l.text), "--guides": `${guides}ch` } as CSSProperties}
+        style={{ "--hang": hangOf(l.text, tabWidth), "--guides": `${guides}ch` } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
         {...range.row(l, side, spot, commentable)}
         // The new side's line, which the sticky scroll line follows.
@@ -567,7 +572,7 @@ export function FileDiffView(props: FileDiffProps) {
 
   // Lines only change when the whole list is replaced, so a line's place is its identity.
   const rows = (ls: readonly Line[], key: string, hunk?: Hunk) => {
-    const columns = guidesOf(ls);
+    const columns = guidesOf(ls, tabWidth);
     const guides = new Map(ls.map((l, i) => [l, columns[i] ?? 0]));
     const guidesAt = (l: Line) => guides.get(l) ?? 0;
     return split
@@ -721,7 +726,7 @@ export function FileDiffView(props: FileDiffProps) {
                 // The rows, plain and unseen, until they are drawn: a wrapped line takes the height it will take, so the
                 // scrollbar and jumps stay where they will be.
                 <div className="kd-review-rows-later" aria-hidden="true" inert>
-                  {!large && laterRows(h.lines, split, file.status === "deleted")}
+                  {!large && laterRows(h.lines, split, file.status === "deleted", tabWidth)}
                 </div>
               )}
             </div>
@@ -736,10 +741,10 @@ export function FileDiffView(props: FileDiffProps) {
 }
 
 /** A line before it is drawn: its text alone, where its drawn row puts it, so it takes the height it will take. */
-const later = (l: Line, deleted: boolean) => (
+const later = (l: Line, deleted: boolean, tab: number) => (
   <div
     className="kd-review-later"
-    style={{ "--hang": hangOf(l.text) } as CSSProperties}
+    style={{ "--hang": hangOf(l.text, tab) } as CSSProperties}
     // The line along the file, which the overview ruler scrolls to.
     data-line={deleted ? l.old : l.new}
   >
@@ -748,14 +753,14 @@ const later = (l: Line, deleted: boolean) => (
 );
 
 /** A hunk's lines before they are drawn, unified or in the split's pairs. */
-function laterRows(ls: readonly Line[], split: boolean, deleted: boolean) {
+function laterRows(ls: readonly Line[], split: boolean, deleted: boolean, tab: number) {
   // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
-  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l, deleted)}</Fragment>);
+  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l, deleted, tab)}</Fragment>);
   return splitRows(ls).map((r, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
     <Fragment key={i}>
-      {r.left ? later(r.left, deleted) : <div className="kd-review-empty" />}
-      {r.right ? later(r.right, deleted) : <div className="kd-review-empty" />}
+      {r.left ? later(r.left, deleted, tab) : <div className="kd-review-empty" />}
+      {r.right ? later(r.right, deleted, tab) : <div className="kd-review-empty" />}
     </Fragment>
   ));
 }

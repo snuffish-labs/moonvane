@@ -217,6 +217,10 @@
   --ring-lg: 16px; /* menu bar */
   --pill-h: 20px;
   --diff-row: 20px;
+  --code-size: var(
+    --text-base
+  ); /* the diffs' code, with --diff-row and --tab-width as Settings › Code and diffs has them */
+  --tab-width: 8;
   --diff-head: 22px; /* a hunk's head, a gap's button and the sticky scroll line, between the rows */
   --dot: 6px; /* the mark on a line Claude has a suggestion on */
   --diff-bar: 3px; /* the bar at an added or removed line's left edge */
