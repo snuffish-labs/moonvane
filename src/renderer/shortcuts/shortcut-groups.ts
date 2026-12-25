@@ -118,6 +118,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "Session",
       rows: [
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
+        { keys: modKey(mac, "S", true), name: "Maximize the stage or the plan beside the chat, or restore it" },
         { keys: modKey(mac, "R"), name: "Rename the session" },
         { keys: modKey(mac, "D"), name: "Mark the session done, or not done" },
         { keys: modKey(mac, "A", true), name: "Show the subagents" },

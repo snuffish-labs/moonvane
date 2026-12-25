@@ -2007,6 +2007,62 @@ describe("panes side by side", () => {
     await leader("w", "f");
     await says("Nothing stands beside this chat to maximize");
   });
+
+  it("toggles the plan pane with Ctrl+Shift+S from the message box even with Vim keys off", async () => {
+    await open(
+      { sessions: two, plans: { b: plan } },
+      {
+        onVimKeys: (fn) => {
+          fn({
+            vimKeys: false,
+            modeChip: false,
+            leaveField: "esc",
+            leaderPause: 400,
+            hintLetters: "home-row",
+            listWrap: false,
+            hlPanes: "after-space",
+            keys: { leader: "Space", hints: "f", command: ":" },
+          });
+          return () => undefined;
+        },
+      },
+    );
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    const box = await waitFor(
+      () => document.querySelector<HTMLTextAreaElement>('[data-session="b"] .kd-composer-box') as HTMLTextAreaElement,
+    );
+    act(() => box.focus());
+    await act(async () => void fireEvent.keyDown(box, { key: "S", ctrlKey: true, shiftKey: true }));
+    expect(covered()).toBe(true);
+    expect(document.activeElement).toBe(planPane());
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.activeElement as Element, { key: "S", ctrlKey: true, shiftKey: true }),
+    );
+    expect(covered()).toBe(false);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("reopens a hidden stage straight into fullscreen with Ctrl+Shift+S", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [coordinator] });
+    const overview = () => screen.queryByRole("region", { name: "Overview" });
+    await waitFor(() => expect(overview()).not.toBeNull());
+    await click(/^Hide stage/);
+    expect(overview()).toBeNull();
+    const box = document.querySelector<HTMLTextAreaElement>('[data-session="b"] textarea') as HTMLTextAreaElement;
+    act(() => box.focus());
+    await act(async () => void fireEvent.keyDown(box, { key: "S", ctrlKey: true, shiftKey: true }));
+    expect(overview()).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(".kd-session-chat")?.hidden).toBe(true);
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.activeElement as Element, { key: "S", ctrlKey: true, shiftKey: true }),
+    );
+    expect(document.querySelector<HTMLElement>(".kd-session-chat")?.hidden).toBe(false);
+    expect(document.activeElement).toBe(box);
+  });
 });
 
 describe("a cloud session", () => {

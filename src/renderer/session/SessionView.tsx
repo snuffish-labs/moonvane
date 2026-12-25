@@ -99,6 +99,20 @@ function useRefused(client: SessionClient, refused: string | null, draft: string
   }, [client, refused, draft, setDraft]);
 }
 
+const hasStageOf = (stage: StageSlot | undefined, snap: ReturnType<SessionClient["surfaces"]["getSnapshot"]>) =>
+  stage !== undefined || snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
+
+function toggleStageMaximize(
+  hasStage: boolean,
+  hidden: boolean,
+  setHidden: (v: boolean) => void,
+  setMax: (update: (prev: boolean) => boolean) => void,
+): void {
+  if (!hasStage) return;
+  setHidden(false);
+  setMax((prev) => hidden || !prev);
+}
+
 export function SessionView({
   sessionId,
   client,
@@ -137,16 +151,16 @@ export function SessionView({
   const stagePaneRef = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
 
-  const hasStageContent =
-    stage !== undefined ||
-    surfaceSnap.stage.length > 0 ||
-    surfaceSnap.pinned.length > 0 ||
-    surfaceSnap.streaming !== null;
+  const hasStageContent = hasStageOf(stage, surfaceSnap);
   const showStage = hasStageContent && !stageHidden;
   // Over the chat, which stays mounted: a half-written message is still there on Restore.
   const maximized = showStage && stageMaximized;
-  const toggleMaximized = useCallback(() => setStageMaximized((prev) => !prev), []);
-  useCoversChat(maximized && visible, stagePaneRef, toggleMaximized);
+  const restoreMaximized = useCallback(() => setStageMaximized(false), []);
+  const toggleMaximized = useCallback(
+    () => toggleStageMaximize(hasStageContent, stageHidden, setStageHidden, setStageMaximized),
+    [hasStageContent, stageHidden],
+  );
+  useCoversChat(maximized && visible, stagePaneRef, restoreMaximized);
 
   // A stage that closes or hides gives the chat back, and comes back beside it.
   useEffect(() => {
@@ -284,7 +298,11 @@ export function SessionView({
   return (
     <SourceReviewContext.Provider value={sourceReview}>
       <SurfaceWorkersContext.Provider value={subagents}>
-        <div className="kd-session-view" style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}>
+        <div
+          className="kd-session-view"
+          data-has-stage={hasStageContent || undefined}
+          style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
+        >
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
           <div ref={containerRef} className="kd-session-split" inert={showStarting}>
             <Finding.Provider value={finding}>

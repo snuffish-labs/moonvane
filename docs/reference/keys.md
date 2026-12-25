@@ -33,7 +33,7 @@ settings are in [Settings › Vim](settings.md#vim).
 **The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
 (`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
 blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen,
-and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
+and `⌘K` and `:` expose active-surface commands (`:stage`, `:maximize`, `:surface-next`, `:surface-comment`, `:surface-diff`,
 `:surface-accept`, `:surface-copy`). `⌘K` also has Pin active surface and Unpin pinned surface.
 
 ## Everywhere
@@ -106,6 +106,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | Keys | Does |
 | --- | --- |
 | ⇧⌘R | Show the Review tab, or the session |
+| ⇧⌘S | Maximize the stage or the plan beside the chat, or restore it |
 | ⌘R | Rename the session |
 | ⌘D | Mark the session done, or not done |
 | ⇧⌘A | Show the subagents |

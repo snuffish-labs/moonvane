@@ -113,7 +113,7 @@ Claude ticks shows at once.
 Press it to show or hide the **Plan pane** beside the chat. It names the plan file and lists each phase as Done, Under
 way, Handed off, Next or Not started; this session's row is filled and has the tokens its context holds. A phase that
 wrote a handoff shows the tokens it used and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the
-row for **Open handoff**. **Hide plan** hides the pane; **Maximize** gives the phases the whole session until **Restore**
+row for **Open handoff**. **Hide plan** hides the pane; **Maximize** (⇧⌘S) gives the phases the whole session until **Restore** (⇧⌘S)
 or Esc.
 
 ## When a phase is done

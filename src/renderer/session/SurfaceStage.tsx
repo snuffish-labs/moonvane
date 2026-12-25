@@ -8,6 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
 import { Folded } from "../find/unfold.js";
+import { isMac, modKey } from "../keys.js";
 import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
@@ -136,15 +137,16 @@ export function StageTools({
   onMaximize?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
 }) {
+  const maxKey = modKey(isMac(), "S", true);
   return (
     <>
       {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
       {/* Last, so Restore comes where Maximize was, under the pointer. */}
       {onMaximize &&
         (maximized ? (
-          <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
+          <StageTool label="Restore" Icon={Minimize2} kbd={maxKey} onClick={onMaximize} />
         ) : (
-          <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
+          <StageTool label="Maximize" Icon={Maximize2} kbd={maxKey} onClick={onMaximize} />
         ))}
     </>
   );

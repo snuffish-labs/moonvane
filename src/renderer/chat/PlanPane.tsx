@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isMac, modKey } from "../keys.js";
 import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { MaximizeIcon } from "../window/MaximizeIcon.js";
 import { useCoversChat } from "../window/maximize.js";
@@ -87,7 +88,12 @@ export function PlanPane(props: {
         <Button variant="quiet" onClick={props.onHide}>
           Hide plan
         </Button>
-        <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
+        <Button
+          variant="quiet"
+          aria-label={maximized ? "Restore" : "Maximize"}
+          kbd={modKey(isMac(), "S", true)}
+          onClick={onMaximize}
+        >
           <MaximizeIcon maximized={maximized} />
           {maximized ? "Restore" : "Maximize"}
         </Button>

@@ -146,7 +146,7 @@ import { useCloses } from "./window/closes.js";
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
-import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
+import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
@@ -1351,7 +1351,7 @@ function maximizeIn(
 ): void {
   if (what === "pane") pane.toggle(session);
   else if (plan.isBeside(session)) plan.maximize();
-  else if (stageShows(session)) dispatchSurfaceCommand({ kind: "maximize-stage" }, session);
+  else if (stageShows(session) || stageAvailable(session)) dispatchSurfaceCommand({ kind: "maximize-stage" }, session);
   else notice("Nothing stands beside this chat to maximize");
 }
 
@@ -1991,7 +1991,8 @@ function App({ views }: { views: SessionViews }) {
   const handoffAt = useHandoffAt(plan !== null, setNotice);
   const planSide = usePlanSide(plan !== null, session, covered);
   const maximize = (what: Maximize) => {
-    if (session !== null) maximizeIn(session, what, pane, planSide, setNotice);
+    if (session !== null && !covered && (what === "pane" || !shown?.starting))
+      maximizeIn(session, what, pane, planSide, setNotice);
   };
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
