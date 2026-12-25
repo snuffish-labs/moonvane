@@ -590,7 +590,9 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   (`--control-md` and `--space-1`), with no tile and no hairline; the picked row and the one under the pointer are on
   `--surface-high` with `--radius-1`. Cells stay on one line and end in an ellipsis. The title is cut to one line
   while the panel shows it whole; without the panel it wraps to two lines and is cut after them, with its number
-  beside its first line.
+  beside its first line. A state that asks something of you is weight 600 in its colour: a failed build in
+  `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
+  tone falls under AA on `--surface-high` in Latte.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.

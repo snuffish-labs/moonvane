@@ -1088,7 +1088,7 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV4.** My work as one-line rows with the group at the left edge
   ([#1678](https://github.com/snuffish-labs/moonvane/issues/1678)).
 
-- **DV4b.** A comment that waits puts its item under Needs you in My work
+- ✓ **DV4b.** A comment that waits puts its item under Needs you in My work
   ([#1691](https://github.com/snuffish-labs/moonvane/issues/1691)).
 
 - **DV5.** The sprint's items as one-line rows, their tasks in the panel

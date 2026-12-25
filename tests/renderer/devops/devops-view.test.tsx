@@ -228,11 +228,11 @@ it("groups your items by what their state means, by its own name, with its type 
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], [], {}))).toEqual({
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], [], {}, []))).toEqual({
     lead: "Nothing to start right now.",
     rest: null,
   });
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], [], {}))).toEqual({
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], [], {}, []))).toEqual({
     lead: "Nothing in progress, 1 to start next.",
     rest: null,
   });
@@ -344,7 +344,15 @@ function showBeside(work: Work) {
     sumUp: vi.fn(),
   };
   const view = (now: Work) => (
-    <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />
+    <View
+      work={now}
+      now={NOW}
+      items={items}
+      {...OTHERS}
+      discussions={discussed([])}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+    />
   );
   const { rerender } = render(view(work));
   return { asked, later: (now: Work) => rerender(view(now)) };
@@ -405,33 +413,85 @@ it("has no panel beside My work in a narrow window, where Enter opens the page a
   expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
 });
 
-it("shows the comment that waits for you in the panel, with Not now on X and Move on M, each asking first", async () => {
-  vi.stubGlobal("matchMedia", windowAt(1440));
+/** A discussion on item `id` where Anna asks you something. */
+function asks(id: number, mention: Discussion["mention"] = "old"): Discussion {
   const created = new Date(NOW - 2 * 3_600_000).toISOString();
-  const waits: Discussion = {
-    ...{ organization: "shop", project: "Payments", id: 1, type: "Task", title: "Item 1", waits: "you" },
+  return {
+    ...{ organization: "shop", project: "Payments", id, type: "Task", title: `Item ${id}`, waits: "you" },
     comments: [{ id: 1, author: { name: "Anna Lind" }, text: said("In which language?"), created, edited: false }],
     with: { name: "Anna Lind" },
     comment: { id: 1, author: { name: "Anna Lind" }, text: "In which language?", created },
-    url: "https://dev.azure.com/shop/Payments/_workitems/edit/1",
-    mention: "old",
+    url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+    mention,
   };
+}
+const discussed = (items: Discussion[]): Discussions => ({
+  ...{ state: "synced", at: new Date(NOW).toISOString(), items, failures: [] },
+  ...{ error: null, signInRefused: false, offline: false, next: null },
+});
+
+it("lists an item with a comment that waits for you under Needs you, by who asks, until you say Not now", () => {
+  const work = read([item(1, 1), item(2, 2), item(3, 3)]);
+  const view = (items: Discussion[] | null) => (
+    <View
+      work={work}
+      now={NOW}
+      items={ITEMS}
+      {...OTHERS}
+      discussions={items ? discussed(items) : { state: "syncing" }}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+    />
+  );
+  // Your items are read before their discussions, whose first read still decides which row the view opens on.
+  const { rerender } = render(view(null));
+  expect(screen.getByRole("button", { name: "Item 1" }).getAttribute("aria-current")).toBe("true");
+  rerender(view([asks(2)]));
+  expect(screen.getByRole("heading", { name: "1 needs you: a comment." })).toBeTruthy();
+  expect(screen.getByText("Then 2 in progress.")).toBeTruthy();
+  const needs = screen.getByRole("region", { name: /^Needs you, 1/ });
+  expect(within(needs).getByRole("listitem").textContent).toBe("Item 2#2Anna Lind asks youSprint 512d");
+  // It stands there only, and is the row the view opens on.
+  expect(screen.getAllByRole("button", { name: "Item 2" })).toHaveLength(1);
+  expect(within(needs).getByRole("button", { name: "Item 2" }).getAttribute("aria-current")).toBe("true");
+  expect(within(screen.getByRole("region", { name: /^In progress, 2/ })).getAllByRole("listitem")).toHaveLength(2);
+  rerender(view([asks(2, "aside")]));
+  expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
+  expect(screen.getByRole("heading", { name: "3 in progress." })).toBeTruthy();
+});
+
+it("counts comments and failed builds in its sentence, and an item with both is one row", () => {
+  const items = [item(1, 1), item(2, 2), item(3, 3), item(4, 4, { category: "proposed" })];
+  const groups = groupWork(items, NOW, [], [failed({ items: [1] })], {}, [asks(1), asks(2), asks(3)]);
+  expect(groups[0]).toMatchObject({ title: "Needs you", items: [{ id: 2 }, { id: 3 }], failed: [{ item: { id: 1 } }] });
+  expect(headline(groups)).toEqual({
+    lead: "3 need you: 2 comments and a failed build.",
+    rest: "Then 1 to start next.",
+  });
+  expect(headline(groupWork(items, NOW, [], [], {}, [asks(1), asks(2)])).lead).toBe("2 need you: comments.");
+  // The row of one with a session opens the session, so it stays where it is.
+  const withClaude = groupWork(items, NOW, [session("a")], [], {}, [asks(2), asks(3)]);
+  expect(withClaude.map((g) => [g.title, g.items.map((i) => i.id)]).slice(0, 2)).toEqual([
+    ["Needs you", [3]],
+    ["With Claude", [2]],
+  ]);
+});
+
+it("shows the comment that waits for you in the panel, with Not now on X and Move on M, each asking first", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  const waits = asks(1);
   const onSetAside = vi.fn();
   const states = vi.fn(async () => [{ name: "In test", category: "inProgress" as const }]);
   const move = vi.fn();
   const sprints = async () => [];
   const items = { ...ITEMS, read: async ({ id }: WorkItemKey) => details(id), states, sprints, move };
-  const at = new Date(NOW).toISOString();
   render(
     <View
       work={read([item(1, 1), item(2, 2)])}
       now={NOW}
       items={items}
       {...OTHERS}
-      discussions={{
-        ...{ state: "synced", at, items: [waits], failures: [] },
-        ...{ error: null, signInRefused: false, offline: false, next: null },
-      }}
+      discussions={discussed([waits])}
       onSetAside={onSetAside}
       onReadNow={vi.fn()}
       onSignIn={vi.fn()}
@@ -696,6 +756,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
     <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
       <MyWork
         builds={[]}
+        waiting={[]}
         kept={{}}
         onKeep={vi.fn()}
         unfolded={null}
@@ -973,12 +1034,12 @@ const rowsOf = (group: RegExp) => within(screen.getByRole("region", { name: grou
 
 it("says how many need you before the rest, and only that when nothing else is yours", () => {
   const items = [item(1, 1), item(2, 2, { category: "proposed" }), item(3, 3)];
-  expect(headline(groupWork(items, NOW, [], [failed({ items: [1] }), failed({ items: [3], id: 6 })], {}))).toEqual({
-    lead: "2 need you: builds failed.",
+  expect(headline(groupWork(items, NOW, [], [failed({ items: [1] }), failed({ items: [3], id: 6 })], {}, []))).toEqual({
+    lead: "2 need you: failed builds.",
     rest: "Then 1 to start next.",
   });
-  expect(headline(groupWork([item(1, 1)], NOW, [], [failed({ items: [1] })], {}))).toEqual({
-    lead: "1 needs you: a build failed.",
+  expect(headline(groupWork([item(1, 1)], NOW, [], [failed({ items: [1] })], {}, []))).toEqual({
+    lead: "1 needs you: a failed build.",
     rest: null,
   });
 });
@@ -989,7 +1050,7 @@ it("lists an item whose build failed first, and opens it in place to why, with a
   const build = failed();
   const { onFix, onStart } = showFailed([build]);
   // What needs you is the sentence; the rest of your work follows it, quieter.
-  expect(screen.getByRole("heading", { name: "1 needs you: a build failed." })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "1 needs you: a failed build." })).toBeTruthy();
   expect(screen.getByText("Then 1 in progress.")).toBeTruthy();
   const [row] = rowsOf(/^Needs you, 1/) as [HTMLElement];
   expect(row.textContent).toContain("✗ Build failed");

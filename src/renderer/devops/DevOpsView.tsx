@@ -79,7 +79,7 @@ import { type SprintState, useSprint } from "./sprint/useSprint.js";
 import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { Threads } from "./threads/Threads.js";
-import { threadWords, waitingCount } from "./threads/words.js";
+import { standing, threadWords, waitingCount, waitsForYou } from "./threads/words.js";
 import { saidBy, WorkBand } from "./WorkBand.js";
 import { ageSince, agoSince } from "./when.js";
 import { Claude, ItemMark, OpenSession, useClaude, useStartKey, type WithClaude } from "./with-claude.js";
@@ -210,7 +210,13 @@ type Rows = {
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
 
 /** Whether a row of `groups` opens in place. */
-const unfoldable = (groups: readonly WorkGroup[]) => groups.some((g) => g.title === NEEDS || g.title === OLD);
+const unfoldable = (groups: readonly WorkGroup[]) => groups.some((g) => g.failed.length > 0 || g.title === OLD);
+
+/** The discussions that wait for you, which put their items under Needs you; null until they are read or can't be. */
+const waitingIn = (discussions: Discussions): readonly Discussion[] | null => {
+  if (discussions.state === "syncing") return null;
+  return discussions.state === "synced" ? discussions.items.filter(waitsForYou) : [];
+};
 
 const WIDE = "(min-width: 2000px)";
 
@@ -228,22 +234,27 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 /** My work's share of the view beside an item, in percent: five parts of eleven at first. */
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
-export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
-  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, onFix, onLate } =
-    props;
+export function MyWork(
+  props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
+) {
+  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold } = props;
+  const { onFix, onLate } = props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
-  const groups = groupWork(mine, now, sessions, builds, kept);
+  const waiting = props.waiting ?? [];
+  const groups = groupWork(mine, now, sessions, builds, kept, waiting);
   const rows = groups.flatMap(keysOf);
   const shownKey = rows.find((key) => key === picked) ?? rows[0];
   const shown = mine.find((i) => keyOf(i) === shownKey);
-  // Picked from the start, so a later read that puts another row first doesn't change the item beside the list.
+  // Picked from the start, so a later read that puts another row first doesn't change the item beside the list. The
+  // discussions' first read may still put an item under Needs you, so the pick waits for it.
+  const settled = props.waiting !== null;
   useEffect(() => {
-    if (shownKey !== undefined) onPick(shownKey);
-  }, [shownKey, onPick]);
+    if (shownKey !== undefined && settled) onPick(shownKey);
+  }, [shownKey, settled, onPick]);
   const split = useRef<HTMLDivElement>(null);
   const toPicked = useCallback(
     () => split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
@@ -337,6 +348,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
             {g.title === OLD && g.items.map(oldRow)}
             {(g.title === OLD ? [] : g.items).map((i) => {
               const session = sessionFor(i, sessions);
+              const waits = g.title === NEEDS && waiting.find((d) => keyOf(d) === keyOf(i));
               return (
                 <ListRow
                   key={keyOf(i)}
@@ -355,7 +367,15 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
                   onKeyDown={startKey(i)}
                   columns={columns}
                   cells={[
-                    session ? <OpenSession key="session" session={session} /> : i.state,
+                    waits ? (
+                      <span key="asks" className="kd-work-asks">
+                        {standing(waits)}
+                      </span>
+                    ) : session ? (
+                      <OpenSession key="session" session={session} />
+                    ) : (
+                      i.state
+                    ),
                     sprintOf(i),
                     ageSince(i.changed, now),
                   ]}
@@ -465,12 +485,14 @@ function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens
 
 /** Whether My work has a row that opens in place. */
 function opensIn(
-  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "now" | "claude" | "builds">,
+  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "discussions" | "now" | "claude" | "builds">,
   kept: Rows["kept"] | null,
 ) {
-  const { work, now, claude, builds } = props;
+  const { work, discussions, now, claude, builds } = props;
   return (
-    work.state === "synced" && kept !== null && unfoldable(groupWork(work.items, now, claude.sessions, builds, kept))
+    work.state === "synced" &&
+    kept !== null &&
+    unfoldable(groupWork(work.items, now, claude.sessions, builds, kept, waitingIn(discussions) ?? []))
   );
 }
 
@@ -696,7 +718,9 @@ function ReadPage(
       {...actions}
     >
       {/* Without what you kept, a row would stand in the wrong group first, and the wrong one be picked. */}
-      {work.state === "synced" && kept && <MyWork mine={work.items} readAt={work.at} kept={kept} {...rows} />}
+      {work.state === "synced" && kept && (
+        <MyWork mine={work.items} waiting={waitingIn(discussions)} readAt={work.at} kept={kept} {...rows} />
+      )}
     </Body>
   );
 }

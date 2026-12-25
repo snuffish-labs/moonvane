@@ -13,7 +13,10 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
 
 - **Needs you.** The latest build on one of your branches failed, and the build is for this item. A failed build that is
-  for none of your items stands here by its branch.
+  for none of your items stands here by its branch. An item with a comment that waits for you stands here too, and its
+  row says who asks. Answer in the panel beside the list (R), or press X for Not now, and it goes back to its group. In
+  a window without the panel, press Enter to open the item and answer there. An item with a session open stays under
+  With Claude.
 - **With Claude.** A session you started from it is open. Press S to go to it.
 - **In progress.** You or someone else started it.
 - **Next.** Nobody has started it.
