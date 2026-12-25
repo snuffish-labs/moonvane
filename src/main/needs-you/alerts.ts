@@ -113,6 +113,10 @@ function inQuietHours(quiet: QuietHours, at: Date): boolean {
   return start <= end ? now >= start && now < end : now >= start || now < end;
 }
 
+/** The notice that a session finished, among those of the entries. */
+const FINISHED = "finished\0";
+const finishKey = (sessionId: string) => `${FINISHED}${sessionId}`;
+
 /** How often it looks whether you left an entry waiting in front of you. */
 const LOOK_AGAIN_MS = 30_000;
 
@@ -138,7 +142,7 @@ export type NoticeHandle = {
 
 export type AlertSettings = Pick<
   Settings,
-  "dockIcon" | "dockBadge" | "dockBounce" | "sound" | "quietHours" | "notifications"
+  "dockIcon" | "dockBadge" | "dockBounce" | "sound" | "quietHours" | "notifications" | "finishNotices"
 >;
 
 export type AlertsHost = {
@@ -147,12 +151,14 @@ export type AlertsHost = {
   setDockIcon(file: string): void;
   bounceDock(type: "informational" | "critical"): void;
   chime(): void;
+  /** A coordinator started the session, and hears how its turns went in your place. */
+  hasCoordinator(sessionId: string): boolean;
   /** The computer is locked, or nobody has touched it for a while. */
   leftAlone(): boolean;
   /** Something came that needs you, for the phones that want to know. */
   tellPhones(entry: Counted): void;
   updateTray(count: number, entries: readonly TrayEntry[]): void;
-  /** Opens an entry of Needs you by its id. */
+  /** Brings the window forward on an entry of Needs you, or on a session, by its id. */
   jumpTo(id: string): void;
   windowState(): WindowState | null;
   isAnyWindowFocused(): boolean;
@@ -204,10 +210,32 @@ export class Alerts {
 
   /** A session's turn started or ended, for the Dock icon; `own` for one it took by itself, whose end is no news. */
   onTurn(sessionId: string, started: boolean, own = false): void {
-    if (started) this.working.add(sessionId);
+    if (started) {
+      this.working.add(sessionId);
+      this.closeNotice(finishKey(sessionId));
+    }
     // Green until any MoonVane window is looked at; a turn that ends in front of the user needs no signal.
-    else if (this.working.delete(sessionId) && !own && !this.host.isAnyWindowFocused()) this.doneUnseen = true;
+    else if (this.working.delete(sessionId) && !own && !this.host.isAnyWindowFocused()) {
+      this.doneUnseen = true;
+      this.notifyFinish(sessionId);
+    }
     this.applyDock();
+  }
+
+  /** Says that a session is done with its turn, when Settings › Needs you & alerts asks for it. */
+  private notifyFinish(sessionId: string): void {
+    const s = this.host.readSettings();
+    if (!s.finishNotices || this.quiet() || this.host.hasCoordinator(sessionId)) return;
+    // The window plays the chime, so without one the system's own sound has to do.
+    const chime = s.sound === "chime" && this.host.windowState() !== null;
+    if (chime) this.host.chime();
+    this.showNotice(finishKey(sessionId), {
+      title: this.host.sessionName(sessionId),
+      // A turn also ends on a question in the chat, or on an error.
+      body: "Claude is done for now. Click to see how it went.",
+      silent: chime,
+      onClick: () => this.host.jumpTo(sessionId),
+    });
   }
 
   /** A session's background work started, or the last of it ended. */
@@ -220,6 +248,9 @@ export class Alerts {
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
     for (const ids of [this.working, this.background]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
+    }
+    for (const key of [...this.notices.keys()]) {
+      if (key.startsWith(FINISHED) && !list.some((s) => finishKey(s.id) === key)) this.closeNotice(key);
     }
     this.applyDock();
     this.refreshTray();

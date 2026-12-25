@@ -51,6 +51,7 @@ import type { FolderNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
+import { allCount } from "../helpers/all-count.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -193,6 +194,7 @@ export function withEntries(data: BridgeData): BridgeData {
   const entries = new Entries(
     () => {},
     (id) => data.sessions.find((s) => s.id === id)?.title ?? id,
+    allCount,
   );
   entries.onCards(cardsOf(data.waiting), [], []);
   entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
@@ -499,6 +501,7 @@ export function installBridge(data: BridgeData): void {
       zoom: refused,
       removeRule: refused,
       forgetFolder: refused,
+      effort: refused,
       repos: async () => [],
       neverRead: refused,
       readAgain: refused,

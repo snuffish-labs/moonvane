@@ -1268,6 +1268,20 @@ describe("a card in Needs you", () => {
     expect(screen.getByRole("button", { name: /^Allow/ })).toBeTruthy();
   });
 
+  it("opens the session a notification says has finished, not the next card", async () => {
+    let jump: (id: string | null) => void = () => undefined;
+    const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
+      jump = fn;
+      return () => undefined;
+    };
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { onJump } });
+    await press("0", { ctrlKey: true });
+    await screen.findByRole("heading", { name: "Needs you" });
+    await act(async () => jump("a"));
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
+    expect(front()).toBe("Session a");
+  });
+
   it("allows with Ctrl+Enter, but not under a sheet, where that key is the sheet's", async () => {
     const hold = vi.fn(async () => 5000);
     await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });

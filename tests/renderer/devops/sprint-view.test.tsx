@@ -349,6 +349,19 @@ it("follows another of your teams from the header", async () => {
   expect(read).toHaveBeenCalledTimes(2);
 });
 
+it("keeps the team beside the tabs on every tab, and names five keys with the way to all of them", async () => {
+  await show(readOf(sprint()));
+  const head = () => screen.getByRole("tablist").closest("header") as HTMLElement;
+  const foot = () => screen.getByText("all keys").closest("footer")?.textContent;
+  expect(within(head()).getByRole("link", { name: "Open in Azure DevOps" })).toBeTruthy();
+  expect(foot()).toBe("JKnext, previousLHopen, close here[]sprint before, after↵openSstart with Claude?all keys");
+  fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
+  expect(screen.getByRole("tab", { name: /^My work/ }).getAttribute("aria-selected")).toBe("true");
+  expect(within(head()).getByRole("button", { name: "Team: shop / Payments" })).toBeTruthy();
+  expect(within(head()).getByRole("heading", { name: "Payments" })).toBeTruthy();
+  expect(foot()).toBe("JKnext, previous↵openSstart with ClaudeUstand-up?all keys");
+});
+
 it("shows no team's sprint as another's while the new one can't be read", async () => {
   const { follow } = await show(readOf(sprint()), new Error("Azure DevOps answered 503."));
   await act(() => follow(OTHER));

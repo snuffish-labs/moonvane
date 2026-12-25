@@ -30,6 +30,7 @@ import {
 } from "@moonvane/azure-devops";
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
+import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
@@ -857,6 +858,7 @@ const alerts = new Alerts({
   setDockIcon: (file) => app.dock?.setIcon(nativeImage.createFromPath(join(root, "assets", "icons", file))),
   bounceDock: (type) => app.dock?.bounce(type),
   chime: () => win?.webContents.send(NEEDS_YOU_CHIME),
+  hasCoordinator: (id) => sessions?.list().some((s) => s.id === id && s.startedBy !== undefined) ?? false,
   leftAlone: () => powerMonitor.getSystemIdleState(LEFT_ALONE_S) !== "active",
   tellPhones: (e) => {
     if (!settingsStore.current.phone) return;
@@ -886,6 +888,10 @@ const entries = new Entries(
     keepAwake.look();
   },
   (id) => sessionMeta(id).sessionName,
+  () => {
+    const { countComments: comments, countMentions: mentions, countBuilds: builds } = settingsStore.current;
+    return { comments, mentions, builds };
+  },
 );
 
 const needsYou = new NeedsYou(
@@ -1324,11 +1330,18 @@ const settingsStore = new MainSettings({
     keepAwake.look();
     pushSetupChecks();
   },
-  onQueueSettingsChanged: () => needsYou.recount(),
+  onQueueSettingsChanged: () => {
+    // First, while it still has the list as you saw it, so the notices of what no longer counts close.
+    entries.recount();
+    needsYou.recount();
+  },
   onReadSettingsChanged: () => {
     devOps.readSettingsChanged();
     sessions?.stopUnreadable();
   },
+  onClaudeDefaultsChanged: () => invalidateModelLabel(),
+  claudeModels,
+  env: process.env,
   repositories,
   loginItem: {
     get: () => app.getLoginItemSettings().openAtLogin,
@@ -1426,10 +1439,25 @@ const claudeAccount = new ClaudeAccountStore({
   verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, token)),
   onChange: () => {
     invalidateModelLabel();
+    // Which models there are follows the plan you sign in with.
+    modelList = null;
+    settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
     pushSetupChecks();
     limits.forget();
   },
 });
+
+/** Claude Code's model list, asked for once while MoonVane runs: it takes a Claude Code process. */
+let modelList: Promise<ModelInfo[]> | null = null;
+function claudeModels(): Promise<ModelInfo[]> {
+  modelList ??= claudeSources(buildSdkEnv(process.env, claudeAccount.token()))
+    .models()
+    .catch((err: unknown) => {
+      modelList = null;
+      throw err;
+    });
+  return modelList;
+}
 
 /** What names a repository Claude may read from, for Settings › Accounts' Per-repo opt out. */
 function repositories(): NamedRepo[] {

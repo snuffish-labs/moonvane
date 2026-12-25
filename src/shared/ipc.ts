@@ -65,6 +65,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
+  EffortLevel,
   PermissionMode,
   RecentFolder,
   SessionMatch,
@@ -248,6 +249,11 @@ export type Project = RecentFolder & {
   /** Whether its new sessions start in a new worktree unless you pick another place; absent outside git. */
   newWorktree?: boolean;
 };
+/**
+ * The model new sessions start on, in words, the effort kept for it (as the file has it; null: Claude Code's own) and
+ * those it takes. `forced` is the one `CLAUDE_CODE_EFFORT_LEVEL` puts over it, if set.
+ */
+export type DefaultEffort = { model: string; level: string | null; levels: EffortLevel[]; forced?: string };
 export type SettingKey =
   | "theme"
   | "textSize"
@@ -262,6 +268,7 @@ export type SettingKey =
   | "launchAtLogin"
   | Switch
   | "model"
+  | "effort"
   | "defaultMode"
   | "usageWarning"
   | "undoWindow"
@@ -293,6 +300,8 @@ export type SettingsBridge = {
   set(key: SettingKey, value: string | null): Promise<void>;
   /** Steps the text size, which is every window's zoom, by 10 points, or puts it back to 100%. */
   zoom(zoom: Zoom): Promise<void>;
+  /** The default model's effort; asking takes a moment, as only Claude Code knows which model an alias is today. */
+  effort(): Promise<DefaultEffort>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */

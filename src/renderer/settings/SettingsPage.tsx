@@ -1,7 +1,7 @@
 // Settings in the main window (plan SE2): what SettingsView shows and changes, asked of main.
 
 import { useEffect, useState } from "react";
-import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
+import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { Accounts } from "./Accounts.js";
@@ -35,11 +35,14 @@ export function SettingsPage(props: {
       .settings.projects()
       .then(setProjects, (err: unknown) => setProjects({ error: errorText(err) }));
   }, []);
+  const claude = settings?.claude;
+  const effort = useDefaultEffort(claude);
   if (!settings) return null;
   return (
     <SettingsView
       {...props}
       settings={settings}
+      effort={effort}
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
@@ -59,4 +62,26 @@ export function SettingsPage(props: {
       onAbout={() => bridge().settings.about()}
     />
   );
+}
+
+/**
+ * The default model's effort, read again with each change to Claude Code's settings. The one shown stays meanwhile,
+ * unless another model was picked.
+ */
+function useDefaultEffort(claude: SettingsSnapshot["claude"] | undefined) {
+  const [read, setRead] = useState<{ model: string | null; effort: DefaultEffort | { error: string } } | null>(null);
+  const model = claude && !("error" in claude) ? claude.model : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `claude` is new with each change, also one of the effort.
+  useEffect(() => {
+    if (model === undefined) return;
+    let current = true;
+    const show = (effort: DefaultEffort | { error: string }) => current && setRead({ model, effort });
+    bridge()
+      .settings.effort()
+      .then(show, (err: unknown) => show({ error: errorText(err) }));
+    return () => {
+      current = false;
+    };
+  }, [claude, model]);
+  return read?.model === model ? (read?.effort ?? null) : null;
 }

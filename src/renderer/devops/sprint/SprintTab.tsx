@@ -1,4 +1,4 @@
-// DevOps' Sprint tab (plan DO3): the head with the team's name, and what the page shows for the sprint as last read.
+// DevOps' Sprint tab (plan DO3): what the page shows for the sprint as last read, and what the head says of it.
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import type { SprintBridge } from "../../../shared/ipc.js";
@@ -16,7 +16,6 @@ import type { Sending } from "./Board.js";
 import { sprintStatus } from "./progress.js";
 import { SprintNav, stepFrom } from "./SprintNav.js";
 import { SprintView } from "./SprintView.js";
-import { TeamMenu } from "./TeamMenu.js";
 import { nameAt, type SprintState } from "./useSprint.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -24,7 +23,8 @@ const mac = navigator.userAgent.includes("Macintosh");
 /** How what shows was read, for the head and the band. */
 export type ReadAt = Pick<SprintState, "at" | "reading" | "error"> & { read: unknown };
 
-function readWhen({ read, reading, error, at }: ReadAt, now: number): string {
+/** When the sprint or the items that show were read, in the head's words. */
+export function sprintReadWhen({ read, reading, error, at }: ReadAt, now: number): string {
   if (reading) return "reading…";
   return read ? `${error ? "read" : "synced"} ${agoSince(at, now)}` : "not read";
 }
@@ -52,51 +52,10 @@ export function sprintWords(state: SprintState): TabWords {
   return { crumb: "Sprint", status: read.team ? "No sprint" : "No team followed" };
 }
 
-/** The head while a team's sprint or all its items show: the team's name, and the menu that follows another. */
-export function SprintHead(props: {
-  state: ReadAt;
-  team: Team | null;
-  /** The project's page in Azure DevOps that lists what shows. */
-  page: string;
-  now: number;
-  bridge: SprintBridge;
-  /** Whether the menu of teams is open. */
-  picking: boolean;
-  onPicking: (picking: boolean) => void;
-  onFollow: (team: Team) => void;
-  onSettings: () => void;
-}) {
-  const { state, team, page, now, bridge, picking, onPicking, onFollow, onSettings } = props;
-  if (!team)
-    return (
-      <header className="kd-work-head">
-        <h1 className="kd-work-title">DevOps</h1>
-      </header>
-    );
+/** A page of the team's project in Azure DevOps. */
+export function teamPage(team: Team, page: string): string {
   const [organization, project] = [team.organization, team.projectId].map(encodeURIComponent);
-  return (
-    <header className="kd-work-head">
-      <h1 className="kd-work-title">{team.name}</h1>
-      <TeamMenu
-        team={team}
-        teams={bridge.teams}
-        open={picking}
-        onOpen={onPicking}
-        onFollow={onFollow}
-        onSettings={onSettings}
-      />
-      <span className="kd-work-read">{readWhen(state, now)}</span>
-      <a
-        className="kd-button"
-        data-variant="secondary"
-        href={`https://dev.azure.com/${organization}/${project}/${page}`}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Open in Azure DevOps ↗
-      </a>
-    </header>
-  );
+  return `https://dev.azure.com/${organization}/${project}/${page}`;
 }
 
 /** Why the sprint or the items that show are from an earlier read. */

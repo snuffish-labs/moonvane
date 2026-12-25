@@ -5,9 +5,10 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
 import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
+import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
-import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
+import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
@@ -30,14 +31,20 @@ import { inGit } from "../sessions/session-folder.js";
 import type { SessionItem } from "../sessions/sessions.js";
 import {
   claudeChangeOf,
+  effortOf,
   readClaudeDefaults,
   readDefaultMode,
+  readEffort,
   readProjectOverrides,
+  SAVED_EFFORTS,
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { editorLink } from "./editor.js";
 import { readKeyMap, rebind, watchKeyMap, writeKeyMap } from "./key-map.js";
 import { setAutostart } from "./login-item.js";
+
+/** The settings that change what Needs you lists, or its order. */
+const QUEUE_KEYS = ["countScreens", "countComments", "countMentions", "countBuilds", "queueOrder"] as const;
 
 /** How many projects Settings › Projects lists. */
 const PROJECTS = 30;
@@ -90,6 +97,12 @@ export interface MainSettingsDeps {
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
   onReadSettingsChanged: () => void;
+  /** The model or effort new sessions start on changed, in Claude Code's settings. */
+  onClaudeDefaultsChanged: () => void;
+  /** Claude Code's model list, with what each alias resolves to now. */
+  claudeModels: () => Promise<ModelInfo[]>;
+  /** The environment sessions get, whose model and effort go before Claude Code's settings. */
+  env: Record<string, string | undefined>;
   repositories: () => NamedRepo[];
   loginItem: {
     get: () => boolean;
@@ -117,6 +130,8 @@ export class MainSettings {
   private stopKeyWatch: (() => void) | null = null;
   // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
   private queue: Promise<unknown> = Promise.resolve();
+  /** The model whose effort Settings last showed, so a pick there is never saved for another one. */
+  private effortShownFor: string | null = null;
   /** Inserted CSS key per window for Settings' Density, Code font, Accent and Text size, removed on the next change. */
   private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
 
@@ -291,7 +306,7 @@ export class MainSettings {
     this.deps.onSettingsChanged();
     this.applyToWindows(change);
     this.tellMain(change);
-    if ("countScreens" in change || "queueOrder" in change) this.deps.onQueueSettingsChanged();
+    if (QUEUE_KEYS.some((k) => k in change)) this.deps.onQueueSettingsChanged();
     if ("readCode" in change || "neverRead" in change) this.deps.onReadSettingsChanged();
   }
 
@@ -369,6 +384,41 @@ export class MainSettings {
       keyMap: this.keyMap,
       keysFile: tilde(this.keysFile()),
     };
+  }
+
+  /** The model new sessions start on, by its full id: what the environment says goes before Claude Code's file. */
+  private async defaultModel() {
+    const [{ model }, models] = await Promise.all([
+      readClaudeDefaults(this.claudeSettingsFile()),
+      this.deps.claudeModels(),
+    ]);
+    const found = resolveModel(models, this.deps.env.ANTHROPIC_MODEL || model || "default");
+    // Claude Code keeps an effort by the full id; under an alias nothing would read it.
+    if (!found.id.startsWith("claude-")) throw new Error(`Claude Code doesn't say which model ${found.name} is`);
+    return found;
+  }
+
+  /** The default model with the effort Claude Code keeps for it, for Settings › Sessions. */
+  async defaultEffort(): Promise<DefaultEffort> {
+    const { id, name, row } = await this.defaultModel();
+    // A model that isn't in the list may take any: Claude Code runs it at the nearest one it has.
+    const takes = row ? (row.supportedEffortLevels ?? []) : SAVED_EFFORTS;
+    const level = await readEffort(this.claudeSettingsFile(), id);
+    const forced = this.deps.env.CLAUDE_CODE_EFFORT_LEVEL;
+    this.effortShownFor = id;
+    return { model: name, level, levels: SAVED_EFFORTS.filter((e) => takes.includes(e)), ...(forced && { forced }) };
+  }
+
+  /** Saves the default model's effort where Claude Code keeps it. Call inside `inTurn`. */
+  private async setDefaultEffort(value: unknown): Promise<void> {
+    const level = effortOf(value);
+    const { id, name } = await this.defaultModel();
+    if (this.effortShownFor !== null && id !== this.effortShownFor) {
+      await this.pushSettings();
+      throw new Error(`The default model is ${name} now. Pick its effort again.`);
+    }
+    await writeClaudeDefault(this.claudeSettingsFile(), { effort: { model: modelKey(id), level } });
+    this.deps.onClaudeDefaultsChanged();
   }
 
   /** Sends the page a fresh snapshot, for Settings. */
@@ -542,7 +592,10 @@ export class MainSettings {
     return this.inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
       const keys = this.keyMapChange(key, value);
-      if (claude) await writeClaudeDefault(this.claudeSettingsFile(), claude);
+      if (claude) {
+        await writeClaudeDefault(this.claudeSettingsFile(), claude);
+        this.deps.onClaudeDefaultsChanged();
+      } else if (key === "effort") await this.setDefaultEffort(value);
       else if (key === "launchAtLogin") await this.setLaunchAtLogin(value);
       else if (keys) await this.saveKeyMap(keys);
       else if (key === "neverRead") {

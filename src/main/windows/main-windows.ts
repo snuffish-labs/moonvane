@@ -376,9 +376,12 @@ export function zoomKey(input: WindowInputEvent, platform: NodeJS.Platform): Zoo
   return input.key === "-" ? "out" : null;
 }
 
-/** Where macOS draws the traffic lights at `zoom`: 12px tall, in the middle of the 40px title bar as zoomed. */
+/**
+ * Where macOS puts the traffic lights at `zoom`: in the middle of the 40px title bar as zoomed. Their buttons are 16px
+ * tall around a 12px light, as measured on a Mac.
+ */
 export function trafficLightsAt(zoom: number): { x: number; y: number } {
-  return { x: 16, y: Math.round(20 * zoom - 6) };
+  return { x: 16, y: Math.round(20 * zoom - 8) };
 }
 
 /** Builds MoonVane's application menu template. */

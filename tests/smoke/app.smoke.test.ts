@@ -777,9 +777,12 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(badge).toBe(0);
     await dockBadge.click();
     await expect.poll(badge).toBe(before);
-    // The bounce is its own pick now, kept apart from the badge.
-    await settings.getByText("Until seen", { exact: true }).click();
-    await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
+    // The bounce is its own pick now, kept apart from the badge. Only a Mac has a Dock.
+    const bounce = settings.getByText("Until seen", { exact: true });
+    if (isMac) {
+      await bounce.click();
+      await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
+    } else expect(await bounce.count()).toBe(0);
     // Advanced copies the same diagnostics as Help's menu.
     await app.evaluate(({ clipboard }) => clipboard.writeText(""));
     await settings.getByRole("button", { name: "Advanced", exact: true }).click();

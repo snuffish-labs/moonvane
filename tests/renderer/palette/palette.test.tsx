@@ -281,6 +281,9 @@ describe("the palette", () => {
     expect(none.some((i) => i.label === "Show the Review tab")).toBe(false);
     expect(none.some((i) => i.label === "Toggle surface stage")).toBe(false);
     expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
+    // Nor the settings only a Mac has.
+    expect(none.some((i) => i.label === "Dock icon")).toBe(false);
+    expect(paletteItems(context()).some((i) => i.label === "Dock icon")).toBe(true);
   });
 
   it("lists past sessions' screens, which reopen their session, and decisions, which open in History", () => {

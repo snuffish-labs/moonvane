@@ -598,7 +598,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       title: "MoonVane",
       show: false,
       titleBarStyle: "hiddenInset",
-      trafficLightPosition: { x: 16, y: 14 },
+      trafficLightPosition: { x: 16, y: 12 },
       webPreferences: {
         preload: join(h.root, "dist", "preload", "preload.cjs"),
         contextIsolation: true,
@@ -1262,9 +1262,9 @@ describe("openSettings, fromSettings, and setMenu", () => {
     mac.windows.createWindow(PAGE_URL);
     for (const zoom of [0.75, 1, 1.5]) mac.windows.placeTrafficLights(zoom);
     expect(mac.createdWindows[0]?.buttonPositions).toEqual([
-      { x: 16, y: 9 },
-      { x: 16, y: 14 },
-      { x: 16, y: 24 },
+      { x: 16, y: 7 },
+      { x: 16, y: 12 },
+      { x: 16, y: 22 },
     ]);
     const linux = createHarness({ platform: "linux" });
     linux.windows.createWindow(PAGE_URL);

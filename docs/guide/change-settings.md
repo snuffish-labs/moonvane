@@ -25,7 +25,7 @@ Under **Appearance**:
 - **Density**, **Text size** and **Code font** change how much fits on screen. Text size zooms the whole app, from 75 to
   150 percent. ⌘+ and ⌘− (Ctrl elsewhere) step it from anywhere by 10, and **Actual size** in the View menu, or
   **Zoom to actual size** in the palette, goes back to 100.
-- **Dock icon** follows the theme, or stays on one look.
+- **Dock icon**, on a Mac, follows the theme, or stays on one look.
 - **Working spinner** picks how a working session's Crescent Vane moves; Still keeps it still.
 - **Reduce motion** follows the system, or turns motion down in every window.
 
@@ -33,8 +33,9 @@ Under **Appearance**:
 
 Under **Sessions**:
 
-1. Pick the **Model** and **Permission mode** a session starts on when you don't pick one. These two rows carry a
-   `~/.claude` chip: they are Claude Code's own settings, so the `claude` command starts on them too.
+1. Pick the **Model**, **Effort** and **Permission mode** a session starts on when you don't pick one. These rows carry
+   a `~/.claude` chip: they are Claude Code's own settings, so the `claude` command starts on them too. Claude Code
+   keeps an effort for each model, so the row says which model yours is for.
 2. Pick what happens **At the end of a phase** of a plan, and when to **Suggest a handoff at**, as
    [run a plan as phases](run-a-plan-as-phases.md) explains.
 3. Under **Coordinator**, pick how many **Sessions at a time** run of those a coordinator started. The others wait their
@@ -65,10 +66,13 @@ Under **Needs you & alerts**:
 ![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts.png#gh-dark-mode-only)
 ![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts-latte.png#gh-light-mode-only)
 
-- **What counts.** Whether screens waiting for a pick join the queue, and its order: least sure first, then oldest,
-  or oldest first.
-- **When something arrives.** The badge on the app icon, whether the Dock bounces once or until you look, system
-  notifications, a chime, and quiet hours when only the badge changes.
+- **What counts.** Whether screens waiting for a pick join the queue, and which news from Azure DevOps does: comments
+  on your pull requests, mentions and failed builds. What you turn off is still in DevOps and Pull requests. Then the
+  queue's order: least sure first, then oldest, or oldest first.
+- **When something arrives.** The badge on the app icon, whether a Mac's Dock bounces once or until you look, system
+  notifications, a chime, and quiet hours when only the badge changes. **Tell me when a session finishes** sends a
+  notification when Claude is done while MoonVane is out of sight; it is off until
+  you turn it on, and a coordinator's sessions tell their coordinator instead.
 - **Answering.** The status ring in the menu bar, and the **Undo window**: how long an answer waits before it goes, so
   U can take it back.
 - **Usage.** At what share of a plan window's use its meter, at the foot of the sidebar, turns amber.

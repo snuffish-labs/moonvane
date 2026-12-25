@@ -1811,7 +1811,8 @@ function App({ views }: { views: SessionViews }) {
     if (to) go(to);
   };
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
-  const land = (id: string | null) => next({ id });
+  const land = (id: string | null) =>
+    id !== null && sessions.some((s) => s.info.id === id) ? go({ view: "session", id }) : next({ id });
   const jump = useRef(land);
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);

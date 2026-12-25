@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
@@ -60,6 +61,11 @@ function fakeLookTarget(): LookTarget & {
   };
 }
 
+const model = (value: string, resolvedModel: string): ModelInfo => ({
+  ...{ value, resolvedModel, displayName: value, description: "" },
+  supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+});
+
 function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const root = tempDir("kladler-main-settings-");
   const home = join(root, "home");
@@ -92,6 +98,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
+  const onClaudeDefaultsChanged = vi.fn();
   const unregisterJump = vi.fn();
   const applyStatusRing = vi.fn();
   const openPath = vi.fn(async () => "");
@@ -130,6 +137,14 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
+    onClaudeDefaultsChanged,
+    env: {},
+    claudeModels: async () => [
+      model("default", "claude-opus-5-6"),
+      model("opus", "claude-opus-5-6"),
+      model("sonnet", "claude-sonnet-5-6"),
+      { value: "haiku", resolvedModel: "claude-haiku-4-5-20251001", displayName: "haiku", description: "" },
+    ],
     repositories: () => [],
     loginItem: {
       get: () => loginOpen,
@@ -169,6 +184,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
+    onClaudeDefaultsChanged,
     unregisterJump,
     applyStatusRing,
     openPath,
@@ -228,6 +244,7 @@ describe("MainSettings", () => {
     await h.store.set("coordinatorTurns", "60");
     await h.store.set("coordinatorDollars", "50");
     await h.store.set("queueOrder", "oldest");
+    await h.store.set("countBuilds", "off");
     await h.store.set("readCode", "off");
     await h.store.set("statusRing", "off");
     await h.store.set("systemJump", "off");
@@ -238,7 +255,7 @@ describe("MainSettings", () => {
     expect(h.usageWarnings).toEqual([90]);
     expect(h.handoffAts).toEqual([70]);
     expect(h.limits).toHaveBeenCalledTimes(4);
-    expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(1);
+    expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(2);
     expect(h.onReadSettingsChanged).toHaveBeenCalledTimes(1);
     expect(h.applyStatusRing).toHaveBeenCalledTimes(1);
     expect(h.unregisterJump).toHaveBeenCalledTimes(1);
@@ -641,5 +658,93 @@ describe("MainSettings errors", () => {
     expect(h.store.current.reduceMotion).toBe("on");
     expect(h.target.emulated).toEqual([]);
     expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
+
+describe("the default model's effort", () => {
+  const claudeFile = (h: ReturnType<typeof harness>) => join(h.home, ".claude", "settings.json");
+  const read = (h: ReturnType<typeof harness>) => JSON.parse(readFileSync(claudeFile(h), "utf8"));
+
+  it("is kept in Claude Code's file for the model the default stands for, and nothing else there changes", async () => {
+    const h = harness();
+    mkdirSync(dirname(claudeFile(h)), { recursive: true });
+    const modelSettings = {
+      "claude-opus-5-6": { autoCompactWindow: "auto" },
+      "claude-opus-5-5": { effortLevel: "low" },
+    };
+    writeFileSync(claudeFile(h), JSON.stringify({ theme: "dark", modelSettings }));
+    const levels = ["low", "medium", "high", "xhigh"];
+    expect(await h.store.defaultEffort()).toEqual({ model: "Opus 5.6", level: null, levels });
+
+    await h.store.set("effort", "xhigh");
+    expect(read(h)).toEqual({
+      theme: "dark",
+      modelSettings: { ...modelSettings, "claude-opus-5-6": { autoCompactWindow: "auto", effortLevel: "xhigh" } },
+    });
+    expect(await h.store.defaultEffort()).toMatchObject({ level: "xhigh" });
+    // What home and New session say of the default model is asked anew.
+    expect(h.onClaudeDefaultsChanged).toHaveBeenCalledOnce();
+
+    // Another default model has an effort of its own.
+    await h.store.set("model", "sonnet");
+    expect(await h.store.defaultEffort()).toEqual({ model: "Sonnet 5.6", level: null, levels });
+
+    await h.store.set("model", null);
+    await h.store.defaultEffort();
+    await h.store.set("effort", null);
+    expect(read(h)).toEqual({ theme: "dark", modelSettings });
+  });
+
+  it("offers none for a model that takes none, and refuses one Claude Code doesn't keep", async () => {
+    const h = harness();
+    await h.store.set("model", "haiku");
+    expect(await h.store.defaultEffort()).toEqual({ model: "Haiku 4.5", level: null, levels: [] });
+    await expect(h.store.set("effort", "max")).rejects.toThrow("The effort must be one of low, medium, high, xhigh");
+  });
+
+  it("follows the environment, as the sessions do", async () => {
+    const env = { ANTHROPIC_MODEL: "sonnet", CLAUDE_CODE_EFFORT_LEVEL: "max" };
+    const h = harness({ env });
+    expect(await h.store.defaultEffort()).toMatchObject({ model: "Sonnet 5.6", forced: "max" });
+    await h.store.set("effort", "low");
+    expect(read(h)).toEqual({ modelSettings: { "claude-sonnet-5-6": { effortLevel: "low" } } });
+  });
+
+  it("isn't saved for another model than the one it was shown for", async () => {
+    const h = harness();
+    await h.store.defaultEffort();
+    mkdirSync(dirname(claudeFile(h)), { recursive: true });
+    writeFileSync(claudeFile(h), '{"model":"sonnet"}');
+    await expect(h.store.set("effort", "high")).rejects.toThrow("The default model is Sonnet 5.6 now");
+    expect(read(h)).toEqual({ model: "sonnet" });
+    // Settings reads it again, and the next pick is for Sonnet.
+    expect(h.snapshots).not.toHaveLength(0);
+    await h.store.defaultEffort();
+    await h.store.set("effort", "high");
+    expect(read(h).modelSettings).toEqual({ "claude-sonnet-5-6": { effortLevel: "high" } });
+  });
+
+  it("isn't saved when Claude Code doesn't say which model the default is", async () => {
+    const h = harness({ claudeModels: async () => [{ value: "default", displayName: "Default", description: "" }] });
+    await expect(h.store.set("effort", "high")).rejects.toThrow("Claude Code doesn't say which model Default is");
+    expect(existsSync(claudeFile(h))).toBe(false);
+  });
+
+  it("shows one MoonVane doesn't offer, and takes the file's one effort from an older model too", async () => {
+    const h = harness();
+    mkdirSync(dirname(claudeFile(h)), { recursive: true });
+    writeFileSync(claudeFile(h), '{"model":"claude-opus-4-7","effortLevel":"max"}');
+    expect(await h.store.defaultEffort()).toMatchObject({ model: "Opus 4.7", level: "max" });
+    await h.store.set("effort", null);
+    expect(read(h).effortLevel).toBeUndefined();
+    expect(await h.store.defaultEffort()).toMatchObject({ level: null });
+  });
+
+  it("never writes over a part of the file it can't read", async () => {
+    const h = harness();
+    mkdirSync(dirname(claudeFile(h)), { recursive: true });
+    writeFileSync(claudeFile(h), '{"modelSettings": []}');
+    await expect(h.store.set("effort", "low")).rejects.toThrow('"modelSettings" is not an object');
+    expect(readFileSync(claudeFile(h), "utf8")).toBe('{"modelSettings": []}');
   });
 });

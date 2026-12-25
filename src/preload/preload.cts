@@ -403,6 +403,7 @@ const bridge: MoonVaneBridge = {
     zoom: (zoom) => ipcRenderer.invoke("settings:set", "zoom", zoom),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),
     forgetFolder: (cwd) => ipcRenderer.invoke("settings:set", "forgetFolder", cwd),
+    effort: () => ipcRenderer.invoke("settings:effort"),
     repos: () => ipcRenderer.invoke("settings:repos"),
     neverRead: (key) => ipcRenderer.invoke("settings:set", "neverRead", key),
     readAgain: (key) => ipcRenderer.invoke("settings:set", "readAgain", key),

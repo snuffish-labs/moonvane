@@ -490,7 +490,7 @@ export interface ServeSettingsDeps<HandleEvent> {
   fromSettings: (e: HandleEvent) => boolean;
   settingsStore: Pick<
     MainSettings,
-    "projects" | "setProject" | "openKeyMap" | "snapshot" | "set" | "checkRepoKey" | "setRepoCheckout"
+    "projects" | "setProject" | "defaultEffort" | "openKeyMap" | "snapshot" | "set" | "checkRepoKey" | "setRepoCheckout"
   >;
   repositories: () => NamedRepo[];
   revealLogs: () => void;
@@ -539,6 +539,10 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for MoonVane's page");
     return settingsStore.snapshot();
+  });
+  ipcMain.handle("settings:effort", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:effort is only for MoonVane's page");
+    return settingsStore.defaultEffort();
   });
   ipcMain.handle("settings:repos", (e) => {
     if (!fromSettings(e)) throw new Error("settings:repos is only for MoonVane's page");
