@@ -40,3 +40,10 @@ export function gapLines(gap: Gap, lines: readonly string[]): Line[] {
     out.push({ kind: "context", text: lines[n - 1] ?? "", old: n + gap.offset, new: n });
   return out;
 }
+
+/** The lines of a file's gaps that are open, by the hunk each gap is before. */
+export type OpenGaps = ReadonlyMap<number, readonly Line[]>;
+
+/** The lines of the gaps before the hunks in `open`, once the file's `lines` are read. */
+export const openGaps = (file: FileDiff, open: ReadonlySet<number>, lines: readonly string[] | null): OpenGaps =>
+  new Map(lines ? gapsOf(file).flatMap((g) => (open.has(g.before) ? [[g.before, gapLines(g, lines)]] : [])) : []);

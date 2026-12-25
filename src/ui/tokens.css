@@ -136,6 +136,8 @@
   --line-lit: color-mix(in oklab, var(--accent) 24%, transparent);
   --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
   --name-use: color-mix(in oklab, var(--fg) 14%, transparent);
+  /* What ⌘F found; the match it is at stands on --primary. */
+  --found: color-mix(in oklab, var(--accent) 34%, transparent);
   --indent-guide: light-dark(#dce0e8, #313244);
 
   /* Syntax colours: Catppuccin, with Latte darkened for 4.5:1 on the page grounds and the diff's two. */
@@ -240,6 +242,7 @@
   --dialog: 560px;
   --palette: 720px; /* all its tabs on one row */
   --peek: 600px; /* a name's definition over the diff */
+  --find-box: 416px; /* the find box over a pane */
   --settings-nav: 232px;
   --usage: 320px; /* the usage popover */
   --search: 320px; /* the title bar's ⌘K search */

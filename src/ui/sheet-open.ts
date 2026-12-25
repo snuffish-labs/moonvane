@@ -9,3 +9,7 @@ export const sheetOpen = () => [...document.querySelectorAll('[role="dialog"]')]
 
 /** Whether a sheet dims the whole window, so that nothing under it can be used until it closes. */
 export const underSheet = () => [...document.querySelectorAll(".kd-scrim")].some((scrim) => !isAside(scrim));
+
+/** Whether a layer that Esc closes first is open; one left open in a view that has stepped aside doesn't count. */
+export const layerOpen = () =>
+  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some((layer) => !isAside(layer));

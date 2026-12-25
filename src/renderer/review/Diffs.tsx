@@ -2,10 +2,12 @@
 // what the review asks of them. The review around them keeps its own keys, header, file list and panels.
 
 import type { FileDiff } from "@moonvane/core";
-import { type ComponentProps, type ReactNode, useCallback, useRef } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useRef, useState } from "react";
 import { backToCode, goToTop, land } from "./code-field.js";
 import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
+import { FindInDiffs } from "./FindInDiffs.js";
 import { articleOf, pathAt } from "./file-at.js";
+import type { OpenGaps } from "./gaps.js";
 import { useFileInView } from "./in-view.js";
 import { type Kind, move } from "./move.js";
 import { WithRuler } from "./Ruler.js";
@@ -34,12 +36,28 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
   const { onShown } = inView;
   const views = useRef(new Map<string, FileDiffHandle>());
   const latest = useRef<Place | null>(null);
+  const [gaps, setGaps] = useState<ReadonlyMap<string, OpenGaps>>(new Map());
+  const [revealed, setRevealed] = useState<{ path: string; viewed: boolean } | null>(null);
+  const shown = files.find((f) => f.path === revealed?.path);
+  // Marked viewed there, or no longer, it folds as the others do.
+  if (revealed && shown && isViewed(viewed, shown) !== revealed.viewed) setRevealed(null);
   return {
     files,
     viewed,
     pane,
     inView,
     views,
+    /** The lines of each file's open gaps, by path. */
+    gaps,
+    onGaps: (f: FileDiff, opened: OpenGaps) => setGaps((was) => new Map(was).set(f.path, opened)),
+    /** The path of the file ⌘F went into, which stays open and drawn until it goes into another. */
+    revealed: revealed?.path ?? null,
+    /**
+     * Whether a file stays open and drawn whatever it is marked: where ⌘F is, and where a comment is being written, which
+     * would lose its text.
+     */
+    held: (path: string, writing: { path: string } | null) => path === revealed?.path || path === writing?.path,
+    reveal: (f: FileDiff) => setRevealed({ path: f.path, viewed: isViewed(viewed, f) }),
     /** The pane's ref. */
     draw: useCallback(
       (drawn: HTMLElement | null) => {
@@ -92,7 +110,7 @@ type FileProps = ComponentProps<typeof ReviewedFile>;
 
 export function Diffs(props: {
   of: ReturnType<typeof useDiffs>;
-  acts: Omit<FileActs, "onRead">;
+  acts: Omit<FileActs, "onRead" | "onGaps">;
   /** The file a comment is being written in, and where. */
   writing: FileProps["writing"];
   /** What the ruler marks beside the changes, on any file. */
@@ -101,10 +119,18 @@ export function Diffs(props: {
   file: (f: FileDiff) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts" | "views">;
   /** What stands over the files and scrolls with them. */
   above?: ReactNode;
+  /** Whether `of` holds only some of the review's files, as one chapter's. */
+  narrowed?: boolean;
+  /** Told the path of a file ⌘F goes into, where the review folds hunks of its own. */
+  onReveal?: (path: string) => void;
 }) {
-  const { of, writing, notes, file, above } = props;
+  const { of, writing, notes, file, above, narrowed = false, onReveal } = props;
   const { files, viewed, draw, inView, views } = of;
-  const acts = useFileActs({ ...props.acts, onRead: inView.onRead });
+  const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
+  const opened = (f: FileDiff) => {
+    const own = file(f);
+    return of.held(f.path, writing) ? { ...own, folded: false, keepDrawn: true } : own;
+  };
   return (
     <WithRuler file={inView.file} notes={notes} whole={inView.whole}>
       <section
@@ -127,11 +153,12 @@ export function Diffs(props: {
             writing={writing?.path === f.path ? writing : null}
             acts={acts}
             views={views}
-            {...file(f)}
+            {...opened(f)}
           />
         ))}
         {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} />}
       </section>
+      <FindInDiffs of={of} noted={notes.length > 0} narrowed={narrowed} onReveal={onReveal} />
     </WithRuler>
   );
 }
