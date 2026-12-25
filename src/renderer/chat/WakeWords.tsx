@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Folded } from "../find/unfold.js";
 import { SessionLink } from "./SessionLink.js";
 import { moreWords, type Wake, wakeWords } from "./said.js";
 
@@ -49,16 +50,18 @@ export function WakeWords({ wake, text }: { wake: Wake; text: string }) {
         <span className="kd-wake-words">{wakeWords(wake, Date.now())}</span>{" "}
         {more && <span className="kd-wake-more">{more}</span>}
       </button>
-      {open && (
-        <ul className="kd-wake-facts">
-          {text.split("\n").map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's lines never change or reorder.
-            <li key={i}>
-              <Fact line={line} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <Folded open={open} onUnfold={() => setOpen(true)}>
+        {() => (
+          <ul className="kd-wake-facts">
+            {text.split("\n").map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's lines never change or reorder.
+              <li key={i}>
+                <Fact line={line} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Folded>
     </>
   );
 }

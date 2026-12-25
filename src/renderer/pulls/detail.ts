@@ -238,23 +238,28 @@ export type Standing = {
   more?: string;
 };
 
-/** What is left of your comments, or why that isn't known; null when you have none. */
+/** What is left of your comments, else how many are open on a teammate's, or why that isn't known; null without any. */
 export function yourComments(pull: InboxPull): Standing | null {
   if ("error" in pull.comments)
     return { id: "comments", mark: "failed", text: `Couldn't read the comments: ${pull.comments.error}` };
   const { all } = pull.comments.yours;
-  if (all === 0) return null;
+  const { open } = pull.comments;
+  const others = open > 0 && pull.group !== "yours" ? count(open, "open comment") : null;
+  if (all === 0) return others === null ? null : { id: "comments", mark: "open", text: others };
+  const more = others === null ? {} : { more: others };
   const left = unansweredOf(pull);
   if (left > 0)
     return {
       id: "comments",
       mark: "open",
       text: `${left} of your comments ${left === 1 ? "isn't" : "aren't"} answered`,
+      ...more,
     };
   return {
     id: "comments",
     mark: "passed",
     text: all === 1 ? "Your comment is answered" : `Your ${all} comments are answered`,
+    ...more,
   };
 }
 

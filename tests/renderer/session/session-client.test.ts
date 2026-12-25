@@ -807,8 +807,8 @@ describe("dialSessionPort", () => {
     await Promise.resolve();
     const ch = replyPort("b");
     ch.port2.close();
-    await tick();
-    expect(openEvents).toEqual(["open", "close"]);
+    // The port tells its other end in its own time, which a busy machine makes long.
+    await vi.waitFor(() => expect(openEvents).toEqual(["open", "close"]));
   });
 
   it("stops listening for port replies once no socket is waiting and none is in flight", async () => {

@@ -49,40 +49,26 @@ const mine = (id: number, over: Partial<InboxPull> = {}) =>
 const lead = (...pulls: InboxPull[]) => leadOf(byNext(pulls, NOW), [], true);
 
 describe("the sentence over the pull requests", () => {
-  it("says how many of your comments the first one's push answered", () => {
-    const answered = (n: number, all: number) =>
-      lead(pull(1, { group: "updated", comments: { open: 1, yours: { answered: n, all } } })).sub;
-    expect(answered(3, 4)).toBe("Mikael has pushed, and three of your four comments are answered.");
-    expect(answered(1, 1)).toBe("Mikael has pushed, and your comment is answered.");
-  });
-
-  it("says what to review next and why, then what is wrong with your own", () => {
+  it("says what to review next, then how many of your own need you", () => {
     expect(
       lead(pull(1, { group: "updated" }), pull(2), mine(3, { conflicts: true }), mine(4, { toWorkThrough: 2 })),
-    ).toEqual({
-      lead: "Review Mikael's order history next. Two of your own need you.",
-      sub: "Mikael has pushed since your review. Yours have a conflict and comments to answer.",
-    });
+    ).toEqual({ lead: "Review Mikael's order history next.", sub: "Two of your own need you." });
   });
 
-  it("says how long it has waited, and names a merge when nothing of yours is stuck", () => {
-    expect(lead(pull(1), mine(2))).toEqual({
-      lead: "Review Mikael's order history next.",
-      sub: "It has waited 2 days. One of yours is ready to merge.",
-    });
-    expect(lead(pull(1, { created: ago(0) })).sub).toBe("It was just opened.");
+  it("names a merge when nothing of yours is stuck, and else has no more to say", () => {
+    expect(lead(pull(1), mine(2)).sub).toBe("One of yours is ready to merge.");
+    expect(lead(pull(1)).sub).toBe("");
   });
 
-  it("says how long the first one takes, or how far Claude is with it", () => {
+  it("says how long all the reviews take, or how far Claude is with the first one", () => {
     const signals = { minutes: 6, likelyBugs: 0, testsAdded: true };
     const read = { summary: "", order: [], comments: [], signals, chapters: null, walk: null };
-    expect(lead(pull(1, { firstRead: { state: "read", read } })).sub).toBe(
-      "It has waited 2 days. About 6 min to read.",
-    );
+    const done = { firstRead: { state: "read" as const, read } };
+    expect(lead(pull(1, done), pull(2, done)).sub).toBe("About 12 min to read.");
     const reading = pull(1, { created: ago(3), firstRead: { state: "reading" } });
-    expect(lead(reading).sub).toBe("It has waited 3 days. Claude is reading it now.");
+    expect(lead(reading).sub).toBe("Claude is reading it now.");
     expect(lead(reading, pull(2, { firstRead: { state: "queued" } })).sub).toBe(
-      "It has waited 3 days. Claude is reading it now, and has 1 more in line.",
+      "Claude is reading it now, and has 1 more in line.",
     );
   });
 

@@ -1128,7 +1128,7 @@ The Pull requests view left large parts of an open row empty and was hard to fol
 - ✓ **PV1.** The picked pull request in a panel beside the list, and under its row in a narrow view (boards *PL-list*,
   *PL-own* and *PL-missing*) ([#1705](https://github.com/snuffish-labs/moonvane/issues/1705)).
 
-- **PV2.** One calm line for each pull request, and a small sentence over them (boards *PL-list* and *PL-folds*)
+- ✓ **PV2.** One calm line for each pull request, and a small sentence over them (boards *PL-list* and *PL-folds*)
   ([#1706](https://github.com/snuffish-labs/moonvane/issues/1706)).
 
 - **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
@@ -1882,7 +1882,7 @@ tracking issue is [#1711](https://github.com/snuffish-labs/moonvane/issues/1711)
 - ✓ **FN1.** Find in a review's diffs, in a file that is folded or not drawn too, boards `FN-diff` and `FN-none`
   ([#1712](https://github.com/snuffish-labs/moonvane/issues/1712)).
 
-- **FN2.** Find in a session's chat and stage, boards `FN-chat` and `FN-two`
+- ✓ **FN2.** Find in a session's chat and stage, boards `FN-chat` and `FN-two`
   ([#1713](https://github.com/snuffish-labs/moonvane/issues/1713)).
 
 - **FN3.** Find in the other views, and the guide

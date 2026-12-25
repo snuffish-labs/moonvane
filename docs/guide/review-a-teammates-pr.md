@@ -20,8 +20,8 @@ use one. It syncs your pull requests then, and every 5 minutes after.
 Press ⇧⌘P, or **Pull requests** in the sidebar. The list is in the order to take it, and each row says why it stands
 there:
 
-![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the first pull request open under its row](images/pr-inbox.png#gh-dark-mode-only)
-![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the first pull request open under its row](images/pr-inbox-latte.png#gh-light-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox.png#gh-dark-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox-latte.png#gh-light-mode-only)
 
 - **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
   have waited longest, then those that ask your team. One that builds on another stands right under it, with
@@ -35,12 +35,14 @@ there:
   update that failed or conflicts says so and is reviewed by itself.
 - **Your drafts.**
 
-The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last
-three groups are folded to a line each: click one or press L to open it, and H on a closed row to fold it again.
+The sentence on top names the one to review next, how many of your own need you, and about how long the reviews take.
+When the list is long, the last three groups are folded under **Later** to a line each: click one or press L to open it,
+and H on a closed row to fold it again.
 
-**To read** is about how many minutes a review takes, over a bar for how much changed. **Claude found** counts the likely
-bugs, or the things worth asking when there are none. Both come from Claude's first read, and neither changes the order.
-One you have started says how far you are, such as *6 of 21 read*.
+At the end of a teammate's row stands about how many minutes a review takes. Three bars before it mean that Claude found
+something to look closer at: red for a likely bug, orange for something worth asking. Hover over it to see what, and how
+much changed. Both come from Claude's first read, and neither changes the order. One you have started says how far you
+are, such as *6 of 21 read*.
 
 The picked pull request stands beside the list: what it does, what is new or in the way, how the votes and the checks
 stand, what to read in which order, and its task and branch. Hover over the votes to see each one. When its author has
@@ -75,7 +77,7 @@ for one.
 
 ## Have Claude start on your own
 
-When something is in the way of one of your own that Claude can work on, its row has a button for it. Press it, or S:
+When something is in the way of one of your own that Claude can work on, pick it. The panel has a button for it. Press it, or S:
 
 - **Solve with Claude** merges the branch you target into yours and solves the conflicts. Claude asks you where the two
   want different things.
@@ -88,13 +90,13 @@ you, as [work through comments on your pull request](work-through-comments-on-yo
 
 ## Merge your own
 
-Press M on a pull request under *Yours, ready to merge*, or **Merge…** on its row. MoonVane asks first: the dialog says who
+Press M on a pull request under *Yours, ready to merge*, or **Merge…** in the panel. MoonVane asks first: the dialog says who
 approved, that the build passed and that it merges cleanly, and what will happen. *Squash into one commit* and *Delete
 the branch* are ticked; closing its tasks is not. **Merge into main** (⌘↵) merges it in Azure DevOps, and Esc leaves it
 as it is.
 
 If someone pushed since the list was read, or a policy says no, nothing is merged and the dialog says why. While the list
-is an old one, as when you are offline, the row says *Merge when synced*.
+is an old one, as when you are offline, the panel says *Merge when synced*.
 
 ## Find your way in
 

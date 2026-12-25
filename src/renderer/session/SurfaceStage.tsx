@@ -7,6 +7,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSy
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
+import { Folded } from "../find/unfold.js";
 import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
@@ -283,40 +284,44 @@ function PinnedSurfaceDock({
           </Button>
         </span>
       </div>
-      {!collapsed && pinned.length > 1 && (
-        <div className="kd-stage-strip" role="tablist" aria-label="Pinned surfaces">
-          {pinned.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={s.id === activePinned.id}
-              className="kd-stage-tab"
-              onClick={() => onSelect(s.id)}
-            >
-              <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
-                {s.summary.title || s.id}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {!collapsed && (
-        <div className="kd-stage-dock-body">
-          <SurfaceRenderer
-            key={activePinned.id}
-            surface={activePinned.surface}
-            data={activePinned.data}
-            previousSurface={activePinned.previousSurface ?? null}
-            previousData={activePinned.previousData}
-            previousReply={activePinned.previousReply ?? null}
-            drafts={drafts}
-            onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
-            onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
-            onHostAction={onHostAction}
-          />
-        </div>
-      )}
+      <Folded open={!collapsed} onUnfold={onToggleCollapse}>
+        {() => (
+          <>
+            {pinned.length > 1 && (
+              <div className="kd-stage-strip" role="tablist" aria-label="Pinned surfaces">
+                {pinned.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={s.id === activePinned.id}
+                    className="kd-stage-tab"
+                    onClick={() => onSelect(s.id)}
+                  >
+                    <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
+                      {s.summary.title || s.id}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="kd-stage-dock-body">
+              <SurfaceRenderer
+                key={activePinned.id}
+                surface={activePinned.surface}
+                data={activePinned.data}
+                previousSurface={activePinned.previousSurface ?? null}
+                previousData={activePinned.previousData}
+                previousReply={activePinned.previousReply ?? null}
+                drafts={drafts}
+                onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
+                onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
+                onHostAction={onHostAction}
+              />
+            </div>
+          </>
+        )}
+      </Folded>
     </section>
   );
 }
@@ -589,11 +594,13 @@ function ClosedInlinePill({ record }: { record: SurfaceStoreSnapshot["inlineHist
         <span className="kd-inline-pill-outcome">{summary}</span>
         <span className="kd-inline-pill-toggle">{expanded ? "Hide" : "Expand"}</span>
       </button>
-      {expanded && (
-        <div className="kd-inline-pill-body">
-          <SurfaceRenderer surface={record.surface} data={record.data} readOnly />
-        </div>
-      )}
+      <Folded open={expanded} onUnfold={() => setExpanded(true)}>
+        {() => (
+          <div className="kd-inline-pill-body">
+            <SurfaceRenderer surface={record.surface} data={record.data} readOnly />
+          </div>
+        )}
+      </Folded>
     </div>
   );
 }

@@ -55,18 +55,29 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-bottom: var(--rule) solid var(--line);
+  container: kd-pulls-head / inline-size;
+}
+/* One row: the Find box gives way first, then how fresh the list is. */
+.kd-pulls-head > :not(.kd-pulls-find) {
+  flex: none;
 }
 .kd-pulls-sync {
   margin: 0 0 0 auto;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+@container kd-pulls-head (max-width: 640px) {
+  .kd-pulls-sync {
+    display: none;
+  }
+}
 .kd-pulls-find {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
-  width: 200px;
+  flex: 0 1 200px;
+  min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-2) 0 var(--space-3);
   border: var(--rule) solid var(--line-control);
@@ -1998,14 +2009,8 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
-/* The inbox's head and your own pull request below 960px: one column. */
+/* Your own pull request below 960px: one column. */
 @media (max-width: 959px) {
-  .kd-pulls-head {
-    flex-wrap: wrap;
-  }
-  .kd-pulls-find {
-    width: 120px;
-  }
   .kd-yours-body {
     flex-direction: column;
   }

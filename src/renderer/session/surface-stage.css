@@ -17,10 +17,18 @@
 
 /* The chat and the stage sit in their own box: a container query styles what is inside the container, never itself. */
 .kd-session-split {
+  position: relative;
   flex: 1 1 0;
   display: flex;
   min-width: 0;
   min-height: 0;
+}
+
+/* The find box is over the chat, clear of the stage's own buttons, and over the stage once that covers the chat. */
+.kd-session-split:has(> .kd-session-stage-pane:not([data-maximized])) > .kd-find {
+  /* The divider between them is --space-2 wide. */
+  right: calc(var(--kd-stage-width) + var(--space-2) + var(--space-4));
+  max-width: calc(100% - var(--kd-stage-width) - var(--space-2) - 2 * var(--space-4));
 }
 
 .kd-session-chat {
@@ -364,6 +372,10 @@
 @container kd-session (max-width: 780px) {
   .kd-session-split {
     flex-direction: column;
+  }
+  .kd-session-split:has(> .kd-session-stage-pane:not([data-maximized])) > .kd-find {
+    right: var(--space-4);
+    max-width: calc(100% - 2 * var(--space-4));
   }
   .kd-divider.kd-session-splitter {
     display: none;

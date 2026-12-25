@@ -198,19 +198,53 @@ describe("the pull request inbox", () => {
     starting: [],
   });
 
-  it("counts each row's open comments, and says why when they couldn't be read", () => {
-    const comments = (open: number) => ({ open, yours: { answered: 0, all: 0 } });
+  it("says on each row who wrote it, why it stands there, and how long it takes with what Claude found", () => {
+    const signals = { minutes: 28, likelyBugs: 2, testsAdded: true };
+    const read = { summary: "", order: [], comments: [], signals, chapters: null, walk: null };
     view(
       synced([
-        pull(1, "waiting", { comments: comments(3) }),
-        pull(2, "waiting", { comments: comments(0) }),
-        pull(3, "waiting", { comments: { error: "HTTP 500" } }),
+        pull(1, "waiting", { firstRead: { state: "read", read } }),
+        pull(2, "waiting", { firstRead: { state: "failed", error: "The clone took too long" } }),
+        pull(3, "yours", { conflicts: true }),
+        pull(4, "waiting", { firstRead: { state: "reading" } }),
       ]),
     );
-    const at = [...document.querySelectorAll(".kd-list-head > *")].findIndex((h) => h.textContent === "Comments");
-    const cells = [...document.querySelectorAll(".kd-list-row")].map((row) => row.children[at]);
-    expect(cells.map((c) => c?.textContent)).toEqual(["3", "", "?"]);
-    expect(cells[2]?.querySelector("[title]")?.getAttribute("title")).toBe("Couldn't read the comments: HTTP 500");
+    const said = (name: string) => {
+      const ids = screen.getByRole("button", { name }).getAttribute("aria-describedby")?.split(" ") ?? [];
+      return ids.map((id) => document.getElementById(id)?.textContent);
+    };
+    const { author, stats } = pull(1, "waiting");
+    expect(said("Change 1")).toEqual(["!1", `by ${author.name} Only your vote is missing`, "2 likely bugs, 28 min"]);
+    expect(said("Change 2")).toEqual(["!2", `by ${author.name} Only your vote is missing`, "couldn't read"]);
+    expect(said("Change 3")).toEqual(["!3", "Conflicts with main", ""]);
+    const changed = "error" in stats ? "" : `${stats.files} files, +${stats.added} −${stats.removed}`;
+    expect(screen.getByTitle(`Claude found: 2 likely bugs. ${changed}`)).toBeTruthy();
+    expect(screen.getByTitle(`Claude couldn't read this push: The clone took too long. ${changed}`)).toBeTruthy();
+    expect(screen.getByTitle(`Claude is reading it. ${changed}`)).toBeTruthy();
+    // The picture has a tooltip of its own, and picks the row as the rest of it does.
+    const last = screen.getByRole("button", { name: "Change 4" });
+    fireEvent.click(within(last.closest("li") as HTMLElement).getByTitle(author.name));
+    expect(document.activeElement).toBe(last);
+  });
+
+  it("marks a draft that builds on the one above it, which has no reason to say so", () => {
+    const draft = (id: number, source: string, target: string) => pull(id, "yours", { draft: true, source, target });
+    view(synced([draft(1, "feature/a", "main"), draft(2, "feature/b", "feature/a")]));
+    const elbow = (name: string) =>
+      screen.getByRole("button", { name }).closest("li")?.querySelector(".kd-pull-elbow") ?? null;
+    expect([elbow("Change 1"), elbow("Change 2") !== null]).toEqual([null, true]);
+  });
+
+  it("folds what needs nothing from you under Later, and nothing in a wide window", () => {
+    view(synced(long()));
+    const later = within(screen.getByRole("region", { name: "Later" }));
+    expect(later.getByRole("button", { name: "4 waiting for others" })).toBeTruthy();
+    cleanup();
+    vi.stubGlobal("matchMedia", windowAt(1800));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    view(synced(long()));
+    expect(screen.queryByRole("region", { name: "Later" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Waiting for others, 4" })).toBeTruthy();
   });
 
   it("opens on the row picked last, whose review Start review asks for", () => {
@@ -624,7 +658,7 @@ describe("the pull request inbox", () => {
     act(() => screen.getByRole("button", { name: "4 waiting for others" }).focus());
     expect(start()).toBe("Review what's new");
     const row = screen.getByRole("button", { name: "Change 1" });
-    fireEvent.click(within(row.closest("li") as HTMLElement).getByRole("img", { name: "Build passed" }));
+    fireEvent.click(within(row.closest("li") as HTMLElement).getByTitle("Only your vote is missing"));
     expect(row.getAttribute("aria-current")).toBe("true");
     // Its keys act where the focus is.
     expect(document.activeElement).toBe(row);
@@ -728,12 +762,14 @@ describe("the pull request inbox", () => {
     const title = (name: string) => screen.getByRole("button", { name });
     const rowOf = (name: string) => within(title(name).closest(".kd-list-row") as HTMLElement);
 
-    it("starts Claude on S and from the row's button", () => {
+    it("starts Claude on S and from the open row's button, and the row itself has none", () => {
       const { startStep } = show(synced([pull(1, "waiting"), conflict]));
       act(() => title("Change 4").focus());
       fireEvent.keyDown(title("Change 4"), { key: "s" });
       expect(startStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 4 }), "solve");
-      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Solve with Claude/ }));
+      expect(rowOf("Change 4").queryByRole("button", { name: /^Solve with Claude/ })).toBeNull();
+      fireEvent.keyDown(title("Change 4"), { key: "l" });
+      fireEvent.click(bodyOf("Change 4").getByRole("button", { name: /^Solve with Claude/ }));
       expect(startStep).toHaveBeenCalledTimes(2);
     });
 
@@ -770,8 +806,10 @@ describe("the pull request inbox", () => {
       ["When synced", { kept: true as const }],
     ])("says %s in the button's place while Claude couldn't get at it", (words, more) => {
       const { startStep } = show(synced([pull(1, "waiting"), conflict], more));
-      expect(rowOf("Change 4").getByText(words)).toBeTruthy();
       act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "l" });
+      expect(bodyOf("Change 4").getByText(words)).toBeTruthy();
+      expect(rowOf("Change 4").getByText("Conflicts with main")).toBeTruthy();
       fireEvent.keyDown(title("Change 4"), { key: "s" });
       expect(startStep).not.toHaveBeenCalled();
     });
@@ -813,12 +851,8 @@ describe("the pull request inbox", () => {
       expect(document.activeElement).toBe(title("Change 4"));
     });
 
-    it("has Merge… on its row, which picks it, and as the main button once it is open", () => {
+    it("has Merge… as the main button of the open row", () => {
       show(synced([pull(1, "waiting"), ready()]));
-      expect(rowOf("Change 1").queryByRole("button", { name: /^Merge/ })).toBeNull();
-      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Merge…/ }));
-      expect(title("Change 4").getAttribute("aria-current")).toBe("true");
-      fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
       fireEvent.click(title("Change 4"));
       expect(rowOf("Change 4").queryByRole("button", { name: /^Merge/ })).toBeNull();
       const main = bodyOf("Change 4").getByRole("button", { name: /^Merge…/ });
@@ -843,8 +877,8 @@ describe("the pull request inbox", () => {
       ["it is the last run's", { kept: true as const }],
     ])("waits for a sync while the list is old: %s", (_why, more) => {
       show(synced([pull(1, "waiting"), ready()], more));
-      expect(rowOf("Change 4").getByText("Merge when synced")).toBeTruthy();
-      act(() => title("Change 4").focus());
+      fireEvent.click(title("Change 4"));
+      expect(bodyOf("Change 4").getByText("Merge when synced")).toBeTruthy();
       fireEvent.keyDown(title("Change 4"), { key: "m" });
       expect(screen.queryByRole("dialog")).toBeNull();
     });
@@ -858,15 +892,19 @@ describe("the pull request inbox", () => {
         />
       );
       const shown = render(at({}));
-      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Merge…/ }));
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
       await act(async () => void fireEvent.keyDown(dialog() as HTMLElement, { key: "Enter", metaKey: true }));
       if (state === "merging") fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
       expect(rowOf("Change 4").getByText("Merge sent")).toBeTruthy();
       fireEvent.keyDown(title("Change 4"), { key: "m" });
       expect(dialog()).toBeNull();
+      // One that Azure DevOps stopped says what it needs again.
+      shown.rerender(at({ conflicts: true }));
+      expect(rowOf("Change 4").getByText("Conflicts with main")).toBeTruthy();
       // Another push makes it another merge.
       shown.rerender(at({ head: "def" }));
-      expect(rowOf("Change 4").getByRole("button", { name: /^Merge…/ })).toBeTruthy();
+      expect(rowOf("Change 4").getByText("Approved, build passed")).toBeTruthy();
     });
 
     it("leaves the keys to an open right-click menu", async () => {
@@ -1193,7 +1231,7 @@ describe("the pull request inbox", () => {
     expect(readAgain).toHaveBeenCalledTimes(2);
   });
 
-  it("shows each row's build and votes, and lists the policies or why the checks can't be read in the open row", () => {
+  it("lists the policies or why the checks can't be read in the open row", () => {
     view(
       synced([
         pull(1, "waiting", {
@@ -1219,13 +1257,6 @@ describe("the pull request inbox", () => {
     );
     // Its author fixes a failed build, so it isn't the first one here.
     fireEvent.click(screen.getByRole("button", { name: /Change 1/ }));
-    const inRow = (name: string) => within(screen.getByRole("button", { name }).closest("li") as HTMLElement);
-    expect(inRow("Change 1").getByRole("img", { name: "Build failed" })).toBeTruthy();
-    expect(
-      inRow("Change 1").getByRole("img", { name: "You: no vote yet, Jonas B: approved with suggestions" }),
-    ).toBeTruthy();
-    expect(inRow("Change 2").queryByRole("img", { name: /^Build/ })).toBeNull();
-    expect(inRow("Change 3").getByTitle("Couldn't read the checks: 403")).toBeTruthy();
     const policies = () =>
       // After the reason, if it has one here, and the votes.
       [...document.querySelectorAll(".kd-pull-lines > li")]

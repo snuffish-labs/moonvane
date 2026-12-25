@@ -3,6 +3,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { Folded } from "../find/unfold.js";
 import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
 import { useArrival } from "./arrival.js";
@@ -341,7 +342,9 @@ export function ChatLog(props: ChatLogProps) {
                   onToggle={folding.toggle}
                 />
               )}
-              {stands(t) && row(t)}
+              <Folded open={stands(t)} onUnfold={() => folding.toggle(idOf(t))}>
+                {() => row(t)}
+              </Folded>
             </Fragment>
           );
         })}

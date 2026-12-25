@@ -1,6 +1,7 @@
 import { Fragment, useContext } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { Folded } from "../find/unfold.js";
 import { AskedRows } from "./AskedRows.js";
 import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
 import { useArrival } from "./motion.js";
@@ -194,13 +195,15 @@ export function Steps(props: {
       <button type="button" className="kd-steps-toggle" aria-expanded={open} onClick={() => onOpen(!open)}>
         {open ? fold : label}
       </button>
-      {open && (
-        <ol className="kd-steps">
-          {steps.map((step) => (
-            <StepRow key={step.key} step={step} outcome={outcome} />
-          ))}
-        </ol>
-      )}
+      <Folded open={open} onUnfold={() => onOpen(true)}>
+        {() => (
+          <ol className="kd-steps">
+            {steps.map((step) => (
+              <StepRow key={step.key} step={step} outcome={outcome} />
+            ))}
+          </ol>
+        )}
+      </Folded>
     </Fragment>
   );
 }

@@ -1,9 +1,10 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG, type SaidBy } from "@moonvane/core/protocol";
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { Folded, useUnfold } from "../find/unfold.js";
 import { useNote } from "../review/menus.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
 import { FileChip } from "./FileChip.js";
@@ -99,7 +100,9 @@ function SurfaceReply({ id, parsed, raw }: { id: string; parsed: ParsedSurfaceCh
       <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide details" : "Details"}
       </button>
-      {open && <pre className="kd-mine-reply-raw">{raw}</pre>}
+      <Folded open={open} onUnfold={() => setOpen(true)}>
+        {() => <pre className="kd-mine-reply-raw">{raw}</pre>}
+      </Folded>
     </div>
   );
 }
@@ -117,17 +120,16 @@ function firstParagraph(text: string): { first: string; more: number } {
   };
 }
 
-/**
- * The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near, with
- * the notes attached to them under that, each folded too, then the files.
- */
-function FoldedText({ text }: { text: string }) {
-  const { words: noted, notes } = splitNotes(text);
-  const { words: own, files } = splitFiles(noted);
-  const { first, more } = firstParagraph(own);
-  const [open, setOpen] = useState(false);
+/** Whether the clamp around `match` cuts it off. */
+function cutsOff(match: Range): boolean {
+  const fold = match.startContainer.parentElement?.closest("[data-folded]")?.getBoundingClientRect();
+  const at = match.getBoundingClientRect();
+  return fold !== undefined && (at.bottom > fold.bottom || at.right > fold.right);
+}
+
+/** Whether the folded words are cut. Find opens them for a match that is. */
+function useCut(said: RefObject<HTMLElement | null>, open: boolean, onUnfold: () => void): boolean {
   const [cut, setCut] = useState(false);
-  const said = useRef<HTMLDivElement>(null);
   // Whether the clamp cuts anything depends on how wide the side is.
   useEffect(() => {
     const el = said.current;
@@ -137,7 +139,37 @@ function FoldedText({ text }: { text: string }) {
     const watch = new ResizeObserver(() => setCut(folds.some(isCut)));
     watch.observe(el);
     return () => watch.disconnect();
-  }, [open]);
+  }, [said, open]);
+  useUnfold(said, (match) => {
+    const hidden = !open && cutsOff(match);
+    if (hidden) onUnfold();
+    return hidden;
+  });
+  return cut;
+}
+
+/** The words after the first paragraph, for find to look through while they are folded. */
+function RestOf({ text, first, onUnfold }: { text: string; first: string; onUnfold: () => void }) {
+  const rest = text.trim().slice(first.length);
+  if (rest === "") return null;
+  return (
+    <Folded open={false} onUnfold={onUnfold}>
+      {() => <UserText text={rest} />}
+    </Folded>
+  );
+}
+
+/**
+ * The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near, with
+ * the notes attached to them under that, each folded too, then the files.
+ */
+function FoldedText({ text }: { text: string }) {
+  const { words: noted, notes } = splitNotes(text);
+  const { words: own, files } = splitFiles(noted);
+  const { first, more } = firstParagraph(own);
+  const [open, setOpen] = useState(false);
+  const said = useRef<HTMLDivElement>(null);
+  const cut = useCut(said, open, () => setOpen(true));
   let label = more > 0 ? `${more} more paragraph${more === 1 ? "" : "s"}` : "Show all";
   if (open) label = "Show less";
   return (
@@ -146,6 +178,7 @@ function FoldedText({ text }: { text: string }) {
         {(own || notes.length + files.length === 0) && (
           <div className="kd-said" data-folded={(!open && !own.trimStart().startsWith("```")) || undefined}>
             <UserText text={open ? own : first} />
+            {!open && <RestOf text={own} first={first} onUnfold={() => setOpen(true)} />}
           </div>
         )}
         {notes.length > 0 && (

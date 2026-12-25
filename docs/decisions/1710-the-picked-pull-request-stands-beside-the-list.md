@@ -19,6 +19,8 @@ stood empty, and it pushed the other rows down. Snuffish found the view messy an
   the task and the branch. Every vote is in one sentence, and a check that needn't pass is counted, not named.
 - **One click picks a row.** A double click, ↵ or the panel's button opens the review, so looking at a pull request
   never leaves the list.
+- **A row is one line:** who wrote it, its title, why it stands there and how long it takes. The build, the votes, the
+  comments, the age and the button for the next step left the rows for the panel, and S and M act on the picked one.
 - **In a narrower view the picked one opens under its row**, with the same words in the same order.
 - The groups, their order, the reasons and the keys stay as 0060 has them.
 

@@ -56,6 +56,7 @@
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
+  text-align: left;
   text-transform: inherit;
   cursor: pointer;
 }
@@ -178,7 +179,7 @@
   white-space: nowrap;
 }
 .kd-list-fold {
-  grid-template-columns: var(--ring-md) minmax(0, 1fr);
+  grid-template-columns: var(--kd-list-mark) minmax(0, 1fr);
 }
 .kd-list-fold > .kd-list-name {
   gap: var(--space-3);
@@ -189,7 +190,7 @@
 /* Its title stands over the rows' titles, its button above the title's cover. */
 .kd-list-together {
   grid-template-columns: minmax(0, 1fr) auto;
-  padding-left: calc(var(--space-2) + var(--ring-md) + var(--space-3));
+  padding-left: calc(var(--space-2) + var(--kd-list-mark) + var(--space-3));
   padding-block: var(--space-2);
 }
 .kd-list-together > :last-child {
@@ -208,7 +209,7 @@
   overflow-wrap: anywhere;
 }
 /* Positioned, so it stands over the title's cover before it and shows its own tooltip. */
-.kd-list-cell [title] {
+:is(.kd-list-cell, .kd-list-mark) [title] {
   position: relative;
   cursor: pointer;
 }
@@ -280,6 +281,8 @@
 }
 .kd-list[data-flat] .kd-list-heading,
 .kd-list[data-flat] .kd-list-caps {
+  min-width: 0;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 .kd-list[data-flat] .kd-list-rows {
@@ -292,12 +295,16 @@
   padding: var(--space-1) 0 var(--space-1) var(--kd-list-edge);
   border-top: var(--rule) solid var(--line);
 }
-.kd-list[data-flat] .kd-list-rows > li + li {
+.kd-list[data-flat] .kd-list-rows > li + li,
+.kd-list[data-flat] .kd-list-within > li {
   border-top: 0;
 }
 .kd-list[data-flat] .kd-list-row {
   min-height: calc(var(--control-md) + var(--space-1));
   padding-block: 0;
+}
+.kd-list[data-flat] .kd-list-together {
+  padding-block: var(--space-2);
 }
 /* A row's number can be a name, such as the repository of a build: it leaves the title half of their room. */
 .kd-list[data-flat] .kd-list-number {
@@ -339,6 +346,9 @@
   .kd-list-row:not(.kd-list-fold, .kd-list-together) {
     grid-template-columns: var(--kd-list-ultra);
     column-gap: var(--space-4);
+  }
+  .kd-list-together {
+    padding-left: calc(var(--space-2) + var(--kd-list-mark) + var(--space-4));
   }
   .kd-list [data-ultra-only] {
     display: block;
