@@ -116,6 +116,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1709. One click reads an item beside its list, a double-click opens it](1709-one-click-reads-an-item-a-double-click-opens-it.md) | Accepted | 2026-12-25 |
 | [1747. A new mode and model pick counts for a coordinator that exists](1747-a-new-pick-counts-for-a-coordinator-that-exists.md) | Accepted | 2026-12-25 |
 | [1750. The Tour plays the app itself in a sealed frame](1750-the-tour-plays-the-app-in-a-sealed-frame.md) | Accepted | 2026-12-25 |
+| [1792. The workspaces get the sidebar's room, and what you open now and then is in a menu](1792-the-workspaces-get-the-sidebar.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

@@ -41,7 +41,7 @@ interface MoreMenuProps {
   onFold: (() => void) | null;
 }
 
-/** The menu at the sidebar's foot: what you open now and then, so that the workspaces get the room (issue 1787). */
+/** The menu at the sidebar's foot: what you open now and then, so that the workspaces get the room (decision 1792). */
 export function MoreMenu({ mac, rail, shown, onHistory, onTour, onSettings, onFold }: MoreMenuProps) {
   return (
     <Menu>
