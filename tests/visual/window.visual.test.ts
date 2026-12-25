@@ -22,7 +22,7 @@ import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, emailHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
@@ -2554,6 +2554,84 @@ async function openSteps(page: Page, width: number) {
   }
   await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
 }
+
+describe("Settings over what you were doing", () => {
+  const session = { cwd: "/Users/me/app", state: "running", startedAt: now } as const;
+  const open = async (waiting: BridgeData["waiting"]) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(
+      installBridge,
+      withEntries({
+        past: [],
+        sessions: [{ ...session, id: "1", title: "Fix login redirect" }],
+        waiting,
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [emailHello(now, false)] },
+      }),
+    );
+    // The application menu's ⌘, as the window hears it.
+    await page.addInitScript(`{
+      window.moonvane.settings.onOpen = (fn) => {
+        window.chooseSettings = fn;
+        return () => {};
+      };
+    }`);
+    await page.goto(url);
+    await windowReady(page);
+    return page;
+  };
+
+  it("keeps an answer half written in Needs you", async () => {
+    const page = await open([
+      {
+        sessionId: "1",
+        since: now,
+        card: {
+          kind: "question",
+          id: "q1",
+          questions: [
+            {
+              question: "Which page?",
+              header: "Page",
+              multiSelect: false,
+              options: [{ label: "Home", description: "" }],
+            },
+          ],
+        },
+      },
+    ]);
+    await page.keyboard.press("Meta+0");
+    const answer = page.getByRole("textbox", { name: "Other answer" });
+    await answer.fill("The checkout");
+    await page.evaluate(settingsStub);
+    await page.evaluate("window.chooseSettings()");
+    await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
+    expect(await answer.isVisible()).toBe(false);
+    await page.locator(".kd-settings-section[aria-current]").press("Escape");
+    await answer.waitFor();
+    expect(await answer.inputValue()).toBe("The checkout");
+    await page.close();
+  });
+
+  it("asks you to close an open sheet first, and leaves it as it is", async () => {
+    const page = await open([]);
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /Model, effort and mode/ }).click();
+    await page.getByRole("button", { name: "Run as phases…" }).click();
+    await page.getByRole("button", { name: /^New plan/ }).click();
+    const goal = page.getByRole("textbox", { name: "What should be done at the end?" });
+    await goal.fill("Orders in the customer's language");
+    await page.evaluate("window.chooseSettings()");
+    await page.getByText("Close what is open here first, then open Settings.").waitFor();
+    expect(await goal.inputValue()).toBe("Orders in the customer's language");
+    expect(await page.locator(".kd-settings-nav").count()).toBe(0);
+    await page.close();
+  });
+});
 
 describe("the chat in two sides", () => {
   it.each([

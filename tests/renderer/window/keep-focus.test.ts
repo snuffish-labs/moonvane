@@ -71,6 +71,12 @@ it("passes over a target in a view that has stepped aside", async () => {
   expect(await without("c")).toBe("main");
 });
 
+it("passes over a target in the view React keeps behind Settings", async () => {
+  $("one").style.setProperty("display", "none", "important");
+  $("two").innerHTML = `<li><button id="c">C</button></li>`;
+  expect(await without("c")).toBe("main");
+});
+
 it("goes to no message box, unless it is the one that had it, drawn anew", async () => {
   $("a").remove();
   $("two").innerHTML = `<textarea id="box" data-view-focus></textarea><input id="field">`;

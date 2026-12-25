@@ -12,10 +12,10 @@ const TARGET = "[data-view-focus]";
 const LATE_MS = 2000;
 
 /**
- * Whether an element is in the shown view: a view that steps aside (a session under its Review tab) is `hidden`, and
- * a pane's view beside the shown one (WS3) is `data-quiet`.
+ * Whether an element is in the shown view: a view that steps aside (a session under its Review tab) is `hidden`, a
+ * pane's view beside the shown one (WS3) is `data-quiet`, and React hides the view behind Settings with a style.
  */
-const drawn = (el: Element) => el.closest("[hidden], [data-quiet]") === null;
+const drawn = (el: Element) => el.closest('[hidden], [data-quiet], [style*="display: none"]') === null;
 
 /** The shown view's focus target in the window's main region, if it has drawn one. */
 function targetIn(main: HTMLElement): HTMLElement | null {
