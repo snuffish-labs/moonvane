@@ -1,14 +1,16 @@
 /* A list in groups (DESIGN.md, "List in groups"): one grid for every heading and row, so the columns line up. */
 .kd-list {
+  --kd-list-edge: calc(var(--space-16) * 2);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   container-type: inline-size;
 }
+/* A rule over each group, and its name at the left edge of its rows. */
 .kd-list-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: var(--kd-list-edge) minmax(0, 1fr);
+  padding: var(--space-1) 0;
+  border-top: var(--rule) solid var(--line);
 }
 .kd-list-head,
 .kd-list-row,
@@ -18,12 +20,25 @@
   align-items: center;
   column-gap: var(--space-3);
 }
-/* The rows' own padding and the tile's, so a heading stands over the titles. */
+/* The columns' names, once over the list. */
 .kd-list-head {
-  padding: 0 calc(var(--space-3) + var(--space-2));
+  min-height: var(--space-6);
+  margin-left: var(--kd-list-edge);
+  padding: 0 var(--space-2);
   color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-list-group-name {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
+}
+.kd-list-group-name > .kd-list-mark {
+  height: 1lh;
 }
 .kd-list-mark {
   display: grid;
@@ -31,23 +46,13 @@
   color: var(--fg-2);
 }
 .kd-list-caps {
+  min-width: 0;
   margin: 0;
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
-  white-space: nowrap;
-}
-.kd-list-heading {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-  min-width: 0;
-  white-space: nowrap;
-}
-.kd-list-heading > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .kd-list-caps > button {
   padding: 0;
@@ -62,20 +67,19 @@
 }
 .kd-list-rows {
   margin: 0;
-  padding: var(--space-half) var(--space-3);
-  border-radius: var(--radius-3);
-  background: var(--surface-raised);
+  padding: 0;
   list-style: none;
+}
+/* A fold line of its own stands where the rows do, under a rule as a group does. */
+.kd-list > .kd-list-rows {
+  padding: var(--space-1) 0 var(--space-1) var(--kd-list-edge);
+  border-top: var(--rule) solid var(--line);
 }
 .kd-list-row {
   position: relative;
-  min-height: calc(var(--control-md) + var(--space-2));
+  min-height: calc(var(--control-md) + var(--space-1));
   padding: 0 var(--space-2);
   box-sizing: border-box;
-}
-.kd-list-rows > li + li,
-.kd-list-within > li {
-  border-top: var(--rule) solid var(--line);
 }
 .kd-list-row:hover,
 .kd-list-rows > [data-picked] > .kd-list-row,
@@ -169,6 +173,13 @@
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* It can be a name, such as the repository of a build: it leaves the title half of their room. */
+.kd-list-row .kd-list-number {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .kd-list-note {
   min-width: 0;
   overflow: hidden;
@@ -206,7 +217,11 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  overflow-wrap: anywhere;
+}
+.kd-list-cell:not([data-numeric]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Positioned, so it stands over the title's cover before it and shows its own tooltip. */
 :is(.kd-list-cell, .kd-list-mark) [title] {
@@ -224,111 +239,19 @@
 .kd-list [data-ultra-only] {
   display: none;
 }
-.kd-list[data-roomy] {
-  gap: var(--space-6);
-}
-.kd-list[data-roomy] > .kd-list-group {
-  gap: var(--space-2);
-}
-.kd-list[data-roomy] .kd-list-head {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
+/* A long title takes two lines and is cut after them, with its number beside the first. */
 .kd-list[data-roomy] .kd-list-row {
   padding-block: var(--space-1);
 }
-.kd-list[data-roomy] .kd-list-row:not(.kd-list-fold, .kd-list-together) > .kd-list-name {
-  display: block;
-}
 .kd-list[data-roomy] .kd-list-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 .kd-list[data-roomy] .kd-list-number {
   margin-left: var(--space-half);
-}
-/* A flat list (DESIGN.md, "List in groups", *Flat*): no tiles, a rule over each group, its name at the left edge of
-   its rows, and the columns' names once over the list. */
-.kd-list[data-flat] {
-  --kd-list-edge: calc(var(--space-16) * 2);
-  gap: 0;
-}
-.kd-list[data-flat] > .kd-list-head {
-  min-height: var(--space-6);
-  margin-left: var(--kd-list-edge);
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-.kd-list[data-flat] > .kd-list-group {
-  display: grid;
-  grid-template-columns: var(--kd-list-edge) minmax(0, 1fr);
-  gap: 0;
-  padding: var(--space-1) 0;
-  border-top: var(--rule) solid var(--line);
-}
-.kd-list[data-flat] .kd-list-group > .kd-list-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) 0;
-}
-.kd-list[data-flat] .kd-list-group > .kd-list-head > .kd-list-mark:empty {
-  display: none;
-}
-.kd-list[data-flat] .kd-list-group > .kd-list-head > .kd-list-mark {
-  height: 1lh;
-}
-.kd-list[data-flat] .kd-list-heading,
-.kd-list[data-flat] .kd-list-caps {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.kd-list[data-flat] .kd-list-rows {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-}
-/* A fold line of its own stands where the rows do, under a rule as a group does. */
-.kd-list[data-flat] > .kd-list-rows {
-  padding: var(--space-1) 0 var(--space-1) var(--kd-list-edge);
-  border-top: var(--rule) solid var(--line);
-}
-.kd-list[data-flat] .kd-list-rows > li + li,
-.kd-list[data-flat] .kd-list-within > li {
-  border-top: 0;
-}
-.kd-list[data-flat] .kd-list-row {
-  min-height: calc(var(--control-md) + var(--space-1));
-  padding-block: 0;
-}
-.kd-list[data-flat] .kd-list-together {
-  padding-block: var(--space-2);
-}
-/* A row's number can be a name, such as the repository of a build: it leaves the title half of their room. */
-.kd-list[data-flat] .kd-list-number {
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.kd-list[data-flat] .kd-list-cell:not([data-numeric]) {
-  overflow: hidden;
-  overflow-wrap: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.kd-list[data-flat][data-roomy] .kd-list-row {
-  padding-block: var(--space-1);
-}
-.kd-list[data-flat][data-roomy] .kd-list-row:not(.kd-list-fold, .kd-list-together) > .kd-list-name {
-  display: flex;
-}
-.kd-list[data-flat][data-roomy] .kd-list-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 @container (max-width: 1100px) {
   .kd-list-body,

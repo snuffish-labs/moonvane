@@ -1,16 +1,14 @@
-// A list in groups (DESIGN.md "List in groups"): each group's heading with its count, then its rows on one tile. The
+// A list in groups (DESIGN.md "List in groups"): each group's name with its count, and its rows beside it. The
 // columns are the list's own: a view names them in its `columns`, and every group of it lines up. A row can hold more
 // than its title and cells, so a pull request's row and a work item's fit alike.
 
 import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
-  createContext,
   type KeyboardEventHandler,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
-  useContext,
   useId,
   useRef,
 } from "react";
@@ -37,9 +35,6 @@ export type Column = {
 /** The grid tracks of `columns`, after the row's icon and its title. */
 const tracks = (mark: string, widths: readonly string[]) => `${mark} minmax(34%, 1fr) ${widths.join(" ")}`;
 
-/** Whether the list wraps its titles, with each row's number after its last word. */
-const Roomy = createContext(false);
-
 const shown = (c: Column) => ({
   "data-numeric": c.numeric,
   "data-wide-only": c.wideOnly,
@@ -50,16 +45,11 @@ export function GroupedList(props: {
   columns: readonly Column[];
   /** How wide the icon's own column is, for rows with more than one there. */
   mark?: string;
-  /** A long title wraps instead of being cut, with more room between the groups. */
+  /** A long title takes two lines before it is cut. */
   roomy?: boolean;
-  /**
-   * Rows without a tile, a rule between the groups, and each group's name at the left edge of its rows. The columns'
-   * names stand once, over the list, and a title that wraps ends after two lines.
-   */
-  flat?: boolean;
   children: ReactNode;
 }) {
-  const { columns, mark = "var(--ring-md)", roomy, flat, children } = props;
+  const { columns, mark = "var(--ring-md)", roomy, children } = props;
   const style = {
     "--kd-list-mark": mark,
     "--kd-list-columns": tracks(
@@ -76,14 +66,8 @@ export function GroupedList(props: {
     ),
   } as React.CSSProperties;
   return (
-    <div
-      className="kd-list"
-      data-roomy={roomy || undefined}
-      data-flat={flat || undefined}
-      style={style}
-      data-nav-list=".kd-list-title"
-    >
-      {flat && columns.some((c) => !c.quiet) && (
+    <div className="kd-list" data-roomy={roomy || undefined} style={style} data-nav-list=".kd-list-title">
+      {columns.some((c) => !c.quiet) && (
         <div className="kd-list-head">
           <span />
           <span />
@@ -94,8 +78,7 @@ export function GroupedList(props: {
           ))}
         </div>
       )}
-      {/* A flat row keeps its number beside the title, where it stays when the title is cut after two lines. */}
-      <Roomy value={(roomy ?? false) && !flat}>{children}</Roomy>
+      {children}
     </div>
   );
 }
@@ -105,57 +88,45 @@ export const Chevron = ({ open }: { open: boolean }) => (
   <ChevronRight className="kd-list-chevron" data-open={open || undefined} aria-hidden="true" />
 );
 
-/** A group: `heads` are the columns' names, which only the list's first group shows. */
 export function ListGroup(props: {
   title: string;
   count: number;
-  heads: readonly Column[] | null;
-  /** A few words after the count, such as how long the group takes. */
-  note?: string | null;
   /** What stands before the title, such as a ring that says the group waits on you. */
   icon?: ReactNode;
   /** Folds the group to its `ListFold` line; without it the group is always open. */
   onFold?: () => void;
   children: ReactNode;
 }) {
-  const { title, count, heads, note, icon, onFold, children } = props;
+  const { title, count, icon, onFold, children } = props;
   const id = useId();
   const words = `${title}, ${count}`;
   return (
     <section className="kd-list-group" aria-labelledby={id}>
-      <div className="kd-list-head">
-        <span className="kd-list-mark">{onFold ? <Chevron open /> : icon}</span>
-        <div className="kd-list-heading">
-          <h2 id={id} className="kd-list-caps">
-            {onFold ? (
-              <button type="button" aria-expanded="true" onClick={onFold}>
-                {words}
-              </button>
-            ) : (
-              words
-            )}
-          </h2>
-          {note && <span>{note}</span>}
-        </div>
-        {heads?.map((c) => (
-          <span key={c.name} {...shown(c)}>
-            {!c.quiet && c.name}
-          </span>
-        ))}
+      <div className="kd-list-group-name">
+        {(onFold || icon) && <span className="kd-list-mark">{onFold ? <Chevron open /> : icon}</span>}
+        <h2 id={id} className="kd-list-caps">
+          {onFold ? (
+            <button type="button" aria-expanded="true" onClick={onFold}>
+              {words}
+            </button>
+          ) : (
+            words
+          )}
+        </h2>
       </div>
       <ul className="kd-list-rows">{children}</ul>
     </section>
   );
 }
 
-/** Groups folded to a line each, on one tile, or under a name of their own in a flat list. */
+/** Groups folded to a line each, under a name of their own when they have one. */
 export function ListFolds({ title, children }: { title?: string; children: ReactNode }) {
   const id = useId();
   const rows = <ul className="kd-list-rows">{children}</ul>;
   if (!title) return rows;
   return (
     <section className="kd-list-group" aria-labelledby={id}>
-      <div className="kd-list-head">
+      <div className="kd-list-group-name">
         <h2 id={id} className="kd-list-caps">
           {title}
         </h2>
@@ -285,14 +256,6 @@ export function ListRow(props: {
     onDoubleClick: (e: MouseEvent) => onTooltip(e) && pressed.onDoubleClick?.(),
   };
   const spans = cells[0] === undefined;
-  // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
-  const wraps = useContext(Roomy);
-  const numbered = (
-    // Inside the button it is hidden there: it describes the button, and would be read twice.
-    <span id={`${id}n`} className="kd-list-number" aria-hidden={wraps || undefined}>
-      {number}
-    </span>
-  );
   const row = (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, as for a cell. */}
@@ -302,9 +265,10 @@ export function ListRow(props: {
       <span className="kd-list-name" data-spans={spans || undefined}>
         <button ref={name} type="button" className="kd-list-title" title={title} {...pressed} {...focus}>
           {marked || title}
-          {wraps && <> {numbered}</>}
         </button>
-        {!wraps && numbered}
+        <span id={`${id}n`} className="kd-list-number">
+          {number}
+        </span>
       </span>
       {columns.map(
         (c, i) =>

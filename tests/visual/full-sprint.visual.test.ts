@@ -617,7 +617,8 @@ describe("every tab with full data", () => {
       const view = document.querySelector(".kd-work");
       if (!view) return ["no DevOps view"];
       const edge = Math.min(innerWidth, Math.ceil(view.getBoundingClientRect().right));
-      const rows = ".kd-work-head, .kd-work-foot, .kd-list-head, .kd-list-row, .kd-thread-row, .kd-sprint-task";
+      const rows =
+        ".kd-work-head, .kd-work-foot, .kd-list-head, .kd-list-group-name, .kd-list-row, .kd-thread-row, .kd-sprint-task";
       // A heading that only a screen reader hears is clipped away, and what it says isn't laid out.
       const seen = [...view.querySelectorAll<HTMLElement>(rows)].filter((r) => getComputedStyle(r).clipPath === "none");
       return seen.flatMap((row) => {

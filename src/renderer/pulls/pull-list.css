@@ -310,10 +310,10 @@
 }
 /* A list this narrow has no room for the groups' names at its edge, so they stand over their rows. */
 @container (max-width: 640px) {
-  .kd-pulls-main .kd-list[data-flat] > .kd-list-group {
+  .kd-pulls-main .kd-list-group {
     display: block;
   }
-  .kd-pulls-main .kd-list[data-flat] > .kd-list-group > .kd-list-head {
+  .kd-pulls-main .kd-list-group-name {
     padding-bottom: var(--space-half);
   }
 }

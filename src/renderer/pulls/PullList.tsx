@@ -267,13 +267,12 @@ export function PullList(props: {
         </div>
       </div>
       {children}
-      <GroupedList columns={COLUMNS} mark="var(--control-sm)" flat>
+      <GroupedList columns={COLUMNS} mark="var(--control-sm)">
         {open.map(({ key, group, title, rows }) => (
           <ListGroup
             key={key}
             title={title}
             count={rows.length}
-            heads={null}
             icon={rows.some(needsYou) && <StatusRing state="waiting" size={12} />}
             {...(group && canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}
           >

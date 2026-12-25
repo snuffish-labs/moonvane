@@ -50,13 +50,13 @@
   margin: auto;
 }
 /* One group, named by the View button over it: no name beside the rows, which start at the list's edge. */
-.kd-search-list > .kd-list[data-flat] {
+.kd-search-list > .kd-list {
   --kd-list-edge: 0px;
 }
-.kd-search-list > .kd-list[data-flat] > .kd-list-group {
+.kd-search-list > .kd-list > .kd-list-group {
   display: block;
 }
-.kd-search-list .kd-list-group > .kd-list-head {
+.kd-search-list .kd-list-group-name {
   position: absolute;
   width: 1px;
   height: 1px;
