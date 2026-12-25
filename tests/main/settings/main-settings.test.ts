@@ -88,6 +88,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const followPulls = vi.fn();
   const phone = vi.fn();
   const limits = vi.fn();
+  const onZoomed = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
@@ -125,6 +126,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       phone,
       limits,
     },
+    onZoomed,
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
@@ -170,6 +172,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     unregisterJump,
     applyStatusRing,
     openPath,
+    onZoomed,
     setDark: (v: boolean) => {
       dark = v;
     },
@@ -336,6 +339,20 @@ describe("MainSettings", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(h.target.zooms.at(-1)).toBe(1);
     expect(h.target.inserted.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("counts every quick zoom step, saves the last, and gives it to every window and to Settings", async () => {
+    const h = harness();
+    await Promise.all([h.store.set("zoom", "out"), h.store.set("zoom", "out"), h.store.set("zoom", "out")]);
+    expect(h.target.zooms).toEqual([0.9, 0.8, 0.75]);
+    expect(h.onZoomed.mock.calls).toEqual([[0.9], [0.8], [0.75]]);
+    expect(h.snapshots.at(-1)?.textSize).toBe(75);
+
+    const next = harness({ settingsFile: join(h.userData, "settings.json") });
+    await next.store.loadSettings();
+    next.store.onWindowLoaded(next.target);
+    expect(next.target.zooms).toEqual([0.75]);
+    expect(next.onZoomed).toHaveBeenCalledWith(0.75);
   });
 
   it("formats tilde paths in snapshot, and validates project overrides", async () => {

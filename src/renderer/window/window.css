@@ -50,9 +50,9 @@ body,
   -webkit-app-region: drag;
   user-select: none;
 }
-/* Room for the traffic lights, which macOS draws over the bar's left end. */
+/* Room for the traffic lights, which macOS draws over the bar's left end, at one size whatever the window's zoom. */
 .kd-titlebar[data-inset] {
-  --titlebar-inset: calc(var(--space-4) + var(--space-16));
+  --titlebar-inset: calc((var(--space-4) + var(--space-16)) / var(--zoom, 1));
 }
 /* Off macOS MoonVane draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
 .kd-titlebar:has(.kd-traffic) {

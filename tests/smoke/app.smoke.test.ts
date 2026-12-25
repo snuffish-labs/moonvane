@@ -927,6 +927,22 @@ describe("the built app, launched again", () => {
 
   it("brings back the sessions open when it quit, without asking for a folder", async () => {
     const saved = join(profileDir, "open-sessions.json");
+    const before = await app.firstWindow();
+    await before.getByRole("navigation").first().waitFor();
+    // ⌘− nine times at once, from any size: down to the smallest, which the next launch keeps.
+    // Sent as Electron's own input: Playwright's keys go straight to the page, past where main catches these.
+    await app.evaluate(
+      ({ BrowserWindow }, modifier) => {
+        const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+        main?.webContents.focus();
+        for (let i = 0; i < 9; i++) {
+          main?.webContents.sendInputEvent({ type: "keyDown", keyCode: "-", modifiers: [modifier] });
+          main?.webContents.sendInputEvent({ type: "keyUp", keyCode: "-", modifiers: [modifier] });
+        }
+      },
+      isMac ? ("meta" as const) : ("control" as const),
+    );
+    await expect.poll(() => readFileSync(join(profileDir, "settings.json"), "utf8")).toContain('"textSize": 75');
     await app.close();
     // Quitting stops every session, but the list is the one from before, with the name the session was given, in
     // a workspace of its own.
@@ -936,7 +952,7 @@ describe("the built app, launched again", () => {
     });
     // What this launch applies is written here, so it doesn't hang on the Settings test getting that far.
     const file = join(profileDir, "settings.json");
-    const picked = { openAt: "home", textSize: "large", reduceMotion: "on" };
+    const picked = { openAt: "home", reduceMotion: "on" };
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...picked }, null, 2));
     const launched = performance.now();
     app = await electron.launch({ args: [root, "--no-sandbox"], cwd: root, env, timeout: 60_000 });
@@ -971,10 +987,10 @@ describe("the built app, launched again", () => {
     expect(queue).toEqual([]);
     // Open at launch is Home: it shows though a session came back.
     await page.getByRole("region", { name: "New session" }).waitFor();
-    // A window made at launch takes the saved text size.
+    // A window made at launch takes the zoom the last one was left at.
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))
-      .toBe(1.15);
+      .toBe(0.75);
     await expect.poll(() => page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")).toBe(true);
   }, 90_000);
 

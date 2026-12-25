@@ -1067,7 +1067,7 @@ per-window look behind narrow Electron callbacks so tests exercise real files di
 in an inline error banner and the defaults hold. Settings, a view of the main window
 (`src/renderer/settings/SettingsPage.tsx`), reads and changes them through `moonvane.settings`; main answers only the
 main window's own page ([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
-it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's media emulation,
+it saves: the theme as `nativeTheme.themeSource`, text size as zoom (⌘+ and ⌘− step it, caught in main so they work inside a drawing's frame too), reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
 [settings reference](reference/settings.md).
 

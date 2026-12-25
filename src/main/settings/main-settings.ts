@@ -85,6 +85,8 @@ export interface MainSettingsDeps {
     phone: (on: boolean) => void;
     limits: () => void;
   };
+  /** Every window has this zoom now, 1 being 100%. */
+  onZoomed: (factor: number) => void;
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
   onReadSettingsChanged: () => void;
@@ -115,7 +117,7 @@ export class MainSettings {
   private stopKeyWatch: (() => void) | null = null;
   // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
   private queue: Promise<unknown> = Promise.resolve();
-  /** Inserted CSS key per window for Settings' Density, Code font and Accent, removed on the next change. */
+  /** Inserted CSS key per window for Settings' Density, Code font, Accent and Text size, removed on the next change. */
   private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
 
   constructor(deps: MainSettingsDeps) {
@@ -226,7 +228,9 @@ export class MainSettings {
 
   /** Applies zoom and look CSS once a window's page finishes loading (a load drops inserted styles). */
   onWindowLoaded(target: LookTarget): void {
-    target.setZoomFactor(zoomFactor(this.settings.textSize));
+    const zoom = zoomFactor(this.settings.textSize);
+    target.setZoomFactor(zoom);
+    this.deps.onZoomed(zoom);
     const pending = this.lookStyles.get(target) ?? Promise.resolve(null);
     this.lookStyles.set(
       target,
@@ -311,8 +315,9 @@ export class MainSettings {
     for (const target of this.deps.windows()) {
       if (change.textSize) target.setZoomFactor(zoomFactor(this.settings.textSize));
       if (change.reduceMotion) this.reduceMotion(target);
-      if (change.density || change.codeFont || change.accent) this.applyLook(target);
+      if (change.density || change.codeFont || change.accent || change.textSize) this.applyLook(target);
     }
+    if (change.textSize) this.deps.onZoomed(zoomFactor(this.settings.textSize));
   }
 
   /** Saves a key map Settings › Vim changed, and tells the window at once rather than waiting for the watcher. */

@@ -100,7 +100,7 @@ import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
 import type { Rules } from "./rules.js";
-import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
+import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Target, Workspace } from "./workspaces.js";
 
@@ -291,6 +291,8 @@ export type SettingsBridge = {
    * Rejects when main doesn't know the setting or its value.
    */
   set(key: SettingKey, value: string | null): Promise<void>;
+  /** Steps the text size, which is every window's zoom, by 10 points, or puts it back to 100%. */
+  zoom(zoom: Zoom): Promise<void>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */

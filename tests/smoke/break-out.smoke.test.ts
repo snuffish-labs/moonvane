@@ -6,7 +6,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Frame } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { smokeHome, surfaceOpener } from "./smoke-app.js";
+import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
 
 /** Runs a drawing with code that tries every way out of its frame, in the built app (decision 0095). */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -163,6 +163,16 @@ describe("a drawing with code that tries to get out", () => {
     await expect.poll(typed).toEqual(["not yours", "a"]);
     const mode = page.getByRole("contentinfo");
     await mode.getByText("INSERT").waitFor();
+    // The app still zooms from in there. Electron's own input: Playwright's keys skip where main catches it.
+    await app.evaluate(
+      ({ BrowserWindow }, modifier) => {
+        const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+        main?.webContents.sendInputEvent({ type: "keyDown", keyCode: "-", modifiers: [modifier] });
+      },
+      isMac ? ("meta" as const) : ("control" as const),
+    );
+    await expect.poll(() => readFileSync(join(profileDir, "settings.json"), "utf8")).toContain('"textSize": "small"');
+    expect(await typed()).toEqual(["not yours", "a"]);
     await page.keyboard.press("Escape");
     await mode.getByText("NORMAL").waitFor();
     await page.keyboard.type("b");

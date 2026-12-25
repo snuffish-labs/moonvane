@@ -22,7 +22,9 @@ Under **Appearance**:
 - **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the
   window, or Space then T, switches between them too.
 - **Accent** swaps the brand colour, mauve by default, which the Crescent Vane and the main buttons wear.
-- **Density**, **Text size** and **Code font** change how much fits on screen.
+- **Density**, **Text size** and **Code font** change how much fits on screen. Text size zooms the whole app, from 75 to
+  150 percent. ⌘+ and ⌘− (Ctrl elsewhere) step it from anywhere by 10, and **Actual size** in the View menu, or
+  **Zoom to actual size** in the palette, goes back to 100.
 - **Dock icon** follows the theme, or stays on one look.
 - **Working spinner** picks how a working session's Crescent Vane moves; Still keeps it still.
 - **Reduce motion** follows the system, or turns motion down in every window.

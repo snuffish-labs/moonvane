@@ -50,10 +50,23 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     next: vi.fn(),
     review: vi.fn(),
     shortcuts: vi.fn(),
+    zoom: vi.fn(),
     settings: vi.fn(),
     ...over,
   };
 }
+
+it("finds the zoom, with its keys", () => {
+  const zoom = vi.fn();
+  const items = paletteItems(context({ zoom })).filter((i) => i.id.startsWith("command-zoom"));
+  expect(items.map((i) => [i.label, i.keys])).toEqual([
+    ["Zoom in", "⌘+"],
+    ["Zoom out", "⌘−"],
+    ["Zoom to actual size", undefined],
+  ]);
+  for (const item of items) item.run();
+  expect(zoom.mock.calls).toEqual([["in"], ["out"], ["reset"]]);
+});
 
 const past = (sessionId: string, title: string, cwd: string): PastSession => ({
   sessionId,
@@ -257,6 +270,9 @@ describe("the palette", () => {
       ["Commands", "Copy surface reply DSL", "", ""],
       ["Commands", "Show earlier messages", "", "Space E"],
       ["Commands", "Fold or unfold the sidebar", "", "⇧⌘B"],
+      ["Commands", "Zoom in", "", "⌘+"],
+      ["Commands", "Zoom out", "", "⌘−"],
+      ["Commands", "Zoom to actual size", "", ""],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
     ]);

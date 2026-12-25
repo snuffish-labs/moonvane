@@ -53,6 +53,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘Y | Show History |
 | ⌘1–9 | Show workspace 1 to 9 |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
+| ⌘+ / ⌘− | Zoom the whole app in or out |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |

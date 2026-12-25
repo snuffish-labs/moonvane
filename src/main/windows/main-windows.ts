@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WindowControlAction } from "../../shared/ipc.js";
+import type { Zoom } from "../../shared/settings.js";
 import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
   DRAWING_CSP,
@@ -34,6 +35,10 @@ export interface WindowInputEvent {
   readonly type: string;
   readonly key?: string;
   readonly isAutoRepeat?: boolean;
+  readonly control?: boolean;
+  readonly meta?: boolean;
+  readonly alt?: boolean;
+  readonly shift?: boolean;
 }
 
 export type ContextMenuEventParams = ContextParams & {
@@ -86,8 +91,6 @@ export type AppMenuRole =
   | "fileMenu"
   | "editMenu"
   | "toggleDevTools"
-  | "zoomIn"
-  | "zoomOut"
   | "togglefullscreen"
   | "windowMenu"
   | "help";
@@ -114,7 +117,7 @@ export interface WebContentsHandle {
   setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void;
   on(event: "context-menu", listener: (e: unknown, params: ContextMenuEventParams) => void): unknown;
   on(event: "before-mouse-event", listener: (e: unknown, mouse: WindowInputEvent) => void): unknown;
-  on(event: "before-input-event", listener: (e: unknown, input: WindowInputEvent) => void): unknown;
+  on(event: "before-input-event", listener: (e: { preventDefault(): void }, input: WindowInputEvent) => void): unknown;
   on(event: "will-navigate", listener: (e: { preventDefault(): void }, url: string) => void): unknown;
   on(event: "will-frame-navigate", listener: (e: FrameNavigateEvent) => void): unknown;
   replaceMisspelling(word: string): void;
@@ -144,6 +147,8 @@ export interface WindowHandle {
   destroy(): void;
   getBounds(): WindowRect;
   setPosition(x: number, y: number): void;
+  /** macOS only. */
+  setWindowButtonPosition(position: { x: number; y: number }): void;
   once(event: "ready-to-show" | "leave-full-screen", listener: () => void): unknown;
   on(event: "close", listener: (e: { preventDefault(): void }) => void): unknown;
   on(event: "closed" | "focus" | "blur", listener: () => void): unknown;
@@ -191,6 +196,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   revealLogs: () => void;
   copyDiagnostics: () => void;
   openFeedback: () => void;
+  /** Steps the zoom of every window and saves it. */
+  zoom: (zoom: Zoom) => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   registerDrawingProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   /** A drawing with code is about to run. */
@@ -358,6 +365,22 @@ export function clampPanelPosition(
   return { x, y };
 }
 
+/**
+ * The zoom a pressed key asks for: ⌘+ or ⌘− (Ctrl elsewhere), by what the key types, so it works on a layout where + is
+ * its own key, one where it is ⇧=, and the numeric keypad. ⌘= zooms in too, as in browsers: it is ⌘+ without the ⇧.
+ */
+export function zoomKey(input: WindowInputEvent, platform: NodeJS.Platform): Zoom | null {
+  const mod = platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+  if (input.type !== "keyDown" || !mod || input.alt) return null;
+  if (input.key === "+" || (input.key === "=" && !input.shift)) return "in";
+  return input.key === "-" ? "out" : null;
+}
+
+/** Where macOS draws the traffic lights at `zoom`: 12px tall, in the middle of the 40px title bar as zoomed. */
+export function trafficLightsAt(zoom: number): { x: number; y: number } {
+  return { x: 16, y: Math.round(20 * zoom - 6) };
+}
+
 /** Builds MoonVane's application menu template. */
 export function appMenuTemplate(options: {
   platform: NodeJS.Platform;
@@ -366,6 +389,7 @@ export function appMenuTemplate(options: {
   revealLogs: () => void;
   copyDiagnostics: () => void;
   openFeedback: () => void;
+  zoom: (zoom: Zoom) => void;
 }): MenuItemSpec[] {
   const settingsItem: MenuItemSpec = {
     label: "Settings…",
@@ -396,15 +420,17 @@ export function appMenuTemplate(options: {
         ]
       : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
     { role: "editMenu" },
-    // The View menu without Reload, Reset Zoom and Force Reload: their ⌘R, ⌘0 and ⇧⌘R (Ctrl elsewhere) rename the
-    // session, open Needs you and the Review tab, and a menu's key wins over the page's.
+    // The View menu without Reload and Force Reload: their ⌘R and ⇧⌘R (Ctrl elsewhere) rename the session and open the
+    // Review tab, and a menu's key wins over the page's. The zoom is MoonVane's own, as Electron's isn't saved; Actual
+    // size has no key, since ⌘0 opens Needs you.
     {
       label: "View",
       submenu: [
         { role: "toggleDevTools" },
         { type: "separator" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
+        { label: "Zoom in", accelerator: "CommandOrControl+Plus", click: () => options.zoom("in") },
+        { label: "Zoom out", accelerator: "CommandOrControl+-", click: () => options.zoom("out") },
+        { label: "Actual size", click: () => options.zoom("reset") },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],
@@ -601,6 +627,22 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     });
   }
 
+  /** Zooms on ⌘+ and ⌘−, before a page, a drawing's frame or the menu gets the key, so one press is one step. */
+  private zoomOnKeys(w: Win): void {
+    w.webContents.on("before-input-event", (e, input) => {
+      const zoom = zoomKey(input, this.deps.platform);
+      if (!zoom) return;
+      e.preventDefault();
+      this.deps.zoom(zoom);
+    });
+  }
+
+  /** Keeps macOS's own traffic lights, which don't zoom, in the middle of the title bar, which does. */
+  placeTrafficLights(zoom: number): void {
+    if (this.deps.platform !== "darwin" || !this.main || this.main.isDestroyed()) return;
+    this.main.setWindowButtonPosition(trafficLightsAt(zoom));
+  }
+
   /** Creates MoonVane's main window with split preload, sandboxed webPreferences, link guard and close behaviour. */
   createWindow(url: string): Win {
     const w = this.deps.createBrowserWindow({
@@ -611,7 +653,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       // MoonVane draws its own title bar (plan step 2b): on macOS the native traffic lights sit inside its 40px bar;
       // elsewhere the window is frameless with its menu bar hidden so MoonVane draws the same bar and traffic lights.
       ...(this.deps.platform === "darwin"
-        ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
+        ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: trafficLightsAt(1) }
         : { frame: false, autoHideMenuBar: true }),
       webPreferences: {
         preload: this.deps.preloads.main,
@@ -627,6 +669,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     });
     w.once("ready-to-show", () => w.show());
     this.openLinksOnPress(w, (target) => staysInWindow(target, url));
+    this.zoomOnKeys(w);
     this.attachContextMenu(w);
     w.on("close", (e) => {
       if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {
@@ -766,6 +809,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     });
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.zoomOnKeys(w);
     this.attachContextMenu(w);
     // A panel, not a window: it goes when the user looks elsewhere.
     w.on("blur", () => w.hide());
@@ -842,6 +886,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           revealLogs: this.deps.revealLogs,
           copyDiagnostics: this.deps.copyDiagnostics,
           openFeedback: this.deps.openFeedback,
+          zoom: this.deps.zoom,
         }),
       ),
     );

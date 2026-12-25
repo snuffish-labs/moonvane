@@ -62,13 +62,14 @@ interface FakeWindow extends WindowHandle {
   restoredCount: number;
   destroyedCount: number;
   position: { x: number; y: number } | null;
+  buttonPositions: { x: number; y: number }[];
   windowOpenHandler: ((details: { url: string }) => { action: "deny" }) | null;
   emitWindow(event: "ready-to-show" | "leave-full-screen" | "closed" | "focus" | "blur"): void;
   emitClose(): { defaultPrevented: boolean };
   finishLoad(): void;
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
-  emitInput(input: WindowInputEvent): void;
+  emitInput(input: WindowInputEvent): { defaultPrevented: boolean };
   emitWillNavigate(url: string): { defaultPrevented: boolean };
   emitWillFrameNavigate(event: Omit<FrameNavigateEvent, "preventDefault">): { defaultPrevented: boolean };
   failNextLoad(err: Error): void;
@@ -154,6 +155,8 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     restoredCount: 0,
     destroyedCount: 0,
     position: null,
+    buttonPositions: [],
+    setWindowButtonPosition: (p) => void win.buttonPositions.push(p),
     windowOpenHandler: null,
     actions,
     failNextLoad(err) {
@@ -252,7 +255,14 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
       for (const fn of wcOn.get("before-mouse-event") ?? []) fn({}, mouse);
     },
     emitInput(input) {
-      for (const fn of wcOn.get("before-input-event") ?? []) fn({}, input);
+      let defaultPrevented = false;
+      const e = {
+        preventDefault() {
+          defaultPrevented = true;
+        },
+      };
+      for (const fn of wcOn.get("before-input-event") ?? []) fn(e, input);
+      return { defaultPrevented };
     },
     emitWillNavigate(url) {
       let defaultPrevented = false;
@@ -369,6 +379,7 @@ function createHarness(
   const revealLogs = vi.fn();
   const copyDiagnostics = vi.fn();
   const openFeedback = vi.fn();
+  const zoom = vi.fn();
   const onMainWindowFocused = vi.fn();
   const answerFromOutside = vi.fn();
   const refreshTray = vi.fn();
@@ -398,6 +409,7 @@ function createHarness(
     revealLogs,
     copyDiagnostics,
     openFeedback,
+    zoom,
     registerAppProtocol(handler) {
       appProtocolHandler = handler;
     },
@@ -478,6 +490,7 @@ function createHarness(
     revealLogs,
     copyDiagnostics,
     openFeedback,
+    zoom,
     onMainWindowFocused,
     answerFromOutside,
     refreshTray,
@@ -703,6 +716,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
+      zoom: vi.fn(),
       registerAppProtocol: vi.fn(),
       registerDrawingProtocol: vi.fn(),
       codeDrawings: () => false,
@@ -1182,7 +1196,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
     return item;
   };
 
-  it("builds the macOS application menu without Reload/Reset Zoom and wires Settings and Help actions", () => {
+  it("builds the macOS application menu without Reload and wires zoom, Settings and Help actions", () => {
     const mac = createHarness({ platform: "darwin" });
     mac.windows.createWindow(PAGE_URL);
     mac.windows.setMenu();
@@ -1195,10 +1209,16 @@ describe("openSettings, fromSettings, and setMenu", () => {
     const viewRoles = submenuOf(viewMenu)
       .filter((i) => "role" in i)
       .map((i) => i.role);
-    expect(viewRoles).toEqual(["toggleDevTools", "zoomIn", "zoomOut", "togglefullscreen"]);
+    expect(viewRoles).toEqual(["toggleDevTools", "togglefullscreen"]);
     expect(viewRoles).not.toContain("reload");
     expect(viewRoles).not.toContain("forceReload");
-    expect(viewRoles).not.toContain("resetZoom");
+
+    const view = submenuOf(viewMenu);
+    expect(clickMenuLabel(view, "Zoom in")).toMatchObject({ accelerator: "CommandOrControl+Plus" });
+    expect(clickMenuLabel(view, "Zoom out")).toMatchObject({ accelerator: "CommandOrControl+-" });
+    // ⌘0 is Needs you's.
+    expect(clickMenuLabel(view, "Actual size")).not.toHaveProperty("accelerator");
+    expect(mac.zoom.mock.calls).toEqual([["in"], ["out"], ["reset"]]);
 
     const settingsItem = clickMenuLabel(submenuOf(macMenu[0]), "Settings…");
     expect(settingsItem).toMatchObject({ accelerator: "CommandOrControl+," });
@@ -1213,6 +1233,45 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(mac.openFeedback).toHaveBeenCalledTimes(1);
   });
 
+  it("zooms on ⌘ or Ctrl with the + and − a key types, once, and leaves every other key alone", () => {
+    const press = (platform: NodeJS.Platform, input: Partial<WindowInputEvent>) => {
+      const h = createHarness({ platform });
+      h.windows.createWindow(PAGE_URL);
+      const { defaultPrevented } = h.createdWindows[0]?.emitInput({ type: "keyDown", ...input }) ?? {};
+      expect(defaultPrevented).toBe(h.zoom.mock.calls.length > 0);
+      return h.zoom.mock.calls.flat();
+    };
+    // Swedish and the numeric keypad type + alone; a US layout with ⇧, or = without it.
+    expect(press("linux", { key: "+", control: true })).toEqual(["in"]);
+    expect(press("darwin", { key: "+", meta: true, shift: true })).toEqual(["in"]);
+    expect(press("darwin", { key: "=", meta: true })).toEqual(["in"]);
+    expect(press("darwin", { key: "-", meta: true })).toEqual(["out"]);
+    expect(press("win32", { key: "-", control: true, isAutoRepeat: true })).toEqual(["out"]);
+
+    expect(press("linux", { key: "-" })).toEqual([]);
+    expect(press("linux", { key: "-", meta: true })).toEqual([]);
+    expect(press("darwin", { key: "-", control: true })).toEqual([]);
+    expect(press("linux", { key: "+", control: true, alt: true })).toEqual([]);
+    expect(press("linux", { key: "0", control: true })).toEqual([]);
+    expect(press("linux", { type: "keyUp", key: "+", control: true })).toEqual([]);
+  });
+
+  it("keeps macOS's traffic lights in the middle of the title bar as it zooms", () => {
+    const mac = createHarness({ platform: "darwin" });
+    mac.windows.placeTrafficLights(0.75);
+    mac.windows.createWindow(PAGE_URL);
+    for (const zoom of [0.75, 1, 1.5]) mac.windows.placeTrafficLights(zoom);
+    expect(mac.createdWindows[0]?.buttonPositions).toEqual([
+      { x: 16, y: 9 },
+      { x: 16, y: 14 },
+      { x: 16, y: 24 },
+    ]);
+    const linux = createHarness({ platform: "linux" });
+    linux.windows.createWindow(PAGE_URL);
+    linux.windows.placeTrafficLights(0.75);
+    expect(linux.createdWindows[0]?.buttonPositions).toEqual([]);
+  });
+
   it("builds the Linux File menu with Settings… and Quit instead of a macOS app menu", () => {
     const linuxTemplate = appMenuTemplate({
       platform: "linux",
@@ -1221,6 +1280,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
+      zoom: vi.fn(),
     });
     expect(linuxTemplate[0]).toMatchObject({ label: "File" });
     const labels = submenuOf(linuxTemplate[0]).map((i) => ("label" in i ? i.label : "role" in i ? i.role : i.type));
