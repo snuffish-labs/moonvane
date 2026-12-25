@@ -379,6 +379,38 @@ it("asks over the list whether to notify you, and gives MoonVane this phone's ad
   expect(screen.queryByText("Turn on notifications")).toBeNull();
 });
 
+it("gives its address once when the page is shown again as you answer iOS's question", async () => {
+  const { keys } = canNotify("granted");
+  Object.assign(Notification, {
+    requestPermission: async () => {
+      Object.assign(Notification, { permission: "granted" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      return "granted";
+    },
+  });
+  render(<PhonePage />);
+  await screen.findByText("Hear when something needs you");
+  await press("Turn on");
+  await waitFor(() => expect(screen.queryByText("Hear when something needs you")).toBeNull());
+  expect(keys).toEqual(["the key"]);
+  expect(posted).toEqual([GIVEN]);
+});
+
+it("tries again when the page was shown again while giving its address was cut off", async () => {
+  canNotify("granted", "granted");
+  const answers = fetch;
+  let cutOff: (err: Error) => void = () => undefined;
+  const first = new Promise<Response>((_, fail) => (cutOff = fail));
+  const held = vi.fn(answers).mockImplementationOnce(() => first);
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => (path === "/api/push" ? held : answers)(path, init));
+  render(<PhonePage />);
+  await waitFor(() => expect(held).toHaveBeenCalledOnce());
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => cutOff(new Error("Load failed")));
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("keeps to a link at the end after Not now, also when the page opens again", async () => {
   canNotify("denied");
   render(<PhonePage />);

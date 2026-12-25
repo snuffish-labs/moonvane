@@ -1,6 +1,6 @@
 // Whether this phone takes notifications (plan PH6), and how it asks you for them.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PHONE_PUSH } from "../../shared/phone.js";
 import { errorText } from "../error-text.js";
 
@@ -43,14 +43,26 @@ async function subscribe(): Promise<void> {
 export function useNotify(paired: boolean): Notify {
   const [asking, setAsking] = useState(askingNow);
   const [problem, setProblem] = useState<string | null>(null);
+  const giving = useRef(false);
+  const again = useRef(false);
   const give = useCallback(async () => {
+    // Turn on and the page being shown again can both ask at once, and two at a time could undo each other's address.
+    again.current = giving.current;
+    if (giving.current) return;
+    giving.current = true;
     try {
-      await subscribe();
+      // Asked again meanwhile, as when you come back to the page: one that was cut off while it was away gets another go.
+      await subscribe().catch((err: unknown) => {
+        if (!again.current) throw err;
+        return subscribe();
+      });
       setProblem(null);
       setAsking("none");
     } catch (err) {
       setProblem(`Notifications aren't on. ${errorText(err)}`);
       setAsking("later");
+    } finally {
+      giving.current = false;
     }
   }, []);
   useEffect(() => {
