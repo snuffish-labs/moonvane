@@ -501,6 +501,12 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(row("Change 7"));
     expect(row("Change 7")?.getAttribute("aria-expanded")).toBe("true");
     expect(row("5 waiting for others")).toBeTruthy();
+    // ⌘F goes there too, as in every view with a field of its own.
+    fireEvent.keyDown(row("Change 7") as Element, { key: "f", ctrlKey: true });
+    expect(document.activeElement).toBe(box);
+    type("card");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(document.activeElement).toBe(row("Change 7"));
   });
 
   it("groups by person and leaves out what you choose in View, and keeps it for the next start", async () => {

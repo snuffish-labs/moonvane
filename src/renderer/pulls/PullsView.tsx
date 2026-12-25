@@ -21,6 +21,7 @@ import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
+import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { Reviewing } from "./count.js";
@@ -120,8 +121,9 @@ function SyncLine({ inbox, now }: { inbox: Inbox; now: number }) {
   );
 }
 
-/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). */
+/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). / and ⌘F go to it. */
 function Find({ find }: { find: PullLines["find"] }) {
+  useFindField(find.box);
   return (
     <label className="kd-pulls-find">
       <input

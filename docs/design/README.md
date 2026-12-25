@@ -241,8 +241,8 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
   found too, and opens as find goes to it: the headings and the end of a long description, earlier messages, quiet
   discussions, items without tasks and what is done. A folded part's line in short is marked but not counted. In your own
   pull request's files the box says that large files that are folded and hidden unchanged lines aren't searched. Esc closes
-  the box alone, and the focus goes back to where it was. *All items*, History and Settings have a field of their own, and
-  ⌘F goes to that.
+  the box alone, and the focus goes back to where it was. The list of pull requests, *All items*, History and Settings have a field of
+  their own, and ⌘F goes to that.
 
 - **Send feedback.** Board: Page H: *Send feedback*. ⇧⌘F or Help › Send feedback… from any view freezes the window. Pin (C), Box (B), Pen (P) and Arrow (A) mark it, each mark with a numbered note; ⌘Z undoes. More screenshots, for what one picture of the window can't show, are pasted (⌘V) or added as PNG files, and go as they are, without marks; Remove takes one out. Send (⌘↵) needs "What happened?" or a mark with a note; either can be left empty when the other says it. MoonVane adds the view, version and commit, sessions and the end of the main log, with the home folder as `~` and tokens taken out; the unmarked screenshot is optional. Send saves a folder on this computer and files a GitHub issue labelled `feedback`. ⇧⌘F again, or Cancel, closes it; Esc doesn't, so a stray press keeps the marks.
 
