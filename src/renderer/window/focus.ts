@@ -2,6 +2,7 @@
 // text field on Esc.
 import { type RefObject, useEffect } from "react";
 import type { VimSettings } from "../../shared/settings.js";
+import { isAside } from "../../ui/sheet-open.js";
 import { typing } from "../keys.js";
 import { isSelecting, useCursor } from "../review/code-field.js";
 
@@ -11,11 +12,8 @@ const TARGET = "[data-view-focus]";
 /** How long a view may take to draw what it wants focused, such as History reading its rows. */
 const LATE_MS = 2000;
 
-/**
- * Whether an element is in the shown view: a view that steps aside (a session under its Review tab) is `hidden`, a
- * pane's view beside the shown one (WS3) is `data-quiet`, and React hides the view behind Settings with a style.
- */
-const drawn = (el: Element) => el.closest('[hidden], [data-quiet], [style*="display: none"]') === null;
+/** Whether an element is in the shown view: none that steps aside, nor a pane's beside the shown one (WS3). */
+const drawn = (el: Element) => !isAside(el) && el.closest("[data-quiet]") === null;
 
 /** The shown view's focus target in the window's main region, if it has drawn one. */
 function targetIn(main: HTMLElement): HTMLElement | null {
@@ -24,7 +22,7 @@ function targetIn(main: HTMLElement): HTMLElement | null {
 
 /** Whether a sheet or popover is open over the window; a view's own overlay (vc's "Starting") sits inside `main`. */
 export const sheetOver = (main: HTMLElement) =>
-  [...document.querySelectorAll('[role="dialog"]')].some((d) => !main.contains(d));
+  [...document.querySelectorAll('[role="dialog"]')].some((d) => !main.contains(d) && !isAside(d));
 
 /** Whether focus is nowhere in particular: on the page, or on the main region itself. */
 const idle = (main: HTMLElement) =>

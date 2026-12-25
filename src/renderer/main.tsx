@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
 import { lazyView } from "./lazy-view.js";
@@ -78,7 +79,7 @@ import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js
 import type { Limits } from "../shared/limits.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
-import { sheetOpen } from "../ui/sheet-open.js";
+import { underSheet } from "../ui/sheet-open.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -1771,16 +1772,17 @@ function App({ views }: { views: SessionViews }) {
     onNotice: setNotice,
   });
   const calls = { ...pullCalls, post: together.post };
-  const openSettings = useCallback((find?: string) => go({ view: "settings", ...settingsAt(find) }), [go]);
-  // The application menu asks also while something is over the window, where Settings would open unseen.
-  const openFromMenu = () => {
-    setOverlay(null);
-    if (overlay === null && sheetOpen()) setNotice("Close what is open here first, then open Settings.");
-    else openSettings();
-  };
-  const fromMenu = useRef(openFromMenu);
-  fromMenu.current = openFromMenu;
-  useEffect(() => bridge().settings.onOpen(() => fromMenu.current()), []);
+  const openSettings = useCallback(
+    (find?: string) => {
+      // At once, so that only a sheet under ⌘K or the shortcuts is left to see. Settings would open unseen behind it.
+      flushSync(() => setOverlay(null));
+      if (underSheet()) setNotice("Close what is open here first, then open Settings.");
+      else go({ view: "settings", ...settingsAt(find) });
+    },
+    [go, setNotice],
+  );
+  // One asked for while the page loaded comes as this subscribes, too early to draw at once.
+  useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(

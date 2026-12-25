@@ -2626,7 +2626,14 @@ describe("Settings over what you were doing", () => {
     const goal = page.getByRole("textbox", { name: "What should be done at the end?" });
     await goal.fill("Orders in the customer's language");
     await page.evaluate("window.chooseSettings()");
-    await page.getByText("Close what is open here first, then open Settings.").waitFor();
+    const notice = page.getByText("Close what is open here first, then open Settings.");
+    await notice.waitFor();
+    // The window hears ⌘K once the sheet has lost the focus. It closes, and Settings still doesn't open unseen.
+    await page.evaluate("document.activeElement.blur()");
+    await page.keyboard.press("Meta+k");
+    await page.locator(".kd-palette-find").waitFor();
+    await page.evaluate("window.chooseSettings()");
+    await page.locator(".kd-palette-find").waitFor({ state: "detached" });
     expect(await goal.inputValue()).toBe("Orders in the customer's language");
     expect(await page.locator(".kd-settings-nav").count()).toBe(0);
     await page.close();

@@ -27,6 +27,8 @@ describe("Open at launch", () => {
   });
 });
 
+const needsYou = async () => "needs-you" as const;
+
 describe("the window at launch", () => {
   afterEach(() => localStorage.clear());
 
@@ -75,6 +77,19 @@ describe("the window at launch", () => {
     const { result } = launch("home", (draw, go) => draw === 2 && go(second));
     await act(async () => undefined);
     expect(result.current).toBe("2");
+  });
+
+  it("stays in Settings opened while the window loads, with the picked view behind it", async () => {
+    const { result } = renderHook(() => {
+      const { route, go, settings } = useRoute();
+      useLaunchView({ sessions, route, go, shownCwd: null, readOpenAt: needsYou, onError: vi.fn() });
+      return { view: route.view, go, back: settings.back };
+    });
+    act(() => result.current.go({ view: "settings" }));
+    await act(async () => undefined);
+    expect(result.current.view).toBe("settings");
+    act(() => result.current.back());
+    expect(result.current.view).toBe("needs-you");
   });
 
   it("shows why it couldn't read the setting", async () => {

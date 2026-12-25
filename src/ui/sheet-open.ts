@@ -1,3 +1,11 @@
+/**
+ * Whether an element is in a view that has stepped aside: a session under its Review tab is `hidden`, and React hides
+ * the view kept behind Settings with a style.
+ */
+export const isAside = (el: Element) => el.closest('[hidden], [style*="display: none"]') !== null;
+
 /** Whether a sheet or panel stands over the view, wherever it is drawn: the keys are its own then. */
-export const sheetOpen = () =>
-  [...document.querySelectorAll('[role="dialog"]')].some((d) => d.closest("[hidden]") === null);
+export const sheetOpen = () => [...document.querySelectorAll('[role="dialog"]')].some((d) => !isAside(d));
+
+/** Whether a sheet dims the whole window, so that nothing under it can be used until it closes. */
+export const underSheet = () => [...document.querySelectorAll(".kd-scrim")].some((scrim) => !isAside(scrim));

@@ -2,6 +2,7 @@
 // that can be clicked in the window, or in the open sheet only; typing a label clicks it.
 import { useEffect, useRef, useState } from "react";
 import type { HintLetters } from "../../shared/settings.js";
+import { isAside } from "../../ui/sheet-open.js";
 import { pressed, typing } from "../keys.js";
 
 /** Settings › Vim's Hint letters: home row first, so the commonest labels sit under the fingers, or a to z. */
@@ -141,7 +142,7 @@ export function useHints(on: boolean, letters: HintLetters, key: string): { hint
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
       if (!settings.current.on || now.current.hints || !opensHints(e, settings.current.key)) return;
-      const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.closest("[hidden]") === null);
+      const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => !isAside(d));
       const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
       if (hints.length === 0) return;
       e.preventDefault();

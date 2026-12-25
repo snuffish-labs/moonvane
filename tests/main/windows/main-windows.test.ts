@@ -106,7 +106,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
   const webContents: WebContentsHandle = {
     mainFrame,
     session: { addWordToSpellCheckerDictionary: actions.addWord },
-    isLoading: () => win.loading,
+    isLoadingMainFrame: () => win.loading,
     once(event, listener) {
       const list = wcOnce.get(event) ?? [];
       list.push(listener);

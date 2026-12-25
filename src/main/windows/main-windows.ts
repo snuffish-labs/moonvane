@@ -108,7 +108,7 @@ export interface WebContentsHandle {
   readonly session: {
     addWordToSpellCheckerDictionary(word: string): boolean;
   };
-  isLoading(): boolean;
+  isLoadingMainFrame(): boolean;
   once(event: "did-finish-load", listener: () => void): unknown;
   send(channel: string, ...args: unknown[]): void;
   setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void;
@@ -813,7 +813,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     const page = this.main?.webContents;
     const ask = () => page?.send("settings:open");
     // A page still loading, at launch or after it ended, would never hear it.
-    if (page?.isLoading()) page.once("did-finish-load", ask);
+    if (page?.isLoadingMainFrame()) page.once("did-finish-load", ask);
     else ask();
   }
 
