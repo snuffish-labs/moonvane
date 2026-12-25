@@ -4,8 +4,10 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /** Needs you's part of `npm run compare`: a push and the comments on a pull request of yours, beside the NY boards. */
 const root = resolve(import.meta.dirname, "..", "..");

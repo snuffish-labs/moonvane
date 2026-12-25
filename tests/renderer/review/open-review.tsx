@@ -2,9 +2,9 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { PullsView } from "../../helpers/pulls-view.js";
-import { orchard } from "../../visual/file-tree-data.js";
 
 const refused = () => Promise.reject(new Error("This isn't part of this test"));
 const nothing = () => Promise.resolve([]);

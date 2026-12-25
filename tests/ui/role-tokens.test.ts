@@ -8,8 +8,11 @@ import { describe, expect, it } from "vitest";
 const src = fileURLToPath(new URL("../../src", import.meta.url));
 const allowed = join(src, "ui", "tokens.css");
 
+// The example's made-up work items and code hold numbers like #4211 and colours, and none of it styles anything.
+const exampleData = /^renderer\/example\/(?:[\w-]+-data|cart)\.ts$/;
+
 const sources = readdirSync(src, { recursive: true, encoding: "utf8" })
-  .filter((f) => /\.(css|tsx?)$/.test(f))
+  .filter((f) => /\.(css|tsx?)$/.test(f) && !exampleData.test(f.replaceAll("\\", "/")))
   .map((f) => ({ name: relative(src, join(src, f)), text: readFileSync(join(src, f), "utf8") }));
 
 const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|--ctp-/gi;

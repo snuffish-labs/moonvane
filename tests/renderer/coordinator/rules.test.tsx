@@ -6,10 +6,10 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { RulesPage } from "../../../src/renderer/coordinator/Rules.js";
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
+import { installBridge } from "../../../src/renderer/example/bridge.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../../src/shared/rules.js";
-import { installBridge } from "../../visual/bridge.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = new Date(2026, 11, 23, 14).getTime();
@@ -17,7 +17,10 @@ const EIGHT = new Date(2026, 11, 23, 8, 40).getTime();
 const YESTERDAY = EIGHT - 24 * 3_600_000;
 
 beforeEach(() => installBridge({ sessions: [], past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "moonvane");
+});
 
 const word = (id: string, more: Partial<WordOfYours> = {}): WordOfYours => ({
   ...{ id, quote: `do ${id}`, saidAt: EIGHT, used: 0, takenBack: false },

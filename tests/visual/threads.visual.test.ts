@@ -4,9 +4,11 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { DRAFT, discussions, SUMMARY, THREADS, work } from "../../src/renderer/example/thread-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { DRAFT, discussions, SUMMARY, THREADS, work } from "./thread-data.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens the example discussions of the DevOps mockups (boards threads and threads-empty) in the built window,

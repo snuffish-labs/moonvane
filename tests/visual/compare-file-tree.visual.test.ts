@@ -3,10 +3,20 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import {
+  CHANGED,
+  DRAFTS,
+  names,
+  orchard,
+  SPACED,
+  states,
+  tall,
+  VIEWED,
+} from "../../src/renderer/example/file-tree-data.js";
 import { drawn } from "./drawn.js";
-import { CHANGED, DRAFTS, names, orchard, SPACED, states, tall, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The file tree's part of `npm run compare`: the FT boards' own files in a session's review and in a pull request's,

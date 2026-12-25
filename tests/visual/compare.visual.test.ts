@@ -12,11 +12,7 @@ import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan } from "../../src/main/plans/plans.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import { byNext } from "../../src/renderer/pulls/next.js";
-import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { Waiting } from "../../src/shared/cards.js";
-import type { PastSession } from "../../src/shared/ipc.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   cartFolder,
   cartHello,
@@ -25,7 +21,7 @@ import {
   endedHello,
   scrolledHello,
   yoursHello,
-} from "./cart.js";
+} from "../../src/renderer/example/cart.js";
 import {
   allFourDone,
   allFourLanded,
@@ -52,12 +48,24 @@ import {
   twoRepositories,
   windowFull,
   withCoordinator,
-} from "./coordinator-data.js";
+} from "../../src/renderer/example/coordinator-data.js";
+import {
+  fourPulls,
+  missingList,
+  orderDiffs,
+  pullList,
+  readingList,
+} from "../../src/renderer/example/pull-list-data.js";
+import { railData } from "../../src/renderer/example/rail-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { byNext } from "../../src/renderer/pulls/next.js";
+import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
+import type { Waiting } from "../../src/shared/cards.js";
+import type { PastSession } from "../../src/shared/ipc.js";
 import { brokenLabels } from "./labels.js";
-import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
-import { railData } from "./rail-data.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * `npm run compare` (plan MM7, decision 0013): opens the built main window with each board's example data, shoots it

@@ -4,10 +4,11 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { installBridge, windowReady } from "./bridge.js";
+import { installBridge } from "../../src/renderer/example/bridge.js";
+import { railData } from "../../src/renderer/example/rail-data.js";
 import { drawn } from "./drawn.js";
-import { railData } from "./rail-data.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The rail's part of `npm run compare`: the sidebar folded with 3, 10 and 25 sessions, in Mocha and Latte, beside the

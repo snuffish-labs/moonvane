@@ -186,7 +186,7 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **Component gallery.** At 1440×900, a screenshot of the Mocha and the Latte half, and axe over the page.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
-- **The main window.** At 1440×900, with a typed stub of main's bridge: each view in Mocha and Latte, and axe over
+- **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over
   each. A view that calls the bridge in a way the stub lacks throws a page error, which fails the check.
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
@@ -302,7 +302,7 @@ npm run demo
 ```
 
 It builds the window, plays one session from home to Review with the same stub bridge, then opens a teammate's pull
-request and the sprint board. The example data is in `scripts/demo-data.ts`. The frames become
+request and the sprint board. The example data is in `src/renderer/example/demo-data.ts`. The frames become
 `assets/readme/demo.webp` (Mocha) and `assets/readme/demo-latte.webp` (Latte) with ffmpeg (it must be on your `PATH`):
 lossless animated WebP at 1200 wide, about half a minute long. They stay in `dist/demo` to look at. Commit the two
 files, and when the loop shows something new, change its description in `README.md` too.
@@ -347,7 +347,7 @@ Needs you, the answer panel, the menu bar, the Dock and the notifications all re
 
 1. In `src/shared/cards.ts`, give it a type in `Entry`, with the subject it is about, and its words in `WORDS`. If it is
    quiet, it stands in `QUIET` too, and needs only its kind and its row.
-2. In `src/main/needs-you/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
+2. In `src/shared/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
    news.
 3. In `src/renderer/needs-you/`, give it its chip (`place.ts`), where its ↵ goes (`answeredAt` in `ways.ts`), and what its
    open card shows (`OpenBody` in `NeedsYou.tsx`).

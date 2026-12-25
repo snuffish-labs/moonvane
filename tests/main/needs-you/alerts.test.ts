@@ -17,7 +17,6 @@ import {
   type TrayEntry,
   type WindowState,
 } from "../../../src/main/needs-you/alerts.js";
-import { Entries } from "../../../src/main/needs-you/entries.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import {
   type Ask,
@@ -31,6 +30,7 @@ import {
   pushEntry,
   type Waiting,
 } from "../../../src/shared/cards.js";
+import { Entries } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };

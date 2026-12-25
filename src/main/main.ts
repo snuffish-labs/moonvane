@@ -63,6 +63,7 @@ import {
   utilityProcess,
 } from "electron";
 import { waitingBuilds } from "../shared/cards.js";
+import { Entries } from "../shared/entries.js";
 import { costs } from "../shared/limits.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
@@ -106,7 +107,6 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
-import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";

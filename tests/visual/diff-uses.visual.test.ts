@@ -1,6 +1,6 @@
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { allocator } from "./diff-data.js";
+import { allocator } from "../../src/renderer/example/diff-data.js";
 import { diffPages, highlighted, lineWith, placeOf } from "./diff-page.js";
 
 /** The other uses of the name the cursor is on (DX7), in a real browser over the real view. */

@@ -63,13 +63,15 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
+- **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it. [The window](#the-window)
+
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, app menu and the native right-click menu. [The window](#the-window)
 
-- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/main/needs-you/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you: the cards, then what comes from Azure DevOps. [Needs you](#needs-you)
+- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/shared/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you: the cards, then what comes from Azure DevOps. [Needs you](#needs-you)
 
 - **Notifications.** `src/main/needs-you/alerts.ts`, `src/shared/settings.ts`, `src/preload/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
 
@@ -812,7 +814,7 @@ after it means the work went on. Where `gh` is missing, isn't signed in or fails
 had, stops at Pushed and says which, and the view has the CLI's words with Check again.
 
 **A cloud session that asks you.** `cloudEntries` in `src/shared/cards.ts` picks the rows whose comment asks and
-still stands, and `Entries.onCloud` (`src/main/needs-you/entries.ts`) puts them in the one list of what waits on you,
+still stands, and `Entries.onCloud` (`src/shared/entries.ts`) puts them in the one list of what waits on you,
 after the failed builds. From there each is a card in Needs you (`src/renderer/needs-you/Cloud.tsx`), counts in the
 sidebar, the title bar, the Dock badge and the menu bar, and notifies once, known by the session and the comment's
 time; what the first read after a launch finds is no news. Nothing is answered from MoonVane: the card's button calls
@@ -903,7 +905,7 @@ name, folder and Claude Code session, and when. The file keeps 30 days and at mo
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-`Entries` (`src/main/needs-you/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
+`Entries` (`src/shared/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
 you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, your own that
 reviewers wrote new comments on ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says
 (`QUIET` in `src/shared/cards.ts`): a quiet one is in Needs you alone, and `counted` leaves it out of everything else. Each source hands it all it has, and says which are news: a card

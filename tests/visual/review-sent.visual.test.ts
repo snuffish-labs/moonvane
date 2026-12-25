@@ -4,8 +4,9 @@ import type { FileDiff } from "@moonvane/core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { cartHello } from "./cart.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { cartHello } from "../../src/renderer/example/cart.js";
+import { windowReady } from "./window-ready.js";
 
 /** Sending a session's review from its Review tab, in the built page. Screenshots go to dist/screenshots. */
 const root = resolve(import.meta.dirname, "..", "..");

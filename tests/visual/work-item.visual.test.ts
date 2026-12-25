@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   itemData as data,
   FOLLOWS,
@@ -16,8 +16,9 @@ import {
   story,
   WAITS,
   work,
-} from "./item-data.js";
+} from "../../src/renderer/example/item-data.js";
 import { settingsStub } from "./settings-bridge.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens the example items of the DevOps mockups (boards item, item-bug, item-task and item-thin, that one read only)

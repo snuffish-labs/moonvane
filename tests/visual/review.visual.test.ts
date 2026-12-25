@@ -6,8 +6,9 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { commentOn, cursorOn, cursorPlace, highlighted } from "./diff-page.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * A teammate's pull request's diffs in the built window, measured in Chromium: what jsdom, which lays nothing out, can't

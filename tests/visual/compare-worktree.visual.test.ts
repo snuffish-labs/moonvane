@@ -5,11 +5,12 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionFolder, WorktreeOffer } from "../../src/main/sessions/session-folder.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { cartFolder, cartHello } from "./cart.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { cartFolder, cartHello } from "../../src/renderer/example/cart.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /** The worktree part of `npm run compare`: a session in a worktree of its own, from New session on, beside the WT boards. */
 const root = resolve(import.meta.dirname, "..", "..");

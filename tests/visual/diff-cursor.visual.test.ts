@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { DRAFT, PATH } from "./diff-data.js";
+import { DRAFT, PATH } from "../../src/renderer/example/diff-data.js";
 import { cursorOn, cursorPlace, diffPages, dragOver, highlighted, lineWith, placeOf } from "./diff-page.js";
 
 /** The cursor in a review's code: a read-only text field over the real view, in a real browser (DX5, decision 0075). */

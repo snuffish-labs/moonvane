@@ -4,10 +4,10 @@ import type { DiffLine, FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
+import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { PullsView } from "../../helpers/pulls-view.js";
-import { orchard } from "../../visual/file-tree-data.js";
 
 const file = (path: string, texts: string[], more: Partial<FileDiff> = {}): FileDiff => ({
   ...{ path, status: "added", binary: false, added: texts.length, removed: 0, blob: path },

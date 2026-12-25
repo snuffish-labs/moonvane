@@ -5,8 +5,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { installBridge } from "../../../src/renderer/example/bridge.js";
 import { type Entry, mentionEntry, quickSurfaceReply, type Waiting } from "../../../src/shared/cards.js";
-import { installBridge } from "../../visual/bridge.js";
 
 // The panel's page as `src/renderer/panel/main.tsx` puts it together, on the visual checks' stub of main's bridge.
 
@@ -55,6 +55,8 @@ const mention: Discussion = {
 
 /** Opens the page with `waiting` in the queue; `change` sets what else main answers. */
 async function open(waiting: Entry[], change: (bridge: Window["moonvane"]) => void = () => undefined) {
+  // Each opening is a new page, which starts without a bridge.
+  Reflect.deleteProperty(window, "moonvane");
   installBridge({ past: [], sessions: [session], waiting, inbox: { state: "signed-out" }, diffs: [] });
   change(window.moonvane);
   document.body.innerHTML = '<div id="root"></div>';

@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { allocator, DRAFT, PATH } from "./diff-data.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { allocator, DRAFT, PATH } from "../../src/renderer/example/diff-data.js";
+import { windowReady } from "./window-ready.js";
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";

@@ -2,8 +2,9 @@
 // sessions, the pushes to your reviews and the comments on your own pull requests each hand over all they have and say
 // what is news; the list keeps Needs you's order and tells its reader what came and what went.
 
-import { isDeepStrictEqual } from "node:util";
 import type { Builds, Discussion, Discussions, NewComment } from "@moonvane/azure-devops/protocol";
+import type { CloudSession } from "../main/cloud/cloud-sessions.js";
+import type { SessionInfo } from "../main/sessions/sessions.js";
 import {
   type AskedEntry,
   askedEntry,
@@ -24,9 +25,7 @@ import {
   pushEntry,
   type Waiting,
   waitingBuilds,
-} from "../../shared/cards.js";
-import type { CloudSession } from "../cloud/cloud-sessions.js";
-import type { SessionInfo } from "../sessions/sessions.js";
+} from "./cards.js";
 
 /** What became of the list when a source handed over what it has. */
 export type EntriesChange = {
@@ -40,6 +39,8 @@ export type EntriesChange = {
 
 /** Which kinds from Azure DevOps Needs you lists, as Settings › What counts has them. */
 export type Counts = { comments: boolean; mentions: boolean; builds: boolean };
+
+const isSame = (a: readonly Entry[], b: readonly Entry[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Which entry it is among all: a surface's id is Claude's own, so two sessions can have the same one. */
 export const entryKey = (e: Entry) => ("sessionId" in e ? `${e.sessionId}\0${e.card.id}` : e.card.id);
@@ -128,7 +129,7 @@ export class Entries {
     const told = this.toldCloud;
     this.toldCloud = new Set(this.cloud.map((e) => e.card.id));
     // The rows change with every read of GitHub, and what they ask seldom does.
-    if (isDeepStrictEqual(before, this.list)) return;
+    if (isSame(before, this.list)) return;
     this.tell(before, told === null ? [] : this.cloud.filter((e) => !told.has(e.card.id)));
   }
 
@@ -151,7 +152,7 @@ export class Entries {
     const news = this.pushes.filter((p) => this.known.has(p.push.sessionId) && !had.has(entryKey(p)));
     this.known = new Set(list.map((s) => s.id));
     // The sessions change with every turn, and what waits in them seldom does.
-    if (isDeepStrictEqual(before, this.list)) return;
+    if (isSame(before, this.list)) return;
     this.tell(before, news);
   }
 

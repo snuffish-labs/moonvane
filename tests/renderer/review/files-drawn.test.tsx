@@ -5,10 +5,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gutterOf } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
+import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { BinaryDiff } from "../../../src/renderer/review/ImageDiff.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { PullsView } from "../../helpers/pulls-view.js";
-import { orchard } from "../../visual/file-tree-data.js";
 
 // The real one, which every file's diff draws once each time it is drawn itself.
 vi.mock("../../../src/renderer/review/ImageDiff.js", { spy: true });
