@@ -225,13 +225,16 @@ const row = (name: string) => screen.getByRole("button", { name }).closest("li")
 
 it("shows what stands still, what moves and, on one line, what is done", async () => {
   const { onWords } = await show(readOf(sprint()));
-  expect(groups()).toEqual(["One item hasn’t moved for six days", "Standing still, 1", "Moving, 1"]);
+  expect(groups()).toEqual(["One item hasn’t moved for six days.", "Standing still, 1", "Moving, 1"]);
+  // The columns are named once, over the list.
+  expect(screen.getAllByText("Moved")).toHaveLength(1);
   // The item's task moved after it did.
   expect(row("Item 1").textContent).toContain("Nothing moved for 6 days");
-  expect(row("Item 1").textContent).toContain("1 of 26d ago");
+  expect(row("Item 1").textContent).toMatch(/1 of 26d$/);
   // Without tasks, its state by the team's own word.
   expect(row("Item 2").textContent).toContain("Doing");
-  expect(screen.getByText("6 of 10")).toBeTruthy();
+  // How far the sprint is stands in words after the sentence; the bars beside it only draw them.
+  expect(screen.getByText("1 of 3 items done, with 6 of 10 days gone.")).toBeTruthy();
   expect(onWords).toHaveBeenLastCalledWith({ crumb: "Sprint 51", status: "Sprint 51, 1 of 3 items done" });
 
   fireEvent.click(screen.getByRole("button", { name: "1 done" }));
@@ -239,33 +242,52 @@ it("shows what stands still, what moves and, on one line, what is done", async (
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 3" }));
 });
 
-it("opens an item's tasks under it with L, and closes them with H from a task too", async () => {
+/** A task as an item's read has it. */
+const near = (id: number, title: string, state: string, category: "proposed" | "inProgress" | "finished") => ({
+  ...{ organization: "shop", id, type: "Task", title, state, category },
+  assigned: null,
+});
+/** Item 1 as its read has it, with two tasks to do, one under way and two done. */
+const withTasks = (id: number) =>
+  details(id, {
+    description: { format: "markdown", text: `What ${id} says` },
+    related: {
+      parent: null,
+      beside: [],
+      children: [
+        near(11, "Alert rule", "Doing", "inProgress"),
+        near(12, "Runbook", "Shipped", "finished"),
+        near(13, "Dashboard", "New", "proposed"),
+        near(14, "Staging test", "New", "proposed"),
+        near(15, "Measure", "Shipped", "finished"),
+      ],
+    },
+  });
+
+it("says only what is done of a sprint that the team gave no dates", async () => {
+  await show(readOf(sprint({ start: null, finish: null, days: null })));
+  expect(screen.getByText("1 of 3 items done.")).toBeTruthy();
+});
+
+it("keeps every item on one row: nothing opens under it, and L and H are the board's", async () => {
   await show(readOf(sprint()));
   const title = screen.getByRole("button", { name: "Item 1" });
   await waitFor(() => expect(document.activeElement).toBe(title));
   fireEvent.keyDown(title, { key: "l" });
-  const doing = screen.getByRole("region", { name: "Doing" });
-  expect(within(doing).getByRole("button", { name: "Alert rule" })).toBeTruthy();
-  expect(within(screen.getByRole("region", { name: "Done" })).getByText("#12")).toBeTruthy();
-  // No task is resolved, so there is no column for it.
-  expect(screen.queryByRole("region", { name: "Resolved" })).toBeNull();
-  fireEvent.keyDown(within(doing).getByRole("button", { name: "Alert rule" }), { key: "h" });
-  expect(screen.queryByRole("region", { name: "Doing" })).toBeNull();
-  expect(document.activeElement).toBe(title);
+  expect(title.getAttribute("aria-expanded")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Alert rule" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /here$/ })).toBeNull();
 });
 
-it("opens a task's page, and comes back to the sprint as it was with Esc", async () => {
-  const { read } = await show(readOf(sprint()));
-  const title = screen.getByRole("button", { name: "Item 1" });
-  await waitFor(() => expect(document.activeElement).toBe(title));
-  fireEvent.keyDown(title, { key: "l" });
-  // J went on to another row before the task was clicked.
-  fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
-  fireEvent.click(screen.getByRole("button", { name: "Alert rule" }));
+it("opens a task's page from the panel beside the list, and comes back to the sprint as it was with Esc", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1300));
+  const { items, read } = await show(readOf(sprint()));
+  items.read.mockImplementation(async ({ id }) => withTasks(id));
+  const panel = screen.getByRole("complementary", { name: "#1" });
+  fireEvent.click(await within(panel).findByRole("button", { name: /Alert rule/ }));
   expect(screen.queryByRole("heading", { name: "Payments" })).toBeNull();
   expect(screen.getByRole("button", { name: /Sprint 51/ })).toBeTruthy();
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-  expect(screen.getByRole("region", { name: "Doing" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 1" }));
   expect(read).toHaveBeenCalledTimes(1);
 });
@@ -279,7 +301,7 @@ it("says blocked over standing still, for a task of the item too", async () => {
 it("shows only yours when asked, and says when nothing is", async () => {
   await show(readOf(sprint()));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
-  expect(groups()).toEqual(["Everything of yours moves", "Moving, 1"]);
+  expect(groups()).toEqual(["Everything of yours moves.", "Moving, 1"]);
   cleanup();
   await show(readOf(sprint({ items: [item(1, 0)] })));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
@@ -354,7 +376,7 @@ it("keeps the team beside the tabs on every tab, and names five keys with the wa
   const head = () => screen.getByRole("tablist").closest("header") as HTMLElement;
   const foot = () => screen.getByText("all keys").closest("footer")?.textContent;
   expect(within(head()).getByRole("link", { name: "Open in Azure DevOps" })).toBeTruthy();
-  expect(foot()).toBe("JKnext, previousLHopen, close here[]sprint before, after↵openSstart with Claude?all keys");
+  expect(foot()).toBe("JKnext, previous[]sprint before, afterVgroup, filter↵openSstart with Claude?all keys");
   fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
   expect(screen.getByRole("tab", { name: /^My work/ }).getAttribute("aria-selected")).toBe("true");
   expect(within(head()).getByRole("button", { name: "Team: shop / Payments" })).toBeTruthy();
@@ -453,7 +475,7 @@ it("is as it was after another of the window's views", async () => {
   work(SYNCED);
   fireEvent.click(await screen.findByRole("button", { name: /Sprint/ }));
   expect(await screen.findByRole("button", { name: "Item 2" })).toBeTruthy();
-  expect(groups()).toEqual(["Everything of yours moves", "Moving, 1"]);
+  expect(groups()).toEqual(["Everything of yours moves.", "Moving, 1"]);
 });
 
 it("starts another team's sprint from its start, also when the teams share it", async () => {
@@ -464,12 +486,9 @@ it("starts another team's sprint from its start, also when the teams share it", 
 });
 
 it("opens a task from the picture of who has it", async () => {
-  const items = [
-    item(1, 0, { tasks: [work(11, 0, { title: "Alert rule", assigned: { name: "Sam Nord", me: true } })] }),
-  ];
-  await show(readOf(sprint({ items })));
-  fireEvent.click(screen.getByRole("button", { name: "Open Item 1 here" }));
-  fireEvent.click(within(screen.getByRole("region", { name: "Doing" })).getByTitle("Sam Nord"));
+  await show(readOf(boardSprint()));
+  await press("b");
+  fireEvent.click(within(column("Test")).getByTitle("Sam Nord"));
   expect(screen.queryByRole("heading", { name: "Payments" })).toBeNull();
 });
 
@@ -480,9 +499,11 @@ it("goes to the sprint before and after with [ and ], and says how a past one we
   // It is named at once; its items come when they are read, and never another sprint's under its name.
   expect(screen.getByText("Reading Sprint 50 from Azure DevOps…")).toBeTruthy();
   expect(onWords).toHaveBeenLastCalledWith({ crumb: "Sprint 50", status: "Reading Sprint 50…" });
-  expect(await screen.findByText("Sprint 50 finished two of three items")).toBeTruthy();
+  expect(await screen.findByText("Sprint 50 finished two of three items.")).toBeTruthy();
   expect(read).toHaveBeenLastCalledWith("s50");
-  expect(groups()).toEqual(["Sprint 50 finished two of three items", "Not finished, 1", "Done, 2"]);
+  expect(groups()).toEqual(["Sprint 50 finished two of three items.", "Not finished, 1", "Done, 2"]);
+  // A sprint that is over has its sentence only.
+  expect(screen.queryByText(/days gone/)).toBeNull();
   expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.getByRole("link", { name: /Open in Azure DevOps/ }).getAttribute("href")).toMatch(
     /taskboard\/Payments\/shop\/Sprint%2050$/,
@@ -491,7 +512,7 @@ it("goes to the sprint before and after with [ and ], and says how a past one we
   fireEvent.keyDown(document.body, { key: "[" });
   expect(read).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Next sprint" }));
-  expect(await screen.findByText("One item hasn’t moved for six days")).toBeTruthy();
+  expect(await screen.findByText("One item hasn’t moved for six days.")).toBeTruthy();
 });
 
 it("lists the two sprints before this one, and the rest from Older sprints", async () => {
@@ -543,7 +564,7 @@ it("shows what isn't ready in a coming sprint, picked from the menu", async () =
     "Sprint 5028 Dec to 8 Jan, 9 of 11 done",
   ]);
   fireEvent.click(choices[0] as HTMLElement);
-  expect(await screen.findByText("Sprint 52 has two items that aren’t ready")).toBeTruthy();
+  expect(await screen.findByText("Sprint 52 has two items that aren’t ready.")).toBeTruthy();
   expect(groups().slice(1)).toEqual(["Not ready, 2", "Ready, 2"]);
   expect(row("Item 1").textContent).toContain("No tasks yet");
   expect(row("Item 2").textContent).toContain("No acceptance criteria");
@@ -558,18 +579,10 @@ it("says which sprint couldn't be read, and lets you go to another", async () =>
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
-it("starts a session from an item or a task with the focus on S", async () => {
+it("starts a session from an item with the focus on S", async () => {
   const { onStart } = await show(readOf(sprint()));
-  const title = screen.getByRole("button", { name: "Item 1" });
-  fireEvent.keyDown(title, { key: "s" });
-  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 1 });
-  fireEvent.keyDown(title, { key: "l" });
-  // The chevron has the focus after a click on it.
-  fireEvent.keyDown(screen.getByRole("button", { name: "Close Item 1 here" }), { key: "s" });
-  expect(onStart).toHaveBeenCalledTimes(2);
-  fireEvent.keyDown(within(row("Item 1")).getByRole("button", { name: "Item 12" }), { key: "s" });
-  expect(onStart).toHaveBeenCalledTimes(3);
-  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 12 });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 1" }), { key: "s" });
+  expect(onStart).toHaveBeenCalledExactlyOnceWith({ organization: TEAM.organization, id: 1 });
 });
 
 /** Picks an item of the View menu, which V opens and which stays open for more of what it shows. */
@@ -590,7 +603,7 @@ it("groups the sprint by person, epic or type, and is the same after a restart a
   ];
   await show(readOf(sprint({ items })));
   await pick("menuitemradio", "Person");
-  expect(groups()).toEqual(["One item hasn’t moved for seven days", "Sam Nord, 1", "Ana Lind, 1", "Nobody, 1"]);
+  expect(groups()).toEqual(["One item hasn’t moved for seven days.", "Sam Nord, 1", "Ana Lind, 1", "Nobody, 1"]);
   expect(row("Item 2").textContent).toContain("Nothing moved for 7 days");
   expect(screen.getByRole("button", { name: "1 done" })).toBeTruthy();
   await pick("menuitemradio", "Epic");
@@ -603,7 +616,7 @@ it("groups the sprint by person, epic or type, and is the same after a restart a
   await show(readOf(sprint({ items })), readOf(past));
   expect(groups().slice(1)).toEqual(["Bug, 1", "User Story, 2"]);
   fireEvent.keyDown(document.body, { key: "[" });
-  expect(await screen.findByText("Sprint 50 finished one of two items")).toBeTruthy();
+  expect(await screen.findByText("Sprint 50 finished one of two items.")).toBeTruthy();
   expect(groups().slice(1)).toEqual(["User Story, 2"]);
   fireEvent.keyDown(document.body, { key: "v" });
   expect(await screen.findByText("Not finished, done")).toBeTruthy();
@@ -673,7 +686,7 @@ const tasksIn = (name: string) =>
 const press = (key: string) =>
   act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key }));
 
-it("shows the sprint as the team's board with B, and as its items again", async () => {
+it("shows the sprint as the team's board with B, and as its list again", async () => {
   const { look } = await show(readOf(boardSprint()));
   await press("b");
   expect(look).toHaveBeenLastCalledWith("shop/t1", expect.objectContaining({ mode: "board" }));
@@ -685,7 +698,7 @@ it("shows the sprint as the team's board with B, and as its items again", async 
   expect(tasksIn("Ready")).toEqual(["Task 11", "Task 41", "Alone"]);
   expect(column("Building").textContent).toContain("#3 AloneTask 31");
   expect(column("Ready").textContent).toMatch(/#1 Item 1.*#4 Item 4.*No item/);
-  expect(screen.getByText("One item has no tasks, so it shows only under Items.")).toBeTruthy();
+  expect(screen.getByText("One item has no tasks, so it shows only under List.")).toBeTruthy();
   await press("b");
   expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
   expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
@@ -708,9 +721,9 @@ it("goes from column to column with L and H, past an empty one", async () => {
 
 it("starts a session from a task on the board with S, and names the board's own keys at its foot", async () => {
   const { onStart } = await show(readOf(boardSprint()));
-  expect(screen.getByText("open, close here")).toBeTruthy();
+  expect(screen.getByText("group, filter")).toBeTruthy();
   await press("b");
-  expect(screen.queryByText("open, close here")).toBeNull();
+  expect(screen.queryByText("group, filter")).toBeNull();
   expect(screen.getByText("next column, previous")).toBeTruthy();
   await press("s");
   expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
@@ -902,21 +915,22 @@ it("shows the picked task beside the board in a wide window, with what it is for
 it("shows the picked item beside the sprint's list when the window has room, and follows the pick", async () => {
   vi.stubGlobal("matchMedia", windowAt(1300));
   const { items } = await show(readOf(sprint()));
-  items.read.mockImplementation(async ({ id }) =>
-    details(id, { description: { format: "markdown", text: `What ${id} says` } }),
-  );
-  expect(await within(screen.getByRole("complementary", { name: "#1" })).findByText("What 1 says")).toBeTruthy();
+  items.read.mockImplementation(async ({ id }) => withTasks(id));
+  const panel = within(screen.getByRole("complementary", { name: "#1" }));
+  expect(await panel.findByText("What 1 says")).toBeTruthy();
+  // Its tasks stand under their states, what is to start first; what is done is one line until it is opened.
+  const stages = () => panel.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(stages().slice(0, 2)).toEqual(["New, 2", "Doing, 1"]);
+  expect(panel.queryByRole("button", { name: /Runbook/ })).toBeNull();
+  // Opened with the keys, the line hands the focus to the first task it showed.
+  const line = panel.getByRole("button", { name: "2 done" });
+  act(() => line.focus());
+  fireEvent.click(line);
+  expect(stages().slice(0, 3)).toEqual(["New, 2", "Doing, 1", "Done, 2"]);
+  expect(document.activeElement).toBe(panel.getByRole("button", { name: /Runbook/ }));
   act(() => screen.getByRole("button", { name: "Item 2" }).focus());
   expect(await within(screen.getByRole("complementary", { name: "#2" })).findByText("What 2 says")).toBeTruthy();
   expect(screen.queryByRole("complementary", { name: "#1" })).toBeNull();
-  // A task under an item has the focus without being picked, so M isn't for the item beside the list.
-  act(() => screen.getByRole("button", { name: "Item 1" }).focus());
-  await press("l");
-  act(() => screen.getByRole("button", { name: "Alert rule" }).focus());
-  expect(screen.getByRole("complementary", { name: "#1" })).toBeTruthy();
-  await press("m");
-  expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
-  expect(items.states).not.toHaveBeenCalled();
   // The line of what is done has no item to show, and the panel's room stays.
   act(() => screen.getByRole("button", { name: "1 done" }).focus());
   expect(screen.queryByRole("complementary")).toBeNull();
@@ -943,11 +957,7 @@ it("has Claude suggest the tasks of an item that has none, with T or its button,
   // An item that has tasks, or needs none yet, has nothing to split.
   fireEvent.keyDown(screen.getByRole("button", { name: "Item 1" }), { key: "t" });
   expect(screen.queryByRole("dialog")).toBeNull();
-  // From a task under another item, T is for neither.
-  fireEvent.click(screen.getByRole("button", { name: "Open Item 1 here" }));
   act(() => row.focus());
-  fireEvent.keyDown(screen.getByRole("button", { name: "Alert rule" }), { key: "t" });
-  expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.keyDown(row, { key: "t" });
   fireEvent.click(await screen.findByRole("button", { name: /^Create 1 task/ }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

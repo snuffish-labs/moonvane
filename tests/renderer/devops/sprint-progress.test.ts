@@ -63,8 +63,8 @@ describe("how a sprint goes", () => {
 
   it("counts tasks, or items when some have none", () => {
     const split = item(1, 18, "inProgress", [work(10, 18, "finished"), work(11, 18)]);
-    expect(doneOf("current", [split])).toEqual({ label: "Tasks done", done: 1, all: 2 });
-    expect(doneOf("current", [split, item(2, 18, "finished")])).toEqual({ label: "Items done", done: 1, all: 2 });
+    expect(doneOf("current", [split])).toEqual({ label: "Tasks", done: 1, all: 2 });
+    expect(doneOf("current", [split, item(2, 18, "finished")])).toEqual({ label: "Items", done: 1, all: 2 });
   });
 
   it("is yours by the item or by one of its tasks", () => {

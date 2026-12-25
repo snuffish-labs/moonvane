@@ -20,6 +20,7 @@ import {
 } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { Chevron } from "../list/ListGroup.js";
 import { sprintOf } from "./groups.js";
 import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, RichText } from "./item/RichText.js";
@@ -109,18 +110,58 @@ function Parent({
 
 const left = (tasks: NearItem[]) => tasks.filter((t) => t.category !== "finished");
 
+/** What is to start comes first, as on a board. */
+const STAGES: readonly NearItem["category"][] = ["proposed", "inProgress", "resolved", null];
+
+/** The item's tasks under their states, each on as many lines as it takes. What is done is one line until it is opened. */
+function Tasks({ tasks, onOpen }: { tasks: NearItem[]; onOpen: (item: OpenItem) => void }) {
+  const [doneShown, setDoneShown] = useState(false);
+  const doneAt = useRef<HTMLElement>(null);
+  // Opening the line takes away the button: where that had the focus, the first task it showed gets it.
+  const byKeys = useRef(false);
+  useEffect(() => {
+    if (doneShown && byKeys.current) doneAt.current?.querySelector("button")?.focus();
+  }, [doneShown]);
+  const open = left(tasks).toSorted((a, b) => STAGES.indexOf(a.category) - STAGES.indexOf(b.category));
+  const done = tasks.filter((t) => t.category === "finished");
+  const stages = [...new Set(open.map((t) => t.state)), ...(doneShown && done.length > 0 ? [null] : [])];
+  return (
+    <>
+      {stages.map((state) => {
+        const here = state === null ? done : open.filter((t) => t.state === state);
+        return (
+          <section key={state ?? "done"} ref={state === null ? doneAt : undefined}>
+            <h3 className="kd-item-caps">
+              {state ?? "Done"}, {here.length}
+            </h3>
+            <Near items={here} onOpen={onOpen} />
+          </section>
+        );
+      })}
+      {!doneShown && done.length > 0 && (
+        <button
+          type="button"
+          className="kd-item-panel-done"
+          aria-expanded="false"
+          onClick={(e) => {
+            byKeys.current = document.activeElement === e.currentTarget;
+            setDoneShown(true);
+          }}
+        >
+          <Chevron open={false} />
+          {done.length} done
+        </button>
+      )}
+    </>
+  );
+}
+
 /** What the item's read adds to what its row says of it. */
 function Said({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenItem) => void }) {
   const { description, related } = item;
-  const tasks = "error" in related ? [] : left(related.children);
   return (
     <>
-      {tasks.length > 0 && (
-        <section>
-          <h3 className="kd-item-caps">Tasks, {tasks.length} left</h3>
-          <Near items={tasks} onOpen={onOpen} />
-        </section>
-      )}
+      {"error" in related || <Tasks tasks={related.children} onOpen={onOpen} />}
       <section>
         <h3 className="kd-item-caps">Description</h3>
         {description ? <RichText text={description} /> : <p className="kd-item-note">No description.</p>}
@@ -152,11 +193,7 @@ function Who({ item }: { item: WorkItemDetails }) {
 }
 
 /** Whether a key is for the item beside the list: one of the view's own, pressed on its row or with the focus nowhere. */
-const forPicked = (e: KeyboardEvent, view: HTMLElement | null) =>
-  !e.repeat &&
-  isOurs(e, view) &&
-  // A task under a sprint's item has the focus without being the picked row.
-  !(e.target instanceof Element && e.target.closest(".kd-sprint-stages"));
+const forPicked = (e: KeyboardEvent, view: HTMLElement | null) => !e.repeat && isOurs(e, view);
 
 /** M opens the panel's own Move, and X says Not now to the comment that waits. The list's own keys come first. */
 function useKeys(root: Beside["root"], panel: RefObject<HTMLElement | null>, notNow: (() => void) | null) {

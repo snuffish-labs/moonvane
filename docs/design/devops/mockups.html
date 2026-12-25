@@ -253,6 +253,11 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .n .fl:not(.cut) .g-mw{grid-template-columns:14px 14px minmax(0,1fr) 176px 40px}.n .fl:not(.cut) .nsp{display:none}
 .fl.cut .r{padding-block:0}.fl.cut .r .t>span:first-child{display:block;white-space:nowrap;text-overflow:ellipsis}
 .fl .w{line-height:1.4}.fl .w.wt{color:var(--waiting);font-weight:600}.fl .r:hover .w.wt,.fl .r.sel .w.wt{color:var(--fg)}
+/* DV5: the sprint's list */
+.g-sf{grid-template-columns:14px minmax(0,1fr) 66px 124px 48px 48px}.n .g-sf{grid-template-columns:14px minmax(0,1fr) 66px 96px 44px 40px}.n .g-sf.few{grid-template-columns:14px minmax(0,1fr) 96px 44px 40px}.u .g-sf{grid-template-columns:14px minmax(0,1fr) 220px 66px 124px 48px 48px}
+.g-sf .strip{width:auto}.g-sf .avs{justify-content:flex-end}.g-sf .tks{height:22px;padding:0;gap:6px;justify-self:start}
+.pc{display:flex;align-items:center;gap:8px;flex:none;color:var(--fg-2);font-size:12px}.pc .pb{width:64px}.pc i+span{margin-left:8px}
+.fl .r.fold1{align-items:center}.dn1{gap:8px}
 .fl .it{outline:1px solid var(--line-control);outline-offset:-1px;border-top:0!important;border-radius:4px}.fl .it.sel{outline:2px solid var(--focus)}
 .fl .in,.l .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr);padding:4px 12px 12px 56px}.u .fl .in:not(.n .in){grid-template-columns:minmax(0,1fr) 260px}
 .fl .in>div,.l .fl .in:not(.n .in)>div{grid-column:auto!important;padding-right:0}
@@ -362,7 +367,7 @@ const NEXT=[['story',9060,'Tell the customer when a saved card is about to expir
 const PREV=[['story',8921,'Pick a delivery day at checkout','ED',24,31,'Two more edge cases around holidays'],['story',8934,'Payment pending, from checkout to support','SN',26,28,'Moved to 51: the guide for support'],['bug',8940,'Discount is taken twice on returned orders','JB',6,14,'The bug was in the ledger, not in checkout']];
 
 // The mockup: one state, one render. Each board in BOARDS is a state you can also reach by clicking.
-const D0={view:'sprint',mode:'Items',who:'Everyone',sp:51,open:{9040:1},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',hist:0,q:''};
+const D0={view:'sprint',mode:'List',who:'Everyone',sp:51,open:{},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',hist:0,q:''};
 let S={theme:'mocha',w:1440,fit:1,board:'sprint',...D0};
 let tight=0;const n=()=>tight||S.w<960,u=()=>S.w>2000;
 
@@ -406,35 +411,35 @@ const task1=(t,o={})=>`<div class="tk${t.p==='SN'&&t.s!=='x'?' me':''}${o.sel?' 
 const STATES={'':[['t','To do'],['d','Doing'],['r','In review'],['x','Done']],scrum:[['t','To Do'],['d','In Progress'],['x','Done']],custom:[['t','Ready'],['d','Building'],['r','Code review'],['q','Test'],['x','Released']]};
 
 /* ---- sprint ---- */
-const late=i=>i.st==='risk';
-const whyS=i=>late(i)?(i.late.length>1?`Anna has no time left for ${i.late.length} of its tasks`:`Anna’s ${h(i.late[0].h)} check comes last in the week`):i.ts.some(t=>t.bl)?'<span class="bl">✗ Blocked</span>, legal has the privacy text':i===it?'Anna waits for your answer':i===bug?'Its build failed 25 min ago':'';
-const cols=i=>`<div class="cols">${STATES[''].map(([s,nm])=>{const a=i.ts.filter(t=>t.s===s),x=sum(a,t=>t.h);return `<div><div class="ch"><b>${nm}</b>${mono(a.length+(x&&!S.nohours?', '+h(x):''))}</div>${a.map(t=>task1(t)).join('')||'<p class="f2 none">Nothing here</p>'}</div>`}).join('')}</div>`;
-const sRow=i=>row('g-sp',i.n,act(i.n,S.open[i.n])+type(i.type),i.t,'#'+i.n,`<span class="w hn">${whyS(i)}</span><span class="avs hn end">${i.who.slice(0,3).map(av).join('')}</span>${strip(i.ts)}${mono(`${i.done} of ${i.ts.length}`,'num')}${mono(i.left?h(i.left):'','num hn')}<span class="num row ${late(i)?'er':i.st==='done'?'ok':''}" style="gap:5px;font-weight:600;font-size:12px">${late(i)?lateI:''}${i.st==='done'?'Done':endName(i.end)}</span>`,{e:'item:'+i.n,sub:whyS(i),body:cols(i)});
-const sHead=col('Why','hn')+col('People','hn num')+col('Tasks')+col('')+col('Left','num hn')+col('Done by','num');
+/* The sprint's list (DV5): one sentence, then one-line rows on shared columns, as My work has them. An item's tasks show in the panel. */
 /** A group that doesn't need the person is one line on a laptop, opened like a row. */
 const folded=k=>!u()&&!S.open['f-'+k];
-const fold=a=>a.length?`<section class="gr"><div class="tile lst" role="rowgroup">${a.map(([k,t,s])=>`<div class="r fold1${S.sel==='f-'+k?' sel':''}" role="row" data-row="f-${k}" data-a="tog:f-${k}">${act('f-'+k,0)}<b>${t}</b><span class="ell">${s}</span></div>`).join('')}</div></section>`:'';
-const grp=(g,t,rows,hd,w)=>`<section class="gr">${heads(g,t,hd,w)}<div class="tile lst" role="rowgroup">${rows}</div></section>`;
+const foldRow=(k,t,s)=>`<div class="r fold1${S.sel==='f-'+k?' sel':''}" role="row" data-row="f-${k}" data-a="tog:f-${k}">${act('f-'+k,0)}<b>${t}</b><span class="ell">${s}</span></div>`;
 const nav=()=>{const s=S.sp;return `<div class="sn rel">${btn('q ic','<span aria-label="Previous sprint">‹</span>','[','sp:-1',s<=50)}<button type="button" class="b q" style="color:var(--fg);font-size:14.5px;padding:0 4px" data-a="menu:sprint">Sprint ${s} ${ico('down')}</button>${mono({50:'28 Dec to 8 Jan',51:'11 to 22 Jan',52:'25 Jan to 5 Feb'}[s])}${btn('q ic','<span aria-label="Next sprint">›</span>',']','sp:1',s>=52)}</div>`};
-const bar=(x='')=>`<div class="br">${nav()}<span class="grow"></span>${S.sp===51&&!n()?seg(['Everyone','Mine'],S.who,'who'):''}${S.sp===51?`<div class="row" style="gap:6px">${seg(['Items','Board'],S.mode,'mode')}${kbd('B')}</div>`:''}${x}</div>`;
-const vMenu=()=>btn('sec',n()?'View '+ico('down'):'Group by finish '+ico('down'),'V','menu:view');
-const pace=()=>{const a=TASKS.filter(t=>S.who!=='Mine'||t.p==='SN'),T={n:a.length,done:a.filter(t=>t.s==='x').length,left:sum(a,t=>t.h),all:sum(a,t=>t.h0)};return S.nohours?`<div class="pace"><div><span>Days gone</span><i class="pb"><u style="width:50%"></u></i>${mono('5 of 10')}</div><div><span>Tasks done</span><i class="pb"><u class="g" style="width:${pc(T.done,T.n)}%"></u></i>${mono(`${T.done} of ${T.n}`)}</div></div>`:`<div class="pace"><div><span>Days gone</span><i class="pb"><u style="width:50%"></u></i>${mono('5 of 10')}</div><div><span>Hours done</span><i class="pb"><u class="g" style="width:${pc(T.all-T.left,T.all)}%"></u></i>${mono(`${T.all-T.left} of ${T.all}`)}</div></div>`};
+const bar=(x='')=>`<div class="br">${nav()}<span class="grow"></span>${S.sp===51&&S.w>=960?seg(['Everyone','Mine'],S.who,'who'):''}${S.sp===51?`<div class="row" style="gap:6px">${seg(['List','Board'],S.mode,'mode')}${kbd('B')}</div>`:''}${x}</div>`;
+const vMenu=()=>btn('sec','Group by progress '+ico('down'),'V','menu:view');
+/** Who works on each item shows in a list from 700 px wide, and so do the bars of the days and the tasks. */
+const few=()=>S.w<1400;
+const pace=(d,all)=>few()?'':`<span class="pc" aria-hidden="true"><span>Days</span><i class="pb"><u style="width:50%"></u></i><span>Tasks</span><i class="pb"><u style="width:${pc(d,all)}%"></u></i></span>`;
+const sumS=(lead,rest,r='')=>`<div class="sum"><b>${lead}</b><span class="f2 ell">${rest}</span>${r}</div>`;
+const sfRow=(no,ty,t,why,who,tasks,count,moved)=>row('g-sf'+(few()?' few':''),no,type(ty),t,'#'+no,`${u()?`<span class="w ell">${why}</span>`:''}${few()?'':`<span class="avs">${who}</span>`}${tasks}${mono(count,'num')}${mono(moved,'num')}`,{e:'item:'+no});
+const sfList=body=>`<div class="fl${tight||u()?' cut':''}"><div class="fh g-sf${few()?' few':''}"><span></span><span></span>${u()?col('Why'):''}${few()?'':col('People','num')}${col('Tasks')}${col('')}${col('Moved','num')}</div>${body}</div>`;
+/* Still drawn by the item's page and All items, until their own steps. */
+const late=i=>i.st==='risk';
+const whyS=i=>late(i)?(i.late.length>1?`Anna has no time left for ${i.late.length} of its tasks`:`Anna’s ${h(i.late[0].h)} check comes last in the week`):i.ts.some(t=>t.bl)?'<span class="bl">✗ Blocked</span>, legal has the privacy text':i===it?'Anna waits for your answer':i===bug?'Its build failed 25 min ago':'';
+const grp=(g,t,rows,hd,w)=>`<section class="gr">${heads(g,t,hd,w)}<div class="tile lst" role="rowgroup">${rows}</div></section>`;
 const vd=(t,s,r='')=>`<div class="vd"><div><h2 class="lead">${t}</h2><p class="sub">${s}</p></div>${r}</div>`;
-const WHY=`The team has ${h(T.left)} left and ${h(T.has)} to do it in. Anna has ${h(P.AL.left)} left and ${h(P.AL.has)} for it. If someone takes ${h(P.AL.left-P.AL.has)} of Anna’s tasks, everything fits.`;
-const people=()=>Object.entries(P).map(([k,p])=>`<div class="pp"><span class="row" style="gap:8px">${av(k)}<b>${p.n}</b></span><span class="load"><i style="width:${Math.min(100,100*p.left/42)}%" class="${p.left>p.has?'ov':''}"></i><u style="left:${100*p.has/42}%"></u></span>${mono(`${p.left} of ${p.has} h`,p.left>p.has?'er':'')}<span class="f2">${p.left>p.has?`${p.left-p.has} h too much`:`${p.has-p.left} h free`}</span></div>`).join('');
+const stateC=(s,nm)=>`<span class="row w" style="gap:8px">${ring(s)}${nm}</span>`;
 function sprintItems(){
- const mine=i=>S.who!=='Mine'||i.who.includes('SN'),R=T.risk.filter(mine),O=T.ok.filter(mine),X=T.dn.filter(mine);
- if(S.nohours){const mv=ITEMS.filter(i=>i.st!=='done'&&i.ts.some(t=>'dr'.includes(t.s)&&t.end<3)),st=ITEMS.filter(i=>i.st!=='done'&&!mv.includes(i));
-  const rr=i=>row('g-sp',i.n,act(i.n,S.open[i.n])+type(i.type),i.t,'#'+i.n,`<span class="w hn">${i.ts.some(t=>t.bl)?whyS(i):i===ALERT?'Nothing moved for 4 days':''}</span><span class="avs hn end">${i.who.slice(0,3).map(av).join('')}</span>${strip(i.ts.map(t=>({...t,h0:1})))}${mono(`${i.done} of ${i.ts.length}`,'num')}<span class="hn"></span>${mono(i===ALERT?'4d ago':'today','num')}`,{e:'item:'+i.n,body:cols(i)});
-  const hd=col('Why','hn')+col('People','hn num')+col('Tasks')+col('')+col('','hn')+col('Moved','num');
-  return bar(vMenu())+vd('One item hasn’t moved for four days','This team doesn’t fill in hours, so MoonVane can’t say what will be done by Friday. It shows what moves and what stands still instead.',pace())+grp('g-sp',`Standing still, ${st.length}`,st.map(rr).join(''),hd)+grp('g-sp',`Moving, ${mv.length}`,mv.map(rr).join(''))+(folded('done')?fold([['done',`${T.dn.length} done`,T.dn.map(i=>i.t).join(', ')]]):grp('g-sp',`Done, ${T.dn.length}`,T.dn.map(sRow).join('')))}
- const head=S.who==='Mine'?vd('Everything of yours is done by Wednesday',`You have ${h(P.SN.left)} left and ${h(P.SN.has)} to do it in, across ${ITEMS.filter(i=>i.st!=='done'&&i.who.includes('SN')).length} items.`,pace()):vd('Two of ten items won’t be done by Friday',WHY,pace());
- return bar(vMenu())+head+(R.length?grp('g-sp',`Not by Friday, ${R.length}`,R.map(sRow).join(''),sHead):'')+(O.length?grp('g-sp',`By Friday, ${O.length}`,O.map(sRow).join(''),R.length?'':sHead):'')+(X.length?folded('done')?fold([['done',`${X.length} done`,X.map(i=>i.t).join(', ')]]):grp('g-sp',`Done, ${X.length}`,X.map(sRow).join('')):'')+(S.who==='Mine'?'':`<section class="gr">${heads('','Hours left this week','').replace('gh ','gh" style="display:flex')}<div class="tile share">${people()}</div></section>`)}
-function sprintPrev(){return bar()+vd('Sprint 50 finished nine of eleven items','Two moved on to sprint 51, both waiting for people outside the team. The plan was 214 h and it took 231 h.',`<div class="pace"><div><span>Items done</span><i class="pb"><u class="g" style="width:82%"></u></i>${mono('9 of 11')}</div></div>`)
- +`<section class="gr">${heads('g-nx','Took longer than planned, '+PREV.length,col('What happened','hn')+col('Who','num hn')+col('Plan','num')+col('Took','num'))}<div class="tile lst">${PREV.map(([ty,no,t,p,a,b,w])=>row('g-nx',no,`<span></span>${type(ty)}`,t,'#'+no,`<span class="w">${w||'As planned'}</span><span class="end hn">${av(p)}</span>${mono(h(a),'num')}${mono(h(b),'num '+(b>a+4?'er':''))}`)).join('')}</div></section>`
- +`<section class="gr">${heads('','What Claude noticed','').replace('gh ','gh" style="display:flex')}<div class="tile olds" style="gap:8px"><p class="read">Work that touched the ledger took twice the plan both times: #8940 here, and #8902 the sprint before. #9040 in this sprint is ledger work too, and it is one of the two that won’t be done by Friday.</p><p class="f2 row" style="gap:6px">${spark(12)}From the hours and discussions of sprints 49 and 50. Only you see this.</p><div class="row">${btn('sec','Copy the recap','C','copy')}</div></div></section>`}
-function sprintNext(){return bar()+vd('Sprint 52 has two items that aren’t ready','49 h are planned and the team has 354 h. The three that are ready can start on Monday; the other two need criteria or tasks first.',`<div class="pace"><div><span>Planned</span><i class="pb"><u style="width:14%"></u></i>${mono('49 of 354 h')}</div></div>`)
- +['Not ready, 2','Ready, 3'].map((t,k)=>grp('g-nx',t,NEXT.filter(x=>(x[4]===0)===(k===0)).map(([ty,no,tt,p,hh,w])=>row('g-nx',no,`<span></span>${type(ty)}`,tt,'#'+no,`<span class="w">${w}</span><span class="end hn">${p?av(p):'<span class="f2 w">Nobody</span>'}</span>${mono(hh?h(hh):'','num')}<span class="num">${!hh&&no===9063?`<button class="b q" style="height:22px;padding:0 4px" data-a="ov:split" aria-label="Suggest tasks for #9063">${spark(12)}Tasks</button>`:''}</span>`,{e:'item:'+no})).join(''),k?'':col('Why')+col('Who','num hn')+col('Hours','num')+col(''))).join('')}
+ const mine=i=>S.who!=='Mine'||i.who.includes('SN'),open=ITEMS.filter(i=>i.st!=='done'&&mine(i)),X=T.dn.filter(mine),of=S.who==='Mine'?' of yours':'';
+ const mv=open.filter(i=>i.ts.some(t=>'dr'.includes(t.s)&&t.end<3)),st=open.filter(i=>!mv.includes(i)),a=[...open,...X].flatMap(i=>i.ts),dn=a.filter(t=>t.s==='x').length;
+ const R=i=>sfRow(i.n,i.type,i.t,i.ts.some(t=>t.bl)?'<span class="bl">✗ Blocked</span>':st.includes(i)?'Nothing moved for 4 days':'',i.who.slice(0,3).map(av).join(''),strip(i.ts.map(t=>({...t,h0:1}))),`${i.done} of ${i.ts.length}`,st.includes(i)?'4d':'today');
+ const lead=st.length>1?`${['','','Two','Three','Four','Five'][st.length]||st.length} items${of} haven’t moved for four days or more.`:st.length?`One item${of} hasn’t moved for four days.`:`Everything${of} moves.`;
+ return bar(vMenu())+sumS(lead,`${dn} of ${a.length} tasks done, with 5 of 10 days gone.`,pace(dn,a.length))+sfList((st.length?fgrp(`Standing still, ${st.length}`,st.map(R).join('')):'')+(mv.length?fgrp(`Moving, ${mv.length}`,mv.map(R).join('')):'')+(X.length?folded('done')?fgrp('',foldRow('done',`${X.length} done`,X.map(i=>esc(i.t)).join(', '))):fgrp(`Done, ${X.length}`,X.map(R).join('')):''))}
+function sprintPrev(){const R=(k,done)=>{const [ty,no,t,p]=PREV[k];return sfRow(no,ty,t,'',av(p),stateC(done?'x':'d',done?'Closed':'Active'),'',done?'12d':'11d')};
+ return bar(vMenu())+sumS('Sprint 50 finished two of three items.','')+sfList(fgrp('Not finished, 1',R(1,0))+fgrp('Done, 2',R(0,1)+R(2,1)))}
+function sprintNext(){const R=([ty,no,t,p,hh])=>sfRow(no,ty,t,hh?'':no===9063?'No tasks yet':'No acceptance criteria',p?av(p):'',no===9063?`<button type="button" class="b q tks" data-a="ov:split" aria-label="Suggest tasks for #9063">${spark(12)}Tasks${kbd('T')}</button>`:stateC('t','New'),'','5d');
+ return bar(vMenu())+sumS('Sprint 52 has two items that aren’t ready.','')+sfList(['Not ready, 2','Ready, 3'].map((t,k)=>fgrp(t,NEXT.filter(x=>(x[4]===0)===(k===0)).map(R).join(''))).join(''))}
 /* the board: every task of the sprint, in columns */
 function board(){
  const st=STATES[S.tpl],mine=t=>S.who!=='Mine'||t.p==='SN',map=t=>S.tpl==='scrum'&&t.s==='r'?'d':S.tpl==='custom'&&t.s==='r'&&t.n%2?'q':t.s;
@@ -448,7 +453,7 @@ const TDESC={[mail.n]:'One email when the third try is declined: the order could
 /** The picked item beside its list (DV3): the same panel in every tab, 400 px wide from a 1280 px window, 480 px from 2200 px. */
 const room=()=>S.w>=1280;
 const pan=x=>{const tk=!!x.it,ts=(x.ts||[]).filter(t=>t.s!=='x'),who=tk?x.p:x.own,ask=['mail','mask','alert'].find(id=>!S.sent[id]&&TH.find(t=>t.id===id)?.it.n===(tk?x.it:x.n));
- return `<div class="row">${tk?ring(x.s):type(x.type)}${mono(`#${x.n} · ${tk?'Task':TYN[x.type]||'Story'} · ${stateOf(x)}`)}<span class="grow"></span>${btn('q','Open','↵',(tk?'task:':'item:')+x.n)}</div><h2 class="h18">${esc(x.t)}</h2><div class="row f2">${who?av(who)+P[who].n:esc(x.who1||'Nobody has it')}${tk?(x.h?`<span>${h(x.h)} left</span>`:'')+(x.end>4?`<span class="er row" style="gap:4px">${lateI}done ${endName(x.end)}</span>`:''):` · Sprint ${x.sp1||51}${x.ts?.length?` · ${x.ts.length-ts.length} of ${x.ts.length} tasks done`:''}`}</div><div class="row rel">${btn('pri','Start with Claude','S','start:'+x.n,x.s==='x')}${btn('sec','Move','M','menu:move',ro())}${S.menu==='move'&&S.view==='sprint'?moveMenu('right:0;top:32px'):''}</div>${ask?`<section style="flex:none">${ask==='mail'?reply({c:tk}):replyFor(TH.find(t=>t.id===ask))}</section>`:''}${ts.length?`<section><h3>Tasks, ${ts.length} left</h3>${ts.map(t=>ln(ring(t.s),esc(t.t),av(t.p))).join('')}</section>`:''}<section><h3>Description</h3><p ${x===it||TDESC[x.n]?'':'class="f2"'}>${x===it?DESC:TDESC[x.n]||'No description.'}</p></section>${tk?`<section><h3>From #${x.it}</h3>${lk(esc(x.item.t),'item:'+x.it)}${x.item===it?CR.slice(3).map(c=>ln(ring(c[0]),c[1])).join(''):''}</section>`:''}`};
+ return `<div class="row">${tk?ring(x.s):type(x.type)}${mono(`#${x.n} · ${tk?'Task':TYN[x.type]||'Story'} · ${stateOf(x)}`)}<span class="grow"></span>${btn('q','Open','↵',(tk?'task:':'item:')+x.n)}</div><h2 class="h18">${esc(x.t)}</h2><div class="row f2">${who?av(who)+P[who].n:esc(x.who1||'Nobody has it')}${tk?(x.h?`<span>${h(x.h)} left</span>`:'')+(x.end>4?`<span class="er row" style="gap:4px">${lateI}done ${endName(x.end)}</span>`:''):` · Sprint ${x.sp1||51}${x.ts?.length?` · ${x.ts.length-ts.length} of ${x.ts.length} tasks done`:''}`}</div><div class="row rel">${btn('pri','Start with Claude','S','start:'+x.n,x.s==='x')}${btn('sec','Move','M','menu:move',ro())}${S.menu==='move'&&S.view==='sprint'?moveMenu('right:0;top:32px'):''}</div>${ask?`<section style="flex:none">${ask==='mail'?reply({c:tk}):replyFor(TH.find(t=>t.id===ask))}</section>`:''}${(x.ts||[]).length?STATES[''].map(([s,nm])=>{const a=x.ts.filter(t=>t.s===s);return !a.length?'':s==='x'?`<p class="row f2 dn1">${ico('chev')}${a.length} done</p>`:`<section><h3>${nm}, ${a.length}</h3>${a.map(t=>ln(ring(t.s),esc(t.t),av(t.p))).join('')}</section>`}).join(''):''}<section><h3>Description</h3><p ${x===it||TDESC[x.n]?'':'class="f2"'}>${x===it?DESC:TDESC[x.n]||'No description.'}</p></section>${tk?`<section><h3>From #${x.it}</h3>${lk(esc(x.item.t),'item:'+x.it)}${x.item===it?CR.slice(3).map(c=>ln(ring(c[0]),c[1])).join(''):''}</section>`:''}`};
 const panel=x=>`<aside class="rail" style="width:${S.w>=2200?480:400}px;gap:14px">${pan(x)}</aside>`;
 /** A list with its picked item's panel, each scrolling alone. The list is drawn as a narrow window draws it. */
 const slim=f=>{tight=1;try{return f()}finally{tight=0}};
@@ -652,7 +657,7 @@ function parts(){const rr=(c,s)=>`<div class="lb"><span class="f2">${s}</span><d
  <div class="tile"><h3>After</h3>${sentNote('Your answer is on #9012, 1 min ago.','')}<div class="warn"><div class="row">${ring('bad')}<b>It didn’t go out</b></div><p>Azure DevOps didn’t answer. Your text is kept here.</p><div class="row">${btn('pri','Try again','⌘↵')}${btn('sec','Edit','E')}</div></div></div></div></div></div>`}
 
 /* ---- render ---- */
-const FT={my:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['U','stand-up']],sprint:[['J K','next, previous'],['L H','open, close here'],['[ ]','sprint before, after'],['↵','open'],['S','start with Claude']],board:[['J K','next, previous'],['L H','next column, previous'],['M','move'],['↵','open'],['S','start with Claude']],threads:[['J K','next, previous'],['N','next that waits'],['R','reply'],['D','draft with Claude'],['X','not now, put back']],all:[['J K','next, previous'],['/','find'],['V','order, done'],['↵','open'],['S','start with Claude']]};
+const FT={my:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['U','stand-up']],sprint:[['J K','next, previous'],['[ ]','sprint before, after'],['V','group, filter'],['↵','open'],['S','start with Claude']],board:[['J K','next, previous'],['L H','next column, previous'],['M','move'],['↵','open'],['S','start with Claude']],threads:[['J K','next, previous'],['N','next that waits'],['R','reply'],['D','draft with Claude'],['X','not now, put back']],all:[['J K','next, previous'],['/','find'],['V','order, done'],['↵','open'],['S','start with Claude']]};
 function view(){
  if(S.view==='connect')return connect();
  const v=S.view;let r;
@@ -675,14 +680,14 @@ const BOARDS=[
  ['my-untouched','My work: old tasks','What you haven’t touched for over a month.',{view:'my',sel:'m-s0',open:{'m-s0':1,'f-old':1}}],
  ['my-empty','My work: nothing','',{view:'my',sit:'empty'}],
  ['stand-up','Stand-up','Copied, never sent.',{view:'my',ov:'standup'}]]],
-['Sprint',[['sprint','Sprint: items','B shows the board, [ and ] change sprint, V groups.',{view:'sprint'}],
- ['sprint-mine','Sprint: mine','',{view:'sprint',who:'Mine',open:{},sel:9012}],
+['Sprint',[['sprint','Sprint: list','B shows the board, [ and ] change sprint, V groups.',{view:'sprint'}],
+ ['sprint-mine','Sprint: mine','',{view:'sprint',who:'Mine',sel:9012}],
  ['sprint-board','Sprint: board','Pick a task, then M to move it or S to start with Claude.',{view:'sprint',mode:'Board',bt:mail.n}],
  ['sprint-board-move','Board: move a task','Every move shows what is sent first.',{view:'sprint',mode:'Board',bt:mail.n,menu:'move'}],
  ['sprint-board-scrum','Board: Scrum process','To Do, In Progress and Done.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'scrum'}],
  ['sprint-board-custom','Board: own states','Five states of a team’s own.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'custom'}],
- ['sprint-no-hours','Sprint: no hours filled in','Says what moves and what stands still.',{view:'sprint',nohours:1,open:{},sel:9055}],
- ['sprint-previous','Previous sprint','What took longer, and why.',{view:'sprint',sp:50,sel:8921,open:{}}],
+ ['sprint-no-hours','Sprint: an item that stands still','Its tasks by state in the panel.',{view:'sprint',sel:9055}],
+ ['sprint-previous','Previous sprint','What was finished.',{view:'sprint',sp:50,sel:8934}],
  ['sprint-next','Next sprint','What isn’t ready.',{view:'sprint',sp:52,sel:9063,open:{}}],
  ['sprint-picker','Pick a sprint','',{view:'sprint',menu:'sprint'}],
  ['sprint-view-menu','Group and filter','The choice is remembered.',{view:'sprint',menu:'view'}],
@@ -747,7 +752,7 @@ function doA(a){const i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1
  else if(k==='back'){const b=(S.back||[]).pop();S.edit=S.menu=S.ov=S.sit='';if(b)Object.assign(S,b);else S.view=S.from||'sprint'}
  else if(k==='sel'){S.sel=isNaN(v)?v:+v}
  else if(k==='tog'){const x=isNaN(v)?v:+v;S.open[x]=!S.open[x];if(S.view!=='threads')S.sel=x==='f-wait'&&S.open[x]?'m-doc':x==='f-old'&&S.open[x]?'m-s0':x==='f-done'&&S.open[x]?T.dn[0].n:x}
- else if(k==='sp'){S.sp=Math.min(52,Math.max(50,S.sp+ +v));S.open=S.sp===51?{9040:1}:{};S.sel={50:8921,51:9040,52:9063}[S.sp];S.sit=''}
+ else if(k==='sp'){S.sp=Math.min(52,Math.max(50,S.sp+ +v));S.open={};S.sel={50:8921,51:9040,52:9063}[S.sp];S.sit=''}
  else if(k==='spto'){S.sp=+v;S.menu='';S.sel={50:8921,51:9040,52:9063}[v]}
  else if(k==='mode'){S.mode=v;S.bt=S.bt||mail.n;S.menu=S.sit=''} else if(k==='who'){S.who=S.menu&&S.who==='Mine'?'Everyone':v;S.menu=''}
  else if(k==='bt')S.bt=+v
@@ -787,7 +792,7 @@ addEventListener('keydown',e=>{const typing=e.target.closest?.('input,textarea,s
  if((K==='L'||K==='H')&&rows[at]&&S.view!=='item'){const b=rows[at].querySelector('[data-a^="tog:"]');if(b&&!!S.open[S.sel]!==(K==='L')){stop();b.click()}return}
  if(K==='Enter'&&!S.ov&&!S.menu){if(e.target.closest?.('button,[role=link]')&&e.target!==document.body&&app.contains(e.target)){if(e.target.matches('[role=link]'))doA(e.target.dataset.a);return}const x=rows[at]?.dataset.e;if(x){stop();return doA(x)}}
  if(K==='Tab'&&['my','sprint','threads','all'].includes(S.view)&&!S.ov&&(e.target===document.body||rows.length&&e.target===app)){stop();const v=['my','sprint','threads','all'];return doA('go:'+v[(v.indexOf(S.view)+(e.shiftKey?3:1))%4])}
- if(K==='B'&&S.view==='sprint'&&S.sp===51&&!S.ov){return doA('mode:'+(S.mode==='Board'?'Items':'Board'))}
+ if(K==='B'&&S.view==='sprint'&&S.sp===51&&!S.ov){return doA('mode:'+(S.mode==='Board'?'List':'Board'))}
  if(K==='/'){const f=app.querySelector('[data-f=q]');stop();if(f)f.focus();else{doA('go:all');app.querySelector('[data-f=q]')?.focus({preventScroll:true})}return}
  if(K==='N'&&S.view==='my'){const w=rows.filter(r=>r.dataset.row.startsWith('n-'));const i=w.findIndex(r=>r.dataset.row===S.sel);if(w.length)return doA('sel:'+w[(i+1)%w.length].dataset.row)}
  if(K==='N'&&S.view==='threads'){const w=TH.filter(t=>t.g===0&&!S.sent[t.id]);if(w.length)return doA('th:'+w[(w.findIndex(t=>t.id===S.th)+1)%w.length].id)}

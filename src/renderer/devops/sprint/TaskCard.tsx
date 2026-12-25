@@ -17,15 +17,15 @@ export function Person({ person }: { person: NonNullable<SprintWork["assigned"]>
 
 export const Blocked = () => <span className="kd-sprint-blocked">✗ Blocked</span>;
 
-/** `picked` and `onFocus` only on the board, whose tasks J and K go through. */
+/** A task on the board, whose tasks J and K go through. */
 export function TaskCard(props: {
   organization: string;
   task: SprintWork;
   onOpen: () => void;
-  picked?: boolean;
-  onFocus?: () => void;
-  /** What moves it, on the board's picked task. */
-  move?: ReactNode;
+  picked: boolean;
+  onFocus: () => void;
+  /** What moves it, on the picked task. */
+  move: ReactNode;
 }) {
   const { organization, task, onOpen, picked, onFocus, move } = props;
   const key = { organization, id: task.id };

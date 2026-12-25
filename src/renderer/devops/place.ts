@@ -8,10 +8,9 @@ export type Place = {
   /** The team and its sprint: teams in one project share their sprints. */
   sprint: string | null;
   picked: string | null;
-  open: ReadonlySet<number>;
   doneShown: boolean;
 };
-export const START: Place = { sprint: null, picked: null, open: new Set(), doneShown: false };
+export const START: Place = { sprint: null, picked: null, doneShown: false };
 
 /** What All items looks for, and the row last moved to by its item's number. */
 export type AllAt = WorkSearch & { picked: number | null };

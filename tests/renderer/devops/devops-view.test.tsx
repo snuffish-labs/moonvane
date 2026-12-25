@@ -385,10 +385,11 @@ it("shows the picked item in a panel beside My work when the window has room, an
   const panel = screen.getByRole("complementary", { name: "#1" });
   expect(await within(panel).findByText("What 1 says")).toBeTruthy();
   expect(within(panel).getByText("You · Sprint 51 · 1 of 2 tasks done")).toBeTruthy();
-  // Only what is left of it is listed.
-  expect(within(panel).getByRole("heading", { name: "Tasks, 1 left" })).toBeTruthy();
+  // What is left of it stands under its state, and what is done on one line.
+  expect(within(panel).getByRole("heading", { name: "Doing, 1" })).toBeTruthy();
   expect(within(panel).getByRole("button", { name: /Alert rule/ })).toBeTruthy();
   expect(within(panel).queryByRole("button", { name: /Queue/ })).toBeNull();
+  expect(within(panel).getByRole("button", { name: "1 done" })).toBeTruthy();
   // Only the widest window has the whole item beside the list.
   expect(screen.queryByRole("region", { name: "#1" })).toBeNull();
   // Moving on through the rows reads only the one it stops at.

@@ -1,9 +1,18 @@
-// The sprint of the team you follow (plan DO3; boards sprint-no-hours, sprint-mine, sprint-empty, sprint-none): its
-// items by what stands still and what moves. A row opens its tasks in place; an item or task opens its page.
+// The sprint of the team you follow (plan DO3 and DV5; boards sprint, sprint-mine, sprint-empty, sprint-none): its items
+// by what stands still and what moves, one line each. The picked item's tasks show in the panel beside the list.
 
-import type { Sprint, SprintCategory, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
+import type { Sprint, SprintItem } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
@@ -14,32 +23,45 @@ import { ItemPanel, useBeside } from "../ItemPanel.js";
 import { type Found, TasksSheet } from "../item/Tasks.js";
 import type { Sending } from "../moves.js";
 import type { Place } from "../place.js";
-import { RowToggle } from "../RowToggle.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 import { Board } from "./Board.js";
-import { asksFor, isKey } from "./keys.js";
-import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
-import { Blocked, Person, TaskCard } from "./TaskCard.js";
+import { isKey } from "./keys.js";
+import { arranged, daysStill, isBare, isYours, type Outlook, outlookOf, paceOf, peopleOf } from "./progress.js";
+import { Blocked, Person } from "./TaskCard.js";
 import { ViewMenu } from "./ViewMenu.js";
 import "./sprint.css";
 
-const COLUMNS: readonly Column[] = [
-  { name: "Why", width: "minmax(0, 220px)", wideOnly: true },
-  { name: "People", width: "66px", numeric: true, wideOnly: true },
-  { name: "Tasks", width: "124px" },
-  { name: "", width: "48px", numeric: true },
-  { name: "Moved", width: "72px", numeric: true },
+const WHY: Column = { name: "Why", width: "minmax(0, 220px)", wideOnly: true };
+const PEOPLE: Column = { name: "People", width: "66px", numeric: true };
+const REST: readonly Column[] = [
+  { name: "Tasks", width: "124px", narrow: "96px" },
+  { name: "", width: "48px", narrow: "44px", numeric: true },
+  { name: "Moved", width: "48px", narrow: "40px", numeric: true },
 ];
+/** `few` leaves out who works on each item, where the title needs their room. */
+const COLUMNS = { all: [WHY, PEOPLE, ...REST], few: [WHY, ...REST] } as const;
 
-/** The tasks' columns by what their states mean. Resolved shows only in a team that uses it. */
-const STAGES: readonly [SprintCategory, string][] = [
-  ["proposed", "To do"],
-  ["inProgress", "Doing"],
-  ["resolved", "Resolved"],
-  ["finished", "Done"],
-];
+/** The list's least width for who works on each item, in px. */
+const ROOMY = 700;
+
+/** Whether the list is too narrow for all of its columns. */
+function useFew(list: RefObject<HTMLElement | null>): boolean {
+  const [few, setFew] = useState(false);
+  // Before the first paint, so a narrow list doesn't show every column first.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    // A view that isn't shown has no width: it keeps what it had.
+    const measure = () => el.offsetWidth > 0 && setFew(el.offsetWidth < ROOMY);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [list]);
+  return few;
+}
 
 const DONE = "done";
 
@@ -50,58 +72,16 @@ type At = {
   readAt: string;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
-  onOpen: (work: Pick<SprintWork, "id" | "title">) => void;
+  onOpen: (work: Pick<SprintItem, "id" | "title">) => void;
 };
-/** A chevron and the type's icon stand before the title. */
-export const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";
 
 /** One piece for each task, the finished ones first. */
-function Strip({ tasks }: { tasks: readonly SprintWork[] }) {
-  const order: readonly SprintCategory[] = ["finished", "resolved", "inProgress", "proposed"];
+function Strip({ tasks }: { tasks: SprintItem["tasks"] }) {
+  const order = ["finished", "resolved", "inProgress", "proposed"] as const;
   return (
     <span className="kd-sprint-strip" aria-hidden="true">
       {order.flatMap((c) => tasks.filter((t) => t.category === c).map((t) => <i key={t.id} data-category={c} />))}
     </span>
-  );
-}
-
-function Tasks(props: {
-  organization: string;
-  tasks: readonly SprintWork[];
-  onOpen: (task: SprintWork) => void;
-  onClose: () => void;
-}) {
-  const { organization, tasks, onOpen, onClose } = props;
-  const stages = STAGES.filter(([c]) => c !== "resolved" || tasks.some((t) => t.category === c));
-  const onKey = (e: KeyboardEvent) => {
-    const asked = asksFor(e);
-    if (!asked) return;
-    // L too: the row it is for is open already, and may not be the picked one.
-    e.preventDefault();
-    if (asked === "open") return;
-    e.currentTarget.closest("li")?.querySelector<HTMLElement>(".kd-list-title")?.focus();
-    onClose();
-  };
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: H on a task closes what it is in, as on the row's title.
-    <div className="kd-sprint-stages" data-count={stages.length} onKeyDown={onKey}>
-      {stages.map(([category, name]) => {
-        const here = tasks.filter((t) => t.category === category);
-        return (
-          <section key={category} aria-label={name}>
-            <h3 className="kd-sprint-stage">
-              {name} <span className="kd-list-number">{here.length}</span>
-            </h3>
-            {here.length === 0 && <p className="kd-sprint-none">Nothing here</p>}
-            <ul>
-              {here.map((t) => (
-                <TaskCard key={t.id} organization={organization} task={t} onOpen={() => onOpen(t)} />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-    </div>
   );
 }
 
@@ -128,6 +108,7 @@ function SplitButton({ item, onSplit }: { item: SprintItem; onSplit: () => void 
   );
 }
 
+/** A row's cells in the order of `COLUMNS.all`. */
 function cellsOf(item: SprintItem, still: boolean, now: number, onSplit: () => void): ReactNode[] {
   const { tasks } = item;
   const days = daysStill(item, now);
@@ -151,20 +132,36 @@ function cellsOf(item: SprintItem, still: boolean, now: number, onSplit: () => v
       </span>
     ),
     tasks.length > 0 && `${tasks.filter((t) => t.category === "finished").length} of ${tasks.length}`,
-    days <= 0 ? "today" : `${days}d ago`,
+    days <= 0 ? "today" : `${days}d`,
   ];
 }
 
+/** How far something is, as a bar; the sentence beside it has the figures. */
 function Pace({ label, done, all }: { label: string; done: number; all: number }) {
   return (
-    <div className="kd-sprint-pace">
+    <>
       <span>{label}</span>
-      <span className="kd-sprint-bar" aria-hidden="true">
+      <span className="kd-sprint-bar">
         <i style={{ inlineSize: `${all === 0 ? 0 : (100 * done) / all}%` }} />
       </span>
-      <span className="kd-sprint-figure">
-        {done} of {all}
-      </span>
+    </>
+  );
+}
+
+/** The sentence on top, and how far the current sprint is: in words, and as bars where the line has room. */
+function Sum({ lead, pace }: { lead: string; pace: ReturnType<typeof paceOf> }) {
+  return (
+    <div className="kd-work-sum">
+      <h2>{lead}.</h2>
+      {pace && (
+        <div className="kd-sprint-far">
+          <p>{pace.words}</p>
+          <span className="kd-sprint-pace" aria-hidden="true">
+            {pace.days && <Pace label="Days" {...pace.days} />}
+            <Pace {...pace.work} />
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -181,10 +178,12 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
     [splitId],
   );
   const startKey = useStartKey();
-  const { picked, open, doneShown } = place;
+  const { picked, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
-  const { lead, note, groups, folded: done, still } = outlook;
+  const few = useFew(list);
+  const columns = few ? COLUMNS.few : COLUMNS.all;
+  const { lead, groups, folded: done, still } = outlook;
   // Once its sheet is gone the item has the focus again; until then nothing under it takes it.
   const split = useRef(false);
   useEffect(() => {
@@ -199,87 +198,47 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
   if (!doneShown && done.length > 0) rows.push(DONE);
   const shown = picked !== null && rows.includes(picked) ? picked : rows[0];
   const unfold = () => onPlace(() => ({ picked: String(done[0]?.id), doneShown: true }));
-  const toggle = (id: number, on: boolean) =>
-    onPlace((was) => ({
-      picked: String(id),
-      open: new Set(on ? [...was.open, id] : [...was.open].filter((o) => o !== id)),
-    }));
   const onKey = (e: KeyboardEvent) => {
     const item = items.find((i) => String(i.id) === shown);
-    // A task under an item has the focus without picking it.
-    const onTask = e.target instanceof Element && e.target.closest(".kd-sprint-stages") !== null;
-    if (item && !onTask && waitsForTasks(item) && isKey(e, "t")) {
-      e.preventDefault();
-      return setSplitting(item);
-    }
-    const asked = asksFor(e);
-    if (!asked || (item ? item.tasks.length === 0 : asked === "close")) return;
+    if (!item || !waitsForTasks(item) || !isKey(e, "t")) return;
     e.preventDefault();
-    if (item) toggle(item.id, asked === "open");
-    else unfold();
+    setSplitting(item);
   };
-  const row = (i: SprintItem) => (
-    <ListRow
-      key={i.id}
-      icon={
-        <span className="kd-sprint-mark">
-          {i.tasks.length > 0 && (
-            <RowToggle title={i.title} open={open.has(i.id)} onToggle={(to) => toggle(i.id, to)} />
-          )}
+  const row = (i: SprintItem) => {
+    const cells = cellsOf(i, still.includes(i), now, () => {
+      setPicked(String(i.id));
+      setSplitting(i);
+    });
+    return (
+      <ListRow
+        key={i.id}
+        icon={
           <ItemMark item={{ organization, id: i.id }}>
             <TypeIcon type={i.type} />
           </ItemMark>
-        </span>
-      }
-      title={i.title}
-      number={`#${i.id}`}
-      onOpen={() => onOpen(i)}
-      picked={String(i.id) === shown}
-      onFocus={() => setPicked(String(i.id))}
-      onKeyDown={startKey({ organization, id: i.id })}
-      columns={COLUMNS}
-      cells={cellsOf(i, still.includes(i), now, () => {
-        setPicked(String(i.id));
-        setSplitting(i);
-      })}
-      {...(i.tasks.length > 0
-        ? {
-            body: open.has(i.id) ? (
-              <Tasks
-                organization={organization}
-                tasks={i.tasks}
-                onOpen={(t) => {
-                  setPicked(String(i.id));
-                  onOpen(t);
-                }}
-                onClose={() => toggle(i.id, false)}
-              />
-            ) : null,
-          }
-        : {})}
-    />
-  );
+        }
+        title={i.title}
+        number={`#${i.id}`}
+        onOpen={() => onOpen(i)}
+        picked={String(i.id) === shown}
+        onFocus={() => setPicked(String(i.id))}
+        onKeyDown={startKey({ organization, id: i.id })}
+        columns={columns}
+        cells={few ? cells.filter((_, at) => at !== 1) : cells}
+      />
+    );
+  };
   const groupsShown = [...groups, { title: "Done", items: doneShown ? done : [] }].filter((g) => g.items.length > 0);
   const beside = room && items.find((i) => String(i.id) === shown);
   return (
     <>
-      <div className="kd-sprint-top">
-        <div>
-          <h2 className="kd-work-lead">{lead}</h2>
-          <p className="kd-work-note">{note}</p>
-        </div>
-        <div>
-          {sprint.when === "current" && sprint.days && (
-            <Pace label="Days gone" done={sprint.days.gone} all={sprint.days.all} />
-          )}
-          {sprint.when !== "coming" && <Pace {...doneOf(sprint.when, items)} />}
-        </div>
-      </div>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: L and H act on the row that has focus. */}
+      <Sum lead={lead} pace={paceOf(sprint, items)} />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: T acts on the row that has focus. */}
       <div ref={list} onKeyDown={onKey}>
-        <GroupedList columns={COLUMNS} mark={MARK} roomy>
-          {groupsShown.map((g, at) => (
-            <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
+        {/* Without the panel nothing shows a title whole, so a long one takes two lines. */}
+        <GroupedList columns={columns} roomy={!room} flat>
+          {groupsShown.map((g) => (
+            <ListGroup key={g.title} title={g.title} count={g.items.length} heads={null}>
               {g.items.map((i) => row(i))}
             </ListGroup>
           ))}
@@ -371,7 +330,7 @@ function Choices({ look, onLook }: { look: SprintLook; onLook: (look: SprintLook
           className="kd-sprint-mode"
           value={look.mode}
           options={[
-            ["items", "Items"],
+            ["items", "List"],
             ["board", "Board"],
           ]}
           onChange={(mode) => onLook({ ...look, mode })}

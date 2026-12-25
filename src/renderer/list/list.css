@@ -287,6 +287,11 @@
   border-radius: 0;
   background: none;
 }
+/* A fold line of its own stands where the rows do, under a rule as a group does. */
+.kd-list[data-flat] > .kd-list-rows {
+  padding: var(--space-1) 0 var(--space-1) var(--kd-list-edge);
+  border-top: var(--rule) solid var(--line);
+}
 .kd-list[data-flat] .kd-list-rows > li + li {
   border-top: 0;
 }
