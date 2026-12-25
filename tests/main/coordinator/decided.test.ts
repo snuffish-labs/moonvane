@@ -105,6 +105,7 @@ async function launch() {
   const coordinators: Coordinators = new Coordinators({
     ...reads,
     worktrees: new Worktrees(join(root, "worktrees")),
+    catchUp: (id) => wakes.catchUp(id),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });

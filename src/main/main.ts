@@ -1133,6 +1133,7 @@ const coordinators = new Coordinators({
         showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
       }
   }),
+  catchUp: (id) => wakes.catchUp(id),
   tookBack: (id) => wakes.tookBack(id),
   leftQueue: (id, error) => wakes.leftQueue(id, error),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
@@ -1166,9 +1167,11 @@ const landings = new Landings({
     return claude === null ? "" : briefIn(await historyMessages(claude, undefined, Number.POSITIVE_INFINITY));
   },
   pullOpen: (id, open) => sessions?.notePullOpen(id, open),
-  pushed: (id, err) => {
-    if (err === undefined) log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
-    else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
+  pushed: (id, by, err) => {
+    if (err === undefined) {
+      log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
+      wakes.pushed(id, by);
+    } else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
     // The rows count what isn't pushed.
     void workLeft.look();
   },

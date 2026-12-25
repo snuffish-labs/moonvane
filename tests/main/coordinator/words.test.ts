@@ -211,6 +211,7 @@ function launch() {
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
+    catchUp: (id) => wakes.catchUp(id),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
@@ -1024,6 +1025,7 @@ describe("a standing rule", () => {
     // One call of each tool there is: a new one doesn't typecheck until it is here.
     const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
       list_sessions: { tool: "list_sessions" },
+      catch_up: { tool: "catch_up" },
       read_session: { tool: "read_session", id: rule },
       start_sessions: {
         tool: "start_sessions",

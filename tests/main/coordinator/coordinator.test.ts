@@ -108,6 +108,7 @@ function setup() {
       () => undefined,
     ),
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
+    catchUp: () => "09:30 #4211 is pushed",
     tookBack: () => undefined,
     leftQueue: () => undefined,
     failed: () => undefined,
@@ -895,6 +896,7 @@ describe("a coordinator's tools", () => {
     // One call of each tool there is: a new one doesn't typecheck until it is here.
     const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
       list_sessions: { tool: "list_sessions" },
+      catch_up: { tool: "catch_up" },
       read_session: { tool: "read_session", id: link },
       note_word: { tool: "note_word", quote: PUSH },
       list_words: { tool: "list_words" },
@@ -919,6 +921,13 @@ describe("a coordinator's tools", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(refs()).toBe(before);
+  });
+
+  it("tells it with a message how the sessions stand now and what it hasn't heard", async () => {
+    const { id, ask } = await working();
+    const listed = await ask(id, { tool: "list_sessions" });
+    const now = listed?.type === "coordinated" && "value" in listed ? listed.value : null;
+    expect(await ask(id, { tool: "catch_up" })).toMatchObject({ value: { news: "09:30 #4211 is pushed", now } });
   });
 
   it("reads one session with its last answer, cut when it is long", async () => {

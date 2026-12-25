@@ -83,6 +83,8 @@ type CoordinatorsDeps = {
   words: Words;
   /** What the sessions of each repository learned, as its coordinator noted it. */
   notes: Notes;
+  /** What a coordinator hasn't heard yet, which counts as heard then; null when that is nothing. */
+  catchUp: (coordinator: string) => string | null;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
   /** Queued session `id` started at its turn, or couldn't and why. */
@@ -867,6 +869,11 @@ export class Coordinators {
     switch (call.tool) {
       case "list_sessions":
         return { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+      case "catch_up": {
+        const sessions = await Promise.all(others.map((s) => this.#now(s, id)));
+        // Last, since what is taken here counts as heard.
+        return { news: this.#deps.catchUp(id), now: { folders, sessions } };
+      }
       case "read_session": {
         const session = other(call.id);
         const claude = this.#sessions().claudeSession(session.id);
