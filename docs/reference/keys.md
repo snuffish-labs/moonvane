@@ -56,6 +56,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
 | ⌘+ / ⌘− | Zoom the whole app in or out |
 | ⌘, | Open Settings |
+| F1 | Open the Tour |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |

@@ -1,0 +1,54 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { Page } from "playwright-core";
+import { describe, it } from "vitest";
+import { start, waiting } from "../../src/renderer/example/demo-data.js";
+import { builtPages } from "./diff-page.js";
+import { drawn } from "./drawn.js";
+import { sideBySide } from "./side-by-side.js";
+
+/** The Tour's part of `npm run compare`: its boards beside the build. */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+const open = builtPages(4205);
+
+/** Puts the build's picture beside the board's. */
+async function compare(page: Page, name: string) {
+  await drawn(page);
+  mkdirSync(resolve(out, "build"), { recursive: true });
+  const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`) });
+  await sideBySide(page, name, readFileSync(resolve(boards, `${name}.png`)), build, resolve(out, `${name}.png`));
+}
+
+describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
+  it("has its way in in the sidebar, as TR-entry has it", async () => {
+    const page = await open(mode, "mac", { ...start, waiting });
+    await page.keyboard.press("Meta+0");
+    await page.getByRole("heading", { name: "Needs you" }).waitFor();
+    await compare(page, `TR-entry-${mode}`);
+  });
+
+  it("lists every feature and says why one isn't demonstrated, as TR-listed has it", async () => {
+    const page = await open(mode, "mac", { ...start, waiting });
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /^Tour/ }).click();
+    await page.getByRole("button", { name: /^Outside the window/ }).click();
+    await page.getByRole("button", { name: "Dock menu" }).click();
+    await page.getByRole("heading", { name: "Dock menu" }).waitFor();
+    await compare(page, `TR-listed-${mode}`);
+  });
+
+  it("finds a feature, as TR-find has it", async () => {
+    const page = await open(mode, "mac", { ...start, waiting });
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /^Tour/ }).click();
+    await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
+    await page.keyboard.press("Meta+f");
+    await page.keyboard.type("undo");
+    await page.getByRole("heading", { name: "Undo an answer" }).waitFor();
+    // The board has the focus out of the field, as after a click on the feature.
+    await page.getByRole("button", { name: "Undo an answer" }).click();
+    await compare(page, `TR-find-${mode}`);
+  });
+});

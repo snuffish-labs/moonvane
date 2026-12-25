@@ -349,6 +349,10 @@ body,
   stroke-width: var(--stroke-3);
   stroke-linecap: round;
 }
+/* The compass has a needle in its ring, so its lines are thin. */
+.kd-sidebar-tour {
+  stroke-width: var(--stroke-1);
+}
 /* As a session row's words: on the rail a card. */
 .kd-sidebar-words {
   display: contents;

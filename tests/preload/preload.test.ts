@@ -605,6 +605,19 @@ describe("preload settings.onOpen and errors.dismiss", () => {
     expect(opened).toHaveBeenCalledTimes(2);
   });
 
+  it("says when the application menu asks for the Tour, also when it was before the page listens", () => {
+    const opened = vi.fn();
+    const stop = env.bridge.onOpenTour(opened);
+    env.emit("tour:open");
+    expect(opened).toHaveBeenCalledExactlyOnceWith();
+    stop();
+    env.emit("tour:open");
+    expect(opened).toHaveBeenCalledTimes(1);
+    env.bridge.onOpenTour(opened)();
+    env.bridge.onOpenTour(opened)();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
   it("invokes errors:dismiss with the error id", () => {
     void env.bridge.errors.dismiss("42");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "errors:dismiss", args: ["42"] });

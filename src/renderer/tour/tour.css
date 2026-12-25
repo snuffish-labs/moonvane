@@ -1,0 +1,183 @@
+/* The Tour (boards TR-*): its list in the sidebar's place, down to the window's foot, and the picked feature in the rest,
+   laid out as Settings is. */
+.kd-window:has(> .kd-window-main > .kd-tour) > :is(.kd-sidebar, .kd-sidebar-divider) {
+  display: none;
+}
+.kd-window-main:has(> .kd-tour) {
+  display: grid;
+  grid-area: side / side / foot / main;
+  grid-template: subgrid / subgrid;
+}
+.kd-tour {
+  display: contents;
+}
+.kd-tour-nav {
+  display: flex;
+  grid-row: 1 / -1;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-height: 0;
+  padding: var(--space-6) var(--space-3) var(--space-3);
+  overflow-y: auto;
+  border-right: var(--rule) solid var(--line);
+  box-sizing: border-box;
+}
+.kd-tour-nav > .kd-button {
+  flex: none;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+.kd-tour-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg-3);
+}
+.kd-tour-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-tour-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-tour-find input::placeholder {
+  color: var(--fg-3);
+}
+.kd-tour-none {
+  margin: 0;
+  padding: var(--space-1);
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+}
+.kd-tour-count {
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-tour-group,
+.kd-tour-feature {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-tour-group {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-tour-group:disabled {
+  cursor: default;
+}
+.kd-tour-group > svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--stroke-1);
+}
+/* Under its group's name, past the mark. */
+.kd-tour-feature {
+  padding-left: var(--space-8);
+}
+.kd-tour-group:hover:enabled,
+.kd-tour-feature:hover,
+.kd-tour-feature[aria-current="page"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-tour-feature[aria-current="page"] {
+  font-weight: 600;
+}
+.kd-tour-group:focus-visible,
+.kd-tour-feature:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-tour-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-tour-number {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-tour-main {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-6) var(--space-8);
+  overflow: auto;
+}
+.kd-tour-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.kd-tour-head > .kd-button {
+  flex: none;
+  margin-top: var(--space-1);
+}
+.kd-tour-head h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: var(--leading-2xl);
+}
+.kd-tour-meta {
+  margin: var(--space-half) 0 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-tour-does {
+  max-width: calc(var(--space-12) * 12);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.kd-tour-facts {
+  margin: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-tour-facts > div {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+.kd-tour-facts > div + div {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-tour-facts dt {
+  flex: none;
+  width: calc(var(--space-12) * 4);
+  font-weight: 600;
+}
+.kd-tour-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--fg-2);
+}

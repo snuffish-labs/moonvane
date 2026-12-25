@@ -18,7 +18,9 @@ import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/dra
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
-import type { CloudHome, MoonVaneBridge, PastDecision } from "../../src/shared/ipc.js";
+import type { CloudHome, MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
+import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
+import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { TASK } from "./devops/work-item-details.js";
 
@@ -899,6 +901,119 @@ describe("going from one view to another", () => {
     const view = await screen.findByRole("region", { name: "Your PR !7" });
     const current = await within(view).findByText("Cap it?");
     expect(current.closest("[aria-current]")?.getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("the Tour", () => {
+  const heading = () => screen.findByRole("heading", { level: 1 });
+  /** Asks for the Tour in each way the window has. */
+  const ways: [string, (menu: () => void) => Promise<unknown>][] = [
+    ["the sidebar", () => click(/^Tour/, sidebar())],
+    ["the menu, which F1 is the key of", (menu) => act(async () => menu())],
+    [
+      "the command line",
+      async () => {
+        await press(":");
+        const line = await screen.findByRole("combobox", { name: "Command" });
+        fireEvent.change(line, { target: { value: "tour" } });
+        await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
+      },
+    ],
+    [
+      "⌘K",
+      async () => {
+        await press("k", { ctrlKey: true });
+        fireEvent.change(await screen.findByRole("combobox"), { target: { value: "open tour" } });
+        await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Open the Tour/ })));
+      },
+    ],
+  ];
+
+  it.each(ways)("opens from %s in place of the sidebar, and Esc goes back to the session", async (_, ask) => {
+    let menu: () => void = () => undefined;
+    const onOpenTour = (fn: () => void) => {
+      menu = fn;
+      return () => undefined;
+    };
+    const newWindow = vi.spyOn(window, "open");
+    await open({ sessions: two }, { onOpenTour });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await ask(() => menu());
+    expect((await heading()).textContent).toBe("New session");
+    await says("Esc goes back to Session b");
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session");
+    await press("Escape");
+    expect(front()).toBe("Session b");
+    expect(screen.queryByRole("navigation", { name: "Features" })).toBeNull();
+    expect(newWindow).not.toHaveBeenCalled();
+  });
+
+  it("keeps what you wrote on home, also when a feature's button opens it on Coordinate, and starts nothing", async () => {
+    const start = vi.fn(refused);
+    const { heard } = await open({ sessions: two }, { start });
+    await press("n", { ctrlKey: true });
+    const box = async () =>
+      within(await screen.findByRole("region", { name: "New session" })).getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(await box(), { target: { value: "Fix the totals" } });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    const said = heard.length;
+    await click(/^Tour/, sidebar());
+    await heading();
+    await press("Escape");
+    expect((await box()).value).toBe("Fix the totals");
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    await click(/^Tour/, sidebar());
+    await click(/^Coordinator/, await screen.findByRole("navigation", { name: "Features" }));
+    await click("Coordinate");
+    await press("g");
+    expect((await box()).value).toBe("Fix the totals");
+    expect(screen.queryByRole("button", { name: /Coordinate/ })).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    expect(heard).toHaveLength(said);
+
+    // The feature you looked at last.
+    await click(/^Tour/, sidebar());
+    expect((await heading()).textContent).toBe("Coordinate");
+  });
+
+  it("opens on the feature picked in ⌘K, over what you searched for there", async () => {
+    await open({ sessions: two });
+    await click(/^Tour/, sidebar());
+    await heading();
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a feature" }), { target: { value: "undo" } });
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "push in this order" } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push in this order/ })));
+    expect((await heading()).textContent).toBe("Push in this order");
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" }).value).toBe("");
+    await says("Esc goes back to Session a");
+  });
+
+  it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
+    const settings: SettingsSnapshot = {
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEY_MAP },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    };
+    const onChange = (fn: (now: SettingsSnapshot) => void) => {
+      fn(settings);
+      return () => undefined;
+    };
+    await open({ sessions: two }, { settings: { onChange } });
+    await press("y", { ctrlKey: true });
+    await click(/^Settings/, sidebar());
+    await clickLate("Vim");
+    await press(":");
+    const line = await screen.findByRole("combobox", { name: "Command" });
+    fireEvent.change(line, { target: { value: "tour" } });
+    await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
+    await screen.findByRole("navigation", { name: "Features" });
+    await says("Esc goes back to Settings");
+    await press("Escape");
+    await screen.findByRole("heading", { level: 1, name: "Vim" });
+    await says("Esc goes back to History");
+    await press("Escape");
+    await screen.findByRole("searchbox", { name: /^Search titles/ });
   });
 });
 

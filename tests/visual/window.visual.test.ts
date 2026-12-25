@@ -397,8 +397,8 @@ describe("the palette's tabs", () => {
     page.getByRole("tab").evaluateAll((tabs) => new Set(tabs.map((t) => (t as HTMLElement).offsetTop)).size);
 
   it.each([
-    { width: 1440, mode: "mocha", rows: 1 },
-    { width: 1440, mode: "latte", rows: 1 },
+    { width: 1440, mode: "mocha", rows: 2 },
+    { width: 1440, mode: "latte", rows: 2 },
     { width: 520, mode: "mocha", rows: 2 },
   ] as const)("keep each name on one line in a window $width wide in $mode", async ({ width, mode, rows: most }) => {
     const page = await browser.newPage({
@@ -418,6 +418,7 @@ describe("the palette's tabs", () => {
       "Work items",
       "Commands",
       "Settings",
+      "Features",
     ]);
     expect(await rows(page)).toBe(most);
     expect(await brokenLabels(page)).toEqual([]);
@@ -2965,7 +2966,7 @@ describe("a session that waits in the queue (CO10)", () => {
   );
 
   it("keeps the overview's header in view while its cards scroll", async () => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 420 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 460 }, reducedMotion: "reduce" });
     await page.addInitScript(installBridge, queuedSessions());
     await page.goto(url);
     await windowReady(page);

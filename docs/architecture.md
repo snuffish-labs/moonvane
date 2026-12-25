@@ -735,6 +735,12 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
 
+Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
+them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
+`behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain
+data that [`reference/features.md`](reference/features.md) is compared with, and `open-place.ts` takes you from a feature
+to its view.
+
 Of a session the route says what stands over its chat (its Review tab, or your own pull request), a coordinator's page,
 and what to do on the way in, `land`: put the caret in the message box, go to what was decided, or have the review show
 what was asked. The view does that itself, once it has drawn what it needs (`src/renderer/chat/arrival.ts` in a chat),
