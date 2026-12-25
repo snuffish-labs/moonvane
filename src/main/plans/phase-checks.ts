@@ -117,7 +117,7 @@ function ranOf({ failed, count }: { failed: boolean; count: number | null }): Ex
  * nothing to check.
  */
 export function checkedOf(transcript: string, cwd: string): Checked | null {
-  const edits = new Set<unknown>();
+  const edits = new Map<unknown, number>();
   const started = new Map<unknown, number>();
   let step = 0;
   let edited = 0;
@@ -125,10 +125,12 @@ export function checkedOf(transcript: string, cwd: string): Checked | null {
   let last = { started: 0, failed: false, count: null as number | null };
   for (const { block } of blocksOf(transcript)) {
     step += 1;
-    if (isEdit(block, cwd)) edits.add(block.id);
+    if (isEdit(block, cwd)) edits.set(block.id, step);
     if (testCommand(block) !== null) started.set(block.id, step);
     if (block.type !== "tool_result") continue;
-    if (edits.has(block.tool_use_id) && block.is_error !== true) edited = step;
+    // Both count from their call: Claude Code runs the calls of one message in order, and gives their results after.
+    const edit = edits.get(block.tool_use_id);
+    if (edit !== undefined && block.is_error !== true) edited = Math.max(edited, edit);
     const run = started.get(block.tool_use_id);
     if (run !== undefined) last = { started: run, ...endOf(block) };
   }

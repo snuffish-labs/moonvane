@@ -190,7 +190,7 @@ function readOnlyOptionsFor(cfg: AgentConfig): Options {
 
 /** A coordinator's options: none of Claude Code's tools or settings, and no `canUseTool`, so a call is allowed or refused. */
 function coordinatorOptionsFor(cfg: AgentConfig): Options {
-  const { mcpServers = {}, prompt = "" } = cfg.feature ?? {};
+  const { mcpServers = {}, prompt = "", hooks } = cfg.feature ?? {};
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: withoutMemory(cfg.env),
@@ -201,6 +201,7 @@ function coordinatorOptionsFor(cfg: AgentConfig): Options {
     ...READ_ONLY_OPTIONS,
     tools: [],
     mcpServers,
+    ...(hooks ? { hooks } : {}),
     // Every tool of its own servers.
     allowedTools: Object.keys(mcpServers).map((server) => `mcp__${server}`),
   };
