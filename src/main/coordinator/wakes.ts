@@ -701,14 +701,16 @@ export class Wakes {
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
     if (msg.type === "idle") this.#hadWake(id);
-    if (msg.type === "ready") {
-      this.tookBack(id);
-      // Nothing woke it since, so what it was to be told of that before a quit it never heard.
-      const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
-      if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
-    }
+    if (msg.type === "ready") this.#coordinatorReady(id);
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
+  }
+
+  #coordinatorReady(id: string): void {
+    this.tookBack(id);
+    // Nothing woke it since, so what it was to be told of that before a quit it never heard.
+    const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
+    if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
   }
 
   /** Coordinator `id` had its turn on the last wake, so what the user took back needn't be told again. */
