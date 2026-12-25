@@ -15,7 +15,7 @@ export type Act =
   | { menu: string; in?: string }
   /** Selects these words with the mouse. */
   | { select: string }
-  /** Writes in the field that has the focus. */
+  /** Writes in the field that has the focus; in a dropdown, picks the option that starts so. */
   | { write: string }
   /** Something from outside the window, by its name in the demonstration's start. */
   | { happens: string };

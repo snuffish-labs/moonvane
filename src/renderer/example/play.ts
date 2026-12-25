@@ -183,8 +183,18 @@ function select(text: string, el: Element): void {
   el.dispatchEvent(new MouseEvent("mouseup", init));
 }
 
+/** Picks the option that starts with `text` in a dropdown, as typing its first letters does. */
+function pickIn(field: HTMLSelectElement, text: string): void {
+  const option = [...field.options].find((o) => plain(o.textContent).startsWith(text));
+  if (!option) throw new Error(`“${text}” isn't one of the choices.`);
+  field.value = option.value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function write(text: string): void {
   const field = focused();
+  if (field instanceof HTMLSelectElement) return pickIn(field, text);
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
     throw new Error("No field was open to write in.");
   // React keeps a field's value itself, and hears of a new one only when it is set past what it put on the element.
