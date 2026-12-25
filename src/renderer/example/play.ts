@@ -113,56 +113,77 @@ function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
   };
 }
 
-/** Presses a key where the focus is, and does what the browser does with it there when the app leaves it to that. */
+const ARROWS: Record<string, [direction: "forward" | "backward", by: "character" | "line"]> = {
+  ...{ ArrowRight: ["forward", "character"], ArrowLeft: ["backward", "character"] },
+  ...{ ArrowDown: ["forward", "line"], ArrowUp: ["backward", "line"] },
+};
+
+/** Does what the browser does with a key that the app left to it. */
+function pressOn(on: HTMLElement, { key = "", shiftKey }: KeyboardEventInit): void {
+  const [direction, by] = ARROWS[key] ?? [];
+  if (on.isContentEditable && direction) getSelection()?.modify(shiftKey ? "extend" : "move", direction, by);
+  else if (on.matches("button, summary, a[href]")) {
+    if (key === "Enter" || (key === " " && !on.matches("a"))) on.click();
+  } else if (key === "Enter" && on instanceof HTMLInputElement) on.form?.requestSubmit();
+}
+
+/** Presses a key where the focus is. */
 function press(init: KeyboardEventInit): void {
   const on = focused();
-  const isLeft = on.dispatchEvent(new KeyboardEvent("keydown", init));
-  if (isLeft && on instanceof HTMLElement) {
-    const isButton = on.matches("button, summary, a[href]");
-    if (isButton && (init.key === "Enter" || (init.key === " " && !on.matches("a")))) on.click();
-    else if (init.key === "Enter" && on instanceof HTMLInputElement) on.form?.requestSubmit();
-  }
+  if (on.dispatchEvent(new KeyboardEvent("keydown", init)) && on instanceof HTMLElement) pressOn(on, init);
   on.dispatchEvent(new KeyboardEvent("keyup", init));
 }
 
-/** Moves the pointer onto `el`; what a mouse event there says of itself. */
+/**
+ * Moves the pointer to the middle of `el`: the element drawn there, which is one in `el` when it has any, and what a
+ * mouse event there says of itself.
+ */
 function point(el: HTMLElement) {
   el.scrollIntoView({ block: "nearest" });
   const box = el.getBoundingClientRect();
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const drawn = document.elementFromPoint(at.clientX, at.clientY);
+  const hit = drawn instanceof HTMLElement && el.contains(drawn) ? drawn : el;
   const init = { bubbles: true, cancelable: true, composed: true, view: window, ...at };
   const pointer = { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true };
-  pointAt(el);
-  el.dispatchEvent(new PointerEvent("pointerover", pointer));
-  el.dispatchEvent(new MouseEvent("mouseover", init));
-  el.dispatchEvent(new PointerEvent("pointermove", pointer));
-  el.dispatchEvent(new MouseEvent("mousemove", init));
-  return { init, pointer };
+  pointAt(hit);
+  hit.dispatchEvent(new PointerEvent("pointerover", pointer));
+  hit.dispatchEvent(new MouseEvent("mouseover", init));
+  hit.dispatchEvent(new PointerEvent("pointermove", pointer));
+  hit.dispatchEvent(new MouseEvent("mousemove", init));
+  return { hit, init, pointer };
 }
 
 const FOCUSABLE = "button, a[href], input, textarea, select, summary, [tabindex]";
 
 /** Presses the mouse on `el`, for the `nth` time in a row. */
 function click(el: HTMLElement, nth = 1): void {
-  const { init, pointer } = point(el);
+  const { hit, init, pointer } = point(el);
   const mouse = { ...init, detail: nth };
-  el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
-  if (el.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 })))
-    (el.closest("label")?.control ?? el.closest<HTMLElement>(FOCUSABLE))?.focus();
-  el.dispatchEvent(new PointerEvent("pointerup", pointer));
-  el.dispatchEvent(new MouseEvent("mouseup", mouse));
-  el.dispatchEvent(new MouseEvent("click", mouse));
+  hit.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  if (hit.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 })))
+    (hit.closest("label")?.control ?? hit.closest<HTMLElement>(FOCUSABLE))?.focus();
+  hit.dispatchEvent(new PointerEvent("pointerup", pointer));
+  hit.dispatchEvent(new MouseEvent("mouseup", mouse));
+  hit.dispatchEvent(new MouseEvent("click", mouse));
 }
 
 function clickTwice(el: HTMLElement): void {
   click(el);
   click(el, 2);
-  el.dispatchEvent(new MouseEvent("dblclick", { ...point(el).init, detail: 2 }));
+  const { hit, init } = point(el);
+  hit.dispatchEvent(new MouseEvent("dblclick", { ...init, detail: 2 }));
 }
 
 function openMenu(el: HTMLElement): void {
-  const { init } = point(el);
-  el.dispatchEvent(new MouseEvent("contextmenu", { ...init, button: 2, buttons: 2 }));
+  const { hit, init, pointer } = point(el);
+  const right = { button: 2, buttons: 2 };
+  hit.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, ...right }));
+  if (hit.dispatchEvent(new MouseEvent("mousedown", { ...init, ...right })))
+    hit.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+  hit.dispatchEvent(new MouseEvent("contextmenu", { ...init, ...right }));
+  hit.dispatchEvent(new PointerEvent("pointerup", { ...pointer, button: 2 }));
+  hit.dispatchEvent(new MouseEvent("mouseup", { ...init, button: 2 }));
 }
 
 /** Selects `text` in `el` as a drag of the mouse over it does; the whole of `el` when it stands in several parts. */
@@ -179,7 +200,8 @@ function select(text: string, el: Element): void {
   }
   const { init, pointer } = point(el as HTMLElement);
   el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
-  el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 }));
+  if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
+    el.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
   const selection = getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
@@ -231,7 +253,8 @@ export type Stage = { keys: KeyMap; happens: Record<string, () => void> };
 async function on(name: string, region: string | undefined, mouse: (el: HTMLElement) => unknown): Promise<void> {
   const control = () => {
     const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
-    return within && called(name, CONTROLS, within);
+    // What only the mouse uses, such as a mark on the overview ruler, is called what its tooltip says.
+    return within && (called(name, CONTROLS, within) ?? called(name, "[title]", within));
   };
   mouse(await until(control, `“${name}” wasn't there to click.`));
 }
