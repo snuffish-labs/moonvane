@@ -1,0 +1,65 @@
+import type { FeatureGroup } from "./feature.js";
+
+export const IPHONE: FeatureGroup = {
+  name: "On your iPhone",
+  features: [
+    {
+      id: "pair-a-phone",
+      name: "Pair a phone",
+      does: "Scan a code, and your iPhone reaches MoonVane on this computer over your own private network.",
+      wayIn: "Settings › Phone › Answer from your phone, then Pair a phone.",
+      needs: "Tailscale on both.",
+      settings: ["phone"],
+      place: "settings:phone",
+    },
+    {
+      id: "the-list-on-the-phone",
+      name: "What needs you, on the phone",
+      does: "The cards that wait on top and your sessions after them, as they are now.",
+      wayIn: "MoonVane on the phone's Home Screen.",
+      needs: "A paired phone.",
+      place: "settings:phone",
+    },
+    {
+      id: "answer-on-the-phone",
+      name: "Answer a card, with Undo",
+      does: "Allow, deny or answer from the phone. The answer waits as long as on the computer, so you can take it back.",
+      wayIn: "A row that needs you, on the phone.",
+      needs: "A paired phone.",
+      place: "settings:phone",
+    },
+    {
+      id: "write-from-the-phone",
+      name: "Read and write to a session",
+      does: "Read its latest turn and send it a message, which waits for the turn to end.",
+      wayIn: "A session's row, on the phone.",
+      needs: "A paired phone.",
+      place: "settings:phone",
+    },
+    {
+      id: "phone-notifications",
+      name: "Notifications on the phone",
+      does: "The phone tells you when a card waits and you aren't at the computer. It names the session, never the command.",
+      wayIn: "Turn on, on the card over the phone's list.",
+      needs: "A paired phone.",
+      place: "settings:phone",
+    },
+    {
+      id: "keep-this-computer-awake",
+      name: "Keep this computer awake",
+      does: "While a session works or waits for you, so your phone reaches it.",
+      wayIn: "Settings › Phone › Keep this computer awake.",
+      needs: "Answer from your phone on.",
+      settings: ["phoneAwake"],
+      place: "settings:phone",
+    },
+    {
+      id: "remove-a-phone",
+      name: "Remove a phone",
+      does: "Ends a phone's access at once, such as when you have lost it.",
+      wayIn: "Remove, beside the phone in Settings › Phone.",
+      needs: "A paired phone.",
+      place: "settings:phone",
+    },
+  ],
+};

@@ -1902,7 +1902,7 @@ is last.
 - ✓ **TR1.** The decision, this plan and the boards `TR-*`
   ([#1749](https://github.com/snuffish-labs/moonvane/issues/1749)).
 
-- **TR2.** The list of features, and the tests that keep it complete
+- ✓ **TR2.** The list of features, and the tests that keep it complete
   ([#1752](https://github.com/snuffish-labs/moonvane/issues/1752)).
 
 - **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`

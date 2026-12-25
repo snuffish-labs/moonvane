@@ -381,7 +381,7 @@ function leaderPanelOf(
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
-function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+export function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   const { session: sessionId, over } = p;
   const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();

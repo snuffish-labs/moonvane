@@ -93,7 +93,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops` |
+| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
@@ -230,6 +230,15 @@ npm run compare
 Compare checks only that each view opens without a page error. Matching the build to the board is the PR author's job (rule 13 in
 `AGENTS.md`), checked by `/design-review`. Why every UI PR shows the two side by side is in
 [decision 0013](decisions/0013-build-what-the-board-shows.md).
+
+### The list of features
+
+`src/renderer/tour/features/` lists every feature, one file per group, and the Tour shows it.
+`tests/renderer/tour/features.test.ts` fails on a row of the `?` sheet, a command of the palette or the command line, a
+setting or a view that no feature claims, and names it. Add the claim to the feature it belongs to, or write a new
+feature. What isn't a feature, such as Esc in a text field, goes in `unclaimed.ts` with why. An `id` never changes, as
+what you tried is kept by it. Then bring [`reference/features.md`](reference/features.md) in line, which
+`tests/docs/features-reference.test.ts` compares with the list.
 
 ### Docs check
 
