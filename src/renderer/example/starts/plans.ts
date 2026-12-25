@@ -157,18 +157,36 @@ function plansInHistory(more: Partial<BridgeData> = {}): Start {
 
 export const starts: Record<string, () => Start> = {
   "a folder with plans": () => {
+    const plans: Record<string, PlanView> = { [NEXT]: emailPlan };
+    const nodePhases = ["Update the build", "Fix what broke", "Take it into use"].map((name, i) => ({
+      ...{ number: i + 1, name, done: false },
+    }));
     const data = openWindow({
       sessions: beforePlan,
       openPlans,
       said: { [NEXT]: [nextSaid] },
-      plans: { [NEXT]: emailPlan },
+      plans,
     });
-    const message =
-      "Do phase 3 of docs/plans/checkout-rewrite.md: Order emails. Tick its checkboxes in the file as you finish them, then call phase_done.";
+    const first = (file: string, phase: string) =>
+      `Do phase ${phase}. Tick its checkboxes in ${file} as you finish them, then call phase_done.`;
     return {
       data,
       answers: (bridge) => {
-        bridge.plan.run = async () => startsNext(data, message);
+        bridge.plan.run = async (_cwd, _mode, _model, _item, file) => {
+          const plan = openPlans.find((p) => p.file === file);
+          if (!plan || plan.name === emailPlan.title)
+            return startsNext(data, first(emailPlan.file, `3 of ${emailPlan.file}: Order emails`));
+          const under = `docs/plans/${plan.name}.md`;
+          plans[NEXT] = {
+            ...emailPlan,
+            file: under,
+            path: plan.file,
+            title: plan.name,
+            current: 1,
+            phases: nodePhases,
+          };
+          return startsNext(data, first(under, `1 of ${under}: ${plan.next.name}`), { title: plan.name });
+        };
       },
       happens: {
         "Claude begins": () => takes(NEXT, "I've read the plan. First I look at how the order email gets its lines."),

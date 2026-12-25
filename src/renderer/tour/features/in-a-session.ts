@@ -601,7 +601,11 @@ export const IN_A_SESSION: FeatureGroup = {
             does: [{ click: "Wrap", in: "ts, 8 lines" }],
             shows: { picked: "Wrap" },
           },
-          { says: "Open shows it large. Esc closes it.", does: [{ click: "Open", in: "ts, 8 lines" }], shows: "Close" },
+          {
+            says: "Open shows it large. Esc closes it.",
+            does: [{ click: "Open", in: "ts, 8 lines" }],
+            shows: "CloseEsc",
+          },
         ],
       },
     },

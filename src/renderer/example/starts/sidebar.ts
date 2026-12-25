@@ -1,7 +1,7 @@
 // What the demonstrations of the group Sidebar and workspaces start from.
 
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
-import type { Layout, Pane, Target, Workspace } from "../../../shared/workspaces.js";
+import type { Layout, Pane, Side, Target, Workspace } from "../../../shared/workspaces.js";
 import type { BridgeData } from "../bridge.js";
 import { MIN, six, three, total } from "../sidebar-data.js";
 import { arrange, list, type Start } from "../start.js";
@@ -33,12 +33,32 @@ const paneWith = (row: Workspace, is: (pane: Pane) => boolean): Pane | undefined
 };
 const holding = (session: string) => (pane: Pane) => pane.tabs.includes(session);
 
-/** The rows with `session` on a side of a pane, in it as a tab or in a row of its own, and the row it left focused on what is still there. */
+const isAlone = (row: Workspace, session: string) => !paneWith(row, (pane) => pane.tabs.some((tab) => tab !== session));
+
+/** Whether `session` is where it is to go already. */
+function stays(rows: Workspace[], session: string, to: Target): boolean {
+  const row = rows.find((r) => paneWith(r, holding(session)));
+  if (!row) return true;
+  if (to === "own") return isAlone(row, session);
+  if ("row" in to) return to.row === row.id && (!("side" in to) || isAlone(row, session));
+  const pane = paneWith(row, holding(session));
+  return to.pane === pane?.id && (to.zone === "centre" || pane.tabs.length === 1);
+}
+
+/** `alone` beside all of `root`, on `side` of it. */
+function beside(root: Layout, alone: Pane, side: Side, id: string): Layout {
+  const first = side === "left" || side === "top";
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  const [a, b] = first ? [alone, root] : [root, alone];
+  return { kind: "split", id: `s-${id}`, dir, ratio: first ? 0.35 : 0.65, a, b };
+}
+
+/** The rows with `session` on a side of a pane or of a row, in it as a tab or in a row of its own, and the row it left focused on what is still there. */
 function moved(rows: Workspace[], session: string, to: Target, id: string): Workspace[] {
+  if (stays(rows, session, to)) return rows;
   const into = rows.find((row) => to !== "own" && "row" in to && row.id === to.row);
   const target = into ? paneWith(into, holding(into.focus))?.id : to !== "own" && "pane" in to ? to.pane : undefined;
   const zone = to !== "own" && "zone" in to ? to.zone : "centre";
-  if (!target && to !== "own") throw new Error("This example moves a session only to a pane or a row of its own.");
   const alone: Pane = { kind: "pane", id: `p-${id}`, tabs: [session], active: session };
   const split = { kind: "split", id: `s-${id}`, dir: zone === "left" || zone === "right" ? "row" : "col" } as const;
   const first = zone === "left" || zone === "top";
@@ -51,6 +71,10 @@ function moved(rows: Workspace[], session: string, to: Target, id: string): Work
       }),
     )
     .map((row) => (row.focus === session ? { ...row, focus: paneWith(row, () => true)?.active ?? row.focus } : row));
+  if (to !== "own" && "side" in to)
+    return left.map((row) =>
+      row.id === to.row ? { ...row, root: beside(row.root, alone, to.side, id), focus: session } : row,
+    );
   if (!target) return [...left, { id: `w-${id}`, root: alone, focus: session }];
   return left.flatMap((row) => {
     if (!paneWith(row, (pane) => pane.id === target)) return [row];

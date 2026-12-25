@@ -365,7 +365,7 @@ export const REVIEWING: FeatureGroup = {
           {
             says: "A click opens either one large.",
             does: [{ click: "View public/images/mug.png, after" }],
-            shows: "Close",
+            shows: "CloseEsc",
           },
         ],
       },

@@ -5,6 +5,7 @@ import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
+import { written } from "../tour/features/feature.js";
 import { focused, pointAt } from "./focus.js";
 
 /** How long what a step needs, or says must show, is waited for. */
@@ -328,8 +329,15 @@ function wordsFor(shown: Shown): string {
   return "gone" in shown ? `“${shown.gone}” didn't leave.` : `“${shown.picked}” wasn't picked.`;
 }
 
+/** What a step shows, with the keys as this computer writes them: "Cart totals⌘1" is "Cart totalsCtrl1" on Linux. */
+function shownHere(shown: Shown, keys: KeyMap): Shown {
+  const here = (text: string) => written(text, isMac(), keys);
+  return typeof shown === "string" ? here(shown) : { picked: here(shown.picked) };
+}
+
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */
-export async function play({ does, shows }: Step, stage: Stage): Promise<void> {
+export async function play({ does, shows: wanted }: Step, stage: Stage): Promise<void> {
+  const shows = shownHere(wanted, stage.keys);
   // Else the step would pass without having done anything.
   if (does.length > 0 && find(shows)) throw new Error(`What it should show was there before it.`);
   for (const one of does) await act(one, stage);

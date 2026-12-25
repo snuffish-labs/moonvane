@@ -37,13 +37,25 @@ const left = (cwd: string, asked: string, answer: string) => {
   ];
 };
 
-/** Goes on with a past session, as main does: it is one of the sessions again. */
+/** Goes on with a past session, as main does: it is one of the sessions again, `info` when it is the one named so. */
 const reopens = (info: SessionInfo) => (bridge: MoonVaneBridge) => {
-  bridge.history.reopen = async () => {
+  startsThere(bridge);
+  bridge.history.reopen = async (id) => {
+    const was = home.past.find((s) => s.sessionId === id);
+    const opened = was ? { ...info, id: "6", title: was.title, cwd: was.cwd } : info;
+    list([...three.sessions, opened]);
+    return opened.id;
+  };
+};
+/** A new session runs in the folder that was picked, or in a worktree of it. */
+function startsThere(bridge: MoonVaneBridge): void {
+  bridge.start = async (cwd, _mode, _model, _item, _coordinate, worktree) => {
+    const own = cwd === FOLDER ? started : { ...started, title: cwd.split("/").at(-1) ?? cwd, cwd };
+    const info = worktree === undefined ? own : inWorktree;
     list([...three.sessions, info]);
     return info.id;
   };
-};
+}
 
 const fromTerminal: PastSession = {
   ...{ sessionId: "5e1f7a3c-2b4d-4c6e-9f80-1a2b3c4d5e6f", title: "Speed up the product search", cwd: FOLDER },
@@ -52,6 +64,7 @@ const fromTerminal: PastSession = {
 
 /** A folder with nothing in it to go on with, for all but shop-web. */
 const otherFolders = (bridge: MoonVaneBridge) => {
+  startsThere(bridge);
   bridge.folderAt = async (cwd) =>
     cwd === FOLDER ? shopWeb : { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
 };
@@ -84,6 +97,7 @@ export const starts: Record<string, () => Start> = {
       },
       said: {
         ...home.said,
+        "6": left(FOLDER, "Is the readme still right?", "Yes. Every command in it runs."),
         "5": left(
           FOLDER,
           "Search takes two seconds on the product list. Find out why.",
@@ -100,6 +114,7 @@ export const starts: Record<string, () => Start> = {
       starts: inWorktree,
       said: { ...home.said, [started.id]: [blank(WORKTREE)] },
     },
+    answers: startsThere,
     happens: works(
       ...calls("t1", "Grep", { pattern: "round(", path: `${WORKTREE}/src/cart` }),
       came("t1"),
@@ -114,6 +129,7 @@ export const starts: Record<string, () => Start> = {
     return {
       data: home,
       answers: (bridge) => {
+        startsThere(bridge);
         bridge.folderAt = folder;
         bridge.settings.projects = async () => own;
         bridge.settings.setProject = async (path, _, value) => {
@@ -143,6 +159,7 @@ export const starts: Record<string, () => Start> = {
       ...home,
       said: {
         ...home.said,
+        "6": left(FOLDER, "Is the readme still right?", "Yes. Every command in it runs."),
         "5": left(
           FOLDER,
           "Why is the cart total one öre off?",
