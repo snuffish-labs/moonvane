@@ -211,12 +211,15 @@ async function on(name: string, region: string | undefined, mouse: (el: HTMLElem
     const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
     return within && called(name, CONTROLS, within);
   };
-  mouse(await until(control, `“${name}” wasn't there to click.`));
+  const missing = `“${name}” wasn't there to click.`;
+  // The app takes no answer to a card that has just come, as nobody has read it.
+  if ((await until(control, missing)).closest(".kd-band")) await wait(UNREAD_MS);
+  mouse(await until(control, missing));
 }
 
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
   for (const chip of chips.split(" ")) {
-    // The app takes no answer to a card that has just come, as nobody has read it.
+    // As for a click on a card.
     if (chip === "⌘↵") await wait(UNREAD_MS);
     press(keyEvent(chip, keys));
     await wait(BEAT_MS);
@@ -224,8 +227,10 @@ async function pressAll(chips: string, keys: KeyMap): Promise<void> {
 }
 
 async function act(does: Act, { keys, happens }: Stage): Promise<void> {
-  if ("press" in does) await pressAll(does.press, keys);
-  else if ("click" in does) await on(does.click, does.in, does.twice ? clickTwice : click);
+  if ("press" in does) {
+    if (does.unless !== undefined && find(does.unless)) return;
+    await pressAll(does.press, keys);
+  } else if ("click" in does) await on(does.click, does.in, does.twice ? clickTwice : click);
   else if ("point" in does) await on(does.point, does.in, point);
   else if ("menu" in does) await on(does.menu, does.in, openMenu);
   else if ("select" in does) {
