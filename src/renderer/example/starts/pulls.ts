@@ -6,9 +6,10 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
 import { hello, start } from "../demo-data.js";
+import { file, line } from "../diff-lines.js";
 import { FOLLOWS, HELLO, session } from "../item-data.js";
 import { orderDiffs, pullList } from "../pull-list-data.js";
-import { file, line, placed, reviewSession, yourNextSteps, yourPull, yourThreads } from "../pull-review-data.js";
+import { placed, reviewSession, yourNextSteps, yourPull, yourThreads } from "../pull-review-data.js";
 import {
   retryDefinitions,
   retryDiffs,

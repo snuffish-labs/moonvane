@@ -3,7 +3,8 @@
 
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { boardThreads, file, line, placed, walkedDiffs, walkedPull } from "./pull-review-data.js";
+import { file, line } from "./diff-lines.js";
+import { boardThreads, placed, walkedDiffs, walkedPull } from "./pull-review-data.js";
 
 const [CHARGE, POLICY, WORKER] = [
   "src/checkout/chargeOrder.ts",

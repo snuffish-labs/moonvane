@@ -4,6 +4,7 @@
 import type { InboxPull, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { file, line } from "./diff-lines.js";
 
 const now = Date.now();
 const HOUR = 3_600_000;
@@ -55,27 +56,6 @@ export function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" |
   };
 }
 
-export const line = (kind: "context" | "add" | "del", text: string, old?: number, now?: number) => ({
-  kind,
-  text,
-  ...(old === undefined ? {} : { old }),
-  ...(now === undefined ? {} : { new: now }),
-});
-export const file = (
-  path: string,
-  status: FileDiff["status"],
-  added: number,
-  removed: number,
-  lines = [line("add", "", undefined, 1)],
-): FileDiff => ({
-  path,
-  status,
-  binary: false,
-  added,
-  removed,
-  blob: `blob-${path}`,
-  hunks: [{ oldStart: 1, oldLines: removed, newStart: 1, newLines: added, section: "", lines }],
-});
 /** Says where the file's lines are in it, which `file` doesn't, so a step knows the diff has them all. */
 export const placed = (f: FileDiff): FileDiff => ({
   ...f,

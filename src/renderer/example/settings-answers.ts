@@ -55,6 +55,7 @@ export function answerSettings(
   const code = told(() => codeLookOf(now));
   const spinner = told(() => now.workingSpinner);
   const warning = told(() => now.usageWarning);
+  const handoffAt = told(() => now.handoffAt);
   const phones = told(() => its);
   const save = (change: Partial<SettingsSnapshot>) => {
     now = { ...now, ...change };
@@ -65,7 +66,7 @@ export function answerSettings(
       ...(density && { density }),
       ...(codeFont && { codeFont }),
     });
-    for (const { tell } of [snapshot, vim, code, spinner, warning]) tell();
+    for (const { tell } of [snapshot, vim, code, spinner, warning, handoffAt]) tell();
     onSaved?.(now);
   };
   const phoneIs = (change: Partial<PhoneState>) => {
@@ -80,6 +81,7 @@ export function answerSettings(
   bridge.onCodeLook = code.on;
   bridge.onWorkingSpinner = spinner.on;
   bridge.onUsageWarning = warning.on;
+  bridge.onHandoffAt = handoffAt.on;
   bridge.toggleTheme = async () => save({ theme: isDark() ? "latte" : "mocha" });
   /** One of MoonVane's own settings. */
   const setOwn = (key: SettingKey, value: string | null) => {

@@ -227,7 +227,7 @@ export const ON_THE_STAGE: FeatureGroup = {
       needs: "Drawings with code on. It is off at first.",
       settings: ["codeDrawings"],
       place: "settings:sessions",
-      noDemonstration: "Such a drawing runs in a sealed frame of its own, and the example isn’t allowed to hold one.",
+      noDemonstration: "Such a drawing runs in a sealed frame of its own, and the example isn't allowed to hold one.",
     },
     {
       id: "live-feeds",

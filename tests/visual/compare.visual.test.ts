@@ -92,8 +92,6 @@ import {
   boardPushRead,
   boardThreads,
   chapteredPull,
-  file,
-  line,
   pull,
   pullDiffs,
   reviewedPull,
