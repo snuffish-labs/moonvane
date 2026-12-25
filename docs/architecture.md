@@ -1068,7 +1068,8 @@ claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessio
 per-window look behind narrow Electron callbacks so tests exercise real files directly. MoonVane's settings live in one
 `settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
 in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
-`moonvane.settings`; main answers only that window, checks each change (`changeOf`), and applies it to every window as
+`moonvane.settings`; main answers only that window and the main window's own page
+([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
 it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
 [settings reference](reference/settings.md).
@@ -1141,7 +1142,7 @@ before a turn ends, so the page can't hold it as the window does. Until the host
 it, and the session's next process gets it again. A phone names a session by its link, since ids start again at each
 launch and an open page can outlast one.
 
-**Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
+**Pairing.** Only a press in Settings makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the
 code after its `#`, which a browser doesn't send, and the page uses it only when you press Pair: Safari and the Home Screen
 each keep their own cookies, so a code used in Safari may not pair the page on the Home Screen.
@@ -1183,7 +1184,7 @@ keychain a token is refused rather than kept in the clear. A sign-in is kept onl
 A token is asked about only at `dev.azure.com/<organization>`, since a token for one organization is refused elsewhere.
 `rights.ts` tries each right the token needs with one small read, since Azure DevOps doesn't list them.
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
-The Settings window sends a token once and never gets one back.
+Settings sends a token once and never gets one back.
 
 **Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
 main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in

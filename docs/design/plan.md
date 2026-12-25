@@ -1781,6 +1781,26 @@ PH6 and PH7.
 - **PH7.** Keep the computer awake while a session works, and the guide page
   ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 
+## SE · Settings inside the main window
+
+Settings stops being a window of its own: its sections take the sidebar's place, under a button back to your sessions,
+and the sidebar gets a Settings entry. Snuffish picked it from three drawn directions on 2026-12-24, with four settings a
+sweep of the app found missing and settings for how code shows in reviews. Why the main window may change them is in
+[decision 1666](../decisions/1666-the-main-window-changes-the-settings.md), and the tracking issue is
+[#1661](https://github.com/snuffish-labs/moonvane/issues/1661). In order; SE1 lands alone.
+
+- ✓ **SE1.** The decision, this plan, the boards `SE-*`, and the settings channels answer the main window's page
+  ([#1662](https://github.com/snuffish-labs/moonvane/issues/1662)).
+
+- **SE2.** Settings takes the sidebar's place, and its window goes, boards `SE-settings` and `SE-entry`
+  ([#1663](https://github.com/snuffish-labs/moonvane/issues/1663)).
+
+- **SE3.** Default effort, what from Azure DevOps reaches Needs you, and an alert when a session finishes
+  ([#1664](https://github.com/snuffish-labs/moonvane/issues/1664)).
+
+- **SE4.** Code and diffs, a section with a preview and settings for how code shows in reviews, board `SE-code`
+  ([#1665](https://github.com/snuffish-labs/moonvane/issues/1665)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
