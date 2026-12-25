@@ -6,7 +6,7 @@ MoonVane there answers the phone. The page is a web app on the Home Screen, not 
 
 You need:
 
-- MoonVane open on the computer, and the computer awake.
+- MoonVane open on the computer, and the computer [awake](#turn-it-on).
 - Tailscale on both the computer and the iPhone, signed in with the same account.
 
 Two things to know about Tailscale before you start:
@@ -25,6 +25,8 @@ This page follows what MoonVane does in its tests. The steps on the iPhone are n
 2. Follow the steps under **Set up** until **The address works** has a tick. MoonVane sees when you have done one:
    - **Get Tailscale** opens its download page, when it isn't installed.
    - **Open Tailscale** opens the page where you allow HTTPS. You do that once for all your devices.
+3. Turn on **Keep this computer awake** if you want to leave it. It then doesn't go to sleep by itself while a session works
+   or waits for you, also on battery and also overnight. The screen may turn off.
 
 ## Pair the phone
 
@@ -65,7 +67,8 @@ picks, and what comes from Azure DevOps or the cloud. You can't start a session 
 
 The phone says **Can't reach** the computer, since when, and keeps showing what it last heard. Check in this order:
 
-1. **The computer sleeps**, or its lid is closed. The sessions stand still too, until it wakes.
+1. **The computer sleeps**, or its lid is closed. The sessions stand still too, until it wakes. **Keep this computer awake**
+   in Settings › Phone holds off the first, but not a closed lid.
 2. **MoonVane isn't open** on it.
 3. **Tailscale is off**, on the phone or on the computer. An iPhone runs
    [one VPN at a time](https://tailscale.com/docs/reference/faq/other-vpns), so another one turns it off.

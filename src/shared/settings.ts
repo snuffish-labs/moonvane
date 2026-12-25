@@ -237,6 +237,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codeDrawings: false,
   followPulls: true,
   phone: false,
+  phoneAwake: false,
   vimKeys: true,
   modeChip: true,
   listWrap: false,
