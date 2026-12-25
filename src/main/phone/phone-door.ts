@@ -6,9 +6,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
 import { MESSAGE_CHARS } from "@moonvane/core/protocol";
-import { BEAT_MS, computerOf, PHONE_LIST, type PhoneAt, type PhoneShown } from "../../shared/phone.js";
+import { BEAT_MS, computerOf, PHONE_LIST, PHONE_PUSH, type PhoneAt, type PhoneShown } from "../../shared/phone.js";
 import type { Refusal } from "./phone-sends.js";
 import type { Phones } from "./phones.js";
+import { pushToOf } from "./web-push.js";
 
 const COOKIE = "__Host-moonvane-phone";
 const YEAR_S = 365 * 86_400;
@@ -17,11 +18,15 @@ const MAX_PAIR_CHARS = 1024;
 /** An answer or a message, as JSON: a character can take six there. */
 const MAX_SENT_CHARS = 6 * MESSAGE_CHARS + 1024;
 
+/** An address for notifications, with its keys. */
+const MAX_PUSH_CHARS = 4096;
+
 /** The page alone, which any of your devices may load: it holds nothing of yours until its phone is paired. */
 const FILES: Record<string, string> = {
   "/": "phone.html",
   "/phone.webmanifest": "phone.webmanifest",
   "/phone-icon.png": "phone-icon.png",
+  "/phone-push.js": "phone-push.js",
 };
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -95,6 +100,8 @@ export class PhoneDoor {
       shown: (at: PhoneAt) => Omit<PhoneShown, "computer">;
       /** What a phone may send, by its path: each does it, or says why not. */
       sends: Record<string, (sent: unknown) => Refusal | null>;
+      /** The key a phone's browser needs to take notifications. */
+      pushKey: () => Promise<string>;
       /** The sessions that pages have open changed. */
       onOpen: (sessions: ReadonlySet<string>) => void;
       onError: (err: unknown) => void;
@@ -184,6 +191,7 @@ export class PhoneDoor {
     this.phones.seen(phone.id).catch(this.deps.onError);
     if (path === PHONE_LIST && secret)
       return this.follow(res, secret, { session: params.get("session"), card: params.get("card") });
+    if (path === PHONE_PUSH) return this.pushes(req, res, phone.id);
     if (req.method === "POST" && Object.hasOwn(this.deps.sends, path)) return this.receive(req, res, path);
     if (path !== "/api/computer") return refuse(res, 404, "MoonVane has nothing there.");
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -194,6 +202,20 @@ export class PhoneDoor {
     const sent = await sentBy(req, MAX_SENT_CHARS);
     const refusal = this.deps.sends[path]?.(sent);
     if (refusal) return refuse(res, refusal.status, refusal.why);
+    res.writeHead(204, { "Cache-Control": "no-store" }).end();
+  }
+
+  /** GET: the key to ask the browser for an address with. POST: that address. */
+  private async pushes(req: IncomingMessage, res: ServerResponse, phone: string): Promise<void> {
+    if (req.method !== "POST") {
+      const key = await this.deps.pushKey();
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end(key);
+      return;
+    }
+    const sent = await sentBy(req, MAX_PUSH_CHARS);
+    const to = isObject(sent) ? pushToOf(sent.push) : null;
+    if (!to) return refuse(res, 400, "MoonVane can only send notifications to an iPhone.");
+    await this.phones.takePushes(phone, to);
     res.writeHead(204, { "Cache-Control": "no-store" }).end();
   }
 

@@ -64,7 +64,7 @@ function answeredWord({ msg }: Answered): string {
   return msg.answer.decision === "deny" ? "Denied" : "Allowed";
 }
 
-const sessionOf = (e: Counted) => ("sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : null);
+export const sessionOf = (e: Counted) => ("sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : null);
 
 /** What needs you, as Needs you lists it, with each card just answered where it was. */
 const waitingOf = ({ cards, entries }: Sources): Counted[] => [
@@ -72,7 +72,8 @@ const waitingOf = ({ cards, entries }: Sources): Counted[] => [
   ...counted(entries).filter((e) => !("sessionId" in e)),
 ];
 
-const linkOf = (id: string | null, { sessions }: Sources) => sessions.find((s) => s.id === id)?.link ?? null;
+export const linkOf = (id: string | null, { sessions }: Pick<Sources, "sessions">) =>
+  sessions.find((s) => s.id === id)?.link ?? null;
 
 /** The answer to a card that is in the outbox. By its ids: a surface that Claude changes meanwhile is another object. */
 const answerOf = (entry: Counted, { answered }: Sources) =>

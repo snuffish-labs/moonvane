@@ -91,5 +91,8 @@ export type PhoneSends = {
 export const PHONE_LIST = "/api/list";
 export const BEAT_MS = 15_000;
 
+/** Where the page gets the key for notifications, and says where they go (`{ push }`). */
+export const PHONE_PUSH = "/api/push";
+
 /** A computer's name out of its address on Tailscale. */
 export const computerOf = (host: string): string => host.split(".")[0] ?? host;

@@ -46,7 +46,15 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
   let badge = 0;
   const nothing = () => undefined;
   const alerts = new Alerts({
-    ...{ showNotice: () => null, setDockIcon: nothing, bounceDock: nothing, chime: nothing, jumpTo: nothing },
+    ...{
+      showNotice: () => null,
+      setDockIcon: nothing,
+      bounceDock: nothing,
+      chime: nothing,
+      tellPhones: () => undefined,
+      leftAlone: () => false,
+      jumpTo: nothing,
+    },
     setBadge: (count) => (badge = count),
     updateTray: (count, entries) => (tray = { count, entries }),
     ...{ windowState: () => null, isAnyWindowFocused: () => true, isDark: () => true },

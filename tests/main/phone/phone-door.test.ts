@@ -70,6 +70,7 @@ beforeEach(async () => {
         return refusal;
       },
     },
+    pushKey: async () => "the key",
     onOpen: (sessions) => {
       open = [...sessions];
     },
@@ -289,9 +290,42 @@ it("leaves nothing running when another program has the port", async () => {
     webDist: dir,
     shown: () => list,
     sends: {},
+    pushKey: async () => "the key",
     onOpen: () => undefined,
     onError: () => undefined,
   });
   await expect(second.open(port)).rejects.toThrow("EADDRINUSE");
   expect(timers).not.toHaveBeenCalled();
+});
+
+it("gives a paired phone the key for notifications, and keeps where they go until it is removed", async () => {
+  const push = {
+    endpoint: "https://web.push.apple.com/QGuQ",
+    keys: {
+      p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+      auth: "BTBZMqHH6r4Tts7J_aSIgg",
+    },
+  };
+  const post = async (cookie: Record<string, string>, sent: object) =>
+    (await ask("/api/push", cookie, JSON.stringify(sent))).status;
+  expect([(await ask("/api/push")).status, await post({}, { push })]).toEqual([401, 401]);
+  const cookie = await paired();
+  expect(await ask("/api/push", cookie)).toMatchObject({ status: 200, body: "the key" });
+  expect(await post(cookie, { push })).toBe(204);
+  const [id, kept] = [phones.list()[0]?.id ?? "", [{ endpoint: push.endpoint, ...push.keys }]];
+  const goes = (of: Phones) => of.pushes();
+  expect(goes(phones)).toEqual(kept);
+  const next = new Phones(file, () => undefined);
+  await next.load();
+  expect(goes(next)).toEqual(kept);
+  expect(await post(cookie, { push: { ...push, endpoint: "https://127.0.0.1/x" } })).toBe(400);
+  expect(await post(cookie, {})).toBe(400);
+  expect(goes(phones)).toEqual(kept);
+  await phones.dropPush("https://web.push.apple.com/an-older-one");
+  expect(goes(phones)).toEqual(kept);
+  await phones.dropPush(push.endpoint);
+  expect(goes(phones)).toEqual([]);
+  await post(cookie, { push });
+  await phones.remove(id);
+  expect(goes(phones)).toEqual([]);
 });
