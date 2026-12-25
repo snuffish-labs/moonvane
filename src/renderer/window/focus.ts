@@ -316,11 +316,12 @@ export function normalKey(
   return leaveField(e, main, vim, memory.typed) || listKey(e, main, memory.lastG, vim) || paneKey(e, main, vim);
 }
 
-/** The window's panes from left to right: the sidebar, or Settings' sections in its place, then the session's chat and screen, else the view itself. */
+/** The window's panes from left to right: the sidebar, or the list of Settings or the Tour in its place, then the session's chat and screen, else the view itself. */
 function panes(main: HTMLElement): HTMLElement[] {
   const side =
-    document.querySelector<HTMLElement>(".kd-settings-nav") ?? document.querySelector<HTMLElement>(".kd-sidebar");
-  const rows = main.querySelector<HTMLElement>(".kd-settings-main");
+    [...document.querySelectorAll<HTMLElement>(".kd-settings-nav, .kd-tour-nav")].find(drawn) ??
+    document.querySelector<HTMLElement>(".kd-sidebar");
+  const rows = [...main.querySelectorAll<HTMLElement>(".kd-settings-main, .kd-tour-main")].find(drawn);
   if (side && rows) return [side, rows];
   // vc's rail (the chat) and pane (the screen) side by side; a pane nested in another isn't one of its own.
   const inner = [...main.querySelectorAll<HTMLElement>(".rail, .pane")].filter(

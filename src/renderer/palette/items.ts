@@ -3,6 +3,7 @@
 import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
+import type { KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
@@ -10,6 +11,9 @@ import { modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { sectionsOn } from "../settings/sections.js";
+import { written } from "../tour/features/feature.js";
+import { FEATURE_GROUPS } from "../tour/features/index.js";
+import { detailOf } from "../tour/find-features.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import type { Maximize } from "../window/pane-keys.js";
 import { type Go, rowAt } from "../window/route.js";
@@ -26,6 +30,7 @@ export const PALETTE_GROUPS = [
   "Work items",
   "Commands",
   "Settings",
+  "Features",
 ] as const;
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number];
 
@@ -90,9 +95,8 @@ function itemScore(item: PaletteItem, query: string): number | null {
 }
 
 /**
- * The items `query` finds (see itemScore), best first: each group ranked
- * by score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query
- * lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
+ * The items `query` finds (see itemScore), best first: each group ranked by score, and the groups by their best match,
+ * with Features last. Ties keep the items' and the groups' own order, so an empty query lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
  * items, by the rest of it.
  */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
@@ -106,9 +110,12 @@ export function findItems(items: readonly PaletteItem[], query: string): Palette
     return [{ item, score: number !== null && item.tag === `#${number}` ? Number.MAX_SAFE_INTEGER : score }];
   });
   const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
+  // What a feature is about often has a command's words, so the features come after what you can go to: `new` then ↵
+  // starts a session.
+  const features = groups.pop() ?? [];
   // Array sort is stable, so groups that match as well keep the palette's order.
   groups.sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0));
-  return groups.flatMap((g) => g.map((s) => s.item));
+  return [...groups.flat(), ...features].map((s) => s.item);
 }
 
 /** The palette's tabs: everything, or one group. Tab and ⇧Tab step through them. */
@@ -207,6 +214,10 @@ export interface PaletteContext {
   zoom(zoom: Zoom): void;
   /** Opens Settings; with `find`, searching for it. */
   settings(find?: string): void;
+  /** Opens the Tour, at a feature by its id. */
+  tour(feature?: string): void;
+  /** The leader, hint and command line keys as they are bound. */
+  keyMap: KeyMap;
 }
 
 /**
@@ -386,13 +397,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
         ),
       ]
     : [];
-  return [
-    ...cards,
-    ...sessions,
-    ...liveSurfaces,
-    ...records,
-    ...pulls,
-    ...work,
+  const commands = [
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.go({ view: "needs-you" })),
@@ -418,6 +423,17 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
+    command("tour", "Open the Tour", "F1", () => c.tour(), "help features"),
+  ];
+  const { named, features } = featureItems(c, commands);
+  return [
+    ...cards,
+    ...sessions,
+    ...liveSurfaces,
+    ...records,
+    ...pulls,
+    ...work,
+    ...named,
     ...sectionsOn(c.mac).flatMap((s) =>
       s.groups.flatMap((g) =>
         g.rows.map((r) => ({
@@ -429,5 +445,32 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
         })),
       ),
     ),
+    ...features,
   ];
+}
+
+/**
+ * The Tour's features, each a row that opens the Tour on it. One that is a command here stays the command's row, which
+ * is then found by the feature's name too (`named`).
+ */
+function featureItems({ mac, keyMap, tour }: PaletteContext, commands: readonly PaletteItem[]) {
+  const say = (text: string) => written(text, mac, keyMap);
+  const listed = new Map(commands.map((item) => [item.id, item]));
+  const features: PaletteItem[] = [];
+  for (const group of FEATURE_GROUPS) {
+    for (const feature of group.features) {
+      const its = (feature.commands ?? []).flatMap((id) => listed.get(`command-${id}`) ?? []);
+      for (const item of its)
+        listed.set(item.id, { ...item, keywords: [item.keywords, say(feature.name)].filter(Boolean).join(" ") });
+      if (its.length > 0) continue;
+      features.push({
+        id: `feature-${feature.id}`,
+        group: "Features",
+        label: say(feature.name),
+        detail: detailOf(feature, group.name, say),
+        run: () => tour(feature.id),
+      });
+    }
+  }
+  return { named: [...listed.values()], features };
 }

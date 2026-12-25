@@ -729,6 +729,8 @@ function WindowSample() {
         onPick={show}
         onTheme={() => undefined}
         onSettings={() => undefined}
+        onTour={() => undefined}
+        tourCrumb=""
         vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}

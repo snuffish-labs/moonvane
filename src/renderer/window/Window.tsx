@@ -36,7 +36,17 @@ import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import { useRailWords } from "./rail-words.js";
-import { type Go, overOf, type Route, rowOf, type SessionAt, sessionOf, type View } from "./route.js";
+import {
+  backFrom,
+  type Go,
+  isCover,
+  overOf,
+  type Route,
+  rowOf,
+  type SessionAt,
+  sessionOf,
+  type View,
+} from "./route.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
@@ -161,7 +171,7 @@ interface WindowProps {
   zen: boolean | null;
   /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
   route: Route;
-  /** What Settings goes back to; the same as `route` in every other view. */
+  /** What Settings and the Tour go back to; the same as `route` in every other view. */
   behind: Route;
   go: Go;
   /** Shows a session: a click on its row, ⌘1–9 or its name on the command line. */
@@ -182,6 +192,10 @@ interface WindowProps {
   onWindowControl?: (action: WindowControlAction) => void;
   /** ⌘, and Space ,: Settings. */
   onSettings: () => void;
+  /** The sidebar's Tour and :tour. F1 is the application menu's. */
+  onTour: () => void;
+  /** The feature the Tour shows, by its name; empty until its list has loaded. */
+  tourCrumb: string;
   /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
   vim: VimKeys;
   /** Space f: Send feedback, as ⇧⌘F does. */
@@ -284,7 +298,7 @@ const LEADER_AS: Record<string, string> = {
 };
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts" | "zen"> & {
+  Pick<WindowProps, "onTheme" | "onSettings" | "onTour" | "onFeedback" | "onShortcuts" | "zen"> & {
     onCommandLine: () => void;
     onMessages: () => void;
   };
@@ -351,17 +365,29 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
 }
 
-/** What Settings' Esc goes back to: the session by its name, or the view. */
+/** The views in the sidebar's place, by name. */
+const COVERS = { settings: "Settings", tour: "Tour" };
+
+/** What has the sidebar's place, as a sentence names it; false while it is the sidebar's own. */
+const inItsPlace = (view: View) => (view === "tour" ? "the Tour" : view === "settings" && "Settings");
+
+/** The part of Settings or the Tour that shows, for the title bar. */
+const partShown = ({ route, tourCrumb }: WindowProps) =>
+  route.view === "tour" ? tourCrumb : partOfSettings(route.settings);
+
+/** What Esc in Settings and the Tour goes back to: the session by its name, or the view. */
 function nameOfBack(p: WindowProps, all: readonly SessionEntry[]): string {
   const { behind } = p;
+  const { view } = backFrom(p.route);
+  if (isCover(view)) return COVERS[view];
   const session = all.find((s) => s.id === rowOf(behind));
   return session?.name ?? ownView(behind.view, p.pullsCrumb, p.workCrumb) ?? "New session";
 }
 
-/** The status bar's words for a view that says its own: Settings, the item home starts from, your work, the inbox, or the open review. */
+/** The status bar's words for a view that says its own: Settings, the Tour, the item home starts from, your work, the inbox, or the open review. */
 const viewWordsOf = (p: WindowProps, shown: SessionEntry | undefined, all: readonly SessionEntry[]) => {
   const { view } = p.route;
-  if (view === "settings") return `Esc goes back to ${nameOfBack(p, all)}`;
+  if (isCover(view)) return `Esc goes back to ${nameOfBack(p, all)}`;
   if (view === "home") return p.homeStatus ?? null;
   if (view === "devops") return p.workStatus;
   return view === "pulls" || shown?.pull || overOf(p.route) === "pull" ? p.pullsStatus : null;
@@ -381,7 +407,7 @@ function leaderPanelOf(
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
-function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+export function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   const { session: sessionId, over } = p;
   const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();
@@ -437,6 +463,7 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
   return [
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
+    { name: "tour", detail: "Every feature, and where to find it", keys: "F1", run: done(p.onTour) },
     {
       name: "search",
       detail: "History, by title and transcript",
@@ -676,13 +703,13 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     devops: item ?? "My work",
     history: "History",
   };
-  return view === "session" || view === "home" || view === "cloud" || view === "settings" ? null : names[view];
+  return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
 }
 
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(view: View, shown: SessionEntry | undefined): string {
   if (view === "devops") return "DevOps";
-  if (view === "settings") return "Settings";
+  if (isCover(view)) return COVERS[view];
   return shown?.pull || view === "pulls" ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
 }
 
@@ -728,12 +755,12 @@ function Breadcrumb(
     pull: string | null;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
-    /** The part of Settings that shows. */
-    settings: string;
+    /** The part of Settings or the Tour that shows. */
+    part: string;
   },
 ) {
   const { mac, view, shown, waiting, over, onOver } = props;
-  const own = view === "settings" ? props.settings : ownView(view, props.pull, props.item);
+  const own = isCover(view) ? props.part : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
@@ -891,6 +918,7 @@ export function Window(props: WindowProps) {
     onHandOff,
     onTheme,
     onSettings,
+    onTour,
     onFeedback,
     vim,
     onPanes,
@@ -915,7 +943,7 @@ export function Window(props: WindowProps) {
     [session, go],
   );
   const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, route);
-  const sidebar = useSidebar(props.onNotice, view === "settings");
+  const sidebar = useSidebar(props.onNotice, inItsPlace(view));
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
   const acts: LeaderProps = {
@@ -931,6 +959,7 @@ export function Window(props: WindowProps) {
     onHandOff,
     onTheme,
     onSettings,
+    onTour,
     onFeedback,
     onShortcuts,
     onSidebar,
@@ -1036,7 +1065,7 @@ export function Window(props: WindowProps) {
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}
           item={props.workCrumb}
-          settings={partOfSettings(route.settings)}
+          part={partShown(props)}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
@@ -1117,6 +1146,20 @@ export function Window(props: WindowProps) {
             <path d="M7 4v3l2 1.5" fill="none" />
           </svg>
           <EntryWords name="History" keys={modKey(mac, "Y")} />
+        </button>
+        <button type="button" className="kd-sidebar-entry" onClick={onTour}>
+          {/* A compass in the same 14px box as Needs you's ring. */}
+          <svg
+            width={14}
+            height={14}
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            className="kd-sidebar-plus kd-sidebar-tour"
+          >
+            <circle cx="8" cy="8" r="6.5" fill="none" />
+            <path d="M10.8 5.2 9 9 5.2 10.8 7 7z" fill="none" />
+          </svg>
+          <EntryWords name="Tour" keys="F1" />
         </button>
         <button type="button" className="kd-sidebar-entry kd-sidebar-settings" onClick={onSettings}>
           {/* Settings' own mark, in the same 14px box as Needs you's ring. */}

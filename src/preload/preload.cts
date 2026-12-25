@@ -219,6 +219,14 @@ const bridge: MoonVaneBridge = {
   onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
   onCodeLook: (fn, onError) => subscribe("look:code-changed", "look:code", fn, onError),
   onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
+  onOpenTour(fn) {
+    openTour = fn;
+    if (tourAsked) fn();
+    tourAsked = false;
+    return () => {
+      openTour = null;
+    };
+  },
   onDrawingEnded(fn) {
     const listener = (_e: unknown, host: string, why: DrawingEnd) => fn(host, why);
     ipcRenderer.on("drawing:ended", listener);
@@ -448,6 +456,13 @@ let settingsAsked = false;
 ipcRenderer.on("settings:open", () => {
   if (openSettings) openSettings();
   else settingsAsked = true;
+});
+// So does the Tour.
+let openTour: (() => void) | null = null;
+let tourAsked = false;
+ipcRenderer.on("tour:open", () => {
+  if (openTour) openTour();
+  else tourAsked = true;
 });
 
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);

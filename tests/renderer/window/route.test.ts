@@ -3,8 +3,10 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpenAt } from "../../../src/renderer/pulls/place.js";
 import {
-  backFromSettings,
+  backFrom,
+  behindOf,
   chatOf,
+  holds,
   moved,
   overOf,
   type Route,
@@ -60,20 +62,45 @@ describe("going into Settings and back", () => {
     const here = moved(START, from);
     const there = moved(here, { view: "settings", section: "vim", query: "" });
     expect([there.view, there.settings.section]).toEqual(["settings", "vim"]);
-    expect(backFromSettings(there)).toEqual({ ...here, settings: there.settings });
+    expect(backFrom(there)).toEqual({ ...here, settings: there.settings });
   });
 
   it("comes back to a session's Review, also after Settings was asked for twice", () => {
     const review = moved(START, { view: "session", id: "2", over: "review" });
     const twice = moved(moved(review, { view: "settings" }), { view: "settings", query: "Theme" });
-    const back = backFromSettings(twice);
+    const back = backFrom(twice);
     expect([sessionOf(back), overOf(back), twice.settings.query]).toEqual(["2", "review", "Theme"]);
   });
 
   it("opens the section you were in last, and stays put when Settings doesn't show", () => {
     const first = moved(START, { view: "settings", section: "vim", query: "" });
-    expect(moved(backFromSettings(first), { view: "settings" }).settings.section).toBe("vim");
-    expect(backFromSettings(START)).toBe(START);
+    expect(moved(backFrom(first), { view: "settings" }).settings.section).toBe("vim");
+    expect(backFrom(START)).toBe(START);
+  });
+});
+
+describe("going into the Tour and back", () => {
+  const on = (from: Route, ...views: ("tour" | "settings")[]) => views.reduce((at, view) => moved(at, { view }), from);
+  const start = moved(START, { view: "session", id: "2", over: "review" });
+
+  it("comes back to where you were, also from Settings over it and it over Settings", () => {
+    expect(backFrom(on(start, "tour"))).toEqual({ ...start, tour: { ...start.tour, back: "session" } });
+    for (const [first, second] of [
+      ["tour", "settings"],
+      ["settings", "tour"],
+    ] as const) {
+      const both = on(start, first, second);
+      expect([backFrom(both).view, backFrom(backFrom(both)).view]).toEqual([first, "session"]);
+      expect([holds(both, first), holds(both, second), overOf(behindOf(both))]).toEqual([true, true, "review"]);
+      // Asked for again from the one over it, it is one step from where you were, not a round between the two.
+      expect(backFrom(on(both, first)).view).toBe("session");
+      expect(holds(on(both, first), second)).toBe(false);
+    }
+  });
+
+  it("opens the feature you looked at last", () => {
+    const looked = moved(start, { view: "tour", feature: "history" });
+    expect(moved(backFrom(looked), { view: "tour" }).tour.feature).toBe("history");
   });
 });
 

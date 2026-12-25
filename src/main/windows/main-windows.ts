@@ -391,6 +391,7 @@ export function appMenuTemplate(options: {
   platform: NodeJS.Platform;
   appName: string;
   openSettings: () => void;
+  openTour: () => void;
   revealLogs: () => void;
   copyDiagnostics: () => void;
   openFeedback: () => void;
@@ -444,6 +445,8 @@ export function appMenuTemplate(options: {
     {
       role: "help",
       submenu: [
+        { label: "Tour", accelerator: "F1", click: () => options.openTour() },
+        { type: "separator" },
         { label: "Reveal logs", click: () => options.revealLogs() },
         { label: "Copy diagnostics", click: () => options.copyDiagnostics() },
         { type: "separator" },
@@ -858,9 +861,19 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
 
   /** Settings in the main window, from the application menu (⌘,). */
   openSettings(): void {
+    this.askPage("settings:open");
+  }
+
+  /** The Tour in the main window, from the application menu (F1). */
+  openTour(): void {
+    this.askPage("tour:open");
+  }
+
+  /** Brings the main window up and has its page open a view. */
+  private askPage(channel: "settings:open" | "tour:open"): void {
     this.showWindow();
     const page = this.main?.webContents;
-    const ask = () => page?.send("settings:open");
+    const ask = () => page?.send(channel);
     // A page still loading, at launch or after it ended, would never hear it.
     if (page?.isLoadingMainFrame()) page.once("did-finish-load", ask);
     else ask();
@@ -888,6 +901,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           platform: this.deps.platform,
           appName: this.deps.appName,
           openSettings: () => this.openSettings(),
+          openTour: () => this.openTour(),
           revealLogs: this.deps.revealLogs,
           copyDiagnostics: this.deps.copyDiagnostics,
           openFeedback: this.deps.openFeedback,

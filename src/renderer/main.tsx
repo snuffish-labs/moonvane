@@ -151,9 +151,11 @@ import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import {
-  backFromSettings,
+  behindOf,
   chatOf,
   type Go,
+  holds,
+  isCover,
   overOf,
   type Route,
   reviewOf,
@@ -162,6 +164,7 @@ import {
   type SessionAt,
   sessionOf,
   shownOf,
+  type To,
   useRoute,
 } from "./window/route.js";
 import type { RowActions } from "./window/row-menu.js";
@@ -205,6 +208,7 @@ const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
 const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
+const TourView = lazyView(async () => (await import("./tour/TourView.js")).TourView);
 const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
 const ShortcutsSheet = lazyView(async () => (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet);
 
@@ -720,7 +724,7 @@ function useWhere(
   cloud: readonly CloudRow[],
   onError: (message: string) => void,
 ): ReturnType<typeof useRoute> & { behind: Route } {
-  const { route, go: move, change, settings, landed } = useRoute();
+  const { route, go: move, change, covers, landed } = useRoute();
   const infos = sessions.map((s) => s.info);
   // Read as you go, so going stays one function while the sessions change.
   const now = useRef({ infos, session: sessionOf(route) });
@@ -741,7 +745,7 @@ function useWhere(
     [move, onError],
   );
   const shown = shownOf(route, infos, rows[0]?.id, cloud);
-  const behind = shownOf(backFromSettings(route), infos, rows[0]?.id, cloud);
+  const behind = shownOf(behindOf(route), infos, rows[0]?.id, cloud);
   useLaunchView({
     sessions: infos,
     route,
@@ -750,7 +754,7 @@ function useWhere(
     readOpenAt: bridge().openAt,
     onError,
   });
-  return { route: shown, behind, go, change, settings, landed };
+  return { route: shown, behind, go, change, covers, landed };
 }
 
 /**
@@ -1714,20 +1718,30 @@ function OwnPullOver({
   );
 }
 
-/** The view behind Settings, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
-function Behind({ settings, children }: { settings: boolean; children: ReactNode }) {
-  return <Activity mode={settings ? "hidden" : "visible"}>{children}</Activity>;
+/** What stands behind Settings or the Tour, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
+function Behind({ away, children }: { away: boolean; children: ReactNode }) {
+  return <Activity mode={away ? "hidden" : "visible"}>{children}</Activity>;
 }
 
-/** Settings, while the window shows it. */
-function SettingsPlace({ route, change, back }: { route: Route } & ReturnType<typeof useRoute>["settings"]) {
-  if (route.view !== "settings") return null;
+/** Settings or the Tour (`is`), while the window shows it or has it behind the other. */
+function Cover({
+  is,
+  name,
+  route,
+  children,
+}: {
+  is: "settings" | "tour";
+  name: string;
+  route: Route;
+  children: ReactNode;
+}) {
+  if (!holds(route, is)) return null;
   return (
-    <ErrorBoundary view="Settings">
-      <Suspense fallback={null}>
-        <SettingsPage at={route.settings} onAt={change} onBack={back} mac={mac} />
-      </Suspense>
-    </ErrorBoundary>
+    <Behind away={route.view !== is}>
+      <ErrorBoundary view={name}>
+        <Suspense fallback={null}>{children}</Suspense>
+      </ErrorBoundary>
+    </Behind>
   );
 }
 
@@ -1743,10 +1757,10 @@ function App({ views }: { views: SessionViews }) {
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
   const rows = [...cloudRows(cloud, now), ...local.rows];
-  const { route, behind, go, change, settings, landed } = useWhere(sessions, entries, cloud, setNotice);
+  const { route, behind, go, change, covers, landed } = useWhere(sessions, entries, cloud, setNotice);
   const session = sessionOf(route);
   const over = overOf(route);
-  // The session whose review stays open, with what you were writing in it, while Settings shows.
+  // The session whose review stays open, with what you were writing in it, while Settings or the Tour shows.
   const kept = sessions.find((s) => s.info.id === sessionOf(behind));
   const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
   const last = useLastSession(session, views, go);
@@ -1798,17 +1812,27 @@ function App({ views }: { views: SessionViews }) {
     onNotice: setNotice,
   });
   const calls = { ...pullCalls, post: together.post };
-  const openSettings = useCallback(
-    (find?: string) => {
-      // At once, so that only a sheet under ⌘K or the shortcuts is left to see. Settings would open unseen behind it.
+  const openCover = useCallback(
+    (name: string, to: To) => {
+      // At once, so that only a sheet under ⌘K or the shortcuts is left to see. It would open unseen behind that.
       flushSync(() => setOverlay(null));
-      if (underSheet()) setNotice("Close what is open here first, then open Settings.");
-      else go({ view: "settings", ...settingsAt(find) });
+      if (underSheet()) setNotice(`Close what is open here first, then open ${name}.`);
+      else go(to);
     },
     [go, setNotice],
   );
+  const openSettings = useCallback(
+    (find?: string) => openCover("Settings", { view: "settings", ...settingsAt(find) }),
+    [openCover],
+  );
+  const openTour = useCallback(
+    (feature?: string) => openCover("the Tour", { view: "tour", ...(feature && { feature, query: "" }) }),
+    [openCover],
+  );
+  const [tourCrumb, setTourCrumb] = useState("");
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
+  useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
@@ -2148,6 +2172,8 @@ function App({ views }: { views: SessionViews }) {
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => openSettings()}
+      onTour={() => openTour()}
+      tourCrumb={tourCrumb}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
@@ -2207,8 +2233,21 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      <SettingsPlace route={route} {...settings} />
-      <Behind settings={route.view === "settings"}>
+      <Cover is="settings" name="Settings" route={route}>
+        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+      </Cover>
+      <Cover is="tour" name="The Tour" route={route}>
+        <TourView
+          at={route.tour}
+          onAt={covers.tour}
+          onBack={covers.back}
+          onShown={setTourCrumb}
+          keys={vim.keys}
+          acts={{ go, sessions: entries, visited, openHome: () => openHome(), setOverlay }}
+          mac={mac}
+        />
+      </Cover>
+      <Behind away={isCover(route.view)}>
         {behind.view === "pulls" && (
           <ErrorBoundary view="Pull requests">
             <Suspense fallback={null}>
@@ -2444,6 +2483,8 @@ function App({ views }: { views: SessionViews }) {
           shortcuts: () => setOverlay("shortcuts"),
           zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
+          tour: openTour,
+          keyMap: vim.keys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}

@@ -1,0 +1,66 @@
+import type { FeatureGroup } from "./feature.js";
+
+export const CLOUD: FeatureGroup = {
+  name: "Cloud sessions",
+  features: [
+    {
+      id: "run-in-cloud",
+      name: "Run in cloud",
+      does: "Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed.",
+      wayIn: "Where it runs on New session, then Run in cloud (4).",
+      needs: "A repository whose origin is on GitHub or Azure DevOps.",
+      place: "home",
+    },
+    {
+      id: "cloud-rows",
+      name: "Cloud rows",
+      does: "Each cloud session says where it stands: Opened, Pushed, Asks you or Done.",
+      wayIn: "First under WORKSPACES in the sidebar.",
+      needs: "A cloud session, and gh for its pull request.",
+      place: "home",
+    },
+    {
+      id: "the-open-cloud-session",
+      name: "The open cloud session",
+      does: "Your task, the commits and files Claude pushed, and what it last said on the pull request.",
+      wayIn: "Its row in the sidebar.",
+      needs: "A cloud session.",
+      views: ["cloud"],
+      place: "home",
+    },
+    {
+      id: "review-a-cloud-branch",
+      name: "Review its branch",
+      does: "Read what the branch changed, as in any review. You write to it on claude.ai.",
+      wayIn: "Review, in the open cloud session.",
+      keys: "⇧⌘R",
+      needs: "A cloud session that has pushed.",
+      place: "home",
+    },
+    {
+      id: "bring-home",
+      name: "Bring home",
+      does: "Makes a worktree on its branch and starts a session there, to go on with the work on this computer.",
+      wayIn: "Bring home, in a cloud session that is Done.",
+      needs: "A cloud session that is Done.",
+      place: "home",
+    },
+    {
+      id: "cloud-on-azure-devops",
+      name: "On Azure DevOps",
+      does: "A cloud session there says how it goes in its commits, so its row works the same.",
+      wayIn: "Run in cloud, in a folder whose origin is on Azure DevOps.",
+      needs: "A token for Azure DevOps in your claude.ai environment.",
+      place: "home",
+    },
+    {
+      id: "open-a-pull-request",
+      name: "Open a pull request…",
+      does: "Claude drafts the title and the description. Nothing is sent before you press Open pull request.",
+      wayIn: "In a cloud session with a pushed Azure DevOps branch.",
+      keys: "⌘↵ opens it",
+      needs: "A cloud session and an Azure DevOps sign-in.",
+      place: "home",
+    },
+  ],
+};
