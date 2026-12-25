@@ -23,12 +23,14 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ranked } from "../fuzzy.js";
 import { isMac, modKey } from "../keys.js";
+import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
-import { type Attachment, dataUrl, imageFiles } from "./images.js";
+import { type Attachment, dataUrl, isImage } from "./images.js";
 import { slideOut } from "./motion.js";
 import { NoteCard } from "./NoteCard.js";
 import type { AttachedNote } from "./notes.js";
 import { PastedImage } from "./PastedImage.js";
+import type { FilesInBox } from "./use-files.js";
 
 const MENU_MAX = 8;
 
@@ -136,12 +138,14 @@ interface ComposerProps {
   onReplaceAttachment: (id: string, file: File) => void;
   /** Notes on parts of the conversation, waiting to go with the next message; `lit` is the one you point at. */
   notes?: WaitingNotes | undefined;
+  /** Files waiting to go with the next message, by their paths (`useFiles`); without it, the box takes only images. */
+  files?: FilesInBox | undefined;
   /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
   focusSignal: number;
   mac?: boolean;
 }
 
-function Hint({ shell, bare }: { shell: boolean; bare: boolean }) {
+function Hint({ shell, bare, files }: { shell: boolean; bare: boolean; files: boolean }) {
   return (
     <div className="kd-composer-hint">
       {shell ? (
@@ -151,7 +155,7 @@ function Hint({ shell, bare }: { shell: boolean; bare: boolean }) {
           <span>/ commands</span>
           {bare && <span>! shell</span>}
           <span className="kd-composer-hint-wide">↑ earlier messages</span>
-          <span>paste images</span>
+          <span>{files ? "paste or drop files" : "paste images"}</span>
         </>
       )}
     </div>
@@ -159,12 +163,47 @@ function Hint({ shell, bare }: { shell: boolean; bare: boolean }) {
 }
 
 /** Something goes with the message besides its words. */
-const carries = ({ attachments, notes }: ComposerProps) => attachments.length > 0 || Boolean(notes?.notes.length);
+const carries = ({ attachments, notes, files }: ComposerProps) =>
+  attachments.length > 0 || Boolean(notes?.notes.length) || Boolean(files?.files.length);
+
+/** Pasted, dropped or picked files: images wait as pictures, the rest by their paths, where the box takes files. */
+function attachAll(props: ComposerProps, list: FileList | readonly File[] | null | undefined): boolean {
+  const all = Array.from(list ?? []);
+  const images = all.filter(isImage);
+  const others = props.files ? all.filter((f) => !isImage(f)) : [];
+  if (images.length) props.onAttach(images);
+  if (others.length) void props.files?.attach(others);
+  return images.length + others.length > 0;
+}
+
+/** Attach files in the foot: the system's file picker, for one file or several. */
+function AttachButton(props: ComposerProps & { disabled: boolean }) {
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button variant="quiet" disabled={props.disabled} onClick={() => picker.current?.click()}>
+        Attach files
+      </Button>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label="Files to attach"
+        onChange={(e) => {
+          attachAll(props, e.currentTarget.files);
+          // Picking the same file again after removing it is a change too.
+          e.currentTarget.value = "";
+        }}
+      />
+    </>
+  );
+}
 
 const canSend = (props: ComposerProps) =>
   !props.disabled && !props.held && (props.value.trim() !== "" || carries(props));
 
-/** Under the text: the notes, then the pasted images, each with × to remove it. */
+/** Under the text: the notes, then the pasted images, then the files, each with × to remove it. */
 function Attachments(props: ComposerProps) {
   const { notes } = props;
   return (
@@ -206,15 +245,33 @@ function Attachments(props: ComposerProps) {
           </Button>
         </span>
       ))}
+      {props.files?.files.map((f) => (
+        <FileChip key={f.path} path={f.path} size={f.size} onRemove={() => props.files?.remove(f.path)} />
+      ))}
     </div>
   );
 }
 
 /** Under the text: the hints, or what stands in their place, and Send. */
-function Foot(props: { tools: ReactNode; hint: ReactNode; send: string; disabled: boolean; onSend: () => void }) {
+function Foot(props: {
+  tools: ReactNode;
+  attach: ReactNode;
+  hint: ReactNode;
+  send: string;
+  disabled: boolean;
+  onSend: () => void;
+}) {
   return (
     <div className="kd-composer-foot">
-      {props.tools ?? props.hint}
+      {props.tools ??
+        (props.attach ? (
+          <div className="kd-composer-lead">
+            {props.attach}
+            {props.hint}
+          </div>
+        ) : (
+          props.hint
+        ))}
       <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
@@ -268,7 +325,6 @@ export function Composer(props: ComposerProps) {
     disabled,
     commands,
     history,
-    onAttach,
     mac = isMac(),
   } = props;
   const box = useRef<HTMLTextAreaElement>(null);
@@ -339,21 +395,16 @@ export function Composer(props: ComposerProps) {
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = imageFiles(e.clipboardData);
-    if (!files.length) return;
+    const text = e.clipboardData.getData("text/plain");
     // A copied web page carries text too: that pastes as usual, and its images attach.
-    if (!e.clipboardData.getData("text/plain")) e.preventDefault();
-    onAttach(files);
+    if (attachAll(props, e.clipboardData.files) && !text) e.preventDefault();
   };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    const files = imageFiles(e.dataTransfer);
-    if (!files.length) return;
-    e.preventDefault();
-    onAttach(files);
+    if (attachAll(props, e.dataTransfer.files)) e.preventDefault();
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is a pointer shortcut; pasting and Attach files do the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {props.errors.map((error) => (
         <p key={error} className="kd-stage-alert" role="alert">
@@ -423,7 +474,8 @@ export function Composer(props: ComposerProps) {
         {!bare && <Attachments {...props} />}
         <Foot
           tools={props.tools}
-          hint={<Hint shell={shell} bare={bare} />}
+          attach={props.files && <AttachButton {...props} disabled={disabled} />}
+          hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} />}
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}
           onSend={() => {

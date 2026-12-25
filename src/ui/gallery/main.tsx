@@ -36,6 +36,7 @@ import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "../../renderer/chat/EmptySession.js";
+import { withFiles } from "../../renderer/chat/files.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { Missed, type News } from "../../renderer/chat/Missed.js";
@@ -43,6 +44,7 @@ import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import type { Row } from "../../renderer/chat/turn-steps.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import type { FilesInBox } from "../../renderer/chat/use-files.js";
 import { WaitingBand } from "../../renderer/chat/WaitingBand.js";
 import { FollowCard, type FollowSource, useFollow } from "../../renderer/devops/FollowCard.js";
 import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
@@ -172,6 +174,24 @@ const finished: UIMessage = {
   },
 };
 const command: UIMessage = { id: "cmd", role: "user", parts: [{ type: "text", content: "! npm run lint" }] };
+const LOG = "/Users/kim/shop-web/logs/build.log";
+const SPEC = "/Users/kim/Downloads/checkout-spec.pdf";
+const withTwoFiles: UIMessage = {
+  id: "files",
+  role: "user",
+  parts: [{ type: "text", content: withFiles("Can you check why this fails?", [LOG, SPEC]) }],
+};
+/** Two files waiting in the box; the gallery has no preload to ask where a picked file is. */
+const twoFiles: FilesInBox = {
+  files: [
+    { path: LOG, size: 43_008 },
+    { path: SPEC, size: 1_258_291 },
+  ],
+  problems: [],
+  attach: () => Promise.resolve(),
+  remove: () => undefined,
+  take: () => [],
+};
 const output: UIMessage = {
   id: "out",
   role: "system",
@@ -324,8 +344,8 @@ function EmptySession() {
   );
 }
 
-function GalleryComposer(props: { start: string; queued?: { id: string; text: string }[] }) {
-  const { start, queued = [] } = props;
+function GalleryComposer(props: { start: string; queued?: { id: string; text: string }[]; files?: FilesInBox }) {
+  const { start, queued = [], files } = props;
   const [value, setValue] = useState(start);
   const [problem, setProblem] = useState("");
   const images = useAttachments(setProblem);
@@ -351,6 +371,7 @@ function GalleryComposer(props: { start: string; queued?: { id: string; text: st
         onAttach={(files) => void images.attach(files)}
         onRemoveAttachment={images.remove}
         onReplaceAttachment={(id, file) => void images.replace(id, file)}
+        files={files}
         focusSignal={0}
       />
     </div>
@@ -1233,6 +1254,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-chat">
         <UserMessage message={asked} />
         <UserMessage message={command} />
+        <UserMessage message={withTwoFiles} />
         <SessionNote message={output} />
         <SessionNote message={failed} />
       </div>
@@ -1365,6 +1387,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <GalleryComposer start="" />
         <GalleryComposer start="! npm run lint" />
         <GalleryComposer start="" queued={[{ id: "q1", text: "Also keep the old route working" }]} />
+        <GalleryComposer start="Can you check why this fails?" files={twoFiles} />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">

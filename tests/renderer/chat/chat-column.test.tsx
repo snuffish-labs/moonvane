@@ -3,13 +3,14 @@
 import type { SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { cloneElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Land } from "../../../src/renderer/window/route.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffLink } from "../../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../../src/main/plans/phase-checks.js";
 import { ChatColumn, type ChatColumnProps, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
+import { withFiles } from "../../../src/renderer/chat/files.js";
 
 afterEach(cleanup);
 
@@ -517,5 +518,59 @@ describe("ChatColumn", () => {
     } finally {
       (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }
+  });
+});
+
+describe("attached files", () => {
+  const holder = window as unknown as { moonvane?: unknown };
+  let prev: unknown;
+  beforeEach(() => {
+    prev = holder.moonvane;
+    // A file from a web page has no path on disk.
+    holder.moonvane = { filePath: (f: File) => (f.name === "page.html" ? "" : `/work/${f.name}`) };
+  });
+  afterEach(() => {
+    holder.moonvane = prev;
+  });
+  const file = (name: string) => new File(["abc"], name, { type: "text/plain" });
+  const pick = (...files: File[]) => fireEvent.change(screen.getByLabelText("Files to attach"), { target: { files } });
+  const chips = () => [...document.querySelectorAll(".kd-composer .kd-file-chip-name")].map((c) => c.textContent);
+
+  it("attaches picked files once each, says why one can't go, and sends their paths with the words", async () => {
+    const { send } = column({ cards: [] });
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeTruthy();
+    pick(file("build.log"), file("notes.md"));
+    await waitFor(() => expect(chips()).toEqual(["build.log", "notes.md"]));
+    expect(screen.getAllByText("3 B")).toHaveLength(2);
+    pick(file("build.log"), file("page.html"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "page.html isn't a file on disk, so Claude can't read it.",
+    );
+    expect(chips()).toEqual(["build.log", "notes.md"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove notes.md" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(send).toHaveBeenCalledWith(withFiles("next", ["/work/build.log"]));
+    expect(chips()).toEqual([]);
+  });
+
+  it("attaches dropped files that aren't images by their paths", async () => {
+    const { attach } = column({ cards: [] });
+    const frame = box().closest(".kd-composer") as HTMLElement;
+    fireEvent.drop(frame, { dataTransfer: { files: [file("spec.pdf")] } });
+    await waitFor(() => expect(chips()).toEqual(["spec.pdf"]));
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it("puts a rewound message's files back in the box, and shows a sent message's files under its words", async () => {
+    const { setDraft, again } = column({
+      cards: [],
+      messages: [{ id: "u1", role: "user", parts: [{ type: "text", content: withFiles("Look", ["/work/spec.pdf"]) }] }],
+    });
+    expect(screen.getByRole("list", { name: "Files" }).textContent).toBe("spec.pdf");
+    expect(screen.queryByText(/read them as you need them/)).toBeNull();
+    again({ draft: withFiles("Again", ["/work/spec.pdf"]) });
+    expect(setDraft).toHaveBeenCalledWith("Again");
+    await waitFor(() => expect(chips()).toEqual(["spec.pdf"]));
   });
 });

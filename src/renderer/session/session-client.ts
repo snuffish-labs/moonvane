@@ -12,6 +12,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import { splitFiles } from "../chat/files.js";
 import { splitNotes } from "../chat/notes.js";
 import { applyChatChunk } from "./chat-chunks.js";
 import { SurfaceStore } from "./surface-store.js";
@@ -316,9 +317,9 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
   return reduceCardEvent(state, msg) ?? reduceSubagentEvent(state, msg) ?? reduceSessionMeta(state, msg);
 }
 
-/** The command a `!` line runs in the session's shell, empty when it names none; null for a message to Claude, as one with notes is. */
+/** The command a `!` line runs in the session's shell, empty when it names none; null for a message to Claude, as one with notes or files is. */
 export function bashCommand(text: string): string | null {
-  if (splitNotes(text).notes.length > 0) return null;
+  if (splitNotes(text).notes.length > 0 || splitFiles(text).files.length > 0) return null;
   return /^\s*!([\s\S]*)$/.exec(text)?.[1]?.trim() ?? null;
 }
 

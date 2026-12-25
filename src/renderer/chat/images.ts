@@ -12,10 +12,8 @@ const JPEG_QUALITY = 0.85;
 
 const allowed = (type: string) => (IMAGE_TYPES as readonly string[]).includes(type);
 
-/** The image files in a paste or drop. */
-export function imageFiles(data: DataTransfer | null): File[] {
-  return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
-}
+/** Whether a pasted, dropped or picked file waits in the box as an image. */
+export const isImage = (file: File): boolean => file.type.startsWith("image/");
 
 export const dataUrl = (image: ImageInput) => `data:${image.mimeType};base64,${image.data}`;
 

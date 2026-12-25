@@ -19,6 +19,13 @@ export function openAfterEach(lines: readonly string[]): boolean[] {
 export const insideOpenFence = (textBeforeCaret: string): boolean =>
   openAfterEach(textBeforeCaret.split("\n")).at(-1) === true;
 
+/** The text with a ``` block left open closed, so what comes after it isn't code. */
+export function closed(text: string): string {
+  if (!insideOpenFence(text)) return text;
+  const longest = Math.max(...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length));
+  return `${text}\n${"`".repeat(longest)}`;
+}
+
 type Open = { ticks: number; lang: string | null; lines: string[] };
 
 /**

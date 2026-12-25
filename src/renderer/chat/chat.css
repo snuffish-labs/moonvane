@@ -333,6 +333,52 @@
   color: var(--error);
 }
 
+/* Files attached to a message, in the message box and on the sent message: the name, and the size while it waits. */
+.kd-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-file-chips > li {
+  min-width: 0;
+  max-width: 100%;
+}
+.kd-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  white-space: nowrap;
+}
+.kd-file-chip:has(> .kd-button) {
+  padding-right: 0;
+}
+.kd-file-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.kd-file-chip-size {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-file-chip > .kd-button {
+  flex: none;
+}
+
 .kd-thumbs {
   display: flex;
   flex-wrap: wrap;

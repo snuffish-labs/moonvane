@@ -37,7 +37,8 @@
   white-space: normal;
 }
 
-.kd-msg-user .kd-thumbs {
+.kd-msg-user .kd-thumbs,
+.kd-msg-user .kd-file-chips {
   margin: var(--space-4) 0 0;
 }
 .kd-msg-user:not(:has(.kd-said:not(:empty))) .kd-thumbs {
