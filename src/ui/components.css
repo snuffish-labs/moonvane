@@ -877,21 +877,54 @@ button.kd-session-clash:focus-visible {
   flex-grow: 1;
   margin: calc(-1 * var(--rule)) 0 0 calc(-1 * var(--rule));
   padding: var(--space-1) var(--space-2);
+  border: 0;
   border-top: var(--rule) solid var(--line-control);
   border-left: var(--rule) solid var(--line-control);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  background: none;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
   color: var(--fg-2);
   cursor: pointer;
 }
-.kd-segment:has([data-checked]) {
+.kd-segment:is([aria-selected="true"], :has([data-checked])) {
   background: var(--surface-high);
   color: var(--fg);
   font-weight: 600;
 }
-.kd-segment:has(:focus-visible) {
+.kd-segment:is(:focus-visible, :has(:focus-visible)) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* DESIGN.md's keys footer: context-aware hints on one line, with `[?] all keys` right-aligned. */
+.kd-keys-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-1) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* Hints that don't fit wrap out of sight whole, and `?` after them lists the rest. */
+.kd-keys-bar-hints {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  min-width: 0;
+  height: calc(1lh + 2 * var(--rule));
+  overflow: hidden;
+  white-space: nowrap;
+}
+.kd-keys-bar-all {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.kd-keys-bar span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* DESIGN.md's dialog: --dialog wide, a bar with its title and Close, and a body that scrolls. */

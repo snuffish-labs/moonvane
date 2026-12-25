@@ -580,9 +580,11 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   `--text-sm` `--fg-2` after it on the same line, or under it where the list has no room for both. It stands `--space-2`
   under the head.
 - **Group.** A `--rule` `--line` rule, then its name with its count in mono `--text-xs` weight 600 capitals, `--fg-2`:
-  `REVIEW NOW, 5`. The name stands at the left edge in a column twice `--space-16` wide, `--space-2` in, and wraps when
-  it is long. The rows stand beside it, with `--space-1` over and under them. A group that needs you has the waiting ring
-  before its name, at `--ring-sm`; one that can be folded has a chevron, and its name is the button that folds it.
+  `REVIEW NOW, 5`. The name stands at the left edge in a fixed `140px` column (decoupled from Compact `--density`),
+  `--space-2` in, and wraps at word boundaries with the count glued to the last word (`white-space: nowrap`) so it never
+  sits alone on a new line. The rows stand beside it, with `--space-1` over and under them. A group that needs you has
+  the waiting ring before its name, at `--ring-sm`; one that can be folded has a chevron, and its name is the button
+  that folds it.
 - **Columns.** The view names them once and every group uses them, so they line up down the list. Their names stand over
   the list, in `--text-sm` `--fg-2` on a line `--space-6` high; a column whose cells speak for themselves has none.
 - **Row.** 32px (`--control-md` and `--space-1`), with no tile and no hairline. The title comes first, `--text-base`
@@ -656,6 +658,14 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
   window, a pull request group's name stands over its rows instead of at their edge.
+
+### Keys footer
+
+The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components/KeysFooter.tsx`, styles `.kd-keys-bar` in `src/ui/components.css`).
+
+- A `--rule` `--line` rule on top, inset `--space-1` `--space-4`, in mono `--text-xs` `--fg-2`.
+- Context-aware hints sit at the left in a single-line row (`--space-4` apart), each showing its `<Kbd>` chip(s) and short label (`--space-2` apart); hints that do not fit clip whole rather than wrapping.
+- `[?] all keys` sits right-aligned at the end of the bar.
 
 ### Menu
 

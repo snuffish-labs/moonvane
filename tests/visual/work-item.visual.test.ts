@@ -48,6 +48,11 @@ afterAll(async () => {
   await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
 });
 
+const openStory = async (window: Page) => {
+  await window.locator(".kd-list").getByRole("button", { name: story.title, exact: true }).click({ button: "right" });
+  await window.getByRole("menu").getByRole("menuitem", { name: "Open" }).click();
+};
+
 const SIZES = [
   { width: 900, height: 812 },
   { width: 1440, height: 900 },
@@ -103,7 +108,8 @@ it.each([
     await check(window, "my work");
     await window.setViewportSize({ width: 1440, height: 900 });
     for (const [name, item] of Object.entries(ITEMS)) {
-      await window.getByRole("button", { name: item.title }).press("Enter");
+      if (item.id === story.id) await openStory(window);
+      else await window.getByRole("button", { name: item.title }).press("Enter");
       await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
       await shoot(window, name);
       if (name === "item") {
@@ -224,7 +230,7 @@ it.each([
     }
     await window.close();
     const unchecked = await devOps({ ...data, checks: {} });
-    await unchecked.getByRole("button", { name: story.title }).press("Enter");
+    await openStory(unchecked);
     await unchecked.getByRole("button", { name: /^Check the criteria/ }).waitFor();
     await shoot(unchecked, "item-unchecked");
     await unchecked.keyboard.press("h");
@@ -236,7 +242,7 @@ it.each([
       work: { ...work, error: "MoonVane can't reach Azure DevOps", offline: true },
       unsent: [WAITS],
     });
-    await offline.getByRole("button", { name: story.title }).press("Enter");
+    await openStory(offline);
     await shoot(offline, "item-offline");
     await offline.keyboard.press("w");
     await offline.getByRole("dialog", { name: "Waits to go out" }).waitFor();
@@ -312,7 +318,7 @@ it("sets an item's whole title under a short head, and a part's name beside its 
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Meta+Shift+d");
-  await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
+  await openStory(window);
   await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
   const laidOut = () =>
     window.evaluate(() => {
@@ -389,7 +395,7 @@ it.each([
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+Shift+d");
-    await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
+    await openStory(window);
     await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
     await window.getByRole("button", { name: /^How to test/ }).waitFor();
     await window.addScriptTag({ content: axe.source });
@@ -445,7 +451,7 @@ it("keeps a comment half written on an item while you are in Settings", async ()
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Meta+Shift+d");
-  await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
+  await openStory(window);
   await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
   await window.keyboard.press("r");
   await window.keyboard.type("The order keeps the language");
@@ -473,7 +479,7 @@ it.each<[string, BridgeData]>([
   const row = window.locator(".kd-list").getByRole("button", { name: ITEMS.item.title });
   const page = window.locator("section.kd-item");
   for (const part of [".kd-item-title", ".kd-item-body", ".kd-work-foot"]) {
-    await row.press("Enter");
+    await openStory(window);
     await page.locator(part).click();
     await window.keyboard.press("Escape");
     await row.waitFor({ timeout: 5000 });

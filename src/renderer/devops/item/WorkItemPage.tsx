@@ -26,12 +26,14 @@ import {
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
-import { Kbd } from "../../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../../ui/components/KeysFooter.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../../ui/sheet-open.js";
 import { errorText } from "../../error-text.js";
 import { Findable } from "../../find/Findable.js";
 import { modKey, windowKey } from "../../keys.js";
+import { useRestFocus } from "../../list/rest-focus.js";
 import { fixable, logUrl } from "../../needs-you/Build.js";
 import { usePanelSize } from "../../panel-size.js";
 import { Avatar } from "../../pulls/Avatar.js";
@@ -810,53 +812,21 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
 function Foot({ item, edits }: { item: WorkItemDetails | null; edits: Edits | undefined }) {
   const description = item?.description ?? null;
   const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
-  return (
-    <footer className="kd-work-foot">
-      <span>
-        <Kbd keys="S" />
-        start with Claude
-      </span>
-      {folds && (
-        <>
-          <span>
-            <Kbd keys="→" />
-            <Kbd keys="←" />
-            unfold, fold
-          </span>
-          <span>
-            <Kbd keys="⇧→" />
-            unfold all
-          </span>
-        </>
-      )}
-      {!item?.readOnly && (
-        <span>
-          <Kbd keys="R" />
-          reply
-        </span>
-      )}
-      {item?.readOnly !== "any" && (
-        <span>
-          <Kbd keys="M" />
-          move
-        </span>
-      )}
-      {edits && (
-        <span>
-          <Kbd keys="I" />
-          edit the text
-        </span>
-      )}
-      <span>
-        <Kbd keys="H" />
-        history
-      </span>
-      <span>
-        <Kbd keys="Esc" />
-        back
-      </span>
-    </footer>
-  );
+  const hints: KeyHint[] = [
+    [["S"], "start with Claude"],
+    ...(folds
+      ? ([
+          [["→", "←"], "unfold, fold"],
+          [["⇧→"], "unfold all"],
+        ] as KeyHint[])
+      : []),
+    ...(!item?.readOnly ? [[["R"], "reply"] as KeyHint] : []),
+    ...(item?.readOnly !== "any" ? [[["M"], "move"] as KeyHint] : []),
+    ...(edits ? [[["I"], "edit the text"] as KeyHint] : []),
+    [["H"], "history"],
+    [["Esc"], "back"],
+  ];
+  return <KeysFooter className="kd-work-foot" hints={hints} />;
 }
 
 /** Reads the item again once you have signed in again, and says whether what shows is kept from before the network or the sign-in went. */
@@ -981,11 +951,14 @@ export function WorkItemPage(
         edits?.at.current?.click();
       },
     };
+    const handlesEnter = (e: KeyboardEvent) =>
+      e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button") !== null;
+    const reloads = (e: KeyboardEvent) => windowKey(e, mac) === "r" && !e.defaultPrevented && !sheetOpen(root.current);
     const onKey = (e: KeyboardEvent) => {
       // On a button or a link ↵ is its own.
-      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button")) return;
+      if (handlesEnter(e)) return;
       if (foldKey(e, root.current)) return e.preventDefault();
-      if (windowKey(e, mac) === "r") again();
+      if (reloads(e)) again();
       else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]?.();
       else return;
       e.preventDefault();
@@ -1076,14 +1049,9 @@ export function WorkItemBeside(props: {
   const [details, setDetails] = useState(false);
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
+  const onMouseDown = useRestFocus(props.onRest);
   return (
-    <section
-      className="kd-item"
-      aria-label={`#${props.item.id}`}
-      tabIndex={-1}
-      // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
-      onMouseDown={() => window.addEventListener("mouseup", props.onRest, { once: true })}
-    >
+    <section className="kd-item" aria-label={`#${props.item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
       <header className="kd-item-head">
         <Numbered item={shown.item} open={props.item} />
         <Button variant="quiet" kbd="↵" onClick={props.onFull}>

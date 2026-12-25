@@ -459,8 +459,8 @@
 }
 .kd-item-line > :is(svg, .kd-ring) {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   margin-top: var(--space-half);
 }
 .kd-item-line .kd-item-note {
