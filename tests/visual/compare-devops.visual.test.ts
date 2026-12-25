@@ -98,6 +98,8 @@ const toMove = async (p: Page) => {
   await p.getByRole("menuitem", { name: /Resolved/ }).waitFor();
   await p.keyboard.press("3");
   await p.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
+  // Send is off until the sheet shows what the number links.
+  await p.getByRole("dialog").getByText("!1493 Retry declined card payments").waitFor();
 };
 const toEdit = async (p: Page) => {
   await retries(p);
