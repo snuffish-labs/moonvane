@@ -3,11 +3,13 @@
 
 import type { SettingKey } from "../../shared/ipc.js";
 import {
+  CODE_SIZES,
   COORDINATOR_DOLLARS,
   COORDINATOR_SESSIONS,
   COORDINATOR_SHARES,
   COORDINATOR_TURNS,
   LEADER_PAUSES,
+  TAB_WIDTHS,
   UNDO_WINDOWS,
   USAGE_WARNINGS,
 } from "../../shared/settings.js";
@@ -25,7 +27,7 @@ export type Row = {
 };
 
 /**
- * `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
+ * `code`: shows a small diff over its rows. `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
  * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
  */
@@ -33,6 +35,7 @@ export type Section = {
   id: string;
   title: string;
   claude?: boolean;
+  code?: boolean;
   rules?: boolean;
   keys?: boolean;
   advanced?: boolean;
@@ -176,6 +179,45 @@ export const SECTIONS: Section[] = [
               { value: "system", label: "System" },
               { value: "on", label: "On" },
             ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "code",
+    title: SECTION_NAMES.code,
+    code: true,
+    groups: [
+      {
+        title: "In every review",
+        rows: [
+          {
+            key: "diffLayout",
+            label: "Layout",
+            note: "How a review opens. Its own Unified and Split still switch it there.",
+            options: [
+              { value: "unified", label: "Unified" },
+              { value: "split", label: "Split" },
+            ],
+          },
+          {
+            key: "codeSize",
+            label: "Code size",
+            note: "In diffs and whole files. Text size scales it too.",
+            options: CODE_SIZES.map((s) => ({ value: String(s), label: String(s) })),
+          },
+          {
+            key: "wrapLines",
+            label: "Wrap long lines",
+            note: "Off scrolls them sideways. Split always wraps.",
+            options: ON_OFF,
+          },
+          {
+            key: "tabWidth",
+            label: "Tab width",
+            note: "How many columns a tab takes.",
+            options: TAB_WIDTHS.map((w) => ({ value: String(w), label: String(w) })),
           },
         ],
       },

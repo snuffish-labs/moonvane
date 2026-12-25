@@ -220,6 +220,13 @@ describe("preload subscribe helpers", () => {
         b.onWorkingSpinner(fn as never, onError),
     },
     {
+      name: "onCodeLook",
+      pushChannel: "look:code-changed",
+      getChannel: "look:code",
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.onCodeLook(fn as never, onError),
+    },
+    {
       name: "onVimKeys",
       pushChannel: "keys:vim-changed",
       getChannel: "keys:vim",

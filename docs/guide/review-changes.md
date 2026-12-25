@@ -65,6 +65,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
    edge; press W in a file, or its **Wrap**, to unwrap it and scroll sideways instead.
+   [Settings › Code and diffs](change-settings.md#change-how-code-shows-in-reviews) says how every review opens.
 4. Look at the strip at the diffs' right edge to see what lies further down the file: its changes and your drafts, with
    a band over the lines you see. Hover a mark for its name, press the strip to go there, or drag to scroll.
 5. Press **Show _n_ unchanged lines** between hunks for more context.

@@ -24,6 +24,18 @@ or a default here differs from the code's.
 
 `density`, `codeFont` and `accent` are one style main puts into every window after each load (`lookCss`).
 
+## Code and diffs
+
+The main window reads these through `onCodeLook` and gets them again after each change. The size, a row's height and the
+tab width go on its page as `--code-size`, `--diff-row` and `--tab-width` (`src/renderer/review/code-look.ts`).
+
+| Key | Values | Default | Does |
+| --- | --- | --- | --- |
+| `diffLayout` | `unified`, `split` | `"unified"` | How a review's diffs open. Its own Unified and Split go before it, there, until the review closes. |
+| `codeSize` | `12`, `13`, `14`, `16` | `13` | The size of the code in diffs, in px, with a peek's one step under it, with rows of 18, 20, 22 or 24px. `textSize` scales it with the rest. |
+| `wrapLines` | `true`, `false` | `true` | Long lines in a unified diff wrap, or scroll sideways; W or Wrap switches one file. Split and a walkthrough's steps always wrap. |
+| `tabWidth` | `2`, `4`, `8` | `8` | How many columns a tab takes in diffs and in a peek, their indent guides included. |
+
 ## General and History
 
 | Key | Values | Default | Does |

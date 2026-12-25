@@ -510,8 +510,9 @@ button.kd-session-clash:focus-visible {
   align-items: start;
   min-height: var(--diff-row);
   padding-left: var(--space-4);
-  font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
+  font: 400 var(--code-size) / var(--diff-row) var(--font-mono);
   font-variant-ligatures: none;
+  tab-size: var(--tab-width);
   color: var(--fg);
   /* The state's bar, then a band over the line's ground. */
   box-shadow:

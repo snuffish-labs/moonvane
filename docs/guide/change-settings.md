@@ -7,7 +7,7 @@ change saves as you make it. Each setting, with its values and default, is in th
 ## Open Settings
 
 Press ⌘, or click **Settings** at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
-Sessions, Needs you & alerts, Permissions, Phone, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
+Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
 field to find a row in any section; the letters only need to come in order.
 
 Press Esc, or **Back to your sessions**, to go back to where you were. Your sessions run on meanwhile.
@@ -26,6 +26,16 @@ Under **Appearance**:
 - **Dock icon**, on a Mac, follows the theme, or stays on one look.
 - **Working spinner** picks how a working session's Crescent Vane moves; Still keeps it still.
 - **Reduce motion** follows the system, or turns motion down in every window.
+
+## Change how code shows in reviews
+
+Under **Code and diffs**, a small diff on top follows each pick:
+
+- **Layout** opens reviews in one column, or old and new side by side. **Unified** and **Split** in a review still switch
+  that one.
+- **Code size** changes the code alone, not the rest of the window.
+- **Wrap long lines** off scrolls them sideways. W in a file switches that file.
+- **Tab width** sets how many columns a tab takes.
 
 ## Set what new sessions start with
 
@@ -61,8 +71,8 @@ keeps the processor busy, and **Start again** runs it anew. When its script has 
 
 Under **Needs you & alerts**:
 
-![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts.png#gh-dark-mode-only)
-![Settings open on Needs you & alerts: Screens to review and Order under What counts; the badge, Bounce the Dock, Notifications, Sound and Quiet hours under When something arrives; the status ring and the Undo window under Answering](images/settings-alerts-latte.png#gh-light-mode-only)
+![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts.png#gh-dark-mode-only)
+![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
 
 - **What counts.** Whether screens waiting for a pick join the queue, and which news from Azure DevOps does: comments
   on your pull requests, mentions and failed builds. What you turn off is still in DevOps and Pull requests. Then the

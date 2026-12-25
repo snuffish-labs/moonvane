@@ -5,6 +5,7 @@
 export const SECTION_NAMES = {
   general: "General",
   appearance: "Appearance",
+  code: "Code and diffs",
   sessions: "Sessions",
   "needs-you": "Needs you & alerts",
   permissions: "Permissions",

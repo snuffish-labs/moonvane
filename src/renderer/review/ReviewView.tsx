@@ -10,6 +10,7 @@ import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { isSelecting, letGo, useCursor } from "./code-field.js";
+import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
@@ -121,7 +122,7 @@ export function ReviewView(props: ReviewProps) {
     mac = isMac(),
   } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useSplit();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState(NONE);
   const [drafts, setDraftsNow] = useState<DraftComment[]>([]);

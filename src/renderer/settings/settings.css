@@ -443,3 +443,17 @@ dl.kd-settings-rows {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* Code and diffs' preview (board SE-code): a file's lines alone, on the ground they have in a review. */
+.kd-settings-code {
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-settings-code .kd-review-file {
+  margin: 0;
+  border: 0;
+}
+.kd-settings-code :is(.kd-review-file-head, .kd-review-hunk-head, .kd-review-gap) {
+  display: none;
+}

@@ -217,6 +217,7 @@ const bridge: MoonVaneBridge = {
   onUsageWarning: (fn, onError) => subscribe("usage:warning-changed", "usage:warning", fn, onError),
   onHandoffAt: (fn, onError) => subscribe("handoff:at-changed", "handoff:at", fn, onError),
   onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
+  onCodeLook: (fn, onError) => subscribe("look:code-changed", "look:code", fn, onError),
   onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
   onDrawingEnded(fn) {
     const listener = (_e: unknown, host: string, why: DrawingEnd) => fn(host, why);
