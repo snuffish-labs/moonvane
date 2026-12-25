@@ -877,7 +877,7 @@ The page MoonVane serves to a paired iPhone (boards `PH-*`) uses the same role t
 - **The card that asks for notifications:** a frame as the rows', `--space-3` inside, its title in weight 600 with a `--text-sm` line under it, and two 48px buttons, `--space-3` apart (board `PH-notify`).
 - **Links:** the way back, Open the session, Undo and Turn on notifications are `--accent` weight 600, 36px high. The top line stays while the page scrolls under it.
 - **Words:** yours at the right on `--pick-surface`, `--radius-2`, at most 85% wide; Claude's across the page in `--leading-read`. What the session does now stands under them in `--text-sm`, `--working` while it works.
-- **Choices:** one under the other, at least 48px high, a `--rule` `--line-control` edge and `--radius-2`; a picked one has a `--pick` edge on `--pick-surface`.
+- **Choices:** one under the other, at least 48px high, a `--rule` `--line-control` edge and `--radius-2`; a picked one has a `--pick` edge on `--pick-surface`. A recommended option wears a `Recommended` pill beside its title (`--pick-surface`, `--rule` `--accent` edge, `--fg` text, `--radius-full`) and is never preselected.
 - **Command:** mono `--text-sm` on `--surface-sunken` with a `--rule` `--line-control` edge, `--radius-2`. It wraps and is never cut, since you approve what it says.
 - **Can't reach the computer:** a band on `--error-surface`, `--radius-2`, its first sentence in `--error` weight 600.
 

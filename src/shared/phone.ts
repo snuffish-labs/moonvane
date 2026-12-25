@@ -66,7 +66,7 @@ export type PhoneCard = {
   ask:
     | { kind: "approval"; detail: string }
     | { kind: "question"; questions: Question[] }
-    | { kind: "pick"; choices: WaitingSurface["choices"] }
+    | { kind: "pick"; choices: WaitingSurface["choices"]; recommended?: string | null }
     | { kind: "elsewhere" };
 };
 
