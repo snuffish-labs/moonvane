@@ -13,6 +13,8 @@ export type Act =
   | { point: string; in?: string }
   /** Right-clicks a control. */
   | { menu: string; in?: string }
+  /** Types the letters that a hint has on a control, once the hint key has put them there. */
+  | { hint: string; in?: string }
   /** Selects these words with the mouse. */
   | { select: string }
   /** Writes in the field that has the focus. */
@@ -20,8 +22,8 @@ export type Act =
   /** Something from outside the window, by its name in the demonstration's start. */
   | { happens: string };
 
-/** What must be on screen: words, or the control that is picked, by its name. */
-export type Shown = string | { picked: string };
+/** What must be on screen: words, the control that is picked, by its name, or that words that were there have left. */
+export type Shown = string | { picked: string } | { gone: string };
 
 export type Step = {
   /** The sentence under the example, with the Mac's keys as a feature's texts have them. */
