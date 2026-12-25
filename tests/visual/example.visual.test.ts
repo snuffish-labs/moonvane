@@ -5,6 +5,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
+import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
@@ -47,7 +48,14 @@ async function open(theme: "mocha" | "latte", more: Partial<Show> = {}, prepare?
   await page.goto(url);
   await windowReady(page);
   const place = exampleFor(new URL(url));
-  const show: Show = { type: "show", feature: "a", step: 0, look: { ...lookOf(DEFAULT_SETTINGS), theme }, ...more };
+  const show: Show = {
+    type: "show",
+    feature: "a",
+    step: 0,
+    look: { ...lookOf(DEFAULT_SETTINGS), theme },
+    keys: DEFAULT_KEY_MAP,
+    ...more,
+  };
   await page.evaluate(
     ({ place, show }) => {
       const answers: unknown[] = [];

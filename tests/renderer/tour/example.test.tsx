@@ -5,6 +5,7 @@ import { settings } from "../../../src/renderer/example/settings-data.js";
 import { Example } from "../../../src/renderer/tour/Example.js";
 import { lookOf } from "../../../src/shared/example.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 
 /** The window side of the Tour's example. What is in the frame is played by the visual and smoke tests. */
 let tell: (now: SettingsSnapshot) => void;
@@ -43,7 +44,8 @@ const originOf = (of: HTMLIFrameElement) => new URL(of.src).origin;
 
 /** Shows the example with its page loaded, and what it was told. */
 function show(needs?: string) {
-  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} />);
+  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} />);
+  act(() => void vi.advanceTimersByTime(200));
   const told = vi.spyOn(windowIn(frame()), "postMessage").mockImplementation(() => undefined);
   fireEvent.load(frame());
   return told;
@@ -57,7 +59,7 @@ const say = (data: unknown, from: { source?: Window; origin?: string } = {}) =>
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
     const told = show();
-    const said = { type: "show", feature: "undo-an-answer", step: 0, look: lookOf(settings) };
+    const said = { type: "show", feature: "undo-an-answer", step: 0, look: lookOf(settings), keys: DEFAULT_KEY_MAP };
     expect(told.mock.calls).toEqual([[said, originOf(frame())]]);
     act(() => tell({ ...settings, accent: "teal" }));
     expect(told).toHaveBeenLastCalledWith({ ...said, look: { ...said.look, accent: "teal" } }, originOf(frame()));
@@ -72,8 +74,26 @@ describe("the Tour's example", () => {
     expect(frame().dataset.there).toBeUndefined();
     say(there);
     expect(frame().dataset.there).toBe("true");
-    act(() => void vi.advanceTimersByTime(60_000));
-    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks it again now and then, and says so when it has stopped", () => {
+    const told = show();
+    const there = { type: "there", feature: "undo-an-answer", step: 0 };
+    say(there);
+    for (let i = 0; i < 6; i++) {
+      told.mockClear();
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(told).toHaveBeenCalledOnce();
+      say(there);
+    }
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(screen.getByRole("alert").textContent).toContain("It stopped by itself.");
+  });
+
+  it("starts nothing for a feature that is only passed by", () => {
+    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} />);
+    act(() => void vi.advanceTimersByTime(199));
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("says in its place why it couldn't start, and tries again with a new one", () => {
@@ -82,6 +102,7 @@ describe("the Tour's example", () => {
     say({ type: "failed", feature: "undo-an-answer", step: 0, why: "A file of it couldn't be read." });
     expect(screen.getByRole("alert").textContent).toContain("A file of it couldn't be read.");
     fireEvent.click(screen.getByRole("button", { name: "Show it again" }));
+    act(() => void vi.advanceTimersByTime(200));
     expect(frame().src).not.toBe(src);
   });
 

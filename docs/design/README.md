@@ -254,7 +254,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     New session when there is none. What is outside the window has no such button.
 
   - *The example* fills the rest of a feature's page: the app itself on made-up sessions, in a dashed frame with a bar
-    that says EXAMPLE and that nothing in it is yours, or what the feature would need. It looks as your window does and
+    that says EXAMPLE and that nothing in it is yours, or what the feature would need. It has your theme, accent, density, code font and text size, and your leader, hint and command keys, and
     follows Settings. It can't reach your sessions, files, settings or the network
     ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it when you
     press in it or tab to it, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it

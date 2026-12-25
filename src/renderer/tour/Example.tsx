@@ -3,6 +3,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerIn, type ExampleLook, exampleFor, lookOf, type Show } from "../../shared/example.js";
+import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { bridge } from "../bridge.js";
@@ -11,6 +12,10 @@ import { bridge } from "../bridge.js";
 const LEAST = { width: 960, height: 560 };
 /** Longer than the example waits for itself, so only one that can't answer at all gets here. */
 const MOST_WAIT_MS = 20_000;
+/** How long a feature is looked at before its example starts, so a search or J held down doesn't start one for each. */
+const SETTLE_MS = 200;
+/** How often an example that shows is asked again. One whose process has ended leaves an empty frame and says nothing. */
+const ASK_MS = 5000;
 
 /** Whether this Tour is itself in an example, where the app has its Tour too. */
 const NESTED = window !== window.top;
@@ -46,6 +51,8 @@ type Props = {
   name: string;
   /** What the feature needs, as its page has it. */
   needs: string | undefined;
+  /** The leader, hint and command line keys as they are bound, which its page names. */
+  keys: KeyMap;
 };
 
 /** The dashed frame on a feature's page. Trying again takes a new example: one that failed stays failed. */
@@ -90,19 +97,26 @@ const barOf = (needs: string | undefined): string =>
     ? `Needs ${needs.replace(/^(An?|Two) /, (article) => article.toLowerCase())} This one is made up, and nothing leaves this frame.`
     : "Made-up sessions. Nothing here is yours, and nothing leaves this frame.";
 
-function Frame({ feature, name, onFailed }: Props & { onFailed: (why: string) => void }) {
+function Frame({ feature, name, keys, onFailed }: Props & { onFailed: (why: string) => void }) {
   const [place] = useState(() => exampleFor(location));
+  const [settled, setSettled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [there, setThere] = useState(false);
+  const heard = useRef(true);
   const frame = useRef<HTMLIFrameElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const scale = useScale(room);
   const look = useLook();
 
   useEffect(() => {
+    const settle = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, []);
+  useEffect(() => {
     const onMessage = (e: MessageEvent<unknown>) => {
       if (e.source !== frame.current?.contentWindow || e.origin !== place.origin) return;
       const said = answerIn(e.data);
+      heard.current = true;
       if (said?.type === "there") setThere(true);
       else if (said) onFailed(said.why);
     };
@@ -112,9 +126,18 @@ function Frame({ feature, name, onFailed }: Props & { onFailed: (why: string) =>
   // Also when Settings change while it shows.
   useEffect(() => {
     if (!loaded || !look) return;
-    const show: Show = { type: "show", feature, step: 0, look };
-    frame.current?.contentWindow?.postMessage(show, place.origin);
-  }, [loaded, look, feature, place]);
+    const show: Show = { type: "show", feature, step: 0, look, keys };
+    const tell = () => frame.current?.contentWindow?.postMessage(show, place.origin);
+    tell();
+    if (!there) return;
+    heard.current = true;
+    const again = setInterval(() => {
+      if (!heard.current) return onFailed("It stopped by itself.");
+      heard.current = false;
+      tell();
+    }, ASK_MS);
+    return () => clearInterval(again);
+  }, [loaded, look, feature, keys, place, there, onFailed]);
   useEffect(() => {
     if (there) return;
     const late = setTimeout(() => onFailed("It didn't answer."), MOST_WAIT_MS);
@@ -123,17 +146,19 @@ function Frame({ feature, name, onFailed }: Props & { onFailed: (why: string) =>
 
   return (
     <div className="kd-tour-room" ref={room} aria-busy={!there}>
-      <iframe
-        ref={frame}
-        title={`${name}, on made-up data`}
-        src={place.src}
-        // It may not take the keyboard by itself: pressing in it or tabbing to it gives it.
-        allow="focus-without-user-activation 'none'"
-        referrerPolicy="no-referrer"
-        data-there={there || undefined}
-        style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
-        onLoad={() => setLoaded(true)}
-      />
+      {settled && (
+        <iframe
+          ref={frame}
+          title={`${name}, on made-up data`}
+          src={place.src}
+          // It may not take the keyboard by itself: pressing in it or tabbing to it gives it.
+          allow="focus-without-user-activation 'none'"
+          referrerPolicy="no-referrer"
+          data-there={there || undefined}
+          style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
+          onLoad={() => setLoaded(true)}
+        />
+      )}
     </div>
   );
 }

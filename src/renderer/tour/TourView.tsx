@@ -142,7 +142,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           {feature.needs && <Fact name="Needs">{feature.needs}</Fact>}
           {feature.noDemonstration && <Fact name="Demonstration">None. {feature.noDemonstration}</Fact>}
         </dl>
-        {!feature.noDemonstration && <Example feature={feature.id} name={name} needs={feature.needs} />}
+        {!feature.noDemonstration && <Example feature={feature.id} name={name} needs={feature.needs} keys={keys} />}
       </div>
     </div>
   );

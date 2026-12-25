@@ -1,6 +1,9 @@
 import type { TeamChoices } from "@moonvane/azure-devops/protocol";
 import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
-import { DEFAULT_SETTINGS } from "../../shared/settings.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../shared/settings.js";
+
+/** The Vim-style keys as they are from the start. */
+export const vim: VimSettings = vimOf(DEFAULT_SETTINGS);
 
 export const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,

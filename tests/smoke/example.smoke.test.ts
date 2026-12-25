@@ -26,7 +26,13 @@ const http = createServer((req, res) => {
 });
 
 const look = { ...lookOf(DEFAULT_SETTINGS), accent: "teal", density: "compact", textSize: "large" } as const;
-const show: Show = { type: "show", feature: "the-queue", step: 0, look };
+const show: Show = {
+  type: "show",
+  feature: "the-queue",
+  step: 0,
+  look,
+  keys: { leader: ",", hints: "f", command: ":" },
+};
 
 /** Puts an example in the window, as the Tour does, and answers once it has said something. */
 async function open(place = exampleFor({ protocol: "app:", hostname: "kladler", port: "" })) {
@@ -129,6 +135,13 @@ describe("the Tour's example", () => {
     expect(await page.evaluate("document.activeElement.textContent")).toBe("Undo an answer");
     await page.keyboard.press("Escape");
     await page.locator(".kd-tour").waitFor({ state: "detached" });
+  });
+
+  it("answers to the keys as they are bound in the window", async () => {
+    const { box } = await open();
+    await box.getByText("Docs screenshots").first().click();
+    await page.keyboard.press(",");
+    await box.locator(".kd-leader").waitFor();
   });
 
   it("loads the build's fonts, views and workers from its own scheme", async () => {
@@ -249,10 +262,10 @@ describe("the Tour's example", () => {
       // The frame may be gone before it has answered.
       await example.frame.evaluate(`setTimeout(() => { ${way} })`);
       await page.waitForTimeout(300);
-      expect(page.frames().map((f) => f.url())).toEqual([
-        "app://kladler/",
-        expect.stringMatching(/^example:|^chrome-error:/),
-      ]);
+      // The frames that the example before had inside it can be reported gone a moment late.
+      await expect
+        .poll(() => page.frames().map((f) => f.url()))
+        .toEqual(["app://kladler/", expect.stringMatching(/^example:|^chrome-error:/)]);
     }
     await page.waitForTimeout(500);
     expect(heard).toEqual([]);

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { answerIn, exampleFor, lookOf, type Show, showIn, windowAround } from "../../src/shared/example.js";
+import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 
-const show: Show = { type: "show", feature: "undo-answer", step: 0, look: lookOf(DEFAULT_SETTINGS) };
+const show: Show = {
+  type: "show",
+  feature: "undo-answer",
+  step: 0,
+  look: lookOf(DEFAULT_SETTINGS),
+  keys: DEFAULT_KEY_MAP,
+};
 
 describe("where an example is", () => {
   it("is on another host each time, so that none finds what the one before kept", () => {
@@ -51,6 +58,7 @@ describe("what the Tour and the example say", () => {
       { ...show, step: -1 },
       { ...show, step: 0.5 },
       { ...show, step: "0" },
+      { ...show, keys: { leader: "Space" } },
       { ...show, look: null },
       { ...show, look: { ...show.look, theme: "dark" } },
       { ...show, look: { ...show.look, accent: "red; }" } },

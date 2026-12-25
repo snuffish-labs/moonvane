@@ -3,6 +3,7 @@
 // the frame's `load` event comes after this file has run.
 
 import { type ExampleAnswer, type ExampleLook, type Show, showIn, windowAround } from "../../shared/example.js";
+import type { KeyMap } from "../../shared/key-map.js";
 import { lookCss } from "../../shared/look.js";
 import { errorText } from "../error-text.js";
 
@@ -26,13 +27,18 @@ const whyNot = (err: unknown) =>
   /dynamically imported module|preload CSS/.test(errorText(err)) ? "A file of it couldn't be read." : errorText(err);
 
 /** Starts the app on the example data, and ends once it is drawn and hears keys. */
-async function start(): Promise<void> {
-  const [{ installBridge }, { withEntries }, demo] = await Promise.all([
+async function start(keys: KeyMap): Promise<void> {
+  const [{ installBridge }, { withEntries }, demo, { settings, vim }] = await Promise.all([
     import("./bridge.js"),
     import("./with-entries.js"),
     import("./demo-data.js"),
+    import("./settings-data.js"),
   ]);
-  installBridge(withEntries({ ...demo.start, waiting: demo.waiting }));
+  installBridge(withEntries({ ...demo.start, waiting: demo.waiting, settings: { ...settings, keyMap: keys } }));
+  window.moonvane.onVimKeys = (fn) => {
+    fn({ ...vim, keys });
+    return () => undefined;
+  };
   let failed: string | null = null;
   // The app has main log a view it couldn't draw. An example has no log, and when it is the whole window, nothing shows.
   window.moonvane.viewFailed = async (view, text) => {
@@ -55,10 +61,10 @@ async function start(): Promise<void> {
 
 let started: Promise<void> | null = null;
 
-async function show({ feature, step, look }: Show): Promise<void> {
+async function show({ feature, step, look, keys }: Show): Promise<void> {
   wear(look);
   try {
-    started ??= start();
+    started ??= start(keys);
     await started;
   } catch (err) {
     answer({ type: "failed", feature, step, why: `The example couldn't start. ${whyNot(err)}` });

@@ -1,6 +1,7 @@
 // MoonVane: how the Tour and its example talk (decision 1750). The example is the app on made-up data, in a frame of
 // another origin and process than the window's. Each side says one thing to the other and checks all that arrives.
 
+import type { KeyMap } from "./key-map.js";
 import {
   ACCENTS,
   type Accent,
@@ -30,8 +31,9 @@ export type ExampleLook = {
   textSize: TextSize;
 };
 
-/** What the Tour says: which feature's demonstration to show and how far to play it (0: what it starts from). */
-export type Show = { type: "show"; feature: string; step: number; look: ExampleLook };
+/** What the Tour says: which feature's demonstration to show and how far to play it (0: what it starts from). `keys`
+ * are the leader, hint and command line keys as they are bound here, so those the page names work in the example. */
+export type Show = { type: "show"; feature: string; step: number; look: ExampleLook; keys: KeyMap };
 
 /** What the example answers: that it got there, or in words for the user why it didn't. */
 export type ExampleAnswer =
@@ -81,6 +83,13 @@ function lookIn(data: unknown): ExampleLook | null {
   return { theme, accent, density, codeFont, textSize };
 }
 
+/** A key map with a key for each entry; whether main would take it isn't asked again. */
+function keysIn(data: unknown): KeyMap | null {
+  const { leader, hints, command } = fieldsOf(data);
+  if (typeof leader !== "string" || typeof hints !== "string" || typeof command !== "string") return null;
+  return { leader, hints, command };
+}
+
 /** The feature and step both messages name; null when `data` names none. */
 function placeIn({ feature, step }: Record<string, unknown>): { feature: string; step: number } | null {
   if (typeof feature !== "string" || typeof step !== "number" || !Number.isInteger(step) || step < 0) return null;
@@ -92,7 +101,8 @@ export function showIn(data: unknown): Show | null {
   const said = fieldsOf(data);
   const place = placeIn(said);
   const look = lookIn(said.look);
-  return said.type === "show" && place && look ? { type: "show", ...place, look } : null;
+  const keys = keysIn(said.keys);
+  return said.type === "show" && place && look && keys ? { type: "show", ...place, look, keys } : null;
 }
 
 /** What the example said to the window; null for anything but a whole answer. */
