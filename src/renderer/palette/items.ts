@@ -207,6 +207,8 @@ export interface PaletteContext {
   zoom(zoom: Zoom): void;
   /** Opens Settings; with `find`, searching for it. */
   settings(find?: string): void;
+  /** Opens the Tour. */
+  tour(): void;
 }
 
 /**
@@ -418,6 +420,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
+    command("tour", "Open the Tour", "F1", c.tour, "help features"),
     ...sectionsOn(c.mac).flatMap((s) =>
       s.groups.flatMap((g) =>
         g.rows.map((r) => ({

@@ -21,4 +21,8 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
     ],
     why: "How tabs work everywhere. What each tab shows is listed.",
   },
+  {
+    ...{ shortcuts: ["Everywhere: Open the Tour"], commands: ["tour"], line: ["tour"], views: ["tour"] },
+    why: "The Tour shows the list, so whoever reads it is there already.",
+  },
 ];

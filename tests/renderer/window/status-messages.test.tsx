@@ -64,6 +64,8 @@ function win(messages: readonly StatusMessage[] = said) {
       onPick={vi.fn()}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
@@ -169,6 +171,7 @@ describe("the status bar's earlier messages", () => {
       shortcuts: vi.fn(),
       zoom: vi.fn(),
       settings: vi.fn(),
+      tour: vi.fn(),
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());
     expect(list()).not.toBeNull();

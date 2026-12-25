@@ -52,6 +52,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     shortcuts: vi.fn(),
     zoom: vi.fn(),
     settings: vi.fn(),
+    tour: vi.fn(),
     ...over,
   };
 }
@@ -275,6 +276,7 @@ describe("the palette", () => {
       ["Commands", "Zoom to actual size", "", ""],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
+      ["Commands", "Open the Tour", "", "F1"],
     ]);
     // No selected session: no Review tab or active-surface commands to show. Ctrl off a Mac.
     const none = paletteItems(context({ session: null, mac: false }));

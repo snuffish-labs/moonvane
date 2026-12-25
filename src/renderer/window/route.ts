@@ -10,6 +10,7 @@ import type { Asked } from "../pulls/asked.js";
 import { type OpenAt, PULLS_START, type PullsAt } from "../pulls/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import { SETTINGS_START, type SettingsAt } from "../settings/place.js";
+import { TOUR_START, type TourAt } from "../tour/place.js";
 import { isCloud } from "./sessions.js";
 
 /**
@@ -41,18 +42,19 @@ type Places = {
   history: HistoryAt;
   /** The cloud session you went to last. */
   cloud: { id: string | null };
-  /** With the view it was opened from, which it goes back to. */
-  settings: SettingsAt & { back: OpensSettings };
+  settings: SettingsAt & Back;
+  tour: TourAt & Back;
 };
-/** Settings opened again from Settings keeps the way back it had. */
-type OpensSettings = Exclude<keyof Places, "settings">;
 export type View = keyof Places;
+/** A view in the sidebar's place too, with the view it was opened from, which it goes back to. */
+type Cover = "settings" | "tour";
+type Back = { back: View };
 export type Route = { view: View } & Places;
 type OtherView = Exclude<View, "session">;
 /** A session always by its id: until you have gone to one, the window shows the first, which may be another by then. */
 type ToSession = { view: "session"; id: string; own?: OpenAt } & Partial<Pick<SessionAt, "over" | "page" | "land">>;
 /** A place to go to: a view, and what to open in it. What it leaves out is as you left it. */
-export type To = ToSession | { [V in OtherView]: { view: V } & Partial<Places[V]> }[OtherView];
+export type To = ToSession | { [V in OtherView]: { view: V } & Partial<Omit<Places[V], "back">> }[OtherView];
 
 /** What a row of the sidebar shows: its session, or its cloud session, which has a view of its own. */
 export const rowAt = (id: string): To => ({ view: isCloud(id) ? "cloud" : "session", id });
@@ -83,6 +85,7 @@ export const START: Route = {
   history: HISTORY_START,
   cloud: { id: null },
   settings: { ...SETTINGS_START, back: "session" },
+  tour: { ...TOUR_START, back: "session" },
 };
 
 /** What stays of a session once you go elsewhere: that you are in Review, where you find the next one too. */
@@ -99,22 +102,31 @@ function inSession(from: Route, { view: _, own, ...open }: ToSession): SessionAt
   return at.over === "pull" || at.own?.asReviewer ? at : { ...at, own: null };
 }
 
+export const isCover = (view: View): view is Cover => view === "settings" || view === "tour";
+
+/** Whether a route shows `cover`, or the other one over it. */
+export const holds = ({ view, ...at }: Route, cover: Cover): boolean =>
+  view === cover || (isCover(view) && at[view].back === cover);
+
 /** The route after going from `from` to `to`. */
 export function moved(from: Route, to: To): Route {
   if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
-  if (to.view === "settings") {
+  if (to.view === "settings" || to.view === "tour") {
     const { view, ...open } = to;
-    // Not `left`: you come back to the session as it was, with its Review or its page.
-    const back = from.view === "settings" ? from.settings.back : from.view;
-    return { ...from, view, settings: { ...from.settings, ...open, back } };
+    // Opened again, also from the one over it, it keeps the way back it had. Not `left`: you come back to the session as
+    // it was, with its Review or its page.
+    const back = holds(from, view) ? from[view].back : from.view;
+    return { ...from, view, [view]: { ...from[view], ...open, back } };
   }
   const { view, ...open } = to;
   return { ...from, session: left(from.session), view, [view]: { ...from[view], ...open } };
 }
 
-/** The route on the way back from Settings, with every view as it was when Settings opened. */
-export const backFromSettings = (from: Route): Route =>
-  from.view === "settings" ? { ...from, view: from.settings.back } : from;
+/** The route on the way back from Settings or the Tour, with every view as it was when it opened. */
+export const backFrom = (from: Route): Route => (isCover(from.view) ? { ...from, view: from[from.view].back } : from);
+
+/** The route behind Settings and the Tour, which can stand over each other; any other as it is. */
+export const behindOf = (route: Route): Route => (isCover(route.view) ? behindOf(backFrom(route)) : route);
 
 /** The session a route shows; null where it shows another view. */
 export const sessionOf = ({ view, session }: Route): string | null => (view === "session" ? session.id : null);
@@ -182,17 +194,16 @@ export function useRoute() {
       ...{ devops: within("devops"), history: within("history") },
     };
   }, []);
-  const settings = useMemo(
-    () => ({
-      change: (to: (was: SettingsAt) => SettingsAt) =>
-        setRoute((was) => ({ ...was, settings: { ...was.settings, ...to(was.settings) } })),
-      back: () => setRoute(backFromSettings),
-    }),
-    [],
-  );
+  const covers = useMemo(() => {
+    const within =
+      <V extends Cover>(view: V) =>
+      (to: (was: Places[V]) => Omit<Places[V], "back">) =>
+        setRoute((was) => ({ ...was, [view]: { ...was[view], ...to(was[view]) } }));
+    return { settings: within("settings"), tour: within("tour"), back: () => setRoute(backFrom) };
+  }, []);
   const landed = useCallback(
     () => setRoute((was) => (was.session.land ? { ...was, session: { ...was.session, land: null } } : was)),
     [],
   );
-  return { route, go, change, settings, landed };
+  return { route, go, change, covers, landed };
 }

@@ -151,6 +151,8 @@ function win(
       onPick={onPick}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -201,6 +203,8 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       onPick={vi.fn()}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -227,6 +231,7 @@ describe("the window", () => {
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
+      "TourF1",
       "Settings⌘,",
       "Fold sidebar⇧⌘B",
     ]);
@@ -255,6 +260,31 @@ describe("the window", () => {
     const [searching, history] = over(HISTORY, { query: "theme" });
     expect(searching).toContain("Settings/Search");
     expect(history).toContain("Esc goes back to History");
+  });
+
+  it("opens the Tour from the sidebar, which names its feature and the one step back, also over Settings", () => {
+    const onTour = vi.fn();
+    win(true, [entry("a", "kladler")], ...USUAL, { onTour });
+    fireEvent.click(screen.getByRole("button", { name: /^Tour/ }));
+    expect(onTour).toHaveBeenCalledOnce();
+    cleanup();
+
+    const onNotice = vi.fn();
+    const settings = moved(onSession("a"), { view: "settings", section: "vim" });
+    const over = (from: Route, view: "tour" | "settings") => {
+      const props = { behind: onSession("a"), route: moved(from, { view }), tourCrumb: "Undo an answer", onNotice };
+      win(true, [entry("a", "kladler")], ...USUAL, props);
+      fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+      const said = [screen.getByRole("banner").textContent, screen.getByRole("contentinfo").textContent];
+      cleanup();
+      return said.join(" ");
+    };
+    expect(over(onSession("a"), "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to kladler/);
+    expect(over(settings, "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to Settings/);
+    expect(onNotice).toHaveBeenCalledWith("The sidebar is back when you leave the Tour.");
+    expect(over(moved(onSession("a"), { view: "tour" }), "settings")).toMatch(
+      /Settings\/General.*Esc goes back to Tour/,
+    );
   });
 
   it("gives Settings the sidebar's full width where the rail was, and keeps the rail for afterwards", () => {
@@ -1057,6 +1087,8 @@ describe("the Space leader", () => {
       onPick: vi.fn(),
       onShortcuts: vi.fn(),
       onSettings: vi.fn(),
+      onTour: vi.fn(),
+      tourCrumb: "",
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
     };
@@ -1366,6 +1398,8 @@ describe("hints", () => {
         onPick={onPick}
         onTheme={vi.fn()}
         onSettings={vi.fn()}
+        onTour={vi.fn()}
+        tourCrumb=""
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
@@ -1535,6 +1569,8 @@ describe("the command line", () => {
         go={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
+        onTour={vi.fn()}
+        tourCrumb=""
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
@@ -3033,6 +3069,8 @@ describe("window-wide folder drop", () => {
           onPick={vi.fn()}
           onTheme={vi.fn()}
           onSettings={vi.fn()}
+          onTour={vi.fn()}
+          tourCrumb=""
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}
           notice={null}

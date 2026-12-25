@@ -190,6 +190,7 @@ const VIEW_NAMES: Record<View, string> = {
   history: "History",
   cloud: "Cloud session",
   settings: "Settings",
+  tour: "Tour",
 };
 
 /** What the route shows of a session: its chat, what stands over it, or a coordinator's page. */

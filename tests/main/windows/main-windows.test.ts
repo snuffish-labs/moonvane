@@ -1187,6 +1187,18 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(w.sent).toEqual([{ channel: "settings:open", args: [] }]);
   });
 
+  it("opens the Tour with F1 or Help › Tour, also with the window closed", () => {
+    const h = createHarness({ platform: "darwin" });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.setMenu();
+    const help = (h.getAppMenu()?.template ?? []).find((m) => "role" in m && m.role === "help");
+    w.visible = false;
+    expect(clickMenuLabel(submenuOf(help), "Tour")).toMatchObject({ accelerator: "F1" });
+    expect(w.visible).toBe(true);
+    expect(w.sent).toEqual([{ channel: "tour:open", args: [] }]);
+    expect(h.createdWindows).toHaveLength(1);
+  });
+
   const submenuOf = (item: MenuItemSpec | undefined): MenuItemSpec[] =>
     item && "submenu" in item ? (item.submenu ?? []) : [];
 
@@ -1279,6 +1291,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
       platform: "linux",
       appName: "MoonVane",
       openSettings: vi.fn(),
+      openTour: vi.fn(),
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),

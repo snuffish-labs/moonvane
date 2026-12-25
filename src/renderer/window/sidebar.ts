@@ -9,7 +9,6 @@ const SIDEBAR = { usual: 240, min: 200, rail: 52 };
 /** A window narrower than this has the rail, whatever was chosen. */
 const FOLDS_BELOW = 960;
 const ONLY_RAIL = "The sidebar stays folded while the window is under 960px wide.";
-const NOT_NOW = "The sidebar is back when you leave Settings.";
 /** Where the choice of the rail is kept, beside the width (decision 0065). */
 const STORE = "moonvane.sidebar.rail";
 
@@ -21,9 +20,9 @@ const onWindowResize = (fn: () => void) => {
 /**
  * The sidebar's width: the rail, or 200 to 400px, less where the view beside it would get under 720px. Both the choice
  * of the rail and the last full width are kept on this computer. `divider` is null in a window too narrow for anything
- * but the rail, where `toggle` only says why. While Settings has its place (`covered`) it is at its full width.
+ * but the rail, where `toggle` only says why. While Settings or the Tour has its place (`covered`) it is at its full width.
  */
-export function useSidebar(onNotice: (text: string) => void, covered: boolean) {
+export function useSidebar(onNotice: (text: string) => void, covered: string | false) {
   const room = useSyncExternalStore(onWindowResize, () => window.innerWidth);
   const full = usePanelSize("sidebar", {
     usual: SIDEBAR.usual,
@@ -44,7 +43,7 @@ export function useSidebar(onNotice: (text: string) => void, covered: boolean) {
   }, [folds]);
   const width = covered ? full.value : folds ? SIDEBAR.rail : (dragged ?? (chosen ? SIDEBAR.rail : full.value));
   const toggle = useCallback(() => {
-    if (covered) onNotice(NOT_NOW);
+    if (covered) onNotice(`The sidebar is back when you leave ${covered}.`);
     else if (folds) onNotice(ONLY_RAIL);
     else choose(!chosen);
   }, [covered, folds, chosen, choose, onNotice]);

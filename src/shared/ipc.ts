@@ -675,6 +675,8 @@ export type MoonVaneBridge = {
    * why. Returns an unsubscribe.
    */
   onDrawingEnded(fn: (host: string, why: DrawingEnd) => void): () => void;
+  /** Calls `fn` each time the application menu asks for the Tour, until the returned function is called. */
+  onOpenTour(fn: () => void): () => void;
   review: ReviewBridge;
   handoff: HandoffBridge;
   plan: PlanBridge;

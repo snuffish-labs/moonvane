@@ -1905,7 +1905,7 @@ is last.
 - ✓ **TR2.** The list of features, and the tests that keep it complete
   ([#1752](https://github.com/snuffish-labs/moonvane/issues/1752)).
 
-- **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`
+- ✓ **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`
   ([#1753](https://github.com/snuffish-labs/moonvane/issues/1753)).
 
 - **TR4.** Find in the Tour, and every feature in ⌘K, board `TR-find`

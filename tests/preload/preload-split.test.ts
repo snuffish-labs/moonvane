@@ -135,6 +135,7 @@ const PRIVILEGED_TOP_KEYS = [
   "onVimKeys",
   "errors",
   "onDrawingEnded",
+  "onOpenTour",
   "feedback",
 ] as const;
 
