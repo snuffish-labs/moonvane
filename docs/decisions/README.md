@@ -114,8 +114,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1666. The main window changes the settings, and only its own page can](1666-the-main-window-changes-the-settings.md) | Accepted | 2026-12-24 |
 | [1710. The picked pull request stands beside the list](1710-the-picked-pull-request-stands-beside-the-list.md) | Accepted | 2026-12-25 |
 | [1709. One click reads an item beside its list, a double-click opens it](1709-one-click-reads-an-item-a-double-click-opens-it.md) | Accepted | 2026-12-25 |
-| [1750. The Tour plays the app itself in a sealed frame](1750-the-tour-plays-the-app-in-a-sealed-frame.md) | Accepted | 2026-12-25 |
 | [1747. A new mode and model pick counts for a coordinator that exists](1747-a-new-pick-counts-for-a-coordinator-that-exists.md) | Accepted | 2026-12-25 |
+| [1750. The Tour plays the app itself in a sealed frame](1750-the-tour-plays-the-app-in-a-sealed-frame.md) | Accepted | 2026-12-25 |
 
 ## Adding a record
 
