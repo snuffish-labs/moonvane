@@ -10,7 +10,17 @@ import { MoveMenu, useChangeSheet } from "./item/Move.js";
 export type Sending = {
   items: Pick<
     ItemsBridge,
-    "read" | "known" | "check" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
+    | "read"
+    | "known"
+    | "check"
+    | "states"
+    | "sprints"
+    | "move"
+    | "edit"
+    | "split"
+    | "teammates"
+    | "createTasks"
+    | "people"
   >;
   /** An item may have moved, or be new. */
   onSent: () => void;

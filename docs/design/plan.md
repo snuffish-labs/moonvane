@@ -1109,6 +1109,11 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV10.** The section's states and sheets on the new rows, and a last look at three widths
   ([#1684](https://github.com/snuffish-labs/moonvane/issues/1684)).
 
+- ✓ **DV11.** Name anyone in the team in a comment, from a list that `@` opens at the caret
+  ([#1702](https://github.com/snuffish-labs/moonvane/issues/1702),
+  [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Picked on 2026-12-25 from three drawn directions:
+  1, *At the @*.
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

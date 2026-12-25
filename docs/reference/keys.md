@@ -212,6 +212,7 @@ walkthrough), ending with `?`, which opens this list.
 | ↵ | Open the work item |
 | S | Start a session from the work item, fix its failed build, or go to the session that is open |
 | R | Write in the discussion, on a work item's page and in Threads |
+| @ | Name someone, in a comment on a work item |
 | M | Move the work item to another state or sprint, from its page or the board |
 | D | Have Claude draft a reply, in Threads |
 | P | Show or hide the earlier messages of a long discussion, in Threads |

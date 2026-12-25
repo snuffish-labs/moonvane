@@ -504,12 +504,14 @@ export async function sprintSizes(
   return Object.fromEntries(ids.map((id, i) => [id, sizes[i] as SprintSize]));
 }
 
-const membersUrl = (team: Team) =>
+type TeamKey = Pick<Team, "organization" | "projectId" | "id">;
+
+const membersUrl = (team: TeamKey) =>
   `${orgUrl(team.organization)}/_apis/projects/${at(team.projectId)}/teams/${at(team.id)}/members?$top=${MOST_TEAMS}&${API}`;
 
 /** The people in a team by name; `account` is what a work item is assigned to them by. */
 export async function membersOf(
-  team: Team,
+  team: TeamKey,
   auth: string,
   get: typeof fetch,
 ): Promise<(Teammate & { account: string })[]> {
@@ -523,6 +525,22 @@ export async function membersOf(
       return [{ id, name, account, ...avatarOf(team.organization, identity) }];
     })
     .toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The team that Azure DevOps makes with a project, which its people are in unless someone changed that. */
+export async function defaultTeamOf(
+  organization: string,
+  project: string,
+  auth: string,
+  get: typeof fetch,
+): Promise<TeamKey> {
+  const read = await getJson(`${orgUrl(organization)}/_apis/projects/${at(project)}?${API}`, auth, get);
+  if (!isObject(read.defaultTeam)) throw new Error(`Azure DevOps named no team of ${project}`);
+  return {
+    organization,
+    projectId: textOf(read, "id", "a project"),
+    id: textOf(read.defaultTeam, "id", "a project's team"),
+  };
 }
 
 async function aboutTeam(team: Team, auth: string, get: typeof fetch) {

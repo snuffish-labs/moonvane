@@ -129,7 +129,7 @@ export function useEdits(props: {
   onEditing: OnEditing;
   /** Null until it is read. */
   item: WorkItemDetails | null;
-  items: Pick<ItemsBridge, "move" | "edit">;
+  items: Pick<ItemsBridge, "move" | "edit" | "people">;
   /** The item has changed, or is not as it shows. */
   onChanged: () => void;
   /** Why it wasn't saved, or may not have been, when its sheet was gone by then. */

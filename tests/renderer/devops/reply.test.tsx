@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // Writing in an item's discussion (plan DO11): what the sheet shows is what is sent, and nothing goes without it.
 
-import type { ReplyTo, Sent, Waits, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { ReplyTo, Sent, Teammate, Waits, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -15,6 +15,9 @@ afterEach(cleanup);
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const ANNA = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000008" };
+const JOHANNA = { name: "Johanna Ek", id: "00000000-0000-4000-8000-000000000012" };
+/** Another account of the same name as someone on the item. */
+const OTHER_ANNA = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000013" };
 
 const ITEM: WorkItemDetails = {
   organization: "shop",
@@ -79,6 +82,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
     return answers[sent.length - 1]?.() ?? new Promise<Sent | Waits>(() => {});
   });
   const onBack = vi.fn();
+  const people = vi.fn(async (): Promise<Teammate[]> => [JOHANNA, OTHER_ANNA]);
   const onLate = vi.fn();
   const onSettings = vi.fn();
   const items = {
@@ -92,6 +96,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
     history: vi.fn(),
     split: vi.fn(),
     teammates: vi.fn(),
+    people,
     createTasks: vi.fn(),
     states: vi.fn(),
     sprints: vi.fn(),
@@ -107,7 +112,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
     </Claude>,
   );
   await screen.findByText("Which?");
-  return { sent, read, onBack, onLate, onSettings, unmount, becomes: (next: WorkItemDetails) => (item = next) };
+  return { sent, read, people, onBack, onLate, onSettings, unmount, becomes: (next: WorkItemDetails) => (item = next) };
 }
 
 const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
@@ -258,4 +263,45 @@ it("leaves the field on Esc before the page, with the text kept", async () => {
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
   expect(onBack).toHaveBeenCalledOnce();
   expect(field().value).toBe("Yes");
+});
+
+it("asks for the team only once you type @, and sends nothing until it is read", async () => {
+  const { sent, people } = await open();
+  let answer = (_: Teammate[]) => {};
+  people.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  write("Hi");
+  expect(people).not.toHaveBeenCalled();
+  write("Yes, @Johanna Ek");
+  postKey(field());
+  postKey(await sheet());
+  expect(sent).toEqual([]);
+  expect((await sheet()).textContent).toContain("Reading who is in the team…");
+  answer([JOHANNA]);
+  await screen.findByText("@Johanna Ek", { selector: "dd > b" });
+  postKey(await sheet());
+  expect(sent[0]?.mentions).toEqual([{ ...JOHANNA, at: 5 }]);
+  expect(people).toHaveBeenCalledOnce();
+});
+
+it("names only people on the item when the team can't be read, and says so", async () => {
+  const { people } = await open();
+  people.mockRejectedValue(new Error("Azure DevOps answered 503"));
+  write("@anna l. and @Johanna Ek");
+  await screen.findByText(/^Only people on the item can be named, since the team couldn't be read/);
+  postKey(field());
+  const dialog = await sheet();
+  await waitFor(() =>
+    expect(dialog.textContent).toContain(
+      "@anna l., who gets an email from Azure DevOps. Only people on the item can be named, since the team couldn't be read: Azure DevOps answered 503",
+    ),
+  );
+});
+
+it("means who is on the item by a name that someone else in the team has too", async () => {
+  const { sent } = await open();
+  write("@Anna L.");
+  postKey(field());
+  await screen.findByText("@Anna L.", { selector: "dd > b" });
+  postKey(await sheet());
+  expect(sent[0]?.mentions).toEqual([{ ...ANNA, at: 0 }]);
 });

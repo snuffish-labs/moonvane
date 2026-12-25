@@ -802,6 +802,8 @@ export type ItemsBridge = {
   move(item: WorkItemKey, move: Move): Promise<Moved | Waits>;
   /** The people in the team you follow, who can get an item's tasks; none for an item of another project. */
   teammates(item: WorkItemKey): Promise<Teammate[]>;
+  /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
+  people(item: WorkItemKey): Promise<Teammate[]>;
   /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
   /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */

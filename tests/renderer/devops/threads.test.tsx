@@ -125,6 +125,7 @@ function View(props: {
     history: vi.fn(),
     split: vi.fn(),
     teammates: vi.fn(),
+    people: vi.fn(async () => []),
     createTasks: vi.fn(),
     draft,
     sumUp,

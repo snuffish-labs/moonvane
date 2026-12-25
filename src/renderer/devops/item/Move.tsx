@@ -1,15 +1,14 @@
 // Moving an item to another state or sprint (plan DO12, decision 0059): the menu, and the sheet that shows all that is
 // sent, also of an edited title or text (DO13). Only the sheet's Send sends it.
 
-import {
-  type AskedField,
-  type Edit,
-  type Move,
-  type Moved,
-  mentionsIn,
-  type SprintChoice,
-  type StateChoice,
-  type WorkItemDetails,
+import type {
+  AskedField,
+  Edit,
+  Move,
+  Moved,
+  SprintChoice,
+  StateChoice,
+  WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -18,7 +17,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../error-text.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
-import { Named, peopleOf } from "./Reply.js";
+import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
 import { SendFrame } from "./SendFrame.js";
 import "./move.css";
@@ -334,7 +333,7 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
   );
 }
 
-type Sends = Pick<ItemsBridge, "move" | "edit">;
+type Sends = Pick<ItemsBridge, "move" | "edit" | "people">;
 
 /** What the sheet is about. */
 const titleOf = ({ item, to }: Asking) =>
@@ -453,7 +452,8 @@ function Becomes({ to }: { to: Asking["to"] }) {
 function ChangeSheet(props: SheetProps) {
   const { item, to, text, onText, onClose } = props;
   const said = text.trim();
-  const mentions = mentionsIn(said, peopleOf(item, "error" in item.comments ? [] : item.comments));
+  const people = usePeople(item, "error" in item.comments ? [] : item.comments, said, props.items);
+  const { mentions, reading } = namedIn(said, people);
   const sending = useSending(props, said ? { text: said, mentions } : null);
   const { asks, answer, busy, over, send } = sending;
   const stays = isEdit(to) ? null : openTasks(item, to);
@@ -464,7 +464,7 @@ function ChangeSheet(props: SheetProps) {
       {...{ busy, over }}
       note="This is everything that is sent, as you."
       send={sends(1 + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
-      disabled={sending.missing}
+      disabled={sending.missing || reading}
       onSend={send}
       onClose={() => onClose("unsent")}
     >
@@ -497,7 +497,8 @@ function ChangeSheet(props: SheetProps) {
         ))}
         <dt>Comment</dt>
         <dd>
-          <textarea
+          <MentionField
+            people={people}
             className="kd-move-field"
             rows={3}
             aria-label="Comment"
@@ -509,7 +510,7 @@ function ChangeSheet(props: SheetProps) {
         </dd>
         <dt>Mentions</dt>
         <dd>
-          <Named mentions={mentions} />
+          <Named text={said} people={people} />
         </dd>
       </dl>
       {stays && <p className="kd-move-stays">{stays}</p>}

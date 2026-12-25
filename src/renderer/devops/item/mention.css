@@ -1,0 +1,36 @@
+/* The list that @ opens in a comment on a work item (board item-mention). */
+.kd-mention {
+  box-sizing: border-box;
+  width: var(--menu);
+  max-height: min(var(--menu-h), var(--available-height));
+  padding: var(--space-1);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  overflow-y: auto;
+  box-shadow: none;
+}
+.kd-mention-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-mention-row > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-mention-row > .kd-pulls-avatar {
+  background: var(--fg-3);
+}
+.kd-mention-row[data-highlighted] {
+  outline: none;
+  background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+}
