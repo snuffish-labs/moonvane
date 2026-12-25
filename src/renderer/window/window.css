@@ -374,16 +374,15 @@ body,
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-/* The list's heading, and how many sessions moved since you looked: beside it where both fit, else under it. */
+/* The list's heading, and how many sessions moved since you looked, under it. */
 .kd-sidebar-head {
   display: flex;
-  align-items: flex-start;
-}
-.kd-sidebar-heading {
-  display: flex;
-  flex: 1;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+}
+.kd-sidebar-moved {
+  flex-basis: 100%;
 }
 .kd-sidebar-title {
   display: flex;
@@ -484,6 +483,18 @@ body,
 }
 .kd-window[data-rail="false"] .kd-sidebar-new {
   margin-right: var(--space-3);
+}
+/* Not on the rail: a container would hold the entry's card, which is placed in the window. */
+.kd-window[data-rail="false"] .kd-sidebar-head {
+  container-type: inline-size;
+}
+/* Ctrl N is wider than ⌘N, and at the sidebar's smallest there is no room for both it and the usual space. */
+@container (max-width: 219px) {
+  .kd-window[data-rail="false"] .kd-sidebar-new {
+    gap: var(--space-1);
+    margin-right: var(--space-1);
+    padding: 0 var(--space-1);
+  }
 }
 .kd-window[data-rail="false"] .kd-sidebar-more {
   justify-content: center;
@@ -1310,7 +1321,8 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-heading,
+  .kd-sidebar-title,
+  .kd-sidebar-moved,
   .kd-sidebar-empty,
   .kd-setup,
   .kd-workspace-under {

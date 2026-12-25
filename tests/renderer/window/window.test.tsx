@@ -2601,7 +2601,7 @@ describe("the sidebar's workspaces", () => {
       moved: movedSince(rows, now),
     });
     const head = () => screen.getByRole("heading", { name: "Workspaces" }).closest(".kd-sidebar-head")?.textContent;
-    expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterdayNew session⌘N`);
+    expect(head()).toBe(`WorkspacesNew session⌘N1 moved since ${time(at(17, 6))} yesterday`);
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
     expect(head()).toBe("WorkspacesNew session⌘N");

@@ -873,22 +873,17 @@ function NewSessionEntry(props: { shown: boolean; rail: boolean; mac: boolean; o
   );
 }
 
-/**
- * The list's heading, its sort and New session, with how many sessions moved since you looked beside the heading, or
- * under it in a narrow sidebar.
- */
+/** The list's heading, its sort and New session, with how many sessions moved since you looked under them. */
 function ListHead(props: { moved: string | null | undefined; order: WindowProps["order"]; children: ReactNode }) {
   const { moved, order, children } = props;
   return (
     <div className="kd-sidebar-head">
-      <div className="kd-sidebar-heading">
-        <div className="kd-sidebar-title">
-          <h2 className="kd-sidebar-caps">Workspaces</h2>
-          <SortMenu sort={order.sort} onSort={order.onSort} />
-        </div>
-        {moved && <p className="kd-sidebar-caps">{moved}</p>}
+      <div className="kd-sidebar-title">
+        <h2 className="kd-sidebar-caps">Workspaces</h2>
+        <SortMenu sort={order.sort} onSort={order.onSort} />
       </div>
       {children}
+      {moved && <p className="kd-sidebar-caps kd-sidebar-moved">{moved}</p>}
     </div>
   );
 }
@@ -1166,7 +1161,7 @@ export function Window(props: WindowProps) {
           {meters}
           <MoreMenu
             {...{ mac, onSettings, onTour }}
-            shown={view === "history"}
+            view={view}
             onHistory={() => go({ view: "history" })}
             onFold={sidebar.divider && sidebar.toggle}
             rail={sidebar.rail}

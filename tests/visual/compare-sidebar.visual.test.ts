@@ -156,13 +156,50 @@ it("walks past More with the arrows, opens it with Enter, and leaves the focus w
   await page.close();
 });
 
-it.each([200, 240, 400])("keeps its lines inside a sidebar %i px wide", async (width) => {
-  const page = await open("latte");
-  await page.evaluate((w) => localStorage.setItem("moonvane.size.sidebar", String(w)), width);
-  await page.reload();
-  await windowReady(page);
-  const nav = page.locator(".kd-sidebar");
-  await expect.poll(() => nav.evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
-  expect(await nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+it("closes More when a key it shows is pressed over it, and the view that opens has the keys", async () => {
+  const page = await open("mocha");
+  const menu = page.getByRole("menu");
+  await more(page).click();
+  await menu.waitFor();
+  await page.keyboard.press("Meta+y");
+  await page.getByRole("heading", { name: "History" }).waitFor();
+  await menu.waitFor({ state: "hidden" });
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(true);
+  await more(page).click();
+  await menu.waitFor();
+  await page.keyboard.press("Meta+Shift+B");
+  await page.locator('.kd-window[data-rail="true"]').waitFor();
+  await menu.waitFor({ state: "hidden" });
   await page.close();
 });
+
+const PLATFORMS = { mac: "Macintosh; Intel Mac OS X 10_15_7", windows: "Windows NT 10.0; Win64; x64" };
+
+it.each(([200, 240, 400] as const).flatMap((width) => (["mac", "windows"] as const).map((on) => [width, on] as const)))(
+  "keeps its lines inside a sidebar %i px wide, on %s",
+  async (width, on) => {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+      userAgent: `Mozilla/5.0 (${PLATFORMS[on]})`,
+    });
+    const data = sidebarData();
+    const sinceLooked = { added: 195, removed: 25, turns: 0, at: Date.now() - 40 * 60_000 };
+    const sessions = data.sessions?.map((s) => (s.id === "1" ? { ...s, sinceLooked } : s)) ?? [];
+    await page.addInitScript(installBridge, { ...data, sessions });
+    await page.addInitScript((w) => localStorage.setItem("moonvane.size.sidebar", String(w)), width);
+    await page.goto(url);
+    await windowReady(page);
+    const nav = page.locator(".kd-sidebar");
+    await expect.poll(() => nav.evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
+    expect(await nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const { x = 0, width: wide = 0 } = (await page.locator(".kd-sidebar-new").boundingBox()) ?? {};
+    expect(x + wide).toBeLessThan(width);
+    // One line of small caps with its padding.
+    expect((await page.locator(".kd-sidebar-moved").boundingBox())?.height).toBeLessThan(30);
+    await page.screenshot({
+      path: resolve(out, "build", `sidebar-${width}-${on}.png`),
+      clip: { x: 0, y: 0, width: 420, height: 800 },
+    });
+    await page.close();
+  },
+);

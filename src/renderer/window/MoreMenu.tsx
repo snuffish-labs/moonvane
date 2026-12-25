@@ -1,6 +1,7 @@
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { modKey } from "../keys.js";
+import type { View } from "./route.js";
 
 /** A 14px icon drawn here: lucide-react would add 3 kB to the window's first paint. */
 const Icon = ({ box = 14, thin = false, children }: { box?: 14 | 16; thin?: boolean; children: ReactNode }) => (
@@ -32,8 +33,8 @@ function Item(props: { name: string; keys: string; icon: ReactNode; onSelect: ()
 interface MoreMenuProps {
   mac: boolean;
   rail: boolean;
-  /** Whether History shows, which has no entry of its own to mark. */
-  shown: boolean;
+  /** What the window shows: More is marked for History, which has no entry of its own. */
+  view: View;
   onHistory: () => void;
   onTour: () => void;
   onSettings: () => void;
@@ -42,13 +43,17 @@ interface MoreMenuProps {
 }
 
 /** The menu at the sidebar's foot: what you open now and then, so that the workspaces get the room (decision 1792). */
-export function MoreMenu({ mac, rail, shown, onHistory, onTour, onSettings, onFold }: MoreMenuProps) {
+export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFold }: MoreMenuProps) {
+  const [open, setOpen] = useState(false);
+  // The keys the menu shows work while it is open, some from the app's own menu bar, which the page never hears.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it closes when either changes, whatever changed it.
+  useEffect(() => setOpen(false), [view, rail]);
   return (
-    <Menu>
+    <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger
         className="kd-sidebar-entry kd-sidebar-more"
         title={rail ? undefined : "More"}
-        aria-current={shown || undefined}
+        aria-current={view === "history" || undefined}
         onKeyDown={(e) => {
           // The arrows walk the sidebar, as on its other entries. The trigger would open the menu on them, and it skips
           // only a key that is taken; the real event stays free, since the window's own listener comes after this one.
