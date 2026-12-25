@@ -24,6 +24,34 @@ export function threadWords(read: Discussions): { status: string; crumb: string 
   return { status: read.state === "synced" ? waits : "Nothing read yet", crumb: "Threads" };
 }
 
+const DAY = 24 * 60 * 60_000;
+
+/** Since when something waits: the time today, "yesterday", or its day. */
+function sinceOf(at: number, now: number): string {
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / DAY);
+  if (days <= 0) return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return days === 1 ? "yesterday" : dayOf(new Date(at).toISOString(), now);
+}
+
+/**
+ * The sentence over the list: how many wait for your answer, and since when the oldest of the comments that wait was
+ * written, as each row's age says it; or how many answers you wait for.
+ */
+export function threadLead({ you, others }: ThreadGroups, now: number): { lead: string; rest: string | null } {
+  if (you.length === 0) {
+    const answers = others.length === 1 ? "1 answer" : `${others.length} answers`;
+    return { lead: "Nothing waits for your answer.", rest: others.length === 0 ? null : `You wait for ${answers}.` };
+  }
+  // Azure DevOps may leave a comment's time out.
+  const times = you.map((d) => Date.parse(d.comment.created)).filter(Number.isFinite);
+  return {
+    lead: `${you.length} ${you.length === 1 ? "waits" : "wait"} for your answer.`,
+    rest: times.length
+      ? `${you.length === 1 ? "Since" : "The oldest since"} ${sinceOf(Math.min(...times), now)}.`
+      : null,
+  };
+}
+
 export const itemOf = ({ organization, id, title }: Discussion): OpenItem => ({ organization, id, title });
 
 /** What the discussion waits for, in the picked one's heading. */
@@ -33,8 +61,6 @@ export function standing(d: Discussion): string {
   if (d.waits === "nobody") return "nobody waits for anybody";
   return d.with.you ? "you asked" : `you asked ${d.with.name}`;
 }
-
-const DAY = 24 * 60 * 60_000;
 
 /** When a comment was written: its weekday in the last two weeks, else its date, with the year when it is another. */
 export function dayOf(iso: string, now: number): string {

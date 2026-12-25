@@ -226,6 +226,9 @@ Press ⇥ until **Threads** shows, or click it. It lists the discussions that me
 - **You wait for others.** You wrote last, and asked something or named someone.
 - **Quiet.** Nobody waits for anybody. These are folded to one line.
 
+A sentence over the list says how many wait for your answer, and since when. Each discussion is two lines: the item's
+title, then the last words, with their age and the number of messages at the right.
+
 J and K move through the list and show the whole discussion beside it, with what waits for you marked. N goes to the next
 one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
 days; after that, only discussions on your own items show here.

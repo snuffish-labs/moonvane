@@ -24,9 +24,10 @@ import { ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
 import { isOurs } from "../ours.js";
 import { threadKey } from "../place.js";
+import { TypeIcon } from "../TypeIcon.js";
 import { ageSince, agoSince } from "../when.js";
 import { Earlier, foldedCount } from "./Earlier.js";
-import { dayOf, groupThreads, itemOf, standing, waitsForYou } from "./words.js";
+import { dayOf, groupThreads, itemOf, standing, threadLead, waitsForYou } from "./words.js";
 import "./threads.css";
 
 /** The row last moved to, by `threadKey`, which is kept while its item is open. */
@@ -66,14 +67,14 @@ function Row(props: {
           >
             {thread.title}
           </button>
-          <span className="kd-item-mono">{ageSince(comment.created, now)}</span>
+          <span className="kd-item-mono">
+            {ageSince(comment.created, now)} · {comments.length}
+            <span className="kd-sr-only">{comments.length === 1 ? " message" : " messages"}</span>
+          </span>
         </div>
         <p className="kd-item-note">
           {comment.author.you && "You: "}
           {comment.text}
-        </p>
-        <p className="kd-item-mono">
-          #{thread.id}, {comments.length === 1 ? "1 message" : `${comments.length} messages`}
         </p>
       </div>
     </li>
@@ -171,6 +172,8 @@ function useEnd(said: RefObject<HTMLUListElement | null>, comments: readonly Ite
   return { toStart, onScroll };
 }
 
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 function Picked(props: {
   thread: Discussion;
   now: number;
@@ -219,19 +222,25 @@ function Picked(props: {
     >
       <header className="kd-thread-head">
         <div>
-          <h2>{thread.title}</h2>
-          <p className="kd-item-note">
-            #{thread.id}, {props.gone ? "no longer among your discussions" : standing(thread)}
-          </p>
-        </div>
-        {thread.mention === "aside" && (
-          <Button variant="quiet" kbd="X" onClick={onSetAside}>
-            Put back
+          <TypeIcon type={thread.type} />
+          <span className="kd-list-number">
+            #{thread.id} · {thread.type}
+            {item && ` · ${item.state}`}
+          </span>
+          {thread.mention === "aside" && (
+            <Button variant="quiet" kbd="X" onClick={onSetAside}>
+              Put back
+            </Button>
+          )}
+          <Button variant="quiet" kbd="↵" onClick={props.onOpen}>
+            Open
           </Button>
+        </div>
+        <h2>{thread.title}</h2>
+        {/* The comment that waits says who asks; any other discussion says here where it stands. */}
+        {(props.gone || !waits) && (
+          <p className="kd-item-note">{props.gone ? "No longer among your discussions" : sentence(standing(thread))}</p>
         )}
-        <Button variant="secondary" kbd="↵" onClick={props.onOpen}>
-          Open the item
-        </Button>
       </header>
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ReadFailed shown={read} now={now} keyed={false} />
@@ -361,7 +370,9 @@ export function Threads(
   },
 ) {
   const { threads, now, items, picked, onPick, onOpen, onSetAside } = props;
-  const { you, others, quiet } = groupThreads(threads);
+  const groups = groupThreads(threads);
+  const { you, others, quiet } = groups;
+  const { lead, rest } = threadLead(groups, now);
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
   // The picked one opens the group as it goes quiet, also after you folded it, so it stays beside the list.
   const pickedQuiet = quiet.some((d) => threadKey(d) === picked);
@@ -401,6 +412,10 @@ export function Threads(
   return (
     <div ref={root} className="kd-threads-view" style={{ "--threads-list": `${list.value}%` } as CSSProperties}>
       <div className="kd-threads-list" data-nav-list=".kd-thread-title, .kd-threads-quiet">
+        <div className="kd-work-sum">
+          <h2>{lead}</h2>
+          {rest && <p>{rest}</p>}
+        </div>
         <Group title="Waits for you" icon={<StatusRing state="waiting" size={14} />}>
           {you.map(rowOf)}
         </Group>

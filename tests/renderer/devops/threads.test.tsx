@@ -178,7 +178,10 @@ it("lists the discussions by who they wait for, with the quiet ones folded, and 
     "Waits for you, 2",
     "You wait for others, 1",
   ]);
-  expect(row("Item 3").closest("li")?.textContent).toBe("ALItem 31dYou: Has legal answered?#3, 1 message");
+  expect(row("Item 3").closest("li")?.textContent).toBe("ALItem 31d · 1 messageYou: Has legal answered?");
+  expect(screen.getByRole("heading", { level: 2, name: "2 wait for your answer." }).nextSibling?.textContent).toBe(
+    "The oldest since Sun 20.",
+  );
   expect(screen.queryByRole("button", { name: "Item 2" })).toBeNull();
   fireEvent.click(row("1 quietNobody waits for anybody"));
   expect(row("Item 2")).toBeTruthy();
@@ -188,7 +191,8 @@ it("shows the row you move to beside the list, with the comment that waits for y
   show(read(ALL));
   expect(document.activeElement).toBe(row("Item 1"));
   const pane = screen.getByRole("region", { name: "Item 1" });
-  expect(within(pane).getByText("#1, Anna L. asks you")).toBeTruthy();
+  // The comment that waits says who asks, so the head only names the item.
+  expect(pane.querySelector("header")?.textContent).toBe("#1 · TaskOpen↵Item 1");
   const comments = within(pane).getAllByRole("listitem");
   // The last row is where you write.
   expect(comments.slice(0, -1).map((c) => c.textContent)).toEqual([
@@ -196,14 +200,16 @@ it("shows the row you move to beside the list, with the comment that waits for y
     "Anna L. asks you2h agoIn which language?Not nowX",
   ]);
   fireEvent.focus(row("Item 3"));
-  expect(screen.getByText("#3, you asked Anna L.")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Item 3" }).querySelector("header")?.textContent).toBe(
+    "#3 · TaskOpen↵Item 3You asked Anna L.",
+  );
 });
 
 it("goes with N to the next that waits for you, and round", () => {
   show(read(ALL));
   press("n");
   expect(document.activeElement).toBe(row("Item 4"));
-  expect(screen.getByText("#4, Anna L. mentioned you")).toBeTruthy();
+  expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
   press("n");
   expect(document.activeElement).toBe(row("Item 1"));
 });
@@ -270,7 +276,7 @@ it("stays at the end of the discussion as a comment arrives, unless you scrolled
 it("opens the item with ↵ and comes back to its row; a click only picks it", () => {
   show(read(ALL));
   fireEvent.click(row("Item 4"), { detail: 1 });
-  expect(screen.getByText("#4, Anna L. mentioned you")).toBeTruthy();
+  expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
   row("Item 4").focus();
   fireEvent.click(row("Item 4"), { detail: 0 });
   expect(row("ThreadsEsc")).toBeTruthy();
@@ -299,12 +305,12 @@ it("puts a discussion among the quiet ones with X, goes to the next that waits, 
   expect(row("2 quietNobody waits for anybody").getAttribute("aria-expanded")).toBe("false");
   // The last one has no next, so it stays, and says where it went.
   fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
-  expect(screen.getByText("#4, Anna L. mentioned you, set aside")).toBeTruthy();
+  expect(screen.getByText("Anna L. mentioned you, set aside")).toBeTruthy();
   await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   press("x");
   expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
-  expect(screen.getByText("#4, Anna L. mentioned you")).toBeTruthy();
+  expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
 });
 
 it("has nothing to set aside where nobody waits for you", () => {
@@ -460,7 +466,9 @@ it("stays on the discussion you write to when a read no longer has it, until you
   field().focus();
   fireEvent.change(field(), { target: { value: "In the " } });
   becomes(ALL.slice(1));
-  expect(screen.getByRole("region", { name: "Item 1" }).textContent).toContain("#1, no longer among your discussions");
+  expect(screen.getByRole("region", { name: "Item 1" }).textContent).toContain(
+    "Item 1No longer among your discussions",
+  );
   expect(document.activeElement).toBe(field());
   expect(field().value).toBe("In the ");
   fireEvent.keyDown(field(), { key: "Escape" });
@@ -713,4 +721,34 @@ it("gives the list from 30 to 65% of the view with its divider, and half again o
   expect(list()).toBe("65%");
   fireEvent.doubleClick(divider());
   expect(list()).toBe("50%");
+});
+
+it("says over the list how many wait for your answer and since when, or how many answers you wait for", () => {
+  const lead = (items: Discussion[]) => {
+    cleanup();
+    show(read(items));
+    const sentence = screen.getByRole("heading", { level: 2, name: /for your answer\.$/ });
+    return [sentence.textContent, sentence.nextSibling?.textContent ?? null];
+  };
+  const first = discussion(1, "you", [comment(1, anna, "In which language?", 2)]);
+  const quiet = discussion(2, "nobody", [comment(1, anna, "Shipped", 3)]);
+  const asked = discussion(3, "others", [comment(1, you, "Has legal answered?", 26)]);
+  // Today's is named by its time, as the clock on this machine shows it.
+  const at = new Date(NOW - 2 * HOUR).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  expect(lead([first, quiet])).toEqual(["1 waits for your answer.", `Since ${at}.`]);
+  expect(lead([discussion(5, "you", [comment(1, anna, "And this?", 24)]), first])).toEqual([
+    "2 wait for your answer.",
+    "The oldest since yesterday.",
+  ]);
+  // A comment Azure DevOps gave no time: the sentence leaves out since when.
+  expect(lead([{ ...first, comment: { ...first.comment, created: "" } }])).toEqual(["1 waits for your answer.", null]);
+  expect(lead([quiet, asked])).toEqual(["Nothing waits for your answer.", "You wait for 1 answer."]);
+  expect(lead([quiet])).toEqual(["Nothing waits for your answer.", null]);
+});
+
+it("names the picked discussion's item over it: its number, type and, once the item is read, its state", async () => {
+  showReplies();
+  const head = () => screen.getByRole("region", { name: "Item 1" }).querySelector("header")?.textContent;
+  expect(head()).toBe("#1 · TaskOpen↵Item 1");
+  await waitFor(() => expect(head()).toBe("#1 · Task · NewOpen↵Item 1"));
 });

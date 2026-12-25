@@ -28,6 +28,9 @@
   padding: 0;
   list-style: none;
 }
+.kd-threads-list > .kd-work-sum {
+  padding: 0 var(--space-3);
+}
 .kd-threads-list h3 {
   display: flex;
   align-items: center;
@@ -63,11 +66,15 @@
   margin: var(--space-half) 0 0;
   overflow-wrap: anywhere;
 }
-.kd-thread-row .kd-item-note {
-  display: -webkit-box;
+/* Two lines at most (board threads-long): the title and the last words are each cut to one. */
+.kd-thread-row .kd-item-note,
+.kd-thread-title {
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-thread-top > .kd-item-mono {
+  flex: none;
 }
 .kd-thread-top {
   display: flex;
@@ -83,7 +90,6 @@
   color: var(--fg);
   font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
   text-align: left;
-  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .kd-thread-title:focus-visible {
@@ -126,26 +132,36 @@
 .kd-threads-quiet[aria-expanded="true"] > svg {
   transform: rotate(90deg);
 }
+/* The section's panel (DESIGN.md, "Panel of the picked item"), wider here. */
 .kd-thread {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--surface-raised);
 }
 .kd-thread-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+}
+.kd-thread-head > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-thread-head > div > .kd-list-number {
+  flex: 1;
+  min-width: 0;
+}
+.kd-thread-head > .kd-item-note {
+  margin: 0;
 }
 .kd-thread-head h2 {
   margin: 0;
   font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
   overflow-wrap: anywhere;
-}
-.kd-thread-head > button {
-  flex: none;
 }
 .kd-thread-comments {
   flex: 1;
@@ -226,7 +242,8 @@
   margin: var(--space-3) 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-3);
-  background: var(--surface-raised);
+  /* A step up from the panel it stands on. */
+  background: var(--surface-high);
 }
 .kd-thread-short > p:not(.kd-write-by) {
   margin: 0;

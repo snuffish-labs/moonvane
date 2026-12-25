@@ -1097,7 +1097,7 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV6.** The sprint board sized by what its columns hold
   ([#1680](https://github.com/snuffish-labs/moonvane/issues/1680)).
 
-- **DV7.** Threads as one-line rows beside the discussion
+- ✓ **DV7.** Threads as one-line rows beside the discussion
   ([#1681](https://github.com/snuffish-labs/moonvane/issues/1681)).
 
 - **DV8.** All items as a one-line table
