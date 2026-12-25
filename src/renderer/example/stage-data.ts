@@ -108,7 +108,7 @@ export function refreshes(id: string, path: string, value: unknown): void {
   feeds(id, path, value);
 }
 
-export const FLOW = `surface "flow" title="How an order ships" slot=stage {
+const FLOW = `surface "flow" title="How an order ships" slot=stage {
   diagram label="From the shop to the door" """
 flowchart TD
   paid([Order paid]) --> stock{In stock?}
@@ -136,7 +136,7 @@ const LATE = `surface "late" title="Late orders last week" slot=stage {
 export const flow = () => surface(FLOW);
 export const late = () => surface(LATE, { week: WEEK });
 
-export const HEADER = `surface "header" title="The shop's header" slot=stage wait=true {
+const HEADER = `surface "header" title="The shop's header" slot=stage wait=true {
   options layout=columns mixable=true {
     option "roomy" title="Two rows" pros=["Room for every category"] {
       part "menu" { text "Coffee · Brewers · Cups · Gifts" }
