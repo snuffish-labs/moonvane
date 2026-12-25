@@ -209,6 +209,57 @@
   font-size: var(--text-md);
   line-height: var(--leading-read);
 }
+/* A long text without headings shows its first lines (Show all is under it). */
+.kd-item-read[data-cut] {
+  max-height: calc(var(--text-md) * var(--leading-read) * 8);
+  overflow: hidden;
+}
+/* A long description's headings, each a line to unfold (board item-folded). */
+.kd-item-folds {
+  max-width: var(--item-text);
+  margin: 0;
+  padding: 0;
+  border-bottom: var(--rule) solid var(--line);
+  list-style: none;
+}
+.kd-item-folds > li {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-item-unfold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--space-8);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--text-md) / var(--leading-md) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-item-unfold:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-item-unfold > :not(.kd-item-note) {
+  flex: none;
+}
+.kd-item-unfold > b {
+  font-weight: 600;
+}
+.kd-item-unfold > .kd-item-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Under its heading's words, past the chevron. */
+.kd-item-folds .kd-item-read {
+  padding: 0 0 var(--space-3) calc(var(--icon-sm) + var(--space-2));
+}
 .kd-item-tile {
   margin: 0;
   padding: var(--space-1) var(--space-4);

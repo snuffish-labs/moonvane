@@ -23,7 +23,18 @@ import {
   team,
   withColumns,
 } from "./devops-data.js";
-import { FOLLOWS, HELLO, ITEMS, itemData, readsOf, session, story, WAITS, work } from "./item-data.js";
+import {
+  FOLLOWS,
+  HELLO,
+  ITEMS,
+  itemData,
+  LONG_DESCRIPTION,
+  readsOf,
+  session,
+  story,
+  WAITS,
+  work,
+} from "./item-data.js";
 import { brokenLabels } from "./labels.js";
 import { settingsStub, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -93,6 +104,15 @@ const toEdit = async (p: Page) => {
   await ready(p);
   await p.keyboard.press("i");
   await p.getByRole("textbox", { name: "The description of #9012" }).waitFor();
+};
+const long: BridgeData = {
+  ...items,
+  items: { ...items.items, 9012: { ...ITEMS.item, description: LONG_DESCRIPTION } },
+};
+const toLong = async (p: Page) => {
+  await retries(p);
+  await ready(p);
+  await p.getByRole("button", { name: /^How to test/ }).waitFor();
 };
 const toStart = async (p: Page) => {
   await toItem(ITEMS["item-task"].title)(p);
@@ -314,6 +334,15 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       await toMove(p);
       await p.keyboard.press("Meta+Enter");
       await p.getByRole("combobox", { name: "Resolved Reason" }).waitFor();
+    },
+  },
+  { board: "item-folded", data: long, open: toLong },
+  {
+    board: "item-unfolded",
+    data: long,
+    open: async (p) => {
+      await toLong(p);
+      await p.keyboard.press("ArrowRight");
     },
   },
   { board: "item-edit", data: items, open: toEdit },

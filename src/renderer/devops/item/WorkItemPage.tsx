@@ -46,6 +46,8 @@ import { ageSince, agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { Conflict } from "./Conflict.js";
 import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part, useEdits } from "./Edit.js";
+import { FoldedText } from "./Folded.js";
+import { foldOf } from "./folds.js";
 import { History } from "./History.js";
 import { MoveMenu, useChangeSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
@@ -503,9 +505,8 @@ function Description({ item, edit }: { item: WorkItemDetails; edit: ReactNode })
         </>
       }
     >
-      <div className="kd-item-read">
-        <RichText text={description} />
-      </div>
+      {/* What you unfolded goes with the text it was of. */}
+      <FoldedText key={description.text} text={description} />
     </Section>
   );
 }
@@ -591,6 +592,26 @@ function Body(props: {
 }
 
 const mac = navigator.userAgent.includes("Macintosh");
+
+/**
+ * → and ← on a long description, whose lines and Show all are marked `data-unfold`: → opens the line that has the
+ * focus, else the first that is folded, and ← folds it, else the last that is open; with ⇧ all of them. Whether there
+ * was one to press.
+ */
+function foldKey(e: KeyboardEvent, page: HTMLElement | null): boolean {
+  if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || e.repeat || !isOurs(e, page, e.shiftKey)) return false;
+  // With text marked, the arrows are the browser's: ⇧ with one makes the marking longer.
+  if (getSelection()?.isCollapsed === false) return false;
+  const open = e.key === "ArrowLeft";
+  const lines = [...(page?.querySelectorAll<HTMLElement>(`[data-unfold][aria-expanded="${open}"]`) ?? [])];
+  // The line that has the focus comes before the first or the last.
+  const own = e.target instanceof Element ? lines.filter((line) => line === e.target) : [];
+  const one = own.length > 0 ? own : open ? lines.slice(-1) : lines.slice(0, 1);
+  const pressed = e.shiftKey ? lines : one;
+  for (const line of pressed) line.click();
+  pressed[0]?.scrollIntoView?.({ block: "nearest" });
+  return pressed.length > 0;
+}
 
 /** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
 export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: number; keyed: boolean }) {
@@ -786,12 +807,27 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
 
 /** The page's keys, at its foot. */
 function Foot({ item, edits }: { item: WorkItemDetails | null; edits: Edits | undefined }) {
+  const description = item?.description ?? null;
+  const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
   return (
     <footer className="kd-work-foot">
       <span>
         <Kbd keys="S" />
         start with Claude
       </span>
+      {folds && (
+        <>
+          <span>
+            <Kbd keys="→" />
+            <Kbd keys="←" />
+            unfold, fold
+          </span>
+          <span>
+            <Kbd keys="⇧→" />
+            unfold all
+          </span>
+        </>
+      )}
       {!item?.readOnly && (
         <span>
           <Kbd keys="R" />
@@ -947,6 +983,7 @@ export function WorkItemPage(
     const onKey = (e: KeyboardEvent) => {
       // On a button or a link ↵ is its own.
       if (e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button")) return;
+      if (foldKey(e, root.current)) return e.preventDefault();
       if (windowKey(e, mac) === "r") again();
       else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]?.();
       else return;

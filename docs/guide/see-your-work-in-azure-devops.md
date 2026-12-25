@@ -75,6 +75,10 @@ and discussion, each with its name at the left. Beside them stand its state, spr
 item it is part of, its sessions, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
 shows what its parent item has to make true.
 
+A long description is folded: you see what stands before its first heading, then one line for each heading. Press → to
+open the next line and ← to fold the last one, with ⇧ all of them, or click a line. A long text without headings shows
+its first lines and **Show all**. Folding changes nothing in Azure DevOps.
+
 What waits for you stands first. When your build failed on the item, the page shows why. **Fix in a session** (S) starts
 a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
 When someone waits for your answer, their comment stands over the field where you write it. **Not now** (X) sets it aside.

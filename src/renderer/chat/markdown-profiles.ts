@@ -175,6 +175,16 @@ function blockText(node: BlockNode): string[] {
   }
 }
 
+/**
+ * A comment's lines as a reader sees them, without its marks: a paragraph is one line however its source wraps, and so
+ * is a point of a list, a row of a table and each line of a block of code.
+ */
+export function commentLines(source: string): string[] {
+  return parseMarkdown(source, COMMENT)
+    .children.flatMap((block) => (block.type === "code" ? block.value.split("\n") : blockText(block)))
+    .flatMap((line) => line.replace(/\s+/g, " ").trim() || []);
+}
+
 const RESULT_MAX = 100;
 
 /** A paragraph ends at the first blank line, so the rest of a reply, which can be long, isn't parsed. */

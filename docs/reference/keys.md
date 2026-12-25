@@ -217,6 +217,7 @@ walkthrough), ending with `?`, which opens this list.
 | P | Show or hide the earlier messages of a long discussion, in Threads |
 | E | Edit Claude's draft, on a work item's page and in Threads |
 | I | Edit the text of the work item, on its page |
+| → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |
 | X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page |

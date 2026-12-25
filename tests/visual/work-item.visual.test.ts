@@ -5,7 +5,18 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { itemData as data, FOLLOWS, HELLO, ITEMS, MOVED, session, story, WAITS, work } from "./item-data.js";
+import {
+  itemData as data,
+  FOLLOWS,
+  HELLO,
+  ITEMS,
+  LONG_DESCRIPTION,
+  MOVED,
+  session,
+  story,
+  WAITS,
+  work,
+} from "./item-data.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -288,6 +299,69 @@ it("sets an item's whole title under a short head, and a part's name beside its 
   expect(head).toEqual({ menu: "ActiveM", cut: true, within: true });
   await window.close();
 });
+
+it.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)(
+  "folds a long description to one line for each heading in %s, and unfolds them with the arrows",
+  async (mode, colorScheme) => {
+    const window = await browser.newPage({
+      colorScheme,
+      viewport: { width: 1440, height: 900 },
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const long = { ...data, items: { ...data.items, 9012: { ...ITEMS.item, description: LONG_DESCRIPTION } } };
+    await window.addInitScript(installBridge, long);
+    await window.goto(url);
+    await windowReady(window);
+    await window.keyboard.press("Meta+Shift+d");
+    await window.getByRole("button", { name: ITEMS.item.title }).click();
+    await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
+    await window.getByRole("button", { name: /^How to test/ }).waitFor();
+    await window.addScriptTag({ content: axe.source });
+    const serious = async () => {
+      const results = (await window.evaluate("axe.run('.kd-item')")) as axe.AxeResults;
+      return results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
+    };
+    const folds = () =>
+      window.evaluate(() =>
+        [...document.querySelectorAll(".kd-item-unfold")].map((line) => {
+          const words = line.querySelector(".kd-item-note");
+          return {
+            name: line.querySelector("b")?.textContent,
+            open: line.getAttribute("aria-expanded") === "true",
+            high: Math.round(line.getBoundingClientRect().height),
+            cut: words !== null && words.scrollWidth > words.clientWidth,
+            points: line.parentElement?.querySelectorAll("li").length,
+          };
+        }),
+      );
+    const line = (name: string, cut: boolean) => ({ name, open: false, high: 32, cut, points: 0 });
+    for (const width of [900, 1440]) {
+      await window.setViewportSize({ width, height: 900 });
+      // Every heading is one line as high as the others, however much is under it.
+      expect(await folds()).toEqual([
+        line("When to try again", true),
+        line("What the customer sees", true),
+        line("Out of scope", false),
+        line("How to test", true),
+      ]);
+      await window.screenshot({ path: resolve(shots, `item-folded-${width}-${mode}.png`) });
+    }
+    expect(await serious()).toEqual([]);
+    await window.keyboard.press("ArrowRight");
+    expect((await folds())[0]).toEqual({ name: "When to try again", open: true, high: 32, cut: false, points: 3 });
+    await window.screenshot({ path: resolve(shots, `item-unfolded-1440-${mode}.png`) });
+    await window.keyboard.press("Shift+ArrowRight");
+    expect((await folds()).map((part) => part.points)).toEqual([3, 2, 2, 4]);
+    expect(await serious()).toEqual([]);
+    await window.keyboard.press("Shift+ArrowLeft");
+    expect((await folds()).map((part) => part.open)).toEqual([false, false, false, false]);
+    await window.close();
+  },
+  60_000,
+);
 
 it("keeps a comment half written on an item while you are in Settings", async () => {
   const window = await browser.newPage({
