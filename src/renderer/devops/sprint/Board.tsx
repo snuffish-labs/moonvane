@@ -2,67 +2,22 @@
 // columns of the team's own taskboard. A task opens its page; M moves the picked one (plan DO12, board
 // sprint-board-move), which stays where it is until Azure DevOps has taken it.
 
-import { type Sprint, type SprintItem, type SprintWork, UNREACHABLE } from "@moonvane/azure-devops/protocol";
-import {
-  type ComponentProps,
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import type { ItemsBridge } from "../../../shared/ipc.js";
+import type { Sprint, SprintItem, SprintWork, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
-import { errorText } from "../../error-text.js";
-import { MoveMenu, useChangeSheet } from "../item/Move.js";
+import { ItemPanel } from "../ItemPanel.js";
+import { type Sending, useMoves, useWindow } from "../moves.js";
 import type { Place } from "../place.js";
+import { StateRing } from "../StateRing.js";
 import { boardOf, type Column } from "./board-columns.js";
 import { asksFor } from "./keys.js";
-import { TaskCard } from "./TaskCard.js";
-import { TaskPanel } from "./TaskPanel.js";
+import { Blocked, Person, TaskCard } from "./TaskCard.js";
 import "./board.css";
-
-const isOffline = (err: unknown) => errorText(err) === UNREACHABLE;
 
 /** From here on every column stands beside the others, and what is done shows. */
 const ULTRAWIDE = "(min-width: 2200px)";
 /** From here on the picked task stands beside the columns. */
 const BESIDE = "(min-width: 1440px)";
-
-function useWindow(width: string): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia(width).matches);
-  useEffect(() => {
-    const query = window.matchMedia(width);
-    const changed = () => setWide(query.matches);
-    query.addEventListener("change", changed);
-    return () => query.removeEventListener("change", changed);
-  }, [width]);
-  return wide;
-}
-
-export type Sending = {
-  items: Pick<
-    ItemsBridge,
-    "read" | "known" | "check" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
-  >;
-  /** A task may have moved, or be new. */
-  onSent: () => void;
-  onLate: (why: string) => void;
-};
-
-/** M on the picked task, whose item is read only then. */
-function MoveTask(props: Pick<ComponentProps<typeof MoveMenu>, "items" | "load" | "onPick" | "onClosed">) {
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: only keeps a click in the menu from opening the task.
-    <span className="kd-board-move" onClick={(e) => e.stopPropagation()}>
-      <MoveMenu button={button} {...props}>
-        Move
-      </MoveMenu>
-    </span>
-  );
-}
 
 type Shown = {
   organization: string;
@@ -70,7 +25,7 @@ type Shown = {
   onPick: (id: number) => void;
   onOpen: (task: SprintWork) => void;
   /** What moves a task, on its card; null while the panel has it. */
-  move: ((id: number) => ReactNode) | null;
+  move: ((key: WorkItemKey) => ReactNode) | null;
 };
 
 function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen, move }: Column & Shown) {
@@ -95,7 +50,7 @@ function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen,
                   organization={organization}
                   task={t}
                   picked={String(t.id) === picked}
-                  move={String(t.id) === picked && move?.(t.id)}
+                  move={String(t.id) === picked && move?.({ organization, id: t.id })}
                   onFocus={() => onPick(t.id)}
                   onOpen={() => {
                     onPick(t.id);
@@ -134,6 +89,23 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   to?.[Math.min(at, to.length - 1)]?.focus();
 }
 
+/** Who has the picked task, as the sprint says before the task is read. */
+function Has({ task: { assigned, blocked } }: { task: SprintWork }) {
+  return (
+    <>
+      {assigned ? (
+        <>
+          <Person person={assigned} />
+          <span aria-hidden="true">{assigned.me ? "You" : assigned.name}</span>
+        </>
+      ) : (
+        "Nobody has it"
+      )}
+      {blocked && <Blocked />}
+    </>
+  );
+}
+
 export function Board(props: {
   organization: string;
   sprint: Sprint;
@@ -167,34 +139,7 @@ export function Board(props: {
     [],
   );
   // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
-  const { ask, sheet } = useChangeSheet({
-    items: sending.items,
-    onChanged: (item) => {
-      sending.onSent();
-      // Main moves only an item it has read with this sign-in, so Try again needs it read.
-      sending.items.read(item).catch((err: unknown) => {
-        // Without network the move waits, which the DevOps area shows.
-        if (!isOffline(err)) sending.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`);
-      });
-    },
-    onLate: sending.onLate,
-    onClosed: toPicked,
-  });
-  const move = (id: number) => (
-    <MoveTask
-      items={sending.items}
-      load={() =>
-        sending.items.read({ organization, id }).catch(async (err: unknown) => {
-          // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
-          const known = isOffline(err) ? await sending.items.known({ organization, id }) : null;
-          if (known) return known.item;
-          throw err;
-        })
-      }
-      onPick={ask}
-      onClosed={toPicked}
-    />
-  );
+  const { move, sheet } = useMoves(sending, toPicked);
   const [first, ...middle] = open;
   const tile = (c: Column) => (
     <ColumnTile
@@ -247,12 +192,12 @@ export function Board(props: {
             )}
       </div>
       {task && (
-        <TaskPanel
+        <ItemPanel
           key={task.id}
-          {...{ organization, task, readAt, onOpen }}
-          items={sending.items}
-          move={move(task.id)}
-          onRest={toPicked}
+          item={{ organization, id: task.id, title: task.title }}
+          mark={<StateRing category={task.category} size={14} />}
+          who={<Has task={task} />}
+          {...{ readAt, onOpen }}
         />
       )}
       {sheet}

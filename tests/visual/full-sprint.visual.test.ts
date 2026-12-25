@@ -4,8 +4,9 @@ import { type Browser, chromium, type Locator } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { fullSprint, myWork, RECEIPT } from "./devops-data.js";
-import { ITEMS } from "./item-data.js";
+import { foundWork, fullSprint, myWork, RECEIPT } from "./devops-data.js";
+import { ITEMS, readsOf } from "./item-data.js";
+import { DRAFT, discussions, THREADS } from "./thread-data.js";
 
 /**
  * The Sprint tab with a sprint as full as a real one: long titles, a long sprint name, and lists and code in a
@@ -35,11 +36,21 @@ afterAll(async () => {
 });
 
 const now = Date.now();
+const sprint = fullSprint(now);
+const found = foundWork(now);
 const data: BridgeData = {
   ...{ past: [], decisions: "[]", sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
   work: myWork(now),
-  sprint: fullSprint(now),
-  items: { 90500: { ...ITEMS["item-task"], id: 90500, description: RECEIPT } },
+  discussions: discussions(THREADS.slice(0, 1)),
+  drafts: { 9012: DRAFT },
+  sprint,
+  found,
+  items: {
+    ...readsOf(sprint.sprint?.items),
+    ...readsOf(found.items),
+    90500: { ...ITEMS["item-task"], id: 90500, description: RECEIPT },
+    9012: ITEMS.item,
+  },
 };
 
 /** The Sprint tab of a window this wide, as its board or its items. */
@@ -99,6 +110,132 @@ describe("the head and the keys of DevOps", () => {
     await page.getByRole("tab", { name: /^My work/ }).click();
     await head.getByRole("button", { name: /^Stand-up/ }).waitFor();
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+    await page.close();
+  });
+});
+
+/** A tab of DevOps in a window this wide. */
+async function tabAt(width: number, tab: "My work" | "Sprint" | "All items", colorScheme: "dark" | "light" = "dark") {
+  if (tab === "Sprint") return sprintAt(width, "items", colorScheme);
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    colorScheme,
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  page.setDefaultTimeout(10_000);
+  await page.addInitScript(installBridge, withEntries(data));
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Meta+Shift+d");
+  // DevOps opens on My work, with the focus on its picked row.
+  if (tab !== "My work") await page.getByRole("tab", { name: tab }).click();
+  await page.getByRole("tabpanel", { name: tab }).locator(".kd-list-title").first().waitFor();
+  return page;
+}
+
+describe("the picked item beside its list", () => {
+  it.concurrent.each([
+    ["My work", "dark"],
+    ["My work", "light"],
+    ["Sprint", "dark"],
+    ["Sprint", "light"],
+    ["All items", "dark"],
+    ["All items", "light"],
+  ] as const)(
+    "stands beside %s at 1440 px, %s, as tall as the tab while the list scrolls",
+    async (tab, colorScheme) => {
+      const page = await tabAt(1440, tab, colorScheme);
+      const main = page.getByRole("tabpanel", { name: tab });
+      const panel = main.getByRole("complementary");
+      await panel.getByRole("heading", { name: "Description" }).waitFor();
+      await page.screenshot({
+        path: resolve(shots, `panel-${tab.toLowerCase().replace(" ", "-")}-${colorScheme}.png`),
+      });
+      const boxes = async () => {
+        const [tabBox, panelBox] = [await main.boundingBox(), await panel.boundingBox()];
+        if (!tabBox || !panelBox) throw new Error("The tab and its panel have no boxes");
+        return { tab: tabBox, panel: panelBox };
+      };
+      const first = await boxes();
+      expect(first.panel).toEqual({
+        x: first.tab.x + first.tab.width - 400,
+        y: first.tab.y,
+        width: 400,
+        height: first.tab.height,
+      });
+      // The page's own parts start where they do without the panel.
+      const top = await main.locator(".kd-work-page > :not(.kd-item-panel)").first().boundingBox();
+      expect(top && top.y - first.tab.y).toBe(16);
+      // The list ends where the panel starts, and nothing scrolls sideways.
+      const list = await main.locator(".kd-list").first().boundingBox();
+      expect(list && list.x + list.width).toBeLessThanOrEqual(first.panel.x);
+      expect(list?.width).toBeGreaterThanOrEqual(600);
+      expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+      await main.evaluate((m) => m.scrollTo(0, m.scrollHeight));
+      expect((await boxes()).panel).toEqual(first.panel);
+      // J and K move the pick and the panel follows; Enter opens the page as before.
+      const picked = await panel.getAttribute("aria-label");
+      await page.keyboard.press("j");
+      await expect.poll(() => panel.getAttribute("aria-label")).not.toBe(picked);
+      await page.keyboard.press("k");
+      await expect.poll(() => panel.getAttribute("aria-label")).toBe(picked);
+      await page.keyboard.press("Enter");
+      await page.getByRole("complementary", { name: "Details" }).waitFor();
+      await page.close();
+    },
+  );
+
+  it.concurrent("stands beside the board too, with the same width", async () => {
+    const page = await sprintAt(1440, "board");
+    const panel = page.getByRole("complementary");
+    await panel.getByRole("button", { name: /^Open/ }).waitFor();
+    const main = await page.getByRole("tabpanel").boundingBox();
+    expect(await panel.boundingBox()).toEqual(
+      main && { x: main.x + main.width - 400, y: main.y, width: 400, height: main.height },
+    );
+    await page.close();
+  });
+
+  it.concurrent.each(["My work", "Sprint", "All items"] as const)("gives way in %s at 1000 px", async (tab) => {
+    const page = await tabAt(1000, tab);
+    expect(await page.getByRole("complementary").count()).toBe(0);
+    await page.close();
+  });
+
+  it.concurrent("keeps its room when the picked row has no item, so no row moves", async () => {
+    const page = await tabAt(1440, "Sprint");
+    const row = page.getByRole("tabpanel").locator(".kd-list-title").first();
+    await page.getByRole("complementary").waitFor();
+    // The focus scrolls the list down to the line; sideways nothing moves.
+    const across = async () => {
+      const box = await row.boundingBox();
+      return box && [box.x, box.width];
+    };
+    const before = await across();
+    await page.getByRole("button", { name: /^\d+ done/ }).focus();
+    await page.getByText("What is done shows when you open this line.").waitFor();
+    expect(await page.getByRole("complementary").count()).toBe(0);
+    expect(await across()).toEqual(before);
+    await page.close();
+  });
+
+  it.concurrent("gives way when a wider sidebar leaves the list too little room", async () => {
+    const page = await tabAt(1280, "All items");
+    await page.getByRole("complementary").waitFor();
+    const edge = page.getByRole("separator", { name: /^Resize sidebar/ });
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => page.getByRole("complementary").count()).toBe(0);
+    await page.close();
+  });
+
+  it.concurrent("is wider in the widest window", async () => {
+    const page = await tabAt(2200, "Sprint");
+    const panel = page.getByRole("complementary");
+    await panel.getByRole("heading", { name: "Description" }).waitFor();
+    expect((await panel.boundingBox())?.width).toBe(480);
+    await page.screenshot({ path: resolve(shots, "panel-sprint-2200.png") });
     await page.close();
   });
 });

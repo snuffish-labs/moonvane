@@ -50,8 +50,10 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
+import { type Beside, BesideContext, ItemPanel, useBeside, useRoom } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
+import { useMoves } from "./moves.js";
 import { OldRow, useLetGo } from "./OldRow.js";
 import { OutboxBand, useOutbox } from "./Outbox.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
@@ -228,6 +230,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
+  const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
   const groups = groupWork(mine, now, sessions, builds, kept);
   const rows = groups.flatMap(keysOf);
@@ -359,6 +362,22 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
           </ListGroup>
         ))}
       </GroupedList>
+      {/* The widest window shows the whole item beside the list instead. */}
+      {room && !wide && shown && (
+        <ItemPanel
+          key={keyOf(shown)}
+          item={openOf(shown)}
+          mark={<TypeIcon type={shown.type} />}
+          readAt={readAt}
+          onOpen={(next) => (keyOf(next) === keyOf(shown) ? onOpen(next) : onOpen(openOf(shown), next))}
+        />
+      )}
+      {/* Its room stays, so the rows don't move under the pointer as the pick goes to an item and back. */}
+      {room && !wide && !shown && (
+        <div className="kd-item-panel">
+          <p className="kd-item-note">This build is for none of your items.</p>
+        </div>
+      )}
     </div>
   );
   // The list keeps its place in the tree as the window widens, so its row keeps the focus.
@@ -716,6 +735,10 @@ function useReads(
   return { shown, sprint, all, ...tabs[shown] };
 }
 
+/** Your part in an item's discussion, when the sync read one. */
+const threadIn = (discussions: Discussions, item: WorkItemKey) =>
+  (discussions.state === "synced" && discussions.items.find((d) => keyOf(d) === keyOf(item))) || null;
+
 /** What is yours of an item, on its page: its failed builds, how a session fixes one, and its discussion. */
 function forYou(
   item: WorkItemKey,
@@ -887,6 +910,17 @@ export function DevOpsView(
     onDraft: (change) => onAt((was) => ({ ...was, drafts: { ...was.drafts, [key]: change(was.drafts[key]) } })),
     onLate: onError,
   });
+  const toRow = useCallback(
+    () => view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
+    [],
+  );
+  const moves = useMoves({ items, onSent: readNow, onLate: onError }, toRow);
+  const beside: Beside = {
+    ...{ items, now, root: view, move: moves.move, draftingTo, onRest: toRow },
+    room: useRoom(view, !item),
+    threadOf: (key) => threadIn(discussions, key),
+    onSetAside: (waits) => onSetAside(waits, true),
+  };
   if (item)
     return (
       <Claude value={props.claude}>
@@ -935,48 +969,51 @@ export function DevOpsView(
       )}
       <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
       <Claude value={props.claude}>
-        <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
-          {shown === "all" && (
-            <AllItems
-              search={reads.all.search}
-              at={at.all}
-              now={now}
-              onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
-              onMore={reads.all.readMore}
-              onReadNow={readNow}
-              onSettings={() => onSignIn()}
-              onOpen={(next) => onOpen([next])}
-            />
-          )}
-          {shown === "sprint" && (
-            <SprintPage
-              state={state}
-              now={now}
-              place={at.place}
-              onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
-              look={look}
-              onLook={onLook}
-              onOpen={(next) => onOpen([next])}
-              onReadNow={readNow}
-              sending={{ items, onLate: onError }}
-              onGoTo={goTo}
-              sizes={sprint.sizes}
-              onPickTeam={() => onPicking(true)}
-              onAllItems={onAllItems}
-              onSettings={() => onSignIn()}
-            />
-          )}
-          {!read && (
-            <ReadPage
-              {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-              {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
-              onOpen={(...next) => onOpen(next)}
-              onTab={setTab}
-              {...actions}
-            />
-          )}
-        </div>
+        <BesideContext value={beside}>
+          <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
+            {shown === "all" && (
+              <AllItems
+                search={reads.all.search}
+                at={at.all}
+                now={now}
+                onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
+                onMore={reads.all.readMore}
+                onReadNow={readNow}
+                onSettings={() => onSignIn()}
+                onOpen={(next) => onOpen([next])}
+              />
+            )}
+            {shown === "sprint" && (
+              <SprintPage
+                state={state}
+                now={now}
+                place={at.place}
+                onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
+                look={look}
+                onLook={onLook}
+                onOpen={(next) => onOpen([next])}
+                onReadNow={readNow}
+                sending={{ items, onLate: onError }}
+                onGoTo={goTo}
+                sizes={sprint.sizes}
+                onPickTeam={() => onPicking(true)}
+                onAllItems={onAllItems}
+                onSettings={() => onSignIn()}
+              />
+            )}
+            {!read && (
+              <ReadPage
+                {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
+                {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
+                onOpen={(...next) => onOpen(next)}
+                onTab={setTab}
+                {...actions}
+              />
+            )}
+          </div>
+        </BesideContext>
       </Claude>
+      {moves.sheet}
       {standUp.sheet}
       {outbox.sheet}
       {readable && <Foot on={footOf(shown, state, look, opensIn(props, keep.kept))} />}

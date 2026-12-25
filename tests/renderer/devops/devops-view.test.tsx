@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  type Discussion,
   type Discussions,
   type ExplainedBuild,
   type FoundItem,
@@ -20,7 +21,6 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
   allSessions,
@@ -35,6 +35,7 @@ import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
+import { windowAt } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
@@ -342,6 +343,140 @@ function showBeside(work: Work) {
   const { rerender } = render(view(work));
   return { asked, later: (now: Work) => rerender(view(now)) };
 }
+
+const said = (text: string) => ({ format: "markdown" as const, text });
+
+it("shows the picked item in a panel beside My work when the window has room, and opens its page from there", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  const asked: number[] = [];
+  const task = { ...{ organization: "shop", type: "Task", assigned: null }, state: "Doing" };
+  show(read([item(1, 1), item(2, 2), item(3, 3)]), async ({ id }) => {
+    asked.push(id);
+    return details(id, {
+      ...{
+        description: said(`What ${id} says`),
+        assigned: { name: "Sam Nord", you: true },
+        sprint: "Payments\\Sprint 51",
+      },
+      related: {
+        parent: null,
+        children: [
+          { ...task, id: 11, title: "Alert rule", category: "inProgress" },
+          { ...task, id: 12, title: "Queue", state: "Done", category: "finished" },
+        ],
+        beside: [],
+      },
+    });
+  });
+  const panel = screen.getByRole("complementary", { name: "#1" });
+  expect(await within(panel).findByText("What 1 says")).toBeTruthy();
+  expect(within(panel).getByText("You · Sprint 51 · 1 of 2 tasks done")).toBeTruthy();
+  // Only what is left of it is listed.
+  expect(within(panel).getByRole("heading", { name: "Tasks, 1 left" })).toBeTruthy();
+  expect(within(panel).getByRole("button", { name: /Alert rule/ })).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: /Queue/ })).toBeNull();
+  // Only the widest window has the whole item beside the list.
+  expect(screen.queryByRole("region", { name: "#1" })).toBeNull();
+  // Moving on through the rows reads only the one it stops at.
+  fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
+  fireEvent.focus(screen.getByRole("button", { name: "Item 3" }));
+  expect(await screen.findByText("What 3 says")).toBeTruthy();
+  expect(asked).toEqual([1, 3]);
+  fireEvent.click(within(screen.getByRole("complementary", { name: "#3" })).getByRole("button", { name: /^Open/ }));
+  expect(screen.getByRole("heading", { name: "Item 3" })).toBeTruthy();
+  expect(screen.queryByRole("complementary", { name: "#3" })).toBeNull();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  // A task of it opens over the item, so Esc comes back to the item first.
+  fireEvent.click(await screen.findByRole("button", { name: /Alert rule/ }));
+  expect(screen.getByRole("button", { name: /^#3/ })).toBeTruthy();
+});
+
+it("has no panel beside My work in a narrow window, where Enter opens the page as before", () => {
+  vi.stubGlobal("matchMedia", windowAt(1000));
+  show(read([item(1, 1)]));
+  expect(screen.queryByRole("complementary")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Item 1" }));
+  expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
+});
+
+it("shows the comment that waits for you in the panel, with Not now on X and Move on M, each asking first", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  const created = new Date(NOW - 2 * 3_600_000).toISOString();
+  const waits: Discussion = {
+    ...{ organization: "shop", project: "Payments", id: 1, type: "Task", title: "Item 1", waits: "you" },
+    comments: [{ id: 1, author: { name: "Anna Lind" }, text: said("In which language?"), created, edited: false }],
+    with: { name: "Anna Lind" },
+    comment: { id: 1, author: { name: "Anna Lind" }, text: "In which language?", created },
+    url: "https://dev.azure.com/shop/Payments/_workitems/edit/1",
+    mention: "old",
+  };
+  const onSetAside = vi.fn();
+  const states = vi.fn(async () => [{ name: "In test", category: "inProgress" as const }]);
+  const move = vi.fn();
+  const sprints = async () => [];
+  const items = { ...ITEMS, read: async ({ id }: WorkItemKey) => details(id), states, sprints, move };
+  const at = new Date(NOW).toISOString();
+  render(
+    <View
+      work={read([item(1, 1), item(2, 2)])}
+      now={NOW}
+      items={items}
+      {...OTHERS}
+      discussions={{
+        ...{ state: "synced", at, items: [waits], failures: [] },
+        ...{ error: null, signInRefused: false, offline: false, next: null },
+      }}
+      onSetAside={onSetAside}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+    />,
+  );
+  const panel = screen.getByRole("complementary", { name: "#1" });
+  expect(within(panel).getByText("In which language?")).toBeTruthy();
+  // The other row has no discussion, so nothing waits beside it.
+  fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
+  expect(screen.queryByText("In which language?")).toBeNull();
+  const row = screen.getByRole("button", { name: "Item 1" });
+  act(() => row.focus());
+  // A click in the field to answer stays there; one anywhere else in the panel gives the keys back to the list.
+  const field = await within(screen.getByRole("complementary", { name: "#1" })).findByRole("textbox");
+  fireEvent.mouseDown(field);
+  act(() => field.focus());
+  fireEvent.mouseUp(field);
+  expect(document.activeElement).toBe(field);
+  fireEvent.mouseDown(screen.getByText("In which language?"));
+  fireEvent.mouseUp(document.body);
+  expect(document.activeElement).toBe(row);
+  await act(async () => void fireEvent.keyDown(row, { key: "m" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
+  const sheet = screen.getByRole("dialog", { name: "Move #1 to In test" });
+  expect(move).not.toHaveBeenCalled();
+  fireEvent.click(within(sheet).getByRole("button", { name: /^Cancel/ }));
+  await waitFor(() => expect(document.activeElement).toBe(row));
+  fireEvent.keyDown(row, { key: "x" });
+  expect(onSetAside).toHaveBeenCalledWith(waits, true);
+});
+
+it("shows the picked item beside All items too", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  const one = (id: number): FoundItem => ({
+    ...{ organization: "shop", project: "Payments", id, type: "Bug", title: `Refund ${id}`, state: "New" },
+    ...{ category: "proposed", sprint: "Payments", parent: null, assigned: null, url: "https://dev.azure.com/x" },
+    ...{ created: new Date(NOW).toISOString(), changed: new Date(NOW).toISOString() },
+  });
+  show(
+    read([]),
+    async ({ id }) => details(id, { description: said(`What ${id} says`) }),
+    async () => ({ team, total: 2, old: null, items: [one(1), one(2)], rest: [] }),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "All items" }));
+  expect(await screen.findByText("What 1 says")).toBeTruthy();
+  fireEvent.focus(screen.getByRole("button", { name: "Refund 2" }));
+  expect(await within(screen.getByRole("complementary", { name: "#2" })).findByText("What 2 says")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
+  expect(screen.getByRole("heading", { name: "Refund 2" })).toBeTruthy();
+});
 
 it("reads the item beside the list again when the list was read again", async () => {
   const { asked, later } = showBeside(read([item(1, 1)]));
@@ -874,6 +1009,16 @@ it("lists a failed build that is for none of your items by its branch, also when
   expect(screen.getByText("The error path logs them.")).toBeTruthy();
   fireEvent.keyDown(title, { key: "s" });
   expect(onFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 5 }), expect.anything(), null);
+});
+
+it("keeps the panel's room beside a build that is for none of your items, and says so", () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));
+  expect(screen.getByText("This build is for none of your items.")).toBeTruthy();
+  expect(screen.queryByRole("complementary")).toBeNull();
+  fireEvent.focus(screen.getByRole("button", { name: "Item 1" }));
+  expect(screen.queryByText("This build is for none of your items.")).toBeNull();
+  expect(screen.getByRole("complementary", { name: "#1" })).toBeTruthy();
 });
 
 it("moves an item whose build failed to With Claude once a session is open for it", () => {

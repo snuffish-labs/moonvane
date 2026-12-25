@@ -12,6 +12,7 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGro
 import { Avatar } from "../../pulls/Avatar.js";
 import { useNear } from "../../review/near.js";
 import { sprintOf, type TabWords } from "../groups.js";
+import { ItemPanel, useBeside } from "../ItemPanel.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { AllAt } from "../place.js";
 import { Reading } from "../Reading.js";
@@ -109,9 +110,12 @@ function Found(props: {
   onPick: (id: number) => void;
   onMore: () => void;
   onOpen: (item: OpenItem) => void;
+  /** When the items were read, so the picked one is as new as its row. */
+  readAt: string;
 }) {
-  const { asked, work, more, now, picked, onPick, onMore, onOpen } = props;
+  const { asked, work, more, now, picked, onPick, onMore, onOpen, readAt } = props;
   const startKey = useStartKey();
+  const room = useBeside();
   const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
   return (
     <>
@@ -147,6 +151,15 @@ function Found(props: {
         </ListGroup>
       </GroupedList>
       {work.rest.length > 0 && <More key={work.rest.length} more={more} onMore={onMore} />}
+      {room && shown && (
+        <ItemPanel
+          key={shown.id}
+          item={{ organization: work.team.organization, id: shown.id, title: shown.title }}
+          mark={<TypeIcon type={shown.type} />}
+          readAt={readAt}
+          onOpen={onOpen}
+        />
+      )}
     </>
   );
 }
@@ -279,6 +292,7 @@ export function AllItems(props: {
               onPick={(picked) => onAt({ picked })}
               onMore={onMore}
               onOpen={onOpen}
+              readAt={search.at}
             />
           ) : (
             search.asked.words && (

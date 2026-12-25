@@ -23,8 +23,11 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
 shows the state by your team's own name, the sprint and when the item last changed.
 
-Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
-the item you are on also shows beside the list.
+Move with J and K, and press ↵ or click to open an item. When there is room, from a window about 1280 pixels wide, the
+item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the
+comment that waits for you with a field to answer it, the tasks that are left and its description. S starts a session
+on it and M moves it, after you approve the move on its sheet. In a window at least 2000 pixels wide, **My work**
+shows the whole item beside the list instead.
 
 Drag the edge between a list and what stands beside it to give either more room, here and in **Threads**, and the edge of an
 item's details the same way. A double-click puts it back.

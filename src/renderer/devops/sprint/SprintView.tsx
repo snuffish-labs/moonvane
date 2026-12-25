@@ -10,13 +10,15 @@ import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { ItemPanel, useBeside } from "../ItemPanel.js";
 import { type Found, TasksSheet } from "../item/Tasks.js";
+import type { Sending } from "../moves.js";
 import type { Place } from "../place.js";
 import { RowToggle } from "../RowToggle.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
-import { Board, type Sending } from "./Board.js";
+import { Board } from "./Board.js";
 import { asksFor, isKey } from "./keys.js";
 import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
 import { Blocked, Person, TaskCard } from "./TaskCard.js";
@@ -168,7 +170,8 @@ function Pace({ label, done, all }: { label: string; done: number; all: number }
 }
 
 function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number; sending: Sending }) {
-  const { organization, sprint, items, outlook, now, place, onPlace, onOpen, sending } = props;
+  const { organization, sprint, items, outlook, now, place, onPlace, onOpen, sending, readAt } = props;
+  const room = useBeside();
   const [splitting, setSplitting] = useState<SprintItem | null>(null);
   // What you made of each suggestion, for when its sheet opens again.
   const [splits, setSplits] = useState<Record<number, Found | null>>({});
@@ -257,6 +260,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
     />
   );
   const groupsShown = [...groups, { title: "Done", items: doneShown ? done : [] }].filter((g) => g.items.length > 0);
+  const beside = room && items.find((i) => String(i.id) === shown);
   return (
     <>
       <div className="kd-sprint-top">
@@ -292,6 +296,20 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
           )}
         </GroupedList>
       </div>
+      {beside && (
+        <ItemPanel
+          key={beside.id}
+          item={{ organization, id: beside.id, title: beside.title }}
+          mark={<TypeIcon type={beside.type} />}
+          {...{ readAt, onOpen }}
+        />
+      )}
+      {/* Its room stays, so the rows don't move under the pointer as the pick goes to an item and back. */}
+      {room && !beside && (
+        <div className="kd-item-panel">
+          <p className="kd-item-note">What is done shows when you open this line.</p>
+        </div>
+      )}
       {splitting && (
         <TasksSheet
           item={{ organization, id: splitting.id, title: splitting.title }}

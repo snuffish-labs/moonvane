@@ -1,7 +1,7 @@
 /* DevOps' Sprint tab (docs/design/README.md, "DevOps"; boards sprint-no-hours, sprint-mine, sprint-empty). */
 .kd-work-page.kd-sprint {
+  --page-gap: var(--space-4);
   flex: 1;
-  gap: var(--space-4);
   box-sizing: border-box;
 }
 .kd-sprint > .kd-empty {

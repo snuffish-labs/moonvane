@@ -23,7 +23,7 @@ import {
   team,
   withColumns,
 } from "./devops-data.js";
-import { FOLLOWS, HELLO, ITEMS, itemData, session, story, WAITS, work } from "./item-data.js";
+import { FOLLOWS, HELLO, ITEMS, itemData, readsOf, session, story, WAITS, work } from "./item-data.js";
 import { brokenLabels } from "./labels.js";
 import { settingsStub, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -67,8 +67,9 @@ const [build] = builds.state === "synced" ? builds.items : [];
 if (!build?.step || "error" in build.step) throw new Error("The failed build has no step that failed");
 const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: cwd, discussions: true }) }, null);
 
-/** Opens an item from My work. */
-const toItem = (title: string) => (p: Page) => p.getByRole("button", { name: title, exact: true }).click();
+/** Opens an item from My work's list; the panel beside it may name the same item as a task. */
+const toItem = (title: string) => (p: Page) =>
+  p.locator(".kd-list").getByRole("button", { name: title, exact: true }).click();
 const retries = toItem(story.title);
 const items: BridgeData = {
   ...itemData,
@@ -140,6 +141,7 @@ const mine: BridgeData = {
   builds: failedBuild(now, [9052]),
   discussions: discussions(THREADS),
   sprint: sprint51(now),
+  items: { ...readsOf(myWork(now).items), 9012: ITEMS.item, 9052: ITEMS["item-bug"] },
   sessions: [
     {
       ...session("1", "Stop retries on cancel"),
@@ -148,7 +150,12 @@ const mine: BridgeData = {
   ],
   standUp: standUp(now),
 };
-const mineReady = (p: Page) => p.getByRole("heading", { name: "Needs you, 1", exact: true }).waitFor();
+/** The picked item is read, beside the list. */
+const beside = (p: Page) => p.getByRole("complementary").getByRole("heading", { name: "Description" }).waitFor();
+const mineReady = async (p: Page) => {
+  await p.getByRole("heading", { name: "Needs you, 1", exact: true }).waitFor();
+  await beside(p);
+};
 /** Opens a row of My work in place. */
 const toRow = (title: RegExp) => async (p: Page) => {
   await p.getByRole("button", { name: title }).focus();
@@ -164,16 +171,19 @@ const toBoard = async (p: Page) => {
 /** The first task, which the board picks, is one with a text and a parent. */
 const inSprint = (sprint: SprintFound): BridgeData => ({
   ...{ ...base, sprint, sprintSizes: SIZES },
-  items: { 90402: { ...ITEMS["item-task"], id: 90402 } },
+  items: { ...readsOf(sprint.sprint?.items), 90402: { ...ITEMS["item-task"], id: 90402 } },
 });
 const atSprint = async (p: Page) => {
   await toSprint(p);
   await p.getByRole("button", { name: /^Sprint: / }).waitFor();
 };
-const all: BridgeData = { ...base, sprint: sprint51(now), found: foundWork(now) };
+const all: BridgeData = {
+  ...{ ...base, sprint: sprint51(now), found: foundWork(now) },
+  items: readsOf(foundWork(now).items),
+};
 const toAll = async (p: Page, words = "", found?: RegExp) => {
   await p.getByRole("tab", { name: "All items" }).click();
-  if (!found) return;
+  if (!found) return beside(p);
   await p.getByRole("textbox", { name: "Find by words or number" }).fill(words);
   await p.getByRole("heading", { name: found }).waitFor();
 };
@@ -428,6 +438,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     open: async (p) => {
       await atSprint(p);
       await p.keyboard.press("l");
+      await beside(p);
     },
   },
   {

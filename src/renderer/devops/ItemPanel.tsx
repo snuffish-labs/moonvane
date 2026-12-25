@@ -1,0 +1,251 @@
+// The picked item beside its list, the same in every tab of DevOps (boards my-work, sprint, sprint-board, all-items):
+// what it is, what starts and moves it, the comment that waits for you, its tasks and what it says.
+
+import type {
+  Discussion,
+  NearItem,
+  RichText as Text,
+  WorkItemDetails,
+  WorkItemKey,
+} from "@moonvane/azure-devops/protocol";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { ItemsBridge } from "../../shared/ipc.js";
+import { Button } from "../../ui/components/Button.js";
+import { sprintOf } from "./groups.js";
+import { type Drafting, Reply } from "./item/Reply.js";
+import { listOf, RichText } from "./item/RichText.js";
+import { Asked, useAsked } from "./item/WaitsHere.js";
+import { CriterionRing, Near, type OpenItem, Person, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
+import { useWindow } from "./moves.js";
+import { isOurs } from "./ours.js";
+import { threadKey } from "./place.js";
+import { ItemMark, StartButton } from "./with-claude.js";
+import "./item-panel.css";
+
+/** What the panel has from the view around it, whichever tab shows it. */
+export type Beside = {
+  /** Whether a list has room for the panel beside it. */
+  room: boolean;
+  items: ItemsBridge;
+  now: number;
+  /** The view, whose keys the panel answers to. */
+  root: RefObject<HTMLElement | null>;
+  /** What moves an item. Its sheet is the view's, so a read that takes the row away leaves the sheet as it is. */
+  move: (item: WorkItemKey) => ReactNode;
+  /** Your part in an item's discussion, when you have one. */
+  threadOf: (item: WorkItemKey) => Discussion | null;
+  draftingTo: (key: string) => Drafting;
+  /** Not now to the comment that waits. */
+  onSetAside: (thread: Discussion) => void;
+  /** Gives the focus back to the picked row. */
+  onRest: () => void;
+};
+
+export const BesideContext = createContext<Beside | null>(null);
+
+/** The view's least width for a list of about 640px beside the panel: what a 1280px window leaves beside the sidebar. */
+const LEAST = 1040;
+
+/** Whether the view has room for the panel beside a list, kept current as the window or the sidebar is resized. */
+export function useRoom(root: RefObject<HTMLElement | null>, shown: boolean): boolean {
+  const window1280 = useWindow("(min-width: 1280px)");
+  const [fits, setFits] = useState<boolean | null>(null);
+  // Before the first paint, so a list beside a wide sidebar doesn't show the panel first.
+  useLayoutEffect(() => {
+    const el = shown ? root.current : null;
+    if (!el) return;
+    // A view that isn't shown has no width: it keeps what it had.
+    const measure = () => el.offsetWidth > 0 && setFits(el.offsetWidth >= LEAST);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [root, shown]);
+  // Until it is measured, by the window alone.
+  return fits ?? window1280;
+}
+
+/** Whether the list that asks has room for its picked item beside it. */
+export const useBeside = (): boolean => useContext(BesideContext)?.room ?? false;
+
+function Parent({
+  parent,
+  onOpen,
+}: {
+  parent: NearItem & { criteria: Text | null };
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { organization, id, title, criteria } = parent;
+  const wanted = criteria && (listOf(criteria) ?? [criteria]);
+  return (
+    <section>
+      <h3 className="kd-item-caps">From #{id}</h3>
+      <button type="button" className="kd-item-link" onClick={() => onOpen({ organization, id, title })}>
+        {title}
+      </button>
+      {wanted && (
+        <ul aria-label="What it has to make true">
+          {wanted.map((text, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two criteria may say the same, and they don't move.
+            <li key={i}>
+              <CriterionRing state="notStarted" />
+              <RichText text={text} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const left = (tasks: NearItem[]) => tasks.filter((t) => t.category !== "finished");
+
+/** What the item's read adds to what its row says of it. */
+function Said({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenItem) => void }) {
+  const { description, related } = item;
+  const tasks = "error" in related ? [] : left(related.children);
+  return (
+    <>
+      {tasks.length > 0 && (
+        <section>
+          <h3 className="kd-item-caps">Tasks, {tasks.length} left</h3>
+          <Near items={tasks} onOpen={onOpen} />
+        </section>
+      )}
+      <section>
+        <h3 className="kd-item-caps">Description</h3>
+        {description ? <RichText text={description} /> : <p className="kd-item-note">No description.</p>}
+      </section>
+      {"error" in related ? (
+        <p className="kd-item-error">Couldn't read what it belongs to: {related.error}</p>
+      ) : (
+        related.parent && <Parent parent={related.parent} onOpen={onOpen} />
+      )}
+    </>
+  );
+}
+
+/** Who has it and where it is, once it is read. */
+function Who({ item }: { item: WorkItemDetails }) {
+  const { assigned, related } = item;
+  const tasks = "error" in related ? [] : related.children;
+  const facts = [
+    assigned ? (assigned.you ? "You" : assigned.name) : "Nobody has it",
+    sprintOf(item),
+    tasks.length > 0 && `${tasks.length - left(tasks).length} of ${tasks.length} tasks done`,
+  ];
+  return (
+    <>
+      {assigned && <Person person={assigned} />}
+      <span>{facts.filter(Boolean).join(" · ")}</span>
+    </>
+  );
+}
+
+/** Whether a key is for the item beside the list: one of the view's own, pressed on its row or with the focus nowhere. */
+const forPicked = (e: KeyboardEvent, view: HTMLElement | null) =>
+  !e.repeat &&
+  isOurs(e, view) &&
+  // A task under a sprint's item has the focus without being the picked row.
+  !(e.target instanceof Element && e.target.closest(".kd-sprint-stages"));
+
+/** M opens the panel's own Move, and X says Not now to the comment that waits. The list's own keys come first. */
+function useKeys(root: Beside["root"], panel: RefObject<HTMLElement | null>, notNow: (() => void) | null) {
+  const x = useRef(notNow);
+  x.current = notNow;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!forPicked(e, root.current)) return;
+      if (e.key === "m") panel.current?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
+      else if (e.key === "x" && x.current) x.current();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [root, panel]);
+}
+
+/** The other keys stay the list's. */
+export function ItemPanel(props: {
+  item: OpenItem;
+  /** What stands before its number: the ring of its state, or its type's icon. */
+  mark: ReactNode;
+  /** Who has it, where the list knows before the item is read. */
+  who?: ReactNode;
+  /** When the list was read, so the item is as new as its row. */
+  readAt: string;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { item, mark, who, readAt, onOpen } = props;
+  const beside = useContext(BesideContext);
+  if (!beside) throw new Error("The panel of an item stands in the DevOps view");
+  const { items, now, root, onRest } = beside;
+  const key = { organization: item.organization, id: item.id };
+  const { item: read, error, again } = useItem(key, items, SETTLE_MS, readAt);
+  const drafting = beside.draftingTo(threadKey(key));
+  const { waits, asked, answers, notNow, drafted } = useAsked(beside.threadOf(key), drafting.draft, beside.onSetAside);
+  const panel = useRef<HTMLElement>(null);
+  useKeys(root, panel, notNow);
+  return (
+    <aside
+      ref={panel}
+      className="kd-item-panel"
+      aria-label={`#${item.id}`}
+      tabIndex={-1}
+      // A click in it gives the focus back to the list, once the press is over, wherever it ends: focus that moves as
+      // it starts would undo the marking of text.
+      onMouseDown={({ target, currentTarget }) => {
+        // The field keeps its focus, and so does a sheet, which is drawn outside the panel.
+        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(".kd-write")) return;
+        window.addEventListener("mouseup", onRest, { once: true });
+      }}
+    >
+      <header>
+        <ItemMark item={key}>{mark}</ItemMark>
+        <span className="kd-list-number">
+          #{item.id}
+          {read && ` · ${read.type} · ${read.state}`}
+        </span>
+        <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
+          Open
+        </Button>
+      </header>
+      <h2>{read?.title ?? item.title}</h2>
+      <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
+      <div className="kd-item-panel-does">
+        <StartButton item={key} />
+        {beside.move(key)}
+      </div>
+      {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
+      {asked && (
+        <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
+          {answers && (
+            <Reply
+              {...drafting}
+              id={item.id}
+              item={read}
+              comments={asked.comments}
+              items={items}
+              root={root}
+              draftKey
+              {...(waits && drafted && notNow && { notNow })}
+              onChanged={again}
+              onLeave={onRest}
+            />
+          )}
+        </Asked>
+      )}
+      {read ? <Said item={read} onOpen={onOpen} /> : !error && <p className="kd-item-note">Reading what it says…</p>}
+    </aside>
+  );
+}

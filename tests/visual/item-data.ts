@@ -239,6 +239,27 @@ const HISTORY: ItemHistory = {
   ],
 };
 
+type Row = Pick<NearItem, "id" | "type" | "title" | "state" | "category"> & {
+  assigned?: { name: string; me?: boolean; you?: boolean } | null;
+};
+const whoOf = (row: Row): WorkItemPerson | null =>
+  row.assigned === undefined
+    ? you
+    : row.assigned && { name: row.assigned.name, ...((row.assigned.me || row.assigned.you) && { you: true as const }) };
+const nearOf = (row: Row): NearItem => {
+  const { id, type, title, state, category } = row;
+  return { organization: "shop", id, type, title, state, category, assigned: whoOf(row) };
+};
+
+/** What Azure DevOps answers about each row of a list, where no board says more: the row itself, and its tasks. */
+export const readsOf = (rows: readonly (Row & { tasks?: readonly Row[] })[] = []): Record<number, WorkItemDetails> =>
+  Object.fromEntries(
+    rows.map((row) => [
+      row.id,
+      page(nearOf(row), { related: { parent: null, children: (row.tasks ?? []).map(nearOf), beside: [] } }),
+    ]),
+  );
+
 export const work: Extract<Work, { state: "synced" }> = {
   state: "synced",
   at: ago(0),

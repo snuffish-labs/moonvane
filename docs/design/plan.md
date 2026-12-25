@@ -1082,7 +1082,7 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV2.** One head row for the team, the tabs and the way out, and five keys at the foot with `?` for the rest
   ([#1676](https://github.com/snuffish-labs/moonvane/issues/1676)).
 
-- **DV3.** The same panel for the picked item in every tab
+- ✓ **DV3.** The same panel for the picked item in every tab
   ([#1677](https://github.com/snuffish-labs/moonvane/issues/1677)).
 
 - **DV4.** My work as one-line rows with the group at the left edge
