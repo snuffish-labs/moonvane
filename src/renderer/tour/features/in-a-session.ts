@@ -8,8 +8,6 @@ export const IN_A_SESSION: FeatureGroup = {
       name: "The conversation in two sides",
       does: "Your words stand at the left and what Claude did at the right, one row per turn.",
       wayIn: "Any session in the sidebar.",
-      keys: "G G top · G E end",
-      shortcuts: ["Session: Scroll the chat to the top", "Session: Scroll the chat to the end"],
       views: ["session"],
       place: "session",
     },
@@ -191,7 +189,7 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "A band says what happened and what you can do. A session that stopped can be started again.",
       wayIn: "On top of the turn that an error ended.",
       keys: "R starts it again",
-      shortcuts: ["Session: Start a session that stopped again"],
+      shortcuts: ["Coordinator: Start a session that stopped again"],
       place: "session",
     },
     {

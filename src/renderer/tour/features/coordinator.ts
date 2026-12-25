@@ -19,8 +19,8 @@ export const COORDINATOR: FeatureGroup = {
       keys: "E edits a brief · ⌘↵ starts them",
       needs: "A coordinator.",
       shortcuts: [
-        "Session: Edit the briefs a coordinator proposes",
-        "Session: Start the sessions a coordinator proposes",
+        "Coordinator: Edit the briefs a coordinator proposes",
+        "Coordinator: Start the sessions a coordinator proposes",
       ],
       place: "home",
     },
@@ -55,7 +55,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Under one of its turns; Take back undoes the newest.",
       keys: "U takes back the newest",
       needs: "A coordinator.",
-      shortcuts: ["Session: Take back what a coordinator decided last without you"],
+      shortcuts: ["Coordinator: Take back what a coordinator decided last without you"],
       place: "home",
     },
     {
@@ -65,7 +65,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "The Rules tab over its conversation.",
       keys: "A adds a rule",
       needs: "A coordinator.",
-      shortcuts: ["Session: Add a standing rule, on a coordinator's Rules"],
+      shortcuts: ["Coordinator: Add a standing rule, on a coordinator's Rules"],
       place: "home",
     },
     {
@@ -76,8 +76,8 @@ export const COORDINATOR: FeatureGroup = {
       keys: "↵ replies · ⇧R makes it a rule",
       needs: "A coordinator.",
       shortcuts: [
-        "Session: Reply to the session that asks, or open the one shown, under a coordinator's turn",
-        "Session: Make a standing rule of a session's question, under a coordinator's turn",
+        "Coordinator: Reply to the session that asks, or open the one shown, under a coordinator's turn",
+        "Coordinator: Make a standing rule of a session's question, under a coordinator's turn",
       ],
       place: "home",
     },
@@ -89,8 +89,8 @@ export const COORDINATOR: FeatureGroup = {
       keys: "N writes one · E edits",
       needs: "A coordinator.",
       shortcuts: [
-        "Session: Edit the note you are on, on a coordinator's Notes",
-        "Session: Write a note, on a coordinator's Notes",
+        "Coordinator: Edit the note you are on, on a coordinator's Notes",
+        "Coordinator: Write a note, on a coordinator's Notes",
       ],
       place: "home",
     },
@@ -102,8 +102,8 @@ export const COORDINATOR: FeatureGroup = {
       keys: "J K move a session",
       needs: "A coordinator.",
       shortcuts: [
-        "Session: Open Landing, once all of a coordinator's sessions are done",
-        "Session: Move the picked session down or up the order, on a coordinator's Landing",
+        "Coordinator: Open Landing, once all of a coordinator's sessions are done",
+        "Coordinator: Move the picked session down or up the order, on a coordinator's Landing",
       ],
       place: "home",
     },
@@ -114,7 +114,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "The button on Landing.",
       keys: "⌘↵",
       needs: "A coordinator; Azure DevOps for the pull requests.",
-      shortcuts: ["Session: Push a coordinator's sessions in this order, on its Landing"],
+      shortcuts: ["Coordinator: Push a coordinator's sessions in this order, on its Landing"],
       place: "home",
     },
     {
@@ -124,7 +124,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Add a folder, over its conversation.",
       keys: "⇧A",
       needs: "A coordinator.",
-      shortcuts: ["Session: Add a folder a coordinator works in"],
+      shortcuts: ["Coordinator: Add a folder a coordinator works in"],
       place: "home",
     },
     {
@@ -151,7 +151,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Settings › Sessions › Coordinator; Raise for today, under its turn.",
       keys: "⇧L raises it for today",
       needs: "A coordinator.",
-      shortcuts: ["Session: Raise the share of the 5-hour window for today, under a coordinator's turn"],
+      shortcuts: ["Coordinator: Raise the share of the 5-hour window for today, under a coordinator's turn"],
       settings: ["coordinatorSessions", "coordinatorTurns", "coordinatorDollars", "coordinatorShare"],
       place: "settings:sessions",
     },

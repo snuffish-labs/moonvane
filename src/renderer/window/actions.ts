@@ -19,13 +19,15 @@ import { nameOf } from "./sessions.js";
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
 
 /** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
-export function scopeOf(route: Route, pull: boolean): ShortcutScope {
+export function scopeOf(route: Route, pull: boolean, coordinator = false, surface = false): ShortcutScope {
   if (route.view === "needs-you") return "Needs you";
   if (route.view === "devops") return "DevOps";
-  if (pull) return "PR review";
+  if (pull) return "Review";
   if (route.view === "pulls") return "PRs";
   if (route.view !== "session") return "Everywhere";
-  return route.session.over === "review" ? "Screen" : "Session";
+  if (route.session.over === "review") return "Review";
+  if (coordinator) return "Coordinator";
+  return surface ? "Surface" : "Session";
 }
 
 /**

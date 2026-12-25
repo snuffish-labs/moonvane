@@ -233,7 +233,7 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: [
         "DevOps: Open the log of the failed build, in My work and on a work item's page",
-        "DevOps: Open a row in place, or close it, in My work",
+        "DevOps: Open a row in place, or close it, in My work and Sprint",
       ],
       place: "devops",
     },
@@ -257,6 +257,7 @@ export const WORK_ITEMS: FeatureGroup = {
       wayIn: "The band over the list while you are offline.",
       keys: "W lists what waits",
       needs: DEVOPS,
+      shortcuts: ["DevOps: Open the waiting changes sheet (Outbox), when changes wait to go out"],
       place: "devops",
     },
     {
