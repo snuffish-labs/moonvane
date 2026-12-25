@@ -1020,6 +1020,36 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(panel);
     fireEvent.mouseUp(panel);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    // Neither a right-click nor marked text that was dragged takes the focus from where you go next.
+    const box = screen.getByRole("textbox", { name: "Find a pull request" });
+    fireEvent.mouseDown(panel, { button: 2 });
+    fireEvent.mouseDown(panel);
+    fireEvent.dragEnd(panel);
+    act(() => box.focus());
+    fireEvent.mouseUp(box);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("opens the picked one under its row when the view gets too narrow for the panel", () => {
+    let width = 1440;
+    const changed = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowAt(width)(query),
+      get matches() {
+        return windowAt(width)(query).matches;
+      },
+      addEventListener: (_: string, on: () => void) => changed.add(on),
+      removeEventListener: (_: string, on: () => void) => changed.delete(on),
+    }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    fireEvent.click(screen.getByRole("button", { name: "Change 2" }), { detail: 1 });
+    width = 1000;
+    act(() => {
+      for (const on of changed) on();
+    });
+    expect(screen.queryByRole("complementary", { name: "Change 2" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Change 2" }).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("shows Claude's walkthrough beside the list, with the lines of each step, and your comments and the risk", async () => {

@@ -338,7 +338,8 @@ export function standingOf(entry: NextPull): Standing[] {
       ? { id: "votes", mark: "votes" as const, text: votes.text, more: votes.all }
       : null,
     comments,
-    ...policyLines(pull.checks, reason?.why ?? null),
+    // Only of your own does the reason's line name them.
+    ...policyLines(pull.checks, (pull.group === "yours" && reason?.why) || null),
     ...gapsIn(pull),
   ].filter((line) => line !== null);
 }

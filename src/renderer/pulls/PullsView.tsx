@@ -67,7 +67,7 @@ const VIEW_FOOT: typeof FOOT = [
 const FIND_FOOT: typeof FOOT = [
   [["Esc"], "clear"],
   [["↑", "↓"], "next, previous"],
-  [["↵"], "open"],
+  [["↵"], "go to it"],
 ];
 
 /** With no list to show, all there is to do is to try again. */
@@ -415,6 +415,7 @@ function InboxList(props: {
             />
           )}
           <PullPanel
+            key={keyOf(shown.pull)}
             entry={shown}
             picked={isPicked(shown.pull)}
             now={now}

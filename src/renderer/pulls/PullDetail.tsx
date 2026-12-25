@@ -349,15 +349,20 @@ export function PullPanel(
       tabIndex={-1}
       // A click on its text gives the focus back to the list once the press is over, wherever it ends: focus that moves
       // as it starts would undo the marking of text.
-      onMouseDown={({ target }) => {
-        if (target instanceof Element && !target.closest("a, button"))
-          window.addEventListener("mouseup", onRest, { once: true });
+      onMouseDown={({ button, target }) => {
+        if (button !== 0 || !(target instanceof Element) || target.closest("a, button")) return;
+        const press = new AbortController();
+        const over = () => press.abort();
+        window.addEventListener("mouseup", onRest, { signal: press.signal });
+        window.addEventListener("mouseup", over, { signal: press.signal });
+        // Dragging marked text ends the press without a mouseup.
+        window.addEventListener("dragend", over, { signal: press.signal });
       }}
     >
       <header>
         <Avatar name={pull.author.name} avatar={pull.author.avatar} />
         <strong>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</strong>
-        <span className="kd-list-number">
+        <span className="kd-list-number" title={pull.repository}>
           !{pull.id} · {pull.repository}
         </span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">

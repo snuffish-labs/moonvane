@@ -132,7 +132,9 @@ export function usePullLines(
     setPicked(key);
     setFolds({ ...folds, ...unfolded(entries, key) });
     // A sync that puts another one first doesn't open that instead. With none open yet, the first one still will.
-    if (opened !== null) setOpened(opened);
+    // Beside the list the picked one shows, so that is the one to open once the view has no room for the panel.
+    if (beside) setOpened(key);
+    else if (opened !== null) setOpened(opened);
   };
   // A tab, a fold and N can draw the focused line anew, and an open row that closes can have held the focus, so focus
   // goes to the picked one, or to the view while the tab lists none, where the next ⇥ still reaches it.

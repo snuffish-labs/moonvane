@@ -53,7 +53,7 @@ In a narrow window the first one is open under its row instead. Click another ro
 and H to close it.
 
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
-among the matches, ↵ opens one, and Esc brings the whole list back.
+among the matches, ↵ goes to one, and Esc brings the whole list back.
 
 **View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
 dependency updates or drafts, or only one repository or person. A chip over the list says what is left out; click it to

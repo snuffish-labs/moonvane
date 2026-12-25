@@ -240,6 +240,8 @@ describe("how a pull request stands", () => {
     const ci = checks("failed", check("CI", { state: "failed" }));
     expect(lines(mine({ checks: ci }))).toEqual(["Build failed", "Elif approved"]);
     expect(lines(mine({ reviewers: [vote("elif", "Elif D", 0)] }))).toEqual(["Elif hasn't voted"]);
+    const update = pull({ author: { id: "bot", name: "Renovate" }, checks: ci });
+    expect(lines(update)).toEqual(["You haven't voted", "CI failed"]);
     // Of one to review, what is new stands over this.
     expect(lines(pull({ checks: ci }))).toEqual(["Build failed, Mikael fixes it", "You haven't voted", "CI failed"]);
     expect(lines(pull({ firstRead: { state: "failed", error: "no clone" }, checks: checks("passed") }))).toEqual([
