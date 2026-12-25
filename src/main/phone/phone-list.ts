@@ -113,7 +113,7 @@ function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
   if (card.kind === "approval" && "detail" in card) return { kind: "approval", detail: card.detail };
   if (card.kind === "question" && "questions" in card) return { kind: "question", questions: card.questions };
   if (card.kind === "surface" && "choices" in card && !card.multi && card.choices.length > 0)
-    return { kind: "pick", choices: card.choices };
+    return { kind: "pick", choices: card.choices, recommended: card.recommended ?? null };
   return { kind: "elsewhere" };
 }
 

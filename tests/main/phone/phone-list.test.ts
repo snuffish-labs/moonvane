@@ -74,7 +74,14 @@ it("says what each session does, the latest first", () => {
 const approval = { sessionId: "1", card: { id: "c1", kind: "approval", tool: "Bash", detail: "git push" }, since: 9 };
 const layout = {
   sessionId: "2",
-  card: { id: "s", kind: "surface", title: "Which layout?", choices: [{ id: "a", title: "Compact" }], multi: false },
+  card: {
+    id: "s",
+    kind: "surface",
+    title: "Which layout?",
+    choices: [{ id: "a", title: "Compact" }],
+    recommended: "a",
+    multi: false,
+  },
   since: 5,
 };
 
@@ -108,6 +115,15 @@ it("shows an open card with all it asks and its session's last words, and none o
   expect(phoneShownOf({ session: "link-2", card: "s" }, all).card?.ask).toEqual({
     kind: "pick",
     choices: [{ id: "a", title: "Compact" }],
+    recommended: "a",
+  });
+  const noRec = { ...layout, card: { ...layout.card, recommended: undefined } };
+  expect(
+    phoneShownOf({ session: "link-2", card: "s" }, sources([session("2")], [noRec] as unknown as Entry[])).card?.ask,
+  ).toEqual({
+    kind: "pick",
+    choices: [{ id: "a", title: "Compact" }],
+    recommended: null,
   });
   expect(phoneShownOf({ session: "link-2", card: "c1" }, all).card).toBeNull();
   const answered = [{ item: entries[0], msg: { type: "answer", id: "c1", answer: {} }, until: 99 } as Answered];
