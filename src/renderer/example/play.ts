@@ -281,7 +281,7 @@ async function on(name: string, region: string | undefined, mouse: (el: HTMLElem
 
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
   for (const chip of chips.split(" ")) {
-    // The app takes no answer to a card that has just come, as nobody has read it.
+    // As for a click on a card.
     if (chip === "⌘↵") await wait(UNREAD_MS);
     press(keyEvent(chip, keys));
     await wait(BEAT_MS);
@@ -289,8 +289,9 @@ async function pressAll(chips: string, keys: KeyMap): Promise<void> {
 }
 
 async function act(does: Act, { keys, happens }: Stage): Promise<void> {
-  if ("press" in does) await pressAll(does.press, keys);
-  else if ("click" in does) {
+  if ("press" in does) {
+    if (does.unless === undefined || !find(does.unless)) await pressAll(does.press, keys);
+  } else if ("click" in does) {
     await on(does.click, does.in, async (el) => {
       // Nor does it take a click on one.
       if (el.closest(".kd-band")) await wait(UNREAD_MS);
