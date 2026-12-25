@@ -626,7 +626,7 @@ function parts(){const rr=(c,s)=>`<div class="lb"><span class="f2">${s}</span><d
  <div class="tile"><h3>After</h3>${sentNote('Your answer is on #9012, 1 min ago.','')}<div class="warn"><div class="row">${ring('bad')}<b>It didn’t go out</b></div><p>Azure DevOps didn’t answer. Your text is kept here.</p><div class="row">${btn('pri','Try again','⌘↵')}${btn('sec','Edit','E')}</div></div></div></div></div></div>`}
 
 /* ---- render ---- */
-const FT={my:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['U','stand-up']],sprint:[['J K','next, previous'],['L H','open, close here'],['[ ]','sprint before, after'],['↵','open'],['S','start with Claude']],board:[['J K','next, previous'],['L H','next column, previous'],['M','move'],['↵','open'],['S','start with Claude']],threads:[['J K','next, previous'],['N','next that waits'],['R','reply'],['D','draft with Claude'],['X','not now, put back']],all:[['J K','next, previous'],['↵','open'],['/','find'],['V','order, filter'],['S','start with Claude']]};
+const FT={my:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['U','stand-up']],sprint:[['J K','next, previous'],['L H','open, close here'],['[ ]','sprint before, after'],['↵','open'],['S','start with Claude']],board:[['J K','next, previous'],['L H','next column, previous'],['M','move'],['↵','open'],['S','start with Claude']],threads:[['J K','next, previous'],['N','next that waits'],['R','reply'],['D','draft with Claude'],['X','not now, put back']],all:[['J K','next, previous'],['/','find'],['V','order, done'],['↵','open'],['S','start with Claude']]};
 function view(){
  if(S.view==='connect')return connect();
  const v=S.view;let r;
