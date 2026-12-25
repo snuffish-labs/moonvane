@@ -227,11 +227,11 @@ walkthrough), ending with `?`, which opens this list.
 | H | Show or hide a work item's history, on its page |
 | U | Write your stand-up, in My work |
 | O | Open the log of the failed build, in My work and on a work item's page |
-| L / H | Open an item in place, or close it, in Sprint and My work |
+| L / H | Open a row in place, or close it, in My work |
 | Y | Keep the open item that nobody has touched for over a month, in My work |
 | B / X | Move that item to the backlog, or close it, on a sheet you send |
 | T | Have Claude suggest the tasks of an item that has none, in Sprint |
-| B | Show the sprint as a board, or as items, in Sprint |
+| B | Show the sprint as a board, or as a list, in Sprint |
 | H / L | Go to the column on the left or right, on the board |
 | [ / ] | Go to the sprint before or after, in Sprint |
 | V | Group the sprint and pick what it shows, in Sprint |

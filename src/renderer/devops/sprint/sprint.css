@@ -1,4 +1,4 @@
-/* DevOps' Sprint tab (docs/design/README.md, "DevOps"; boards sprint-no-hours, sprint-mine, sprint-empty). */
+/* DevOps' Sprint tab (docs/design/README.md, "DevOps"; boards sprint, sprint-mine, sprint-empty). */
 .kd-work-page.kd-sprint {
   --page-gap: var(--space-4);
   flex: 1;
@@ -64,29 +64,39 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-sprint-top {
+/* How far the sprint is, after its sentence. The words stay whole on one line; the bars wrap under them where the
+   line has no room, and what wraps is cut off, so they go whole. */
+.kd-sprint-far {
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3) var(--space-8);
+  gap: 0 var(--space-3);
+  min-width: min-content;
+  height: 1lh;
+  overflow: hidden;
+  color: var(--fg-2);
 }
-.kd-sprint-top > :first-child {
-  flex: 1 1 var(--dialog);
+.kd-sprint-far > p {
+  margin: 0;
+  white-space: nowrap;
 }
+/* The days gone and what is done, as two short bars. */
 .kd-sprint-pace {
-  display: grid;
-  grid-template-columns: 76px 180px 76px;
+  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   color: var(--fg-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
-.kd-sprint-pace + .kd-sprint-pace {
-  margin-top: var(--space-1);
+.kd-sprint-pace > .kd-sprint-bar + span {
+  margin-left: var(--space-2);
 }
 .kd-sprint-bar {
+  width: var(--space-16);
   height: 6px;
   overflow: hidden;
   border-radius: var(--radius-full);
@@ -162,16 +172,6 @@
   border: 0;
   background: none;
 }
-.kd-sprint-stages {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding-left: calc(var(--space-12) - var(--space-1));
-}
-.kd-sprint-stages[data-count="4"] {
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
-}
 .kd-sprint-stage {
   margin: 0;
   padding: var(--space-1) var(--space-2);
@@ -182,15 +182,6 @@
   padding: var(--space-2);
   color: var(--fg-2);
   font-size: var(--text-sm);
-}
-.kd-sprint-stages ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kd-sprint-stages > section:first-child > ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .kd-sprint-task {
   position: relative;
@@ -260,16 +251,6 @@
   display: block;
   color: var(--fg-2);
   font-size: var(--text-xs);
-}
-@media (max-width: 959px) {
-  .kd-sprint-stages,
-  .kd-sprint-stages[data-count="4"] {
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    padding-left: 0;
-  }
-  .kd-sprint-stages > section:first-child > ul {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 /* Over the title, whose cover takes the row's clicks. */
 .kd-sprint-split {

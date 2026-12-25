@@ -92,7 +92,7 @@
 .kd-item-panel ul[aria-label] > li {
   align-items: start;
 }
-/* Its tasks that are left, one under the other on the panel's own surface. Whose each is shows by its face, and where
+/* Its tasks under their states, one under the other on the panel's own surface. Whose each is shows by its face, and where
    it stands by its ring. */
 .kd-item-panel .kd-item-near {
   grid-template-columns: minmax(0, 1fr);
@@ -112,7 +112,22 @@
 .kd-item-panel .kd-item-near .kd-item-mono {
   display: none;
 }
-.kd-item-panel :is(.kd-item-near button, .kd-item-link):focus-visible {
+/* The tasks that are done, on one line until it is opened. */
+.kd-item-panel-done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-item-panel-done:hover {
+  color: var(--fg);
+}
+.kd-item-panel :is(.kd-item-near button, .kd-item-link, .kd-item-panel-done):focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }

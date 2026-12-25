@@ -60,6 +60,6 @@ export function boardOf(
   return {
     open: columns.filter((c) => !c.done).map(columnOf),
     done: columns.filter((c) => c.done).map(columnOf),
-    bare: without === 0 ? "" : `${said.charAt(0).toUpperCase()}${said.slice(1)} ${has} only under Items.`,
+    bare: without === 0 ? "" : `${said.charAt(0).toUpperCase()}${said.slice(1)} ${has} only under List.`,
   };
 }

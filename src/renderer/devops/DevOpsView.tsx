@@ -73,7 +73,6 @@ import {
   sprintWords,
   teamPage,
 } from "./sprint/SprintTab.js";
-import { MARK } from "./sprint/SprintView.js";
 import { TeamMenu } from "./sprint/TeamMenu.js";
 import { type SprintState, useSprint } from "./sprint/useSprint.js";
 import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
@@ -208,6 +207,9 @@ type Rows = {
 };
 /** Prepares a session that fixes the build, for the item it is for. */
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
+
+/** A chevron and the type's icon stand before the title. */
+const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";
 
 /** Whether a row of `groups` opens in place. */
 const unfoldable = (groups: readonly WorkGroup[]) => groups.some((g) => g.failed.length > 0 || g.title === OLD);
@@ -466,7 +468,7 @@ const IN_PLACE: Hint = [["L", "H"], "open, close here"];
 const FOOT: Record<Keys, readonly Hint[]> = {
   work: [NEXT, OPEN, START, STAND_UP],
   opens: [NEXT, IN_PLACE, OPEN, START, STAND_UP],
-  sprint: [NEXT, IN_PLACE, [["[", "]"], "sprint before, after"], OPEN, START],
+  sprint: [NEXT, [["[", "]"], "sprint before, after"], [["V"], "group, filter"], OPEN, START],
   board: [NEXT, [["L", "H"], "next column, previous"], [["M"], "move"], OPEN, START],
   threads: [
     NEXT,

@@ -46,8 +46,8 @@ const data: BridgeData = {
   sprint,
   found,
   items: {
-    ...readsOf(sprint.sprint?.items),
     ...readsOf(found.items),
+    ...readsOf(sprint.sprint?.items),
     90500: { ...ITEMS["item-task"], id: 90500, description: RECEIPT },
     9012: ITEMS.item,
   },
@@ -298,6 +298,70 @@ describe("a full sprint", () => {
     );
     expect(chip?.y).toBeLessThan((choice?.y ?? 0) + (choice?.height ?? 0));
     expect(await rowsOf(page.locator(".kd-sprint-nav > .kd-button"))).toBe(1);
+    await page.close();
+  });
+});
+
+describe("the sprint's list", () => {
+  it.concurrent.each(["dark", "light"] as const)(
+    "keeps every item on one row, with the picked item's tasks under their states in the panel, %s",
+    async (colorScheme) => {
+      const page = await tabAt(1440, "Sprint", colorScheme);
+      const main = page.getByRole("tabpanel", { name: "Sprint" });
+      // The first item that moves has tasks in every state.
+      await main
+        .getByRole("region", { name: /^Moving, / })
+        .locator(".kd-list-title")
+        .first()
+        .focus();
+      const panel = page.getByRole("complementary", { name: "#9040" });
+      await panel.getByRole("heading", { level: 3 }).first().waitFor();
+      await page.screenshot({ path: resolve(shots, `rows-sprint-${colorScheme}.png`) });
+      // However many tasks an item has and however long its title is, its row is as high as one line.
+      const rows = await main
+        .locator(".kd-list-row")
+        .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+      expect(rows.length).toBeGreaterThan(5);
+      expect(new Set(rows)).toEqual(new Set([32]));
+      // The columns are named once, and a group's name starts where the list does.
+      expect(await main.getByText("Moved", { exact: true }).count()).toBe(1);
+      const [list, name] = await Promise.all(
+        [main.locator(".kd-list"), main.getByRole("heading", { name: /^Standing still, / })].map((l) =>
+          l.boundingBox(),
+        ),
+      );
+      expect(name && list && name.x - list.x).toBe(8);
+      // In the panel a task takes the lines its title needs, under the state it is in.
+      const states = await panel.getByRole("heading", { level: 3 }).allTextContents();
+      expect(states.filter((state) => /^(To do|Doing|In review), \d+$/.test(state)).length).toBeGreaterThan(0);
+      const task = panel.locator(".kd-item-near-title").first();
+      expect(await task.evaluate((t) => t.scrollWidth <= t.clientWidth && t.getBoundingClientRect().height > 30)).toBe(
+        true,
+      );
+      await page.close();
+    },
+  );
+
+  it.concurrent("gives the people's room and the bars' to the words where the list is narrow", async () => {
+    const wide = await tabAt(1440, "Sprint");
+    const pace = /^\d+ of \d+ (tasks|items) done, with \d+ of \d+ days gone\.$/;
+    await wide.getByText(pace).waitFor();
+    expect(await wide.getByText("People", { exact: true }).count()).toBe(1);
+    await wide.close();
+    // The panel takes its 400 px first, so the list is narrowest just where the panel has come.
+    const page = await tabAt(1280, "Sprint");
+    await page.getByRole("complementary").waitFor();
+    await page.screenshot({ path: resolve(shots, "rows-sprint-1280.png") });
+    expect(await page.getByText("People", { exact: true }).count()).toBe(0);
+    // How far the sprint is stays whole in words, on the sentence's line or under it; the bars are cut off whole.
+    const words = page.getByText(pace);
+    expect(await words.evaluate((w) => w.scrollWidth <= w.clientWidth)).toBe(true);
+    const [far, bars] = await Promise.all(
+      [page.locator(".kd-sprint-far"), page.locator(".kd-sprint-pace")].map((l) => l.boundingBox()),
+    );
+    expect(bars?.y).toBeGreaterThanOrEqual((far?.y ?? 0) + (far?.height ?? 0));
+    const main = page.getByRole("tabpanel", { name: "Sprint" });
+    expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
     await page.close();
   });
 });

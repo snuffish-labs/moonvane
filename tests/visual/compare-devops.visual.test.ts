@@ -200,7 +200,6 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     data: { ...base, sprint: sprint51(now), sprintSizes: SIZES },
     open: async (p) => {
       await toSprint(p);
-      await p.getByRole("button", { name: "Open Move the monthly payout report to the new ledger here" }).click();
       await p.getByRole("button", { name: "Sprint: Sprint 51" }).click();
       await p.getByRole("menuitem", { name: /^Sprint 52.*5 items/ }).waitFor();
     },
@@ -437,7 +436,6 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     data: inSprint(sprint51(now)),
     open: async (p) => {
       await atSprint(p);
-      await p.keyboard.press("l");
       await beside(p);
     },
   },

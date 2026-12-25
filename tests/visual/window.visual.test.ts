@@ -132,8 +132,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     keys: ["Meta+Shift+d"],
     open: async (p) => {
       await p.getByRole("tab", { name: "Sprint" }).click();
-      await p.getByRole("button", { name: "Open Saved cards for returning customers here" }).click();
-      await p.getByRole("region", { name: "Doing" }).waitFor();
+      await p.getByRole("button", { name: "Saved cards for returning customers" }).waitFor();
     },
   },
   {

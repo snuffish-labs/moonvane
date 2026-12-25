@@ -445,7 +445,7 @@ In place of a view that failed to draw (boards `F-Failed` and `F-Failed-open`, `
 
 - Beside a list of DevOps, at its right edge (boards *my-work*, *sprint*, *sprint-board* and *all-items* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/ItemPanel.tsx`): `--item-panel` wide, `--item-panel-wide` from 2200px, as tall as the tab, on `--surface-raised` with a `--rule` `--line` edge at its left and `--space-4` inside. It stays while the list scrolls and scrolls by itself. Text is `--text-sm`; its parts are `--space-3` apart.
 - From the top: the item's 14px type icon or [state ring](#work-item-page), then number, type and state in mono `--text-xs` `--fg-2`, and quiet Open with ↵ at the right. The whole title in `--text-xl` weight 700 on as many lines as it takes. Who has it in `--fg-2`: picture, name, sprint, and how many tasks are done. Primary *Start with Claude* and secondary Move, each with its key.
-- Then the comment that waits for you, as on the [work item page](#work-item-page), on `--waiting-surface`. Sections follow under caps headings (`--text-xs` mono `--fg-2`): *Tasks, n left*, one line each with its ring and the person's picture at the right, never the finished ones; *Description* as one block; *From #n* for a task, with its item's title as a link and what that has to make true.
+- Then the comment that waits for you, as on the [work item page](#work-item-page), on `--waiting-surface`. Sections follow under caps headings (`--text-xs` mono `--fg-2`): the tasks by state, the team's own word and a count over each (*To do, 2*), what is to start first, each task with its ring, its whole title and the person's picture at the right, and the finished ones as one line with a 14px chevron in `--fg-2` (*2 done*) that opens them under *Done, 2*; *Description* as one block; *From #n* for a task, with its item's title as a link and what that has to make true.
 - The list's page gives the panel its room; no list keeps its own panel. A row without an item keeps that room, with one line in `--fg-2` saying why. Where the view is under 1040px wide there is none.
 
 ### Band over an earlier read
@@ -562,7 +562,7 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 
 ### List in groups
 
-What to do next, as rows on shared columns: the pull requests (boards `PL-*`) and DevOps (boards *my-work*, *sprint-no-hours* and *parts*
+What to do next, as rows on shared columns: the pull requests (boards `PL-*`) and DevOps (boards *my-work*, *sprint* and *parts*
 of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In code `src/renderer/list/ListGroup.tsx`.
 
 - **Lead.** Over the list, one sentence that says what to do next, in `--text-lead` weight 700, and why in
@@ -582,7 +582,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Next step.** A secondary button with its key chip, where one press takes the item on; words in `--fg-2` while it has
   to wait. It starts where *To read* does and spans *Claude found*, since such a row has neither. An open row has it in
   its body, as the main button. Under 1100px of list only there.
-- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched*; `flat` in code): the list of a view that has the
+- **Flat** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*; `flat` in code): the list of a view that has the
   picked item in a panel beside it. Over it one sentence on one line, what needs you in `--text-md` weight 600 and the
   rest of it in `--fg-2`, `--space-2` under the head. The columns' names stand once, in `--text-sm` `--fg-2` on a line
   `--space-6` high. A group is a `--rule` `--line` rule, then its name at the left edge in a column twice `--space-16`
@@ -593,6 +593,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   beside its first line. A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
   tone falls under AA on `--surface-high` in Latte.
+- **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After a flat list's
+  sentence, on its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
+  in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room
+  for them, and the words go under the sentence where they have none.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.
@@ -612,7 +616,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Beside the list.** From 2000px the picked item has a panel on the right instead, and no row opens.
 - **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
   `--fg-2`. Folded groups share one tile at the list's end.
-- **Row that opens in place** (board *sprint-no-hours*). A 14px chevron before the icon turns 90°, and what the row holds
+- **Row that opens in place** (board *my-build-failed*). A 14px chevron before the icon turns 90°, and what the row holds
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
   Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its

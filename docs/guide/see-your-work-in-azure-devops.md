@@ -30,7 +30,7 @@ panel beside the list shows it whole; in a smaller window it takes two lines, an
 
 Move with J and K, and press ↵ or click to open an item. When there is room, from a window about 1280 pixels wide, the
 item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the
-comment that waits for you with a field to answer it, the tasks that are left and its description. S starts a session
+comment that waits for you with a field to answer it, its tasks under the state each is in, and its description. S starts a session
 on it and M moves it, after you approve the move on its sheet. In a window at least 2000 pixels wide, **My work**
 shows the whole item beside the list instead.
 
@@ -179,8 +179,13 @@ The sentence on top says how the sprint goes, and the items come in groups:
 - **Moving.** Someone changed it since.
 - **Done.** One line, until you open it.
 
-MoonVane leaves out weekends and the team's days off, and it doesn't use hours. Press L to see an item's tasks and H to
-close them. **Mine** shows only the items you have, or have a task of.
+MoonVane leaves out weekends and the team's days off, and it doesn't use hours. After the sentence it says how much of
+the current sprint is done and how many of its working days are gone.
+
+Each item is one row: who works on it, a piece for each of its tasks, and when it last moved. Go to an item to see its
+tasks beside the list, under the state each is in, in a window that has room for the panel; click a task to open it. In
+a narrower window, press ↵ to open the item's page, which lists them. **Mine** shows only the items you have, or have a
+task of.
 
 Press **V** to group the items by person, epic or type instead, and to hide the done ones or show only bugs. MoonVane
 remembers what you pick for each team.
@@ -188,7 +193,7 @@ remembers what you pick for each team.
 Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
 team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. What is done waits in
 a narrow column until you open it. **V** groups the tasks by item or person, or not at all. Items without
-tasks show only under **Items**.
+tasks show only under **List**.
 
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
@@ -198,7 +203,7 @@ is part of, and what that item has to make true.
 
 Press **[** for the sprint before and **]** for the one after, or pick one in the menu on the sprint's name, which
 says how many items each has. **Older sprints…** there lists the rest. A
-past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
+past sprint says how many of its items were finished; an item that was moved to another sprint counts there. A coming one says which items aren't ready: they have no tasks yet,
 or nothing says when they are done. In a sprint without items, press **/** to find some in **All items**.
 
 ## Break an item into tasks
