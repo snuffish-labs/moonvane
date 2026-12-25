@@ -16,6 +16,7 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { clicks } from "./clicks.js";
 import "./list.css";
 
 /** What a cell shows, which says how it is set: words, a number in mono at the right, or an action. */
@@ -234,6 +235,8 @@ export function ListRow(props: {
   picked: boolean;
   onFocus: () => void;
   onOpen: () => void;
+  /** What one click does in a list that shows its picked row beside it; a double-click and ↵ open. */
+  onPick?: (() => void) | undefined;
   /** The row's own keys, besides ↵. */
   onKeyDown?: KeyboardEventHandler;
   columns: readonly Column[];
@@ -244,7 +247,7 @@ export function ListRow(props: {
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, marked, number, picked, onFocus, onOpen, onKeyDown, columns, cells, body, menu } = props;
+  const { icon, title, marked, number, picked, onFocus, onOpen, onPick, onKeyDown, columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
@@ -256,11 +259,13 @@ export function ListRow(props: {
     onFocus,
   };
   const name = useRef<HTMLButtonElement>(null);
+  const pressed = clicks(onOpen, onPick);
+  const onTooltip = (e: MouseEvent) => e.target instanceof Element && e.target.closest("[title]") !== null;
   const onCell = (e: MouseEvent) => {
-    if (!(e.target instanceof Element && e.target.closest("[title]"))) return;
-    // A click made here doesn't focus the title as the pointer's own does, and the row's keys act where the focus is.
+    if (!onTooltip(e)) return;
+    // A click here doesn't focus the title as one on it does, and the row's keys act where the focus is.
     name.current?.focus();
-    name.current?.click();
+    pressed.onClick(e);
   };
   const spans = cells[0] === undefined;
   // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
@@ -275,7 +280,7 @@ export function ListRow(props: {
     <>
       <span className="kd-list-mark">{icon}</span>
       <span className="kd-list-name" data-spans={spans || undefined}>
-        <button ref={name} type="button" className="kd-list-title" title={title} onClick={onOpen} {...focus}>
+        <button ref={name} type="button" className="kd-list-title" title={title} {...pressed} {...focus}>
           {marked || title}
           {wraps && <> {numbered}</>}
         </button>
@@ -285,7 +290,14 @@ export function ListRow(props: {
         (c, i) =>
           !(spans && i === 0) && (
             // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; a cell with a tooltip stands over it and hands its click on.
-            <span key={c.name} id={`${id}${i}`} className="kd-list-cell" onClick={onCell} {...shown(c)}>
+            <span
+              key={c.name}
+              id={`${id}${i}`}
+              className="kd-list-cell"
+              onClick={onCell}
+              onDoubleClick={(e) => onTooltip(e) && pressed.onDoubleClick?.()}
+              {...shown(c)}
+            >
               {cells[i]}
             </span>
           ),
