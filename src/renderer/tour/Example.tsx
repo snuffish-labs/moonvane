@@ -1,12 +1,13 @@
 // The Tour's example (plan TR6, board TR-play): the app itself on made-up data, in a frame that has no way to your
 // sessions, files, settings or the network (decision 1750). This side only says what to show, and hears that it is there.
 
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerIn, type ExampleLook, exampleFor, lookOf, type Show } from "../../shared/example.js";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { bridge } from "../bridge.js";
+import type { Play } from "./play.js";
 
 /** The least room the app is drawn in at full size: its sidebar is still one with words. With less, it is drawn smaller. */
 const LEAST = { width: 960, height: 560 };
@@ -53,12 +54,20 @@ type Props = {
   needs: string | undefined;
   /** The leader, hint and command line keys as they are bound, which its page names. */
   keys: KeyMap;
+  /** Its demonstration, or null for one that has none yet: then the app stands at work. */
+  play: Play | null;
 };
 
 /** The dashed frame on a feature's page. Trying again takes a new example: one that failed stays failed. */
 export function Example(props: Props) {
+  const { play } = props;
   const [attempt, setAttempt] = useState(0);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  // Playing it again starts over with a new example, also after one that failed.
+  const run = `${play?.run ?? 0}/${attempt}`;
+  const failure = failed?.run === run ? failed : null;
+  const onFailed = useCallback((step: number, why: string) => setFailed({ run, step, why }), [run]);
+  const again = () => (play ? play.again() : setAttempt(attempt + 1));
   return (
     <section className="kd-tour-example" aria-label="Example">
       <p className="kd-tour-bar">
@@ -67,27 +76,53 @@ export function Example(props: Props) {
       </p>
       {NESTED ? (
         <p className="kd-empty-text kd-tour-nested">This is an example already, and it plays no other in itself.</p>
-      ) : failed === null ? (
-        <Frame key={attempt} {...props} onFailed={setFailed} />
+      ) : failure === null ? (
+        <Frame key={run} {...props} onFailed={onFailed} />
       ) : (
         <div className="kd-failed" role="alert">
           <div className="kd-empty">
             <EmptyPicture scene="failed" />
-            <h2 className="kd-failed-title">The example couldn't be shown</h2>
-            <p className="kd-empty-text">{failed}</p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setFailed(null);
-                setAttempt(attempt + 1);
-              }}
-            >
-              Show it again
+            <h2 className="kd-failed-title">
+              {failure.step > 0 ? `The demonstration stopped at step ${failure.step}` : "The example couldn't be shown"}
+            </h2>
+            <p className="kd-empty-text">{failure.why}</p>
+            <Button variant="secondary" onClick={again}>
+              {play ? "Play again" : "Show it again"}
             </Button>
           </div>
         </div>
       )}
+      {play && !NESTED && <Steps play={play} />}
     </section>
+  );
+}
+
+/** What went wrong in which example, and at which step (0: before the first). */
+type Failed = { run: string; step: number; why: string };
+
+/** The line under the example: where it is, what happens, and the two ways to go. */
+function Steps({ play }: { play: Play }) {
+  const { step, says } = play;
+  return (
+    <footer className="kd-tour-steps">
+      <span className="kd-tour-step">
+        {step} of {says.length}
+      </span>
+      <p className="kd-tour-says" aria-live="polite">
+        {says[step - 1]}
+      </p>
+      <span className="kd-tour-ticks" aria-hidden="true">
+        {says.map((one, i) => (
+          <span key={one} data-done={i < step || undefined} />
+        ))}
+      </span>
+      <Button variant="quiet" kbd="←" disabled={step === 1} onClick={play.back}>
+        Back
+      </Button>
+      <Button variant="secondary" kbd="→" disabled={step === says.length} onClick={play.next}>
+        Next
+      </Button>
+    </footer>
   );
 }
 
@@ -97,16 +132,22 @@ const barOf = (needs: string | undefined): string =>
     ? `Needs ${needs.replace(/^(An?|Two) /, (article) => article.toLowerCase())} This one is made up, and nothing leaves this frame.`
     : "Made-up sessions. Nothing here is yours, and nothing leaves this frame.";
 
-function Frame({ feature, name, keys, onFailed }: Props & { onFailed: (why: string) => void }) {
+function Frame(props: Props & { onFailed: (step: number, why: string) => void }) {
+  const { feature, name, keys, play, onFailed } = props;
+  const step = play?.step ?? 0;
   const [place] = useState(() => exampleFor(location));
   const [settled, setSettled] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [there, setThere] = useState(false);
+  /** The step the example is at, once it has got to one. */
+  const [reached, setReached] = useState<number | null>(null);
+  const there = reached === step;
   const heard = useRef(true);
   const frame = useRef<HTMLIFrameElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const scale = useScale(room);
   const look = useLook();
+  const onReached = play?.onReached;
+  const onTaken = play?.onTaken;
 
   useEffect(() => {
     const settle = setTimeout(() => setSettled(true), SETTLE_MS);
@@ -117,8 +158,8 @@ function Frame({ feature, name, keys, onFailed }: Props & { onFailed: (why: stri
       if (e.source !== frame.current?.contentWindow || e.origin !== place.origin) return;
       const said = answerIn(e.data);
       heard.current = true;
-      if (said?.type === "there") setThere(true);
-      else if (said) onFailed(said.why);
+      if (said?.type === "there") setReached(said.step);
+      else if (said) onFailed(said.step, said.why);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -126,23 +167,30 @@ function Frame({ feature, name, keys, onFailed }: Props & { onFailed: (why: stri
   // Also when Settings change while it shows.
   useEffect(() => {
     if (!loaded || !look) return;
-    const show: Show = { type: "show", feature, step: 0, look, keys };
+    const show: Show = { type: "show", feature, step, look, keys };
     const tell = () => frame.current?.contentWindow?.postMessage(show, place.origin);
     tell();
     if (!there) return;
     heard.current = true;
     const again = setInterval(() => {
-      if (!heard.current) return onFailed("It stopped by itself.");
+      if (!heard.current) return onFailed(0, "It stopped by itself.");
       heard.current = false;
       tell();
     }, ASK_MS);
     return () => clearInterval(again);
-  }, [loaded, look, feature, keys, place, there, onFailed]);
+  }, [loaded, look, feature, step, keys, place, there, onFailed]);
   useEffect(() => {
-    if (there) return;
-    const late = setTimeout(() => onFailed("It didn't answer."), MOST_WAIT_MS);
+    if (there) return onReached?.();
+    const late = setTimeout(() => onFailed(0, "It didn't answer."), MOST_WAIT_MS);
     return () => clearTimeout(late);
-  }, [there, onFailed]);
+  }, [there, onFailed, onReached]);
+  // The window loses the focus to the frame when the user goes into the example.
+  useEffect(() => {
+    if (!onTaken) return;
+    const onBlur = () => document.activeElement === frame.current && onTaken();
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [onTaken]);
 
   return (
     <div className="kd-tour-room" ref={room} aria-busy={!there}>
@@ -154,7 +202,7 @@ function Frame({ feature, name, keys, onFailed }: Props & { onFailed: (why: stri
           // It may not take the keyboard by itself: pressing in it or tabbing to it gives it.
           allow="focus-without-user-activation 'none'"
           referrerPolicy="no-referrer"
-          data-there={there || undefined}
+          data-there={reached !== null || undefined}
           style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
           onLoad={() => setLoaded(true)}
         />

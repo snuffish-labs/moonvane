@@ -44,7 +44,7 @@ const originOf = (of: HTMLIFrameElement) => new URL(of.src).origin;
 
 /** Shows the example with its page loaded, and what it was told. */
 function show(needs?: string) {
-  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} />);
+  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} play={null} />);
   act(() => void vi.advanceTimersByTime(200));
   const told = vi.spyOn(windowIn(frame()), "postMessage").mockImplementation(() => undefined);
   fireEvent.load(frame());
@@ -91,7 +91,7 @@ describe("the Tour's example", () => {
   });
 
   it("starts nothing for a feature that is only passed by", () => {
-    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} />);
+    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} play={null} />);
     act(() => void vi.advanceTimersByTime(199));
     expect(document.querySelector("iframe")).toBeNull();
   });

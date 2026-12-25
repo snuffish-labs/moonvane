@@ -7,11 +7,13 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey, typing } from "../keys.js";
 import { Example } from "./Example.js";
+import type { Demonstration } from "./features/demonstration.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
 import { FEATURE_GROUPS } from "./features/index.js";
 import { detailOf, findFeatures } from "./find-features.js";
 import { type PlaceActs, placeAt } from "./open-place.js";
 import type { TourAt } from "./place.js";
+import { usePlay } from "./play.js";
 import "./tour.css";
 
 const FEATURES = FEATURE_GROUPS.flatMap((group) => group.features.map((feature) => ({ feature, group })));
@@ -58,6 +60,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
     onAt((was) => ({ query, feature: first?.features[0]?.id ?? was.feature }));
   };
   const place = feature.place && placeAt(feature.place, acts, onBack);
+
+  const page = { feature, group: group.name, name, say, keys, place };
 
   useEffect(() => onShown(name), [onShown, name]);
   useEffect(() => {
@@ -122,29 +126,98 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
         ))}
       </nav>
       <div className="kd-tour-main" key={feature.id}>
-        <header className="kd-tour-head">
-          <div>
-            <h1>{name}</h1>
-            <p className="kd-tour-meta">
-              {detailOf(feature, group.name, say)}
-              {feature.noDemonstration && " · no demonstration"}
-            </p>
-          </div>
+        {feature.demonstration ? (
+          <Demonstrated {...page} demonstration={feature.demonstration} />
+        ) : (
+          <Listed {...page} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+type PageProps = {
+  feature: Feature;
+  group: string;
+  name: string;
+  say: (text: string) => string;
+  keys: KeyMap;
+  place: { name: string; open: () => void } | undefined;
+};
+
+/** The top of a feature's page: its name, its group and keys, its buttons, and what it does. */
+function Head({ feature, group, name, say, place, children }: Omit<PageProps, "keys"> & { children?: ReactNode }) {
+  return (
+    <>
+      <header className="kd-tour-head">
+        <div>
+          <h1>{name}</h1>
+          <p className="kd-tour-meta">
+            {detailOf(feature, group, say)}
+            {feature.noDemonstration && " · no demonstration"}
+          </p>
+        </div>
+        <div className="kd-tour-acts">
+          {children}
           {place && (
             <Button variant="secondary" kbd="G" onClick={place.open}>
               Open {place.name}
             </Button>
           )}
-        </header>
-        <p className="kd-tour-does">{say(feature.does)}</p>
-        <dl className="kd-tour-facts">
-          <Fact name="Way in">{say(feature.wayIn)}</Fact>
-          {feature.needs && <Fact name="Needs">{feature.needs}</Fact>}
-          {feature.noDemonstration && <Fact name="Demonstration">None. {feature.noDemonstration}</Fact>}
-        </dl>
-        {!feature.noDemonstration && <Example feature={feature.id} name={name} needs={feature.needs} keys={keys} />}
-      </div>
-    </div>
+        </div>
+      </header>
+      <p className="kd-tour-does">{say(feature.does)}</p>
+    </>
+  );
+}
+
+/** A feature that plays: its steps one after another, and ←, → and ↵ for them. */
+function Demonstrated({ demonstration, ...page }: PageProps & { demonstration: Demonstration }) {
+  const { feature, name, say, keys } = page;
+  const says = useRef(demonstration.steps.map((step) => say(step.says))).current;
+  const play = usePlay(says);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isPlain(e)) return;
+      const acts: Record<string, () => void> = { ArrowLeft: play.back, ArrowRight: play.next };
+      // ↵ on a button presses that one, but on the feature that shows it would only pick it again.
+      const on = e.target instanceof Element ? e.target.closest("button, a") : null;
+      if (!on || on.matches(".kd-tour-feature[aria-current]")) acts.Enter = play.again;
+      const act = acts[e.key];
+      if (!act) return;
+      e.preventDefault();
+      act();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [play]);
+  return (
+    <>
+      <Head {...page}>
+        <Button variant="primary" kbd="↵" onClick={play.again}>
+          Play again
+        </Button>
+      </Head>
+      <Example feature={feature.id} name={name} needs={feature.needs} keys={keys} play={play} />
+    </>
+  );
+}
+
+/** A feature that is only listed: where it is, what it needs, and why it doesn't play. */
+function Listed(page: PageProps) {
+  const { feature, name, say, keys } = page;
+  return (
+    <>
+      <Head {...page} />
+      <dl className="kd-tour-facts">
+        <Fact name="Way in">{say(feature.wayIn)}</Fact>
+        {feature.needs && <Fact name="Needs">{feature.needs}</Fact>}
+        {feature.noDemonstration && <Fact name="Demonstration">None. {feature.noDemonstration}</Fact>}
+      </dl>
+      {!feature.noDemonstration && (
+        <Example feature={feature.id} name={name} needs={feature.needs} keys={keys} play={null} />
+      )}
+    </>
   );
 }
 
