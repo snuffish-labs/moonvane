@@ -123,10 +123,22 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
 }
 
 /** Why only people on the item can be named, once `text` may name someone; null when the team is read or on its way. */
-export const unreadTeam = (text: string, { team }: People): string | null =>
+const unreadTeam = (text: string, { team }: People): string | null =>
   text.includes("@") && typeof team === "object"
     ? `Only people on the item can be named, since the team couldn't be read: ${team.error}`
     : null;
+
+/** Says so under the field when the team can't be read. */
+export function UnreadTeam(props: { text: string; people: People }) {
+  const why = unreadTeam(props.text, props.people);
+  return (
+    why && (
+      <p className="kd-write-by" role="status">
+        {why}
+      </p>
+    )
+  );
+}
 
 /** Whom a comment names, and what they get. */
 export function Named({ text, people }: { text: string; people: People }) {

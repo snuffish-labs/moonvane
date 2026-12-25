@@ -12,7 +12,7 @@ import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { useGone } from "../../use-gone.js";
 import { isOurs } from "../ours.js";
-import { MentionField, Named, namedIn, type People, unreadTeam, usePeople } from "./Mention.js";
+import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
 
@@ -139,22 +139,25 @@ function Field(props: {
     e.preventDefault();
   };
   return (
-    <div className="kd-write-line">
-      <MentionField
-        ref={field}
-        people={people}
-        rows={1}
-        aria-label={`Write to the team on #${id}`}
-        placeholder={placeholder}
-        value={written}
-        disabled={readOnly}
-        onFocus={() => onEditing(true)}
-        onBlur={() => written.trim() === "" && onEditing(false)}
-        onChange={(e) => onText(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      {!written && !readOnly && <Kbd keys="R" />}
-    </div>
+    <>
+      <div className="kd-write-line">
+        <MentionField
+          ref={field}
+          people={people}
+          rows={1}
+          aria-label={`Write to the team on #${id}`}
+          placeholder={placeholder}
+          value={written}
+          disabled={readOnly}
+          onFocus={() => onEditing(true)}
+          onBlur={() => written.trim() === "" && onEditing(false)}
+          onChange={(e) => onText(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {!written && !readOnly && <Kbd keys="R" />}
+      </div>
+      <UnreadTeam text={written} people={people} />
+    </>
   );
 }
 
@@ -236,7 +239,6 @@ export function Reply(
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
   const { written, empty, shows } = standing(draft, editing);
   const people = usePeople(item, comments, written, items);
-  const unread = unreadTeam(written, people);
   const off = !item || item.readOnly !== undefined;
   const post = draft && !empty && !off ? () => setAsking(draft) : null;
   const edit = () => {
@@ -277,11 +279,6 @@ export function Reply(
             }))
           }
         />
-      )}
-      {!reads && unread && (
-        <p className="kd-write-by" role="status">
-          {unread}
-        </p>
       )}
       {shows === "edited" && <p className="kd-write-by">#{id} gets exactly this text, as you.</p>}
       <Actions
