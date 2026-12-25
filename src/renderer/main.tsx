@@ -593,7 +593,8 @@ function HomeView(
         const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
         const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
         // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
-        const its = where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
+        const its =
+          where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator?.folder : undefined;
         onStarted(id, its === undefined ? text : pickedFor(its, text), images);
         home.draft.clear();
       }}

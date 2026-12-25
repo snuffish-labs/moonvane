@@ -18,7 +18,8 @@ repository with at least one commit. There is one coordinator per repository.
 
 `Coordinator · shop-web` opens with your message. It works from the repository's own folder, also when you picked a
 worktree, and runs on Sonnet at low effort, which you can change from the session menu. If the repository has a
-coordinator already, your message goes to that one, and its sessions keep the mode and model it was first started with.
+coordinator already, your message goes to that one. The mode and model then show what its sessions start with. Pick
+another, and the sessions it starts from then on use it, while those that run keep theirs.
 
 ## Read its proposal and start
 

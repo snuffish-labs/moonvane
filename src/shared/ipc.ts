@@ -552,8 +552,8 @@ export type MoonVaneBridge = {
   sessions(fn: (list: SessionInfo[]) => void): () => void;
   /**
    * Starts a session in a folder, in `mode` and on `model` or the user's own, from `item` if any; resolves with its id
-   * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one
-   * whose sessions start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
+   * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one,
+   * and the sessions it starts from now on start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
    * of the folder, on a branch named after that; rejects with why when there can't be one, and then nothing started.
    */
   start(

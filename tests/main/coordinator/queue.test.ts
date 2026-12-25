@@ -231,6 +231,17 @@ it("starts a queued one, the oldest first, when one is done or archived, in a wo
   await c.settles(["a done", "c running", "d running", "e running"]);
 });
 
+it("starts a queued one with the mode and model picked since, and leaves those that run theirs", async () => {
+  const c = await launch();
+  await c.start("a", "b", "c", "d");
+  await c.coordinators.start(web, { mode: "plan", model: "haiku" });
+  c.sessions.markDone(c.named("a").id, true);
+  await c.settles(["a done", "b running", "c running", "d running"]);
+  const openAs = (title: string) => c.sessions.open().find((s) => s.title === title);
+  expect(openAs("d")).toMatchObject({ mode: "plan", model: "haiku" });
+  expect(openAs("b")).toMatchObject({ mode: "auto", model: "opus" });
+});
+
 it("queues and starts one for another of its folders there, also after a relaunch", async () => {
   const c = await launch();
   const api = join(root, "shop-api");

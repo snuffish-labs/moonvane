@@ -6,7 +6,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
-import type { SessionFolder } from "../../main/sessions/session-folder.js";
+import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
@@ -42,13 +42,16 @@ const ItemContext = lazyView(async () => (await import("../devops/start/ItemCont
 const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNote);
 // Only a folder in git needs it, and the window opens on home.
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
+// Only a message for a coordinator that is there needs it.
+const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
 
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {
   const [folder, setFolder] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [mode, setMode] = useState<PermissionMode | null>(null);
-  const [model, setModel] = useState<string | null>(null);
+  /** Undefined until one is picked: a coordinator that is there then keeps its own. */
+  const [mode, setMode] = useState<PermissionMode | null>();
+  const [model, setModel] = useState<string | null>();
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
   const [where, setWhere] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +66,8 @@ export function useHomeDraft() {
   const clear = useCallback(() => {
     setFolder(null);
     setMessage("");
-    setMode(null);
-    setModel(null);
+    setMode(undefined);
+    setModel(undefined);
     setWhere(null);
     setFrom(null);
     restore([]);
@@ -243,8 +246,17 @@ function FolderMenu(props: {
   );
 }
 
+type Picked = Pick<StartIn, "mode" | "model">;
+
+/** The mode and model a session starts with: the ones picked, else those `its` coordinator starts its sessions with. */
+const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): Picked => ({
+  mode: mode === undefined ? (its?.mode ?? null) : mode,
+  model: model === undefined ? (its?.model ?? null) : model,
+});
+
 /** The mode and the model, which look like the buttons beside them. */
-function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel">) {
+function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"> & { picks: Picked }) {
+  const { mode, model } = picks;
   return (
     <>
       <span className="kd-select">
@@ -252,7 +264,7 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
           className="kd-home-pick"
           aria-label="Mode"
           title="Default mode starts in your Claude Code settings' mode."
-          value={draft.mode ?? ""}
+          value={mode ?? ""}
           onChange={(e) => draft.setMode(MODES.find((m) => m.value === e.target.value)?.value ?? null)}
         >
           <option value="">Default mode</option>
@@ -267,7 +279,7 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
         <select
           className="kd-home-pick"
           aria-label="Model"
-          value={draft.model ?? ""}
+          value={model ?? ""}
           onChange={(e) => draft.setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
         >
           {MODELS.map((m) => (
@@ -320,17 +332,25 @@ function Said(props: {
   folder: string;
   state: SessionFolder | null;
   place: ReturnType<typeof placeIn>;
+  /** The coordinator the message goes to, when it is there already. */
+  its: CoordinatorHere | undefined;
+  picks: Picked;
+  defaultModel: string | null;
   busy: readonly Busy[];
   mac: boolean;
   onWorktree: () => void;
 }) {
-  const { state, place } = props;
+  const { state, place, its, picks, defaultModel } = props;
   return (
     // There before its words are, so a screen reader hears them when they come.
     <div className="kd-home-said" role="status">
       {props.cloud ? (
         <Suspense fallback={null}>
           <CloudNote start={state?.cloud} uncommitted={state?.uncommitted ?? 0} />
+        </Suspense>
+      ) : its ? (
+        <Suspense fallback={null}>
+          <CoordinatorNote {...{ its, picks, defaultModel }} />
         </Suspense>
       ) : (
         state?.worktree && (
@@ -365,6 +385,8 @@ export function Home(props: HomeProps) {
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
+  const its = place.where === "coordinate" ? state?.coordinator : undefined;
+  const picks = picksOf(draft, its);
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
@@ -389,7 +411,7 @@ export function Home(props: HomeProps) {
     setStarting(true);
     setError(null);
     try {
-      await how({ cwd: folder, mode: draft.mode, model: draft.model });
+      await how({ cwd: folder, ...picksOf(draft, undefined) });
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -413,6 +435,9 @@ export function Home(props: HomeProps) {
       // hear whether the folder can go there.
       const unread = !state && (draft.where === null || draft.where === "cloud");
       const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
+      // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
+      if (where === "coordinate")
+        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await read())).coordinator) }, first(), where);
       if (!cloud) return props.onStart(at, first(), where);
       const refusal = cloudRefusal(command, images.attachments.length);
       if (refusal) throw new Error(refusal);
@@ -421,7 +446,7 @@ export function Home(props: HomeProps) {
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
-      { cwd, mode: draft.mode, model: draft.model },
+      { cwd, ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
       { text: messageWith("", parts).trim(), images: pictures() },
       draft.message.trim(),
@@ -490,6 +515,9 @@ export function Home(props: HomeProps) {
                 folder={folder}
                 state={state}
                 place={place}
+                its={its}
+                picks={picks}
+                defaultModel={props.defaultModel}
                 busy={props.busy}
                 mac={mac}
                 onWorktree={() => pickWhere("worktree")}
@@ -509,12 +537,12 @@ export function Home(props: HomeProps) {
                 onResume={props.onResume}
               />
               {/* claude.ai has its own mode and model. */}
-              {!place.cloud && <Picks draft={draft} defaultModel={props.defaultModel} />}
+              {!place.cloud && <Picks draft={draft} picks={picks} defaultModel={props.defaultModel} />}
               <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
                 where={place.cloud?.shown ?? place.where}
-                coordinator={state?.coordinator}
+                coordinator={state?.coordinator?.folder}
                 noWorktree={place.noWorktree}
                 start={state?.cloud}
                 onWhere={pickWhere}

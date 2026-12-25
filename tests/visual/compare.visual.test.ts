@@ -51,6 +51,7 @@ import {
   toldUnderWord,
   twoRepositories,
   windowFull,
+  withCoordinator,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
@@ -1617,6 +1618,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("menu", { name: "Where it runs" }).waitFor();
     },
     data: beforeCoordinator,
+  },
+  {
+    board: "CO-pick",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await coordinateOnHome(p);
+      await p.getByRole("combobox", { name: "Mode", exact: true }).selectOption("acceptEdits");
+      await p.getByRole("combobox", { name: "Model" }).selectOption("");
+      await p.getByText(/^The coordinator of shop-web takes this/).waitFor();
+    },
+    data: withCoordinator(),
   },
   {
     board: "CL-new",

@@ -165,7 +165,8 @@ call may do.
 with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
 `Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
 a coordinator of its own repository's sessions and refuses every other session that asks. A waiting card goes to it only as
-"card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with. Where
+"card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with,
+which a later `start` changes (`setStartsWith`). Where
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
