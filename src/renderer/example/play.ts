@@ -46,10 +46,10 @@ function nameOf(el: Element): string {
     const labels = [...(el.labels ?? [])].map(wordsOf).join(" ");
     return labels || plain(el.getAttribute("placeholder"));
   }
-  return wordsOf(el) || plain(el.getAttribute("title"));
+  return wordsOf(el) || plain(el.getAttribute("title") ?? el.getAttribute("alt"));
 }
 
-const CONTROLS = "button, a[href], label, input, textarea, select, summary, [role], [tabindex]";
+const CONTROLS = "button, a[href], label, input, textarea, select, summary, img[alt], [role], [tabindex]";
 
 /** The shown element among `among` that is called `name`, or else the first whose name starts with it. */
 function called(name: string, among: string, within: ParentNode = document): HTMLElement | undefined {
@@ -80,6 +80,7 @@ const PICKED = '[aria-checked="true"], [aria-selected="true"], [aria-pressed="tr
 
 function find(shown: Shown): Element | undefined {
   if (typeof shown !== "string") {
+    if ("gone" in shown) return find(shown.gone) ? undefined : document.body;
     const picked = [...document.querySelectorAll(PICKED)];
     // A picked option may be hidden behind the label that draws it.
     return picked.find((el) =>
@@ -269,14 +270,14 @@ export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */
 export type Stage = { keys: KeyMap; happens: Record<string, () => void> };
 
-/** Does something with the mouse to the control `name`, once it is there. */
-async function on(name: string, region: string | undefined, mouse: (el: HTMLElement) => unknown): Promise<void> {
+/** Does something to the control `name`, once it is there. */
+async function on(name: string, region: string | undefined, then: (el: HTMLElement) => unknown): Promise<void> {
   const control = () => {
     const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
     // What only the mouse uses, such as a mark on the overview ruler, is called what its tooltip says.
     return within && (called(name, CONTROLS, within) ?? called(name, "[title]", within));
   };
-  await mouse(await until(control, `“${name}” wasn't there to click.`));
+  await then(await until(control, `“${name}” wasn't there to click.`));
 }
 
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
@@ -286,6 +287,16 @@ async function pressAll(chips: string, keys: KeyMap): Promise<void> {
     press(keyEvent(chip, keys));
     await wait(BEAT_MS);
   }
+}
+
+/** Types what the hint nearest to `el`'s corner says. Which letters those are goes by all that is in sight. */
+async function typeHint(el: HTMLElement, keys: KeyMap): Promise<void> {
+  const { x, y } = el.getBoundingClientRect();
+  const away = (hint: HTMLElement) =>
+    Math.hypot(Number.parseFloat(hint.style.left) - x, Number.parseFloat(hint.style.top) - y);
+  const [nearest] = [...document.querySelectorAll<HTMLElement>(".kd-hint")].sort((a, b) => away(a) - away(b));
+  if (!nearest) throw new Error("No hints were there to type.");
+  await pressAll([...plain(nearest.textContent)].join(" "), keys);
 }
 
 async function act(does: Act, { keys, happens }: Stage): Promise<void> {
@@ -299,6 +310,7 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
     });
   } else if ("point" in does) await on(does.point, does.in, point);
   else if ("menu" in does) await on(does.menu, does.in, openMenu);
+  else if ("hint" in does) await on(does.hint, does.in, (el) => typeHint(el, keys));
   else if ("select" in does) {
     const { select: text } = does;
     select(text, await until(() => withText(text), `“${text}” wasn't there to select.`));
@@ -311,8 +323,10 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   await wait(BEAT_MS);
 }
 
-const wordsFor = (shown: Shown) =>
-  typeof shown === "string" ? `“${shown}” didn't show.` : `“${shown.picked}” wasn't picked.`;
+function wordsFor(shown: Shown): string {
+  if (typeof shown === "string") return `“${shown}” didn't show.`;
+  return "gone" in shown ? `“${shown.gone}” didn't leave.` : `“${shown.picked}” wasn't picked.`;
+}
 
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */
 export async function play({ does, shows }: Step, stage: Stage): Promise<void> {
