@@ -139,6 +139,11 @@ computer and MoonVane, some of them again after a press, and the test fails when
 heard outside. A new way to try is one line in that page. It fails too when the drawing's policy stops refusing an
 address by itself, although the window has no network ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)).
 
+`tests/smoke/example.smoke.test.ts` does the same with the Tour's example
+([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)), whose page tries that drawing's ways too. It
+also uses the example and checks that the window's `localStorage` stays as it was, that main heard nothing from the
+frame, and that every IPC channel main answers refuses it. A new channel is checked without being named there.
+
 ### Coverage
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
@@ -184,6 +189,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 `tests/visual/*.visual.test.ts` in Chromium with reduced motion:
 
 - **Component gallery.** At 1440×900, a screenshot of the Mocha and the Latte half, and axe over the page.
+- **The Tour's example.** The example in a page on localhost, where a subdomain gives it an origin of its own. A test
+  that shows one gives only the window the stub bridge (`installAtTop` in `tests/visual/top-bridge.ts`), and starts
+  Chromium with `FOCUS_RULE`, as the app does.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over

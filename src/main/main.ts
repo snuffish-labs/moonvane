@@ -64,6 +64,7 @@ import {
 } from "electron";
 import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
+import { EXAMPLE_SCHEME } from "../shared/example.js";
 import { costs } from "../shared/limits.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
@@ -317,6 +318,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   // A drawing with code (decision 0095): an origin of its own, so the page may frame it and it gets nothing of the page's.
   { scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
+  // The Tour's example (decision 1750): the same, for the app itself on made-up data.
+  { scheme: EXAMPLE_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
 ]);
 
 let win: BrowserWindow | null = null;
@@ -797,6 +800,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  registerExampleProtocol: (handler) => protocol.handle(EXAMPLE_SCHEME, handler),
   watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),

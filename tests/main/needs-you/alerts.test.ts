@@ -18,19 +18,16 @@ import {
   type WindowState,
 } from "../../../src/main/needs-you/alerts.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { type Ask, counted, type Entry, type Waiting } from "../../../src/shared/cards.js";
 import {
-  type Ask,
   askedEntry,
   buildEntry,
   cloudEntries,
-  counted,
   decidedEntry,
-  type Entry,
+  Entries,
   mentionEntry,
   pushEntry,
-  type Waiting,
-} from "../../../src/shared/cards.js";
-import { Entries } from "../../../src/shared/entries.js";
+} from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };

@@ -2,28 +2,25 @@
 // sessions, the pushes to your reviews and the comments on your own pull requests each hand over all they have and say
 // what is news; the list keeps Needs you's order and tells its reader what came and what went.
 
-import type { Builds, Discussion, Discussions, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Builds, Discussion, Discussions, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import type { CloudSession } from "../main/cloud/cloud-sessions.js";
 import type { SessionInfo } from "../main/sessions/sessions.js";
 import {
   type AskedEntry,
-  askedEntry,
+  type AskedInChat,
   type BuildEntry,
-  buildEntry,
+  buildId,
   type CloudEntry,
   type CommentsEntry,
   type Counted,
-  cloudEntries,
-  commentEntries,
+  cloudSaid,
+  type DecidedAlone,
   type DecidedEntry,
-  decidedEntry,
   type Entry,
   type MentionEntry,
-  mentionEntry,
-  newMentions,
   type PushEntry,
-  pushEntry,
   type Waiting,
+  type WaitingPush,
   waitingBuilds,
 } from "./cards.js";
 
@@ -44,6 +41,71 @@ const isSame = (a: readonly Entry[], b: readonly Entry[]) => JSON.stringify(a) =
 
 /** Which entry it is among all: a surface's id is Claude's own, so two sessions can have the same one. */
 export const entryKey = (e: Entry) => ("sessionId" in e ? `${e.sessionId}\0${e.card.id}` : e.card.id);
+
+/** The mentions on work items that Needs you lists (plan DO8): those written after MoonVane first read them. */
+export const newMentions = (read: Discussions): Discussion[] =>
+  read.state === "synced" ? read.items.filter((d) => d.mention === "new") : [];
+
+export const mentionEntry = (d: Discussion): MentionEntry => ({
+  card: { id: `mention:${d.organization}/${d.id}/${d.comment.id}`, kind: "mention" },
+  since: Date.parse(d.comment.created),
+  mention: d,
+});
+
+export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
+  card: { id: buildId(build), kind: "build" },
+  since: Date.parse(build.finished),
+  build,
+});
+
+/** The cloud sessions that ask you; a later question of the same session is another entry. */
+export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
+  sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
+    const said = cloudSaid({ pushed, pull });
+    if (said?.what !== "asks") return [];
+    const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, said };
+    return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];
+  });
+
+export const askedEntry = (asked: AskedInChat): AskedEntry => ({
+  card: { id: `asked:${asked.sessionId}/${asked.at}`, kind: "asked" },
+  since: asked.at,
+  asked,
+});
+
+export const decidedEntry = (decided: DecidedAlone): DecidedEntry => ({
+  card: { id: `decided:${decided.sessionId}`, kind: "decided" },
+  since: decided.at,
+  decided,
+});
+
+/** A time Azure DevOps gives, in ms since the epoch; null when it gives none. */
+function timeOf(iso: string | null): number | null {
+  const at = Date.parse(iso ?? "");
+  return Number.isNaN(at) ? null : at;
+}
+
+export const pushEntry = (push: WaitingPush): PushEntry => ({
+  card: { id: `push:${push.sessionId}/${push.push.iteration}`, kind: "push" },
+  since: timeOf(push.push.at),
+  push,
+});
+
+/** New comments as Needs you lists them, one entry to a pull request, as opening it takes them all off the list. */
+export function commentEntries(comments: readonly NewComment[]): CommentsEntry[] {
+  const pulls = new Map<string, [NewComment, ...NewComment[]]>();
+  for (const c of comments) {
+    const id = `comments:${c.organization}/${c.repositoryId}/${c.pull}`;
+    const others = pulls.get(id);
+    if (others) others.push(c);
+    else pulls.set(id, [c]);
+  }
+  return [...pulls].map(([id, all]) => ({
+    card: { id, kind: "comments" },
+    since: timeOf(all[0].published),
+    comments: all,
+  }));
+}
 
 /**
  * The cards in the order Settings says, then the mentions, the failed builds, the cloud sessions that ask you, what

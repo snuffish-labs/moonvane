@@ -6,16 +6,8 @@ import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
 import { nextAt } from "../../../src/renderer/needs-you/ways.js";
 import { chatOf, type To } from "../../../src/renderer/window/route.js";
-import {
-  type Ask,
-  askedEntry,
-  buildEntry,
-  decidedEntry,
-  type Entry,
-  mentionEntry,
-  pushEntry,
-  type Waiting,
-} from "../../../src/shared/cards.js";
+import type { Ask, Entry, Waiting } from "../../../src/shared/cards.js";
+import { askedEntry, buildEntry, decidedEntry, mentionEntry, pushEntry } from "../../../src/shared/entries.js";
 import { onSession, routeTo } from "../../helpers/routes.js";
 import "../../helpers/setup-ui-sdk.js";
 

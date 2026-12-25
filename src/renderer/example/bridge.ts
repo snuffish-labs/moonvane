@@ -200,7 +200,7 @@ export function installBridge(data: BridgeData): void {
   const linked = (s: SessionInfo): SessionInfo => ({ link: `link-${s.id}`, ...s });
   const sessions = data.sessions.map(linked);
   const off = () => () => undefined;
-  const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
+  const refused = () => Promise.reject(new Error("this is an example, so nothing happens"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: [id: string | undefined, port: MessagePort][] = [];
   // For `windowReady`. The window adds all its key listeners at once, after its first draw.

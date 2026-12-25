@@ -17,12 +17,14 @@ flowchart LR
     Main["Main process<br/>src/main/main.ts"]
     Win["Main window<br/>app://kladler"]
     Panel["Answer panel<br/>panel.html"]
+    Example["Tour's example<br/>example://"]
   end
   Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
   Main --> Win
   Main --> Panel
+  Win <-->|"one typed message each way"| Example
   Main -->|"utilityProcess.fork"| Host
   Main -->|"utilityProcess.fork"| Sync
   Main -->|"utilityProcess.fork, one query each"| Ask
@@ -35,6 +37,7 @@ flowchart LR
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
 | Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Tour's example | While the Tour shows one | A frame in the main window that draws the same app on made-up data. It gets no preload, so it has no way to main ([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
@@ -63,7 +66,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
-- **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it. [The window](#the-window)
+- **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
+
+- **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
@@ -706,7 +711,7 @@ page reload never ends the user's open cards or blocking surfaces.
 ## The window
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
-(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing:`, with no
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing: example:`, with no
 loopback iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
 History, the palette and the sheets. Inside each session `SessionView` (`src/renderer/session/SessionView.tsx`) draws
@@ -768,6 +773,19 @@ address holds, under a policy of its own. Each drawing has its own host, and so 
 Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
 on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
+
+The Tour's example is the app's own build in a frame, on made-up data, and gets the same wall
+([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). Main serves `example.html` and the built
+assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, which names only that scheme, lets only the
+window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
+for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
+storage starts empty; it empties that again as it goes. The window posts what to show and how it looks (`Show`), and the
+example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
+example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
+itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
+nothing. Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
+an example: its policy frames nothing, and neither `EXAMPLE_CSP` nor `staysInSubframe` lets it.
+
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with

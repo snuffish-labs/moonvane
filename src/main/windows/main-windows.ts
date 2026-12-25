@@ -10,12 +10,15 @@ import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
   DRAWING_CSP,
   drawingFile,
-  isDrawing,
+  EXAMPLE_CSP,
+  exampleFile,
+  isSealed,
   onWindowClose,
   opensExternally,
   PAGE_CSP,
   PAGE_URL,
   PANEL_URL,
+  type PageFile,
   pageFile,
   staysInSubframe,
   staysInWindow,
@@ -201,6 +204,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   zoom: (zoom: Zoom) => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   registerDrawingProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
+  registerExampleProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   /** A drawing with code is about to run. */
   watchDrawings: () => void;
   /** Settings › Sessions › Drawings with code. */
@@ -239,16 +243,36 @@ export async function servePageRequest(
   log: Log,
   read: (path: string) => Promise<Buffer> = readFile,
 ): Promise<Response> {
-  const file = pageFile(webDist, url);
+  return serveFile(pageFile(webDist, url), { "Content-Security-Policy": PAGE_CSP }, url, log, read);
+}
+
+/** Serves one request of the Tour's example from `webDist`, under the example's own policy (decision 1750). */
+export async function serveExampleRequest(
+  webDist: string,
+  url: string,
+  log: Log,
+  read: (path: string) => Promise<Buffer> = readFile,
+): Promise<Response> {
+  const headers = {
+    "Content-Security-Policy": EXAMPLE_CSP,
+    // The keyboard is for an example the user pressed or went to with Tab: the app in it asks for it as it draws.
+    "Permissions-Policy": "focus-without-user-activation=()",
+  };
+  return serveFile(exampleFile(webDist, url), headers, url, log, read);
+}
+
+async function serveFile(
+  file: PageFile | null,
+  headers: Record<string, string>,
+  url: string,
+  log: Log,
+  read: (path: string) => Promise<Buffer>,
+): Promise<Response> {
   if (!file) return new Response("Not found", { status: 404 });
   try {
-    const body = await read(file.path);
-    return new Response(new Uint8Array(body), {
-      headers: {
-        "Content-Type": file.type,
-        "Content-Security-Policy": PAGE_CSP,
-        "X-Content-Type-Options": "nosniff",
-      },
+    const body = new Uint8Array(await read(file.path));
+    return new Response(body, {
+      headers: { "Content-Type": file.type, "X-Content-Type-Options": "nosniff", ...headers },
     });
   } catch (err) {
     const id = log.error(`serving ${url}`, err);
@@ -524,6 +548,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   /** vc's built page, from `webDist`, with the policy vc's own server would send. */
   servePage(webDist: string): void {
     const read = this.deps.readPageFile ?? readFile;
+    this.deps.registerExampleProtocol((req) => serveExampleRequest(webDist, req.url, this.deps.log, read));
     this.deps.registerAppProtocol((req) => servePageRequest(webDist, req.url, this.deps.log, read));
     this.deps.registerDrawingProtocol((req) => {
       this.deps.watchDrawings();
@@ -625,8 +650,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       )
         return;
       e.preventDefault();
-      // Not even on a press: an address can hold what the drawing shows.
-      if (isDrawing(current)) return;
+      // Not even on a press: an address can hold what a drawing shows, and an example's links are made up.
+      if (isSealed(current)) return;
       // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
       if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
     });

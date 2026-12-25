@@ -10,12 +10,13 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    // The main window's page and the menu-bar panel's (plan M2), and the phone's, sharing chunks.
+    // The main window's page and the menu-bar panel's (plan M2), the phone's and the Tour's example's, sharing chunks.
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "src/renderer/index.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
         phone: resolve(import.meta.dirname, "src/renderer/phone.html"),
+        example: resolve(import.meta.dirname, "src/renderer/example.html"),
       },
       // React has its own chunk so the answer panel can share it with the main window cleanly.
       output: {

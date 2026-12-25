@@ -27,6 +27,8 @@ function fakeLookTarget(): LookTarget & {
   inserted: string[];
   removed: string[];
   emulated: unknown[];
+  /** What Chromium's debugger says of a frame. */
+  tell: (method: string, params: unknown) => void;
 } {
   let cssSeq = 0;
   let attached = false;
@@ -34,7 +36,9 @@ function fakeLookTarget(): LookTarget & {
   const inserted: string[] = [];
   const removed: string[] = [];
   const emulated: unknown[] = [];
+  let hear: (e: unknown, method: string, params: unknown) => void = () => {};
   return {
+    tell: (method, params) => hear(null, method, params),
     zooms,
     inserted,
     removed,
@@ -54,8 +58,11 @@ function fakeLookTarget(): LookTarget & {
       attach() {
         attached = true;
       },
-      async sendCommand(method, params) {
-        emulated.push({ method, params });
+      async sendCommand(method, params, sessionId) {
+        emulated.push({ method, params, ...(sessionId && { sessionId }) });
+      },
+      on: (_event, listener) => {
+        hear = listener;
       },
     },
   };
@@ -359,6 +366,27 @@ describe("MainSettings", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(h.target.zooms.at(-1)).toBe(1);
     expect(h.target.inserted.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("reduces motion in frames of another process too, and no longer in one that is gone", async () => {
+    const h = harness();
+    await h.store.set("reduceMotion", "on");
+    const inFrame = (value: string) => ({
+      method: "Emulation.setEmulatedMedia",
+      params: { features: [{ name: "prefers-reduced-motion", value }] },
+      sessionId: "example",
+    });
+    h.target.tell("Target.attachedToTarget", { sessionId: "worker", targetInfo: { type: "worker", targetId: "w" } });
+    const targetInfo = { type: "iframe", targetId: "f" };
+    h.target.tell("Target.attachedToTarget", { sessionId: "example", targetInfo });
+    // Its page comes in a process of its own after that, where nothing was set.
+    h.target.tell("Target.targetInfoChanged", { targetInfo });
+    expect(h.target.emulated.slice(-2)).toEqual([inFrame("reduce"), inFrame("reduce")]);
+    await h.store.set("reduceMotion", "system");
+    expect(h.target.emulated.at(-1)).toEqual(inFrame(""));
+    h.target.tell("Target.detachedFromTarget", { sessionId: "example" });
+    await h.store.set("reduceMotion", "on");
+    expect(h.target.emulated.at(-1)).not.toHaveProperty("sessionId");
   });
 
   it("counts every quick zoom step, saves the last, and gives it to every window and to Settings", async () => {
