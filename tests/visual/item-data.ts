@@ -95,6 +95,31 @@ const tasks = [
 ];
 const lastEmail = "The customer gets one email when the last try fails";
 
+const part = (name: string, tag: "ul" | "ol", points: string[]) => `<h2>${name}</h2>${list(tag, points).text}`;
+
+/** A description long enough to fold, with a heading over each of its parts (boards item-folded, item-unfolded). */
+export const LONG_DESCRIPTION = html(
+  [
+    "<div>When a card is declined for a temporary reason, such as too little money on it, we cancel the order at once. About one order in thirty is lost this way. Try the card again for a while before we give up, and tell the customer what is happening.</div>",
+    part("When to try again", "ul", [
+      "Too little money: after 1 hour, 1 day and 3 days",
+      "The bank does not answer: after 5 minutes, at most three times",
+      "A closed or stolen card: never",
+    ]),
+    part("What the customer sees", "ul", [
+      "Checkout says the payment is pending",
+      "One email when the last try fails, with a link to pay again",
+    ]),
+    part("Out of scope", "ul", ["Invoices and gift cards", "Changing the card from the email"]),
+    part("How to test", "ol", [
+      "Pay with the test card that is declined for too little money",
+      "Move the clock one hour forward",
+      "See one retry in the queue",
+      "Cancel the order and see the retry go",
+    ]),
+  ].join(""),
+);
+
 export const ITEMS = {
   item: page(story, {
     description: html(

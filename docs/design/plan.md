@@ -1103,7 +1103,7 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV8.** All items as a one-line table
   ([#1682](https://github.com/snuffish-labs/moonvane/issues/1682)).
 
-- **DV9.** A work item's page with a whole title and a description that folds by its headings
+- ✓ **DV9.** A work item's page with a whole title and a description that folds by its headings
   ([#1683](https://github.com/snuffish-labs/moonvane/issues/1683)).
 
 - **DV10.** The section's states and sheets on the new rows, and a last look at three widths
