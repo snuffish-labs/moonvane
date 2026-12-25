@@ -11,8 +11,8 @@ import type { Play } from "./play.js";
 
 /** The least room the app is drawn in at full size: its sidebar is still one with words. With less, it is drawn smaller. */
 const LEAST = { width: 960, height: 560 };
-/** Longer than the example waits for itself, so only one that can't answer at all gets here. */
-const MOST_WAIT_MS = 20_000;
+/** Longer than the example waits for itself to start and then for a step, so only one that can't answer gets here. */
+const MOST_WAIT_MS = 40_000;
 /** How long a feature is looked at before its example starts, so a search or J held down doesn't start one for each. */
 const SETTLE_MS = 200;
 /** How often an example that shows is asked again. One whose process has ended leaves an empty frame and says nothing. */
@@ -66,7 +66,14 @@ export function Example(props: Props) {
   // Playing it again starts over with a new example, also after one that failed.
   const run = `${play?.run ?? 0}/${attempt}`;
   const failure = failed?.run === run ? failed : null;
-  const onFailed = useCallback((step: number, why: string) => setFailed({ run, step, why }), [run]);
+  const onTaken = play?.onTaken;
+  const onFailed = useCallback(
+    (step: number, why: string) => {
+      setFailed({ run, step, why });
+      onTaken?.();
+    },
+    [run, onTaken],
+  );
   const again = () => (play ? play.again() : setAttempt(attempt + 1));
   return (
     <section className="kd-tour-example" aria-label="Example">
@@ -104,7 +111,7 @@ type Failed = { run: string; step: number; why: string };
 function Steps({ play }: { play: Play }) {
   const { step, says } = play;
   return (
-    <footer className="kd-tour-steps">
+    <footer className="kd-tour-line">
       <span className="kd-tour-step">
         {step} of {says.length}
       </span>
@@ -179,11 +186,12 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
     }, ASK_MS);
     return () => clearInterval(again);
   }, [loaded, look, feature, step, keys, place, there, onFailed]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step has the whole wait to itself.
   useEffect(() => {
     if (there) return onReached?.();
     const late = setTimeout(() => onFailed(0, "It didn't answer."), MOST_WAIT_MS);
     return () => clearTimeout(late);
-  }, [there, onFailed, onReached]);
+  }, [there, step, onFailed, onReached]);
   // The window loses the focus to the frame when the user goes into the example.
   useEffect(() => {
     if (!onTaken) return;

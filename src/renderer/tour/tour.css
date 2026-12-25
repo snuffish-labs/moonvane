@@ -115,7 +115,7 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
-.kd-tour-name {
+.kd-tour-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -241,7 +241,7 @@
 .kd-tour-nested {
   margin: auto;
 }
-.kd-tour-steps {
+.kd-tour-line {
   display: flex;
   flex: none;
   align-items: center;
@@ -250,7 +250,7 @@
   border-top: var(--rule) solid var(--line);
   background: var(--surface-raised);
 }
-.kd-tour-steps > .kd-button {
+.kd-tour-line > .kd-button {
   flex: none;
 }
 .kd-tour-step {

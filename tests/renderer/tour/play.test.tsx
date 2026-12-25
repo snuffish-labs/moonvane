@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { readdirSync, readFileSync } from "node:fs";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keysFor } from "../../../src/renderer/example/play.js";
 import { usePlay } from "../../../src/renderer/tour/play.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 
 const SAYS = ["One.", "Two.", "Three."];
 
@@ -71,4 +75,50 @@ describe("a demonstration", () => {
     does("next");
     expect(at()).toEqual([2, 1]);
   });
+
+  it("stops where it is once Reduce motion is turned on", () => {
+    const { at, arrive, wait } = play();
+    arrive();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    wait();
+    expect(at()).toEqual([1, 0]);
+  });
+
+  it("takes a new example for a step that another view covered before it was done", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    let run = -1;
+    const Shown = () => {
+      const now = usePlay(SAYS);
+      run = now.run;
+      return <button type="button" onClick={now.onReached} />;
+    };
+    const covered = (mode: "hidden" | "visible") => (
+      <Activity mode={mode}>
+        <Shown />
+      </Activity>
+    );
+    const { rerender, getByRole } = render(covered("visible"));
+    const goAway = () => ["hidden", "visible"].forEach((mode) => rerender(covered(mode as "hidden")));
+    goAway();
+    expect(run).toBe(1);
+    act(() => getByRole("button").click());
+    goAway();
+    expect(run).toBe(1);
+  });
+});
+
+describe("the keys a demonstration runs with", () => {
+  const steps = [{ says: "", does: [{ press: "⌘0" }, { press: "X" }], shows: "" }];
+  it("are yours, unless it needs one of them for something else", () => {
+    const yours = { leader: ",", hints: "f", command: ":" };
+    expect(keysFor(steps, yours)).toBe(yours);
+    expect(keysFor(steps, { ...yours, leader: "x" })).toEqual(DEFAULT_KEY_MAP);
+  });
+});
+
+it("has no class in its style sheet that a pull request's walkthrough has too", () => {
+  const classes = (path: string) => new Set(readFileSync(path, "utf8").match(/\.kd-tour-[a-z-]+/g));
+  const theirs = readdirSync("src/renderer/pulls").filter((name) => name.endsWith(".css"));
+  const both = theirs.flatMap((name) => [...classes(`src/renderer/pulls/${name}`)]);
+  expect([...classes("src/renderer/tour/tour.css")].filter((one) => both.includes(one))).toEqual([]);
 });

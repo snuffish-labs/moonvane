@@ -255,7 +255,7 @@ function Group(props: {
         <svg width={16} height={16} viewBox="0 0 18 18" aria-hidden="true">
           <path d={open ? "M4.5 7 9 11.5 13.5 7" : "M7 4.5 11.5 9 7 13.5"} />
         </svg>
-        <span className="kd-tour-name">{group.name}</span>
+        <span className="kd-tour-label">{group.name}</span>
         <span className="kd-tour-number">{group.features.length}</span>
       </button>
       {open &&
@@ -269,7 +269,7 @@ function Group(props: {
             title={say(f.name)}
             onClick={() => onPick(f.id)}
           >
-            <span className="kd-tour-name">{say(f.name)}</span>
+            <span className="kd-tour-label">{say(f.name)}</span>
           </button>
         ))}
     </>

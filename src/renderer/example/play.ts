@@ -1,7 +1,7 @@
 // Plays a demonstration's steps in the example (plan TR7): does what a person would do, with the keys and controls the
 // app really has, and holds each step to what it says must show. So it is also what tells that a demonstration is right.
 
-import type { KeyMap } from "../../shared/key-map.js";
+import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
@@ -149,6 +149,15 @@ function write(text: string): void {
   const own = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
   Object.getOwnPropertyDescriptor(own, "value")?.set?.call(field, text);
   field.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+}
+
+/**
+ * The leader, hint and command line keys for these steps: as they are bound, but the first ones where a step presses the
+ * same letter for something else, since the window would take that press for itself.
+ */
+export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
+  const pressed = steps.flatMap(({ does }) => does.flatMap((one) => ("press" in one ? one.press.split(" ") : [])));
+  return Object.values(keys).some((key) => pressed.includes(key.toUpperCase())) ? DEFAULT_KEY_MAP : keys;
 }
 
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */

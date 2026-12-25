@@ -48,16 +48,25 @@ async function demonstrationOf(id: string): Promise<{ start: Start; steps: reado
 }
 
 /** Starts the app on what the feature's demonstration starts from, and ends once it is drawn and hears keys. */
-async function start(feature: string, keys: KeyMap): Promise<Playing> {
-  const [{ installBridge }, { withEntries }, { settings, vim }, { setClock }, { installFocus }, { start, steps }] =
-    await Promise.all([
-      import("./bridge.js"),
-      import("./with-entries.js"),
-      import("./settings-data.js"),
-      import("./start.js"),
-      import("./focus.js"),
-      demonstrationOf(feature),
-    ]);
+async function start(feature: string, bound: KeyMap): Promise<Playing> {
+  const [
+    { installBridge },
+    { withEntries },
+    { settings, vim },
+    { setClock },
+    { installFocus },
+    { keysFor },
+    { start, steps },
+  ] = await Promise.all([
+    import("./bridge.js"),
+    import("./with-entries.js"),
+    import("./settings-data.js"),
+    import("./start.js"),
+    import("./focus.js"),
+    import("./play.js"),
+    demonstrationOf(feature),
+  ]);
+  const keys = keysFor(steps, bound);
   if (start.at !== undefined) setClock(start.at);
   installFocus();
   installBridge(withEntries({ ...start.data, settings: { ...settings, keyMap: keys } }));

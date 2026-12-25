@@ -56,7 +56,7 @@ const say = (data: unknown, from: { source?: Window; origin?: string } = {}) =>
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ...from }));
   });
 
-const ignored = { onReached: () => undefined, onTaken: () => undefined };
+const ignored = { onReached: () => undefined, onTaken: vi.fn() };
 
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
@@ -119,13 +119,14 @@ describe("the Tour's example", () => {
     const said = within(screen.getByRole("alert"));
     said.getByRole("heading", { name: "The demonstration stopped at step 2" });
     said.getByText("“Undo” didn't show.");
+    expect(ignored.onTaken).toHaveBeenCalled();
     fireEvent.click(said.getByRole("button", { name: "Play again" }));
     expect(again).toHaveBeenCalledOnce();
   });
 
   it("gives up on one that never answers", () => {
     show();
-    act(() => void vi.advanceTimersByTime(20_000));
+    act(() => void vi.advanceTimersByTime(40_000));
     expect(screen.getByRole("alert").textContent).toContain("It didn't answer.");
   });
 

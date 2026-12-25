@@ -66,7 +66,7 @@ const press = (key: string) => fireEvent.keyDown(document.activeElement ?? docum
 const open = () =>
   within(list())
     .getAllByRole("button", { expanded: true })
-    .map((b) => b.querySelector(".kd-tour-name")?.textContent);
+    .map((b) => b.querySelector(".kd-tour-label")?.textContent);
 const fact = (name: string) => screen.queryByText(name, { selector: "dt" })?.nextElementSibling?.textContent;
 
 describe("the Tour", () => {
