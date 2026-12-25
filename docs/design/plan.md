@@ -1920,7 +1920,7 @@ is last.
 - ✓ **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
   ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
 
-- **TR8.** Demonstrations of starting a session and working in one
+- ✓ **TR8.** Demonstrations of starting a session and working in one
   ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
 
 - **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
