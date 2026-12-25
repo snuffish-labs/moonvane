@@ -73,10 +73,10 @@ keeps the processor busy, and **Start again** runs it anew. When its script has 
 
 Under **Needs you & alerts**:
 
-![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts.png#gh-dark-mode-only)
-![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
+![Settings open on Needs you & alerts: Surfaces to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts.png#gh-dark-mode-only)
+![Settings open on Needs you & alerts: Surfaces to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
 
-- **What counts.** Whether screens waiting for a pick join the queue, and which news from Azure DevOps does: comments
+- **What counts.** Whether surfaces waiting for a pick join the queue, and which news from Azure DevOps does: comments
   on your pull requests, mentions and failed builds. What you turn off is still in DevOps and Pull requests. Then the
   queue's order: least sure first, then oldest, or oldest first.
 - **When something arrives.** The badge on the app icon, whether a Mac's Dock bounces once or until you look, system

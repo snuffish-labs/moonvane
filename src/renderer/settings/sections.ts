@@ -113,7 +113,7 @@ export const SECTIONS: Section[] = [
           {
             key: "density",
             label: "Density",
-            note: "Compact fits more session rows; touch targets stay 28px.",
+            note: "Compact fits more session rows on fine pointers; touch targets stay 36px, fine-pointer controls 28px.",
             options: [
               { value: "comfortable", label: "Comfortable" },
               { value: "compact", label: "Compact" },
@@ -152,7 +152,7 @@ export const SECTIONS: Section[] = [
             key: "dockIcon",
             mac: true,
             label: "Dock icon",
-            note: "Auto matches the theme. Macs only.",
+            note: "Auto matches the theme.",
             options: [
               { value: "auto", label: "Auto" },
               { value: "mocha", label: "Mocha" },
@@ -264,7 +264,7 @@ export const SECTIONS: Section[] = [
               { value: null, label: "Claude Code's default" },
               { value: "default", label: "Ask first" },
               { value: "acceptEdits", label: "Accept edits" },
-              { value: "plan", label: "Plan only" },
+              { value: "plan", label: "Plan" },
               { value: "auto", label: "Auto" },
             ],
           },
@@ -346,8 +346,8 @@ export const SECTIONS: Section[] = [
         rows: [
           {
             key: "countScreens",
-            label: "Screens to review",
-            note: "When Claude puts a screen up and waits for a pick. Questions and approvals always count.",
+            label: "Surfaces to review",
+            note: "When Claude puts a surface up and waits for a pick. Questions and approvals always count.",
             options: ON_OFF,
           },
           {
@@ -392,7 +392,7 @@ export const SECTIONS: Section[] = [
             key: "dockBounce",
             mac: true,
             label: "Bounce the Dock",
-            note: "When the first card opens while you're away, never for working. Macs only.",
+            note: "When the first card opens while you're away, never for working.",
             options: [
               { value: "never", label: "Never" },
               { value: "once", label: "Once" },
@@ -414,7 +414,7 @@ export const SECTIONS: Section[] = [
           {
             key: "sound",
             label: "Sound",
-            note: "A soft chime for waiting items only, while MoonVane is out of sight.",
+            note: "A soft chime for waiting items, and for finished turns when Tell me when a session finishes is on, while MoonVane is out of sight.",
             options: [
               { value: "off", label: "Off" },
               { value: "chime", label: "Chime" },
@@ -439,7 +439,7 @@ export const SECTIONS: Section[] = [
           {
             key: "statusRing",
             label: "Status ring in the menu bar",
-            note: "The Spark, with a dot while something waits, a menu to answer cards and the answer panel.",
+            note: "The Crescent Vane, with a dot while something waits, a menu to answer cards and the answer panel.",
             options: ON_OFF,
           },
           {
@@ -616,7 +616,7 @@ export const SECTIONS: Section[] = [
           {
             key: "hintKey",
             label: "Hint key",
-            note: "Puts a letter on everything you can click. In a session view it replaces F (maximize), which moves to Z.",
+            note: "Puts a letter on everything you can click; type a label to click it.",
             options: [],
           },
           {

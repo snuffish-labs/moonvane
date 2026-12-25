@@ -734,7 +734,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(primary).toBe(mauve);
     // Claude Code's defaults go to Claude Code's own file, not MoonVane's.
     await settings.getByRole("button", { name: "Sessions", exact: true }).click();
-    await settings.getByText("Plan only", { exact: true }).click();
+    await settings.getByText("Plan", { exact: true }).click();
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
     // The session menu's Reset reads the same mode back from Claude Code's file.
