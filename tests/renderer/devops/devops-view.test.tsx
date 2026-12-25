@@ -1126,6 +1126,21 @@ it("lists a failed build that is for none of your items by its branch, also when
   expect(onFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 5 }), expect.anything(), null);
 });
 
+it("opens an item on one click in the widest window while a build for none of your items has nothing beside it", () => {
+  vi.stubGlobal("matchMedia", windowAt(2560));
+  showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));
+  clickOnce(screen.getByRole("button", { name: "Item 1" }));
+  expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
+});
+
+it("unfolds a build for none of your items on one click, beside the panel's room too", () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));
+  const build = screen.getByRole("button", { name: "feature/mask-logs" });
+  clickOnce(build);
+  expect(build.getAttribute("aria-expanded")).toBe("true");
+});
+
 it("keeps the panel's room beside a build that is for none of your items, and says so", () => {
   vi.stubGlobal("matchMedia", windowAt(1440));
   showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));

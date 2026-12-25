@@ -112,7 +112,7 @@ it.each([
     what: "details",
     open: async (p: Page) => {
       await p.keyboard.press("Meta+Shift+d");
-      await p.getByRole("button", { name: TITLE }).click();
+      await p.getByRole("button", { name: TITLE }).press("Enter");
     },
     panel: ".kd-item-rail",
     size: [1440, 900],

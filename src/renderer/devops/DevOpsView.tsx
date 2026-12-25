@@ -267,14 +267,14 @@ export function MyWork(
     here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
   });
   const { lead, rest } = headline(groups);
-  // Something beside the list shows the picked item's title whole, so the rows cut theirs to one line.
+  // Something beside the list shows the picked item: its title whole, so the rows cut theirs to one line, and one click
+  // only picks. In the widest window a build for no item has nothing there, and a pick would move the rows.
   const cut = wide ? shown !== undefined : room;
-  const beside = wide || room;
   const columns = cut ? COLUMNS.cut : COLUMNS.wrapped;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
-    beside,
+    beside: cut,
     open: key === unfolded,
     onPick: () => onPick(key),
     onToggle: (open: boolean) => {
@@ -366,7 +366,7 @@ export function MyWork(
                   title={i.title}
                   number={`#${i.id}`}
                   onOpen={() => openItem(i)}
-                  onPick={beside ? () => onPick(keyOf(i)) : undefined}
+                  onPick={cut ? () => onPick(keyOf(i)) : undefined}
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={startKey(i)}
