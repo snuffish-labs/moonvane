@@ -2,12 +2,12 @@
 // gone with the frame. Nothing of it reaches the settings you have.
 
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
-import { rebind } from "../../main/settings/key-map.js";
 import type { MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
 import type { PhoneState } from "../../shared/phone.js";
-import { changeOf, codeLookOf, otherTheme, type Settings, vimOf } from "../../shared/settings.js";
+import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared/settings.js";
 import { isDark, wearOwn } from "./look.js";
+import { works } from "./phone-data.js";
 import { claudeAccount, devOpsAccount, effort, projects, settings, teams } from "./settings-data.js";
 
 /** Tells who listens what `read` gives, now and at each `tell`. */
@@ -35,7 +35,7 @@ type Asked = {
 const phoneOff: PhoneState = { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] };
 const isKeyRow = (key: string): key is KeyRow => key in KEY_ROWS;
 
-/** Has the example's bridge keep and tell what Settings changes. */
+/** Has the example's bridge keep and tell what Settings changes. Gives what changes the phones from outside it. */
 export function answerSettings(
   bridge: MoonVaneBridge,
   { claude = claudeAccount, phone = phoneOff, onSaved }: Asked = {},
@@ -43,7 +43,7 @@ export function answerSettings(
   let now: SettingsSnapshot = settings;
   // With the leader, hint and command line keys as they are bound in the window.
   bridge.settings.onChange((given) => {
-    now = given;
+    now = { ...given, phone: phone.tailscale !== "off" };
   })();
   let level = effort.level;
   let account = claude;
@@ -80,13 +80,12 @@ export function answerSettings(
   bridge.onCodeLook = code.on;
   bridge.onWorkingSpinner = spinner.on;
   bridge.onUsageWarning = warning.on;
-  bridge.toggleTheme = async () => save({ theme: otherTheme(isDark()) });
-  /** One of MoonVane's own settings, as main checks and keeps it. */
+  bridge.toggleTheme = async () => save({ theme: isDark() ? "latte" : "mocha" });
+  /** One of MoonVane's own settings. */
   const setOwn = (key: SettingKey, value: string | null) => {
-    if (isKeyRow(key)) return save({ keyMap: rebind(now.keyMap, key, value) });
-    save(changeOf(key, value, now));
-    if (key === "phone")
-      phoneIs(value === "on" ? { tailscale: "running", address: { state: "works", host: HOST } } : phoneOff);
+    if (isKeyRow(key)) return save({ keyMap: { ...now.keyMap, [KEY_ROWS[key]]: value } });
+    save({ [key]: keptAs(key, value) });
+    if (key === "phone") phoneIs(value === "on" ? { tailscale: "running", address: works } : phoneOff);
   };
   Object.assign(bridge.settings, {
     onChange: snapshot.on,
@@ -107,14 +106,14 @@ export function answerSettings(
       if (!("error" in now.claude))
         inClaude({ rules: { ...now.claude.rules, [list]: now.claude.rules[list].filter((r) => r !== rule) } });
     },
-    forgetFolder: async (cwd) => save(changeOf("forgetFolder", cwd, now)),
+    forgetFolder: async (cwd) => save({ trustedFolders: without(now.trustedFolders, cwd) }),
     resetKeyMap: async () => save({ keyMap: DEFAULT_KEY_MAP }),
     repos: async () => REPOS,
     neverRead: async (key) => {
       const name = REPOS.find((r) => r.key === key)?.name ?? key;
       save({ neverRead: { ...now.neverRead, [key]: name } });
     },
-    readAgain: async (key) => save(changeOf("readAgain", key, now)),
+    readAgain: async (key) => save({ neverRead: without(now.neverRead, key) }),
     follow: async (team) => save({ team }),
     // Both end outside the window: in the file manager and on the clipboard.
     revealLogs: async () => undefined,
@@ -153,10 +152,23 @@ export function answerSettings(
       remove: async (id) => phoneIs({ phones: its.phones.filter((p) => p.id !== id) }),
     },
   } satisfies Partial<MoonVaneBridge["settings"]>);
+  return { phoneIs };
 }
 
+const without = (all: Record<string, string>, key: string) =>
+  Object.fromEntries(Object.entries(all).filter(([k]) => k !== key));
+/**
+ * What a row picks as text, as the settings have it. Main's `changeOf` does this with checks, and would take them all
+ * into what the window loads first.
+ */
+function keptAs(key: SettingKey, value: string | null) {
+  const was = key in DEFAULT_SETTINGS ? DEFAULT_SETTINGS[key as keyof Settings] : undefined;
+  if (typeof was === "boolean") return value === "on";
+  if (typeof was !== "number") return value;
+  if (value === "off") return key === "usageWarning" ? null : 0;
+  return Number(value);
+}
 /** The model that new sessions start with, as Claude Code calls it, when another than the example's was picked. */
 const modelName = ({ claude }: SettingsSnapshot) =>
   "error" in claude ? undefined : { sonnet: "Sonnet 5", haiku: "Haiku 4.5" }[claude.model ?? ""];
-const HOST = "studio-mac.example.ts.net";
 const REPOS = ["shop-web", "shop-api"].map((name) => ({ key: `contoso/${name}`, name: `contoso / shop / ${name}` }));

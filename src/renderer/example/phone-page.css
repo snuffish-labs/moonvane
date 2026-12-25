@@ -1,0 +1,15 @@
+/* The page a phone gets, at the size of the boards' phone, where the example's window would be. */
+body[data-phone] {
+  display: grid;
+  place-items: center;
+  background: var(--surface-sunken);
+}
+body[data-phone] #root {
+  box-sizing: border-box;
+  width: min(393px, 100%);
+  height: min(852px, 100% - 2 * var(--space-4));
+  overflow: hidden;
+  border: var(--rule) solid var(--line-frame);
+  border-radius: var(--radius-3);
+  background: var(--surface);
+}
