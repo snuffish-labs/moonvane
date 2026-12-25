@@ -12,7 +12,7 @@ import {
 } from "react";
 import "./settings.css";
 import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
-import type { PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -27,7 +27,7 @@ import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { PhoneSettings } from "./Phone.js";
 import type { SettingsAt } from "./place.js";
-import { ON_OFF, type Row, SECTIONS, type Section } from "./sections.js";
+import { ON_OFF, type Row, SECTIONS, type Section, sectionsOn } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 
 const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
@@ -118,7 +118,6 @@ const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent", "leaderKey
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
 
-/** A row's value, or why it can't be shown. */
 /** Rows whose value is the setting's own text. */
 const AS_IS = [
   "theme",
@@ -153,7 +152,31 @@ const isAsText = (key: SettingKey): key is (typeof AS_TEXT)[number] => AS_TEXT.s
 /** A number a row offers Off for: 0 is Off. */
 const offAtZero = (n: number) => (n === 0 ? "off" : String(n));
 
-function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string | null } | { error: string } {
+/** A row's value, why it can't be read, or what stands there while there is none to pick. */
+type Current = { value: string | null } | { error: string } | { says: string };
+
+/** The default model's effort, why it can't be read, or null while main asks Claude Code. */
+type Effort = DefaultEffort | { error: string } | null;
+
+function effortValue(effort: Effort): Current {
+  if (effort === null) return { says: "Asking Claude Code which model that is today…" };
+  if ("error" in effort) return { error: `Can't read the default model's effort: ${effort.error}` };
+  if (effort.forced) return { says: `CLAUDE_CODE_EFFORT_LEVEL sets it to ${effort.forced} for every session.` };
+  return effort.levels.length === 0 ? { says: `${effort.model} takes no effort.` } : { value: effort.level };
+}
+
+/** The Effort row with the efforts the default model takes, and that model's name. */
+function effortRow(row: Row, effort: Effort): Row {
+  if (row.key !== "effort" || effort === null || "error" in effort) return row;
+  const options = row.options.filter(({ value }) => value === null || effort.levels.some((l) => l === value));
+  return {
+    ...row,
+    note: `How hard ${effort.model} thinks before it answers. Claude Code keeps it for each model.`,
+    options,
+  };
+}
+
+function rowValue(settings: SettingsSnapshot, key: SettingKey, effort: Effort): Current {
   if (isAsIs(key)) return { value: settings[key] };
   if (isAsText(key)) return { value: String(settings[key]) };
   if (key === "launchAtLogin") return { value: settings.launchAtLogin ? "on" : "off" };
@@ -162,8 +185,16 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
   if (key === "undoWindow") return { value: offAtZero(settings.undoWindow) };
   if (key === "leaderPause") return { value: offAtZero(settings.leaderPause) };
   if (isKeyRow(key)) return { value: settings.keyMap[KEY_ROWS[key]] };
-  if ("error" in settings.claude) return { error: settings.claude.error };
-  return { value: settings.claude[key] };
+  return claudeValue(settings.claude, key, effort);
+}
+
+function claudeValue(
+  claude: SettingsSnapshot["claude"],
+  key: "model" | "defaultMode" | "effort",
+  effort: Effort,
+): Current {
+  if ("error" in claude) return { error: `Can't read Claude Code's settings: ${claude.error}` };
+  return key === "effort" ? effortValue(effort) : { value: claude[key] };
 }
 
 /** What a search finds Phone's steps by, since they aren't Settings rows. */
@@ -211,6 +242,7 @@ const anyProject = (projects: Projects) => Array.isArray(projects) && projects.l
 
 type Props = {
   settings: SettingsSnapshot;
+  effort: Effort;
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
@@ -252,6 +284,7 @@ const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
 
 export function SettingsView({
   settings,
+  effort,
   onChange,
   onRemoveRule,
   onForgetFolder,
@@ -296,10 +329,11 @@ export function SettingsView({
   const keys = shortcutGroups(mac, [], settings.keyMap);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
-    ? SECTIONS.map((s) => ({
-        ...s,
-        groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q, mac)) })),
-      }))
+    ? sectionsOn(mac)
+        .map((s) => ({
+          ...s,
+          groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q, mac)) })),
+        }))
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
         .filter(
           (s) =>
@@ -312,7 +346,7 @@ export function SettingsView({
             (s.projects && anyProject(projectsFor(projects, q))) ||
             (s.keyMap && fuzzyMatches(q, KEY_MAP_WORDS)),
         )
-    : SECTIONS.filter((s) => s.id === shown);
+    : sectionsOn(mac).filter((s) => s.id === shown);
 
   /** Shows why `work` failed; resolves true once it succeeded. */
   const shownError = useCallback((work: Promise<void>): Promise<boolean> => {
@@ -387,7 +421,13 @@ export function SettingsView({
                 <h2 className="kd-settings-caps">{g.title}</h2>
                 <div className="kd-settings-rows">
                   {g.rows.map((r) => (
-                    <SettingRow key={r.key} row={r} current={rowValue(settings, r.key)} mac={mac} onPick={change} />
+                    <SettingRow
+                      key={r.key}
+                      row={effortRow(r, effort)}
+                      current={rowValue(settings, r.key, effort)}
+                      mac={mac}
+                      onPick={change}
+                    />
                   ))}
                 </div>
               </div>
@@ -436,7 +476,7 @@ function SettingRow({
   labelId = `kd-row-${row.key}`,
 }: {
   row: Row;
-  current: { value: string | null } | { error: string };
+  current: Current;
   mac?: boolean;
   onPick: (key: SettingKey, value: string) => void;
   /** Unique on the page: a project's rows repeat the Sessions rows' keys. */
@@ -458,9 +498,8 @@ function SettingRow({
         </span>
         <span className="kd-settings-note">{noteText(row.note, mac)}</span>
         {other && <span className="kd-settings-note">Set to “{value}” outside MoonVane. A pick here replaces it.</span>}
-        {"error" in current && (
-          <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>
-        )}
+        {"says" in current && <span className="kd-settings-note">{current.says}</span>}
+        {"error" in current && <span className="kd-settings-note kd-settings-error">{current.error}</span>}
       </div>
       {"value" in current && <RowControl row={row} value={value} other={other} labelId={labelId} onPick={onPick} />}
     </div>

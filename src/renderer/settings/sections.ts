@@ -20,6 +20,8 @@ export type Row = {
   note: string;
   options: { value: string | null; label: string }[];
   claude?: true;
+  /** Shown on a Mac only, where the thing it sets is. */
+  mac?: true;
 };
 
 /**
@@ -145,6 +147,7 @@ export const SECTIONS: Section[] = [
         rows: [
           {
             key: "dockIcon",
+            mac: true,
             label: "Dock icon",
             note: "Auto matches the theme. Macs only.",
             options: [
@@ -195,6 +198,19 @@ export const SECTIONS: Section[] = [
               { value: "opus", label: "Opus" },
               { value: "sonnet", label: "Sonnet" },
               { value: "haiku", label: "Haiku" },
+            ],
+          },
+          {
+            key: "effort",
+            label: "Effort",
+            note: "How hard the default model thinks before it answers. Claude Code keeps it for each model.",
+            claude: true,
+            options: [
+              { value: null, label: "Claude Code's default" },
+              { value: "low", label: "Low" },
+              { value: "medium", label: "Medium" },
+              { value: "high", label: "High" },
+              { value: "xhigh", label: "X-high" },
             ],
           },
           {
@@ -293,6 +309,24 @@ export const SECTIONS: Section[] = [
             options: ON_OFF,
           },
           {
+            key: "countComments",
+            label: "Comments on your pull requests",
+            note: "When a reviewer writes on a pull request of yours in Azure DevOps.",
+            options: ON_OFF,
+          },
+          {
+            key: "countMentions",
+            label: "Mentions",
+            note: "When someone mentions you in a work item's discussion.",
+            options: ON_OFF,
+          },
+          {
+            key: "countBuilds",
+            label: "Failed builds",
+            note: "When a build fails on a branch of yours, until a later one passes.",
+            options: ON_OFF,
+          },
+          {
             key: "queueOrder",
             label: "Order",
             note: "How the queue sorts.",
@@ -314,6 +348,7 @@ export const SECTIONS: Section[] = [
           },
           {
             key: "dockBounce",
+            mac: true,
             label: "Bounce the Dock",
             note: "When the first card opens while you're away, never for working. Macs only.",
             options: [
@@ -326,6 +361,12 @@ export const SECTIONS: Section[] = [
             key: "notifications",
             label: "Notifications",
             note: "A card that opens while MoonVane is out of sight shows as a notification, its answers as buttons.",
+            options: ON_OFF,
+          },
+          {
+            key: "finishNotices",
+            label: "Tell me when a session finishes",
+            note: "A notification when Claude is done with a turn while MoonVane is out of sight.",
             options: ON_OFF,
           },
           {
@@ -571,3 +612,9 @@ export const SECTIONS: Section[] = [
   },
   { id: "advanced", title: SECTION_NAMES.advanced, advanced: true, groups: [] },
 ];
+
+/** The sections with the rows this system has. */
+export const sectionsOn = (mac: boolean): Section[] =>
+  mac
+    ? SECTIONS
+    : SECTIONS.map((s) => ({ ...s, groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.mac) })) }));

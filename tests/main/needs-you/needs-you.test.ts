@@ -22,6 +22,7 @@ import {
   summaryOf,
   type Waiting,
 } from "../../../src/shared/cards.js";
+import { allCount } from "../../helpers/all-count.js";
 
 const OUTBOX_MS = 8000;
 const NOW = Date.UTC(2026, 11, 17, 9);
@@ -101,6 +102,7 @@ function needsYou(
   const entries = new Entries(
     ({ news, gone }) => log.push(...gone.map((e) => `-${name(e)}`), ...news.map((e) => `+${name(e)}`)),
     (id) => id,
+    allCount,
   );
   const q = new NeedsYou(
     {

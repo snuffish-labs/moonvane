@@ -8,7 +8,7 @@ import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
-import { SECTIONS } from "../settings/sections.js";
+import { sectionsOn } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import type { Maximize } from "../window/pane-keys.js";
 import { type Go, rowAt } from "../window/route.js";
@@ -412,7 +412,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
-    ...SECTIONS.flatMap((s) =>
+    ...sectionsOn(c.mac).flatMap((s) =>
       s.groups.flatMap((g) =>
         g.rows.map((r) => ({
           id: `setting-${r.key}`,

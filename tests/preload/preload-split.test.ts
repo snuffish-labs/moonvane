@@ -176,6 +176,8 @@ describe("preload.cts settings", () => {
     });
     void env.bridge.settings.forgetFolder("/repo");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["forgetFolder", "/repo"] });
+    void env.bridge.settings.effort();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:effort", args: [] });
     void env.bridge.settings.repos();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:repos", args: [] });
     void env.bridge.settings.neverRead("org/proj/repo");

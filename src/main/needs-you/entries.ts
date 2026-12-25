@@ -38,6 +38,9 @@ export type EntriesChange = {
   gone: readonly Entry[];
 };
 
+/** Which kinds from Azure DevOps Needs you lists, as Settings › What counts has them. */
+export type Counts = { comments: boolean; mentions: boolean; builds: boolean };
+
 /** Which entry it is among all: a surface's id is Claude's own, so two sessions can have the same one. */
 export const entryKey = (e: Entry) => ("sessionId" in e ? `${e.sessionId}\0${e.card.id}` : e.card.id);
 
@@ -64,10 +67,13 @@ export class Entries {
   private known: ReadonlySet<string> = new Set();
   private comments: readonly CommentsEntry[] = [];
   private decided: readonly DecidedEntry[] = [];
+  /** The list as last told, which Settings may have changed since. */
+  private told: readonly Entry[] = [];
 
   constructor(
     private readonly changed: (change: EntriesChange) => void,
     private readonly sessionName: (id: string) => string,
+    private readonly counts: () => Counts,
   ) {}
 
   /** All that Needs you lists, in its order. */
@@ -75,8 +81,17 @@ export class Entries {
     // A session whose card waits lists only the card, which is the ask to answer.
     const asking = new Set([...this.cards, ...this.sending].map((c) => c.sessionId));
     const asked = this.asked.filter((e) => !asking.has(e.asked.sessionId));
-    const { cards, mentions, builds, cloud, pushes, comments, decided } = this;
+    const { cards, cloud, pushes, decided } = this;
+    const counts = this.counts();
+    const mentions = counts.mentions ? this.mentions : [];
+    const builds = counts.builds ? this.builds : [];
+    const comments = counts.comments ? this.comments : [];
     return [...cards, ...mentions, ...builds, ...cloud, ...asked, ...pushes, ...comments, ...decided];
+  }
+
+  /** Settings changed what counts: what comes back has waited all along, so it is no news. */
+  recount(): void {
+    this.tell(this.told, []);
   }
 
   /** The sessions' cards that wait, which of them just opened, and those whose answer is in the outbox. */
@@ -156,7 +171,12 @@ export class Entries {
 
   private tell(before: readonly Entry[], news: readonly Counted[]): void {
     const entries = this.list;
+    this.told = entries;
     const still = new Set(entries.map(entryKey));
-    this.changed({ entries, news, gone: before.filter((e) => !still.has(entryKey(e))) });
+    this.changed({
+      entries,
+      news: news.filter((e) => still.has(entryKey(e))),
+      gone: before.filter((e) => !still.has(entryKey(e))),
+    });
   }
 }

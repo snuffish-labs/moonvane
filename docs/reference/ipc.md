@@ -92,7 +92,7 @@ sending to the page, which listens with `on`.
 | `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
 | `needs-you:undo` | ask | `needsYou.undo(cardId)` | Takes an answer back out of the outbox. |
 | `needs-you:open` | ask | `needsYou.open(id)` | From the menu-bar panel: the window forward on Needs you, or on the entry `id` in it. |
-| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for an entry of Needs you when it names one. |
+| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for an entry of Needs you, or a session that finished, when it names one. |
 | `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
@@ -266,6 +266,7 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
+| `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |
 | `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |

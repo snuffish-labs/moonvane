@@ -61,10 +61,12 @@ function view(
   onAbout = vi.fn(async () => undefined),
   optOut: OptOut = noOptOut,
   onBack = vi.fn(),
+  { effort = null, mac = true }: Partial<Pick<Parameters<typeof SettingsView>[0], "effort" | "mac">> = {},
 ) {
   render(
     <View
       settings={settings}
+      effort={effort}
       onChange={onChange}
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
@@ -75,7 +77,7 @@ function view(
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
-      mac
+      mac={mac}
       find={find}
       onBack={onBack}
     />,
@@ -114,6 +116,7 @@ describe("Settings", () => {
     render(
       <View
         settings={snapshot}
+        effort={null}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
@@ -331,7 +334,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(
       screen.getAllByText("~/.claude").map((c) => c.closest(".kd-settings-row")?.textContent?.split("~")[0]),
-    ).toEqual(["Model", "Permission mode"]);
+    ).toEqual(["Model", "Effort", "Permission mode"]);
     expect(checked("Plan only")).toEqual([true]);
     // The model is unset: Claude Code's own default is the pick.
     expect(checked("Claude Code's default")).toEqual([true, false]);
@@ -352,7 +355,7 @@ describe("Settings", () => {
     cleanup();
     view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(2);
+    expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(3);
     expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Permission mode" })).toBeNull();
   });
@@ -735,6 +738,7 @@ describe("Settings", () => {
     render(
       <View
         settings={snapshot}
+        effort={null}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
@@ -752,5 +756,50 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
     expect(screen.getByText(/Off leaves the Ctrl keys, the arrows and Esc\./)).toBeTruthy();
     expect(document.body.textContent).not.toContain("⌘");
+  });
+});
+
+describe("the settings a system or model doesn't have", () => {
+  const shown = (find: string, over: { effort?: Parameters<typeof SettingsView>[0]["effort"]; mac?: boolean }) =>
+    view(undefined, undefined, undefined, undefined, undefined, find, ...rest(), over);
+  const rest = () => [undefined, undefined, undefined, undefined, undefined] as const;
+
+  it("shows Dock icon and Bounce the Dock on a Mac only", () => {
+    shown("dock", { mac: true });
+    expect(screen.getByText("Dock icon")).toBeDefined();
+    expect(screen.getByText("Bounce the Dock")).toBeDefined();
+    cleanup();
+    shown("dock", { mac: false });
+    expect(screen.queryByText("Dock icon")).toBeNull();
+    expect(screen.queryByText("Bounce the Dock")).toBeNull();
+  });
+
+  const efforts = () => within(screen.getByRole("radiogroup", { name: /^Effort/ })).getAllByRole("radio");
+
+  it("names the model the effort is for, and offers those it takes", () => {
+    shown("Sessions", { effort: { model: "Sonnet 5.6", level: "high", levels: ["low", "medium", "high"] } });
+    expect(screen.getByText(/^How hard Sonnet 5.6 thinks/)).toBeDefined();
+    expect(efforts().map((r) => r.getAttribute("aria-label") ?? r.closest("label")?.textContent)).toEqual([
+      "Claude Code's default",
+      "Low",
+      "Medium",
+      "High",
+    ]);
+    expect(checked("High")).toEqual([true]);
+  });
+
+  it("says why there is no effort to pick", () => {
+    shown("Sessions", { effort: null });
+    expect(screen.getByText("Asking Claude Code which model that is today…")).toBeDefined();
+    cleanup();
+    shown("Sessions", { effort: { model: "Haiku 4.5", level: null, levels: [] } });
+    expect(screen.getByText("Haiku 4.5 takes no effort.")).toBeDefined();
+    cleanup();
+    shown("Sessions", { effort: { model: "Opus 5.6", level: null, levels: ["low"], forced: "high" } });
+    expect(screen.getByText("CLAUDE_CODE_EFFORT_LEVEL sets it to high for every session.")).toBeDefined();
+    cleanup();
+    shown("Sessions", { effort: { error: "it didn't start" } });
+    expect(screen.getByText("Can't read the default model's effort: it didn't start")).toBeDefined();
+    expect(screen.queryByRole("radiogroup", { name: /^Effort/ })).toBeNull();
   });
 });

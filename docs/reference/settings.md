@@ -54,10 +54,14 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `notifications` | `true`, `false` | `true` | A card that opens while the window is out of sight shows as a notification. |
+| `finishNotices` | `true`, `false` | `false` | A turn that ends while no window of MoonVane has the focus shows as a notification with the session's name, whatever `notifications` says. A click opens the session. Quiet hours hold it back, and neither a turn nobody asked for nor a coordinator's session shows one. |
 | `dockBadge` | `true`, `false` | `true` | The waiting count on the app icon: the cards, and new reviewer comments on your own pull requests. |
 | `statusRing` | `true`, `false` | `true` | The Spark in the menu bar; main makes or removes it as this changes. |
 | `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
 | `countScreens` | `true`, `false` | `true` | A screen that waits for the user's pick counts in Needs you, its badge and its alerts. |
+| `countComments` | `true`, `false` | `true` | New reviewer comments on your own Azure DevOps pull requests reach Needs you, its badge and its alerts. |
+| `countMentions` | `true`, `false` | `true` | New mentions of you on work items reach them. Off, they stay in DevOps' *Threads*. |
+| `countBuilds` | `true`, `false` | `true` | Failed builds on your branches reach them. Off, they stay in DevOps. |
 | `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
 | `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting. |
 | `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |
@@ -118,5 +122,6 @@ and writes them in place, keeping every other key and the file's mode, and never
 | File | Keys | Changed from Settings |
 | --- | --- | --- |
 | `~/.claude/settings.json` | `model`, `permissions.defaultMode` | Yes. `bypassPermissions` is never offered or accepted. |
+| `~/.claude/settings.json` | `modelSettings.<model>.effortLevel`, for the model the default stands for today | Yes: `low`, `medium`, `high` or `xhigh`, of those the model takes. Each model keeps its own. `ANTHROPIC_MODEL` goes before the file's model, and `CLAUDE_CODE_EFFORT_LEVEL` before any effort. Claude Code's default also removes the file's one `effortLevel` when an older model takes it. |
 | `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule. |
 | A project's `.claude/settings.local.json`, then `.claude/settings.json` | `model`, `permissions.defaultMode` | Yes, in `settings.local.json` only, and only for a folder on the Projects list. |

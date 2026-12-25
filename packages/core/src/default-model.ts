@@ -6,6 +6,8 @@ import type { ModelInfo, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { claudePath } from "./env.js";
 import { EFFORT_LEVELS, type EffortLevel } from "./protocol.js";
 
+export type { ModelInfo };
+
 export type DefaultModelSources = {
   /** The environment sessions get: `ANTHROPIC_MODEL` and `CLAUDE_CODE_EFFORT_LEVEL` outrank the settings. */
   env: Record<string, string | undefined>;
@@ -24,25 +26,33 @@ export function modelName(id: string): string | null {
 }
 
 /** `claude-opus-5-5[1m]` or a dated id → `claude-opus-5-5`, the key Claude Code saves a model's settings under. */
-const canonical = (id: string) => id.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+export const modelKey = (id: string) => id.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
 
 /** The models from Opus 5.5 on: they start only on an effort saved for them, not on the settings' one `effortLevel`. */
 const IGNORES_SHARED_EFFORT = /claude-(?:(?:opus|sonnet|haiku)-5-[5-9]|(?:fable|mythos)-5-[2-9])(?!\d)/;
 
 const effortIn = (value: string | undefined): EffortLevel | undefined => EFFORT_LEVELS.find((e) => e === value);
 
+/** The model `picked` (an alias, `default` or a full id) stands for today, its name, and its row in the list if it has one. */
+export function resolveModel(models: readonly ModelInfo[], picked: string) {
+  const row = models.find((m) => m.value === picked) ?? models.find((m) => m.resolvedModel === picked);
+  const id = row?.resolvedModel ?? picked;
+  return { id, name: modelName(id) ?? row?.displayName ?? id, row };
+}
+
+/** The effort the model `id` starts on: the one saved for it (`own`), else the one effort older models take (`shared`). */
+export const savedEffort = <E>(id: string, own: E | undefined, shared: E | undefined): E | undefined =>
+  own ?? (IGNORES_SHARED_EFFORT.test(id) ? undefined : shared);
+
 /** The default model and effort, as the sheet and home show them: `Opus 5.5 · high`, or `Opus 5.5` with no effort set. */
 export async function defaultModel(from: DefaultModelSources): Promise<string> {
   const [settings, models] = await Promise.all([from.settings(), from.models()]);
   const picked = from.env.ANTHROPIC_MODEL || settings.model || "default";
-  const row = models.find((m) => m.value === picked) ?? models.find((m) => m.resolvedModel === picked);
-  const id = row?.resolvedModel ?? picked;
-  const name = modelName(id) ?? row?.displayName ?? id;
+  const { id, name } = resolveModel(models, picked);
   // /effort saves per model, by its canonical name; an older settings file has one effort, which newer models ignore.
   const effort =
     effortIn(from.env.CLAUDE_CODE_EFFORT_LEVEL) ??
-    settings.modelSettings?.[canonical(id)]?.effortLevel ??
-    (IGNORES_SHARED_EFFORT.test(id) ? undefined : settings.effortLevel);
+    savedEffort(id, settings.modelSettings?.[modelKey(id)]?.effortLevel, settings.effortLevel);
   return effort ? `${name} · ${effort}` : name;
 }
 

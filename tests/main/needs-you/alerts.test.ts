@@ -31,6 +31,7 @@ import {
   pushEntry,
   type Waiting,
 } from "../../../src/shared/cards.js";
+import { allCount } from "../../helpers/all-count.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 
@@ -143,6 +144,7 @@ function harness(initial: Partial<AlertSettings> = {}) {
     sound: "off",
     quietHours: "off",
     notifications: true,
+    finishNotices: false,
     ...initial,
   };
   let winState: WindowState | null = { visible: true, minimized: false, focused: false };
@@ -182,6 +184,7 @@ function harness(initial: Partial<AlertSettings> = {}) {
       chimes++;
     },
     leftAlone: () => leftAlone,
+    hasCoordinator: (id) => id === "coordinated",
     tellPhones: (e) => phoned.push(e.card.id),
     updateTray: (count, entries) => trays.push({ count, entries }),
     jumpTo: (cardId) => jumps.push(cardId),
@@ -200,11 +203,17 @@ function harness(initial: Partial<AlertSettings> = {}) {
   };
 
   const alerts = new Alerts(host);
-  const entries = new Entries((change) => alerts.onEntriesChanged(change), host.sessionName);
+  const counts = allCount();
+  const entries = new Entries(
+    (change) => alerts.onEntriesChanged(change),
+    host.sessionName,
+    () => counts,
+  );
   return {
     alerts,
     entries,
     settings,
+    counts,
     notices,
     badges,
     dockIcons,
@@ -756,7 +765,7 @@ describe("a cloud session that asks you on its pull request", () => {
 
   it("sends the list on when a question comes or goes, and not for each read of GitHub", () => {
     const changed = vi.fn();
-    const entries = new Entries(changed, (id) => id);
+    const entries = new Entries(changed, (id) => id, allCount);
     const csv = cloudRow("cloud-csv", "CSV export for reports");
     entries.onCloud([csv]);
     entries.onCloud([{ ...csv, pushed: { ...csv.pushed, subject: "Add the CSV writer and its test" } }]);
@@ -818,6 +827,7 @@ describe("every kind of entry", () => {
         list = change.entries;
       },
       (id) => id,
+      allCount,
     );
     const ids = () => list.map((e) => e.card.id);
     const asks = (id: string, at: number, state: SessionInfo["state"] = "running") => ({
@@ -854,7 +864,7 @@ describe("a push to a pull request you review", () => {
   it("sends the list on for a new push or a new name, and not for each change in a session", () => {
     const changed = vi.fn();
     let name = "Retry payments";
-    const entries = new Entries(changed, () => name);
+    const entries = new Entries(changed, () => name, allCount);
     entries.onSessions([{ id: "1", state: "running", push }]);
     entries.onSessions([{ id: "1", state: "running", push: { ...push } }]);
     expect(changed).toHaveBeenCalledTimes(1);
@@ -1014,5 +1024,103 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.badges.at(-1)).toBe(0);
     h.alerts.refreshTray();
     expect(h.trays.at(-1)?.count).toBe(1);
+  });
+});
+
+describe("what from Azure DevOps counts", () => {
+  const all = [comment(1)];
+  const lists = (h: ReturnType<typeof harness>) => h.trays.at(-1)?.entries.map((e) => e.id);
+
+  it.each([
+    ["comments", (e: Entries) => e.onComments(all, all)],
+    ["mentions", (e: Entries) => e.onDiscussions(discussions(mention(9052)), [mention(9052)])],
+    [
+      "builds",
+      (e: Entries) => {
+        e.onBuilds(builds());
+        e.onBuilds(builds(build(6)));
+      },
+    ],
+  ] as const)("keeps %s out of the list, the badge and the alerts while its switch is off", (kind, arrive) => {
+    const h = harness();
+    h.counts[kind] = false;
+    arrive(h.entries);
+    expect([h.badges.at(-1), h.notices.length, h.bounces.length, h.phoned.length]).toEqual([0, 0, 0, 0]);
+    // Back on: it shows, but it isn't news.
+    h.counts[kind] = true;
+    h.entries.recount();
+    expect([h.badges.at(-1), h.notices.length]).toEqual([1, 0]);
+    expect(lists(h)).toHaveLength(1);
+  });
+
+  it("closes the notification of what no longer counts", () => {
+    const h = harness();
+    h.entries.onComments(all, all);
+    expect(h.notices).toHaveLength(1);
+    h.counts.comments = false;
+    h.entries.recount();
+    expect(h.notices[0]?.closed).toBe(true);
+    expect(h.badges.at(-1)).toBe(0);
+  });
+});
+
+describe("Tell me when a session finishes", () => {
+  const finish = (h: ReturnType<typeof harness>, own = false) => {
+    h.alerts.onTurn("1", true, own);
+    h.alerts.onTurn("1", false, own);
+  };
+
+  it("says nothing until it is turned on", () => {
+    const h = harness();
+    finish(h);
+    expect(h.notices).toHaveLength(0);
+  });
+
+  it("names the session, and a click opens it", () => {
+    const h = harness({ finishNotices: true });
+    h.names.set("1", "Date filter");
+    finish(h);
+    expect(h.notices.map((n) => n.spec.title)).toEqual(["Date filter"]);
+    h.notices[0]?.spec.onClick();
+    expect(h.jumps).toEqual(["1"]);
+    // Its next turn makes the notification old.
+    h.alerts.onTurn("1", true);
+    expect(h.notices[0]?.closed).toBe(true);
+  });
+
+  it("closes when its session goes, so a click never lands on something else", () => {
+    const h = harness({ finishNotices: true });
+    finish(h);
+    h.alerts.onSessionsChanged([{ id: "1", state: "stopped" }]);
+    expect(h.notices[0]?.closed).toBe(false);
+    h.alerts.onSessionsChanged([]);
+    expect(h.notices[0]?.closed).toBe(true);
+  });
+
+  it("chimes in place of the system's sound, which stays where no window can chime", () => {
+    const h = harness({ finishNotices: true, sound: "chime" });
+    finish(h);
+    expect([h.chimes(), h.notices[0]?.spec.silent]).toEqual([1, true]);
+    h.setWindow(null);
+    finish(h);
+    expect([h.chimes(), h.notices[1]?.spec.silent]).toEqual([1, false]);
+  });
+
+  it("leaves a coordinator's sessions to their coordinator", () => {
+    const h = harness({ finishNotices: true });
+    h.alerts.onTurn("coordinated", true);
+    h.alerts.onTurn("coordinated", false);
+    expect(h.notices).toHaveLength(0);
+  });
+
+  it("holds to quiet hours, and leaves out what you watched and a turn nobody asked for", () => {
+    const h = harness({ finishNotices: true, quietHours: "22:00-08:00" });
+    h.setNow(23);
+    finish(h);
+    h.setNow(14);
+    finish(h, true);
+    h.setAnyFocused(true);
+    finish(h);
+    expect(h.notices).toHaveLength(0);
   });
 });
