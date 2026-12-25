@@ -22,6 +22,7 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { inCode, isSelecting, letGo, useCursor } from "../review/code-field.js";
+import { useSplit } from "../review/code-look.js";
 import {
   commentsByFile,
   type DraftComment,
@@ -444,7 +445,7 @@ export function PullReview({
   const key = draftsKey(pull);
   const { organization, repositoryId, id, head } = pull;
   const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useSplit();
   // ⌘B: the walkthrough hides, so the diffs take its width.
   const [treeHidden, setTreeHidden] = useState(false);
   const opened = useOpenedAt(key, head);

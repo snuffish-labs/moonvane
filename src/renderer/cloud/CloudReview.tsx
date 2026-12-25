@@ -11,6 +11,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { letGo } from "../review/code-field.js";
+import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
 import { ReviewBody } from "../review/panels.js";
@@ -54,7 +55,7 @@ export function CloudReview(props: {
   const { id } = session;
   const sha = session.pushed?.sha;
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
-  const [split, setSplit] = useState(false);
+  const [split, setSplit] = useSplit();
   const [viewed, setViewedNow] = useState(NONE);
   const [viewedError, setViewedError] = useState<string | null>(null);
 

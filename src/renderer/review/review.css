@@ -806,9 +806,11 @@
 .kd-review-suggestion .kd-review-comment {
   color: var(--fg-2);
 }
-/* Under its line, from where the line's code starts (.kd-diff-line's gutter, in the diff's font) to where it ends. */
+/* Under its line, from where the line's code starts (.kd-diff-line's gutter, in the diff's font, whose size may differ
+   from this one's) to where it ends. */
 .kd-review-hunk:not([data-split]) .kd-review-suggestion {
-  margin: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
+  margin: var(--space-1) var(--space-3) var(--space-1)
+    calc(var(--space-4) + (2 * var(--gutter-number) + 5ch) * (var(--code-size) / var(--text-base)));
   font: 400 var(--text-base) / var(--leading-base) var(--font-mono);
 }
 .kd-review-hunk:not([data-split]) .kd-review-suggestion > * {
@@ -816,7 +818,8 @@
 }
 /* So does a comment of yours. Its first line and a suggested change in it are code's font themselves. */
 .kd-review-hunk:not([data-split]) .kd-review-draft {
-  margin: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
+  margin: var(--space-2) var(--space-3) var(--space-2)
+    calc(var(--space-4) + (2 * var(--gutter-number) + 5ch) * (var(--code-size) / var(--text-base)));
   font-family: var(--font-mono);
   font-size: var(--text-base);
 }
@@ -839,7 +842,8 @@
   min-height: var(--diff-row);
   /* 5ch and 4ch beside the numbers are the drawn row's gutters (.kd-diff-line's columns): change them together. */
   padding: 0 var(--space-3) 0 calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
-  font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
+  font: 400 var(--code-size) / var(--diff-row) var(--font-mono);
+  tab-size: var(--tab-width);
 }
 .kd-review-hunk[data-split] .kd-review-rows-later .kd-diff-code {
   padding-left: calc(var(--space-4) + var(--gutter-number) + 4ch);

@@ -140,6 +140,7 @@ describe("Settings", () => {
       "Back to your sessionsEsc",
       "General",
       "Appearance",
+      "Code and diffs",
       "Sessions",
       "Needs you & alerts",
       "Permissions",
@@ -801,5 +802,32 @@ describe("the settings a system or model doesn't have", () => {
     shown("Sessions", { effort: { error: "it didn't start" } });
     expect(screen.getByText("Can't read the default model's effort: it didn't start")).toBeDefined();
     expect(screen.queryByRole("radiogroup", { name: /^Effort/ })).toBeNull();
+  });
+});
+
+describe("Code and diffs", () => {
+  const nine = [undefined, undefined, undefined, undefined, undefined, undefined] as const;
+  const open = (over: Partial<SettingsSnapshot> = {}, find = "Code and diffs") =>
+    view(...([undefined, { ...snapshot, ...over }, undefined, undefined, undefined, find] as const), ...nine.slice(1));
+  const preview = () => screen.getByRole("img", { name: "A small diff, drawn with the settings below" });
+
+  it("draws its preview as the settings are, and saves each pick", async () => {
+    const onChange = open({ diffLayout: "split", codeSize: 16, wrapLines: false, tabWidth: 2 });
+    expect(preview().style.getPropertyValue("--code-size")).toBe("16px");
+    expect(preview().style.getPropertyValue("--tab-width")).toBe("2");
+    expect(preview().querySelector("[data-split]")).not.toBeNull();
+    expect([...checked("16"), ...checked("2"), ...checked("Split"), on("Wrap long lines")]).toEqual([
+      ...[true, true, true, false],
+    ]);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tab width" })).getByText("4"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("tabWidth", "4"));
+    fireEvent.click(screen.getByRole("switch", { name: "Wrap long lines" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("wrapLines", "on"));
+  });
+
+  it("wraps the preview's long line, and keeps the focus out of it", () => {
+    open();
+    expect(preview().querySelector("[data-wrap]")).not.toBeNull();
+    expect(preview().firstElementChild?.hasAttribute("inert")).toBe(true);
   });
 });

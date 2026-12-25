@@ -76,6 +76,14 @@ export type LeaderPause = (typeof LEADER_PAUSES)[number];
 export const HL_PANES = ["after-space", "always"] as const;
 export type HlPanes = (typeof HL_PANES)[number];
 
+/** Settings › Code and diffs: how a review opens, how large its code is in px, and how many columns a tab takes. */
+export const DIFF_LAYOUTS = ["unified", "split"] as const;
+export type DiffLayout = (typeof DIFF_LAYOUTS)[number];
+export const CODE_SIZES = [12, 13, 14, 16] as const;
+export type CodeSize = (typeof CODE_SIZES)[number];
+export const TAB_WIDTHS = [2, 4, 8] as const;
+export type TabWidth = (typeof TAB_WIDTHS)[number];
+
 /** Settings › Sessions' Sessions at a time, of those a coordinator started. */
 export const COORDINATOR_SESSIONS = [1, 2, 3, 4, 5, 6] as const;
 export type CoordinatorSessions = (typeof COORDINATOR_SESSIONS)[number];
@@ -121,6 +129,9 @@ export type Settings = {
   density: Density;
   codeFont: CodeFont;
   accent: Accent;
+  diffLayout: DiffLayout;
+  codeSize: CodeSize;
+  tabWidth: TabWidth;
   /** Settings › General's Open at launch. */
   openAt: OpenAt;
   /** How the Dock bounces when Needs you fills while the window is out of sight: once, or until the app is seen. */
@@ -208,6 +219,13 @@ export const vimOf = ({
   hlPanes,
 });
 
+/** What the main window's diffs read (Settings › Code and diffs). */
+export type CodeLook = Pick<Settings, "diffLayout" | "codeSize" | "wrapLines" | "tabWidth">;
+
+export const codeLookOf = ({ diffLayout, codeSize, wrapLines, tabWidth }: Settings): CodeLook => ({
+  ...{ diffLayout, codeSize, wrapLines, tabWidth },
+});
+
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: "default",
@@ -217,6 +235,9 @@ export const DEFAULT_SETTINGS: Settings = {
   density: "comfortable",
   codeFont: "jetbrains-mono",
   accent: "mauve",
+  diffLayout: "unified",
+  codeSize: 13,
+  tabWidth: 8,
   openAt: "last",
   dockBounce: "once",
   trustedFolders: {},
@@ -236,6 +257,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countMentions: true,
   countBuilds: true,
   finishNotices: false,
+  wrapLines: true,
   readCode: true,
   readDiscussions: true,
   codeDrawings: false,
@@ -278,6 +300,9 @@ export async function readSettings(file: string): Promise<Settings> {
     density = DEFAULT_SETTINGS.density,
     codeFont = DEFAULT_SETTINGS.codeFont,
     accent = DEFAULT_SETTINGS.accent,
+    diffLayout = DEFAULT_SETTINGS.diffLayout,
+    codeSize = DEFAULT_SETTINGS.codeSize,
+    tabWidth = DEFAULT_SETTINGS.tabWidth,
     dockBounce = DEFAULT_SETTINGS.dockBounce,
     openAt = DEFAULT_SETTINGS.openAt,
     queueOrder = DEFAULT_SETTINGS.queueOrder,
@@ -321,6 +346,9 @@ export async function readSettings(file: string): Promise<Settings> {
     density: densityOf(density),
     codeFont: codeFontOf(codeFont),
     accent: accentOf(accent),
+    diffLayout: diffLayoutOf(diffLayout),
+    codeSize: codeSizeOf(codeSize),
+    tabWidth: tabWidthOf(tabWidth),
     dockBounce: dockBounceOf(dockBounce),
     openAt: openAtOf(openAt),
     queueOrder: queueOrderOf(queueOrder),
@@ -453,7 +481,15 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
-  return vimPickOf(key, value);
+  return codePickOf(key, value) ?? vimPickOf(key, value);
+}
+
+/** A change to one of Settings › Code and diffs' rows that pick from a list, or null for any other key. */
+function codePickOf(key: unknown, value: unknown): Partial<Settings> | null {
+  if (key === "diffLayout") return { diffLayout: diffLayoutOf(value) };
+  if (key === "codeSize") return { codeSize: codeSizeOf(Number(value)) };
+  if (key === "tabWidth") return { tabWidth: tabWidthOf(Number(value)) };
+  return null;
 }
 
 /** A change to one of Settings › Vim's rows that pick from a list, or null for any other key. */
@@ -691,6 +727,24 @@ function textSizeOf(value: unknown): TextSize {
 function accentOf(value: unknown): Accent {
   const known = ACCENTS.find((a) => a === value);
   if (!known) throw new Error(`Accent must be one of ${ACCENTS.join(", ")}`);
+  return known;
+}
+
+function diffLayoutOf(value: unknown): DiffLayout {
+  const known = DIFF_LAYOUTS.find((l) => l === value);
+  if (!known) throw new Error(`Layout must be one of ${DIFF_LAYOUTS.join(", ")}`);
+  return known;
+}
+
+function codeSizeOf(value: unknown): CodeSize {
+  const known = CODE_SIZES.find((s) => s === value);
+  if (!known) throw new Error(`Code size must be one of ${CODE_SIZES.join(", ")}`);
+  return known;
+}
+
+function tabWidthOf(value: unknown): TabWidth {
+  const known = TAB_WIDTHS.find((w) => w === value);
+  if (!known) throw new Error(`Tab width must be one of ${TAB_WIDTHS.join(", ")}`);
   return known;
 }
 
