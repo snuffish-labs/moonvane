@@ -56,6 +56,10 @@
 .kd-home-note > p {
   margin: 0;
 }
+.kd-home-note strong {
+  color: var(--fg);
+  font-weight: 600;
+}
 .kd-home-note[data-warns],
 .kd-home-note > [data-warns] {
   color: var(--waiting);

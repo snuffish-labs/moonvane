@@ -52,6 +52,16 @@ const loginHello = {
   },
 };
 
+/** Home on shop-web, whose coordinator starts its sessions with other picks than home's (board CO-pick). */
+export const withCoordinator = (): BridgeData => ({
+  ...beforeCoordinator,
+  folder: {
+    ...{ branch: "main", uncommitted: 0, files: [], earlier: 6, last: null },
+    ...beforeCoordinator.folder,
+    coordinator: { folder: WEB, running: 2, mode: null, model: "sonnet" },
+  },
+});
+
 /** Home on shop-web before it has a coordinator (board CO-new). */
 export const beforeCoordinator: BridgeData = {
   past: [

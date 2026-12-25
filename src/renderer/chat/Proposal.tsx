@@ -56,7 +56,7 @@ export function useOwnModel(ask: boolean): string | null {
   return words;
 }
 
-/** What the sessions get and run with, as you picked it when you started the coordinator. */
+/** What the sessions get and run with, as you picked it for the coordinator last. */
 function Terms({ card }: { card: ProposalCard }) {
   const own = useOwnModel(card.model === null);
   const mode = MODES.find((m) => m.value === card.mode)?.label ?? "Default";

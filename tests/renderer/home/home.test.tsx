@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { OpenPlan } from "../../../src/main/plans/plans.js";
-import type { SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
+import type { CoordinatorHere, SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
 
@@ -124,7 +124,7 @@ describe("home", () => {
   it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
-      ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
+      ...(cwd === DOTFILES ? { coordinator: { folder: DOTFILES, running: 0, mode: null, model: null } } : {}),
     });
     const { onStart } = await home({ readFolder });
     write("Do #4211 and #4215");
@@ -150,6 +150,65 @@ describe("home", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     const first = { text: "Do #4211 and #4215", images: [] };
     await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, "coordinate"));
+  });
+
+  describe("a repository with a coordinator", () => {
+    const its = { folder: KLADLER, running: 2, mode: "auto", model: "opus" } as const;
+    const reads = (coordinator: CoordinatorHere) => async () => ({ ...folderWith("Old work"), coordinator });
+    const coordinate = async () => {
+      write("Do #4211");
+      await act(async () => void fireEvent.keyDown(await where(), { key: "2" }));
+    };
+    const select = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+    const pick = (name: string, value: string) => fireEvent.change(select(name), { target: { value } });
+    const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    const sent = { text: "Do #4211", images: [] };
+
+    it("shows the mode and model of its sessions, and leaves them as they are unless you pick", async () => {
+      const { onStart } = await home({ readFolder: reads(its) });
+      expect([select("Mode").value, select("Model").value]).toEqual(["", ""]);
+      await coordinate();
+      expect([select("Mode").value, select("Model").value]).toEqual(["auto", "opus"]);
+      expect(screen.queryByText(/^The coordinator of/)).toBeNull();
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "opus"), sent, "coordinate");
+    });
+
+    it("leaves them as they are for a message sent before the folder was read", async () => {
+      let answer = () => {};
+      const read = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const readFolder = async () => {
+        await read;
+        return reads(its)();
+      };
+      const { onStart } = await home({ readFolder });
+      await coordinate();
+      pick("Model", "haiku");
+      await send();
+      expect(onStart).not.toHaveBeenCalled();
+      await act(async () => answer());
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "haiku"), sent, "coordinate");
+    });
+
+    it.each([
+      [0, ""],
+      [1, " The one that runs keeps its own."],
+      [2, " The 2 that run keep theirs."],
+    ])("says what another pick changes, with %i running", async (running, keeps) => {
+      const { onStart } = await home({ readFolder: reads({ ...its, running }) });
+      await coordinate();
+      pick("Mode", "");
+      const note = await screen.findByText(/^The coordinator of kladler takes this/);
+      const says = "The coordinator of kladler takes this. The sessions it starts from now on use";
+      expect(note.textContent).toBe(`${says} Default mode and Opus.${keeps}`);
+      pick("Mode", "plan");
+      pick("Model", "");
+      expect(note.textContent).toBe(`${says} Plan and Opus 5.5 · high.${keeps}`);
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "plan"), sent, "coordinate");
+    });
   });
 
   describe("New worktree", () => {

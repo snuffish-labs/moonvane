@@ -295,7 +295,7 @@ describe("starting a session", () => {
     const start = vi.fn(async () => "b");
     const folderAt = async () => ({
       ...{ branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
-      coordinator: "/home/me/shop-api",
+      coordinator: { folder: "/home/me/shop-api", running: 1, mode: null, model: null },
     });
     const w = await open({ sessions: [coordinator, lane] }, { start, folderAt });
     // Home starts in the folder of the session you came from: the coordinator's second.
