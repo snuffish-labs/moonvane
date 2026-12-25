@@ -168,6 +168,12 @@ resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`,
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
+With each message Claude gets, yours or a wake, a `UserPromptSubmit` hook asks main for `catch_up`, which is no tool, and
+adds the answer to what Claude reads ([decision 1791](decisions/1791-a-coordinator-gets-how-its-sessions-stand.md)): what
+`list_sessions` returns then, and the facts no wake has told yet (`Wakes.catchUp`). The chat doesn't show it. When main
+can't answer, Claude is told so. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
+next wake.
+
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
 with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
 `Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
@@ -450,7 +456,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
 
-- your answer to one, and for a question what you picked;
+- your answer to one, and for a question what you picked. A card you answer before the wake that would tell of it wakes
+  nobody, and neither does your answer to an approval: both go with the next wake (`aside`);
 
 - a message you sent the session;
 
@@ -471,6 +478,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
+- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either;
+
 - what you took back (`Wakes.tookBack`);
 
 - MoonVane having opened again, and each session that was cut off (below).
@@ -483,6 +492,9 @@ it; when the process ends before that, the facts are held again. A wake lists at
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
+
+A fact that went with a message of yours counts as heard once that turn ends, and wakes nobody any more. The next wake
+lists it again, since the window reads there what came of an earlier turn. When the turn fails it is held as before.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
 the wake was sent.
