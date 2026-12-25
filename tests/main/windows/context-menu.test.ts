@@ -89,6 +89,21 @@ describe("the native right-click menu", () => {
     expect(shown(contextMenuFor(link))).toEqual(["Copy link"]);
   });
 
+  it("offers nothing in the Tour's example that reaches past it: no link to open, no word for the dictionary", () => {
+    const frameURL = "example://x-1/";
+    const link = { ...NOTHING, linkURL: "https://example.com/", frameURL };
+    expect(shown(contextMenuFor(link))).toEqual(["Copy link"]);
+    const word = { ...NOTHING, isEditable: true, misspelledWord: "teh", dictionarySuggestions: ["the"], frameURL };
+    expect(shown(contextMenuFor(word))).toEqual([
+      "the",
+      "-",
+      "Cut (off)",
+      "Copy (off)",
+      "Paste (off)",
+      "Select all (off)",
+    ]);
+  });
+
   it("splits only non-empty groups with a separator, an image link getting both", () => {
     const both = { ...NOTHING, linkURL: "https://example.com/", mediaType: "image", hasImageContents: true };
     expect(shown(contextMenuFor(both))).toEqual(["Open link", "Copy link", "-", "Copy image"]);

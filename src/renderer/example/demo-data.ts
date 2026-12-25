@@ -3,11 +3,11 @@
 import type { InboxPull, SprintFound, WorkItemDetails, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import type { SessionInfo } from "../src/main/sessions/sessions.ts";
-import { SURFACE_EVENTS } from "../src/renderer/session/surface-store.ts";
-import type { Waiting } from "../src/shared/cards.ts";
-import type { BridgeData } from "../tests/visual/bridge.ts";
-import { pullList } from "../tests/visual/pull-list-data.ts";
+import type { SessionInfo } from "../../main/sessions/sessions.ts";
+import type { Waiting } from "../../shared/cards.ts";
+import { SURFACE_EVENTS } from "../session/surface-store.ts";
+import type { BridgeData } from "./bridge.ts";
+import { pullList } from "./pull-list-data.ts";
 
 export const FOLDER = "/Users/me/Projects/shop-web";
 export const TASK = "Add a dark mode switch to Settings";

@@ -12,7 +12,6 @@ import {
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerFor } from "../../../src/main/needs-you/alerts.js";
-import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../../../src/main/needs-you/needs-you.js";
 import {
   type Ask,
@@ -22,6 +21,7 @@ import {
   summaryOf,
   type Waiting,
 } from "../../../src/shared/cards.js";
+import { Entries } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
 const OUTBOX_MS = 8000;

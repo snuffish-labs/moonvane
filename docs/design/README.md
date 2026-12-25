@@ -234,7 +234,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Tour.** Boards: `TR-entry`, `TR-listed`, `TR-find`, `TR-play`, `TR-coordinator` and `TR-marks` (in
   [`boards`](boards)). Every feature MoonVane has, for finding those you don't know of. Planned as TR
-  ([plan](plan.md#tr--tour)); demonstrations and marks for what is new or not tried aren't built yet. Opened with F1, Tour
+  ([plan](plan.md#tr--tour)); the example doesn't play demonstrations yet, and marks for what is new or not tried aren't built. Opened with F1, Tour
   in the sidebar, `:tour`, *Open the Tour* in ⌘K or Help › Tour, which also works with the window closed.
 
   - *Its list* stands in the sidebar's place as Settings' sections do, under **Back to your sessions** (Esc), a find
@@ -252,6 +252,14 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     those you bound. **Open Needs you** (G), with the view's own name, leaves the Tour for the place where the feature is
     and presses nothing there. For a feature in a session it names the session of yours you had in front of you last, or
     New session when there is none. What is outside the window has no such button.
+
+  - *The example* fills the rest of a feature's page: the app itself on made-up sessions, in a dashed frame with a bar
+    that says EXAMPLE and that nothing in it is yours, or what the feature would need. It has your theme, accent,
+    density, code font and text size, and your leader, hint and command keys, and follows Settings. It can't reach your
+    sessions, files, settings or the network
+    ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it when you
+    press in it or tab to it, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it can't
+    start, its place says why and offers to show it again.
 
   - *Going back* shows the view you came from as you left it, with what you wrote on New session, and the status bar names
     it. The Tour and Settings can stand over each other, and Esc then goes one step back. Opened again, the Tour shows the

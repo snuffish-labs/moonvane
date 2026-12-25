@@ -4,9 +4,10 @@ import type { UIMessage } from "@tanstack/ai";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { cartHello } from "./cart.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { cartHello } from "../../src/renderer/example/cart.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /** The notes' part of `npm run compare`: a note written on a sentence of Claude's, step by step, beside the QT boards. */
 const root = resolve(import.meta.dirname, "..", "..");

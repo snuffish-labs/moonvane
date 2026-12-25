@@ -59,7 +59,8 @@ export interface LookTarget {
   readonly debugger: {
     isAttached(): boolean;
     attach(version?: string): void;
-    sendCommand(method: string, params?: Record<string, unknown>): Promise<unknown>;
+    sendCommand(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
+    on(event: "message", listener: (e: unknown, method: string, params: unknown) => void): unknown;
   };
 }
 
@@ -135,6 +136,11 @@ export class MainSettings {
   private queue: Promise<unknown> = Promise.resolve();
   /** The model whose effort Settings last showed, so a pick there is never saved for another one. */
   private effortShownFor: string | null = null;
+  /**
+   * The debugger's sessions for a window's frames that have a process of their own, which its page's doesn't reach, by the
+   * frame's target.
+   */
+  private readonly frameSessions = new WeakMap<LookTarget, Map<string, string>>();
   /** Inserted CSS key per window for Settings' Density, Code font, Accent and Text size, removed on the next change. */
   private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
 
@@ -276,24 +282,57 @@ export class MainSettings {
   }
 
   /**
-   * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window through Chromium's media
-   * emulation; System clears it.
+   * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window and its frames through
+   * Chromium's media emulation; System clears it.
    */
   reduceMotion(target: LookTarget): void {
     const on = this.settings.reduceMotion === "on";
     if (!on && !target.debugger.isAttached()) return;
     try {
-      if (!target.debugger.isAttached()) target.debugger.attach("1.3");
+      if (!target.debugger.isAttached()) {
+        target.debugger.attach("1.3");
+        this.watchFrames(target);
+      }
     } catch (err) {
       // Another DevTools client can hold the window; motion then follows the system there.
       this.deps.log.error("attaching for reduced motion", err);
       return;
     }
+    this.emulateMotion(target);
+    for (const frame of this.frameSessions.get(target)?.values() ?? []) this.emulateMotion(target, frame);
+  }
+
+  /** Sets reduced motion in the page of `target`, or in the frame the debugger's session `frame` is for. */
+  private emulateMotion(target: LookTarget, frame?: string): void {
+    const value = this.settings.reduceMotion === "on" ? "reduce" : "";
     target.debugger
-      .sendCommand("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
-      })
+      .sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] }, frame)
       .catch((err: unknown) => this.deps.log.error("setting reduced motion", err));
+  }
+
+  /** Has the debugger tell of each frame with a process of its own as it comes: a drawing with code, the Tour's example. */
+  private watchFrames(target: LookTarget): void {
+    const known = this.frameSessions.get(target);
+    const frames = known ?? new Map<string, string>();
+    frames.clear();
+    this.frameSessions.set(target, frames);
+    if (!known) target.debugger.on("message", (_e, method, params) => this.onFrame(target, frames, method, params));
+    target.debugger
+      .sendCommand("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
+      .catch((err: unknown) => this.deps.log.error("watching the frames for reduced motion", err));
+  }
+
+  private onFrame(target: LookTarget, frames: Map<string, string>, method: string, params: unknown): void {
+    const { sessionId, targetInfo } = params as { sessionId?: string; targetInfo?: { type: string; targetId: string } };
+    if (method === "Target.detachedFromTarget") {
+      for (const [id, session] of frames) if (session === sessionId) frames.delete(id);
+      return;
+    }
+    if (targetInfo?.type !== "iframe") return;
+    if (method === "Target.attachedToTarget" && sessionId) frames.set(targetInfo.targetId, sessionId);
+    const session = frames.get(targetInfo.targetId);
+    // Also when its page has come (`targetInfoChanged`): that has a process of its own, where nothing was set yet.
+    if (session) this.emulateMotion(target, session);
   }
 
   /** Writes MoonVane's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */

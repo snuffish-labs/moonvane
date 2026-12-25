@@ -4,9 +4,11 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { failedBuild } from "./devops-data.js";
-import { discussions, THREADS, work } from "./thread-data.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { failedBuild } from "../../src/renderer/example/devops-data.js";
+import { discussions, THREADS, work } from "../../src/renderer/example/thread-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens Needs you with the new mentions and a failed build of the DevOps mockups (boards needs-you, needs-you-build) in the built window, screenshots it to

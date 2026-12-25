@@ -18,17 +18,26 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import {
+  cartFolder,
+  cartHello,
+  emailHello,
+  printed,
+  scrolledHello,
+  yoursHello,
+} from "../../src/renderer/example/cart.js";
+import { clockAt, decidedInTurn, queuedSessions, windowFull } from "../../src/renderer/example/coordinator-data.js";
+import { pullList } from "../../src/renderer/example/pull-list-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { cartFolder, cartHello, emailHello, printed, scrolledHello, yoursHello } from "./cart.js";
-import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
-import { pullList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and

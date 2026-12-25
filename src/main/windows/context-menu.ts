@@ -1,7 +1,7 @@
 // The native right-click menu for text, links and images (decision 0029), as plain data. Main turns it into an
 // Electron menu; keeping Electron out of here lets tests import it.
 
-import { isDrawing } from "../app/shell.js";
+import { isExample, isSealed } from "../app/shell.js";
 
 /** The part of Electron's `ContextMenuParams` the menu reads. */
 export type ContextParams = {
@@ -32,7 +32,8 @@ export function contextMenuFor(p: ContextParams): MenuEntry[] {
   if (p.isEditable && p.misspelledWord) {
     groups.push([
       ...p.dictionarySuggestions.map((word) => entry(word, { action: "replace-word", word })),
-      entry("Add to dictionary", { action: "add-to-dictionary" }),
+      // The dictionary is the user's own, which nothing in an example changes.
+      ...(isExample(p.frameURL) ? [] : [entry("Add to dictionary", { action: "add-to-dictionary" })]),
     ]);
   }
   if (p.isEditable) {
@@ -47,8 +48,9 @@ export function contextMenuFor(p: ContextParams): MenuEntry[] {
   }
   if (p.linkURL) {
     const copy = entry("Copy link", { action: "copy-link" });
-    // No Open link in a drawing with code: the address is Claude's, and can hold what the drawing was shown.
-    groups.push(isDrawing(p.frameURL) ? [copy] : [entry("Open link", { action: "open-link" }), copy]);
+    // No Open link in a drawing with code: the address is Claude's, and can hold what the drawing was shown. In the
+    // Tour's example it is made up.
+    groups.push(isSealed(p.frameURL) ? [copy] : [entry("Open link", { action: "open-link" }), copy]);
   }
   if (p.mediaType === "image" && p.hasImageContents) groups.push([entry("Copy image", { action: "copy-image" })]);
   return groups.flatMap((g, i) => (i === 0 ? g : [{ separator: true } as const, ...g]));

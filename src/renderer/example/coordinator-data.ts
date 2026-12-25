@@ -8,12 +8,12 @@ import {
   type TurnInfo,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import type { Decided } from "../../src/shared/decided.js";
-import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE, RUNS_AGAIN, STOPPED } from "../../src/shared/facts.js";
-import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
-import type { LandingRow, Why } from "../../src/shared/landing.js";
-import type { Rules } from "../../src/shared/rules.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { Decided } from "../../shared/decided.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE, RUNS_AGAIN, STOPPED } from "../../shared/facts.js";
+import { FOUND_CONFLICT } from "../../shared/forecast.js";
+import type { LandingRow, Why } from "../../shared/landing.js";
+import type { Rules } from "../../shared/rules.js";
 import type { BridgeData } from "./bridge.js";
 import { edit, read } from "./cart.js";
 

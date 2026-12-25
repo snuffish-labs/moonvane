@@ -6,8 +6,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
 import { messageWith } from "../../src/renderer/devops/start/message.js";
-import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   failedBuild,
   foundWork,
@@ -22,7 +21,7 @@ import {
   TEAMMATES,
   team,
   withColumns,
-} from "./devops-data.js";
+} from "../../src/renderer/example/devops-data.js";
 import {
   FOLLOWS,
   HELLO,
@@ -34,11 +33,14 @@ import {
   story,
   WAITS,
   work,
-} from "./item-data.js";
+} from "../../src/renderer/example/item-data.js";
+import { DRAFT, discussions, SUMMARY, THREADS } from "../../src/renderer/example/thread-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { details } from "../renderer/devops/work-item-details.js";
 import { brokenLabels } from "./labels.js";
 import { settingsStub, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
-import { DRAFT, discussions, SUMMARY, THREADS } from "./thread-data.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The DevOps part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900

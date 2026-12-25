@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { describe, it } from "vitest";
-import { start, waiting } from "../../scripts/demo-data.js";
+import { start, waiting } from "../../src/renderer/example/demo-data.js";
+import { settings } from "../../src/renderer/example/settings-data.js";
 import { builtPages } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { sideBySide } from "./side-by-side.js";
@@ -23,14 +24,14 @@ async function compare(page: Page, name: string) {
 
 describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   it("has its way in in the sidebar, as TR-entry has it", async () => {
-    const page = await open(mode, "mac", { ...start, waiting });
+    const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+0");
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
     await compare(page, `TR-entry-${mode}`);
   });
 
   it("lists every feature and says why one isn't demonstrated, as TR-listed has it", async () => {
-    const page = await open(mode, "mac", { ...start, waiting });
+    const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+1");
     await page.getByRole("button", { name: /^Tour/ }).click();
     await page.getByRole("button", { name: /^Outside the window/ }).click();
@@ -40,7 +41,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   });
 
   it("finds a feature, as TR-find has it", async () => {
-    const page = await open(mode, "mac", { ...start, waiting });
+    const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+1");
     await page.getByRole("button", { name: /^Tour/ }).click();
     await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();

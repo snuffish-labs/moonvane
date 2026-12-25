@@ -3,11 +3,12 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { BridgeData } from "./bridge.js";
-import { installBridge, windowReady } from "./bridge.js";
-import { allocator, DRAFT, PATH } from "./diff-data.js";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { installBridge } from "../../src/renderer/example/bridge.js";
+import { allocator, DRAFT, PATH } from "../../src/renderer/example/diff-data.js";
 import { commentOn } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The diff's part of `npm run compare`: a review with the DX boards' own file, shot at 1440×900 in Mocha and Latte beside

@@ -10,12 +10,13 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    // The main window's page and the menu-bar panel's (plan M2), and the phone's, sharing chunks.
+    // The main window's page and the menu-bar panel's (plan M2), the phone's and the Tour's example's, sharing chunks.
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "src/renderer/index.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
         phone: resolve(import.meta.dirname, "src/renderer/phone.html"),
+        example: resolve(import.meta.dirname, "src/renderer/example.html"),
       },
       // React has its own chunk so the answer panel can share it with the main window cleanly.
       output: {
@@ -30,7 +31,16 @@ export default defineConfig({
             ? "assets/highlight/[name]-[hash].js"
             : "assets/[name]-[hash].js",
         codeSplitting: {
-          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 }],
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+            // Small modules of the first paint that later chunks share too. As a file each, their imports weigh more
+            // than some of them do.
+            {
+              name: "small",
+              test: /src[\\/](ui[\\/]components[\\/](Kbd|Button|PlanIcon|StatusRing)|renderer[\\/](error-text|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names))\.tsx?$/,
+              priority: 1,
+            },
+          ],
         },
       },
     },

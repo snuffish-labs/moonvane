@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   failedBuild,
   foundWork,
@@ -15,8 +15,10 @@ import {
   sprint52,
   standUp,
   TEAMMATES,
-} from "./devops-data.js";
-import { ITEMS } from "./item-data.js";
+} from "../../src/renderer/example/devops-data.js";
+import { ITEMS } from "../../src/renderer/example/item-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens the DevOps views that no other visual test shows, with the example data of their mockups, screenshots each to

@@ -8,7 +8,9 @@ import {
   coreHome,
   devOpsSyncPath,
   droppedFolder,
+  EXAMPLE_CSP,
   hasUserDataDirSwitch,
+  isExample,
   KnownFolders,
   modelOf,
   modeOf,
@@ -16,6 +18,7 @@ import {
   onWindowClose,
   opensExternally,
   PAGE_CSP,
+  PAGE_ORIGIN,
   PAGE_URL,
   pageFile,
   pinnedUserDataDir,
@@ -28,6 +31,7 @@ import {
   userPresses,
 } from "../../../src/main/app/shell.js";
 import type { SessionStart } from "../../../src/main/sessions/sessions.js";
+import { exampleFor, windowAround } from "../../../src/shared/example.js";
 
 /** A session's arguments in a folder that is no worktree of MoonVane's. */
 const argsOf = (extra: string[], start: SessionStart) => sessionArgs(extra, start, null);
@@ -390,6 +394,41 @@ describe("shell.ts", () => {
     expect(goes(drawing, "", drawing, false)).toBe(false);
   });
 
+  it("lets the page frame the Tour's example, and the example go nowhere", () => {
+    const example = "example://x-1/";
+    const goes = (target: string, current: string, initiatorUrl: string | null, isDirectChild = true) =>
+      staysInSubframe({
+        ...{ target, current, initiatorUrl, isDirectChild },
+        parentUrl: PAGE_URL,
+        staysIn: (u) => staysInWindow(u, PAGE_URL),
+      });
+    expect(goes(example, "", PAGE_URL)).toBe(true);
+    expect(goes("example://x-2/", example, PAGE_URL)).toBe(true);
+    for (const target of [example, "example://x-2/", "about:blank", PAGE_URL, "drawing://d1/", "https://a.example/"]) {
+      expect(goes(target, example, example), target).toBe(false);
+      expect(goes(target, example, null), target).toBe(false);
+    }
+    expect(goes(example, "", example, false)).toBe(false);
+  });
+
+  it("lets the page frame drawings and examples and nothing else, and only the page frame an example", () => {
+    const sources = (csp: string, name: string) => new RegExp(`${name} ([^;]*)`).exec(csp)?.[1];
+    expect(sources(PAGE_CSP, "frame-src")).toBe("'self' drawing: example:");
+    expect(sources(PAGE_CSP, "frame-ancestors")).toBe("'none'");
+    expect(sources(EXAMPLE_CSP, "frame-ancestors")).toBe(PAGE_ORIGIN);
+    // A frame of its own would need `frame-src`, and a request `connect-src`: both fall back to this.
+    expect(sources(EXAMPLE_CSP, "default-src")).toBe("'none'");
+    expect(EXAMPLE_CSP).not.toMatch(/https?:|\*|drawing:|app:(?!\/\/kladler;)/);
+    expect(sources(EXAMPLE_CSP, "sandbox")).toBe("allow-scripts allow-same-origin allow-forms");
+  });
+
+  it("talks to the example from the origin main serves the page on", () => {
+    expect(windowAround({ protocol: "example:", port: "" })).toBe(PAGE_ORIGIN);
+    const { src, origin } = exampleFor({ protocol: "app:", hostname: "kladler", port: "" });
+    expect(isExample(src)).toBe(true);
+    expect(src).toBe(`${origin}/`);
+  });
+
   it("gives web permissions only to MoonVane's own pages, and only to copy text", () => {
     expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
     expect(allowsPermission("clipboard-sanitized-write", "app://kladler/panel.html")).toBe(true);
@@ -400,6 +439,7 @@ describe("shell.ts", () => {
       expect(allowsPermission(p, PAGE_URL)).toBe(false);
     }
     expect(allowsPermission("clipboard-sanitized-write", "")).toBe(false);
+    expect(allowsPermission("clipboard-sanitized-write", "example://x-1/")).toBe(false);
   });
 
   it("opens a link only right after a click or Enter (never Space while typing), and one link per press", () => {

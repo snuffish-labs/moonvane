@@ -4,10 +4,12 @@ import type { FoundWork } from "@moonvane/azure-devops/protocol";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "./devops-data.js";
-import { ITEMS, readsOf } from "./item-data.js";
-import { DRAFT, discussions, THREADS } from "./thread-data.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "../../src/renderer/example/devops-data.js";
+import { ITEMS, readsOf } from "../../src/renderer/example/item-data.js";
+import { DRAFT, discussions, THREADS } from "../../src/renderer/example/thread-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The Sprint tab with a sprint as full as a real one: long titles, a long sprint name, and lists and code in a

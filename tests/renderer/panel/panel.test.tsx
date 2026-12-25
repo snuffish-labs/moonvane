@@ -3,14 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Panel, type PanelSession } from "../../../src/renderer/panel/Panel.js";
-import {
-  buildEntry,
-  type Counted,
-  mentionEntry,
-  pushEntry,
-  quickSurfaceReply,
-  type Waiting,
-} from "../../../src/shared/cards.js";
+import { type Counted, quickSurfaceReply, type Waiting } from "../../../src/shared/cards.js";
+import { buildEntry, mentionEntry, pushEntry } from "../../../src/shared/entries.js";
 
 afterEach(cleanup);
 

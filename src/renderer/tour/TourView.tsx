@@ -6,6 +6,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey, typing } from "../keys.js";
+import { Example } from "./Example.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
 import { FEATURE_GROUPS } from "./features/index.js";
 import { detailOf, findFeatures } from "./find-features.js";
@@ -141,6 +142,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           {feature.needs && <Fact name="Needs">{feature.needs}</Fact>}
           {feature.noDemonstration && <Fact name="Demonstration">None. {feature.noDemonstration}</Fact>}
         </dl>
+        {!feature.noDemonstration && <Example feature={feature.id} name={name} needs={feature.needs} keys={keys} />}
       </div>
     </div>
   );

@@ -32,27 +32,24 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
-import type { Page } from "playwright-core";
-import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
-import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
-import { Entries } from "../../src/main/needs-you/entries.js";
-import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
-import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
-import type { OpenPlan, PastPlan, PlanView } from "../../src/main/plans/plans.js";
-import type { ItemFollow } from "../../src/main/pulls/follows.js";
-import type { SessionFolder, WorksIn } from "../../src/main/sessions/session-folder.js";
-import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import { cardsOf, type Entry, type PastAsk } from "../../src/shared/cards.js";
-import type { PullText } from "../../src/shared/cloud-pull-text.js";
-import type { DecidedBy } from "../../src/shared/decided.js";
-import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
-import type { Landing } from "../../src/shared/landing.js";
-import type { Limits } from "../../src/shared/limits.js";
-import type { FolderNotes } from "../../src/shared/notes.js";
-import type { Rules } from "../../src/shared/rules.js";
-import type { Settings } from "../../src/shared/settings.js";
-import type { Workspace } from "../../src/shared/workspaces.js";
-import { allCount } from "../helpers/all-count.js";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../main/cloud/cloud-watch.js";
+import type { WrittenHandoff } from "../../main/plans/handoffs.js";
+import type { PhaseDone } from "../../main/plans/phase-checks.js";
+import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
+import type { ItemFollow } from "../../main/pulls/follows.js";
+import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { Entry, PastAsk } from "../../shared/cards.js";
+import type { PullText } from "../../shared/cloud-pull-text.js";
+import type { DecidedBy } from "../../shared/decided.js";
+import type { MoonVaneBridge, PastSession, SettingsSnapshot } from "../../shared/ipc.js";
+import type { Landing } from "../../shared/landing.js";
+import type { Limits } from "../../shared/limits.js";
+import type { FolderNotes } from "../../shared/notes.js";
+import type { Rules } from "../../shared/rules.js";
+import type { Settings } from "../../shared/settings.js";
+import type { Workspace } from "../../shared/workspaces.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -187,40 +184,25 @@ export type BridgeData = {
   workspaces?: Workspace[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
+  /** Settings, as main tells them to the page; it never says without them. */
+  settings?: SettingsSnapshot;
   /** A screenshot data URL for FeedbackView; when set, `feedback.ask()` opens the feedback dialog with it. */
   feedbackShot?: string;
 };
 
-/** `data` with all in it that waits on you as main sends it: put in one list by main's own `Entries`. */
-export function withEntries(data: BridgeData): BridgeData {
-  const entries = new Entries(
-    () => {},
-    (id) => data.sessions.find((s) => s.id === id)?.title ?? id,
-    allCount,
-  );
-  entries.onCards(cardsOf(data.waiting), [], []);
-  entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
-  entries.onBuilds(data.builds ?? { state: "signed-out" });
-  entries.onCloud(data.cloud ?? []);
-  entries.onSessions(data.sessions);
-  entries.onComments(data.comments ?? [], []);
-  return { ...data, waiting: [...entries.list] };
-}
-
-/** Waits until the window, opened with `installBridge`, has its fonts and hears keys: one pressed before that is lost. */
-export async function windowReady(page: Page): Promise<void> {
-  await page.evaluate("document.fonts.ready");
-  await page.waitForFunction("window.hearsKeys");
-}
-
-/** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
+/**
+ * Gives a page that has no bridge the example one, which only answers from `data`. Playwright runs it in the page as
+ * source, so it names nothing outside itself; the type keeps it in step with the real bridge.
+ */
 export function installBridge(data: BridgeData): void {
+  if (Reflect.has(window, "moonvane"))
+    throw new Error("This page already has a bridge, so it can't get the example one");
   const { past, waiting, inbox, diffs } = data;
   // Main gives every session a link.
   const linked = (s: SessionInfo): SessionInfo => ({ link: `link-${s.id}`, ...s });
   const sessions = data.sessions.map(linked);
-  const off = () => () => {};
-  const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
+  const off = () => () => undefined;
+  const refused = () => Promise.reject(new Error("this is an example, so nothing happens"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: [id: string | undefined, port: MessagePort][] = [];
   // For `windowReady`. The window adds all its key listeners at once, after its first draw.
@@ -239,11 +221,11 @@ export function installBridge(data: BridgeData): void {
     for (const [of, port] of held) if (id === undefined || of === id) port.postMessage(JSON.stringify(msg));
   };
   // Where main's next workspaces go, for a move with `moved` to send.
-  let pushWorkspaces: (rows: Workspace[]) => void = () => {};
-  let pushSessions: (list: SessionInfo[]) => void = () => {};
-  let pushLooks: (looks: Settings["sprintLooks"]) => void = () => {};
-  let pushDiscussions: (discussions: Discussions) => void = () => {};
-  let pushQueue: (waiting: Entry[]) => void = () => {};
+  let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
+  let pushSessions: (list: SessionInfo[]) => void = () => undefined;
+  let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
+  let pushDiscussions: (discussions: Discussions) => void = () => undefined;
+  let pushQueue: (waiting: Entry[]) => void = () => undefined;
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,
@@ -271,7 +253,7 @@ export function installBridge(data: BridgeData): void {
     sessions: (fn) => {
       pushSessions = fn;
       fn(sessions);
-      return () => {};
+      return () => undefined;
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
@@ -290,18 +272,20 @@ export function installBridge(data: BridgeData): void {
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });
-      return () => {};
+      return () => undefined;
     },
-    raiseForToday: async () => void ((window as unknown as { raised: boolean }).raised = true),
+    raiseForToday: async () => {
+      (window as unknown as { raised: boolean }).raised = true;
+    },
     decided: (fn) => {
       fn(data.decided ?? {});
-      return () => {};
+      return () => undefined;
     },
     takeBack: refused,
     rules: {
       on: (id, fn) => {
         fn(data.rules?.[id] ?? { words: [], standing: [] });
-        return () => {};
+        return () => undefined;
       },
       add: refused,
       remove: refused,
@@ -309,7 +293,7 @@ export function installBridge(data: BridgeData): void {
     landing: {
       on: (id, fn) => {
         fn(data.landing?.[id] ?? []);
-        return () => {};
+        return () => undefined;
       },
       move: refused,
       push: refused,
@@ -317,7 +301,7 @@ export function installBridge(data: BridgeData): void {
     notes: {
       on: (id, fn) => {
         fn(data.notes?.[id] ?? [{ folder: folderOf(id), subjects: [], unread: [] }]);
-        return () => {};
+        return () => undefined;
       },
       add: refused,
       edit: refused,
@@ -356,14 +340,14 @@ export function installBridge(data: BridgeData): void {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.
         fn(data.workspaces ?? ownRows());
         pushWorkspaces = fn;
-        return () => {};
+        return () => undefined;
       },
       // Each move the window asks for, for a check to read; the rows stay as they are, or become `moved`.
       move: async (session, to) => {
         (window as unknown as { moves: unknown[] }).moves.push([session, to]);
         if (data.moved) pushWorkspaces(data.moved);
       },
-      activate: async () => {},
+      activate: async () => undefined,
       pin: refused,
       resize: refused,
       even: refused,
@@ -377,7 +361,7 @@ export function installBridge(data: BridgeData): void {
         { ok: true, label: "Session host ready", detail: null },
         { ok: false, label: "Alerts: Dock badge (unsigned build)", detail: "macOS shows no notifications." },
       ]);
-      return () => {};
+      return () => undefined;
     },
     openAt: async () => "last",
     claudeDefaultMode: async () => null,
@@ -386,7 +370,7 @@ export function installBridge(data: BridgeData): void {
       onQueue: (fn) => {
         pushQueue = (now) => fn(now, []);
         pushQueue(waiting);
-        return () => {};
+        return () => undefined;
       },
       answer: async () => false,
       hold: async () => null,
@@ -396,10 +380,10 @@ export function installBridge(data: BridgeData): void {
         return off;
       },
       onChime: off,
-      open: async () => {},
+      open: async () => undefined,
       onEarlier: (fn) => {
         fn(data.earlier ?? []);
-        return () => {};
+        return () => undefined;
       },
     },
     history: {
@@ -419,7 +403,7 @@ export function installBridge(data: BridgeData): void {
     review: {
       diff: async () => diffs,
       changed: async () => [],
-      reviewed: async () => {},
+      reviewed: async () => undefined,
       lines: async () => [],
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
@@ -450,32 +434,32 @@ export function installBridge(data: BridgeData): void {
       unqueued: refused,
       watch: (id, fn) => {
         fn(data.plans?.[id] ?? null);
-        return () => {};
+        return () => undefined;
       },
       onPhaseDone: (id, fn) => {
         fn(data.phasesDone?.[id] ?? null);
-        return () => {};
+        return () => undefined;
       },
       onPhaseNext: off,
     },
     spendByDay: async () => [],
-    onDrawingEnded: () => () => {},
-    onOpenTour: () => () => {},
+    onDrawingEnded: () => () => undefined,
+    onOpenTour: () => () => undefined,
     onHandoffAt: (fn) => {
       fn(60);
-      return () => {};
+      return () => undefined;
     },
     onUsageWarning: (fn) => {
       fn(80);
-      return () => {};
+      return () => undefined;
     },
     onWorkingSpinner: (fn) => {
       fn("orbit");
-      return () => {};
+      return () => undefined;
     },
     onCodeLook: (fn) => {
       fn({ diffLayout: "unified", codeSize: 13, wrapLines: true, tabWidth: 8 });
-      return () => {};
+      return () => undefined;
     },
     onVimKeys: (fn) => {
       // Written out: the page gets this function as source, without the imports of this file.
@@ -489,18 +473,21 @@ export function installBridge(data: BridgeData): void {
         hlPanes: "after-space",
         keys: { leader: "Space", hints: "f", command: ":" },
       });
-      return () => {};
+      return () => undefined;
     },
     errors: {
       onChange: (fn) => {
         fn([]);
-        return () => {};
+        return () => undefined;
       },
-      dismiss: async () => {},
+      dismiss: async () => undefined,
     },
     viewFailed: async () => "a1b2c3",
     settings: {
-      onChange: off,
+      onChange: (fn) => {
+        if (data.settings) fn(data.settings);
+        return () => undefined;
+      },
       onOpen: off,
       set: refused,
       follow: refused,
@@ -534,12 +521,12 @@ export function installBridge(data: BridgeData): void {
     sprint: {
       onTeam: (fn) => {
         fn(data.sprint?.team ?? null);
-        return () => {};
+        return () => undefined;
       },
       known: async () => data.sprintOffline ?? null,
       sizes: async () => data.sprintSizes ?? {},
       read: async () => {
-        if (data.sprintFails === null) return new Promise(() => {});
+        if (data.sprintFails === null) return new Promise(() => undefined);
         if (data.sprintOffline) return { offline: "MoonVane can't reach Azure DevOps" };
         if (data.sprintNoAccess) return { noAccess: data.sprintNoAccess };
         if (data.sprintFails) throw new Error(data.sprintFails);
@@ -550,33 +537,33 @@ export function installBridge(data: BridgeData): void {
       onLooks: (fn) => {
         fn(data.sprintLooks ?? {});
         pushLooks = fn;
-        return () => {};
+        return () => undefined;
       },
       look: async (team, look) => pushLooks({ [team]: look }),
     },
     work: {
       onChange: (fn) => {
         fn(data.work ?? { state: "signed-out" });
-        return () => {};
+        return () => undefined;
       },
       readNow: refused,
       standUp: async () => data.standUp ?? refused(),
       onKept: (fn) => {
         fn({});
-        return () => {};
+        return () => undefined;
       },
       keep: refused,
     },
     builds: {
       onChange: (fn) => {
         fn(data.builds ?? { state: "signed-out" });
-        return () => {};
+        return () => undefined;
       },
     },
     outbox: {
       onChange: (fn) => {
         fn(data.unsent ?? []);
-        return () => {};
+        return () => undefined;
       },
       drop: async () => undefined,
       send: async () => undefined,
@@ -585,7 +572,7 @@ export function installBridge(data: BridgeData): void {
       onChange: (fn) => {
         fn(data.discussions ?? { state: "signed-out" });
         pushDiscussions = fn;
-        return () => {};
+        return () => undefined;
       },
       readNow: refused,
       setAside: async ({ id, aside }) => {
@@ -641,7 +628,7 @@ export function installBridge(data: BridgeData): void {
     follows: {
       onChange: (fn) => {
         fn(data.follows ?? []);
-        return () => {};
+        return () => undefined;
       },
       answer: refused,
     },
@@ -658,9 +645,9 @@ export function installBridge(data: BridgeData): void {
     pulls: {
       onChange: (fn) => {
         fn(inbox);
-        return () => {};
+        return () => undefined;
       },
-      syncNow: async () => {},
+      syncNow: async () => undefined,
       diff: async () => data.pullDiffs ?? refused(),
       lines: async () => data.pullLines ?? [],
       image: async (blob) => data.images?.[blob] ?? refused(),
@@ -684,7 +671,7 @@ export function installBridge(data: BridgeData): void {
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
         fn(data.comments ?? []);
-        return () => {};
+        return () => undefined;
       },
       seen: async () => undefined,
       read: async () => undefined,
@@ -692,7 +679,7 @@ export function installBridge(data: BridgeData): void {
       openFile: refused,
       onRepoCheckouts: (fn) => {
         fn({});
-        return () => {};
+        return () => undefined;
       },
     },
     feedback: {

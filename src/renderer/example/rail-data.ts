@@ -1,4 +1,4 @@
-import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { BridgeData } from "./bridge.js";
 
 // The SR boards' made-up sessions: 3, 10 and 25 of them, and from 10 a group, a split and a coordinator's three.

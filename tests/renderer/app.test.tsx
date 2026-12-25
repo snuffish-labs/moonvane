@@ -12,6 +12,8 @@ import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { PhaseNext } from "../../src/main/plans/handoffs.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
@@ -20,7 +22,6 @@ import type { CloudHome, MoonVaneBridge, PastDecision, SettingsSnapshot } from "
 import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
-import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -83,6 +84,8 @@ type Changes = {
  */
 async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   const sessions = [...(data.sessions ?? [])];
+  // Each window is a new page, which starts without a bridge.
+  Reflect.deleteProperty(window, "moonvane");
   installBridge(withEntries({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions }));
   const bridge = window.moonvane;
   const heard: [string, Record<string, unknown>][] = [];

@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { windowReady } from "./window-ready.js";
 
 /** The order of the sidebar's workspaces in the built window, drawn in dist/screenshots. */
 const root = resolve(import.meta.dirname, "..", "..");

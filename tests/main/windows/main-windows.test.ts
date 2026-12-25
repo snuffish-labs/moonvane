@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
-import { DRAWING_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
+import { DRAWING_CSP, EXAMPLE_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
 import type { TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import {
   appMenuTemplate,
@@ -14,6 +14,7 @@ import {
   type MenuItemSpec,
   panelAnchor,
   serveDrawingRequest,
+  serveExampleRequest,
   servePageRequest,
   type TrayHandle,
   type TrayIconSpec,
@@ -414,6 +415,7 @@ function createHarness(
       appProtocolHandler = handler;
     },
     registerDrawingProtocol: vi.fn(),
+    registerExampleProtocol: vi.fn(),
     codeDrawings: () => false,
     watchDrawings: vi.fn(),
     createBrowserWindow(options) {
@@ -575,6 +577,32 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     }
   });
 
+  it("serves the Tour's example its page and the build's assets, under its own policy, and no other page", async () => {
+    const webDist = tempDir("kladler-example-");
+    const log = openLog(join(webDist, "logs"), "main", 100_000);
+    mkdirSync(join(webDist, "assets"));
+    for (const file of ["index.html", "example.html", "assets/a-1.js"]) writeFileSync(join(webDist, file), file);
+    const at = (url: string) => serveExampleRequest(webDist, url, log);
+
+    const page = await at("example://x-1/");
+    expect(await page.text()).toBe("example.html");
+    expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("Content-Security-Policy")).toBe(EXAMPLE_CSP);
+    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=()");
+    expect(await (await at("example://x-1/assets/a-1.js")).text()).toBe("assets/a-1.js");
+    for (const path of [
+      "index.html",
+      "panel.html",
+      "phone.html",
+      "example.html",
+      "assets/",
+      "assets/%2e%2e/index.html",
+    ])
+      expect((await at(`example://x-1/${path}`)).status, path).toBe(404);
+    expect((await at(PAGE_URL)).status).toBe(404);
+    expect((await servePageRequest(webDist, `${PAGE_ORIGIN}/example.html`, log)).status).toBe(404);
+  });
+
   it("returns 500 with a logged error id when a mapped built page file cannot be read", async () => {
     const root = tempDir("kladler-missing-webdist-");
     const log = openLog(join(root, "logs"), "main", 100_000);
@@ -719,6 +747,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       zoom: vi.fn(),
       registerAppProtocol: vi.fn(),
       registerDrawingProtocol: vi.fn(),
+      registerExampleProtocol: vi.fn(),
       codeDrawings: () => false,
       watchDrawings: vi.fn(),
       createBrowserWindow: () => slowWin,
@@ -822,17 +851,13 @@ describe("openLinksOnPress and context menus", () => {
     expect(h.openExternal).toHaveBeenCalledTimes(3);
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
-    // A drawing with code opens nothing, press or not
-    const drawing = { url: "drawing://d1/?page=x", parent: w.mainFrame };
-    w.emitMouse({ type: "mouseDown" });
-    expect(
-      w.emitWillFrameNavigate({
-        url: "https://example.com/?secret",
-        isMainFrame: false,
-        frame: drawing,
-        initiator: drawing,
-      }).defaultPrevented,
-    ).toBe(true);
+    // A drawing with code and the Tour's example open nothing, press or not
+    for (const url of ["drawing://d1/?page=x", "example://x-1/"]) {
+      const sealed = { url, parent: w.mainFrame };
+      w.emitMouse({ type: "mouseDown" });
+      const nav = { url: "https://example.com/?secret", isMainFrame: false, frame: sealed, initiator: sealed };
+      expect(w.emitWillFrameNavigate(nav).defaultPrevented).toBe(true);
+    }
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
     // will-frame-navigate ignores main frame and allows direct child loopback frame initiated by MoonVane
@@ -1152,6 +1177,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
 
     expect(from({ url: PAGE_URL })).toBe(false);
     expect(from({ url: "drawing://one/" })).toBe(false);
+    expect(from({ url: "example://x-1/" })).toBe(false);
     expect(from(null)).toBe(false);
     expect(from(w.mainFrame, {})).toBe(false);
     expect(from(panel.mainFrame, panel.webContents)).toBe(false);

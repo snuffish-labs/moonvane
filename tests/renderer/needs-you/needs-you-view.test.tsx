@@ -7,19 +7,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
+  type Entry,
+  type PastAsk,
+  quickSurfaceReply,
+  summaryOf,
+  type Waiting,
+} from "../../../src/shared/cards.js";
+import {
   askedEntry,
   buildEntry,
   cloudEntries,
   commentEntries,
   decidedEntry,
-  type Entry,
   mentionEntry,
-  type PastAsk,
   pushEntry,
-  quickSurfaceReply,
-  summaryOf,
-  type Waiting,
-} from "../../../src/shared/cards.js";
+} from "../../../src/shared/entries.js";
 import "../../helpers/setup-ui-sdk.js";
 import { NeedsYou as View } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";

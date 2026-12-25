@@ -12,9 +12,9 @@ import {
   quickSurfaceReply,
   wordsOf,
 } from "../../shared/cards.js";
+import { type EntriesChange, entryKey } from "../../shared/entries.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
 import type { SessionInfo } from "../sessions/sessions.js";
-import { type EntriesChange, entryKey } from "./entries.js";
 
 /** macOS shows at most a handful of buttons before it folds them away; past this, the window answers. */
 const MAX_NOTICE_ACTIONS = 4;

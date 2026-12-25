@@ -4,7 +4,6 @@
 import type {
   Builds,
   Discussion,
-  Discussions,
   ExplainedBuild,
   FailedBuild,
   NewComment,
@@ -275,16 +274,6 @@ export function aboutOf(entry: Entry, sessionName: (sessionId: string) => string
 /** A card's one line when it is folded, and in Needs you's Earlier list. */
 export const summaryOf = (card: Ask): string => wordsFor(card.kind, card).row;
 
-/** The mentions on work items that Needs you lists (plan DO8): those written after MoonVane first read them. */
-export const newMentions = (read: Discussions): Discussion[] =>
-  read.state === "synced" ? read.items.filter((d) => d.mention === "new") : [];
-
-export const mentionEntry = (d: Discussion): MentionEntry => ({
-  card: { id: `mention:${d.organization}/${d.id}/${d.comment.id}`, kind: "mention" },
-  since: Date.parse(d.comment.created),
-  mention: d,
-});
-
 /** The failed builds on your branches that Needs you lists (plan DO17): each until a later one passes. */
 export const waitingBuilds = (read: Builds): ExplainedBuild[] => (read.state === "synced" ? read.items : []);
 
@@ -297,12 +286,6 @@ export function buildsTrouble(read: Builds): string | null {
 
 /** A failed build's id among Needs you's cards; its failed jobs can run again under the same number. */
 export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
-
-export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
-  card: { id: buildId(build), kind: "build" },
-  since: Date.parse(build.finished),
-  build,
-});
 
 /** The build in one line: what went wrong once Claude has read its log. */
 export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
@@ -336,32 +319,11 @@ export type CloudAsk = Pick<CloudSession, "id" | "name" | "repository" | "branch
 /** What Claude asks, in a line: the comment's first paragraph, or that it waits when it wrote the line alone. */
 export const cloudQuestion = (ask: CloudAsk) => ask.said.text.split(/\n\s*\n/)[0] || "Claude waits for you.";
 
-/** The cloud sessions that ask you; a later question of the same session is another entry. */
-export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
-  sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
-    const said = cloudSaid({ pushed, pull });
-    if (said?.what !== "asks") return [];
-    const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, said };
-    return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];
-  });
-
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
 export type AskedInChat = ChatAsk & { sessionId: string };
 
-export const askedEntry = (asked: AskedInChat): AskedEntry => ({
-  card: { id: `asked:${asked.sessionId}/${asked.at}`, kind: "asked" },
-  since: asked.at,
-  asked,
-});
-
 /** How many messages a coordinator sent without asking you since you last looked at its conversation, and when the last went. */
 export type DecidedAlone = { sessionId: string; count: number; at: number };
-
-export const decidedEntry = (decided: DecidedAlone): DecidedEntry => ({
-  card: { id: `decided:${decided.sessionId}`, kind: "decided" },
-  since: decided.at,
-  decided,
-});
 
 /** What a session asks in its chat, and once its coordinator left that to you, what the coordinator says of it. */
 export type ChatAsk = ChatQuestion & { passedOn?: PassedOn };
@@ -385,34 +347,6 @@ export const asksYou = <S extends Parameters<typeof waitsForReply>[0] & { starte
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
-
-/** A time Azure DevOps gives, in ms since the epoch; null when it gives none. */
-function timeOf(iso: string | null): number | null {
-  const at = Date.parse(iso ?? "");
-  return Number.isNaN(at) ? null : at;
-}
-
-export const pushEntry = (push: WaitingPush): PushEntry => ({
-  card: { id: `push:${push.sessionId}/${push.push.iteration}`, kind: "push" },
-  since: timeOf(push.push.at),
-  push,
-});
-
-/** New comments as Needs you lists them, one entry to a pull request, as opening it takes them all off the list. */
-export function commentEntries(comments: readonly NewComment[]): CommentsEntry[] {
-  const pulls = new Map<string, [NewComment, ...NewComment[]]>();
-  for (const c of comments) {
-    const id = `comments:${c.organization}/${c.repositoryId}/${c.pull}`;
-    const others = pulls.get(id);
-    if (others) others.push(c);
-    else pulls.set(id, [c]);
-  }
-  return [...pulls].map(([id, all]) => ({
-    card: { id, kind: "comments" },
-    since: timeOf(all[0].published),
-    comments: all,
-  }));
-}
 
 /** `pushWords` where they stand alone: "Push 3 answers 2 of 4 threads". */
 export const pushSentence = (push: ReviewPush): string => pushWords(push).replace(/^p/, "P");
