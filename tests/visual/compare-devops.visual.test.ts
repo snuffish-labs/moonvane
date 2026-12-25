@@ -80,7 +80,7 @@ const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: 
 
 /** Opens an item from My work's list; the panel beside it may name the same item as a task. */
 const toItem = (title: string) => (p: Page) =>
-  p.locator(".kd-list").getByRole("button", { name: title, exact: true }).click();
+  p.locator(".kd-list").getByRole("button", { name: title, exact: true }).press("Enter");
 const retries = toItem(story.title);
 const items: BridgeData = {
   ...itemData,

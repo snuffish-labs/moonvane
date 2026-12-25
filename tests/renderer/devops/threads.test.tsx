@@ -274,7 +274,7 @@ it("stays at the end of the discussion as a comment arrives, unless you scrolled
   expect(said.scrollTop).toBe(50);
 });
 
-it("opens the item with ↵ and comes back to its row; a click only picks it", () => {
+it("opens the item with ↵ or a double-click and comes back to its row; a click only picks it", () => {
   show(read(ALL));
   fireEvent.click(row("Item 4"), { detail: 1 });
   expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
@@ -283,6 +283,8 @@ it("opens the item with ↵ and comes back to its row; a click only picks it", (
   expect(row("ThreadsEsc")).toBeTruthy();
   press("Escape");
   expect(document.activeElement).toBe(row("Item 4"));
+  fireEvent.doubleClick(row("Item 4"));
+  expect(row("ThreadsEsc")).toBeTruthy();
 });
 
 /** The view as main keeps it: what is set aside comes back so. */
