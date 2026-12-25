@@ -314,7 +314,7 @@ export const REVIEWING: FeatureGroup = {
             shows: "Open in editor",
           },
           {
-            says: "Copy path puts its path on the clipboard.",
+            says: "Copy path puts its path on the clipboard, though not from this example.",
             does: [{ click: "Copy path" }],
             shows: "Copied src/theme.css",
           },
