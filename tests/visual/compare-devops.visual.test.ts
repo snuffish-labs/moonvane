@@ -80,7 +80,7 @@ const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: 
 
 /** Opens an item from My work's list; the panel beside it may name the same item as a task. */
 const toItem = (title: string) => (p: Page) =>
-  p.locator(".kd-list").getByRole("button", { name: title, exact: true }).click();
+  p.locator(".kd-list").getByRole("button", { name: title, exact: true }).press("Enter");
 const retries = toItem(story.title);
 const items: BridgeData = {
   ...itemData,
@@ -310,6 +310,17 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       await ready(p);
       await p.keyboard.press("h");
       await p.getByRole("button", { name: "Show 13 older changes" }).waitFor();
+    },
+  },
+  {
+    board: "item-mention",
+    data: items,
+    open: async (p) => {
+      await retries(p);
+      await ready(p);
+      await p.keyboard.press("r");
+      await p.keyboard.type("@jo");
+      await p.getByRole("option", { name: "Johanna Ek" }).waitFor();
     },
   },
   {

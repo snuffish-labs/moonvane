@@ -181,6 +181,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     history: vi.fn(),
     split: vi.fn(),
     teammates: vi.fn(async (): Promise<Teammate[]> => []),
+    people: vi.fn(async () => []),
     createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),
@@ -984,7 +985,20 @@ it("shows the picked task beside the board in a wide window, with what it is for
   act(() => screen.getByRole("button", { name: "Task 12" }).focus());
   expect(await screen.findByText("What 12 says")).toBeTruthy();
   expect(screen.queryByRole("complementary", { name: "#11" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Fewer lost orders" }));
+  // One click only shows a task there, also on who has it, which leaves the keys with the task.
+  fireEvent.click(screen.getByRole("button", { name: "Task 11" }), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
+  const sam = within(column("Test")).getByTitle("Sam Nord");
+  fireEvent.click(sam, { detail: 1 });
+  expect(document.activeElement).toBe(sam.closest("li")?.querySelector(".kd-list-title"));
+  expect(screen.getByRole("complementary")).toBeTruthy();
+  fireEvent.doubleClick(sam);
+  expect(screen.queryByRole("region", { name: "Test" })).toBeNull();
+  await press("Escape");
+  fireEvent.doubleClick(screen.getByRole("button", { name: "Task 12" }));
+  expect(screen.queryByRole("region", { name: "Test" })).toBeNull();
+  await press("Escape");
+  fireEvent.click(await screen.findByRole("button", { name: "Fewer lost orders" }));
   expect(await screen.findByText("What 1 says")).toBeTruthy();
 });
 
@@ -1011,7 +1025,10 @@ it("shows the picked item beside the sprint's list when the window has room, and
   act(() => screen.getByRole("button", { name: "1 done" }).focus());
   expect(screen.queryByRole("complementary")).toBeNull();
   expect(screen.getByText("What is done shows when you open this line.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Item 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Item 2" }), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#2" })).toBeTruthy();
+  fireEvent.doubleClick(screen.getByRole("button", { name: "Item 2" }));
+  expect(screen.queryByRole("complementary", { name: "#2" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Item 2" })).toBeTruthy();
 });
 

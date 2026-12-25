@@ -189,7 +189,15 @@ function Page({ item, items }: { item: WorkItemDetails; items: ReturnType<typeof
 const bridge = (item: WorkItemDetails) => ({
   ...{ known: async () => null, read: vi.fn(async () => item), start: vi.fn(), organizations: vi.fn() },
   ...{ picture: vi.fn(), comment: vi.fn(), check: vi.fn(), states: vi.fn(), sprints: vi.fn(), move: vi.fn() },
-  ...{ link: vi.fn(), split: vi.fn(), teammates: vi.fn(), createTasks: vi.fn(), draft: vi.fn(), sumUp: vi.fn() },
+  ...{
+    link: vi.fn(),
+    split: vi.fn(),
+    teammates: vi.fn(),
+    people: vi.fn(async () => []),
+    createTasks: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
+  },
   ...{ history: vi.fn(), edit: vi.fn() },
 });
 

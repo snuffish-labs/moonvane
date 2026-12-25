@@ -21,7 +21,7 @@ const list = (tag: "ul" | "ol", items: string[]) =>
 
 const you: WorkItemPerson = { name: "Sam N.", you: true };
 const anna: WorkItemPerson = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000008" };
-const jonas: WorkItemPerson = { name: "Jonas B." };
+const jonas: WorkItemPerson = { name: "Jonas B.", id: "00000000-0000-4000-8000-000000000011" };
 const elif: WorkItemPerson = { name: "Elif D." };
 
 const near = (
@@ -388,6 +388,11 @@ export const itemData: BridgeData = {
     error: "TF401320: Rule Error for field Resolved Reason. Error code: Required, HasValues, InvalidEmpty.",
     asks: [{ field: "Shop.ResolvedReason", name: "Resolved Reason", values: ["Fixed", "As designed"] }],
   },
+  teammates: [
+    { id: "JE", name: "Johanna Ek" },
+    { id: "JF", name: "Jon Falk" },
+    { id: "MR", name: "Mikael Roos" },
+  ],
   work,
   items: Object.fromEntries(Object.values(ITEMS).map((item) => [item.id, item])),
   checks: { 9012: CHECK },

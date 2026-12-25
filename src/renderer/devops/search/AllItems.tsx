@@ -175,6 +175,7 @@ function Found(props: {
                   onPick(i.id);
                   onOpen({ organization: work.team.organization, id: i.id, title: i.title });
                 }}
+                onPick={room ? () => onPick(i.id) : undefined}
                 picked={i === shown}
                 onFocus={() => onPick(i.id)}
                 onKeyDown={startKey(i)}

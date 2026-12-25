@@ -1109,6 +1109,11 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 - ✓ **DV10.** The section's states and sheets on the new rows, and a last look at three widths
   ([#1684](https://github.com/snuffish-labs/moonvane/issues/1684)).
 
+- ✓ **DV11.** Name anyone in the team in a comment, from a list that `@` opens at the caret
+  ([#1702](https://github.com/snuffish-labs/moonvane/issues/1702),
+  [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Picked on 2026-12-25 from three drawn directions:
+  1, *At the @*.
+
 ## PV · Pull requests as a list with the picked one beside it
 
 The Pull requests view left large parts of an open row empty and was hard to follow

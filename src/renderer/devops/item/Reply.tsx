@@ -1,15 +1,7 @@
 // Writing in an item's discussion (plan DO11, decision 0059): the box, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
-import {
-  type ItemComment,
-  type Mention,
-  mentionsIn,
-  type Person,
-  type ReplyDraft,
-  type Sent,
-  type WorkItemDetails,
-} from "@moonvane/azure-devops/protocol";
+import type { ItemComment, Mention, ReplyDraft, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -20,6 +12,7 @@ import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { useGone } from "../../use-gone.js";
 import { isOurs } from "../ours.js";
+import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
 
@@ -41,13 +34,6 @@ export type Drafting = {
   /** Why a comment wasn't sent, or may not have been, when its sheet was gone by then. */
   onLate: (why: string) => void;
 };
-
-/** Everyone the item and its discussion show, whom a comment can name. */
-export function peopleOf(item: WorkItemDetails, comments: readonly ItemComment[]): Person[] {
-  return [item.createdBy, item.assigned, ...comments.map((c) => c.author)].flatMap((p) =>
-    p?.id ? [{ id: p.id, name: p.name }] : [],
-  );
-}
 
 /** The page's keys for the reply: R or E to write, D for Claude's draft, and ⌘↵ to post what shows. */
 function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "d" | "post", (() => void) | null>) {
@@ -135,6 +121,7 @@ function Field(props: {
   written: string;
   placeholder: string;
   readOnly: boolean;
+  people: People;
   /** Null while there is nothing to post, or no way to. */
   post: (() => void) | null;
   onText: (text: string) => void;
@@ -142,7 +129,7 @@ function Field(props: {
   onEditing: (editing: boolean) => void;
   onLeave: () => void;
 }) {
-  const { id, field, written, placeholder, readOnly, post, onText, onEditing, onLeave } = props;
+  const { id, field, written, placeholder, readOnly, people, post, onText, onEditing, onLeave } = props;
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
     if (e.nativeEvent.isComposing) return;
@@ -152,21 +139,25 @@ function Field(props: {
     e.preventDefault();
   };
   return (
-    <div className="kd-write-line">
-      <textarea
-        ref={field}
-        rows={1}
-        aria-label={`Write to the team on #${id}`}
-        placeholder={placeholder}
-        value={written}
-        disabled={readOnly}
-        onFocus={() => onEditing(true)}
-        onBlur={() => written.trim() === "" && onEditing(false)}
-        onChange={(e) => onText(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      {!written && !readOnly && <Kbd keys="R" />}
-    </div>
+    <>
+      <div className="kd-write-line">
+        <MentionField
+          ref={field}
+          people={people}
+          rows={1}
+          aria-label={`Write to the team on #${id}`}
+          placeholder={placeholder}
+          value={written}
+          disabled={readOnly}
+          onFocus={() => onEditing(true)}
+          onBlur={() => written.trim() === "" && onEditing(false)}
+          onChange={(e) => onText(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {!written && !readOnly && <Kbd keys="R" />}
+      </div>
+      <UnreadTeam text={written} people={people} />
+    </>
   );
 }
 
@@ -247,6 +238,7 @@ export function Reply(
   const [editing, setEditing] = useState(false);
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
   const { written, empty, shows } = standing(draft, editing);
+  const people = usePeople(item, comments, written, items);
   const off = !item || item.readOnly !== undefined;
   const post = draft && !empty && !off ? () => setAsking(draft) : null;
   const edit = () => {
@@ -275,7 +267,7 @@ export function Reply(
         <p className="kd-write-text">{written}</p>
       ) : (
         <Field
-          {...{ id, field, written, placeholder, post }}
+          {...{ id, field, written, placeholder, people, post }}
           readOnly={item?.readOnly !== undefined}
           onEditing={setEditing}
           onLeave={leave}
@@ -298,7 +290,7 @@ export function Reply(
       />
       {asking && item && (
         <SendSheet
-          {...{ item, comments, onDraft, onLate, onChanged }}
+          {...{ item, people, onDraft, onLate, onChanged }}
           comment={items.comment}
           draft={asking}
           onClose={(how) => {
@@ -345,32 +337,23 @@ function Marked({ text, mentions }: { text: string; mentions: Mention[] }) {
   );
 }
 
-/** Whom a comment names, and what they get. */
-export function Named({ mentions }: { mentions: Mention[] }) {
-  const named = [...new Set(mentions.map((m) => `@${m.name}`))];
-  if (named.length === 0) return "Nobody";
-  return (
-    <>
-      <b>{new Intl.ListFormat("en").format(named)}</b>, who {named.length === 1 ? "gets" : "get"} an email from Azure
-      DevOps
-    </>
-  );
-}
-
 /** Mounted while open (board item-send). It sends what it showed when it opened, also when the item is read meanwhile. */
 function SendSheet(
   props: Omit<Drafting, "draft"> & {
     item: WorkItemDetails;
-    comments: readonly ItemComment[];
+    people: People;
     draft: Draft;
     comment: ItemsBridge["comment"];
     onChanged: () => void;
     onClose: (how: "sent" | "unsent") => void;
   },
 ) {
-  const { item, comments, draft, onDraft, onLate, comment, onChanged, onClose } = props;
+  const { item, draft, onDraft, onLate, comment, onChanged, onClose } = props;
   const text = draft.text.trim();
-  const [mentions] = useState(() => mentionsIn(text, peopleOf(item, comments)));
+  // Only the team can still come: anyone new on the item isn't whom you saw it name.
+  const [people, setPeople] = useState(props.people);
+  if (people.team === "reading" && props.people.team !== "reading") setPeople(props.people);
+  const { mentions, reading } = namedIn(text, people);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   // Nothing more can come of this sheet: Send goes, and Close is left.
@@ -383,7 +366,7 @@ function SendSheet(
     setAnswer(next);
   };
   const send = () => {
-    if (busy || over) return;
+    if (busy || over || reading) return;
     setBusy(true);
     setAnswer(null);
     comment(item, { draft: draft.id, text, mentions }).then(
@@ -412,6 +395,7 @@ function SendSheet(
       {...{ busy, over }}
       note="This is everything that is sent, as you."
       send={busy ? "Sending…" : answer ? "Try again" : "Send"}
+      disabled={reading}
       onSend={send}
       onClose={() => onClose("unsent")}
     >
@@ -426,7 +410,7 @@ function SendSheet(
         </dd>
         <dt>Mentions</dt>
         <dd>
-          <Named mentions={mentions} />
+          <Named {...{ text, people }} />
         </dd>
       </dl>
       {answer && (

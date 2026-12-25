@@ -26,6 +26,8 @@ type Shown = {
   picked: string | undefined;
   onPick: (id: number) => void;
   onOpen: (task: SprintWork) => void;
+  /** Whether the picked task shows beside the columns, so one click only picks. */
+  beside: boolean;
   /** What moves a task, on its card; null while the panel has it. */
   move: ((key: WorkItemKey) => ReactNode) | null;
   bareShown: boolean;
@@ -42,7 +44,8 @@ function bareOf(items: SprintItem[]): [string, string] {
 }
 
 function ColumnTile(props: Column & Shown) {
-  const { name, groups, count, bare, organization, picked, onPick, onOpen, move, bareShown, onBare, most } = props;
+  const { name, groups, count, bare, organization, picked, onPick, onOpen, beside, move, bareShown, onBare, most } =
+    props;
   const card = ({ task, item }: Card) => (
     <TaskCard
       key={task.id}
@@ -52,6 +55,7 @@ function ColumnTile(props: Column & Shown) {
       picked={String(task.id) === picked}
       move={String(task.id) === picked && move?.({ organization, id: task.id })}
       onFocus={() => onPick(task.id)}
+      onPick={beside ? () => onPick(task.id) : undefined}
       onOpen={() => {
         onPick(task.id);
         onOpen(task);
@@ -198,6 +202,7 @@ export function Board(props: {
       picked={picked}
       onPick={(id) => onPlace(() => ({ picked: String(id) }))}
       onOpen={onOpen}
+      beside={beside}
       move={task ? null : move}
       bareShown={place.bareShown}
       onBare={onBare}

@@ -102,11 +102,41 @@ it.each([
     await check(window, "my work");
     await window.setViewportSize({ width: 1440, height: 900 });
     for (const [name, item] of Object.entries(ITEMS)) {
-      await window.getByRole("button", { name: item.title }).click();
+      await window.getByRole("button", { name: item.title }).press("Enter");
       await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
       await shoot(window, name);
       if (name === "item") {
         await window.keyboard.press("r");
+        await window.keyboard.type("@jo");
+        const people = window.getByRole("listbox", { name: "People" });
+        // Who is on the item comes by the name it shows, before the rest of the team.
+        expect(await people.getByRole("option").allInnerTexts()).toEqual([
+          "JB\nJonas B.",
+          "JE\nJohanna Ek",
+          "JF\nJon Falk",
+        ]);
+        await window.screenshot({ path: resolve(shots, `item-mention-1440-${mode}.png`) });
+        await check(window, "the people to name");
+        await window.keyboard.press("ArrowDown");
+        await window.keyboard.press("Enter");
+        expect(await window.getByRole("textbox").inputValue()).toBe("@Johanna Ek ");
+        await people.waitFor({ state: "detached" });
+        // Nobody to pick, so ↵ is the field's.
+        await window.keyboard.type("@nobody");
+        await window.keyboard.press("Enter");
+        expect(await window.getByRole("textbox").inputValue()).toBe("@Johanna Ek @nobody\n");
+        await window.keyboard.type("@Jon");
+        await people.waitFor();
+        // Esc closes the list, and only then leaves the field; ⌘↵ posts what is written, also over the list.
+        await window.keyboard.press("Escape");
+        await people.waitFor({ state: "detached" });
+        expect(await window.evaluate(() => document.activeElement?.tagName)).toBe("TEXTAREA");
+        await window.keyboard.type(" @mi");
+        await people.waitFor();
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("dialog", { name: "Comment on #9012" }).getByText("Johanna Ek, who gets").waitFor();
+        await window.keyboard.press("Escape");
+        await window.getByRole("textbox").fill("");
         await window.keyboard.type("@Anna L. in the customer’s. The order keeps the language they checked out in.");
         await window.screenshot({ path: resolve(shots, `item-reply-1440-${mode}.png`) });
         await window.keyboard.press("Meta+Enter");
@@ -120,6 +150,12 @@ it.each([
         await window.screenshot({ path: resolve(shots, `item-move-1440-${mode}.png`) });
         await check(window, "the states");
         await window.keyboard.press("3");
+        // In the sheet too, where Esc closes the list alone.
+        await window.getByRole("textbox", { name: "Comment" }).fill("Tested, @jo");
+        await people.waitFor();
+        await window.screenshot({ path: resolve(shots, `item-moving-mention-1440-${mode}.png`) });
+        await window.keyboard.press("Escape");
+        await people.waitFor({ state: "detached" });
         await window.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
         await window.screenshot({ path: resolve(shots, `item-moving-1440-${mode}.png`) });
         // Not the page under it, whose keys the sheet has: axe asks for some there.
@@ -151,7 +187,7 @@ it.each([
     }
     await window.close();
     const unchecked = await devOps({ ...data, checks: {} });
-    await unchecked.getByRole("button", { name: story.title }).click();
+    await unchecked.getByRole("button", { name: story.title }).press("Enter");
     await unchecked.getByRole("button", { name: /^Check the criteria/ }).waitFor();
     await shoot(unchecked, "item-unchecked");
     await unchecked.keyboard.press("h");
@@ -163,7 +199,7 @@ it.each([
       work: { ...work, error: "MoonVane can't reach Azure DevOps", offline: true },
       unsent: [WAITS],
     });
-    await offline.getByRole("button", { name: story.title }).click();
+    await offline.getByRole("button", { name: story.title }).press("Enter");
     await shoot(offline, "item-offline");
     await offline.keyboard.press("w");
     await offline.getByRole("dialog", { name: "Waits to go out" }).waitFor();
@@ -239,7 +275,7 @@ it("sets an item's whole title under a short head, and a part's name beside its 
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Meta+Shift+d");
-  await window.getByRole("button", { name: ITEMS.item.title }).click();
+  await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
   await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
   const laidOut = () =>
     window.evaluate(() => {
@@ -316,7 +352,7 @@ it.each([
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+Shift+d");
-    await window.getByRole("button", { name: ITEMS.item.title }).click();
+    await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
     await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
     await window.getByRole("button", { name: /^How to test/ }).waitFor();
     await window.addScriptTag({ content: axe.source });
@@ -372,7 +408,7 @@ it("keeps a comment half written on an item while you are in Settings", async ()
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Meta+Shift+d");
-  await window.getByRole("button", { name: ITEMS.item.title }).click();
+  await window.getByRole("button", { name: ITEMS.item.title }).press("Enter");
   await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
   await window.keyboard.press("r");
   await window.keyboard.type("The order keeps the language");

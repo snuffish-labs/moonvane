@@ -125,6 +125,7 @@ function show(
     history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
     split: vi.fn(),
     teammates: vi.fn(),
+    people: vi.fn(async () => []),
     createTasks: vi.fn(),
     picture: () => Promise.reject(new Error("none")),
   };
