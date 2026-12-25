@@ -92,6 +92,7 @@ const bridge: MoonVaneBridge = {
     if (path) ipcRenderer.send("folders:dropped", path);
     return path;
   },
+  filePath: (file) => webUtils.getPathForFile(file),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),

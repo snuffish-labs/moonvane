@@ -242,6 +242,17 @@
   line-height: var(--leading-base);
 }
 
+/* Attach files, then the hints. */
+.kd-composer-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.kd-composer-lead > .kd-button {
+  flex: none;
+}
+
 /* A pasted image waiting under the text, with × beside it to remove it. */
 .kd-attachments {
   display: flex;

@@ -6,7 +6,9 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
+import { FileChip } from "./FileChip.js";
 import { splitFences } from "./fences.js";
+import { splitFiles } from "./files.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 import { NoteCard } from "./NoteCard.js";
@@ -117,10 +119,11 @@ function firstParagraph(text: string): { first: string; more: number } {
 
 /**
  * The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near, with
- * the notes attached to them under that, each folded too.
+ * the notes attached to them under that, each folded too, then the files.
  */
 function FoldedText({ text }: { text: string }) {
-  const { words: own, notes } = splitNotes(text);
+  const { words: noted, notes } = splitNotes(text);
+  const { words: own, files } = splitFiles(noted);
   const { first, more } = firstParagraph(own);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
@@ -140,7 +143,7 @@ function FoldedText({ text }: { text: string }) {
   return (
     <>
       <div ref={said} className="kd-said-all">
-        {(own || notes.length === 0) && (
+        {(own || notes.length + files.length === 0) && (
           <div className="kd-said" data-folded={(!open && !own.trimStart().startsWith("```")) || undefined}>
             <UserText text={open ? own : first} />
           </div>
@@ -150,6 +153,15 @@ function FoldedText({ text }: { text: string }) {
             {notes.map((note, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's notes never change or reorder.
               <NoteCard key={i} n={i + 1} note={note} folded={!open} />
+            ))}
+          </ul>
+        )}
+        {files.length > 0 && (
+          <ul className="kd-file-chips" aria-label="Files">
+            {files.map((path) => (
+              <li key={path}>
+                <FileChip path={path} />
+              </li>
             ))}
           </ul>
         )}
