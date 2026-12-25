@@ -201,4 +201,15 @@ describe("a coordinator's proposal", () => {
     fireEvent.click(button(/^Start/));
     expect(answer).toHaveBeenCalledWith(card.id, { start: ["Fix it.", "Add a PDF export."] });
   });
+
+  it("ignores Escape while a menu is open", () => {
+    const card = proposal();
+    chat(card);
+    press({ key: "e" });
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    fireEvent.keyDown(window, { key: "Escape" });
+    menu.remove();
+    expect(screen.getByRole("textbox", { name: "#4211 Date filter" })).toBeTruthy();
+  });
 });

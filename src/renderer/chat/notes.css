@@ -30,12 +30,12 @@
 .kd-note-n {
   flex: none;
   box-sizing: border-box;
-  min-width: var(--space-4);
+  min-width: calc(var(--text-xs) * var(--leading-xs));
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--primary);
   color: var(--on-primary);
-  font: 600 var(--text-xs) / var(--space-4) var(--font-mono);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   text-align: center;
 }
 .kd-note-said {
