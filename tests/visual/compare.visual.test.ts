@@ -2455,7 +2455,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).click();
       await p.getByRole("button", { name: "5 dependency updates" }).click();
-      await p.getByRole("button", { name: /^Review 4 together/ }).waitFor();
+      await p
+        .locator(".kd-list")
+        .getByRole("button", { name: /^Review 4 together/ })
+        .waitFor();
     },
     data: listData,
   },

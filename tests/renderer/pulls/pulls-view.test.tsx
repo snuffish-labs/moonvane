@@ -383,9 +383,9 @@ describe("the pull request inbox", () => {
     ]);
     const drafts = within(screen.getByRole("region", { name: "Your drafts, 1" }));
     expect(drafts.getByRole("listitem").querySelector(".kd-pull-why")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 3" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 3" }));
     expect(groups()).toEqual(["Yours, needs you, 1", "Yours, ready to merge, 1", "Your drafts, 1"]);
-    fireEvent.click(screen.getByRole("radio", { name: "To review, 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "To review · 2" }));
     expect(groups()).toEqual(["Review now, 2"]);
     fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
     expect(groups()).toEqual(all);
@@ -419,17 +419,17 @@ describe("the pull request inbox", () => {
     const named = (name: string) => screen.getByRole("radio", { name });
     act(() => screen.getByRole("button", { name: "Change 4" }).focus());
     press();
-    expect(tab()).toBe(named("To review, 1"));
+    expect(tab()).toBe(named("To review · 1"));
     // The row that had focus is gone; the first of this tab takes it, so the next Tab still steps.
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
     press();
-    expect(tab()).toBe(named("Yours, 1"));
+    expect(tab()).toBe(named("Yours · 1"));
     press();
     expect(tab()).toBe(named("Everything"));
     press(true);
-    expect(tab()).toBe(named("Yours, 1"));
+    expect(tab()).toBe(named("Yours · 1"));
     cleanup();
-    // A tab with no pull request leaves the focus on the view.
+    // A tab with no pull request leaves the focus on the view and offers Show all in an EmptyState.
     view(synced([pull(1, "waiting")]));
     act(() => screen.getByRole("button", { name: "Change 1" }).focus());
     press(true);
@@ -437,6 +437,72 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Pull requests" }));
     press();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    press(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(tab()).toBe(named("Everything"));
+  });
+
+  it("shows GroupPanel for folded Later and batch rows instead of falling back to the first PR", () => {
+    const prev = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("min-width: 1040") || q.includes("min-width: 1280"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const onTogether = vi.fn();
+    const bot = { author: { id: "bot", name: "Renovate" } };
+    const update = (id: number) =>
+      pull(id, "waiting", {
+        ...bot,
+        checks: {
+          build: "passed",
+          policies: { passed: 0, required: 1 },
+          list: [{ id: "CI", name: "CI", about: "build", state: "passed", blocking: true }],
+        },
+      });
+    try {
+      view(synced([...long(), update(11), update(13)]), undefined, onTogether);
+      const fold = screen.getByRole("button", { name: "2 dependency updates" });
+      fireEvent.focus(fold);
+      const panel = screen.getByRole("complementary", { name: "2 dependency updates" });
+      expect(within(panel).getByText("Change 11")).toBeTruthy();
+      expect(within(panel).getByText("Change 13")).toBeTruthy();
+      expect(within(panel).queryByText("Change 1")).toBeNull();
+      // Footer hides S on folded group rows.
+      const foot = screen.getByText("all keys").closest("footer");
+      expect(foot?.textContent).not.toContain("start with Claude");
+      expect(foot?.textContent).toContain("unfold group");
+      fireEvent.click(within(panel).getByRole("button", { name: /^Unfold group/ }));
+      const batchLine = screen.getByRole("button", { name: "2 passed and can be reviewed in one go" });
+      fireEvent.focus(batchLine);
+      const batchPanel = screen.getByRole("complementary", { name: "2 passed and can be reviewed in one go" });
+      fireEvent.click(within(batchPanel).getByRole("button", { name: /^Review 2 together/ }));
+      expect(onTogether.mock.calls[0]?.[0].map((p: InboxPull) => p.id)).toEqual([11, 13]);
+    } finally {
+      vi.stubGlobal("matchMedia", prev);
+    }
+  });
+
+  it("hides S in KeysFooter on teammates' PRs, shows it on yours, and normalizes Azure DevOps ↗ link", () => {
+    const prev = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("min-width: 1040") || q.includes("min-width: 1280"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      view(synced([pull(1, "waiting"), pull(2, "yours", { author: { id: "me", name: "Sam K" } })]));
+      const tabs = screen.getByRole("radiogroup", { name: "Show" }).parentElement;
+      expect(tabs?.querySelector("kbd")?.textContent).toBe("⇥");
+      const link = screen.getByRole("link", { name: "Azure DevOps ↗" });
+      expect(link.querySelector("svg")).toBeNull();
+      const foot = () => screen.getByText("all keys").closest("footer")?.textContent ?? "";
+      expect(foot()).not.toContain("start with Claude");
+      fireEvent.focus(screen.getByRole("button", { name: "Change 2" }));
+      expect(foot()).toContain("start with Claude");
+    } finally {
+      vi.stubGlobal("matchMedia", prev);
+    }
   });
 
   /** Seven that need nothing from you but one: enough for the rest to fold. */
@@ -538,7 +604,7 @@ describe("the pull request inbox", () => {
     await click(await screen.findByRole("menuitem", { name: /^Only one repository/ }));
     await click(await screen.findByRole("menuitem", { name: "shop-api" }));
     expect(row("Change 7")).toBeNull();
-    expect(screen.getByRole("radio", { name: "To review, 1" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "To review · 1" })).toBeTruthy();
     await click(screen.getByRole("button", { name: /^Group by person/ }));
     await press(await menu(), "Backspace");
     await press(await menu(), "Escape");
@@ -681,7 +747,7 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
     press();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 0" }));
     fireEvent.keyDown(screen.getByRole("region", { name: "Pull requests" }), { key: "n" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
   });
@@ -1302,7 +1368,7 @@ describe("the pull request inbox", () => {
     expect(sourceOf([pull(1, "waiting"), pull(2, "yours", { project: "Infra" })])).toBe("2 projects");
     expect(sourceOf([])).toBeNull();
     view(synced([pull(1, "waiting")]));
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 0" }));
     expect(screen.getByText("You have no pull request open.")).toBeTruthy();
   });
 

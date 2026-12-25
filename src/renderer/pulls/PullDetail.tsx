@@ -2,11 +2,13 @@
 
 import type { InboxPull, Remark, Step, WorkItem } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { Check, ExternalLink, Users, X } from "lucide-react";
+import { Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
+import { useRestFocus } from "../list/rest-focus.js";
+import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import {
   branchLine,
@@ -22,8 +24,9 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
+import { foldOf } from "./lead.js";
 import type { NextStep } from "./NextStep.js";
-import { keyOf, type NextPull, shortName } from "./next.js";
+import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, shortName } from "./next.js";
 import { hasNews, opensAuthorView } from "./place.js";
 import { StepStory } from "./Steps.js";
 
@@ -342,23 +345,9 @@ export function PullPanel(
       <TaskAndBranch pull={pull} now={now} />
     </>
   );
+  const onMouseDown = useRestFocus(onRest);
   return (
-    <aside
-      className="kd-pull-panel"
-      aria-label={pull.title}
-      tabIndex={-1}
-      // A click on its text gives the focus back to the list once the press is over, wherever it ends: focus that moves
-      // as it starts would undo the marking of text.
-      onMouseDown={({ button, target }) => {
-        if (button !== 0 || !(target instanceof Element) || target.closest("a, button")) return;
-        const press = new AbortController();
-        const over = () => press.abort();
-        window.addEventListener("mouseup", onRest, { signal: press.signal });
-        window.addEventListener("mouseup", over, { signal: press.signal });
-        // Dragging marked text ends the press without a mouseup.
-        window.addEventListener("dragend", over, { signal: press.signal });
-      }}
-    >
+    <aside className="kd-pull-panel" aria-label={pull.title} tabIndex={-1} onMouseDown={onMouseDown}>
       <header>
         <span className="kd-pull-author" data-you={pull.group === "yours" || undefined}>
           <Avatar name={pull.author.name} avatar={pull.author.avatar} />
@@ -368,8 +357,7 @@ export function PullPanel(
           !{pull.id} · {pull.repository}
         </span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Azure DevOps
-          <ExternalLink aria-hidden="true" />
+          Azure DevOps ↗
         </a>
       </header>
       <div className="kd-pull-part">
@@ -384,6 +372,61 @@ export function PullPanel(
       ) : (
         parts
       )}
+    </aside>
+  );
+}
+
+/** Side-panel summary when a folded `Later` group row or a `Review N together` batch row is picked (`D9: 1`). */
+export function GroupPanel(props: {
+  group: NextGroup;
+  entries: readonly NextPull[];
+  batch?: readonly InboxPull[];
+  now: number;
+  onRest: () => void;
+  onUnfold: () => void;
+  onTogether: (pulls: InboxPull[]) => void;
+}) {
+  const { group, entries, batch, now, onRest, onUnfold, onTogether } = props;
+  const onMouseDown = useRestFocus(onRest);
+  const shown = batch ?? entries.map((e) => e.pull);
+  const age = (created: string) => {
+    const span = ageOf(Math.max(0, now - Date.parse(created)));
+    return span === "now" ? "just opened" : span;
+  };
+  const groupTitle = NEXT_GROUPS.find((g) => g.group === group)?.title ?? group;
+  const summary =
+    !batch && (group === "others" || group === "deps" || group === "drafts") ? foldOf(group, [...entries], now) : null;
+  const heading = batch ? `${batch.length} passed and can be reviewed in one go` : (summary?.title ?? groupTitle);
+  const note = batch ? "Opens the first pull request and steps to the next after each vote." : summary?.note;
+  return (
+    <aside className="kd-pull-panel" aria-label={heading} tabIndex={-1} onMouseDown={onMouseDown}>
+      <header>
+        <h3 className="kd-pulls-caps">{batch ? "Dependency updates" : "Later"}</h3>
+      </header>
+      <div className="kd-pull-part">
+        <h2>{heading}</h2>
+        {note && <p className="kd-pulls-note">{note}</p>}
+      </div>
+      <div className="kd-pull-part">
+        <Button variant="primary" kbd="↵" onClick={() => (batch ? onTogether([...batch]) : onUnfold())}>
+          {batch ? `Review ${batch.length} together` : "Unfold group"}
+        </Button>
+      </div>
+      <Part title={`Pull requests, ${shown.length}`}>
+        <ul className="kd-pull-group-list">
+          {shown.map((pull) => (
+            <li key={keyOf(pull)}>
+              <span className="kd-pull-group-row">
+                <span className="kd-pull-group-title">{pull.title}</span>
+                <span className="kd-list-number">!{pull.id}</span>
+              </span>
+              <span className="kd-pulls-note">
+                {shortName(pull.author.name)} · {pull.repository} · {age(pull.created)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Part>
     </aside>
   );
 }
