@@ -17,6 +17,7 @@ import { PullIcon } from "../../ui/components/SessionRow.js";
 import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
 import { errorText } from "../error-text.js";
+import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
@@ -748,6 +749,8 @@ export function HistoryView({
   }, [copied]);
   // The row the preview shows: the one last pointed at or focused, else the first.
   const pick = (row: HistoryRow) => rowKey(row) !== picked && onAt((was) => ({ ...was, picked: rowKey(row) }));
+  const field = useRef<HTMLInputElement>(null);
+  useFindField(field);
   const search = (query: string) => onAt((was) => ({ ...was, query }));
   const moved = usePointerMoved();
   useEffect(() => {
@@ -819,6 +822,7 @@ export function HistoryView({
       <div className="kd-history-main">
         <h1 className="kd-history-title">History</h1>
         <input
+          ref={field}
           className="kd-history-find"
           type="search"
           aria-label="Search titles, transcripts and handoffs"

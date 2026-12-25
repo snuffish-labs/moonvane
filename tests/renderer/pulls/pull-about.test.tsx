@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Findable } from "../../../src/renderer/find/Findable.js";
 import { Description, Details } from "../../../src/renderer/pulls/About.js";
+import { findWord } from "../../helpers/find.js";
 
 afterEach(cleanup);
 
@@ -91,4 +94,30 @@ describe("the details", () => {
     expect(screen.queryByRole("list", { name: "Tags" })).toBeNull();
     expect(screen.getByText(/Azure DevOps refused\. A token needs Work Items \(Read\)/)).toBeTruthy();
   });
+});
+
+it("shows all of a long description when ⌘F goes to a word further down", async () => {
+  const text = [...Array.from({ length: 14 }, (_, i) => `Paragraph ${i}.`), "The crate is last."].join("\n\n");
+  render(
+    <Findable>
+      <Description pull={says(text)} />
+    </Findable>,
+  );
+  expect(description().textContent).not.toContain("crate");
+  expect((await findWord("crate")).count).toBe("1 of 1");
+  expect(screen.getByRole("button", { name: "Show less" })).toBeTruthy();
+});
+
+it("keeps the rest of a code block code while ⌘F looks through it", async () => {
+  const code = Array.from({ length: 14 }, (_, i) => `# step ${i}`);
+  render(
+    <Findable>
+      <Description pull={says(["```sh", ...code, "```", "The crate is last."].join("\n"))} />
+    </Findable>,
+  );
+  await findWord("no such word");
+  const rest = description().querySelector("[data-folded-text]");
+  expect(rest?.querySelector("pre")?.textContent).toContain("# step 13");
+  expect(rest?.querySelector("h1")).toBeNull();
+  expect(rest?.querySelector("p")?.textContent).toBe("The crate is last.");
 });

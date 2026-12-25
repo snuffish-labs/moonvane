@@ -13,6 +13,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
 import { isMac, modKey } from "../keys.js";
 import { CodeLooks } from "../review/code-look.js";
 import { FileDiffView } from "../review/FileDiffView.js";
@@ -332,61 +333,65 @@ export function YourPull(props: {
           </aside>
         }
       >
-        {shown === "files" && <YourFiles pull={pull} diff={props.diff} lines={props.lines} openFile={openInCheckout} />}
-        <div className="kd-yours-main" hidden={shown !== "comments"}>
-          {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
-          {loaded.state === "error" && (
-            <p className="kd-pulls-note" role="alert">
-              Couldn't read the threads from Azure DevOps: {loaded.message}
-            </p>
+        <Findable>
+          {shown === "files" && (
+            <YourFiles pull={pull} diff={props.diff} lines={props.lines} openFile={openInCheckout} />
           )}
-          {loaded.state === "ready" && (
-            <>
-              <div className="kd-yours-title">
-                <h3>{workLine(open.length)}</h3>
-                <span className="kd-pulls-tag">
-                  {asked.length - open.length} of {asked.length} resolved
-                </span>
-                {open.length > 1 && (
-                  <Button variant="secondary" kbd="N" onClick={() => move(1)}>
-                    Next comment
-                  </Button>
+          <div className="kd-yours-main" hidden={shown !== "comments"}>
+            {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
+            {loaded.state === "error" && (
+              <p className="kd-pulls-note" role="alert">
+                Couldn't read the threads from Azure DevOps: {loaded.message}
+              </p>
+            )}
+            {loaded.state === "ready" && (
+              <>
+                <div className="kd-yours-title">
+                  <h3>{workLine(open.length)}</h3>
+                  <span className="kd-pulls-tag">
+                    {asked.length - open.length} of {asked.length} resolved
+                  </span>
+                  {open.length > 1 && (
+                    <Button variant="secondary" kbd="N" onClick={() => move(1)}>
+                      Next comment
+                    </Button>
+                  )}
+                </div>
+                {open.length > 0 && (
+                  <p className="kd-yours-lede">
+                    {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
+                  </p>
                 )}
-              </div>
-              {open.length > 0 && (
-                <p className="kd-yours-lede">
-                  {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
-                </p>
-              )}
-              <YoursAlerts seenError={seenError} openError={openError} />
-              <ul className="kd-yours-list">
-                {open.map((t) => (
-                  <Card
-                    key={t.id}
-                    thread={t}
-                    picked={t === current}
-                    fix={fixOf(t)}
-                    suggestion={suggestionOf(t) ?? null}
-                    main={actOf(t)}
-                    onPick={() => setPicked(t.id)}
-                    onAct={(a) => act(t, a)}
-                    onOpenSession={onOpenSession}
-                    onOpenFile={openMarkdownFile}
-                    ringOf={actions.ringOf}
-                    writing={writing?.thread === t.id ? writing : null}
-                    onCancel={() => setWriting(null)}
-                    onReply={async (text, resolve) => {
-                      await actions.reply(pull, { thread: t.id, text, resolve });
-                      // You may be writing in another thread by now.
-                      setWriting((w) => (w?.thread === t.id ? null : w));
-                      setReplied((n) => n + 1);
-                    }}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
+                <YoursAlerts seenError={seenError} openError={openError} />
+                <ul className="kd-yours-list">
+                  {open.map((t) => (
+                    <Card
+                      key={t.id}
+                      thread={t}
+                      picked={t === current}
+                      fix={fixOf(t)}
+                      suggestion={suggestionOf(t) ?? null}
+                      main={actOf(t)}
+                      onPick={() => setPicked(t.id)}
+                      onAct={(a) => act(t, a)}
+                      onOpenSession={onOpenSession}
+                      onOpenFile={openMarkdownFile}
+                      ringOf={actions.ringOf}
+                      writing={writing?.thread === t.id ? writing : null}
+                      onCancel={() => setWriting(null)}
+                      onReply={async (text, resolve) => {
+                        await actions.reply(pull, { thread: t.id, text, resolve });
+                        // You may be writing in another thread by now.
+                        setWriting((w) => (w?.thread === t.id ? null : w));
+                        setReplied((n) => n + 1);
+                      }}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </Findable>
       </WithSidePanel>
       {asking && loaded.state === "ready" && (
         <ReReviewSheet

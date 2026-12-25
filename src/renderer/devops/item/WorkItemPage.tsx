@@ -30,6 +30,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { errorText } from "../../error-text.js";
+import { Findable } from "../../find/Findable.js";
 import { modKey, windowKey } from "../../keys.js";
 import { fixable, logUrl } from "../../needs-you/Build.js";
 import { usePanelSize } from "../../panel-size.js";
@@ -1038,14 +1039,17 @@ export function WorkItemPage(
         />
       )}
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
-      <ItemBody
-        {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
-        id={props.item}
-        said={(offline ?? expired) !== null}
-        onDetails={() => setDetails(!details)}
-        reply={!answers && reply}
-        here={here(reply)}
-      />
+      <Findable>
+        {" "}
+        <ItemBody
+          {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
+          id={props.item}
+          said={(offline ?? expired) !== null}
+          onDetails={() => setDetails(!details)}
+          reply={!answers && reply}
+          here={here(reply)}
+        />
+      </Findable>
       <Foot {...{ item, edits }} />
     </section>
   );

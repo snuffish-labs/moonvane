@@ -4,7 +4,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { createContext, memo, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { Folded, useUnfold } from "../find/unfold.js";
+import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
 import { useNote } from "../review/menus.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
 import { FileChip } from "./FileChip.js";
@@ -120,13 +120,6 @@ function firstParagraph(text: string): { first: string; more: number } {
   };
 }
 
-/** Whether the clamp around `match` cuts it off. */
-function cutsOff(match: Range): boolean {
-  const fold = match.startContainer.parentElement?.closest("[data-folded]")?.getBoundingClientRect();
-  const at = match.getBoundingClientRect();
-  return fold !== undefined && (at.bottom > fold.bottom || at.right > fold.right);
-}
-
 /** Whether the folded words are cut. Find opens them for a match that is. */
 function useCut(said: RefObject<HTMLElement | null>, open: boolean, onUnfold: () => void): boolean {
   const [cut, setCut] = useState(false);
@@ -141,7 +134,7 @@ function useCut(said: RefObject<HTMLElement | null>, open: boolean, onUnfold: ()
     return () => watch.disconnect();
   }, [said, open]);
   useUnfold(said, (match) => {
-    const hidden = !open && cutsOff(match);
+    const hidden = !open && cutsOff(match, "[data-folded]");
     if (hidden) onUnfold();
     return hidden;
   });

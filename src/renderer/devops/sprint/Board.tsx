@@ -5,6 +5,7 @@
 import type { Sprint, SprintItem, SprintWork, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
+import { Folded } from "../../find/unfold.js";
 import { Chevron } from "../../list/ListGroup.js";
 import { useWindow } from "../../list/room.js";
 import { ItemPanel } from "../ItemPanel.js";
@@ -63,6 +64,12 @@ function ColumnTile(props: Column & Shown) {
     />
   );
   const [said, states] = bareOf(bare);
+  const withoutTasks = () => (
+    <div className="kd-board-group">
+      <p className="kd-board-of">Without tasks</p>
+      <ul>{bare.map((item) => card({ task: item, item: null }))}</ul>
+    </div>
+  );
   return (
     <section
       className="kd-board-column"
@@ -82,13 +89,13 @@ function ColumnTile(props: Column & Shown) {
               <ul>{g.cards.map(card)}</ul>
             </div>
           ))}
-          {bareShown && bare.length > 0 && (
-            <div className="kd-board-group">
-              <p className="kd-board-of">Without tasks</p>
-              <ul>{bare.map((item) => card({ task: item, item: null }))}</ul>
-            </div>
-          )}
+          {bareShown && bare.length > 0 && withoutTasks()}
         </div>
+      )}
+      {!bareShown && bare.length > 0 && (
+        <Folded open={false} onUnfold={() => onBare(props)}>
+          {withoutTasks}
+        </Folded>
       )}
       {bare.length > 0 && (
         <button type="button" className="kd-board-bare" aria-expanded={bareShown} onClick={() => onBare(props)}>
@@ -118,7 +125,9 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   // At the outermost column too: Settings › Vim may give a free H and L to the panes.
   e.preventDefault();
   const columns = [...e.currentTarget.querySelectorAll(".kd-board-column")]
-    .map((c) => [...c.querySelectorAll<HTMLElement>(".kd-list-title, .kd-board-bare")])
+    .map((c) =>
+      [...c.querySelectorAll<HTMLElement>(".kd-list-title, .kd-board-bare")].filter((t) => !t.closest("[hidden]")),
+    )
     .filter((c) => c.length > 0);
   const from = columns.findIndex((c) => c.some((t) => t === document.activeElement));
   const at = columns[from]?.findIndex((t) => t === document.activeElement) ?? 0;
@@ -222,10 +231,12 @@ export function Board(props: {
   const unfolded = useRef([place.doneShown, place.bareShown]);
   useEffect(() => {
     const [done, bare] = unfolded.current;
+    unfolded.current = [place.doneShown, place.bareShown];
+    // ⌘F opened it, and goes on.
+    if (document.activeElement?.closest(".kd-find")) return;
     if (place.doneShown && !done) toPicked();
     // The items stand under the tasks of their column, so the column scrolls to the first.
     if (place.bareShown && !bare) board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-    unfolded.current = [place.doneShown, place.bareShown];
   }, [place.doneShown, place.bareShown, toPicked]);
   return (
     <>
@@ -253,6 +264,11 @@ export function Board(props: {
                 <span>{title}</span> <span className="kd-list-number">{folded}</span>
               </button>
             )}
+        {!doneShown && (
+          <Folded open={false} onUnfold={showDone}>
+            {() => done.map(tile)}
+          </Folded>
+        )}
       </div>
       {task && (
         <ItemPanel

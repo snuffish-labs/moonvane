@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { findWord } from "../../helpers/find.js";
 import "../../helpers/setup-ui-sdk.js";
 import type {
   FixState,
@@ -347,6 +348,25 @@ describe("your pull request's files (#537)", () => {
     expect(fix).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Comments · 3" }));
     expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
+  });
+
+  it("finds in its files with ⌘F, and says a large one that is folded isn't searched", async () => {
+    const lines = Array.from({ length: 1001 }, (_, i) => ({ kind: "add" as const, new: i + 1, text: `row ${i}` }));
+    const large: FileDiff = {
+      ...CHANGED,
+      path: "src/rows.ts",
+      hunks: [{ ...CHANGED.hunks[0], lines }] as FileDiff["hunks"],
+    };
+    open(
+      synced([pull()]),
+      undefined,
+      {},
+      vi.fn(() => Promise.resolve([CHANGED, large])),
+    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    await screen.findByRole("article", { name: "src/AdminTable.tsx" });
+    expect((await findWord("<retrycolumn />")).count).toBe("1 of 1");
+    expect(screen.getByText(/^Large files that are folded/)).toBeTruthy();
   });
 
   it("lays the files out side by side when Settings says Split", async () => {

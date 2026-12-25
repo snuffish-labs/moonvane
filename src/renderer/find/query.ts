@@ -1,8 +1,12 @@
 /** `query` as literal text, in any case. A regular expression, since lower-casing can change how long a text is. */
 export const literally = (query: string): RegExp => new RegExp(escaped(query), "giu");
 
-/** The same for text a page wraps: a space in it is any white space, as the page shows it. */
-export const asShown = (query: string): RegExp => new RegExp(escaped(query).replace(/\s+/g, "\\s+"), "giu");
+/**
+ * The same for text a page shows: a space in it is any white space, over a line break too unless the text `keepsLines`,
+ * as code does.
+ */
+export const asShown = (query: string, keepsLines: boolean): RegExp =>
+  new RegExp(escaped(query).replace(/\s+/g, keepsLines ? "[^\\S\\n]+" : "\\s+"), "giu");
 
 const escaped = (query: string) => query.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 

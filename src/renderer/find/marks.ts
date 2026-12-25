@@ -2,7 +2,7 @@
 // box open, so they share the highlights and each takes away only its own.
 
 /** Marks every range as found, and `now` as the one gone to. The answer takes the marks away again. */
-export function markFound(ranges: readonly Range[], now: Range | undefined): () => void {
+export function markFound(ranges: readonly AbstractRange[], now: AbstractRange | undefined): () => void {
   // jsdom has no highlights.
   if (!globalThis.CSS?.highlights) return () => undefined;
   const found = highlightOf("kd-found");

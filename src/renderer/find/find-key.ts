@@ -5,7 +5,10 @@ import { isSelecting } from "../review/code-field.js";
 
 /** Whether `pane` is what the window's keys act on: shown, ready, in the pane you are in, and under no sheet. */
 const isFront = (pane: Element | null) =>
-  pane !== null && !isAside(pane) && pane.closest("[data-quiet], [inert]") === null && !sheetOpen();
+  pane !== null && !isAside(pane) && pane.closest("[data-quiet], [inert]") === null && !sheetOpen(pane);
+
+/** Whether the focus is in a text box with an Esc of its own, not the find box's. */
+const keepsEsc = (at: EventTarget | null) => typing(at) && !(at instanceof Element && at.closest(".kd-find"));
 
 /**
  * ⌘F opens the find box of `pane`, from a text box too, and Esc closes it while it is `open`, wherever in the pane the
@@ -21,7 +24,8 @@ export function useFindKey(
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const finds = windowKey(e, isMac()) === "f";
-      const closes = e.key === "Escape" && latest.current.open && !typing(e.target) && !isSelecting() && !layerOpen();
+      const closes =
+        e.key === "Escape" && latest.current.open && !keepsEsc(e.target) && !isSelecting() && !layerOpen(pane.current);
       if ((!finds && !closes) || !isFront(pane.current)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -33,3 +37,15 @@ export function useFindKey(
     return () => window.removeEventListener("keydown", onKey, true);
   }, [pane]);
 }
+
+const nothing = () => undefined;
+
+/** ⌘F in a view with a field of its own to find in goes to that `field`. */
+export const useFindField = (field: RefObject<HTMLInputElement | null>): void =>
+  useFindKey(field, false, {
+    onOpen: () => {
+      field.current?.focus();
+      field.current?.select();
+    },
+    onClose: nothing,
+  });

@@ -32,6 +32,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useRoom } from "../list/room.js";
@@ -979,6 +980,49 @@ export function DevOpsView(
         />
       </Claude>
     );
+  const main = (
+    <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
+      {shown === "all" && (
+        <AllItems
+          search={reads.all.search}
+          at={at.all}
+          now={now}
+          onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
+          onMore={reads.all.readMore}
+          onReadNow={readNow}
+          onSettings={() => onSignIn()}
+          onOpen={(next) => onOpen([next])}
+        />
+      )}
+      {shown === "sprint" && (
+        <SprintPage
+          state={state}
+          now={now}
+          place={at.place}
+          onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
+          look={look}
+          onLook={onLook}
+          onOpen={(next) => onOpen([next])}
+          onReadNow={readNow}
+          sending={{ items, onLate: onError }}
+          onGoTo={goTo}
+          sizes={sprint.sizes}
+          onPickTeam={() => onPicking(true)}
+          onAllItems={onAllItems}
+          onSettings={() => onSignIn()}
+        />
+      )}
+      {!read && (
+        <ReadPage
+          {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
+          {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
+          onOpen={(...next) => onOpen(next)}
+          onTab={setTab}
+          {...actions}
+        />
+      )}
+    </div>
+  );
   return (
     <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1} data-focus-back>
       <Head
@@ -1002,49 +1046,7 @@ export function DevOpsView(
       )}
       <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
       <Claude value={props.claude}>
-        <BesideContext value={beside}>
-          <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
-            {shown === "all" && (
-              <AllItems
-                search={reads.all.search}
-                at={at.all}
-                now={now}
-                onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
-                onMore={reads.all.readMore}
-                onReadNow={readNow}
-                onSettings={() => onSignIn()}
-                onOpen={(next) => onOpen([next])}
-              />
-            )}
-            {shown === "sprint" && (
-              <SprintPage
-                state={state}
-                now={now}
-                place={at.place}
-                onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
-                look={look}
-                onLook={onLook}
-                onOpen={(next) => onOpen([next])}
-                onReadNow={readNow}
-                sending={{ items, onLate: onError }}
-                onGoTo={goTo}
-                sizes={sprint.sizes}
-                onPickTeam={() => onPicking(true)}
-                onAllItems={onAllItems}
-                onSettings={() => onSignIn()}
-              />
-            )}
-            {!read && (
-              <ReadPage
-                {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-                {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
-                onOpen={(...next) => onOpen(next)}
-                onTab={setTab}
-                {...actions}
-              />
-            )}
-          </div>
-        </BesideContext>
+        <BesideContext value={beside}>{shown === "all" ? main : <Findable>{main}</Findable>}</BesideContext>
       </Claude>
       {moves.sheet}
       {standUp.sheet}

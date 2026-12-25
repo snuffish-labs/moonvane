@@ -27,6 +27,7 @@ import {
   focusedFile,
   selectLines,
 } from "../../helpers/code-lines.js";
+import { findWord } from "../../helpers/find.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 
@@ -5201,6 +5202,17 @@ describe("peeking at a definition (RX18)", () => {
     await waitFor(noPeek);
   });
 
+  it("stays when the pointer leaves it once the focus came into it, as with ⌘F", async () => {
+    const { review, name } = await open(() => found(STEP));
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    const peek = await peekOf("retry");
+    act(() => within(peek).getAllByRole("button")[0]?.focus());
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    // Past the 300 ms a peek waits before it closes.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(peek.isConnected).toBe(true);
+  });
+
   it("leaves ↵ on a row of the file tree to the row", async () => {
     const { name, pay } = await open(() => found(STEP));
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
@@ -5316,6 +5328,13 @@ describe("peeking at a definition (RX18)", () => {
     expect(window.getSelection()?.anchorNode?.parentElement?.closest("[data-no]")).toBe(
       peek.querySelector("[data-at]"),
     );
+    // ⌘F there finds in the file, not in the review behind it, and Esc closes the box alone.
+    const { count, field } = await findWord("after29");
+    expect(count).toBe("1 of 1");
+    expect(peek.contains(field)).toBe(true);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(peek.isConnected).toBe(true);
+    expect(document.activeElement).toBe(within(peek).getByRole("textbox", { name: "Lines of src/retry.ts" }));
   });
 
   it("lists the uses on added lines with ⇧↵, and goes to the one picked", async () => {

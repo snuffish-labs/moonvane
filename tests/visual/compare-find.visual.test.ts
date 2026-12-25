@@ -188,10 +188,14 @@ describe("the find box over a session's stage", () => {
     await page.keyboard.type("dented");
     const places = () =>
       page.evaluate(() => {
-        const [match] = [...((CSS.highlights.get("kd-found-now") as Iterable<Range> | undefined) ?? [])];
+        const [found] = [...((CSS.highlights.get("kd-found-now") as Iterable<StaticRange> | undefined) ?? [])];
+        if (!found) return null;
+        const match = document.createRange();
+        match.setStart(found.startContainer, found.startOffset);
+        match.setEnd(found.endContainer, found.endOffset);
         const rect = (part: string) => document.querySelector(part)?.getBoundingClientRect();
-        const [at, box, chat] = [match?.getBoundingClientRect(), rect(".kd-find"), rect(".kd-session-chat")];
-        const fold = match?.startContainer.parentElement?.closest("[data-folded]");
+        const [at, box, chat] = [match.getBoundingClientRect(), rect(".kd-find"), rect(".kd-session-chat")];
+        const fold = match.startContainer.parentElement?.closest("[data-folded]");
         if (!at || !box || !chat) return null;
         return {
           cut: fold !== null,

@@ -19,6 +19,7 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
+import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
@@ -2296,33 +2297,37 @@ function App({ views }: { views: SessionViews }) {
         )}
         {behind.view === "needs-you" && (
           <ErrorBoundary view="Needs you">
-            <NeedsYou
-              go={go}
-              buildsTrouble={buildsTrouble(buildsRead)}
-              onFix={(build, step) => startFix(build, step, null)}
-              onNotNow={(d) => setAside(d, true)}
-              onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
-              onOpenCloud={openCloudWith(setNotice)}
-              earlier={earlier}
-              onReopen={reopen}
-              queue={queue.waiting}
-              sending={queue.sending}
-              order={queue.order}
-              said={outbox.said}
-              at={route["needs-you"]}
-              onAt={change.needsYou}
-              answer={outbox.put}
-              undo={(id) => {
-                const item = queue.sending.find((w) => w.card.id === id);
-                void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
-              }}
-              covered={overlay !== null}
-              sessionName={sessionName}
-              onHandOff={(id) => handOff.start(id)}
-              onNewSession={() => openHome()}
-              mac={mac}
-              now={now}
-            />
+            <Findable>
+              <NeedsYou
+                go={go}
+                buildsTrouble={buildsTrouble(buildsRead)}
+                onFix={(build, step) => startFix(build, step, null)}
+                onNotNow={(d) => setAside(d, true)}
+                onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
+                onOpenCloud={openCloudWith(setNotice)}
+                earlier={earlier}
+                onReopen={reopen}
+                queue={queue.waiting}
+                sending={queue.sending}
+                order={queue.order}
+                said={outbox.said}
+                at={route["needs-you"]}
+                onAt={change.needsYou}
+                answer={outbox.put}
+                undo={(id) => {
+                  const item = queue.sending.find((w) => w.card.id === id);
+                  void outbox
+                    .undo(id)
+                    .then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
+                }}
+                covered={overlay !== null}
+                sessionName={sessionName}
+                onHandOff={(id) => handOff.start(id)}
+                onNewSession={() => openHome()}
+                mac={mac}
+                now={now}
+              />
+            </Findable>
           </ErrorBoundary>
         )}
         {behind.view === "home" && (

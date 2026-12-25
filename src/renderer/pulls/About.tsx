@@ -2,6 +2,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
+import { Folded } from "../find/unfold.js";
 import { ageOf } from "../window/sessions.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
@@ -18,6 +19,13 @@ function openingOf(description: string): string {
     kept.push(line);
   }
   return kept.join("\n").trimEnd();
+}
+
+/** What is left after the opening. One that ends inside a code block goes on inside it. */
+function restOf(text: string, opening: string): string {
+  const fences = opening.match(/^ {0,3}(```|~~~).*$/gm) ?? [];
+  const rest = text.slice(opening.length);
+  return fences.length % 2 === 1 ? `${fences.at(-1)}${rest}` : rest;
 }
 
 /** The author's own description of the pull request, as they wrote it. */
@@ -39,7 +47,14 @@ export function Description({ pull }: { pull: InboxPull }) {
       {"error" in about ? (
         <p className="kd-pulls-error">Couldn't read the description: {about.error}</p>
       ) : text ? (
-        <CommentMarkdown source={all ? text : opening} />
+        <>
+          <CommentMarkdown source={all ? text : opening} />
+          {!all && opening !== text && (
+            <Folded open={false} onUnfold={() => setAll(true)}>
+              {() => <CommentMarkdown source={restOf(text, opening)} />}
+            </Folded>
+          )}
+        </>
       ) : (
         <p className="kd-pulls-note">{pull.author.name} wrote no description.</p>
       )}

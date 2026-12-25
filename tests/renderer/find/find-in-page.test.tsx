@@ -52,7 +52,7 @@ async function find(text: string) {
 const next = (field: HTMLElement, shiftKey = false) =>
   act(async () => fireEvent.keyDown(field, { key: "Enter", shiftKey }));
 const count = () => document.querySelector(".kd-find-count")?.textContent;
-const now = () => [...((CSS.highlights.get("kd-found-now") as Iterable<Range> | undefined) ?? [])];
+const now = () => [...((CSS.highlights.get("kd-found-now") as Iterable<StaticRange> | undefined) ?? [])];
 
 beforeEach(withHighlights);
 afterEach(cleanup);
@@ -225,5 +225,70 @@ describe("⌘F in a page's text", () => {
     );
     await find("pallet");
     expect(document.querySelector("details")?.open).toBe(true);
+  });
+
+  it("doesn't run over a line break in text that keeps its lines", async () => {
+    render(
+      <Pane>
+        <pre style={{ whiteSpace: "pre" }}>{"one pallet\nleaves  now"}</pre>
+      </Pane>,
+    );
+    const field = await find("pallet leaves");
+    expect(count()).toBe("No matches");
+    await act(async () => fireEvent.change(field, { target: { value: "leaves now" } }));
+    expect(count()).toBe("1 of 1");
+  });
+
+  it("finds in a diff's lines that aren't drawn yet, and stays at the match once they are", async () => {
+    const diff = (drawn: boolean) => (
+      <Pane>
+        <p>pallet</p>
+        {drawn ? (
+          <code>pallet</code>
+        ) : (
+          <div className="kd-review-rows-later" aria-hidden="true" style={{ visibility: "hidden" }}>
+            <code>pallet</code>
+          </div>
+        )}
+        <p>pallet</p>
+      </Pane>
+    );
+    const { rerender } = render(diff(false));
+    const field = await find("pallet");
+    await next(field);
+    expect(count()).toBe("2 of 3");
+    rerender(diff(true));
+    await waitFor(() => expect(now()[0]?.startContainer.parentElement?.tagName).toBe("CODE"));
+    expect(count()).toBe("2 of 3");
+  });
+
+  it("stays at its match when one goes and another comes", async () => {
+    const list = (words: string[]) => (
+      <Pane>
+        {words.map((w) => (
+          <p key={w}>{w}</p>
+        ))}
+      </Pane>
+    );
+    const { rerender } = render(list(["pallet 1", "pallet 2", "pallet 3"]));
+    await next(await find("pallet"));
+    rerender(list(["pallet 2", "pallet 3", "pallet 4"]));
+    await waitFor(() => expect(count()).toBe("1 of 3"));
+    expect(now()[0]?.startContainer.textContent).toBe("pallet 2");
+  });
+
+  it("gives the focus back to what had it, also outside the pane", async () => {
+    render(
+      <div>
+        <Pane>
+          <p>pallet</p>
+        </Pane>
+        <button type="button">Outside</button>
+      </div>,
+    );
+    const outside = screen.getByRole("button", { name: "Outside" });
+    outside.focus();
+    fireEvent.keyDown(await find("pallet"), { key: "Escape" });
+    expect(document.activeElement).toBe(outside);
   });
 });

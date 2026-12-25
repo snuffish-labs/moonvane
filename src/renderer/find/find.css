@@ -62,3 +62,15 @@
   background-color: var(--primary);
   color: var(--on-primary);
 }
+
+.kd-findable {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.kd-window-main > .kd-findable {
+  height: 100%;
+}

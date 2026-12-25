@@ -14,6 +14,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
 import { typing } from "../keys.js";
 import { cursorAt, inCode, letGo } from "../review/code-field.js";
 import type { Place } from "../review/Diffs.js";
@@ -292,6 +293,8 @@ export function usePeek(props: {
             aria-label={`Definition of ${peek.place.name}`}
             // A pointer resting on a name leaves the focus where you type or read.
             initialFocus={peek.by === "keys" ? "content" : "none"}
+            // Used from here on, such as with ⌘F, so it stays when the pointer leaves the name.
+            onFocus={() => peek.by === "pointer" && (stopTimers(), setPeek({ ...peek, by: "keys" }))}
             finalFocus={went ? "none" : "trigger"}
           >
             <PeekBody
@@ -355,15 +358,17 @@ function PeekBody(props: {
           Close
         </Button>
       </header>
-      {view === "uses" ? (
-        <Uses name={name} where={where} uses={uses} onUse={onUse} />
-      ) : !shown ? (
-        <Candidates name={name} all={all} onPick={onPick} />
-      ) : view === "whole" ? (
-        <WholeFile key={`${shown.path}:${shown.line}`} at={shown} />
-      ) : (
-        <Around at={shown} />
-      )}
+      <Findable>
+        {view === "uses" ? (
+          <Uses name={name} where={where} uses={uses} onUse={onUse} />
+        ) : !shown ? (
+          <Candidates name={name} all={all} onPick={onPick} />
+        ) : view === "whole" ? (
+          <WholeFile key={`${shown.path}:${shown.line}`} at={shown} />
+        ) : (
+          <Around at={shown} />
+        )}
+      </Findable>
       <Note name={name} answer={answer} />
     </>
   );
