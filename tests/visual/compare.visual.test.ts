@@ -22,13 +22,19 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import {
-  cloudAsks,
-  cloudPull,
-  cloudRow,
-  csvPushed,
-  linterDone,
-  pushedAt,
-} from "../../src/renderer/example/cloud-data.js";
+  CSV_COMMITS,
+  CSV_DIFFS,
+  CSV_FILES,
+  cloudFolder,
+  cloudRows,
+  csvDone,
+  csvHome,
+  csvOnAzure,
+  csvOpen,
+  csvOpensPull,
+  csvPullOnAzure,
+} from "../../src/renderer/example/cloud-csv-data.js";
+import { cloudAsks, cloudRow, csvPushed, linterDone } from "../../src/renderer/example/cloud-data.js";
 import {
   allFourDone,
   allFourLanded,
@@ -56,6 +62,7 @@ import {
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
+import { file, line } from "../../src/renderer/example/diff-lines.js";
 import {
   fourPulls,
   missingList,
@@ -596,27 +603,6 @@ const pulls: InboxPull[] = [
 ];
 
 /** The V-Review board's change: the account header's split layout, as Claude wrote it. */
-const line = (kind: "context" | "add" | "del", text: string, old?: number, now?: number) => ({
-  kind,
-  text,
-  ...(old === undefined ? {} : { old }),
-  ...(now === undefined ? {} : { new: now }),
-});
-const file = (
-  path: string,
-  status: FileDiff["status"],
-  added: number,
-  removed: number,
-  lines = [line("add", "", undefined, 1)],
-): FileDiff => ({
-  path,
-  status,
-  binary: false,
-  added,
-  removed,
-  blob: `blob-${path}`,
-  hunks: [{ oldStart: 1, oldLines: removed, newStart: 1, newLines: added, section: "", lines }],
-});
 const diffs: FileDiff[] = [
   file("src/settings/AccountPage.tsx", "modified", 4, 2, [
     line("context", "  return (", 41, 41),
@@ -1438,146 +1424,6 @@ async function askedYou(p: Page): Promise<void> {
   await p.getByText("Asked you · 1m").first().waitFor();
 }
 
-/** The folder home reads on the CL boards, before what it says of the cloud. */
-/** What the CSV session's branch holds once it is done (board CL-done); CL-open has its first three files and two commits. */
-const CSV_FILES = [
-  { path: "export.ts", added: 58, removed: 4 },
-  { path: "csv.ts", added: 41, removed: 0 },
-  { path: "toolbar.tsx", added: 12, removed: 5 },
-  { path: "list.tsx", added: 9, removed: 3 },
-  { path: "csv.test.ts", added: 52, removed: 0 },
-  { path: "strings.ts", added: 12, removed: 0 },
-];
-/** What Review shows of the CSV session's branch: `CSV_FILES` in the list's order, with the lines of three of them. */
-const CSV_DIFFS: FileDiff[] = [
-  file("csv.test.ts", "added", 52, 0, [
-    line("add", 'import { expect, it } from "vitest";', undefined, 1),
-    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
-    line("add", "", undefined, 3),
-    line("add", 'it("quotes a field with a comma", () => {', undefined, 4),
-    line("add", '  expect(writeCsv(["Name"], [["Berg, Ida"]])).toBe(\'Name\\r\\n"Berg, Ida"\');', undefined, 5),
-    line("add", "});", undefined, 6),
-  ]),
-  file("csv.ts", "added", 41, 0, [
-    line(
-      "add",
-      "/** Rows as CSV. A field with a comma, a quote or a line break is quoted (RFC 4180). */",
-      undefined,
-      1,
-    ),
-    line("add", "export function writeCsv(columns: string[], rows: string[][]): string {", undefined, 2),
-    line("add", '  return [columns, ...rows].map((row) => row.map(field).join(",")).join("\\r\\n");', undefined, 3),
-    line("add", "}", undefined, 4),
-  ]),
-  file("export.ts", "modified", 58, 4, [
-    line("context", 'import { writePdf } from "./pdf";', 1, 1),
-    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
-    line("context", "", 2, 3),
-    line("del", "export function exportReports(reports: Report[]) {", 3),
-    line("del", "  return writePdf(reports);", 4),
-    line("add", "export function exportReports(reports: Report[], format: Format) {", undefined, 4),
-    line("add", "  const rows = reports.map(toRow);", undefined, 5),
-    line("add", '  if (format === "csv") return writeCsv(COLUMNS, rows);', undefined, 6),
-    line("add", "  return writePdf(rows);", undefined, 7),
-    line("context", "}", 5, 8),
-  ]),
-  file("list.tsx", "modified", 9, 3),
-  file("strings.ts", "modified", 12, 0),
-  file("toolbar.tsx", "modified", 12, 5),
-];
-const CSV_COMMITS = [
-  { sha: "3f9c2a1", subject: "Add the CSV writer" },
-  { sha: "b71e04d", subject: "Export the report list as CSV" },
-  { sha: "9a40c57", subject: "Test the CSV export" },
-];
-
-const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
-
-/** The CSV session when it is done, on the boards CL-done and CL-review. */
-const csvDone: BridgeData = {
-  ...beforeCoordinator,
-  cloud: [
-    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-      pushed: {
-        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
-        ...{ sha: "9a40c57", subject: "Test the CSV export" },
-      },
-      pull: {
-        ...cloudPull(482),
-        said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
-      },
-      readAt: clockAt(9, 34),
-    }),
-    linterDone,
-  ],
-  cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
-};
-
-/** The worktree the CSV session was brought home to at 09:40 (board CL-home), and the session that goes on there. */
-const CSV_HOME = "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-1a2b3c4d/claude-csv-export";
-const csvHome: BridgeData = {
-  ...csvDone,
-  cloud: (csvDone.cloud ?? []).map((row) =>
-    row.id === "cloud-csv" ? { ...row, home: { cwd: CSV_HOME, at: clockAt(9, 40) } } : row,
-  ),
-  sessions: [
-    {
-      ...{ id: "2", title: "CSV export for reports", cwd: CSV_HOME, state: "running", startedAt: clockAt(9, 40) },
-      worktreeOf: { checkout: "/Users/me/code/shop-web", folder: "/Users/me/code/shop-web" },
-      branch: { name: "claude/csv-export", pushed: true },
-    },
-    ...(csvDone.sessions ?? []),
-  ],
-  said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
-};
-
-/** The CSV session on Azure DevOps when its newest commit says that it is done, on board CL-azure-done. */
-const csvOnAzure: BridgeData = {
-  ...csvDone,
-  cloud: [
-    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-      repository: "dev.azure.com/contoso/shop/shop-web",
-      pushed: {
-        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
-        ...{ sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
-        said: { what: "done", text: "The report list has a CSV export, with tests." },
-      },
-      readAt: clockAt(9, 34),
-    }),
-  ],
-  cloudWork: {
-    "cloud-csv": {
-      files: CSV_FILES,
-      commits: [
-        ...CSV_COMMITS.slice(0, 2),
-        { sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
-      ],
-    },
-  },
-};
-
-/** What Claude drafts for its pull request, on board CL-azure-open. */
-const csvOpensPull: BridgeData = {
-  ...csvOnAzure,
-  cloudPull: {
-    title: "Export the report list as CSV",
-    description:
-      "The report list can be exported as CSV, the way it is exported as PDF today.\n\n- A CSV button beside the PDF one, with the same filters\n- Commas and quotes in names are escaped\n- Tests for the writer and the button",
-  },
-};
-
-/** The same once Claude opened the pull request it was asked for, on board CL-azure-pull. */
-const csvPullOnAzure: BridgeData = {
-  ...csvOnAzure,
-  cloud: (csvOnAzure.cloud ?? []).map((s) => ({
-    ...s,
-    pull: {
-      ...{ number: 482, draft: true, said: null },
-      url: "https://dev.azure.com/contoso/shop/_git/shop-web/pullrequest/482",
-    },
-  })),
-};
-
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 /** Opens History with a list that throws, so it can't be drawn. */
 const failHistory = async (p: Page) => {
@@ -1698,19 +1544,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2)),
-        cloudRow("flaky-checkout", "Flaky checkout test", clockAt(8, 20), {
-          pushed: pushedAt(clockAt(8, 50), 3),
-          pull: { ...cloudPull(480), said: { what: "asks", text: "Retry the payment step?", at: clockAt(8, 57) } },
-        }),
-        cloudRow("error-texts", "Translate the error texts", clockAt(8, 30), { pushed: pushedAt(clockAt(8, 51), 2) }),
-        cloudRow("search-index", "Rebuild the search index", clockAt(6, 10), { pushed: pushedAt(clockAt(6, 40), 5) }),
-        linterDone,
-      ],
-    },
+    data: cloudRows,
   },
   {
     board: "CL-open",
@@ -1719,16 +1553,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Export the report list as CSV" }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-          ...{ pushed: csvPushed, pull: cloudPull(482), readAt: clockAt(9, 16) },
-        }),
-        linterDone,
-      ],
-      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
-    },
+    data: csvOpen,
   },
   {
     board: "CL-done",
