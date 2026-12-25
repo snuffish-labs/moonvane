@@ -1111,8 +1111,8 @@ steps land in three groups: DV2 and DV3, DV4 to DV8, then DV9 and DV10.
 
 - ✓ **DV11.** Name anyone in the team in a comment, from a list that `@` opens at the caret
   ([#1702](https://github.com/snuffish-labs/moonvane/issues/1702),
-  [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Built as the recommended of three drawn directions;
-  a later pick can still change it.
+  [#1703](https://github.com/snuffish-labs/moonvane/issues/1703)). Picked on 2026-12-25 from three drawn directions:
+  1, *At the @*.
 
 ## Azure DevOps out of main
 
