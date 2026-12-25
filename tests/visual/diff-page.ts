@@ -8,8 +8,8 @@ import { allocator, DRAFT, PATH } from "./diff-data.js";
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
-/** The built app with the DX boards' review open, for a test file's own port. */
-export function diffPages(port: number) {
+/** The built app, for a test file's own port: a page of it over `data`, in a mode and as an OS has it. */
+export function builtPages(port: number) {
   let server: Awaited<ReturnType<typeof preview>>;
   let browser: Browser;
   let url: string;
@@ -28,12 +28,7 @@ export function diffPages(port: number) {
     await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
   });
 
-  /** Opens the review as the board has it: one draft of yours on line 37, one suggestion of Claude's on line 41. */
-  return async (
-    mode: "mocha" | "latte",
-    os: "mac" | "windows" = "mac",
-    data: BridgeData = allocator,
-  ): Promise<{ page: Page; article: Locator }> => {
+  return async (mode: "mocha" | "latte", os: "mac" | "windows", data: BridgeData): Promise<Page> => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: mode === "mocha" ? "dark" : "light",
@@ -45,6 +40,20 @@ export function diffPages(port: number) {
     await page.addInitScript(installBridge, data);
     await page.goto(url);
     await windowReady(page);
+    return page;
+  };
+}
+
+/** The built app with the DX boards' review open, for a test file's own port. */
+export function diffPages(port: number) {
+  const open = builtPages(port);
+  /** Opens the review as the board has it: one draft of yours on line 37, one suggestion of Claude's on line 41. */
+  return async (
+    mode: "mocha" | "latte",
+    os: "mac" | "windows" = "mac",
+    data: BridgeData = allocator,
+  ): Promise<{ page: Page; article: Locator }> => {
+    const page = await open(mode, os, data);
     await page.keyboard.press(os === "mac" ? "Meta+Shift+p" : "Control+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
     const article = page.getByRole("article", { name: PATH });

@@ -1879,7 +1879,7 @@ tracking issue is [#1711](https://github.com/snuffish-labs/moonvane/issues/1711)
 - ✓ **FN1.** Find in a review's diffs, in a file that is folded or not drawn too, boards `FN-diff` and `FN-none`
   ([#1712](https://github.com/snuffish-labs/moonvane/issues/1712)).
 
-- **FN2.** Find in a session's chat and stage, boards `FN-chat` and `FN-two`
+- ✓ **FN2.** Find in a session's chat and stage, boards `FN-chat` and `FN-two`
   ([#1713](https://github.com/snuffish-labs/moonvane/issues/1713)).
 
 - **FN3.** Find in the other views, and the guide

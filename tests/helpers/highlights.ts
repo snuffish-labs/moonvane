@@ -4,9 +4,10 @@ class Highlight extends Set<Range> {
   }
 }
 
-/** The browser's highlights, which jsdom has none of: what marks code looks for them each time it does. */
+/** The browser's highlights, and a range's place on the page: jsdom has neither, and lays nothing out. */
 export function withHighlights(): void {
   Object.assign(globalThis, { CSS: { highlights: new Map() }, Highlight });
+  Range.prototype.getBoundingClientRect ??= () => document.createElement("i").getBoundingClientRect();
 }
 
 /** The code under a highlight, one range after the other in the page's order. */

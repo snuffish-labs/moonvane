@@ -77,12 +77,12 @@
 .kd-fold[aria-expanded="true"] > span {
   padding-bottom: 0;
 }
-:is(.kd-fold, .kd-turn) + .kd-fold > span,
-.kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+:is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > span,
+:is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
   border-top: var(--rule) solid var(--line);
 }
-:is(.kd-fold, .kd-turn) + .kd-fold > .kd-fold-mine,
-.kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
+:is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > .kd-fold-mine,
+:is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
   border-top: var(--rule) solid var(--line-frame);
 }
 
@@ -178,10 +178,10 @@
   .kd-fold[aria-expanded="true"] > .kd-fold-claude {
     display: none;
   }
-  :is(.kd-fold, .kd-turn) + .kd-fold > .kd-fold-when {
+  :is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > .kd-fold-when {
     border-top-color: var(--line-frame);
   }
-  .kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+  :is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
     border-top: 0;
   }
 }

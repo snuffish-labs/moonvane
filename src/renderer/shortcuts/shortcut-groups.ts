@@ -40,7 +40,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "K"), name: "Jump with the palette" },
         {
           keys: modKey(mac, "F"),
-          name: "Find in a review's diffs; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes",
+          name: "Find in a review's diffs, or a session's chat and stage; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes",
         },
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "N", true), name: "Show home, where a session starts" },

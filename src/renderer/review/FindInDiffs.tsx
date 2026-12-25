@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { FindBox } from "../find/FindBox.js";
 import { useFindKey } from "../find/find-key.js";
 import { markFound } from "../find/marks.js";
+import { leftOutOf } from "../find/query.js";
 import { typing } from "../keys.js";
 import { cursorAt, pointAt, putCursor, takesComment } from "./code-field.js";
 import type { useDiffs } from "./Diffs.js";
@@ -73,17 +74,6 @@ function show(range: Range, row: HTMLElement, box: Element | null): void {
   const [word, view] = [range.getBoundingClientRect?.(), lines?.getBoundingClientRect()];
   if (!lines || !word || !view || (word.left >= view.left && word.right <= view.right)) return;
   lines.scrollLeft += word.left - view.left - view.width / 2;
-}
-
-/** What the box says isn't searched, so its count is never quietly wrong. */
-function leftOutOf(what: { gaps: boolean; noted: boolean; narrowed: boolean }): string | null {
-  const names = [
-    ...(what.gaps ? ["unchanged lines that are hidden"] : []),
-    ...(what.noted ? ["comments"] : []),
-    ...(what.narrowed ? ["files outside this chapter"] : []),
-  ];
-  const said = new Intl.ListFormat("en").format(names);
-  return said === "" ? null : `${said[0]?.toUpperCase()}${said.slice(1)} aren't searched.`;
 }
 
 /**
@@ -218,7 +208,11 @@ export function FindInDiffs(props: {
       at={at}
       count={matches.length}
       looking={looked !== query}
-      leftOut={leftOutOf({ gaps: hides, noted, narrowed })}
+      leftOut={leftOutOf([
+        ...(hides ? ["unchanged lines that are hidden"] : []),
+        ...(noted ? ["comments"] : []),
+        ...(narrowed ? ["files outside this chapter"] : []),
+      ])}
       onStep={step}
       onClose={close}
     />
