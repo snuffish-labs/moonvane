@@ -17,21 +17,22 @@ export function Person({ person }: { person: NonNullable<SprintWork["assigned"]>
 
 export const Blocked = () => <span className="kd-sprint-blocked">✗ Blocked</span>;
 
-/** A task on the board, whose tasks J and K go through. */
+/** A task on the board, whose tasks J and K go through. `of` is the title of the item it belongs to. */
 export function TaskCard(props: {
   organization: string;
   task: SprintWork;
+  of: string | null;
   onOpen: () => void;
   picked: boolean;
   onFocus: () => void;
   /** What moves it, on the picked task. */
   move: ReactNode;
 }) {
-  const { organization, task, onOpen, picked, onFocus, move } = props;
+  const { organization, task, of, onOpen, picked, onFocus, move } = props;
   const key = { organization, id: task.id };
   const startKey = useStartKey();
   return (
-    <li className="kd-sprint-task" data-me={task.assigned?.me || undefined} data-picked={picked || undefined}>
+    <li className="kd-sprint-task" data-picked={picked || undefined}>
       <ItemMark item={key}>
         <StateRing category={task.category} size={14} />
       </ItemMark>
@@ -51,6 +52,11 @@ export function TaskCard(props: {
         {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
         <span className="kd-sprint-task-foot" onClick={onOpen}>
           <span className="kd-list-number">#{task.id}</span>
+          {of !== null && (
+            <span className="kd-sprint-task-of" title={of}>
+              {of}
+            </span>
+          )}
           {task.blocked && <Blocked />}
           {task.assigned && <Person person={task.assigned} />}
           {move}

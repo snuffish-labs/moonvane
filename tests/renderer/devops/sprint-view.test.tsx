@@ -696,9 +696,29 @@ it("shows the sprint as the team's board with B, and as its list again", async (
     "Test 1",
   ]);
   expect(tasksIn("Ready")).toEqual(["Task 11", "Task 41", "Alone"]);
-  expect(column("Building").textContent).toContain("#3 AloneTask 31");
-  expect(column("Ready").textContent).toMatch(/#1 Item 1.*#4 Item 4.*No item/);
-  expect(screen.getByText("One item has no tasks, so it shows only under List.")).toBeTruthy();
+  // A card ends in its number and its item's title, so no heading names the item; a task on its own names none.
+  const card = (name: string) => screen.getByRole("button", { name }).closest("li")?.textContent;
+  expect(card("Task 31")).toBe("Task 31#31Alone");
+  expect(card("Task 41")).toBe("Task 41#41Item 4");
+  expect(card("Alone")).toMatch(/^Alone#3SN/);
+  expect(column("Ready").querySelector("p")).toBeNull();
+  // The item without tasks waits on one line in the column where work begins, as its state says.
+  const line = within(column("Building")).getByRole("button", { name: /^1 item without tasks/ });
+  expect(line.textContent).toBe("1 item without tasksDoing");
+  expect(tasksIn("Building")).toEqual(["Task 31"]);
+  // M on the line moves nothing: the line is no task.
+  act(() => line.focus());
+  await press("m");
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(line);
+  expect(tasksIn("Building")).toEqual(["Task 31", "Item 2"]);
+  expect(within(column("Building")).getByText("Without tasks")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
+  expect(line.getAttribute("aria-expanded")).toBe("true");
+  // Closed again, the pick it hides goes to the column's last task.
+  fireEvent.click(line);
+  expect(tasksIn("Building")).toEqual(["Task 31"]);
+  expect(screen.getByRole("button", { name: "Task 31" }).getAttribute("aria-current")).toBe("true");
   await press("b");
   expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
   expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
@@ -717,6 +737,50 @@ it("goes from column to column with L and H, past an empty one", async () => {
   expect(document.activeElement).toBe(task("Task 12"));
   await press("h");
   expect(document.activeElement).toBe(task("Alone"));
+});
+
+it("reaches each of a team's seven columns with L and H in the team's order, and the line of one without tasks", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const names = ["New", "Ready", "Building", "Review", "Test", "Staging", "Released"];
+  const on = (column: string, id: number) => work(id, 0, { title: `Task ${id}`, column });
+  const seven = sprint({
+    columns: names.map((name) => ({ name, done: name === "Released" })),
+    items: [
+      item(1, 0, {
+        tasks: [on("New", 11), on("Building", 12), on("Review", 13), on("Staging", 14), on("Released", 15)],
+      }),
+      item(2, 0, { state: "Ready" }),
+      item(3, 0, { state: "Idea", category: "proposed" }),
+      item(4, 0, finished),
+      item(5, 0, finished),
+    ],
+  });
+  await show(readOf(seven));
+  await press("b");
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent?.replace(/ \d+$/, ""))).toEqual(names);
+  // An item without tasks stands in the column named as its state, else by what its state means.
+  const line = (name: string) => within(column(name)).getByRole("button", { expanded: false }).textContent;
+  expect(line("New")).toBe("1 item without tasksIdea");
+  expect(line("Released")).toBe("2 items without tasksall Shipped");
+  const at = () => document.activeElement?.textContent;
+  expect(at()).toBe("Task 11");
+  const across: (string | undefined)[] = [];
+  for (const _ of names) {
+    await press("l");
+    across.push(at());
+  }
+  // Test holds nothing, so L goes past it; at the last column it stays.
+  expect(across).toEqual([
+    "1 item without tasksReady",
+    "Task 12",
+    "Task 13",
+    "Task 14",
+    "Task 15",
+    "Task 15",
+    "Task 15",
+  ]);
+  await press("h");
+  expect(at()).toBe("Task 14");
 });
 
 it("starts a session from a task on the board with S, and names the board's own keys at its foot", async () => {
@@ -856,10 +920,23 @@ it("shows only your tasks on the board, and groups them by person or not at all"
   // Nothing on the board is hidden by what the list hides.
   expect(screen.queryByRole("menuitemcheckbox", { name: "Bugs only", hidden: true })).toBeNull();
   await pick("menuitemcheckbox", "Only mine");
-  // An empty column stays, and says so.
-  expect(within(column("Building")).getByText("Nothing here")).toBeTruthy();
+  // An empty column stays, as its name and its count alone.
+  expect(column("Building").textContent).toBe("Building 0");
   expect(tasksIn("Ready")).toEqual(["Alone"]);
   expect(tasksIn("Test")).toEqual(["Task 12"]);
+});
+
+it("counts the finished items without tasks behind the fold, and opens on them when nothing else is done", async () => {
+  const on = (column: string, id: number) => work(id, 0, { title: `Task ${id}`, column });
+  const columns = [
+    { name: "Ready", done: false },
+    { name: "Released", done: true },
+  ];
+  await show(readOf(sprint({ columns, items: [item(1, 0, { tasks: [on("Ready", 11)] }), item(2, 0, finished)] })));
+  await press("b");
+  fireEvent.click(screen.getByRole("button", { name: "Released 1, show them" }));
+  expect(tasksIn("Released")).toEqual(["Item 2"]);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
 });
 
 it("shows every column beside the others in an ultrawide window, what is done too", async () => {

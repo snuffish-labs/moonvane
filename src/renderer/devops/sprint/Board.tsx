@@ -5,11 +5,12 @@
 import type { Sprint, SprintItem, SprintWork, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
+import { Chevron } from "../../list/ListGroup.js";
 import { ItemPanel } from "../ItemPanel.js";
 import { type Sending, useMoves, useWindow } from "../moves.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
-import { boardOf, type Column } from "./board-columns.js";
+import { boardOf, type Card, type Column } from "./board-columns.js";
 import { asksFor } from "./keys.js";
 import { Blocked, Person, TaskCard } from "./TaskCard.js";
 import "./board.css";
@@ -26,42 +27,71 @@ type Shown = {
   onOpen: (task: SprintWork) => void;
   /** What moves a task, on its card; null while the panel has it. */
   move: ((key: WorkItemKey) => ReactNode) | null;
+  bareShown: boolean;
+  onBare: (column: Column) => void;
+  /** The column of the stack that takes the room the others leave. */
+  most: boolean;
 };
 
-function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen, move }: Column & Shown) {
+/** "3 items without tasks", and the states they are in. */
+function bareOf(items: SprintItem[]): [string, string] {
+  const states = [...new Set(items.map((i) => i.state))];
+  const said = `${items.length} ${items.length === 1 ? "item" : "items"} without tasks`;
+  return [said, states.length === 1 && items.length > 1 ? `all ${states[0]}` : states.join(", ")];
+}
+
+function ColumnTile(props: Column & Shown) {
+  const { name, groups, count, bare, organization, picked, onPick, onOpen, move, bareShown, onBare, most } = props;
+  const card = ({ task, item }: Card) => (
+    <TaskCard
+      key={task.id}
+      organization={organization}
+      task={task}
+      of={item?.title ?? null}
+      picked={String(task.id) === picked}
+      move={String(task.id) === picked && move?.({ organization, id: task.id })}
+      onFocus={() => onPick(task.id)}
+      onOpen={() => {
+        onPick(task.id);
+        onOpen(task);
+      }}
+    />
+  );
+  const [said, states] = bareOf(bare);
   return (
-    <section className="kd-board-column" aria-label={name}>
+    <section
+      className="kd-board-column"
+      aria-label={name}
+      data-most={most || undefined}
+      data-nav-list=".kd-list-title, .kd-board-bare"
+    >
       <h3 className="kd-sprint-stage">
         {name} <span className="kd-list-number">{count}</span>
       </h3>
-      <div className="kd-board-tasks" data-nav-list=".kd-list-title">
-        {count === 0 && <p className="kd-sprint-none">Nothing here</p>}
-        {groups.map((g) => (
-          <div key={g.key} className="kd-board-group">
-            {g.title && (
-              <p className="kd-board-of" title={g.title}>
-                {g.number !== null && <span className="kd-list-number">#{g.number}</span>} {g.title}
-              </p>
-            )}
-            <ul>
-              {g.tasks.map((t) => (
-                <TaskCard
-                  key={t.id}
-                  organization={organization}
-                  task={t}
-                  picked={String(t.id) === picked}
-                  move={String(t.id) === picked && move?.({ organization, id: t.id })}
-                  onFocus={() => onPick(t.id)}
-                  onOpen={() => {
-                    onPick(t.id);
-                    onOpen(t);
-                  }}
-                />
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+      {/* An empty column is its name and its count: one line. */}
+      {(count > 0 || (bareShown && bare.length > 0)) && (
+        <div className="kd-board-tasks">
+          {groups.map((g) => (
+            <div key={g.key} className="kd-board-group">
+              {g.title && <p className="kd-board-of">{g.title}</p>}
+              <ul>{g.cards.map(card)}</ul>
+            </div>
+          ))}
+          {bareShown && bare.length > 0 && (
+            <div className="kd-board-group">
+              <p className="kd-board-of">Without tasks</p>
+              <ul>{bare.map((item) => card({ task: item, item: null }))}</ul>
+            </div>
+          )}
+        </div>
+      )}
+      {bare.length > 0 && (
+        <button type="button" className="kd-board-bare" aria-expanded={bareShown} onClick={() => onBare(props)}>
+          <Chevron open={bareShown} />
+          <strong>{said}</strong>
+          <span>{states}</span>
+        </button>
+      )}
     </section>
   );
 }
@@ -71,6 +101,8 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   // The menu and the sheet of a move have keys of their own.
   if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
   if (e.key === "m" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    // The line of items without tasks is no task: the picked one isn't moved from there.
+    if (e.target instanceof Element && e.target.closest(".kd-board-bare")) return;
     e.preventDefault();
     // On its card, or in the panel beside the columns.
     e.currentTarget.parentElement?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
@@ -81,7 +113,7 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   // At the outermost column too: Settings › Vim may give a free H and L to the panes.
   e.preventDefault();
   const columns = [...e.currentTarget.querySelectorAll(".kd-board-column")]
-    .map((c) => [...c.querySelectorAll<HTMLElement>(".kd-list-title")])
+    .map((c) => [...c.querySelectorAll<HTMLElement>(".kd-list-title, .kd-board-bare")])
     .filter((c) => c.length > 0);
   const from = columns.findIndex((c) => c.some((t) => t === document.activeElement));
   const at = columns[from]?.findIndex((t) => t === document.activeElement) ?? 0;
@@ -113,26 +145,30 @@ export function Board(props: {
   items: SprintItem[];
   mine: boolean;
   group: BoardGroup;
-  /** How the sprint goes, as over its items. */
-  lead: string;
+  /** How the sprint goes, as over its list. */
+  sum: ReactNode;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (item: Pick<SprintWork, "id" | "title">) => void;
   sending: Sending;
   readAt: string;
 }) {
-  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, sending, readAt } = props;
+  const { organization, sprint, items, mine, group, sum, place, onPlace, onOpen, sending, readAt } = props;
   const beside = useWindow(BESIDE);
   const wide = useWindow(ULTRAWIDE);
   const board = useRef<HTMLDivElement>(null);
   const doneShown = wide || place.doneShown;
-  const { open, done, bare } = boardOf(sprint.columns, items, { mine, group });
+  const { open, done } = boardOf(sprint.columns, items, { mine, group });
   const shown = doneShown ? [...open, ...done] : open;
-  const tasks = shown.flatMap((c) => c.groups.flatMap((g) => g.tasks));
+  const tasks = shown.flatMap((c) => [
+    ...c.groups.flatMap((g) => g.cards.map((card) => card.task)),
+    ...(place.bareShown ? c.bare : []),
+  ]);
   const ids = tasks.map((t) => String(t.id));
   const picked = place.picked !== null && ids.includes(place.picked) ? place.picked : ids[0];
   const task = beside && tasks.find((t) => String(t.id) === picked);
-  const folded = done.reduce((sum, c) => sum + c.count, 0);
+  // What is behind the fold: the finished tasks, and the finished items without any.
+  const folded = done.reduce((sum, c) => sum + c.count + c.bare.length, 0);
   const title = done.length === 1 ? done[0]?.name : "Done";
   const toPicked = useCallback(
     () => board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
@@ -141,6 +177,18 @@ export function Board(props: {
   // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
   const { move, sheet } = useMoves(sending, toPicked);
   const [first, ...middle] = open;
+  // Of the stacked columns the fullest takes the room the others leave; they are as tall as they need.
+  const holds = (c: Column) => c.count + (place.bareShown ? c.bare.length : 0);
+  const most = middle.reduce<Column | undefined>((m, c) => (holds(c) > (m ? holds(m) : 0) ? c : m), undefined);
+  // Opening the line of a column moves to the first item it shows. Closing it leaves the focus on the line, and
+  // a pick that it hides goes to the column's last task.
+  const onBare = (c: Column) =>
+    onPlace((was) => {
+      if (!was.bareShown) return { bareShown: true, picked: String(c.bare[0]?.id) };
+      const last = c.groups.at(-1)?.cards.at(-1)?.task;
+      const hidden = shown.some((of) => of.bare.some((i) => String(i.id) === was.picked));
+      return { bareShown: false, ...(hidden && last ? { picked: String(last.id) } : {}) };
+    });
   const tile = (c: Column) => (
     <ColumnTile
       key={c.name}
@@ -150,23 +198,32 @@ export function Board(props: {
       onPick={(id) => onPlace(() => ({ picked: String(id) }))}
       onOpen={onOpen}
       move={task ? null : move}
+      bareShown={place.bareShown}
+      onBare={onBare}
+      most={c === most}
     />
   );
   const showDone = () => {
-    const [to] = done.flatMap((c) => c.groups.flatMap((g) => g.tasks));
-    onPlace(() => ({ doneShown: true, ...(to ? { picked: String(to.id) } : {}) }));
+    const [card] = done.flatMap((c) => c.groups.flatMap((g) => g.cards));
+    const [item] = done.flatMap((c) => c.bare);
+    const to = card?.task ?? item;
+    // What is done without a single task opens on its items.
+    const bare = !card && item ? { bareShown: true } : {};
+    onPlace(() => ({ doneShown: true, ...(to ? { picked: String(to.id) } : {}), ...bare }));
   };
-  // Unfolding takes away the button that had focus: the first task it showed gets it.
-  const unfolded = useRef(place.doneShown);
+  // Unfolding takes away the button that had focus, and opening a line shows items under it: the first one shown
+  // gets the focus.
+  const unfolded = useRef([place.doneShown, place.bareShown]);
   useEffect(() => {
-    if (place.doneShown && !unfolded.current) toPicked();
-    unfolded.current = place.doneShown;
-  }, [place.doneShown, toPicked]);
+    const [done, bare] = unfolded.current;
+    if (place.doneShown && !done) toPicked();
+    // The items stand under the tasks of their column, so the column scrolls to the first.
+    if (place.bareShown && !bare) board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    unfolded.current = [place.doneShown, place.bareShown];
+  }, [place.doneShown, place.bareShown, toPicked]);
   return (
     <>
-      <p className="kd-board-lead">
-        <strong>{lead}</strong> {bare}
-      </p>
+      {sum}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: H, L and M act on the task that has focus. */}
       <div
         ref={board}

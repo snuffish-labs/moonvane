@@ -620,10 +620,17 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
   Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
-  count in mono, and scrolls by itself. A task is as under a row that opens in place, with its whole title on as many lines
-  as it takes, below its item in `--text-xs` `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
-  `--rail`-wide tile with its name standing on end. From 2200px all stand side by side. The picked task has Move at its
-  end, in line with its number (board *sprint-board-move* has it in a panel beside the board).
+  count in mono, and scrolls by itself. An empty column is that line alone. A task is a card with `--space-2` inside and
+  `--radius-1`, on `--surface-high` under the pointer: its state ring, its whole title in `--text-sm` on as many lines as
+  it takes, and one last line with its number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and
+  the picture of who has it at the right. Yours has your picture in the accent and the same ground as any other. Cards
+  of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by person; no other group has a
+  heading. The columns between the first and what is done share one stack: each is as tall as what it holds, and the
+  fullest takes the room they leave, half the stack and 160px at least. What is done folds to a `--rail`-wide tile
+  with its name standing on end. From 2200px all stand side by side. Items without tasks are one line at the foot of
+  their column, over a `--rule` `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it
+  opens them as cards at the end of the column's tasks, under *Without tasks* in the type of a person's name. The picked task has Move at its end, in line with its number
+  (board *sprint-board-move* has it in a panel beside the board).
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
   `--working` resolved, half `--working` in progress, `--surface-high` with a `--line-control` edge not started. The
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.

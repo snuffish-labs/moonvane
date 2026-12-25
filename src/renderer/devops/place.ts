@@ -9,8 +9,10 @@ export type Place = {
   sprint: string | null;
   picked: string | null;
   doneShown: boolean;
+  /** The board's items without tasks show under their lines. */
+  bareShown: boolean;
 };
-export const START: Place = { sprint: null, picked: null, doneShown: false };
+export const START: Place = { sprint: null, picked: null, doneShown: false, bareShown: false };
 
 /** What All items looks for, and the row last moved to by its item's number. */
 export type AllAt = WorkSearch & { picked: number | null };

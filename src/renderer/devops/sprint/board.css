@@ -4,16 +4,6 @@
   max-width: none;
   min-height: 0;
 }
-.kd-board-lead {
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-.kd-board-lead > strong {
-  margin-right: var(--space-2);
-  color: var(--fg);
-}
 .kd-board {
   display: flex;
   flex: 1;
@@ -28,15 +18,26 @@
 .kd-board:not([data-all], [data-middle="0"], [data-middle="1"]) > :first-child {
   flex-grow: 1.25;
 }
+/* The columns between the first and what is done share one stack. Each is as tall as what it holds, and an empty
+   one is its name's line; the fullest takes the room they leave, and half the stack at least. When they can't all
+   fit, the stack scrolls. */
 .kd-board-middle {
-  display: grid;
-  grid-auto-rows: minmax(160px, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   overflow-y: auto;
   border-radius: var(--radius-3);
 }
-.kd-board[data-middle="2"] > .kd-board-middle {
-  grid-template-rows: minmax(160px, 1.7fr) minmax(160px, 1fr);
+.kd-board-middle > .kd-board-column {
+  flex: none;
+}
+.kd-board-middle > .kd-board-column:has(> .kd-board-tasks) {
+  flex: 0 1 auto;
+  min-height: calc(3 * var(--control-md));
+}
+.kd-board-middle > .kd-board-column[data-most] {
+  flex: 1 1 0;
+  min-height: max(160px, 50%);
 }
 .kd-board[data-wide] > .kd-board-middle {
   display: contents;
@@ -70,7 +71,8 @@
 .kd-board-group {
   break-inside: avoid;
 }
-.kd-board-group + .kd-board-group {
+/* A person's tasks stand apart from the next person's; cards that name their own item need no room between. */
+.kd-board-group + .kd-board-group:has(> .kd-board-of) {
   margin-top: var(--space-3);
 }
 .kd-board-group > ul {
@@ -87,6 +89,38 @@
   line-height: var(--leading-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The items without tasks of a column: one line at its foot, which opens them at the end of its tasks. */
+.kd-board-bare {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kd-board-column > .kd-sprint-stage + .kd-board-bare {
+  border-top: 0;
+}
+.kd-board-bare > strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-board-bare > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-board-bare:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-board-fold {
   display: flex;
