@@ -101,7 +101,7 @@ import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
 import type { Rules } from "./rules.js";
-import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
+import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Target, Workspace } from "./workspaces.js";
 
@@ -262,6 +262,9 @@ export type SettingKey =
   | "reduceMotion"
   | "density"
   | "codeFont"
+  | "diffLayout"
+  | "codeSize"
+  | "tabWidth"
   | "accent"
   | "openAt"
   | "dockBounce"
@@ -684,6 +687,8 @@ export type MoonVaneBridge = {
   onHandoffAt(fn: (percent: number) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with the working spinner (Settings, Appearance) now and after each change; returns an unsubscribe. */
   onWorkingSpinner(fn: (spinner: WorkingSpinner) => void, onError: (err: Error) => void): () => void;
+  /** Calls `fn` with Settings › Code and diffs now and after each change; returns an unsubscribe. */
+  onCodeLook(fn: (look: CodeLook) => void, onError: (err: Error) => void): () => void;
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;

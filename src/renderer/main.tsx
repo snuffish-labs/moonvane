@@ -11,6 +11,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -19,6 +20,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
 import { lazyView } from "./lazy-view.js";
+import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
@@ -77,7 +79,7 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
-import { DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
+import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
 import { bridge } from "./bridge.js";
@@ -305,6 +307,20 @@ function useWorkingSpinner(onError: (message: string) => void): void {
       ),
     [onError],
   );
+}
+
+/** Settings › Code and diffs, for the reviews; its size and tab stops go on the page's root, where the diffs' CSS reads them. */
+function useCodeLook(onError: (message: string) => void): CodeLook {
+  const [look, setLook] = useState<CodeLook>(() => codeLookOf(DEFAULT_SETTINGS));
+  useEffect(
+    () => bridge().onCodeLook(setLook, (err) => onError(`Couldn't read how code shows: ${err.message}`)),
+    [onError],
+  );
+  useLayoutEffect(() => {
+    for (const [name, value] of Object.entries(codeLookCss(look)))
+      document.documentElement.style.setProperty(name, value);
+  }, [look]);
+  return look;
 }
 
 /** The limits coordinators' sessions are held to, for `views` and the rows; main pushes each change. */
@@ -1763,6 +1779,7 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
+  const codeLook = useCodeLook(setNotice);
   const buildsRead = useBuilds(setNotice);
   const builds = waitingBuilds(buildsRead);
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
@@ -2516,9 +2533,11 @@ function App({ views }: { views: SessionViews }) {
     </Window>
   );
   return (
-    <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
-      {content}
-    </FolderDrop>
+    <CodeLooks value={codeLook}>
+      <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
+        {content}
+      </FolderDrop>
+    </CodeLooks>
   );
 }
 

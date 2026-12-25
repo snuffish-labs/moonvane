@@ -63,6 +63,7 @@ import {
 } from "electron";
 import { waitingBuilds } from "../shared/cards.js";
 import { costs } from "../shared/limits.js";
+import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -244,6 +245,7 @@ const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
 const SPINNER_CHANGED = "look:spinner-changed";
+const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_DONE = "phase:done";
@@ -1315,6 +1317,7 @@ const settingsStore = new MainSettings({
     usageWarning: (percent) => win?.webContents.send(USAGE_WARNING_CHANGED, percent),
     handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
     workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
+    codeLook: (look) => win?.webContents.send(CODE_LOOK_CHANGED, look),
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
     team: (team) => win?.webContents.send("sprint:team-changed", team),
     sprintLooks: (looks) => win?.webContents.send("sprint:looks-changed", looks),
@@ -1771,6 +1774,7 @@ app.whenReady().then(async () => {
         usageWarning: () => settingsStore.current.usageWarning,
         handoffAt: () => settingsStore.current.handoffAt,
         workingSpinner: () => settingsStore.current.workingSpinner,
+        codeLook: () => codeLookOf(settingsStore.current),
         vimKeys: () => settingsStore.vimKeys(),
       },
       spend,

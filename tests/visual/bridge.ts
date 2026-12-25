@@ -470,6 +470,10 @@ export function installBridge(data: BridgeData): void {
       fn("orbit");
       return () => {};
     },
+    onCodeLook: (fn) => {
+      fn({ diffLayout: "unified", codeSize: 13, wrapLines: true, tabWidth: 8 });
+      return () => {};
+    },
     onVimKeys: (fn) => {
       // Written out: the page gets this function as source, without the imports of this file.
       fn({

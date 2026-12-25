@@ -82,6 +82,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const handoffAts: number[] = [];
   const spinners: WorkingSpinner[] = [];
   const vims: VimKeys[] = [];
+  const codeLooks: unknown[] = [];
   const teams: unknown[] = [];
   const sprintLooks: unknown[] = [];
   const keptItems: unknown[] = [];
@@ -124,6 +125,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       usageWarning: (p) => usageWarnings.push(p),
       handoffAt: (p) => handoffAts.push(p),
       workingSpinner: (s) => spinners.push(s),
+      codeLook: (look) => codeLooks.push(look),
       vimKeys: (v) => vims.push(v),
       team: (t) => teams.push(t),
       sprintLooks: (l) => sprintLooks.push(l),
@@ -174,6 +176,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     handoffAts,
     spinners,
     vims,
+    codeLooks,
     teams,
     sprintLooks,
     keptItems,
@@ -677,6 +680,27 @@ describe("MainSettings errors", () => {
     expect(h.store.current.reduceMotion).toBe("on");
     expect(h.target.emulated).toEqual([]);
     expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
+
+describe("Code and diffs", () => {
+  it("tells the window how code shows after each change, and refuses what it doesn't offer", async () => {
+    const h = harness();
+    const start = { diffLayout: "unified", codeSize: 13, wrapLines: true, tabWidth: 8 };
+    await h.store.set("diffLayout", "split");
+    await h.store.set("codeSize", "16");
+    await h.store.set("wrapLines", "off");
+    await h.store.set("tabWidth", "2");
+    await h.store.set("theme", "latte");
+    expect(h.codeLooks).toEqual([
+      { ...start, diffLayout: "split" },
+      { ...start, diffLayout: "split", codeSize: 16 },
+      { ...start, diffLayout: "split", codeSize: 16, wrapLines: false },
+      { diffLayout: "split", codeSize: 16, wrapLines: false, tabWidth: 2 },
+    ]);
+    await expect(h.store.set("diffLayout", "stacked")).rejects.toThrow("Layout must be one of unified, split");
+    await expect(h.store.set("codeSize", "15")).rejects.toThrow("Code size must be one of 12, 13, 14, 16");
+    await expect(h.store.set("tabWidth", "3")).rejects.toThrow("Tab width must be one of 2, 4, 8");
   });
 });
 

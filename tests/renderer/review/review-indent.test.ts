@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { guidesOf } from "../../../src/renderer/review/indent.js";
 
-const guides = (...lines: string[]) => guidesOf(lines.map((text) => ({ text })));
+const guides = (...lines: string[]) =>
+  guidesOf(
+    lines.map((text) => ({ text })),
+    8,
+  );
 
 describe("indent guides", () => {
   it("run up to a line's own indentation, a tab to the next of eight columns", () => {

@@ -2907,6 +2907,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
 const SETTINGS_BOARDS = [
   { board: "SE-settings", section: "Appearance", mode: "mocha" },
   { board: "SE-settings", section: "Appearance", mode: "latte" },
+  { board: "SE-code", section: "Code and diffs", mode: "mocha" },
+  { board: "SE-code", section: "Code and diffs", mode: "latte" },
   { board: "F-Set-General", section: "General", mode: "mocha" },
   { board: "Settings", section: "Appearance", mode: "mocha" },
   { board: "Settings", section: "Appearance", mode: "latte" },
@@ -3494,6 +3496,7 @@ describe("the Settings boards beside the build", () => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await showSettings(page, url, section);
+      if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));

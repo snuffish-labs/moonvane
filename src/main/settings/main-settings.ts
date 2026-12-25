@@ -12,7 +12,9 @@ import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.
 import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
+  type CodeLook,
   changeOf,
+  codeLookOf,
   DEFAULT_SETTINGS,
   lookCss,
   otherTheme,
@@ -83,6 +85,7 @@ export interface MainSettingsDeps {
     usageWarning: (percent: number | null) => void;
     handoffAt: (percent: number) => void;
     workingSpinner: (spinner: WorkingSpinner) => void;
+    codeLook: (look: CodeLook) => void;
     vimKeys: (vim: VimKeys) => void;
     repoCheckouts: (checkouts: Record<string, string>) => void;
     team: (team: Team | null) => void;
@@ -317,6 +320,8 @@ export class MainSettings {
     if ("usageWarning" in change) this.deps.notifyMain.usageWarning(this.settings.usageWarning);
     if ("handoffAt" in change) this.deps.notifyMain.handoffAt(this.settings.handoffAt);
     if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
+    const look = codeLookOf(this.settings);
+    if (Object.keys(look).some((k) => k in change)) this.deps.notifyMain.codeLook(look);
     if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
     if (Object.keys(change).some((key) => key.startsWith("coordinator"))) this.deps.notifyMain.limits();

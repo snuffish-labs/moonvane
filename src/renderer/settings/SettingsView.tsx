@@ -14,6 +14,7 @@ import "./settings.css";
 import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
+import { codeLookOf } from "../../shared/settings.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -25,6 +26,7 @@ import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
+import { CodePreview } from "./CodePreview.js";
 import { PhoneSettings } from "./Phone.js";
 import type { SettingsAt } from "./place.js";
 import { ON_OFF, type Row, SECTIONS, type Section, sectionsOn } from "./sections.js";
@@ -77,6 +79,7 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="8" cy="8" r="2" />
     </>
   ),
+  code: <path d="M5 4 1.5 8 5 12M11 4l3.5 4L11 12M9 3 7 13" />,
   sessions: <path d="M8 2c.5 3.5 1.5 4.5 5 6-3.5 1.5-4.5 2.5-5 6-.5-3.5-1.5-4.5-5-6 3.5-1.5 4.5-2.5 5-6z" />,
   "needs-you": <circle cx="8" cy="8" r="5.5" />,
   permissions: <path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4C5.2 13 3 10.8 3 7.8v-4z" />,
@@ -125,6 +128,7 @@ const AS_IS = [
   "workingSpinner",
   "density",
   "codeFont",
+  "diffLayout",
   "accent",
   "reduceMotion",
   "dockBounce",
@@ -141,6 +145,8 @@ const isAsIs = (key: SettingKey): key is (typeof AS_IS)[number] => AS_IS.some((k
 /** Settings the rows pick as text but the file keeps as numbers. */
 const AS_TEXT = [
   "textSize",
+  "codeSize",
+  "tabWidth",
   "handoffAt",
   "coordinatorSessions",
   "coordinatorTurns",
@@ -416,6 +422,8 @@ export function SettingsView({
               {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings.file)}</span>}
             </header>
             {s.accounts && accounts}
+            {/* A search is for a row, so it leaves the preview out. */}
+            {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
             {s.groups.map((g) => (
               <div key={g.title} className="kd-settings-group">
                 <h2 className="kd-settings-caps">{g.title}</h2>

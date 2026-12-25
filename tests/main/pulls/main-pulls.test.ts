@@ -539,6 +539,7 @@ describe("serveUsage and serveErrors IPC handlers", () => {
         usageWarning: () => 80,
         handoffAt: () => 70,
         workingSpinner: () => "twinkle",
+        codeLook: () => ({ diffLayout: "split", codeSize: 14, wrapLines: false, tabWidth: 4 }),
         vimKeys: () => ({ enabled: true, overrides: {} }) as never,
       },
       spend,
@@ -548,6 +549,7 @@ describe("serveUsage and serveErrors IPC handlers", () => {
     expect(handlers.get("usage:warning")?.()).toBe(80);
     expect(handlers.get("handoff:at")?.()).toBe(70);
     expect(handlers.get("look:spinner")?.()).toBe("twinkle");
+    expect(handlers.get("look:code")?.()).toEqual({ diffLayout: "split", codeSize: 14, wrapLines: false, tabWidth: 4 });
     expect(handlers.get("keys:vim")?.()).toEqual({ enabled: true, overrides: {} });
     expect(await handlers.get("usage:days")?.()).toEqual([{ day: "2026-12-18", usd: 1.5 }]);
     expect(spend.days).toHaveBeenCalledWith(1_700_000_000_000);

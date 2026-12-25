@@ -16,6 +16,7 @@ import {
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
+import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
@@ -35,6 +36,7 @@ const VIEW_FAILED = "view:failed";
 const USAGE_WARNING = "usage:warning";
 const HANDOFF_AT = "handoff:at";
 const SPINNER = "look:spinner";
+const CODE_LOOK = "look:code";
 const VIM = "keys:vim";
 const USAGE_DAYS = "usage:days";
 
@@ -345,6 +347,7 @@ export interface ServeUsageDeps {
     usageWarning: () => MainSettings["current"]["usageWarning"];
     handoffAt: () => MainSettings["current"]["handoffAt"];
     workingSpinner: () => MainSettings["current"]["workingSpinner"];
+    codeLook: () => CodeLook;
     vimKeys: () => ReturnType<MainSettings["vimKeys"]>;
   };
   spend: Pick<ReturnType<typeof spendFile>, "days">;
@@ -359,6 +362,7 @@ export function serveUsage(deps: ServeUsageDeps): void {
   handle(USAGE_WARNING, () => settings.usageWarning());
   handle(HANDOFF_AT, () => settings.handoffAt());
   handle(SPINNER, () => settings.workingSpinner());
+  handle(CODE_LOOK, () => settings.codeLook());
   handle(VIM, () => settings.vimKeys());
   handle(USAGE_DAYS, () => spend.days(now()));
 }

@@ -1,10 +1,11 @@
 import type { Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
+import { CodeLooks } from "../review/code-look.js";
 import { Drafts, type FileComments } from "../review/Drafts.js";
 import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
@@ -274,6 +275,7 @@ function StepCode(
   },
 ) {
   const { step, file, lines, comments, mac, among } = props;
+  const { tabWidth } = useContext(CodeLooks);
   // Only the step the keys act on shows them.
   const key = (k: string) => (among && !among.current ? {} : { kbd: k });
   const [whole, setWhole] = useState<string[] | null>(null);
@@ -337,7 +339,7 @@ function StepCode(
       )}
       {!waits &&
         rows.map((l) => (
-          <div key={`${l.kind} ${l.new ?? l.old}`} style={{ "--hang": hangOf(l.text) } as CSSProperties}>
+          <div key={`${l.kind} ${l.new ?? l.old}`} style={{ "--hang": hangOf(l.text, tabWidth) } as CSSProperties}>
             <DiffLine
               kind={l.kind === "context" ? "ctx" : l.kind}
               oldNo={l.kind === "del" ? l.old : undefined}

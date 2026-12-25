@@ -131,6 +131,7 @@ const PRIVILEGED_TOP_KEYS = [
   "onUsageWarning",
   "onHandoffAt",
   "onWorkingSpinner",
+  "onCodeLook",
   "onVimKeys",
   "errors",
   "onDrawingEnded",

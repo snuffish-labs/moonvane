@@ -933,7 +933,8 @@
   grid-template-columns: 5ch minmax(0, 1fr);
   gap: var(--space-3);
   padding-right: var(--space-3);
-  font: var(--text-sm) / var(--leading-base) var(--font-mono);
+  /* A step under the diffs' code, as --text-sm is under --text-base. */
+  font: calc(var(--code-size) - (var(--text-base) - var(--text-sm))) / var(--leading-base) var(--font-mono);
 }
 .kd-peek-line[data-at] {
   background: var(--surface-high);
@@ -959,6 +960,7 @@
   padding: 0;
   background: none;
   font: inherit;
+  tab-size: var(--tab-width);
   white-space: pre;
 }
 .kd-peek-line .kd-peek-text {
