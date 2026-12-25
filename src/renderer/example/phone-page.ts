@@ -12,7 +12,7 @@ import {
   type PhoneSends,
   type PhoneShown,
 } from "../../shared/phone.js";
-import { board, HOST, opened } from "./phone-data.js";
+import { board, HOST, isOpened, opened } from "./phone-data.js";
 import "./phone-page.css";
 
 /** As long as main holds an answer from the start. */
@@ -26,7 +26,7 @@ const answered = new Map<string, { was: PhoneRow; leaves: ReturnType<typeof setT
 const unread: Record<string, string[]> = {};
 
 function shownAt({ session }: PhoneAt): PhoneShown {
-  const has = session === "a" || session === "b" || session === "1" ? opened(session) : null;
+  const has = isOpened(session) ? opened(session) : null;
   const card = has?.card && list.waiting.some((r) => r.id === has.card?.id && !answered.has(r.id)) ? has.card : null;
   return {
     computer: computerOf(HOST),

@@ -268,7 +268,7 @@ export const THE_APP: FeatureGroup = {
         from: "your settings",
         steps: [
           {
-            says: "Claude Code’s rules: what runs without asking, what always asks and what never runs.",
+            says: "Claude Code's rules: what runs without asking, what always asks and what never runs.",
             does: [{ click: "Settings" }, { click: "Permissions", in: "Settings sections" }],
             shows: "Bash(rm -rf:*)",
           },
@@ -401,7 +401,7 @@ export const THE_APP: FeatureGroup = {
       demonstration: {
         from: "near the limit",
         steps: [
-          { says: "Three sessions share your plan’s limits.", does: [], shows: "5h limit 34%" },
+          { says: "Three sessions share your plan's limits.", does: [], shows: "5h limit 34%" },
           {
             says: "The 5-hour window is used up. A banner says when your sessions go on.",
             does: [{ happens: "the plan refuses" }],

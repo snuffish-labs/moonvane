@@ -66,16 +66,16 @@ const PREVIEWS = [
   spoken("Let me go on in a terminal.", "The menu copies the command for it."),
 ];
 
-const again: SessionInfo = {
-  id: "5",
-  title: "Docs screenshots",
-  cwd: "/Users/me/Projects/visual-companion",
-  state: "running",
-  startedAt: Date.now(),
-};
-const goOn = async (id: string) => {
-  list([...start.sessions, { ...again, id }]);
-  return id;
+/** Goes on with a past session, as main does: it is one of the sessions again, with what was said in it. */
+const goesOn = (said: NonNullable<BridgeData["said"]>) => async (sessionId: string) => {
+  const at = historyPast.findIndex((s) => s.sessionId === sessionId);
+  const [was, preview] = [historyPast[at], PREVIEWS[at]];
+  if (!was || !preview) throw new Error("History has no such session.");
+  const { title, cwd } = was;
+  const again: SessionInfo = { id: "5", title, cwd, state: "running", startedAt: Date.now() };
+  said[again.id] = [talk(cwd, 88_000, false, preview.first ?? "", ...preview.recent.map((m) => m.text))];
+  list([...start.sessions, again]);
+  return again.id;
 };
 
 const [retries] = pastDecisions;
@@ -112,29 +112,26 @@ export const starts: Record<string, () => Start> = {
       },
     },
   }),
-  "past sessions": () => ({
-    data: {
-      ...past,
-      said: {
-        ...start.said,
-        "5": [talk(again.cwd, 88_000, false, ...screenshots)],
+  "past sessions": () => {
+    const said = { ...start.said };
+    return {
+      data: { ...past, said },
+      answers: (bridge) => {
+        bridge.history.preview = async (id) => PREVIEWS[historyPast.findIndex((s) => s.sessionId === id)] ?? spoken("");
+        bridge.history.search = async (query) =>
+          "in the spike, the pins follow the scroll".includes(query.toLowerCase())
+            ? [
+                {
+                  sessionId: historyPast[2]?.sessionId ?? "",
+                  snippet: "…in the spike, the pins follow the scroll, also when the window is…",
+                },
+              ]
+            : [];
+        bridge.history.reopen = goesOn(said);
+        bridge.history.continueFrom = goesOn(said);
       },
-    },
-    answers: (bridge) => {
-      bridge.history.preview = async (id) => PREVIEWS[historyPast.findIndex((s) => s.sessionId === id)] ?? spoken("");
-      bridge.history.search = async (query) =>
-        "in the spike, the pins follow the scroll".includes(query.toLowerCase())
-          ? [
-              {
-                sessionId: historyPast[2]?.sessionId ?? "",
-                snippet: "…in the spike, the pins follow the scroll, also when the window is…",
-              },
-            ]
-          : [];
-      bridge.history.reopen = () => goOn("5");
-      bridge.history.continueFrom = () => goOn("5");
-    },
-  }),
+    };
+  },
   "past decisions": () => ({
     data: {
       ...past,

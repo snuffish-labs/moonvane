@@ -124,7 +124,7 @@ export const COORDINATOR: FeatureGroup = {
         from: "three at work",
         steps: [
           {
-            says: "Overview stands beside the conversation. MoonVane makes it from the sessions’ rows, so it costs no tokens.",
+            says: "Overview stands beside the conversation. MoonVane makes it from the sessions' rows, so it costs no tokens.",
             does: [],
             shows: "Working · 3",
           },

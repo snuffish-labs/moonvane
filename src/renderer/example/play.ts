@@ -332,7 +332,8 @@ function wordsFor(shown: Shown): string {
 /** What a step shows, with the keys as this computer writes them: "Cart totals⌘1" is "Cart totalsCtrl1" on Linux. */
 function shownHere(shown: Shown, keys: KeyMap): Shown {
   const here = (text: string) => written(text, isMac(), keys);
-  return typeof shown === "string" ? here(shown) : { picked: here(shown.picked) };
+  if (typeof shown === "string") return here(shown);
+  return "gone" in shown ? { gone: here(shown.gone) } : { picked: here(shown.picked) };
 }
 
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */

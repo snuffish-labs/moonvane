@@ -193,7 +193,7 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "Retry declined card payments before the order is cancelled",
           },
           {
-            says: "↵ opens the other one’s discussion, where you answer.",
+            says: "↵ opens the other one's discussion, where you answer.",
             does: [{ press: "↵" }],
             shows: "The customer is never charged twice",
           },
@@ -348,7 +348,7 @@ export const NEEDS_YOU: FeatureGroup = {
         from: "a compact is held",
         steps: [
           {
-            says: "A plan’s session was about to compact by itself. It asks you first.",
+            says: "A plan's session was about to compact by itself. It asks you first.",
             does: [{ press: "⌘0" }],
             shows: "Hand off or compact?",
           },

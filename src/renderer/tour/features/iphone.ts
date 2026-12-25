@@ -26,7 +26,7 @@ export const IPHONE: FeatureGroup = {
             shows: "studio-mac.example.ts.net",
           },
           {
-            says: "Pair a phone shows a code that works once, for two minutes. Point the iPhone’s camera at it.",
+            says: "Pair a phone shows a code that works once, for two minutes. Point the iPhone's camera at it.",
             does: [{ click: "Pair a phone" }],
             shows: "Scan with the iPhone's camera",
           },
@@ -157,7 +157,7 @@ export const IPHONE: FeatureGroup = {
         from: "a paired phone",
         steps: [
           {
-            says: "A computer that sleeps can’t be reached from your phone.",
+            says: "A computer that sleeps can't be reached from your phone.",
             does: [{ click: "Settings" }, { click: "Phone", in: "Settings sections" }],
             shows: "Keep this computer awake",
           },

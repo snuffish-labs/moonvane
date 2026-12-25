@@ -51,7 +51,7 @@ export const FINDING: FeatureGroup = {
             shows: "Jump to a card, a session",
           },
           {
-            says: "Type a part of a setting’s name.",
+            says: "Type a part of a setting's name.",
             does: [{ write: "density" }],
             shows: { gone: "Order history: load more orders" },
           },
@@ -258,7 +258,7 @@ export const FINDING: FeatureGroup = {
             shows: "What next?",
           },
           {
-            says: "Y goes to History. When you know the key, you needn’t wait for the panel.",
+            says: "Y goes to History. When you know the key, you needn't wait for the panel.",
             does: [{ press: "Y" }],
             shows: "Search titles, transcripts and handoffs",
           },
@@ -305,7 +305,7 @@ export const FINDING: FeatureGroup = {
             shows: "COMMAND",
           },
           {
-            says: "“session” and a part of a session’s name finds it.",
+            says: "“session” and a part of a session's name finds it.",
             does: [{ write: "session docs" }],
             shows: { gone: ":settings" },
           },
@@ -397,7 +397,7 @@ export const FINDING: FeatureGroup = {
             shows: { gone: "No pane that way" },
           },
           {
-            says: "{leader} E, or a click on the bar’s words, lists what it said before, with the time.",
+            says: "{leader} E, or a click on the bar's words, lists what it said before, with the time.",
             does: [{ press: "⌘0 {leader} E" }],
             shows: "No pane that way",
           },
