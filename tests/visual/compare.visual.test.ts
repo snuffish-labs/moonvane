@@ -2372,7 +2372,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "PL-merge",
     keys: ["Meta+Shift+p"],
-    open: (p) => p.getByRole("button", { name: /^Merge…/ }).click(),
+    open: async (p) => {
+      await p.getByRole("button", { name: "Receipt email: show VAT per line" }).click();
+      await p.getByRole("button", { name: /^Merge…/ }).click();
+    },
     data: listData,
   },
   {

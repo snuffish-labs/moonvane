@@ -72,6 +72,8 @@ export function FailedRow(
     /** The cells after the first, which says that the build failed. */
     cells: readonly (string | null)[];
     picked: boolean;
+    /** Whether the picked row's item shows beside the list, so one click only picks. */
+    beside: boolean;
     open: boolean;
     onPick: () => void;
     onToggle: (open: boolean) => void;
@@ -82,7 +84,7 @@ export function FailedRow(
     onStart: (e: KeyboardEvent) => void;
   },
 ) {
-  const { item, builds, now, columns, cells, picked, open, onPick, onToggle, onOpen, onFix, onStart } = props;
+  const { item, builds, now, columns, cells, picked, beside, open, onPick, onToggle, onOpen, onFix, onStart } = props;
   const [first] = builds;
   const title = item?.title ?? first.branch;
   const onKey = (e: KeyboardEvent) => {
@@ -115,6 +117,7 @@ export function FailedRow(
       picked={picked}
       onFocus={onPick}
       onOpen={item ? onOpen : () => onToggle(!open)}
+      onPick={beside && item ? onPick : undefined}
       onKeyDown={onKey}
       columns={columns}
       cells={[

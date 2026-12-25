@@ -2229,6 +2229,32 @@ describe("a work item you open", () => {
     await late;
   });
 
+  it("tells who a comment can name: the team you follow, or its project's own team in another project", async () => {
+    const asked: string[] = [];
+    const person = (id: string, displayName: string) => ({ id, displayName, uniqueName: `${id}@shop.test` });
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const reading = { readCode: false, neverRead: {}, team };
+    const { d } = await opened(
+      [
+        ["/teams/t1/members?", () => Response.json({ value: [{ identity: person("a1", "Anna Lind") }] })],
+        ["/teams/own/members?", () => Response.json({ value: [{ identity: person("j1", "Jonas Berg") }] })],
+        [
+          "/_apis/projects/Payments?",
+          () => {
+            asked.push("project");
+            return Response.json({ id: "p1", defaultTeam: { id: "own" } });
+          },
+        ],
+      ],
+      reading,
+    );
+    // The window may show it as it was read before, so it is read first.
+    expect(await d.people(KEY)).toEqual([{ id: "a1", name: "Anna Lind" }]);
+    expect(asked).toEqual([]);
+    reading.team = { ...reading.team, project: "Returns" };
+    expect(await d.people(KEY)).toEqual([{ id: "j1", name: "Jonas Berg" }]);
+  });
+
   it("makes a task for someone in the team, also after a new sign-in, and sends nothing for anyone else", async () => {
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
     const anna = { id: "a1", displayName: "Anna Lind", uniqueName: "anna@shop.test" };

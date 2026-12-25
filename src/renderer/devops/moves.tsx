@@ -2,7 +2,7 @@
 // the sheet a move is shown on before it is sent.
 
 import { UNREACHABLE, type WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { errorText } from "../error-text.js";
 import { MoveMenu, useChangeSheet } from "./item/Move.js";
@@ -10,7 +10,17 @@ import { MoveMenu, useChangeSheet } from "./item/Move.js";
 export type Sending = {
   items: Pick<
     ItemsBridge,
-    "read" | "known" | "check" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
+    | "read"
+    | "known"
+    | "check"
+    | "states"
+    | "sprints"
+    | "move"
+    | "edit"
+    | "split"
+    | "teammates"
+    | "createTasks"
+    | "people"
   >;
   /** An item may have moved, or be new. */
   onSent: () => void;
@@ -18,18 +28,6 @@ export type Sending = {
 };
 
 const isOffline = (err: unknown) => errorText(err) === UNREACHABLE;
-
-/** Whether the window is this wide, by a media query such as `(min-width: 1280px)`. */
-export function useWindow(width: string): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia(width).matches);
-  useEffect(() => {
-    const query = window.matchMedia(width);
-    const changed = () => setWide(query.matches);
-    query.addEventListener("change", changed);
-    return () => query.removeEventListener("change", changed);
-  }, [width]);
-  return wide;
-}
 
 /** M on the picked item, which is read only then. */
 function MoveButton(props: Pick<ComponentProps<typeof MoveMenu>, "items" | "load" | "onPick" | "onClosed">) {

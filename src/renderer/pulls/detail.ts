@@ -1,9 +1,10 @@
-// What an open row says about its pull request (plan PL3, boards PL-list and PL-own): in a sentence what it does, and
-// what stands in the way or is new, in words.
+// What is said of the picked pull request (boards PL-list and PL-own), beside the list or under its row: in a sentence
+// what it does, what stands in the way or is new, and how its checks and votes stand.
 
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 import { plainText } from "../history/plain-text.js";
-import { type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
+import { inTime, minutesOf, riskOf } from "./found.js";
+import { count, type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const firstSentence = (text: string) => [...sentences.segment(text)][0]?.segment.trim() ?? text;
@@ -47,15 +48,40 @@ export function saysOf(pull: InboxPull): { by: "claude" | "author" | null; text:
   return { by: null, text: `${author} wrote no description, and Claude couldn't read this push.` };
 }
 
-/** How long a review takes and whether tests came with it, or how far Claude's read is; null when nobody asked it. */
+/** How far Claude's read is; null once there is one, and when nobody asked it. */
 export function readLine(read: InboxPull["firstRead"]): string | null {
-  if (!read) return null;
+  if (!read || read.state === "read") return null;
   if (read.state === "failed") return "No time to go by until Claude has read it.";
-  if (read.state !== "read") return "You can start now. Claude's read joins when it's done.";
-  const { signals } = read.read;
-  return (
-    signals && `About ${signals.minutes} min to review. ${signals.testsAdded ? "Tests added." : "No tests added."}`
-  );
+  return "You can start now. Claude's read joins when it's done.";
+}
+
+type ToRead = {
+  heading: string;
+  /** What to read, in Claude's order: its steps, or without them the files. */
+  order: { title: string; path: string; remark: Remark | null }[];
+  /** How much it found, and whether tests came with it. */
+  found: string | null;
+};
+
+/** What Claude's read says to read, and how long it takes; null before it has read it. */
+export function toReadOf(pull: InboxPull): ToRead | null {
+  if (pull.firstRead?.state !== "read") return null;
+  const { walk, order, signals } = pull.firstRead.read;
+  const minutes = minutesOf(pull);
+  const steps = walk?.steps ?? [];
+  const risk = riskOf(pull.firstRead);
+  const tests = signals && (signals.testsAdded ? "Tests added." : "No tests added.");
+  const found = [risk && `${risk}.`, tests].filter(Boolean).join(" ") || null;
+  if (steps.length + order.length === 0 && !found) return null;
+  const what = steps.length + order.length > 0 ? "Read it in this order" : "Claude's first read";
+  return {
+    heading: minutes === null ? what : `${what}, ${inTime(minutes)}`,
+    order:
+      steps.length > 0
+        ? steps.map(({ title, path, remark }) => ({ title, path, remark }))
+        : order.map(({ why, path }) => ({ title: why, path, remark: null })),
+    found,
+  };
 }
 
 /** What each reason of your own means, and what gets it out of the way. */
@@ -85,17 +111,11 @@ const COMING: Record<"queued" | "reading", string> = {
   reading: "Claude is reading this pull request",
 };
 
-/** What Claude says to read first; null before it has read it. */
-function readFirst(pull: InboxPull): string | null {
-  const first = pull.firstRead?.state === "read" ? pull.firstRead.read.order[0] : undefined;
-  return first ? `Start with ${first.path}. ${first.why}` : null;
-}
-
 /** Azure DevOps keeps a mention as the person's id, which says nothing to a reader. */
 const MENTION = /@<[^>]*>\s*/g;
 
 /** The first sentence of your oldest comment without an answer; null without one, or when it has no words. */
-export function notAnswered({ comments }: InboxPull): string | null {
+function notAnswered({ comments }: InboxPull): string | null {
   const text = "error" in comments ? undefined : comments.yours.unanswered;
   const words = text === undefined ? null : firstWords(text.replace(MENTION, ""));
   return words && `Not answered yet: “${words}”`;
@@ -120,7 +140,7 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
     return {
       heading: pull.askedAs === pull.me ? "New since your review" : "New since your team's review",
       what: `${shortName(pull.author.name)} has pushed`,
-      more: notAnswered(pull) ?? (coming ? `${coming}.` : readFirst(pull)),
+      more: notAnswered(pull) ?? (coming && `${coming}.`),
     };
   if (why === "stacked")
     return {
@@ -128,19 +148,17 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
       what,
       more: `Its branch starts from ${pull.target}, which has a pull request of its own.`,
     };
-  // The row already says why it is yours, so its middle has room for this.
+  // The row already says why it is yours, so there is room for this.
   if (coming)
     return {
       heading: "Claude's first read",
       what: coming,
       more: "What it finds, how long a review takes and where to start show here.",
     };
-  if (read === "failed")
-    return { heading: "What we know", what, more: `${pull.source} into ${pull.target}, ${pull.repository}` };
-  return { heading: "Why it is yours to review", what, more: readFirst(pull) };
+  return { heading: "Why it is yours to review", what, more: null };
 }
 
-/** What is new or in the way, as the middle of an open row says it. */
+/** What is new or in the way. */
 export function newsOf({ pull, group, reason }: NextPull): News {
   // Only a draft and an update that passed can have no reason: then nothing stops it.
   const what =
@@ -160,37 +178,190 @@ export function newsOf({ pull, group, reason }: NextPull): News {
       };
     case "deps":
       if (reason?.why === "pushed") return reviewNews(pull, what, "pushed");
-      return { heading: "Dependency update", what: reason ? what : "Its build passed", more: readFirst(pull) };
+      return { heading: "Dependency update", what: reason ? what : "Its build passed", more: null };
     case "review":
       // A team's is ordered by who it asks, but what was pushed is the news.
       return reviewNews(pull, what, pull.group === "updated" ? "pushed" : reason?.why);
   }
 }
 
-/** Those whose vote counts, with yours as You. */
-export const reviewersOf = (pull: InboxPull) =>
-  voters(pull).map((r) => ({ ...r, called: r.id === pull.me ? "You" : r.name }));
+const VOTES: Record<Vote, string> = {
+  10: "approved",
+  5: "approved with suggestions",
+  0: "no vote yet",
+  [-5]: "waits for author",
+  [-10]: "rejected",
+};
 
-/** What is left of your comments, or why that isn't known; null when there is nothing to say. */
-export function yourComments(pull: InboxPull): { failed: boolean; text: string } | null {
-  if ("error" in pull.comments) return { failed: true, text: `Couldn't read the comments: ${pull.comments.error}` };
-  const left = unansweredOf(pull);
-  if (left === 0) return null;
-  return { failed: false, text: `${left} of your comments ${left === 1 ? "isn't" : "aren't"} answered` };
+/** Names in a sentence, you first; from the third on they are counted. */
+function named(them: Reviewer[], me: string): string {
+  const names = them
+    .toSorted((a, b) => Number(b.id === me) - Number(a.id === me))
+    .map((r) => (r.id === me ? "you" : shortName(r.name)));
+  return names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and ");
 }
 
-type PolicyLine = { id: string; state: "passed" | "failed" | "running"; text: string };
+/** How the votes stand, in one sentence; `all` names every vote. Null when nobody is asked. */
+export function votesOf(pull: InboxPull): { text: string; all: string } | null {
+  const asked = voters(pull);
+  if (asked.length === 0) return null;
+  const mine = pull.group === "yours";
+  const part = (fits: (r: Reviewer) => boolean, one: string, many: string): string | null => {
+    const them = asked.filter(fits);
+    if (them.length === 0) return null;
+    return `${named(them, pull.me)} ${them.length > 1 || them[0]?.id === pull.me ? many : one}`;
+  };
+  const whom = mine ? "you" : "the author";
+  const parts = [
+    part((r) => r.vote === 10, "approved", "approved"),
+    part((r) => r.vote === 5, "approved with suggestions", "approved with suggestions"),
+    part((r) => r.vote === -5, `waits for ${whom}`, `wait for ${whom}`),
+    part((r) => r.vote === -10, "rejected it", "rejected it"),
+    part((r) => r.vote === 0 && r.required, "must still vote", "must still vote"),
+    part((r) => r.vote === 0 && !r.required, "hasn't voted", "haven't voted"),
+  ].filter((p) => p !== null);
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : (parts[0] ?? "");
+  return {
+    text: text.charAt(0).toUpperCase() + text.slice(1),
+    all: asked
+      .map((r) => `${r.id === pull.me ? "You" : r.name}${r.required ? ", required" : ""}: ${VOTES[r.vote]}`)
+      .join("\n"),
+  };
+}
 
-/** The policies as lines: those that don't pass, or that all do. */
-export function policyLines(checks: InboxPull["checks"]): PolicyLine[] {
-  if ("error" in checks) return [{ id: "error", state: "failed", text: `Couldn't read the checks: ${checks.error}` }];
+/** One line on how it stands. `mark`: its icon, `lead`: the words that name it, `more`: what is on hover. */
+export type Standing = {
+  id: string;
+  mark: "votes" | "passed" | "failed" | "open";
+  lead?: string;
+  text: string;
+  more?: string;
+};
+
+/** What is left of your comments, or why that isn't known; null when you have none. */
+export function yourComments(pull: InboxPull): Standing | null {
+  if ("error" in pull.comments)
+    return { id: "comments", mark: "failed", text: `Couldn't read the comments: ${pull.comments.error}` };
+  const { all } = pull.comments.yours;
+  if (all === 0) return null;
+  const left = unansweredOf(pull);
+  if (left > 0)
+    return {
+      id: "comments",
+      mark: "open",
+      text: `${left} of your comments ${left === 1 ? "isn't" : "aren't"} answered`,
+    };
+  return {
+    id: "comments",
+    mark: "passed",
+    text: all === 1 ? "Your comment is answered" : `Your ${all} comments are answered`,
+  };
+}
+
+/**
+ * The policies: those that must pass and don't, how many of the others don't, or that all do. `said`: what the reason
+ * over them names already, which they leave out.
+ */
+export function policyLines(checks: InboxPull["checks"], said: Why | null): Standing[] {
+  if ("error" in checks) return [{ id: "checks", mark: "failed", text: `Couldn't read the checks: ${checks.error}` }];
   if (checks.list.length === 0) return [];
   const left = checks.list.filter((c) => c.state !== "passed");
-  if (left.length === 0) return [{ id: "all", state: "passed", text: "Every policy passed" }];
-  const words = { failed: "failed", running: "not done", passed: "passed" };
-  return left.map((c) => ({
-    id: c.id,
-    state: c.state,
-    text: `${c.name}, ${words[c.state]}${c.blocking ? "" : ", optional"}`,
-  }));
+  if (left.length === 0) return [{ id: "checks", mark: "passed", text: "Every policy passed" }];
+  const must = left.filter((c) => c.blocking);
+  const named =
+    said === "build"
+      ? must.filter((c) => c.about === "build" && c.state === "failed")
+      : said === "policy"
+        ? must.filter((c) => c.about === "other" && c.state === "failed").slice(0, 1)
+        : [];
+  const optional = left.filter((c) => !c.blocking);
+  return [
+    ...must
+      .filter((c) => !named.includes(c))
+      .map(
+        (c): Standing => ({
+          id: c.id,
+          mark: c.state === "failed" ? "failed" : "open",
+          text: `${c.name} ${c.state === "failed" ? "failed" : "isn't done"}`,
+        }),
+      ),
+    ...(optional.length > 0
+      ? [
+          {
+            id: "optional",
+            mark: "open" as const,
+            text: `${count(optional.length, "optional check")} ${optional.length === 1 ? "hasn't" : "haven't"} passed`,
+            more: optional.map((c) => `${c.name}, ${c.state === "failed" ? "failed" : "not done"}`).join("\n"),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Whether what is new says why it is yours to do, apart from how it stands. */
+export const isToReview = ({ group }: NextPull) => group === "review" || group === "deps";
+
+/** What is in the way of one that isn't yours to review, or what it waits for. */
+function reasonLine(entry: NextPull, votes: string | undefined): Standing {
+  const { what, more } = newsOf(entry);
+  const tone = entry.reason?.tone;
+  const plain = what === votes ? "votes" : "open";
+  return {
+    id: "why",
+    mark: tone === "error" ? "failed" : tone === "success" ? "passed" : plain,
+    lead: what,
+    text: more ?? "",
+  };
+}
+
+/** What couldn't be read, or isn't there. */
+function gapsIn({ firstRead, checks, stats }: InboxPull): Standing[] {
+  // Where Claude read nothing there is little else to go by; elsewhere no line is enough.
+  const unbuilt = firstRead?.state === "failed" && !("error" in checks) && checks.build === "none";
+  return [
+    ...(unbuilt ? [{ id: "build", mark: "open" as const, text: "No build on this branch" }] : []),
+    ...("error" in stats
+      ? [{ id: "stats", mark: "open" as const, text: "Couldn't count the changes", more: stats.error }]
+      : []),
+  ];
+}
+
+/** How it stands, a line each, with what is in the way first. No line says what the one before it does. */
+export function standingOf(entry: NextPull): Standing[] {
+  const { pull, reason } = entry;
+  const votes = votesOf(pull);
+  const first = isToReview(entry) ? null : reasonLine(entry, votes?.text);
+  const comments = pull.group === "yours" || reason?.why === "asked" ? null : yourComments(pull);
+  return [
+    first,
+    votes && votes.text !== first?.lead
+      ? { id: "votes", mark: "votes" as const, text: votes.text, more: votes.all }
+      : null,
+    comments,
+    // Only of your own does the reason's line name them.
+    ...policyLines(pull.checks, (pull.group === "yours" && reason?.why) || null),
+    ...gapsIn(pull),
+  ].filter((line) => line !== null);
+}
+
+/** Over how it stands. */
+export const standingHeading = (entry: NextPull) =>
+  !isToReview(entry)
+    ? newsOf(entry).heading
+    : entry.pull.firstRead?.state === "failed"
+      ? "What we know"
+      : "Checks and votes";
+
+const HOUR = 3_600_000;
+
+/** Its branch, how much it changes and how old it is. */
+export function branchLine(pull: InboxPull, now: number): string {
+  const hours = Math.floor((now - Date.parse(pull.created)) / HOUR);
+  const ago =
+    hours < 1
+      ? "just opened"
+      : `opened ${hours < 24 ? count(hours, "hour") : count(Math.floor(hours / 24), "day")} ago`;
+  const { stats } = pull;
+  const size = "error" in stats ? [] : [count(stats.files, "file"), `+${stats.added} −${stats.removed}`];
+  return [`${pull.source} into ${pull.target}`, ...size, ago].join(", ");
 }

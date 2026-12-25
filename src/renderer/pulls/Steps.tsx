@@ -195,7 +195,6 @@ export function StepStory(props: {
   const { steps, files, error, lines, mac } = props;
   return (
     <>
-      <h3 className="kd-pulls-caps">In {steps.length === 1 ? "1 step" : `${steps.length} steps`}</h3>
       {error && (
         <p className="kd-review-error" role="alert">
           Couldn't read the changes: {error}

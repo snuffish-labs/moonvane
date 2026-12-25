@@ -138,7 +138,16 @@ import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { type Held, itemAt, NO_TROUBLE, SignedIn, type Unread } from "./signed-in.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
-import { membersOf, NoAccess, readSprint, readTeams, type SprintChoice, sprintSizes, sprintsFrom } from "./sprint.js";
+import {
+  defaultTeamOf,
+  membersOf,
+  NoAccess,
+  readSprint,
+  readTeams,
+  type SprintChoice,
+  sprintSizes,
+  sprintsFrom,
+} from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
@@ -946,6 +955,17 @@ export class AzureDevOps {
     const members = await membersOf(team, await this.auth(), this.deps.fetch);
     for (const { id, account } of members) accounts.set(id, account);
     return members.map(({ account: _, ...person }) => person);
+  }
+
+  /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
+  async people(key: WorkItemKey): Promise<Teammate[]> {
+    const { organization, project } = this.person.item(key) ?? (await this.item(key));
+    const { team } = this.deps.readSettings();
+    const auth = await this.auth();
+    const { fetch } = this.deps;
+    const follows = team?.organization === organization && team.project === project;
+    const of = follows ? team : await defaultTeamOf(organization, project, auth, fetch);
+    return (await membersOf(of, auth, fetch)).map(({ account: _, ...person }) => person);
   }
 
   /**

@@ -1,6 +1,7 @@
 # 0060. Pull requests are ordered by what's next
 
-- **Status:** Accepted
+- **Status:** Accepted; where a pull request opens is changed by
+  [1710](1710-the-picked-pull-request-stands-beside-the-list.md)
 - **Date:** 2026-12-22
 
 ## Context

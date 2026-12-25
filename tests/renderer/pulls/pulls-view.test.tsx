@@ -28,7 +28,7 @@ import {
   selectLines,
 } from "../../helpers/code-lines.js";
 import { PullsView } from "../../helpers/pulls-view.js";
-import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);
@@ -654,7 +654,7 @@ describe("the pull request inbox", () => {
       bodyOf("Change 1")
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["SKYou, requiredno vote yet", "JBJonas Bapproved with suggestions", "Open in Azure DevOps"]);
+    ).toEqual(["Jonas approved with suggestions, and you must still vote"]);
     // Pointing at a row leaves it; only the picked row is in the Tab order, so Tab can't pick the rest.
     fireEvent.mouseEnter(second);
     expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
@@ -965,13 +965,13 @@ describe("the pull request inbox", () => {
     const step = (key: string) => {
       for (let i = 0; i < 20; i += 1) fireEvent.keyDown(divider(), { key });
     };
-    expect(list()).toBe("62.5%");
+    expect(list()).toBe("58.5%");
     step("ArrowLeft");
     expect(list()).toBe("40%");
     step("ArrowRight");
     expect(list()).toBe("65%");
     fireEvent.doubleClick(divider());
-    expect(list()).toBe("62.5%");
+    expect(list()).toBe("58.5%");
   });
 
   it("shows the picked one beside the list in a wide window, with its branch and Claude's order", () => {
@@ -987,14 +987,69 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("complementary", { name: "Change 1" })).toBeTruthy();
     act(() => second.focus());
     const panel = within(screen.getByRole("complementary", { name: "Change 2" }));
-    expect(panel.getByRole("list", { name: "Read in this order" }).textContent).toBe("src/pay.tsThe change itself.");
+    expect(panel.getByRole("list", { name: "Read it in this order" }).textContent).toBe("1The change itself.pay.ts");
     // Its read says nothing about bugs, so neither does the panel.
-    expect(panel.queryByRole("heading", { name: "Risk" })).toBeNull();
-    expect(panel.getByText("feature/2").closest("li")?.textContent).toBe("feature/2into main, web-shop");
-    fireEvent.click(second);
+    expect(panel.queryByText(/likely bug/i)).toBeNull();
+    expect(panel.getByText(/^feature\/2 into main, /)).toBeTruthy();
+    fireEvent.click(second, { detail: 1 });
     // It has no body of its own then, so it neither opens nor closes.
     expect(second.getAttribute("aria-expanded")).toBeNull();
     expect(document.querySelector(".kd-list-body")).toBeNull();
+  });
+
+  it("picks a row on a click and starts its review on a double click, where the picked one stands beside", () => {
+    vi.stubGlobal("matchMedia", windowAt(1440));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    const second = screen.getByRole("button", { name: "Change 2" });
+    fireEvent.click(second, { detail: 1 });
+    expect(screen.getByRole("complementary", { name: "Change 2" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Review !2" })).toBeNull();
+    fireEvent.doubleClick(second);
+    expect(screen.getByRole("region", { name: "Review !2" })).toBeTruthy();
+  });
+
+  it("keeps the keys on the picked row after a click on the panel's text, and has no divider at 1440px", () => {
+    vi.stubGlobal("matchMedia", windowAt(1440));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    expect(screen.queryByRole("separator")).toBeNull();
+    const panel = screen.getByRole("complementary", { name: "Change 1" });
+    act(() => panel.focus());
+    fireEvent.mouseDown(within(panel).getByRole("heading", { name: "Change 1" }));
+    expect(document.activeElement).toBe(panel);
+    fireEvent.mouseUp(panel);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    // Neither a right-click nor marked text that was dragged takes the focus from where you go next.
+    const box = screen.getByRole("textbox", { name: "Find a pull request" });
+    fireEvent.mouseDown(panel, { button: 2 });
+    fireEvent.mouseDown(panel);
+    fireEvent.dragEnd(panel);
+    act(() => box.focus());
+    fireEvent.mouseUp(box);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("opens the picked one under its row when the view gets too narrow for the panel", () => {
+    let width = 1440;
+    const changed = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowAt(width)(query),
+      get matches() {
+        return windowAt(width)(query).matches;
+      },
+      addEventListener: (_: string, on: () => void) => changed.add(on),
+      removeEventListener: (_: string, on: () => void) => changed.delete(on),
+    }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    fireEvent.click(screen.getByRole("button", { name: "Change 2" }), { detail: 1 });
+    width = 1000;
+    act(() => {
+      for (const on of changed) on();
+    });
+    expect(screen.queryByRole("complementary", { name: "Change 2" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Change 2" }).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("shows Claude's walkthrough beside the list, with the lines of each step, and your comments and the risk", async () => {
@@ -1032,12 +1087,11 @@ describe("the pull request inbox", () => {
     expect(diff).not.toHaveBeenCalled();
     expect(await panel.findByText("pay(card)")).toBeTruthy();
     expect(panel.getByText("What about a paid one?")).toBeTruthy();
-    expect(panel.queryByRole("list", { name: "Read in this order" })).toBeNull();
+    expect(panel.queryByRole("list", { name: "Read it in this order" })).toBeNull();
     // Comments are written in the review.
     expect(panel.queryByRole("button", { name: /^Comment/ })).toBeNull();
-    expect(panel.getByRole("heading", { name: "Your comments, 1 of 2 answered" })).toBeTruthy();
-    expect(panel.getByText("Not answered yet: “Does it wait?”")).toBeTruthy();
-    expect(panel.getByText("No likely bug, 1 thing worth asking")).toBeTruthy();
+    expect(panel.getByText("1 of your comments isn't answered")).toBeTruthy();
+    expect(panel.getByText("No likely bug, 1 thing worth asking.")).toBeTruthy();
   });
 
   it("says why the lines of the steps couldn't be read", async () => {
@@ -1119,13 +1173,10 @@ describe("the pull request inbox", () => {
     );
     const body = bodyOf("Change 1");
     expect(body.getByText("Anna wrote no description, and Claude couldn't read this push.")).toBeTruthy();
-    expect(body.getByText("What we know")).toBeTruthy();
-    expect(body.getByText("feature/1 into main, web-shop")).toBeTruthy();
     expect(body.getByText("Why it stopped:").parentElement?.textContent).toBe(
       "Why it stopped: the clone took too long.",
     );
     expect(body.getByText("No build on this branch")).toBeTruthy();
-    expect(body.getByText("No linked task")).toBeTruthy();
     const row = screen.getByRole("button", { name: "Change 1" });
     act(() => row.focus());
     fireEvent.keyDown(row, { key: "r" });
@@ -1176,10 +1227,12 @@ describe("the pull request inbox", () => {
     expect(inRow("Change 2").queryByRole("img", { name: /^Build/ })).toBeNull();
     expect(inRow("Change 3").getByTitle("Couldn't read the checks: 403")).toBeTruthy();
     const policies = () =>
-      // Between the two reviewers and the link to Azure DevOps.
-      [...document.querySelectorAll(".kd-pull-facts > li")].slice(2, -1).map((li) => li.textContent);
+      // After the reason, if it has one here, and the votes.
+      [...document.querySelectorAll(".kd-pull-lines > li")]
+        .map((li) => li.textContent)
+        .filter((t) => /check|CI/.test(t));
     // Those that passed say nothing beside one that didn't.
-    expect(policies()).toEqual(["CI, failed", "Comment requirements, not done, optional"]);
+    expect(policies()).toEqual(["CI failed", "1 optional check hasn't passed"]);
     fireEvent.click(screen.getByRole("button", { name: "Change 2" }));
     expect(policies()).toEqual([]);
     fireEvent.click(screen.getByRole("radio", { name: /^Yours/ }));
@@ -1488,7 +1541,9 @@ describe("the pull request inbox", () => {
       />,
     );
     const says = () =>
-      [...document.querySelectorAll(".kd-pull-says > :not(.kd-pulls-actions)")].map((e) => e.textContent);
+      [...document.querySelectorAll(".kd-pull-body > .kd-pull-part > :not(.kd-pulls-actions)")].map(
+        (e) => e.textContent,
+      );
     expect(says()).toEqual(["It has no description."]);
 
     const show = (firstRead: InboxPull["firstRead"]) =>
@@ -1523,8 +1578,7 @@ describe("the pull request inbox", () => {
       "Claude couldn't read this push: Claude is not signed in",
     );
     show({ state: "read", read });
-    expect(says()).toEqual(["Adds retries to payments.", "About 25 min to review. Tests added."]);
-    expect(bodyOf("Change 1").getByText("Start with src/pay.ts. The change itself.")).toBeTruthy();
+    expect(says()).toEqual(["Adds retries to payments."]);
   });
 
   it("walks the files in Claude's suggested order with its reasons, the ones it left out after them", async () => {

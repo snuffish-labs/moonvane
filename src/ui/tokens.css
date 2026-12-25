@@ -262,8 +262,8 @@
   --handoff: 900px; /* the handoff sheet */
   --handoff-checks: 300px; /* its column of MoonVane's checks */
   --plan-pane: 640px; /* the Plan pane beside a session's chat */
-  --item-panel: 400px; /* the picked item beside its list in DevOps */
-  --item-panel-wide: 480px; /* from 2200px */
+  --item-panel: 400px; /* the picked item beside its list */
+  --item-panel-wide: 480px; /* from 2200px in DevOps, 1800px in Pull requests */
   --item-text: 720px; /* a work item's text, at its widest */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */

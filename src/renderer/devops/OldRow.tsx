@@ -27,7 +27,7 @@ type Asked = { key: string; way: Way; error: string | null };
 
 /** Letting go of old items: each is read when you ask, and only Send on `sheet` sends the move. */
 export function useLetGo(props: {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit">;
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "people">;
   onLate: (why: string) => void;
   onClosed: () => void;
   /** Whether you are still in the list, and not in something that opened over it. */
@@ -77,6 +77,8 @@ export function OldRow(props: {
   /** The cells before the last, which says when the item last changed. */
   cells: readonly (string | null)[];
   picked: boolean;
+  /** Whether the picked row's item shows beside the list, so one click only picks. */
+  beside: boolean;
   open: boolean;
   onPick: () => void;
   onToggle: (open: boolean) => void;
@@ -91,7 +93,8 @@ export function OldRow(props: {
   /** S. */
   onStart: (e: KeyboardEvent) => void;
 }) {
-  const { item, now, columns, cells, picked, open, onPick, onToggle, onOpen, onKeep, onLetGo, asked, onStart } = props;
+  const { item, now, columns, cells, picked, beside, open, onPick, onToggle, onOpen, onKeep, onLetGo, asked, onStart } =
+    props;
   const onKey = (e: KeyboardEvent) => {
     const toggle = asksFor(e);
     const way = WAYS[e.key];
@@ -118,6 +121,7 @@ export function OldRow(props: {
       picked={picked}
       onFocus={onPick}
       onOpen={onOpen}
+      onPick={beside ? onPick : undefined}
       onKeyDown={onKey}
       columns={columns}
       cells={[...cells, ageSince(item.changed, now)]}

@@ -25,6 +25,8 @@ const STATES: StateChoice[] = [
 ];
 
 type Shown = Pick<ComponentProps<typeof MoveMenu>, "items"> & Omit<Parameters<typeof useChangeSheet>[0], "onClosed">;
+const JONAS = { id: "00000000-0000-4000-8000-000000000011", name: "Jonas Berg" };
+
 function Page({ items, ...sheet }: Shown) {
   const button = useRef<HTMLButtonElement>(null);
   const onClosed = () => button.current?.focus();
@@ -50,7 +52,9 @@ function show(...answers: (() => Promise<Moved | Waits>)[]) {
   });
   const onChanged = vi.fn();
   const onLate = vi.fn();
-  const { unmount } = render(<Page {...{ onChanged, onLate }} items={{ states, sprints, move, edit: vi.fn() }} />);
+  const { unmount } = render(
+    <Page {...{ onChanged, onLate }} items={{ states, sprints, move, edit: vi.fn(), people: async () => [JONAS] }} />,
+  );
   return { sent, states, sprints, onChanged, onLate, unmount };
 }
 
@@ -78,6 +82,7 @@ it("offers the states it can go to, and shows all that is sent before it sends i
   expect(facts(sheet)).toEqual(["#9012 Retry card payments", "Active to Resolved"]);
   expect(sheet.textContent).toContain("One of its tasks isn't done: #9108. It stays open.");
   fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), { target: { value: " In test, @Anna L. " } });
+  await screen.findByText("@Anna L.", { selector: "dd > b" });
   expect(sheet.textContent).toContain("@Anna L., who gets an email");
   expect(sent).toEqual([]);
   press(/^Send 2 changes/);
@@ -89,6 +94,20 @@ it("offers the states it can go to, and shows all that is sent before it sends i
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it("names someone in the team who isn't on the item, and sends nothing until the team is read", async () => {
+  const { sent } = show();
+  await toResolved();
+  fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), { target: { value: "Tested, @jonas berg" } });
+  press(/^Send 2 changes/);
+  expect(sent).toEqual([]);
+  await screen.findByText("@jonas berg");
+  press(/^Send 2 changes/);
+  expect(sent[0]?.comment).toEqual({
+    text: "Tested, @jonas berg",
+    mentions: [{ id: JONAS.id, name: "jonas berg", at: 8 }],
+  });
 });
 
 it("is done with a move that waits while you are offline", async () => {

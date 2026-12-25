@@ -124,6 +124,9 @@
   align-items: center;
   gap: var(--space-2);
 }
+.kd-pulls-foot > :last-child {
+  margin-left: auto;
+}
 .kd-pulls-title {
   margin: 0;
   font: 700 var(--text-lg) / var(--leading-lg) var(--font-ui);
@@ -206,22 +209,6 @@
 .kd-pulls-reviewers {
   align-self: stretch;
   gap: var(--space-2);
-}
-.kd-pulls-order {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: var(--space-4);
-  list-style: decimal;
-}
-.kd-pulls-order > li::marker {
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-}
-.kd-pulls-order-path {
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  overflow-wrap: anywhere;
 }
 .kd-pulls-reviewer {
   display: flex;
@@ -327,10 +314,6 @@
 .kd-post-vote > span {
   display: flex;
   flex-direction: column;
-}
-/* The suggested order's lines, kept below the less specific .kd-post-vote > span so Biome's specificity order holds. */
-.kd-pulls-order > li > span {
-  display: block;
 }
 .kd-post-vote-label {
   font-size: var(--text-sm);

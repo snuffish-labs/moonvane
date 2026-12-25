@@ -1,9 +1,10 @@
 // Where you are in the pull request inbox (plans PL2 and PL3): the shown tab, the picked line, the folded groups, the
-// pull request open in place, and the keys that move among them. Kept while a review is open over the list.
+// pull request open in place where none stands beside the list, and the keys that move among them. Kept while a review is open over the list.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
+import { useRoom, useWindow } from "../list/room.js";
 import { stepTabs } from "../tabs.js";
 import { foundIn, wordsOf } from "./find.js";
 import type { NextStep } from "./NextStep.js";
@@ -29,17 +30,8 @@ export const TABS = [
 ] as const;
 export type PullTab = (typeof TABS)[number]["value"];
 
-/** From here the picked pull request has room beside the list. */
+/** From here the panel beside the list has room for what to read beside the rest of it. */
 const WIDE = "(min-width: 2000px)";
-const useWide = () =>
-  useSyncExternalStore(
-    (changed) => {
-      const wide = window.matchMedia(WIDE);
-      wide.addEventListener("change", changed);
-      return () => wide.removeEventListener("change", changed);
-    },
-    () => window.matchMedia(WIDE).matches,
-  );
 
 type Act =
   "review" | "whole" | "together" | "step" | "open" | "close" | "fold" | "unfold" | "next" | "find" | "clear" | "view";
@@ -87,16 +79,24 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
   if (at.together) return { l: null, h: fold };
   if (!at.pull) return { l: "unfold", h: null };
   if (opened === at.key) return { l: null, h: "close" };
-  return { l: room.wide ? null : "open", h: fold };
+  return { l: room.beside ? null : "open", h: fold };
 }
 
-/** `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. */
-export function usePullLines(all: NextPull[], picked: string | null, setPicked: (key: string | null) => void) {
+/**
+ * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
+ * the list is, and no review over it.
+ */
+export function usePullLines(
+  all: NextPull[],
+  picked: string | null,
+  setPicked: (key: string | null) => void,
+  shown: boolean,
+) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
   const entries = inView(all, view);
-  const [shown, setTab] = useState<PullTab>("everything");
-  const tab = TABS.find((t) => t.value === shown) ?? TABS[0];
+  const [tabOn, setTab] = useState<PullTab>("everything");
+  const tab = TABS.find((t) => t.value === tabOn) ?? TABS[0];
   const inTab = entries.filter(tab.fits);
   const [query, setText] = useState("");
   const words = wordsOf(query);
@@ -104,10 +104,12 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
   const ordered = finding ? foundIn(inTab, words) : inTab;
   const sections = sectionsOf(ordered, view);
   const listed = sections.flatMap((s) => s.rows);
-  const wide = useWide();
+  const region = useRef<HTMLElement>(null);
+  const beside = useRoom(region, shown);
+  const wide = useWindow(WIDE);
   // What is found shows wherever it stands, so no group is folded meanwhile.
   const mixed = view.group !== "next";
-  const room = { only: shown !== "everything" || finding || mixed, wide, mixed };
+  const room = { only: tabOn !== "everything" || finding || mixed, beside, wide, mixed };
   const [folded, setFolds] = useState<Folds>({});
   // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
   const folds = { ...unfolded(entries, picked), ...folded };
@@ -130,11 +132,12 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
     setPicked(key);
     setFolds({ ...folds, ...unfolded(entries, key) });
     // A sync that puts another one first doesn't open that instead. With none open yet, the first one still will.
-    if (opened !== null) setOpened(opened);
+    // Beside the list the picked one shows, so that is the one to open once the view has no room for the panel.
+    if (beside) setOpened(key);
+    else if (opened !== null) setOpened(opened);
   };
   // A tab, a fold and N can draw the focused line anew, and an open row that closes can have held the focus, so focus
   // goes to the picked one, or to the view while the tab lists none, where the next ⇥ still reaches it.
-  const region = useRef<HTMLElement>(null);
   const [moved, setMoved] = useState(0);
   useEffect(() => {
     if (moved === 0) return;
@@ -157,7 +160,7 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
     // From another line it is the first.
     const next = keys[(keys.indexOf(at?.key ?? "") + 1) % keys.length];
     if (next === undefined) return;
-    if (shown === "yours" && !finding) setTab("everything");
+    if (tabOn === "yours" && !finding) setTab("everything");
     goTo(next);
     setOpened(next);
   };
@@ -168,7 +171,7 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
   };
   const toggle = (key: string) => {
     pick(key);
-    if (!wide) show(key === opened ? null : key);
+    show(key === opened ? null : key);
   };
   const box = useRef<HTMLInputElement>(null);
   // Looking moves the pick and unfolds what it lands in, so where you were is kept until you stop looking.
@@ -226,11 +229,11 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
   };
   /** Puts the focus back on the picked line, as after a dialog. */
   const refocus = () => setMoved((n) => n + 1);
-  const can = canDo(at, wide ? null : opened, room);
+  const can = canDo(at, beside ? null : opened, room);
   const onKeyDown = (e: KeyboardEvent, on: LineActs) => {
     if (typing(e.target) || inMenu(e.target)) return;
     const values = TABS.map((t) => t.value);
-    if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
+    if (stepTabs(e, values, tabOn, setTab)) return setMoved((n) => n + 1);
     const stepOn = (key: "M" | "S") => (on.step?.kbd === key ? "step" : null);
     const act =
       findKey(e, finding) ?? listKey(e, at, { ...can, a: on.whole && "whole", m: stepOn("M"), s: stepOn("S") });
@@ -274,7 +277,6 @@ export function usePullLines(all: NextPull[], picked: string | null, setPicked: 
     find,
     at,
     room,
-    wide,
     folds,
     fold,
     pick,

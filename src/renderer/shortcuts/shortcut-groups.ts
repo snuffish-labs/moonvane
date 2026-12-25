@@ -101,7 +101,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "A", name: "Review the whole pull request, where ↵ shows only what was pushed since your review" },
         { keys: "N", name: "Go to the next one to review" },
         { keys: "V", name: "Open View: group, sort, and what to leave out; ⌫ in it has everything back" },
-        { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears" },
+        { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears" },
         {
           keys: "R",
           name: "Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed",
@@ -255,6 +255,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Start a session from the work item, fix its failed build, or go to the session that is open",
         },
         { keys: "R", name: "Write in the discussion, on a work item's page and in Threads" },
+        { keys: "@", name: "Name someone, in a comment on a work item" },
         { keys: "M", name: "Move the work item to another state or sprint, from its page or the board" },
         { keys: "D", name: "Have Claude draft a reply, in Threads" },
         { keys: "P", name: "Show or hide the earlier messages of a long discussion, in Threads" },

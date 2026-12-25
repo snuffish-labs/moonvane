@@ -1,19 +1,29 @@
-// An open pull request (plan PL3): under its row on the list's columns, or beside the list in a wide window.
+// What is said of the picked pull request (plan PV): in a panel beside the list, or under its row in a narrow view.
 
-import type { InboxPull, Step, WorkItem } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Remark, Step, WorkItem } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { BookOpen, Check, ExternalLink, GitBranch } from "lucide-react";
+import { Check, ExternalLink, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
 import { Avatar } from "./Avatar.js";
-import { newsOf, notAnswered, policyLines, readLine, reviewersOf, saysOf, stoppedBy, yourComments } from "./detail.js";
+import {
+  branchLine,
+  isToReview,
+  newsOf,
+  readLine,
+  type Standing,
+  saysOf,
+  standingHeading,
+  standingOf,
+  stoppedBy,
+  toReadOf,
+} from "./detail.js";
 import { Bars } from "./FoundCells.js";
-import { closerLook, riskOf } from "./found.js";
+import { closerLook } from "./found.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
-import { VOTES, VoteMark } from "./PullList.js";
 import { hasNews, opensAuthorView } from "./place.js";
 import { StepStory } from "./Steps.js";
 
@@ -62,20 +72,27 @@ function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => 
   );
 }
 
-/** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. `link`: whether its way to Azure DevOps stands here. */
-function Says({ entry, picked, link, ...acts }: { entry: NextPull; picked: boolean; link?: boolean } & Acts) {
-  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
-  const { pull } = entry;
+/** What it does, in a sentence. */
+function Does({ pull }: { pull: InboxPull }) {
   const { by, text } = saysOf(pull);
-  const line = readLine(pull.firstRead);
-  const failed = pull.firstRead?.state === "failed";
-  const first = typeof step === "string" ? null : step;
   return (
-    <div className="kd-pull-says">
+    <div className="kd-pull-part">
       {by === "author" && pull.group !== "yours" && (
         <h3 className="kd-pulls-caps">{shortName(pull.author.name)} writes</h3>
       )}
       <p className="kd-pull-does">{text}</p>
+    </div>
+  );
+}
+
+/** What to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
+function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
+  const { pull } = entry;
+  const line = readLine(pull.firstRead);
+  const first = typeof step === "string" ? null : step;
+  return (
+    <div className="kd-pull-part">
       <span className="kd-pulls-actions">
         {first && (
           <Button variant="primary" {...(picked ? { kbd: first.kbd } : {})} onClick={first.run}>
@@ -95,11 +112,8 @@ function Says({ entry, picked, link, ...acts }: { entry: NextPull; picked: boole
             Start review
           </Button>
         )}
-        {failed && onReadAgain && <ReadAgain key={keyOf(pull)} keyed={picked && readKey} onReadAgain={onReadAgain} />}
-        {link && (
-          <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
-            Open in Azure DevOps ↗
-          </a>
+        {pull.firstRead?.state === "failed" && onReadAgain && (
+          <ReadAgain key={keyOf(pull)} keyed={picked && readKey} onReadAgain={onReadAgain} />
         )}
       </span>
       {step && <p className="kd-pulls-note">{typeof step === "string" ? step : step.note}</p>}
@@ -108,34 +122,61 @@ function Says({ entry, picked, link, ...acts }: { entry: NextPull; picked: boole
   );
 }
 
-function News({ entry }: { entry: NextPull }) {
-  const { heading, what, more } = newsOf(entry);
-  const look = closerLook(entry.pull.firstRead);
+const MARKS: Record<Standing["mark"], ReactNode> = {
+  votes: <Users aria-hidden="true" />,
+  passed: <Check aria-hidden="true" />,
+  failed: <X aria-hidden="true" />,
+  open: <StatusRing state="idle" size={14} />,
+};
+
+const Line = ({ mark, lead, children }: { mark: ReactNode; lead?: string | undefined; children: ReactNode }) => (
+  <>
+    {mark}
+    <span>
+      {lead && (
+        <>
+          <strong>{lead}</strong>{" "}
+        </>
+      )}
+      {children}
+    </span>
+  </>
+);
+
+/** What to look at closely, or why Claude read nothing. */
+const Look = ({ kind, label, text }: { kind?: Remark["kind"]; label: string; text: string }) => (
+  <li>
+    <Line mark={<Bars {...(kind && { kind })} />} lead={label}>
+      {text}
+    </Line>
+  </li>
+);
+
+const LABELS: Record<Remark["kind"], string> = { bug: "Likely bug:", ask: "Worth asking:" };
+
+/** How it stands, a line each. */
+function Stands({ entry, children }: { entry: NextPull; children?: ReactNode }) {
   const stopped = stoppedBy(entry.pull);
   return (
-    <div className="kd-pull-news">
-      <h3 className="kd-pulls-caps">{heading}</h3>
-      <p className="kd-pull-what">{what}</p>
-      {more && <p className="kd-pulls-note">{more}</p>}
-      {look && (
-        <p className="kd-pull-look">
-          <Bars kind={look.kind} />
-          <span>
-            <strong>{look.kind === "bug" ? "Likely bug:" : "Worth asking:"}</strong> {look.text}
-          </span>
-        </p>
-      )}
-      {stopped && (
-        <p className="kd-pull-look">
-          <Bars />
-          <span>
-            <strong>{stopped.label}</strong> {stopped.text}
-          </span>
-        </p>
-      )}
-    </div>
+    <ul className="kd-pull-lines">
+      {children}
+      {standingOf(entry).map(({ id, mark, lead, text, more }) => (
+        <li key={id} data-mark={mark} title={more}>
+          <Line mark={MARKS[mark]} lead={lead && (text ? `${lead}.` : lead)}>
+            {text}
+          </Line>
+        </li>
+      ))}
+      {stopped && <Look {...stopped} />}
+    </ul>
   );
 }
+
+const News = ({ what, more }: { what: string; more: string | null }) => (
+  <>
+    <strong>{what}.</strong> {more}
+  </>
+);
 
 /** A linked work item in Azure DevOps; its number alone when its title couldn't be read. */
 function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
@@ -148,184 +189,31 @@ function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
   );
 }
 
-const Reviewers = ({ pull }: { pull: InboxPull }) =>
-  reviewersOf(pull).map((r) => (
-    <li key={r.id}>
-      <Avatar name={r.name} avatar={r.avatar} />
-      <span className="kd-pull-fact">
-        {r.called}
-        {r.required && ", required"}
-      </span>
-      <span className="kd-pull-voted">{VOTES[r.vote]}</span>
-      <VoteMark vote={r.vote} />
-    </li>
-  ));
-
-/** Said only when there is little else to go by: elsewhere the row's empty column is enough. */
-const isUnread = (pull: InboxPull) => pull.firstRead?.state === "failed";
-
-/** Something that isn't known, or isn't there. */
-const Idle = ({ children, why }: { children: ReactNode; why?: string }) => (
-  <li title={why}>
-    <StatusRing state="idle" size={14} />
-    <span className="kd-pull-fact">{children}</span>
-  </li>
-);
-
-function Checks({ pull }: { pull: InboxPull }) {
-  return (
-    <>
-      {policyLines(pull.checks).map(({ id, state, text }) => (
-        <li key={id} data-tone={state === "failed" ? "error" : undefined}>
-          {state === "passed" ? (
-            <Check aria-hidden="true" />
-          ) : (
-            <StatusRing state={state === "failed" ? "error" : "idle"} size={14} />
-          )}
-          <span className="kd-pull-fact">{text}</span>
-        </li>
-      ))}
-      {isUnread(pull) && !("error" in pull.checks) && pull.checks.build === "none" && (
-        <Idle>No build on this branch</Idle>
-      )}
-    </>
-  );
-}
-
-const Uncounted = ({ pull }: { pull: InboxPull }) =>
-  "error" in pull.stats && <Idle why={pull.stats.error}>Couldn't count the changes</Idle>;
-
-function Tasks({ pull }: { pull: InboxPull }) {
-  const items = "error" in pull.about ? [] : pull.about.workItems;
-  return (
-    <>
-      {items.map((item) => (
-        <li key={item.id}>
-          <BookOpen aria-hidden="true" />
-          <WorkItemLink pull={pull} item={item} />
-        </li>
-      ))}
-      {isUnread(pull) && !("error" in pull.about) && items.length === 0 && (
-        <li>
-          <BookOpen aria-hidden="true" />
-          <span className="kd-pull-fact">No linked task</span>
-        </li>
-      )}
-    </>
-  );
-}
-
-/** Who has voted, what the policies say, and where it is, a line each. */
-function Facts({ pull }: { pull: InboxPull }) {
-  const yours = pull.group === "yours" ? null : yourComments(pull);
-  return (
-    <ul className="kd-pull-facts">
-      <Reviewers pull={pull} />
-      <Checks pull={pull} />
-      {yours && (
-        <li data-tone={yours.failed ? "error" : undefined}>
-          <StatusRing state={yours.failed ? "error" : "idle"} size={14} />
-          <span className="kd-pull-fact">{yours.text}</span>
-        </li>
-      )}
-      <Uncounted pull={pull} />
-      <Tasks pull={pull} />
-      <li>
-        <ExternalLink aria-hidden="true" />
-        <a href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps
-        </a>
-      </li>
-    </ul>
-  );
-}
-
-const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section>
-    <h3 className="kd-pulls-caps">{title}</h3>
-    <ul className="kd-pull-facts">{children}</ul>
-  </section>
-);
-
-/** Your comments on it, with the oldest that has no answer. */
-function YourComments({ pull }: { pull: InboxPull }) {
-  if (pull.group === "yours") return null;
-  if ("error" in pull.comments)
-    return (
-      <Group title="Your comments">
-        <li data-tone="error">
-          <StatusRing state="error" size={14} />
-          <span className="kd-pull-fact">Couldn't read the comments: {pull.comments.error}</span>
-        </li>
-      </Group>
-    );
-  const { all, answered } = pull.comments.yours;
-  if (all === 0) return null;
-  const waits = notAnswered(pull);
-  return (
-    <Group title={`Your comments, ${answered} of ${all} answered`}>
-      {answered === all ? (
-        <li>
-          <StatusRing state="done" size={14} />
-          <span className="kd-pull-fact">All of them are answered</span>
-        </li>
-      ) : (
-        <Idle>{waits ?? `${all - answered} without an answer`}</Idle>
-      )}
-    </Group>
-  );
-}
-
-/** The facts under headings of their own, where there is room. */
-function Grouped({ pull }: { pull: InboxPull }) {
-  const risk = riskOf(pull.firstRead);
-  const look = closerLook(pull.firstRead);
-  const reviewers = reviewersOf(pull);
-  const checked = policyLines(pull.checks).length > 0 || isUnread(pull) || "error" in pull.stats;
-  return (
-    <div className="kd-pull-panel-facts">
-      <YourComments pull={pull} />
-      {risk && (
-        <Group title="Risk">
-          <li>
-            <Bars {...(look && { kind: look.kind })} />
-            <span className="kd-pull-fact">{risk}</span>
-          </li>
-        </Group>
-      )}
-      {checked && (
-        <Group title="Checks">
-          <Checks pull={pull} />
-          <Uncounted pull={pull} />
-        </Group>
-      )}
-      {reviewers.length > 0 && (
-        <Group title="Reviewers">
-          <Reviewers pull={pull} />
-        </Group>
-      )}
-      <Group title="Task and branch">
-        <Tasks pull={pull} />
-        <li>
-          <GitBranch aria-hidden="true" />
-          <span className="kd-pull-branch" title={pull.source}>
-            {pull.source}
-          </span>
-          into {pull.target}, {pull.repository}
-        </li>
-      </Group>
-    </div>
-  );
-}
-
-/** The open row's body, on the list's columns. */
+/** The open row's body, where the list has the view to itself: what is new, how it stands and what to do about it. */
 export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+  const { pull } = entry;
+  const news = newsOf(entry);
+  const look = closerLook(pull.firstRead);
   return (
-    <>
-      <Says entry={entry} picked={picked} {...acts} />
-      <News entry={entry} />
-      <Facts pull={entry.pull} />
-    </>
+    <div className="kd-pull-body">
+      <Does pull={pull} />
+      <Stands entry={entry}>
+        {/* The row says why it is yours already, but not what Claude's read or a push brings. */}
+        {isToReview(entry) && news.more && (
+          <li data-mark="open">
+            {MARKS.open}
+            <span>
+              <News {...news} />
+            </span>
+          </li>
+        )}
+        {look && <Look kind={look.kind} label={LABELS[look.kind]} text={look.text} />}
+      </Stands>
+      <Do entry={entry} picked={picked} {...acts} />
+      <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
+        Open in Azure DevOps
+      </a>
+    </div>
   );
 }
 
@@ -360,44 +248,140 @@ function Walked({ pull, steps, diff, lines }: { pull: InboxPull; steps: Step[] }
   return <StepStory {...{ steps, files, error, lines, mac }} />;
 }
 
-/** The picked pull request beside the list, with Claude's walkthrough or, without one, its reading order. */
-export function PullPanel({ entry, picked, ...props }: { entry: NextPull; picked: boolean } & Acts & ReadsPull) {
-  const { diff, lines, ...acts } = props;
-  const { pull } = entry;
-  const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const order = read?.order ?? [];
-  const steps = read?.walk?.steps ?? [];
+const Part = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="kd-pull-part">
+    <h3 className="kd-pulls-caps">{title}</h3>
+    {children}
+  </section>
+);
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** What to read, in Claude's order: with the lines of each step where there is room for them. */
+function Reading({ pull, wide, diff, lines }: { pull: InboxPull; wide: boolean } & ReadsPull) {
+  const read = toReadOf(pull);
+  if (!read) return null;
+  const steps = pull.firstRead?.state === "read" ? (pull.firstRead.read.walk?.steps ?? []) : [];
   return (
-    <aside className="kd-pull-panel" aria-label={pull.title}>
-      <header className="kd-pull-panel-head">
+    <Part title={read.heading}>
+      {wide && steps.length > 0 ? (
+        <Walked key={keyOf(pull)} {...{ pull, steps, diff, lines }} />
+      ) : (
+        <ol className="kd-pull-order" aria-label="Read it in this order">
+          {read.order.map(({ title, path, remark }, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
+            <li key={i}>
+              <span className="kd-tour-no">{i + 1}</span>
+              <span>
+                {title}
+                <code title={path}>{nameOf(path)}</code>
+                {remark && (
+                  <span className="kd-pull-remark" data-kind={remark.kind}>
+                    <Line mark={<Bars kind={remark.kind} />} lead={LABELS[remark.kind]}>
+                      {remark.text}
+                    </Line>
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {read.found && <p className="kd-pulls-note">{read.found}</p>}
+    </Part>
+  );
+}
+
+function TaskAndBranch({ pull, now }: { pull: InboxPull; now: number }) {
+  const items = "error" in pull.about ? [] : pull.about.workItems;
+  return (
+    <Part title="Task and branch">
+      {items.map((item) => (
+        <WorkItemLink key={item.id} pull={pull} item={item} />
+      ))}
+      {/* Said only when there is little else to go by. */}
+      {items.length === 0 && pull.firstRead?.state === "failed" && !("error" in pull.about) && (
+        <span className="kd-pulls-note">No linked task</span>
+      )}
+      <p className="kd-pull-branch" title={"error" in pull.stats ? pull.stats.error : undefined}>
+        {branchLine(pull, now)}
+      </p>
+    </Part>
+  );
+}
+
+/** The picked pull request beside the list. `wide`: what to read stands beside the rest, with its lines. */
+export function PullPanel(
+  props: {
+    entry: NextPull;
+    picked: boolean;
+    now: number;
+    wide: boolean;
+    /** Gives the focus back to the picked row. */
+    onRest: () => void;
+  } & Acts &
+    ReadsPull,
+) {
+  const { entry, picked, now, wide, onRest, diff, lines, ...acts } = props;
+  const { pull } = entry;
+  const reading = <Reading {...{ pull, wide, diff, lines }} />;
+  const parts = (
+    <>
+      {isToReview(entry) && (
+        <Part title={newsOf(entry).heading}>
+          <p>
+            <News {...newsOf(entry)} />
+          </p>
+        </Part>
+      )}
+      <Part title={standingHeading(entry)}>
+        <Stands entry={entry} />
+      </Part>
+      <Do entry={entry} picked={picked} {...acts} />
+      {!wide && reading}
+      <TaskAndBranch pull={pull} now={now} />
+    </>
+  );
+  return (
+    <aside
+      className="kd-pull-panel"
+      aria-label={pull.title}
+      tabIndex={-1}
+      // A click on its text gives the focus back to the list once the press is over, wherever it ends: focus that moves
+      // as it starts would undo the marking of text.
+      onMouseDown={({ button, target }) => {
+        if (button !== 0 || !(target instanceof Element) || target.closest("a, button")) return;
+        const press = new AbortController();
+        const over = () => press.abort();
+        window.addEventListener("mouseup", onRest, { signal: press.signal });
+        window.addEventListener("mouseup", over, { signal: press.signal });
+        // Dragging marked text ends the press without a mouseup.
+        window.addEventListener("dragend", over, { signal: press.signal });
+      }}
+    >
+      <header>
         <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-        <h2>{pull.title}</h2>
-        <span className="kd-list-number">!{pull.id}</span>
+        <strong>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</strong>
+        <span className="kd-list-number" title={pull.repository}>
+          !{pull.id} · {pull.repository}
+        </span>
+        <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
+          Azure DevOps
+          <ExternalLink aria-hidden="true" />
+        </a>
       </header>
-      <div className="kd-pull-panel-main">
-        <Says entry={entry} picked={picked} link {...acts} />
-        <div className="kd-pull-panel-columns">
-          <div className="kd-pull-panel-story">
-            {/* Of one to review, the row says why and the steps say the rest. */}
-            {(steps.length === 0 || entry.group !== "review") && <News entry={entry} />}
-            {steps.length > 0 && <Walked key={keyOf(pull)} {...{ pull, steps, diff, lines }} />}
-            {steps.length === 0 && order.length > 0 && (
-              <>
-                <h3 className="kd-pulls-caps">Read in this order</h3>
-                <ol className="kd-pulls-order" aria-label="Read in this order">
-                  {order.map((o) => (
-                    <li key={o.path}>
-                      <span className="kd-pulls-order-path">{o.path}</span>
-                      <span className="kd-pulls-note">{o.why}</span>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            )}
-          </div>
-          <Grouped pull={pull} />
-        </div>
+      <div className="kd-pull-part">
+        <h2>{pull.title}</h2>
+        <Does pull={pull} />
       </div>
+      {wide ? (
+        <div className="kd-pull-columns">
+          <div>{parts}</div>
+          <div>{reading}</div>
+        </div>
+      ) : (
+        parts
+      )}
     </aside>
   );
 }

@@ -42,16 +42,18 @@ three groups are folded to a line each: click one or press L to open it, and H o
 bugs, or the things worth asking when there are none. Both come from Claude's first read, and neither changes the order.
 One you have started says how far you are, such as *6 of 21 read*.
 
-The first pull request is open in its place: what it does, what is new or in the way, who has voted and which policies
-are left. When its author has pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole
-pull request** (A) every change, and your oldest comment without an answer is quoted. Click another row, or press L on
-it, to open that one instead, and H to close it. In a wide window (from 2000 pixels) the picked pull request stands
-beside the list, with Claude's walkthrough of it: each step with its lines and what to look at. Without a walkthrough
-it has the order Claude would read its files in. Drag the edge between them to give either more room; a double-click
-puts it back.
+The picked pull request stands beside the list: what it does, what is new or in the way, how the votes and the checks
+stand, what to read in which order, and its task and branch. Hover over the votes to see each one. When its author has
+pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) every change,
+and your oldest comment without an answer is quoted. Click a row to look at another; a double click, or ↵, opens its
+review. In a wide window (from 2000 pixels) the steps show their lines too, and you can drag the edge between the two to
+give either more room; a double click on it puts it back.
+
+In a narrow window the first one is open under its row instead. Click another row, or press L on it, to open that one,
+and H to close it.
 
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
-among the matches, ↵ opens one, and Esc brings the whole list back.
+among the matches, ↵ goes to one, and Esc brings the whole list back.
 
 **View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
 dependency updates or drafts, or only one repository or person. A chip over the list says what is left out; click it to
@@ -62,12 +64,12 @@ why, how old the list is and what to do: you are offline, your sign-in has expir
 error. An organization that couldn't be read is named there too, so you know that its pull requests are missing.
 
 Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
-review with N, which opens it too. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
+review with N. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
 review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a
 review brings you back to its row, where J and K go on.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
-read is done, the open row says so, and you can start without it. If the read fails, the open row says why it stopped, and
+read is done, the panel says so, and you can start without it. If the read fails, the panel says why it stopped, and
 **Read again** (R) has Claude try once more. Settings › Accounts can turn this off, for every repository or
 for one.
 
