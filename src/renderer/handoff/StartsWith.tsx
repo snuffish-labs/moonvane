@@ -46,7 +46,7 @@ export function StartsWith(props: {
             value={next.mode ?? ""}
             onChange={(e) => set({ ...next, mode: MODES.find((m) => m.value === e.target.value)?.value ?? null })}
           >
-            <option value="">Your mode</option>
+            <option value="">Default mode</option>
             {MODES.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
