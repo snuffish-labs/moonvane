@@ -189,8 +189,13 @@ function write(text: string): void {
     throw new Error("No field was open to write in.");
   // React keeps a field's value itself, and hears of a new one only when it is set past what it put on the element.
   const own = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  // It is told as an input method tells it: a menu that opens on what you type hears a lone input event as the app's.
+  field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
   Object.getOwnPropertyDescriptor(own, "value")?.set?.call(field, text);
-  field.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+  field.dispatchEvent(
+    new InputEvent("input", { bubbles: true, data: text, inputType: "insertText", isComposing: true }),
+  );
+  field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: text }));
 }
 
 /**
