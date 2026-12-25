@@ -220,6 +220,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
         title={i.title}
         number={`#${i.id}`}
         onOpen={() => onOpen(i)}
+        onPick={room ? () => setPicked(String(i.id)) : undefined}
         picked={String(i.id) === shown}
         onFocus={() => setPicked(String(i.id))}
         onKeyDown={startKey({ organization, id: i.id })}

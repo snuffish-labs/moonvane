@@ -18,6 +18,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { clicks } from "../../list/clicks.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
@@ -62,8 +63,7 @@ function Row(props: {
             aria-current={picked || undefined}
             data-view-focus={picked || undefined}
             onFocus={onPick}
-            // A click shows the discussion beside the list; ↵, which clicks without a pointer, opens its item.
-            onClick={(e) => (e.detail === 0 ? onOpen() : onPick())}
+            {...clicks(onOpen, onPick)}
           >
             {thread.title}
           </button>

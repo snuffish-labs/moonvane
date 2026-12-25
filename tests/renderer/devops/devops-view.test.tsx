@@ -412,6 +412,38 @@ it("has no panel beside My work in a narrow window, where Enter opens the page a
   expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
 });
 
+const clickOnce = (el: Element) => fireEvent.click(el, { detail: 1 });
+
+it.each([1440, 2560])(
+  "reads an item beside My work on one click, and opens it on a double-click or Enter (%i px)",
+  (px) => {
+    vi.stubGlobal("matchMedia", windowAt(px));
+    show(read([item(1, 1), item(2, 2), item(3, 45)]));
+    const beside = (id: number) => screen.queryByRole(px < 2000 ? "complementary" : "region", { name: `#${id}` });
+    const row = (id: number) => screen.getByRole("button", { name: `Item ${id}` });
+    const isPage = () => screen.queryByRole("button", { name: /^My work/ }) !== null;
+    // The last one is an old item, whose row can open in place.
+    for (const id of [2, 3]) {
+      clickOnce(row(id));
+      expect(beside(id)).toBeTruthy();
+      expect(isPage()).toBe(false);
+      fireEvent.doubleClick(row(id));
+      expect(isPage()).toBe(true);
+      fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    }
+    // Enter clicks without a pointer.
+    fireEvent.click(row(2), { detail: 0 });
+    expect(isPage()).toBe(true);
+  },
+);
+
+it("opens an item on one click where nothing shows beside My work", () => {
+  vi.stubGlobal("matchMedia", windowAt(1000));
+  show(read([item(1, 1)]));
+  clickOnce(screen.getByRole("button", { name: "Item 1" }));
+  expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
+});
+
 /** A discussion on item `id` where Anna asks you something. */
 function asks(id: number, mention: Discussion["mention"] = "old"): Discussion {
   const created = new Date(NOW - 2 * 3_600_000).toISOString();
@@ -539,7 +571,10 @@ it("shows the picked item beside All items too", async () => {
   expect(await screen.findByText("What 1 says")).toBeTruthy();
   fireEvent.focus(screen.getByRole("button", { name: "Refund 2" }));
   expect(await within(screen.getByRole("complementary", { name: "#2" })).findByText("What 2 says")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
+  clickOnce(screen.getByRole("button", { name: "Refund 1" }));
+  expect(screen.getByRole("complementary", { name: "#1" })).toBeTruthy();
+  fireEvent.doubleClick(screen.getByRole("button", { name: "Refund 2" }));
+  expect(screen.queryByRole("complementary", { name: "#2" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Refund 2" })).toBeTruthy();
 });
 

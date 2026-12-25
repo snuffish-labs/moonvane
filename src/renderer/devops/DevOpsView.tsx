@@ -269,10 +269,12 @@ export function MyWork(
   const { lead, rest } = headline(groups);
   // Something beside the list shows the picked item's title whole, so the rows cut theirs to one line.
   const cut = wide ? shown !== undefined : room;
+  const beside = wide || room;
   const columns = cut ? COLUMNS.cut : COLUMNS.wrapped;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
+    beside,
     open: key === unfolded,
     onPick: () => onPick(key),
     onToggle: (open: boolean) => {
@@ -364,6 +366,7 @@ export function MyWork(
                   title={i.title}
                   number={`#${i.id}`}
                   onOpen={() => openItem(i)}
+                  onPick={beside ? () => onPick(keyOf(i)) : undefined}
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={startKey(i)}
