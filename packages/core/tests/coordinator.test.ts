@@ -229,6 +229,10 @@ describe("a coordinator's host", () => {
     await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
     host.answer({ type: "coordinated", ask: 2, error: "Sessions are not ready yet." });
     await vi.waitFor(() => expect(context(2)).toContain("Sessions are not ready yet. Call `list_sessions`"));
+    host.send({ type: "send", text: JSON.stringify({ prompt: "And now?" }), now: true });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(3));
+    host.answer({ type: "coordinated", ask: 3, value: { now: null, news: null } });
+    await vi.waitFor(() => expect(context(3)).toMatch(/too much to put here\. Call `list_sessions`[^\n]*$/));
     await host.stop();
   }, 20_000);
 

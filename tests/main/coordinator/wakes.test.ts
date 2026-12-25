@@ -358,13 +358,18 @@ describe("waking a coordinator", () => {
     const s = await setup();
     s.say(s.upgrade, { type: "sent", text: "Take the new lockfile" });
     s.wakes.pushed(s.filter, s.coordinator);
-    const news = s.wakes.catchUp(s.coordinator);
+    const typed = () => {
+      s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" }, { type: "turn" });
+      const told = s.wakes.catchUp(s.coordinator, 9000);
+      s.say(s.coordinator, { type: "idle" });
+      return told;
+    };
+    const news = typed();
     expect(news?.split("\n").map((line) => line.split(") ")[1])).toEqual([
       "got a message from the person: “Take the new lockfile”",
       "is pushed: the person pushed its branch from Landing",
     ]);
-    expect(s.wakes.catchUp(s.coordinator)).toBeNull();
-    s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" }, { type: "turn" }, { type: "idle" });
+    expect(typed()).toBeNull();
     await s.wait(2 * WAKE_MS);
     expect(s.woken()).toEqual([]);
 
@@ -374,13 +379,33 @@ describe("waking a coordinator", () => {
     const [first] = await s.wokenTimes(1);
     expect(first?.by).toMatchObject({ wake: { headline: "#4211 ended a turn", more: 2 } });
     expect(first?.text).toContain("Take the new lockfile");
+    s.wakeTurn();
+
+    // Rewound to before the message, the conversation no longer has what went with it.
+    s.say(s.upgrade, { type: "sent", text: "And the types" });
+    expect(typed()).toContain("And the types");
+    s.say(s.coordinator, { type: "rewound", left: [] });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(2))[1]?.text).toContain("And the types");
+  });
+
+  it("gives with a message only what fits, and wakes for the rest", async () => {
+    const s = await setup();
+    s.say(s.upgrade, { type: "sent", text: "a".repeat(300) }, { type: "sent", text: "b".repeat(300) });
+    s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" });
+    const news = s.wakes.catchUp(s.coordinator, 500);
+    expect(news).toContain("aaa");
+    expect(news).not.toContain("bbb");
+    s.say(s.coordinator, { type: "idle" });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(1))[0]?.text).toContain("bbb");
   });
 
   it("tells again, once, what went with a message whose turn failed", async () => {
     const s = await setup();
     s.say(s.upgrade, { type: "sent", text: "Take the new lockfile" });
     s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" });
-    expect(s.wakes.catchUp(s.coordinator)).not.toBeNull();
+    expect(s.wakes.catchUp(s.coordinator, 9000)).not.toBeNull();
     s.say(s.coordinator, { type: "failed", error: "Overloaded", tries: 10, gone: false }, { type: "idle" });
     await s.wait(2 * WAKE_MS);
     expect(s.woken()).toEqual([]);

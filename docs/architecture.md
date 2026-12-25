@@ -171,7 +171,8 @@ call may do.
 With each message Claude gets, yours or a wake, a `UserPromptSubmit` hook asks main for `catch_up`, which is no tool, and
 adds the answer to what Claude reads ([decision 1791](decisions/1791-a-coordinator-gets-how-its-sessions-stand.md)): what
 `list_sessions` returns then, and the facts no wake has told yet (`Wakes.catchUp`). The chat doesn't show it. When main
-can't answer, Claude is told so. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
+can't answer, Claude is told so. Claude Code cuts what a hook adds at 10,000 characters, so main gives at most 9,000: a
+list over half of that is left for Claude to ask for, and the facts that don't fit wait for the wake. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
 next wake.
 
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
@@ -494,7 +495,8 @@ quit drops those not told, except what you took back. A new kind of fact is one 
 call of `Wakes`' `#note`.
 
 A fact that went with a message of yours counts as heard once that turn ends, and wakes nobody any more. The next wake
-lists it again, since the window reads there what came of an earlier turn. When the turn fails it is held as before.
+lists it again, since the window reads there what came of an earlier turn. When the turn fails, or you rewind, it is news
+as before. Right after MoonVane opened nothing goes with your message, as the wake that says so is about to come.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
 the wake was sent.

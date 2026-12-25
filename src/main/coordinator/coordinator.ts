@@ -49,6 +49,11 @@ import { inTheWay, treesOf, type Worktrees } from "./worktrees.js";
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
 
+/** Characters of what a coordinator is told beside a message: Claude Code cuts more than 10,000, the host's words too. */
+const CATCH_UP_CHARS = 9000;
+/** How long the sessions may take to read for that: the host waits no longer than its `COORDINATE_MS`. */
+const CATCH_UP_MS = 5000;
+
 type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
@@ -83,8 +88,8 @@ type CoordinatorsDeps = {
   words: Words;
   /** What the sessions of each repository learned, as its coordinator noted it. */
   notes: Notes;
-  /** What a coordinator hasn't heard yet, which counts as heard then; null when that is nothing. */
-  catchUp: (coordinator: string) => string | null;
+  /** What a coordinator hasn't heard yet, in at most `room` characters: it counts as heard with that turn. Null for none. */
+  catchUp: (coordinator: string, room: number) => string | null;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
   /** Queued session `id` started at its turn, or couldn't and why. */
@@ -870,9 +875,13 @@ export class Coordinators {
       case "list_sessions":
         return { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
       case "catch_up": {
-        const sessions = await Promise.all(others.map((s) => this.#now(s, id)));
-        // Last, since what is taken here counts as heard.
-        return { news: this.#deps.catchUp(id), now: { folders, sessions } };
+        const asked = Date.now();
+        const now = { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+        // An answer that comes too late would count as heard, so then the wake tells it.
+        if (Date.now() - asked > CATCH_UP_MS) return { news: null, now: null };
+        const long = JSON.stringify(now).length;
+        const fits = long <= CATCH_UP_CHARS / 2;
+        return { news: this.#deps.catchUp(id, CATCH_UP_CHARS - (fits ? long : 0)), now: fits ? now : null };
       }
       case "read_session": {
         const session = other(call.id);

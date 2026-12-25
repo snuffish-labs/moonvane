@@ -236,12 +236,14 @@ const catchUp =
   async (input) => {
     if (input.hook_event_name !== "UserPromptSubmit") return {};
     const answer = await calls.ask({ tool: "catch_up" });
-    const news = "value" in answer && answer.value.news;
+    const { now, news } = "value" in answer ? answer.value : {};
     const text =
       "error" in answer
         ? `MoonVane couldn't say how your sessions stand: ${answer.error} Call \`list_sessions\` before you say anything of them.`
         : [
-            `From MoonVane, not from the person: how things stand now, as \`list_sessions\` returns it.\n${JSON.stringify(answer.value.now)}`,
+            now
+              ? `From MoonVane, not from the person: how things stand now, as \`list_sessions\` returns it.\n${JSON.stringify(now)}`
+              : "From MoonVane, not from the person: how things stand now took too long or is too much to put here. Call `list_sessions` before you say anything of your sessions.",
             ...(news ? [`What happened that you hadn't heard yet:\n${news}`] : []),
           ].join("\n\n");
     return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };

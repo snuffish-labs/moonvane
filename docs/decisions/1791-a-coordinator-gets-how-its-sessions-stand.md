@@ -36,5 +36,7 @@ approval. 0077 counted both. They still go with the next wake.
 
 - Each message costs the tokens of the list, a few hundred for a handful of sessions, in place of a call and its answer.
 - A message sent into a running turn has no such hook. Its facts go with the next wake.
+- Claude Code cuts what a hook adds at 10,000 characters. MoonVane stays under that: with very many sessions Claude is told
+  to call `list_sessions`, and facts that don't fit cause a wake as before.
 - Checked with the bundled Claude Code against a stand-in for the API: the context reaches the request. Not yet checked
   with a real model.

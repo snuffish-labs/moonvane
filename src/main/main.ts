@@ -1133,7 +1133,7 @@ const coordinators = new Coordinators({
         showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
       }
   }),
-  catchUp: (id) => wakes.catchUp(id),
+  catchUp: (id, room) => wakes.catchUp(id, room),
   tookBack: (id) => wakes.tookBack(id),
   leftQueue: (id, error) => wakes.leftQueue(id, error),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),

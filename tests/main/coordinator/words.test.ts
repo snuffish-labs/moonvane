@@ -211,7 +211,7 @@ function launch() {
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
-    catchUp: (id) => wakes.catchUp(id),
+    catchUp: (id, room) => wakes.catchUp(id, room),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
