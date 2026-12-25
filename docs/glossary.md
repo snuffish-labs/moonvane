@@ -19,6 +19,7 @@ do.
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you, or those of several repositories. A repository has at most one ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Decided without you | What a coordinator told a session under your word or a standing rule, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| Demonstration | The Tour's showing of one feature: a few steps played in an example, each with one sentence under it. |
 | Diffs | The part of a review that shows its files one under another, with their lines, comments and drafts. Beside it stand the file list and, in a pull request's review, the context rail. |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
@@ -26,6 +27,7 @@ do.
 | Drawing | A free picture Claude puts on a surface, written as SVG and drawn by MoonVane in role tokens ([decision 0094](decisions/0094-drawings-are-checked-svg.md)). |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
 | Entry | One thing Needs you lists: a session's card, a mention, a failed build, a push to a review, the new comments on a pull request of your own, a question from a chat or what a coordinator decided without you. Each has a kind, says since when it waits and what it is about, and is called the same in the queue, the menu bar and its notification. The last two kinds are quiet: they stand in Needs you, and nothing counts them or tells you of them. |
+| Example | The app itself, running on made-up sessions in a sealed frame inside the Tour. Nothing in it is yours, and it can't reach your work ([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). |
 | Feed | Live data MoonVane reads itself for an open surface, such as the folder's git status, without a turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). |
 | Find box | What ⌘F opens at the top right of a pane: it finds text in that pane, counts and marks each match, and steps through them. |
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
@@ -91,6 +93,7 @@ do.
 | Take back | Ending a message a coordinator sent without you. Your word for it ends, or the standing rule covers nothing more there, and the session is told to do nothing more on it. What it did stays ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
+| Tour | The view that lists every feature MoonVane has and demonstrates each one, in the sidebar's place as Settings is. |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
 | Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). Your answer to a question the coordinator asks you itself is one too ([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)). |
 | Works in | The strip over a coordinator, in the plan strip's place: each folder it works in, with its branch, remote and how many worktrees its sessions have there. Add a folder has it work in one more repository ([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). |

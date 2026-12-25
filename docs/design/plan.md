@@ -1888,6 +1888,65 @@ tracking issue is [#1711](https://github.com/snuffish-labs/moonvane/issues/1711)
 - ✓ **FN3.** Find in the other views, and the guide
   ([#1714](https://github.com/snuffish-labs/moonvane/issues/1714)).
 
+## TR · Tour
+
+A place inside MoonVane that lists every feature and demonstrates each one on example data, for finding features you
+don't know you have. Snuffish asked for it and picked *The real window, playing on example data* from three drawn
+directions on 2026-12-25, with the Tour in the sidebar's place as Settings is. A demonstration plays the app itself in a
+sealed frame, so it can't reach your sessions, files or settings; why and how is in
+[decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md). The tracking issue is
+[#1748](https://github.com/snuffish-labs/moonvane/issues/1748), and it says what the Tour does. TR1 lands alone, TR2 to
+TR4 as one pull request, TR5 and TR6 as one, then TR7. TR8 to TR15 don't depend on each other and land side by side. TR16
+is last.
+
+- ✓ **TR1.** The decision, this plan and the boards `TR-*`
+  ([#1749](https://github.com/snuffish-labs/moonvane/issues/1749)).
+
+- **TR2.** The list of features, and the tests that keep it complete
+  ([#1752](https://github.com/snuffish-labs/moonvane/issues/1752)).
+
+- **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`
+  ([#1753](https://github.com/snuffish-labs/moonvane/issues/1753)).
+
+- **TR4.** Find in the Tour, and every feature in ⌘K, board `TR-find`
+  ([#1754](https://github.com/snuffish-labs/moonvane/issues/1754)).
+
+- **TR5.** Example data the app can load
+  ([#1755](https://github.com/snuffish-labs/moonvane/issues/1755)).
+
+- **TR6.** The example frame, sealed off from your work
+  ([#1756](https://github.com/snuffish-labs/moonvane/issues/1756)).
+
+- **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
+  ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
+
+- **TR8.** Demonstrations of starting a session and working in one
+  ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
+
+- **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
+  ([#1759](https://github.com/snuffish-labs/moonvane/issues/1759)).
+
+- **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
+  ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
+
+- **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
+  ([#1761](https://github.com/snuffish-labs/moonvane/issues/1761)).
+
+- **TR12.** Demonstrations of pull requests
+  ([#1762](https://github.com/snuffish-labs/moonvane/issues/1762)).
+
+- **TR13.** Demonstrations of work items
+  ([#1763](https://github.com/snuffish-labs/moonvane/issues/1763)).
+
+- **TR14.** Demonstrations of finding things, Settings and your iPhone
+  ([#1764](https://github.com/snuffish-labs/moonvane/issues/1764)).
+
+- **TR15.** Mark what you haven't tried and what is new, board `TR-marks`
+  ([#1765](https://github.com/snuffish-labs/moonvane/issues/1765)).
+
+- **TR16.** Every feature demonstrated or explained, and the guide
+  ([#1766](https://github.com/snuffish-labs/moonvane/issues/1766)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -1966,6 +2025,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
+  points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.
 
 - **Klådler lays out vc's panes** (was M1 3b2 and 3b3): vc's session view tells Klådler its panes (id, title, key:
   screens, compare, Live, surfaces, decisions), and Klådler lays them out beside the chat in place of vc's own top bar
