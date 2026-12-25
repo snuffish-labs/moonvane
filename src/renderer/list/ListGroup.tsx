@@ -234,8 +234,6 @@ export function ListRow(props: {
   picked: boolean;
   onFocus: () => void;
   onOpen: () => void;
-  /** A double click, where one click only picks the row. */
-  onDoubleClick?: () => void;
   /** The row's own keys, besides ↵. */
   onKeyDown?: KeyboardEventHandler;
   columns: readonly Column[];
@@ -246,8 +244,7 @@ export function ListRow(props: {
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, marked, number, picked, onFocus, onOpen, onDoubleClick, onKeyDown, columns, cells, body, menu } =
-    props;
+  const { icon, title, marked, number, picked, onFocus, onOpen, onKeyDown, columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
@@ -265,9 +262,6 @@ export function ListRow(props: {
     name.current?.focus();
     name.current?.click();
   };
-  const onCellTwice = (e: MouseEvent) => {
-    if (e.target instanceof Element && e.target.closest("[title]")) onDoubleClick?.();
-  };
   const spans = cells[0] === undefined;
   // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
   const wraps = useContext(Roomy);
@@ -281,15 +275,7 @@ export function ListRow(props: {
     <>
       <span className="kd-list-mark">{icon}</span>
       <span className="kd-list-name" data-spans={spans || undefined}>
-        <button
-          ref={name}
-          type="button"
-          className="kd-list-title"
-          title={title}
-          onClick={onOpen}
-          onDoubleClick={onDoubleClick}
-          {...focus}
-        >
+        <button ref={name} type="button" className="kd-list-title" title={title} onClick={onOpen} {...focus}>
           {marked || title}
           {wraps && <> {numbered}</>}
         </button>
@@ -299,14 +285,7 @@ export function ListRow(props: {
         (c, i) =>
           !(spans && i === 0) && (
             // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; a cell with a tooltip stands over it and hands its click on.
-            <span
-              key={c.name}
-              id={`${id}${i}`}
-              className="kd-list-cell"
-              onClick={onCell}
-              onDoubleClick={onCellTwice}
-              {...shown(c)}
-            >
+            <span key={c.name} id={`${id}${i}`} className="kd-list-cell" onClick={onCell} {...shown(c)}>
               {cells[i]}
             </span>
           ),
