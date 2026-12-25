@@ -157,7 +157,9 @@ function point(el: HTMLElement) {
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
   const drawn = document.elementFromPoint(at.clientX, at.clientY);
   const hit = drawn instanceof HTMLElement && el.contains(drawn) ? drawn : el;
-  const init = { bubbles: true, cancelable: true, composed: true, view: window, ...at };
+  // Lists tell by the place on the screen whether the pointer moved.
+  const screen = { screenX: window.screenX + at.clientX, screenY: window.screenY + at.clientY };
+  const init = { bubbles: true, cancelable: true, composed: true, view: window, ...at, ...screen };
   const pointer = { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true };
   pointAt(hit);
   hit.dispatchEvent(new PointerEvent("pointerover", pointer));
@@ -269,7 +271,7 @@ async function on(name: string, region: string | undefined, mouse: (el: HTMLElem
     // What only the mouse uses, such as a mark on the overview ruler, is called what its tooltip says.
     return within && (called(name, CONTROLS, within) ?? called(name, "[title]", within));
   };
-  mouse(await until(control, `“${name}” wasn't there to click.`));
+  await mouse(await until(control, `“${name}” wasn't there to click.`));
 }
 
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
@@ -283,8 +285,13 @@ async function pressAll(chips: string, keys: KeyMap): Promise<void> {
 
 async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   if ("press" in does) await pressAll(does.press, keys);
-  else if ("click" in does) await on(does.click, does.in, does.twice ? clickTwice : click);
-  else if ("point" in does) await on(does.point, does.in, point);
+  else if ("click" in does) {
+    await on(does.click, does.in, async (el) => {
+      // Nor does it take a click on one.
+      if (el.closest(".kd-band")) await wait(UNREAD_MS);
+      (does.twice ? clickTwice : click)(el);
+    });
+  } else if ("point" in does) await on(does.point, does.in, point);
   else if ("menu" in does) await on(does.menu, does.in, openMenu);
   else if ("select" in does) {
     const { select: text } = does;
