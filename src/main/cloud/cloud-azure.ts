@@ -17,7 +17,8 @@ export async function readAzurePull(
     if (!repo) throw new Error(`${repository} is no repository in Azure DevOps`);
     const pull = await devOps.pullFrom({ ...repo, source: branch, since: openedAt - CLOCKS_APART_MS });
     if (!pull) return { pull: null };
-    return { pull: { number: pull.id, url: `${clone}/pullrequest/${pull.id}`, draft: pull.draft, said: null } };
+    const { id, draft, ended } = pull;
+    return { pull: { number: id, url: `${clone}/pullrequest/${id}`, draft, said: null, ...(ended && { ended }) } };
   } catch (err) {
     return { unread: { kind: "failed", why: err instanceof Error ? err.message : String(err) } };
   }

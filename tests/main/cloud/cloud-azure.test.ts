@@ -22,6 +22,13 @@ it("is the branch's pull request, with its page on Azure DevOps", async () => {
   });
 });
 
+it("says that it was completed or abandoned, and when", async () => {
+  const ended = { how: "merged" as const, at: 4_000_000, into: "main" };
+  expect(await readAzurePull({ pullFrom: async () => ({ id: 482, draft: false, ended }) }, SESSION)).toMatchObject({
+    pull: { ended },
+  });
+});
+
 it("has none before Claude opened one, and says why it couldn't ask", async () => {
   expect(await readAzurePull({ pullFrom: async () => null }, SESSION)).toEqual({ pull: null });
   const signedOut = async () => {

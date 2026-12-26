@@ -75,10 +75,11 @@ describe("readPull", () => {
   const openedAt = Date.parse("2026-12-24T09:00:00Z");
   const session = { repository: "acme/shop-web", branch: "claude/csv-export", openedAt };
   const comment = (login: string, body: string, createdAt: string) => ({ author: { login }, body, createdAt });
-  const answer = (comments: unknown[], createdAt = "2026-12-24T09:05:00Z") =>
+  const answer = (comments: unknown[], createdAt = "2026-12-24T09:05:00Z", over = {}) =>
     JSON.stringify({
       ...{ number: 482, url: "https://github.com/acme/shop-web/pull/482", isDraft: true },
       ...{ author: { login: "me" }, createdAt, comments },
+      ...{ state: "OPEN", mergedAt: null, closedAt: null, baseRefName: "release/2", ...over },
     });
   /** `gh` as a child process that fails with what it wrote to stderr. */
   const failing = (stderr: string, code?: string) => async () => {
@@ -96,7 +97,7 @@ describe("readPull", () => {
     });
     expect(run).toHaveBeenCalledExactlyOnceWith("gh", [
       ...["pr", "view", "claude/csv-export", "--repo", "acme/shop-web"],
-      ...["--json", "number,url,isDraft,author,createdAt,comments"],
+      ...["--json", "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt,baseRefName"],
     ]);
   });
 
@@ -111,6 +112,33 @@ describe("readPull", () => {
       pull: { said: { what: "asks" } },
     });
     expect(await readPull(session, async () => answer([]))).toMatchObject({ pull: { said: null } });
+  });
+
+  it("keeps that it is done through ordinary comments, until it asks", async () => {
+    const done = comment("me", `${DONE_LINE}\nIt exports.`, "2026-12-24T09:14:00Z");
+    const thanks = comment("me", "Nice, thanks!", "2026-12-24T09:20:00Z");
+    const question = comment("me", `${ASKS_LINE}\nWhich separator?`, "2026-12-24T09:30:00Z");
+    expect(await readPull(session, async () => answer([done, thanks]))).toMatchObject({
+      pull: { said: { what: "done", at: Date.parse("2026-12-24T09:14:00Z") } },
+    });
+    expect(await readPull(session, async () => answer([done, thanks, question]))).toMatchObject({
+      pull: { said: { what: "asks" } },
+    });
+    expect(await readPull(session, async () => answer([done, question, thanks]))).toMatchObject({
+      pull: { said: null },
+    });
+  });
+
+  it("says that it was merged or closed, and when", async () => {
+    const at = "2026-12-24T09:58:00Z";
+    const read = (over: object) => readPull(session, async () => answer([], undefined, over));
+    expect(await read({ state: "MERGED", mergedAt: at, closedAt: at })).toMatchObject({
+      pull: { ended: { how: "merged", at: Date.parse(at), into: "release/2" } },
+    });
+    expect(await read({ state: "CLOSED", closedAt: at })).toMatchObject({
+      pull: { ended: { how: "closed", at: Date.parse(at), into: "release/2" } },
+    });
+    expect(await read({ state: "MERGED" })).toMatchObject({ unread: { kind: "failed" } });
   });
 
   it("leaves out a pull request that an earlier branch of the same name had", async () => {

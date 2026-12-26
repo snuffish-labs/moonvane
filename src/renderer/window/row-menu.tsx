@@ -43,7 +43,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     return [
       [
         { label: "Open on claude.ai", onSelect: () => actions.openCloud(s.id) },
-        { label: "Bring home", onSelect: () => actions.bringHome(s.id) },
+        ...(s.merged ? [] : [{ label: "Bring home", onSelect: () => actions.bringHome(s.id) }]),
       ],
       [{ label: "Remove the row", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
     ];
