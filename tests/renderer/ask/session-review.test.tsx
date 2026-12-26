@@ -7,12 +7,19 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionReview } from "../../../src/renderer/ask/SessionReview.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { clickInLine, codeLine, commentOnLine, cursorLine, selectLines } from "../../helpers/code-lines.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 beforeAll(keepFocus);
-beforeEach(() => void vi.stubGlobal("matchMedia", windowOf(false)));
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", windowOf(false));
+  // Range has no layout in jsdom: what is selected is where the pane is.
+  Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
+});
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -70,7 +77,6 @@ async function open(session: Pick<ReturnType<typeof running>, "claude">, over: P
     revert: () => Promise.reject(new Error("No revert")),
     open: () => Promise.reject(new Error("No editor")),
     onChat,
-    mac: true,
     ...over,
   };
   const view = render(<SessionReview {...props} />);
@@ -91,7 +97,7 @@ async function open(session: Pick<ReturnType<typeof running>, "claude">, over: P
 
 const at = () => document.activeElement ?? document.body;
 const press = (key: string, over = {}) => act(() => void fireEvent.keyDown(at(), { key, ...over }));
-const cmdL = () => press("l", { metaKey: true });
+const cmdL = () => press("l", { ctrlKey: true });
 const under = (lines = "lines 2–3") => screen.getByRole("region", { name: `Ask Claude about ${lines}` });
 const noBox = () => expect(screen.queryByRole("region", { name: /^Ask Claude about/ })).toBeNull();
 const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Ask about/ });
@@ -99,6 +105,7 @@ const ask = (question: string) => {
   fireEvent.change(box(), { target: { value: question } });
   press("Enter");
 };
+const chipOf = (name: RegExp) => screen.getByRole("button", { name }).querySelector(".kd-kbd")?.textContent;
 const drafts = () => screen.queryAllByText(/^You · draft/).map((el) => el.closest("article")?.textContent);
 /** The number of the line the box stands under. */
 const lineOver = () =>
@@ -186,6 +193,31 @@ describe("⌘L in a session's Review", () => {
     );
   });
 
+  it.each(NEW_KEYS)("asks and asks more with its key changed to %s, which every chip shows", async (key) => {
+    bindKeys({ "session.message": key });
+    const press = (key: string) => act(() => pressKey(key, at(), { mac: false }));
+    const chip = keyText(key, false);
+    const session = running();
+    const { onChat } = await open(session);
+    selectLines(2, 3);
+    fireEvent.mouseUp(document);
+    await waitFor(() => expect(screen.getByRole("contentinfo").textContent).toContain(`${chip}ask Claude`));
+    expect(chipOf(/^Ask/)).toBe(chip);
+    press("Mod+L");
+    noBox();
+    press(key);
+    ask("Why not round it?");
+    session.starts();
+    session.writes("The lines are whole.");
+    session.ends();
+    expect(chipOf(/^Ask more/)).toBe(chip);
+    press("Mod+L");
+    expect(within(under()).queryByRole("textbox")).toBeNull();
+    press(key);
+    expect(document.activeElement).toBe(box());
+    expect(onChat).not.toHaveBeenCalled();
+  });
+
   it("goes to the chat from outside the code and from an empty question, not from one with words", async () => {
     const { onChat } = await open(running());
     screen.getByRole("button", { name: "Whole session" }).focus();
@@ -228,10 +260,6 @@ describe("⌘L in a session's Review", () => {
 });
 
 describe("asking with the mouse", () => {
-  // Range has no layout in jsdom: what is selected is where the pane is.
-  beforeEach(() => {
-    Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
-  });
   const rightClick = (line: number) =>
     fireEvent.contextMenu(codeLine(line)?.querySelector(".kd-diff-code") as Element, { button: 2 });
 
@@ -253,7 +281,7 @@ describe("asking with the mouse", () => {
     rightClick(4);
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
       "Comment on this line",
-      "Ask Claude about this line⌘L",
+      "Ask Claude about this lineCtrlL",
       "Open in editor at this line",
       "Copy line",
       "Revert this change…",
@@ -372,7 +400,7 @@ describe("what was said of lines in a session's Review", () => {
         stopped={false}
         sessionId="s"
         link="link"
-        {...{ diff, ask: asked, onAskShown, onChat: vi.fn(), send: vi.fn(), mac: true }}
+        {...{ diff, ask: asked, onAskShown, onChat: vi.fn(), send: vi.fn() }}
         newer={async () => 0}
         reviewed={async () => undefined}
         lines={async () => []}

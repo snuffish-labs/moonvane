@@ -3,11 +3,14 @@
 
 import { useSyncExternalStore } from "react";
 import type { ShortcutId } from "../shared/default-keys.js";
-import { fitsMenu, isBare, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
+import { editsText, fitsMenu, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
 import { isMac, typing } from "./keys.js";
 
 declare global {
-  /** The keys as they were bound when the window was made, from its preload. */
+  /**
+   * The keys as they were bound when the window was made, from its preload. The answer panel and a phone's page have
+   * none, since they show no key that can change.
+   */
   var moonvaneKeys: KeyMap;
 }
 
@@ -40,10 +43,22 @@ function subscribe(tell: () => void): () => void {
   return () => listeners.delete(tell);
 }
 
-/** Whether a press is the shortcut's key. One that types a letter or a sign never is, in a text field. */
+/** Whether a press is the shortcut's key. One that types or deletes never is, in a text field. */
 export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean {
   const key = now().keys[id];
-  return keyOf(e, mac) === key && !(isBare(key) && typing(e.target));
+  return keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
+}
+
+/** Whether a press is any shortcut's key: what a text field lets through, though it keeps the keys that move in it. */
+export function isBound(e: KeyboardEvent, mac = isMac()): boolean {
+  const key = keyOf(e, mac);
+  return key !== null && !(editsText(key) && typing(e.target)) && Object.values(now().keys).includes(key);
+}
+
+/** What a press does, of a view's `acts` by their shortcuts, as `isKey` says. */
+export function actOf<T>(e: KeyboardEvent, acts: Partial<Record<ShortcutId, T>>, mac = isMac()): T | undefined {
+  const id = (Object.keys(acts) as ShortcutId[]).find((one) => isKey(e, one, mac));
+  return id && acts[id];
 }
 
 /** `isKey` for a shortcut of the application menu, which the page answers to only when the menu can't have its key. */

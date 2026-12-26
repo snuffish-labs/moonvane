@@ -14,6 +14,9 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { ONLINE } from "./no-outbox.js";
 
 afterEach(cleanup);
@@ -647,25 +650,26 @@ it("makes the details 240 to 480px wide with their divider, wider to the left, a
   expect(width()).toBe("300px");
 });
 
+const build: ExplainedBuild = {
+  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: null },
+  ...{ pipeline: "web", items: [9012], branch: "feature/fast-search", commit: "abc123" },
+  finished: new Date(NOW - 25 * 60_000).toISOString(),
+  url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
+  step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs" },
+  cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
+};
+const anna = { name: "Anna L." };
+const asks = {
+  ...{ id: 7, author: anna, text: { format: "markdown" as const, text: "In which language?" } },
+  ...{ created: new Date(NOW - 7_200_000).toISOString(), edited: false },
+};
+const thread: Discussion = {
+  ...{ ...KEY, project: "Payments", type: "Task", title: "Search is slow", comments: [asks], waits: "you" },
+  ...{ with: anna, comment: { id: 7, author: anna, text: "In which language?", created: asks.created } },
+  ...{ url: thin.url, mention: null },
+};
+
 describe("what of it waits for you", () => {
-  const build: ExplainedBuild = {
-    ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: null },
-    ...{ pipeline: "web", items: [9012], branch: "feature/fast-search", commit: "abc123" },
-    finished: new Date(NOW - 25 * 60_000).toISOString(),
-    url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
-    step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs" },
-    cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
-  };
-  const anna = { name: "Anna L." };
-  const asks = {
-    ...{ id: 7, author: anna, text: { format: "markdown" as const, text: "In which language?" } },
-    ...{ created: new Date(NOW - 7_200_000).toISOString(), edited: false },
-  };
-  const thread: Discussion = {
-    ...{ ...KEY, project: "Payments", type: "Task", title: "Search is slow", comments: [asks], waits: "you" },
-    ...{ with: anna, comment: { id: 7, author: anna, text: "In which language?", created: asks.created } },
-    ...{ url: thin.url, mention: null },
-  };
   const withIt = (over: Partial<ComponentProps<typeof WorkItemPage>>, sessions: SessionEntry[] = []) =>
     show(async () => thin, null, sessions, null, over);
   const fields = () => screen.getAllByRole("textbox").length;
@@ -761,5 +765,125 @@ describe("what of it waits for you", () => {
     expect(foot?.textContent).toContain("Sgo to the session");
     expect(foot?.textContent).not.toContain("start with Claude");
     expect(screen.queryByRole("button", { name: /Draft with Claude/ })).toBeNull();
+  });
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const old = (letter: string) => fireEvent.keyDown(document.body, { key: letter });
+  const says = (name: RegExp) => screen.getAllByRole("button", { name }).map((b) => b.textContent);
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("starts a session", async () => {
+    bindKeys({ "devops.start": key });
+    const { onStart } = loaded(thin);
+    await screen.findByText("This item is only a title so far.");
+    expect(says(/^Start with Claude/)[0]).toBe(`Start with Claude${chip}`);
+    expect(foot()).toContain(`${chip}start with Claude`);
+    old("s");
+    expect(onStart).not.toHaveBeenCalled();
+    pressNew();
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(KEY);
+  });
+
+  it("shows the details, the history and the criteria's check", async () => {
+    bindKeys({ "devops.details": key });
+    const { items } = loaded(full);
+    await screen.findByText("Try the card again.");
+    const details = screen.getByRole("button", { name: /^Details/ });
+    expect(details.textContent).toBe(`Details${chip}`);
+    old("d");
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    pressNew();
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    bindKeys({ "devops.history": key });
+    expect(says(/what changed$|what changed/)).toEqual([`Show what changed${chip}`]);
+    expect(foot()).toContain(`${chip}history`);
+    old("h");
+    expect(items.history).not.toHaveBeenCalled();
+    pressNew();
+    expect(items.history).toHaveBeenCalledOnce();
+    expect(says(/^Close/)).toEqual([`Close${chip}`]);
+    bindKeys({ "devops.criteria": key });
+    expect(says(/^Check the criteria/)).toEqual([`Check the criteria${chip}`]);
+    // One that runs is kept for the next page of the item.
+    items.check.mockRejectedValue(new Error("no"));
+    old("c");
+    expect(items.check).not.toHaveBeenCalled();
+    pressNew();
+    expect(items.check).toHaveBeenCalledOnce();
+    await screen.findByText(/couldn't check the criteria/);
+  });
+
+  it("edits the text", async () => {
+    bindKeys({ "devops.edit": key });
+    const onEditing = vi.fn();
+    show(async () => full, null, [], null, { onEditing });
+    await screen.findByText("Try the card again.");
+    expect(says(/^Edit the description/)).toEqual([`Edit the description${chip}`]);
+    expect(foot()).toContain(`${chip}edit the text`);
+    old("i");
+    expect(onEditing).not.toHaveBeenCalled();
+    pressNew();
+    expect(onEditing).toHaveBeenCalled();
+  });
+
+  it("opens where the item can go", async () => {
+    bindKeys({ "devops.move": key });
+    loaded(full);
+    await screen.findByText("Try the card again.");
+    expect(says(/^New/)).toEqual([`New${chip}`]);
+    expect(foot()).toContain(`${chip}move`);
+    old("m");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    pressNew();
+    expect(await screen.findByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("reads the item again", async () => {
+    bindKeys({ "devops.refresh": key });
+    const read = vi.fn().mockRejectedValueOnce(new Error("503")).mockResolvedValue(full);
+    show(read);
+    await screen.findByRole("button", { name: /^Try again/ });
+    expect(says(/^Try again/)).toEqual([`Try again${chip}`]);
+    fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+    expect(read).toHaveBeenCalledOnce();
+    pressNew();
+    await screen.findByText("Try the card again.");
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("fixes its failed build and opens the log", async () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    bindKeys({ "devops.start": key });
+    const onFix = vi.fn();
+    show(async () => thin, null, [], null, { builds: [build], onFix });
+    await screen.findByText("The error path logs them.");
+    expect(says(/^Fix the build in a session/)[0]).toBe(`Fix the build in a session${chip}`);
+    old("s");
+    expect(onFix).not.toHaveBeenCalled();
+    pressNew();
+    expect(onFix).toHaveBeenCalledOnce();
+    bindKeys({ "devops.log": key });
+    old("o");
+    expect(opened).not.toHaveBeenCalled();
+    pressNew();
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  it("says Not now to the comment that waits", async () => {
+    bindKeys({ "devops.notNow": key });
+    const onSetAside = vi.fn();
+    show(async () => thin, null, [], null, { thread, onSetAside });
+    await screen.findByRole("region", { name: "Anna L. asks you" });
+    expect(says(/^Not now/)).toEqual([`Not now${chip}`]);
+    old("x");
+    expect(onSetAside).not.toHaveBeenCalled();
+    pressNew();
+    expect(onSetAside).toHaveBeenCalledOnce();
   });
 });

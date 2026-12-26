@@ -40,7 +40,9 @@ type Place =
   | "iterations"
   | "own pull"
   | "answer"
+  | "session answer"
   | "my work"
+  | "old item"
   | "sprint"
   | "all items"
   | "discussions"
@@ -95,13 +97,22 @@ const fixed = (
 ): Row => ({ keys, name, at, why, holds });
 
 const EVERYWHERE = ["everywhere"] as const;
-const DEVOPS = ["my work", "sprint", "all items", "discussions", "work item"] as const;
+/** DevOps' lists, with the panel of the picked item beside them. */
+const ITEMS = ["my work", "sprint", "all items"] as const;
+/** `old item`: the open row of one that nobody has touched for a month, which has keys of its own. */
+const DEVOPS = [...ITEMS, "old item", "discussions", "work item"] as const;
 const COORDINATOR = ["coordinator", "rules", "landing", "notes"] as const;
 /** Where a key acts on the shown session: its chat, its Review tab, and the sidebar beside them. */
 const SESSION = ["session", "review", "sidebar", ...COORDINATOR] as const;
+/** Your own pull request stands over its session, and these go on. */
+const OVER_SESSION = [...SESSION, "own pull"] as const;
 const DIFFS = ["review", "cloud review", "files", "own pull"] as const;
 const PULL = ["files", "overview", "threads", "iterations"] as const;
 const LISTS = ["sidebar", "history", "pulls", ...DEVOPS] as const;
+/** Where a discussion of an item can be answered. */
+const ANSWERS = [...ITEMS, "discussions", "work item"] as const;
+/** The box under a line in Files, where the review's motions go on. */
+const MOTIONS = ["files", "answer"] as const;
 /** G is ⇧G, the last row or line, and g waits for another. */
 const ENDS = ["G", "Shift+G"];
 
@@ -145,7 +156,13 @@ const everywhere: Row[] = [
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
   fixed("app", "Esc", "Leave the text field", EVERYWHERE),
   fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, DevOps", [...LISTS, "tour"]),
-  fixed("two", "gg / G", "Go to the list's first or last row", LISTS, ENDS),
+  fixed(
+    "two",
+    "gg / G",
+    "Go to the list's first or last row",
+    [...LISTS, "overview", "threads", "iterations", "own pull"],
+    ENDS,
+  ),
   fixed("together", "L / H", "Step into a workspace's sessions in the sidebar or History's preview, or back out", [
     "sidebar",
     "history",
@@ -203,11 +220,11 @@ const pulls: Row[] = [
 
 const session: Row[] = [
   change("session.review", "Show the Review tab, or the session", SESSION),
-  change("session.rename", "Rename the session", SESSION),
-  change("session.done", "Mark the session done, or not done", [...SESSION, ...PULL]),
+  change("session.rename", "Rename the session", OVER_SESSION),
+  change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),
-  change("session.handoff", "Hand off to a new session", SESSION),
-  change("session.terminal", "Go on with the session in a terminal", SESSION),
+  change("session.handoff", "Hand off to a new session", OVER_SESSION),
+  change("session.terminal", "Go on with the session in a terminal", OVER_SESSION),
   change("handoff.save", "Save the handoff, in the handoff sheet", ["handoff"]),
   fixed("go", "⌘↵", "Start the next session, in the handoff sheet", ["handoff"]),
   fixed("go", "⌥↵", "Add a phase, in the New plan sheet", ["plan"]),
@@ -215,7 +232,7 @@ const session: Row[] = [
   change("plan.save", "Save the plan, in the New plan sheet", ["plan"]),
   fixed("go", "⌘↵", "Draft the plan or start phase 1, in the New plan sheet", ["plan"]),
   change("subagents.stop", "Stop every running subagent, in the subagents panel", ["subagents"]),
-  change("session.archive", "Archive the session", [...SESSION, ...PULL]),
+  change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
   change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),
   fixed("app", "Esc", "Keep the session, when Archive asks", ["archive"]),
@@ -301,9 +318,12 @@ const review: Row[] = [
   change(
     "session.message",
     "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more",
-    ["review"],
+    ["review", "session answer"],
   ),
-  change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", ["answer"]),
+  change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", [
+    "answer",
+    "session answer",
+  ]),
   change(
     "session.message",
     "Go to the chat's message box, in a session's Review, from outside the code or from an empty question",
@@ -333,15 +353,15 @@ const pull: Row[] = [
   fixed("go", "⇧⌘↵", "Finish review: your drafts, your vote and Post (⌘↵ too)", PULL),
   fixed("app", "Esc", "Back to the pull requests; in zen mode, out of it first", PULL),
   change("pull.chapter", "Go to the open chapter in the file tree, in Files", ["files"]),
-  fixed("two", "]] / [[", "Open the next or previous chapter in the file tree", ["files"]),
-  fixed("two", "]c / [c", "Next or previous change, across the files", ["files"]),
-  fixed("two", "]t / [t", "Next or previous thread", ["files"]),
-  fixed("two", "]s / [s", "Next or previous suggestion of Claude's", ["files"]),
-  fixed("two", "]f / [f", "Next or previous file", ["files"]),
-  fixed("two", "gg / G", "Top or bottom of the file the focus is in", ["files"], ENDS),
-  fixed("two", "gd", "Peek at the definition of a name in the diff; again, of the next name on the line", ["files"]),
+  fixed("two", "]] / [[", "Open the next or previous chapter in the file tree", MOTIONS),
+  fixed("two", "]c / [c", "Next or previous change, across the files", MOTIONS),
+  fixed("two", "]t / [t", "Next or previous thread", MOTIONS),
+  fixed("two", "]s / [s", "Next or previous suggestion of Claude's", MOTIONS),
+  fixed("two", "]f / [f", "Next or previous file", MOTIONS),
+  fixed("two", "gg / G", "Top or bottom of the file the focus is in", MOTIONS, ENDS),
+  fixed("two", "gd", "Peek at the definition of a name in the diff; again, of the next name on the line", MOTIONS),
   fixed("go", "↵ / ⇧↵", "In a peek, go to the definition, or list the name's uses in the pull request", ["files"]),
-  fixed("two", "zc / zo", "Fold or open the change the focus is in", ["files"]),
+  fixed("two", "zc / zo", "Fold or open the change the focus is in", MOTIONS),
   change("pull.zen", "Zen mode: hide the sidebar, the file tree and the context rail, or show them again", PULL),
   fixed("together", "[ / ]", "Step through the filters, in Threads", ["threads"]),
   fixed("go", "↵", "Open the step or the file in Files, in Overview", ["overview"]),
@@ -375,18 +395,18 @@ const devops: Row[] = [
     "Start a session from the work item, fix its failed build, or go to the session that is open",
     DEVOPS,
   ),
-  change("devops.reply", "Write in the discussion, on a work item's page and in Threads", ["work item", "discussions"]),
+  change("devops.reply", "Write in the discussion, on a work item's page and in Threads", ANSWERS),
   fixed("typed", "@", "Name someone, in a comment on a work item", DEVOPS),
   fixed("typed", "#", "Link a work item, in a comment on one", DEVOPS),
   fixed("typed", "!", "Link a pull request, in a comment on a work item", DEVOPS),
   change("devops.move", "Move the work item to another state or sprint, from its page or the board", [
+    ...ITEMS,
+    "old item",
     "work item",
-    "sprint",
-    "my work",
   ]),
-  change("devops.draft", "Have Claude draft a reply, in Threads", ["discussions"]),
+  change("devops.draft", "Have Claude draft a reply, in Threads", [...ITEMS, "discussions"]),
   change("devops.earlier", "Show or hide the earlier messages of a long discussion, in Threads", ["discussions"]),
-  change("devops.editDraft", "Edit Claude's draft, on a work item's page and in Threads", ["work item", "discussions"]),
+  change("devops.editDraft", "Edit Claude's draft, on a work item's page and in Threads", ANSWERS),
   change("devops.edit", "Edit the text of the work item, on its page", ["work item"]),
   fixed(
     "app",
@@ -399,7 +419,7 @@ const devops: Row[] = [
   change(
     "devops.notNow",
     "Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page",
-    ["discussions", "work item"],
+    ANSWERS,
   ),
   fixed("app", "PgUp / PgDn", "Scroll the picked discussion, in Threads", ["discussions"]),
   fixed("app", "Esc", "Leave the work item for what it was opened from", ["work item"]),
@@ -408,14 +428,14 @@ const devops: Row[] = [
   ]),
   change("devops.details", "Show or hide a work item's details, in a narrow window", ["work item"]),
   change("devops.history", "Show or hide a work item's history, on its page", ["work item"]),
-  change("devops.standUp", "Write your stand-up, in My work", ["my work"]),
+  change("devops.standUp", "Write your stand-up, in My work", ["my work", "old item"]),
   change("devops.log", "Open the log of the failed build, in My work and on a work item's page", [
     "my work",
     "work item",
   ]),
-  fixed("together", "L / H", "Open a row in place, or close it, in My work", ["my work"]),
-  change("devops.keep", "Keep the open item that nobody has touched for over a month, in My work", ["my work"]),
-  fixed("together", "B / X", "Move that item to the backlog, or close it, on a sheet you send", ["my work"]),
+  fixed("together", "L / H", "Open a row in place, or close it, in My work", ["my work", "old item"]),
+  change("devops.keep", "Keep the open item that nobody has touched for over a month, in My work", ["old item"]),
+  fixed("together", "B / X", "Move that item to the backlog, or close it, on a sheet you send", ["old item"]),
   change("devops.outbox", "Open the waiting changes sheet (Outbox), when changes wait to go out", DEVOPS),
   change("devops.tasks", "Have Claude suggest the tasks of an item that has none, in Sprint", ["sprint"]),
   change("devops.board", "Show the sprint as a board, or as a list, in Sprint", ["sprint"]),
@@ -477,13 +497,6 @@ export const TABS: readonly { title: Tab; rows: readonly Row[]; sub?: { title: s
   { title: "DevOps", rows: devops },
   { title: "Space", rows: space },
 ];
-
-/** The tabs whose views don't read the key map yet (decision 1997): their keys are fixed until then. */
-const LATER: readonly Tab[] = ["Needs you", "PRs", "Session", "Coordinator", "Surface", "Review", "DevOps"];
-
-/** Whether a shortcut stands in a tab that can't be changed yet. */
-export const isLater = (id: ShortcutId): boolean =>
-  TABS.some(({ title, rows }) => LATER.includes(title) && rows.some((r) => r.id === id));
 
 /** Whether two places are ever the same one. Space's next key is its alone. */
 function meet(a: Place, b: Place): boolean {

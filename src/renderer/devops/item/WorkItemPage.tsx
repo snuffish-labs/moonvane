@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
@@ -30,10 +31,10 @@ import { type KeyHint, KeysFooter } from "../../../ui/components/KeysFooter.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../../ui/sheet-open.js";
+import { actOf, isKey, useKeys } from "../../bound-keys.js";
 import { ageOf } from "../../clock.js";
 import { errorText } from "../../error-text.js";
 import { Findable } from "../../find/Findable.js";
-import { modKey, windowKey } from "../../keys.js";
 import { PullLink } from "../../linked.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { usePanelSize } from "../../panel-size.js";
@@ -42,7 +43,7 @@ import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { sessionFor, sessionsOf } from "../groups.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
-import { isOurs } from "../ours.js";
+import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { WorkBand, when } from "../WorkBand.js";
@@ -249,9 +250,10 @@ function standingOf(item: WorkItemDetails): { title: string; note?: string } | n
   };
 }
 
-/** What Claude did about the criteria, and the button that has it check them. `keyed`: the page answers to C. */
+/** What Claude did about the criteria, and the button that has it check them. `keyed`: the page answers to its key. */
 function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; keyed: boolean }) {
   const { pull, found, running, error, ask } = checked;
+  const chips = useKeys(mac);
   const says = running
     ? `Claude is holding the criteria against !${running}…`
     : found
@@ -264,7 +266,7 @@ function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; key
         {says}
       </p>
       {ask && (
-        <Button variant="secondary" {...(keyed && { kbd: "C" })} onClick={ask}>
+        <Button variant="secondary" {...(keyed && { kbd: chips("devops.criteria") })} onClick={ask}>
           {found ? "Check again" : "Check the criteria"}
         </Button>
       )}
@@ -402,6 +404,7 @@ function Details(
   } & Shown,
 ) {
   const { item, failed, onOpen } = props;
+  const chips = useKeys(mac);
   const { related, branches, pulls, morePulls, attachments } = item;
   const [, ...sprint] = item.sprint.split("\\");
   const facts: [string, string | null][] = [
@@ -478,7 +481,7 @@ function Details(
       <Section title="History">
         <Button
           variant="secondary"
-          {...(props.keyed && { kbd: "H" })}
+          {...(props.keyed && { kbd: chips("devops.history") })}
           aria-expanded={props.history}
           onClick={props.onHistory}
         >
@@ -623,7 +626,7 @@ function foldKey(e: KeyboardEvent, page: HTMLElement | null): boolean {
   return pressed.length > 0;
 }
 
-/** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
+/** What of the item couldn't be read, if anything. `keyed`: the refresh key reads it again here. */
 export function ReadFailed(props: {
   shown: ReturnType<typeof useItem>;
   now: number;
@@ -632,8 +635,9 @@ export function ReadFailed(props: {
   id?: number;
 }) {
   const { item, at, error, again } = props.shown;
+  const chips = useKeys(mac);
   const tryAgain = (
-    <Button variant="secondary" {...(props.keyed && { kbd: modKey(mac, "R") })} onClick={again}>
+    <Button variant="secondary" {...(props.keyed && { kbd: chips("devops.refresh") })} onClick={again}>
       Try again
     </Button>
   );
@@ -667,22 +671,23 @@ const FACTS = { usual: 300, min: 240, max: 480 };
 type Here = {
   builds: readonly ExplainedBuild[];
   onFix: (build: ExplainedBuild) => void;
-  /** S fixes the last build that failed, unless a session is open for the item. */
+  /** Fixes the last build that failed, unless a session is open for the item. */
   fix: (() => void) | null;
   /** The comment that waits for your answer. */
   asked: ReactNode;
   says: string | null;
 };
 
-/** The page's first button, which S presses. */
-const First = ({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null | undefined }) =>
-  fix ? (
-    <Button variant="primary" kbd="S" onClick={fix}>
+/** The page's first button, which the key that starts a session presses. */
+function First({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null | undefined }) {
+  const chips = useKeys(mac);
+  if (!fix) return <StartButton item={item} />;
+  return (
+    <Button variant="primary" kbd={chips("devops.start")} onClick={fix}>
       Fix the build in a session
     </Button>
-  ) : (
-    <StartButton item={item} />
   );
+}
 
 /** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
 function ItemBody(
@@ -709,6 +714,7 @@ function ItemBody(
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory, here } = props;
+  const chips = useKeys(mac);
   const { item, error } = shown;
   const { organization, id } = props.id;
   const facts = usePanelSize("devops-item", FACTS);
@@ -748,7 +754,12 @@ function ItemBody(
                     <span>{item.state}</span>
                     <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
                     <InDevOps item={item} />
-                    <Button variant="quiet" {...(main && { kbd: "D" })} aria-expanded={details} onClick={onDetails}>
+                    <Button
+                      variant="quiet"
+                      {...(main && { kbd: chips("devops.details") })}
+                      aria-expanded={details}
+                      onClick={onDetails}
+                    >
                       Details
                     </Button>
                   </div>
@@ -839,18 +850,19 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
   const hasSession = sessionFor(open, useClaude().sessions) !== undefined;
   const description = item?.description ?? null;
   const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
+  const chips = useKeys(mac);
   const hints: KeyHint[] = [
-    [["S"], hasSession ? "go to the session" : "start with Claude"],
+    [[chips("devops.start")], hasSession ? "go to the session" : "start with Claude"],
     ...(folds
       ? ([
           [["→", "←"], "unfold, fold"],
           [["⇧→"], "unfold all"],
         ] as KeyHint[])
       : []),
-    ...(!item?.readOnly ? [[["R"], "reply"] as KeyHint] : []),
-    ...(item?.readOnly !== "any" ? [[["M"], "move"] as KeyHint] : []),
-    ...(edits ? [[["I"], "edit the text"] as KeyHint] : []),
-    [["H"], "history"],
+    ...(!item?.readOnly ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
+    ...(item?.readOnly !== "any" ? [[[chips("devops.move")], "move"] as KeyHint] : []),
+    ...(edits ? [[[chips("devops.edit")], "edit the text"] as KeyHint] : []),
+    [[chips("devops.history")], "history"],
     [["Esc"], "back"],
   ];
   return <KeysFooter className="kd-work-foot" hints={hints} />;
@@ -881,10 +893,10 @@ function useHere(props: ForYou & { item: OpenItem; now: number; drafting: Drafti
     answers,
     /** Not now, for Claude's draft to have. */
     notNow: drafted && notNow ? { notNow } : {},
-    keys: {
-      ...(fix && { s: fix }),
-      ...(last && { o: () => window.open(logUrl(last), "_blank", "noopener") }),
-      ...(notNow && { x: notNow }),
+    acts: {
+      ...(fix && { "devops.start": fix }),
+      ...(last && { "devops.log": () => void window.open(logUrl(last), "_blank", "noopener") }),
+      ...(notNow && { "devops.notNow": notNow }),
     },
     here: (reply: ReactNode): Here => ({
       ...{ builds, fix, onFix },
@@ -948,7 +960,7 @@ export function WorkItemPage(
     waited.current = mine;
   }, [mine, again]);
   const { offline, expired } = useKept(shown, props);
-  const { keys: hereKeys, here, answers, notNow } = useHere(props);
+  const { acts: hereActs, here, answers, notNow } = useHere(props);
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
@@ -967,31 +979,38 @@ export function WorkItemPage(
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
   useLayoutEffect(() => {
-    const keys = {
+    const fixed: Record<string, () => void> = {
       ...(edits?.conflict && { Enter: () => onEditing(() => undefined) }),
       Escape: onBack,
-      c: () => checked?.ask?.(),
-      d: () => setDetails((shown) => !shown),
-      h: onHistory,
-      s: () => start(props.item),
-      ...hereKeys,
-      m: () => move.current?.click(),
-      w: () => outbox.waiting.length > 0 && outbox.list(),
-      i: () => {
+    };
+    const acts: Partial<Record<ShortcutId, () => void>> = {
+      "devops.criteria": () => checked?.ask?.(),
+      "devops.details": () => setDetails((shown) => !shown),
+      "devops.history": onHistory,
+      "devops.start": () => start(props.item),
+      ...hereActs,
+      "devops.move": () => move.current?.click(),
+      "devops.outbox": () => outbox.waiting.length > 0 && outbox.list(),
+      "devops.edit": () => {
         edits?.at.current?.focus();
         edits?.at.current?.click();
       },
     };
     const handlesEnter = (e: KeyboardEvent) =>
       e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button") !== null;
-    const reloads = (e: KeyboardEvent) => windowKey(e, mac) === "r" && !e.defaultPrevented && !sheetOpen(root.current);
+    const reloads = (e: KeyboardEvent) =>
+      isKey(e, "devops.refresh", mac) && !e.defaultPrevented && !sheetOpen(root.current);
+    const actFor = (e: KeyboardEvent) => {
+      if (e.repeat || !pressedIn(e, root.current)) return undefined;
+      return actOf(e, acts, mac) ?? (isOurs(e, root.current) ? fixed[e.key] : undefined);
+    };
     const onKey = (e: KeyboardEvent) => {
       // On a button or a link ↵ is its own.
       if (handlesEnter(e)) return;
       if (foldKey(e, root.current)) return e.preventDefault();
-      if (reloads(e)) again();
-      else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]?.();
-      else return;
+      const act = reloads(e) ? again : actFor(e);
+      if (!act) return;
+      act();
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);

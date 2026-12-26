@@ -20,10 +20,11 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, windowKey } from "../keys.js";
-import { type AskBoxProps, useAskLines } from "./ask-lines.js";
+import { isMac, modKey } from "../keys.js";
+import { type AskBoxProps, type AskKey, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
@@ -52,17 +53,23 @@ const verdictOf = (e: KeyboardEvent): Verdict | null =>
   (e.metaKey || e.ctrlKey) && e.key === "Enter" ? (e.shiftKey ? "changes" : "approve") : null;
 
 /** The keys that act on selected code, while some is. */
-export const selectionKeys = (mac: boolean, ask: boolean): [string, string][] => [
-  ["C", "comment on the selection"],
-  ...(ask ? [[modKey(mac, "L"), "ask Claude"] satisfies [string, string]] : []),
+export const selectionKeys = (chips: Chips, mac: boolean, ask: AskKey | undefined): [string, string][] => [
+  [chips("review.comment"), "comment on the selection"],
+  ...(ask ? [[chips(ask), "ask Claude"] satisfies [string, string]] : []),
   [modKey(mac, "C"), "copy"],
   ["Esc", "let go"],
 ];
 
 /** What the review's foot lists; `ask` where the session can be asked about code. */
-function hintsFor(mac: boolean, ask: boolean, selecting: boolean, inLines: boolean): KeyHint[] {
-  if (selecting) return selectionKeys(mac, ask).map(([k, what]): KeyHint => [[k], what]);
-  return [...shellKeys(mac), [[modKey(mac, "L")], ask && inLines ? "ask Claude" : "chat"]];
+function hintsFor(
+  chips: Chips,
+  mac: boolean,
+  ask: AskKey | undefined,
+  selecting: boolean,
+  inLines: boolean,
+): KeyHint[] {
+  if (selecting) return selectionKeys(chips, mac, ask).map(([k, what]): KeyHint => [[k], what]);
+  return [...shellKeys(chips), [[chips("session.message")], ask && inLines ? "ask Claude" : "chat"]];
 }
 
 type Loaded =
@@ -168,7 +175,7 @@ const Errors = ({ of }: { of: (string | null)[] }) =>
       ),
   );
 
-/** ⌘L, while the review shows and no sheet is over it: in the code it asks about it, anywhere else it goes to the chat. */
+/** The message box's key, while the review shows and no sheet is over it: in the code it asks about it, anywhere else it goes to the chat. */
 function useAskKey(props: {
   shown: boolean;
   mac: boolean;
@@ -184,7 +191,7 @@ function useAskKey(props: {
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (windowKey(e, mac) !== "l" || sheetOpen()) return;
+      if (!isKey(e, "session.message", mac) || sheetOpen()) return;
       e.preventDefault();
       const { root, onAsk, onChat } = latest.current;
       const lines = onAsk ? linesToAsk(root.current) : null;
@@ -216,6 +223,7 @@ export function ReviewView(props: ReviewProps) {
     askBox,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useSplit();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
@@ -338,6 +346,7 @@ export function ReviewView(props: ReviewProps) {
   const asking = useAskLines({
     files,
     box: askBox && ((box) => askBox({ ...box, changed, onGo })),
+    key: "session.message",
     onDraft: (d) => setDrafts([...drafts, d]),
     refocus,
   });
@@ -422,15 +431,15 @@ export function ReviewView(props: ReviewProps) {
     if (file) toggle(file);
   };
   const root = useRef<HTMLElement>(null);
-  const shell = useShell(root, diffs, toggleAt);
+  const shell = useShell(root, diffs, toggleAt, mac);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e) || asking.onKey(e) || commentOnSelection(e, pane.current, write)) return;
+    if (letGo(e) || asking.onKey(e) || commentOnSelection(e, pane.current, write, mac)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
     finishWithKey(e, verdict);
   };
-  useAskKey({ shown, mac, root, onAsk: asking.onAsk, onChat });
+  useAskKey({ shown, mac, root, onAsk: asking.ask?.open, onChat });
 
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
@@ -541,7 +550,7 @@ export function ReviewView(props: ReviewProps) {
                 acts={{
                   onToggle: toggle,
                   onWrite: write,
-                  onAsk: asking.onAsk,
+                  ask: asking.ask,
                   onAdd: (d) => {
                     setDrafts([...drafts, d]);
                     write(null);
@@ -567,7 +576,7 @@ export function ReviewView(props: ReviewProps) {
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={hintsFor(mac, asking.onAsk !== undefined, selecting, inLines)} />
+          <KeysFooter hints={hintsFor(chips, mac, asking.ask?.key, selecting, inLines)} />
         </>
       )}
     </section>

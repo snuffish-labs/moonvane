@@ -1,5 +1,6 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { MenuAction, MenuTop } from "../../ui/components/Menu.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { sessionFor } from "./groups.js";
 import { useClaude, useStart } from "./with-claude.js";
@@ -8,6 +9,7 @@ import { useClaude, useStart } from "./with-claude.js";
 export function useRowMenu(onError: (message: string) => void) {
   const { sessions } = useClaude();
   const start = useStart();
+  const chips = useKeys();
   return (opts: {
     item: WorkItemKey & { state: string; url: string };
     onOpen: () => void;
@@ -22,10 +24,10 @@ export function useRowMenu(onError: (message: string) => void) {
           { label: "Open", keys: "↵", onSelect: onOpen },
           {
             label: openSession ? "Go to the session" : "Start with Claude",
-            keys: "S",
+            keys: chips("devops.start"),
             onSelect: () => start(item),
           },
-          { label: "Move", keys: "M", onSelect: onMove },
+          { label: "Move", keys: chips("devops.move"), onSelect: onMove },
         ],
         [
           {

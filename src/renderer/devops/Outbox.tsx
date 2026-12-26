@@ -6,6 +6,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge, OutboxBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { CALLED, type Editing } from "./item/Edit.js";
@@ -133,10 +134,11 @@ export function OutboxBand(props: {
   onList: () => void;
 }) {
   const { waiting, offline, signInRefused = false, now, onList } = props;
+  const chips = useKeys();
   const held = heldOf(waiting);
   const [first] = held;
   const button = (says: string) => (
-    <Button variant="secondary" kbd="W" onClick={onList}>
+    <Button variant="secondary" kbd={chips("devops.outbox")} onClick={onList}>
       {says}
     </Button>
   );
@@ -158,7 +160,7 @@ export function OutboxBand(props: {
             count > 0 && !wrong ? (
               button(waits)
             ) : (
-              <Button variant="secondary" kbd={modKey(isMac(), "R")} onClick={offline.onRetry}>
+              <Button variant="secondary" kbd={chips("devops.refresh")} onClick={offline.onRetry}>
                 Try again
               </Button>
             )

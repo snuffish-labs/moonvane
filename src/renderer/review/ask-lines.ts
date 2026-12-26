@@ -3,8 +3,15 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { type DraftComment, lastLine, type Spot } from "./comments.js";
+
+/** The shortcut that asks: in a session's review it is the message box's own, since both go to the same Claude. */
+export type AskKey = "pull.ask" | "session.message";
+
+/** The way to ask about lines, from beside a selection and a line's menu, and the shortcut that does the same. */
+export type AskAct = { open: (lines: Spot) => void; key: AskKey };
 
 type LinesAt = (from: number, to: number) => string[] | null;
 
@@ -93,10 +100,11 @@ export function useAskLines(props: {
   files: readonly FileDiff[];
   /** Draws the box; none where there is no session to ask. */
   box: ((props: AskBoxProps) => ReactNode) | undefined;
+  key: AskKey;
   onDraft: (draft: DraftComment) => void;
   refocus: () => void;
 }) {
-  const { files, box, onDraft, refocus } = props;
+  const { files, box, key, onDraft, refocus } = props;
   const [at, setAt] = useState<Spot | null>(null);
   const [text, setText] = useState("");
   const [writing, setWriting] = useState(true);
@@ -169,16 +177,16 @@ export function useAskLines(props: {
     refocus: () => (at ? setAsks((n) => n + 1) : refocus()),
     open,
     /** `open`, where there is a session to ask. */
-    onAsk: box && open,
+    ask: box && { open, key },
     /** Opens it on what was said of lines that read `code` then; it closes again when they turn out to read otherwise. */
     openAgain: (lines: Spot, code: string | null) => {
       read.current = code?.split("\n") ?? null;
       setAt(lines);
       write(false);
     },
-    /** C in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
+    /** Its key in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
     onKey: (e: KeyboardEvent): boolean => {
-      if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+      if (!isKey(e.nativeEvent, "pull.commentAnswer") || typing(e.target)) return false;
       const under = (e.target as Element).closest(".kd-ask-under");
       if (!under) return false;
       e.preventDefault();

@@ -1,6 +1,7 @@
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import type { Chips } from "../bound-keys.js";
 import { cursorRow, fieldProps, inCode } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 
@@ -49,6 +50,7 @@ export function opener(
 /** The groups of board B2 for a file row. */
 export function fileMenu(
   f: FileDiff,
+  chips: Chips,
   c: { viewed: boolean; onOpen: (() => void) | undefined; onCopy: () => void; onToggleViewed: () => void },
 ): MenuAction[][] {
   return [
@@ -57,7 +59,7 @@ export function fileMenu(
       ...(c.onOpen ? [{ label: "Open in editor", disabled: f.status === "deleted", onSelect: c.onOpen }] : []),
       { label: "Copy path", onSelect: c.onCopy },
     ],
-    [{ label: c.viewed ? "Mark not viewed" : "Mark viewed", keys: "V", onSelect: c.onToggleViewed }],
+    [{ label: c.viewed ? "Mark not viewed" : "Mark viewed", keys: chips("review.viewed"), onSelect: c.onToggleViewed }],
   ];
 }
 

@@ -48,6 +48,10 @@ for you.
   and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key. On a Mac, also ⌥
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
+- **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
+  shortcut works outside one. You press `handoff.save`, `plan.save` and `review.suggest` while you type, so they can't
+  have such a key.
+
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit
   with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
 
@@ -56,8 +60,7 @@ for you.
   message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
-more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, Review and DevOps can't be changed yet
-([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)).
+more than one press.
 
 ## Everywhere
 
@@ -109,27 +112,27 @@ more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, 
 | ⌘↵ | Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session | |
 | ↵ | Deny, from the note | |
 | J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
-| S | Skip to the next card | |
-| O | Open the log of the open failed build | |
-| E | Edit the briefs a coordinator proposes, or show all of a long change | |
+| S | Skip to the next card | `queue.skip` |
+| O | Open the log of the open failed build | `queue.log` |
+| E | Edit the briefs a coordinator proposes, or show all of a long change | `briefs.edit` |
 | 1–9 | Pick a question's option | |
-| ⇧R | Pick the recommended option | |
-| U | Undo the last answer while it waits to send | |
-| X | Not now, to a mention | |
-| / | Go to the filters | |
+| ⇧R | Pick the recommended option | `question.recommended` |
+| U | Undo the last answer while it waits to send | `queue.undo` |
+| X | Not now, to a mention | `queue.notNow` |
+| / | Go to the filters | `queue.filters` |
 
 ## PRs
 
 | Keys | Does | Id |
 | --- | --- | --- |
 | ↵ | Start the review, or work through the comments on your own | |
-| A | Review the whole pull request, where ↵ shows only what was pushed since your review | |
-| N | Go to the next one to review | |
-| V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | |
-| / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | |
-| R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | |
-| S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | |
-| M | Merge your own that is ready, once you confirm it | |
+| A | Review the whole pull request, where ↵ shows only what was pushed since your review | `pulls.whole` |
+| N | Go to the next one to review | `pulls.next` |
+| V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | `pulls.view` |
+| / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | `pulls.find` |
+| R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | `pulls.sync` |
+| S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | `pulls.start` |
+| M | Merge your own that is ready, once you confirm it | `pulls.merge` |
 | L / H | Open the row or folded group, or close the row, then fold its group | |
 | Esc | Go back to the work item or session whose link led here | |
 
@@ -137,53 +140,53 @@ more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, 
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ⇧⌘R | Show the Review tab, or the session | |
-| ⌘R | Rename the session | |
-| ⌘D | Mark the session done, or not done | |
-| ⇧⌘A | Show the subagents | |
-| ⇧⌘H | Hand off to a new session | |
-| ⇧⌘E | Go on with the session in a terminal | |
-| ⌘S | Save the handoff, in the handoff sheet | |
+| ⇧⌘R | Show the Review tab, or the session | `session.review` |
+| ⌘R | Rename the session | `session.rename` |
+| ⌘D | Mark the session done, or not done | `session.done` |
+| ⇧⌘A | Show the subagents | `session.subagents` |
+| ⇧⌘H | Hand off to a new session | `session.handoff` |
+| ⇧⌘E | Go on with the session in a terminal | `session.terminal` |
+| ⌘S | Save the handoff, in the handoff sheet | `handoff.save` |
 | ⌘↵ | Start the next session, in the handoff sheet | |
 | ⌥↵ | Add a phase, in the New plan sheet | |
 | ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet | |
-| ⌘S | Save the plan, in the New plan sheet | |
+| ⌘S | Save the plan, in the New plan sheet | `plan.save` |
 | ⌘↵ | Draft the plan or start phase 1, in the New plan sheet | |
-| ⌘. | Stop every running subagent, in the subagents panel | |
-| ⌘⌫ | Archive the session | |
+| ⌘. | Stop every running subagent, in the subagents panel | `subagents.stop` |
+| ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
-| E | Archive once the turn ends, when Archive asks | |
+| E | Archive once the turn ends, when Archive asks | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
 | ↑ ↓ | Step through messages you sent | |
-| ⌘L | Focus the message box | |
-| Q | Write a note on the text selected in the chat | |
+| ⌘L | Focus the message box | `session.message` |
+| Q | Write a note on the text selected in the chat | `session.note` |
 | ↵ | Attach the note to the message | |
 | ⌘↵ | Send the note now, by itself | |
-| ⌘. | Stop Claude | |
-| R | Start a session that stopped again | |
+| ⌘. | Stop Claude | `session.stop` |
+| R | Start a session that stopped again | `session.restart` |
 
 ## Coordinator
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| E | Edit the briefs a coordinator proposes | |
+| E | Edit the briefs a coordinator proposes | `briefs.edit` |
 | ⌘↵ | Start the sessions a coordinator proposes | |
 | ↵ | Reply to the session that asks, or open the one shown, under a coordinator's turn | |
-| ⇧R | Make a standing rule of a session's question, under a coordinator's turn | |
-| ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn | |
-| U | Take back what a coordinator decided last without you | |
+| ⇧R | Make a standing rule of a session's question, under a coordinator's turn | `coordinator.makeRule` |
+| ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn | `coordinator.raiseShare` |
+| U | Take back what a coordinator decided last without you | `coordinator.takeBack` |
 | ↵ | Stop the session that works on it, when Take back asks | |
-| E | Let that session end its turn first, when Take back asks | |
+| E | Let that session end its turn first, when Take back asks | `coordinator.takeBackLater` |
 | Esc | Don't take it back, when Take back asks | |
-| ⇧A | Add a folder a coordinator works in | |
-| A | Add a standing rule, on a coordinator's Rules | |
+| ⇧A | Add a folder a coordinator works in | `coordinator.addFolder` |
+| A | Add a standing rule, on a coordinator's Rules | `rules.add` |
 | ⌘↵ | Open Landing, once all of a coordinator's sessions are done | |
 | ⌘↵ | Push a coordinator's sessions in this order, on its Landing | |
 | J / K | Move the picked session down or up the order, on a coordinator's Landing | |
-| C | Commit what a session left uncommitted, on a coordinator's Landing | |
-| E | Edit the note you are on, on a coordinator's Notes | |
-| N | Write a note, on a coordinator's Notes | |
+| C | Commit what a session left uncommitted, on a coordinator's Landing | `landing.commit` |
+| E | Edit the note you are on, on a coordinator's Notes | `notes.edit` |
+| N | Write a note, on a coordinator's Notes | `notes.add` |
 
 ## Surface
 
@@ -192,7 +195,7 @@ A [DSL surface](dsl-surfaces.md) in a session.
 | Keys | Does | Id |
 | --- | --- | --- |
 | 1–9 | Pick option 1–9 | |
-| ⇧R | Accept recommended option | |
+| ⇧R | Accept recommended option | `question.recommended` |
 | ⌘↵ | Send surface reply | |
 | Esc | Leave comment or edit mode | |
 
@@ -204,22 +207,22 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | --- | --- | --- |
 | J / K | Next or previous change, across the files, in Review and Cloud review | |
 | [ / ] | Previous or next file, in Review and Cloud review | |
-| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter | |
+| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter | `review.viewed` |
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in | |
 | Home / End | Go to the file list's first or last row | |
 | ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list | |
-| / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears | |
-| ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | |
-| ⌘B | Hide or show the file tree | |
-| C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | |
+| / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears | `review.filter` |
+| ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | `review.filterToo` |
+| ⌘B | Hide or show the file tree | `review.tree` |
+| C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | `review.comment` |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select | |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
-| ⌘G | Suggest a change to the new lines, in a comment box | |
-| W | Wrap the file's diff lines, or unwrap them | |
-| R | Show the newest, once files have changed under a session's Review | |
-| ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more | |
-| C | Turn Claude's answer to a question about lines into your comment on them | |
-| ⌘L | Go to the chat's message box, in a session's Review, from outside the code or from an empty question | |
+| ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
+| W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
+| R | Show the newest, once files have changed under a session's Review | `review.newest` |
+| ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more | `session.message` |
+| C | Turn Claude's answer to a question about lines into your comment on them | `pull.commentAnswer` |
+| ⌘L | Go to the chat's message box, in a session's Review, from outside the code or from an empty question | `session.message` |
 | ⌘↵ | Approve the changes, in a session's Review | |
 | ⇧⌘↵ | Request changes, in a session's Review | |
 
@@ -229,17 +232,17 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) | |
-| N | Go to Claude's next suggestion | |
-| A | Add the suggestion to your review | |
-| E | Edit the suggestion before you add it | |
-| X | Discard the suggestion; in Threads, resolve the thread | |
+| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) | `pull.goTo` |
+| N | Go to Claude's next suggestion | `pull.nextSuggestion` |
+| A | Add the suggestion to your review | `pull.addSuggestion` |
+| E | Edit the suggestion before you add it | `pull.editSuggestion` |
+| X | Discard the suggestion; in Threads, resolve the thread | `pull.discard` |
 | ↵ | Comment on the selection or the cursor's line | |
-| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | |
-| ⌘\ | Hide or show the context rail | |
+| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | `pull.ask` |
+| ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |
-| ⇧C | Go to the open chapter in the file tree, in Files | |
+| ⇧C | Go to the open chapter in the file tree, in Files | `pull.chapter` |
 | ]] / [[ | Open the next or previous chapter in the file tree | |
 | ]c / [c | Next or previous change, across the files | |
 | ]t / [t | Next or previous thread | |
@@ -249,19 +252,19 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | gd | Peek at the definition of a name in the diff; again, of the next name on the line | |
 | ↵ / ⇧↵ | In a peek, go to the definition, or list the name's uses in the pull request | |
 | zc / zo | Fold or open the change the focus is in | |
-| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again | |
+| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again | `pull.zen` |
 | [ / ] | Step through the filters, in Threads | |
 | ↵ | Open the step or the file in Files, in Overview | |
 | J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview | |
-| N | Show only what was pushed since you looked, in Overview | |
-| S | Start with the riskiest file, or go on where you left off, in Overview | |
-| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | |
+| N | Show only what was pushed since you looked, in Overview | `pull.onlyNew` |
+| S | Start with the riskiest file, or go on where you left off, in Overview | `pull.start` |
+| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | `pull.reply` |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations | |
 | F / T | Pick the pushes to compare from and to, in Iterations | |
-| A | Show every change again, in Iterations | |
-| ⇧⌘R | Ask for re-review, on your own pull request | |
+| A | Show every change again, in Iterations | `pull.everyChange` |
+| ⇧⌘R | Ask for re-review, on your own pull request | `ownPull.askAgain` |
 | N / J / K | Move to the next or previous open thread, on your own pull request | |
-| R | Reply to the picked thread, on your own pull request | |
+| R | Reply to the picked thread, on your own pull request | `ownPull.reply` |
 | ↵ | Act on the picked thread, on your own pull request | |
 
 ## DevOps
@@ -269,39 +272,39 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | Keys | Does | Id |
 | --- | --- | --- |
 | ↵ | Open the work item | |
-| S | Start a session from the work item, fix its failed build, or go to the session that is open | |
-| R | Write in the discussion, on a work item's page and in Threads | |
+| S | Start a session from the work item, fix its failed build, or go to the session that is open | `devops.start` |
+| R | Write in the discussion, on a work item's page and in Threads | `devops.reply` |
 | @ | Name someone, in a comment on a work item | |
 | # | Link a work item, in a comment on one | |
 | ! | Link a pull request, in a comment on a work item | |
-| M | Move the work item to another state or sprint, from its page or the board | |
-| D | Have Claude draft a reply, in Threads | |
-| P | Show or hide the earlier messages of a long discussion, in Threads | |
-| E | Edit Claude's draft, on a work item's page and in Threads | |
-| I | Edit the text of the work item, on its page | |
+| M | Move the work item to another state or sprint, from its page or the board | `devops.move` |
+| D | Have Claude draft a reply, in Threads | `devops.draft` |
+| P | Show or hide the earlier messages of a long discussion, in Threads | `devops.earlier` |
+| E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |
+| I | Edit the text of the work item, on its page | `devops.edit` |
 | → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them | |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items | |
-| N | Go to the next discussion that waits for you, in Threads | |
-| X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page | |
+| N | Go to the next discussion that waits for you, in Threads | `devops.nextDiscussion` |
+| X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page | `devops.notNow` |
 | PgUp / PgDn | Scroll the picked discussion, in Threads | |
 | Esc | Leave the work item for what it was opened from | |
-| C | Have Claude check a work item's acceptance criteria against its pull request | |
-| D | Show or hide a work item's details, in a narrow window | |
-| H | Show or hide a work item's history, on its page | |
-| U | Write your stand-up, in My work | |
-| O | Open the log of the failed build, in My work and on a work item's page | |
+| C | Have Claude check a work item's acceptance criteria against its pull request | `devops.criteria` |
+| D | Show or hide a work item's details, in a narrow window | `devops.details` |
+| H | Show or hide a work item's history, on its page | `devops.history` |
+| U | Write your stand-up, in My work | `devops.standUp` |
+| O | Open the log of the failed build, in My work and on a work item's page | `devops.log` |
 | L / H | Open a row in place, or close it, in My work | |
-| Y | Keep the open item that nobody has touched for over a month, in My work | |
+| Y | Keep the open item that nobody has touched for over a month, in My work | `devops.keep` |
 | B / X | Move that item to the backlog, or close it, on a sheet you send | |
-| W | Open the waiting changes sheet (Outbox), when changes wait to go out | |
-| T | Have Claude suggest the tasks of an item that has none, in Sprint | |
-| B | Show the sprint as a board, or as a list, in Sprint | |
+| W | Open the waiting changes sheet (Outbox), when changes wait to go out | `devops.outbox` |
+| T | Have Claude suggest the tasks of an item that has none, in Sprint | `devops.tasks` |
+| B | Show the sprint as a board, or as a list, in Sprint | `devops.board` |
 | H / L | Go to the column on the left or right, on the board | |
 | [ / ] | Go to the sprint before or after, in Sprint | |
-| V | Group the sprint and pick what it shows, in Sprint | |
-| / | Go to the find field, in All items or from a sprint without items | |
-| V | Pick the order and whether done items show, in All items | |
-| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again | |
+| V | Group the sprint and pick what it shows, in Sprint | `devops.sprintView` |
+| / | Go to the find field, in All items or from a sprint without items | `devops.find` |
+| V | Pick the order and whether done items show, in All items | `devops.itemsView` |
+| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again | `devops.refresh` |
 
 ## Space
 

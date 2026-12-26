@@ -5,9 +5,10 @@ import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { SETTLE_MS } from "../item/WorkItemPage.js";
-import { isOurs } from "../ours.js";
+import { pressedIn } from "../ours.js";
 import { dayOf } from "./words.js";
 
 /** A discussion longer than this folds, but for its last comments. */
@@ -92,12 +93,12 @@ function InShort({ count, reading, said, again }: { count: number } & ReturnType
   );
 }
 
-/** P unfolds them. */
+/** Their key unfolds them. */
 function useKey(root: RefObject<HTMLElement | null>, onOpen: () => void) {
   // On the window: the focus can be in the list or the discussion.
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "p" || e.repeat || !isOurs(e, root.current)) return;
+      if (e.repeat || !isKey(e, "devops.earlier") || !pressedIn(e, root.current)) return;
       e.preventDefault();
       onOpen();
     };
@@ -123,7 +124,7 @@ export function Earlier(props: {
   return (
     <>
       <li className="kd-thread-earlier">
-        <Button variant="quiet" kbd="P" aria-expanded={open} onClick={onOpen}>
+        <Button variant="quiet" kbd={useKeys()("devops.earlier")} aria-expanded={open} onClick={onOpen}>
           {open ? "Hide" : "Show"} {comments.length} earlier messages
         </Button>
         <span className="kd-item-mono">since {dayOf(comments[0].created, now)}</span>

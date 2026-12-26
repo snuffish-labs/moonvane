@@ -15,6 +15,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { isBound, isKey, useKeys } from "../bound-keys.js";
 import {
   FileLinkContext,
   FilePlaceContext,
@@ -24,12 +25,12 @@ import {
 } from "../chat/Markdown.js";
 import { groupTurns, type ToolCall, type Turn, toolInput, toolResults } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
-import { isMac, modKey, typing } from "../keys.js";
-import type { AskBoxProps } from "../review/ask-lines.js";
+import { typing } from "../keys.js";
+import type { AskBoxProps, AskKey } from "../review/ask-lines.js";
 import { linesOf, type Spot } from "../review/comments.js";
 import { questionOf, questionText } from "../review/question.js";
 import type { SessionClient } from "../session/session-client.js";
-import { AskedTurn, type AskedTurnProps, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "./AskedTurn.js";
+import { AskedTurn, type AskedTurnProps, nameOf, QueuedQuestion, textOf, Waits } from "./AskedTurn.js";
 
 type AskUnderProps = AskBoxProps & {
   claude: SessionClient;
@@ -105,14 +106,15 @@ const nameLines = (at: Spot) =>
 /** What the box says of where it is: a pull request's review, or the review of a session that works on the code. */
 const WORDS = {
   // The banner over a pull request's review says when its session has stopped.
-  pull: { place: "Files", note: "only you see it", reads: "branch", stopped: null },
+  pull: { place: "Files", note: "only you see it", reads: "branch", stopped: null, key: "pull.ask" },
   session: {
     place: "Review",
     note: "a turn in this session's chat",
     reads: "code",
     stopped: "Claude isn't running, so nothing can be asked.",
+    key: "session.message",
   },
-} as const;
+} as const satisfies Record<string, { key: AskKey } & Record<string, unknown>>;
 
 export function AskUnder(props: AskUnderProps) {
   const { claude, stopped, at, code, onGo, text, onText, onWriting, takesFocus, asks, onDraft, onClose, onChat } =
@@ -146,18 +148,18 @@ export function AskUnder(props: AskUnderProps) {
     onText("");
     onWriting(false);
   };
-  // From an empty question ⌘L goes on to the session's chat.
+  const words = WORDS[onChat ? "session" : "pull"];
+  // From an empty question its key goes on to the session's chat.
   const more = writing && text.trim() === "" && onChat ? onChat : () => onWriting(true);
   const onKeyDown = (e: KeyboardEvent) => {
-    const act = keyOf(e, { send, close: onClose, more });
+    const act = keyOf(e, words.key, { send, close: onClose, more });
     if (act) e.preventDefault();
-    // The review's own letters (V, N, A) are typed in the question; its ⌘ keys still act, but for the ones that send the
-    // review.
-    if (act || (typing(e.target) && (e.key === "Enter" || (!e.metaKey && !e.ctrlKey)))) e.stopPropagation();
+    // The review's and the window's keys still act, but for those that type in the question or send the review.
+    const types = e.key === "Enter" || (!e.metaKey && !e.ctrlKey && !isBound(e.nativeEvent));
+    if (act || (typing(e.target) && types)) e.stopPropagation();
     act?.();
   };
 
-  const words = WORDS[onChat ? "session" : "pull"];
   const lines = nameLines(at);
   return (
     <FileLinkContext.Provider value={onGo}>
@@ -232,7 +234,7 @@ export function AskUnder(props: AskUnderProps) {
               claude.send({ type: "interrupt" });
               box.current?.focus();
             }}
-            {...{ live, writing, stopped, onClose }}
+            {...{ live, writing, stopped, onClose, askKey: words.key }}
           />
         </section>
       </FilePlaceContext.Provider>
@@ -252,18 +254,25 @@ function Actions(props: {
   live: boolean;
   writing: boolean;
   stopped: boolean | undefined;
+  askKey: AskKey;
 }) {
-  const { onDraft, onMore, waits, onStop, onClose, live, writing, stopped } = props;
+  const { onDraft, onMore, waits, onStop, onClose, live, writing, stopped, askKey } = props;
+  const chips = useKeys();
   return (
     <span className="kd-ask-under-actions">
       {onDraft && (
-        // C is a letter of the question while one is written.
-        <Button variant="secondary" {...(writing ? {} : { kbd: "C" })} data-ask-comment="" onClick={onDraft}>
+        // Its key can be a letter of the question while one is written.
+        <Button
+          variant="secondary"
+          {...(writing ? {} : { kbd: chips("pull.commentAnswer") })}
+          data-ask-comment=""
+          onClick={onDraft}
+        >
           Turn into comment
         </Button>
       )}
       {!writing && !waits && (
-        <Button variant="secondary" kbd={modKey(isMac(), "L")} disabled={stopped} onClick={onMore}>
+        <Button variant="secondary" kbd={chips(askKey)} disabled={stopped} onClick={onMore}>
           Ask more
         </Button>
       )}
@@ -291,8 +300,8 @@ type Acts = Record<"send" | "close" | "more", () => void>;
  * What a key does in the box. ↵ on a button presses it, and one that ends a composed letter sends nothing. ⌘↵ sends the
  * question too, as it adds the comment in the box next to it.
  */
-function keyOf(e: KeyboardEvent, acts: Acts): (() => void) | null {
-  if (isAskKey(e)) return acts.more;
+function keyOf(e: KeyboardEvent, askKey: AskKey, acts: Acts): (() => void) | null {
+  if (isKey(e.nativeEvent, askKey)) return acts.more;
   const isSend = typing(e.target) && e.key === "Enter" && !e.nativeEvent.isComposing;
   if (isSend && !e.altKey && !e.shiftKey) return acts.send;
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;

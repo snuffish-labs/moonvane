@@ -1,6 +1,7 @@
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Waiting } from "../../shared/cards.js";
+import { chipsNow } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 
 export type QueueAnswer = CardAnswer | { surfaceReply: string };
@@ -53,7 +54,10 @@ export function useOutbox(
       latest.current.outbox.hold(item, answer).then(
         (wait) => {
           if (wait === null) return failed(`Not sent: the card in ${where} was already answered or closed.`);
-          if (wait > 0) return setSaid(`Your answer goes to ${where} in ${wait / 1000} seconds. U undoes it.`);
+          if (wait > 0)
+            return setSaid(
+              `Your answer goes to ${where} in ${wait / 1000} seconds. ${chipsNow()("queue.undo")} undoes it.`,
+            );
           // It leaves right away, and this line is about that, so it stays.
           if (about.current?.item === item) about.current = null;
           setSaid(`Your answer went to ${where}.`);

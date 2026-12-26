@@ -683,7 +683,7 @@ describe("asking for re-review (plan M6, YP7)", () => {
     open(synced([pull({ id: 1801 })]), undefined, { askReReview });
     const view = await screen.findByRole("region", { name: "Your PR !1801" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
-    fireEvent.keyDown(view, { key: "R", shiftKey: true, metaKey: true });
+    fireEvent.keyDown(view, { key: "R", shiftKey: true, ctrlKey: true });
     const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of !1801" });
     expect(sheet.textContent).toContain("Azure DevOps tells Jonas B, Anna L");
     const note = within(sheet).getByRole("textbox", { name: "The note to the reviewers" }) as HTMLTextAreaElement;

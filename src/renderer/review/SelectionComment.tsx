@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { isMac, modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
+import type { AskAct } from "./ask-lines.js";
 import { type Spot, wholeLines } from "./comments.js";
 import { selectedRange } from "./range.js";
 
@@ -25,14 +26,12 @@ function placeOf(diffs: HTMLElement, button: { width: number; height: number }):
 }
 
 /**
- * Comment (C), and Ask (⌘L) where there is a session to ask, beside the code selected in the diffs they stand in, once
- * the mouse lets the selection go (RX20, AQ4).
+ * Comment, and Ask where there is a session to ask, beside the code selected in the diffs they stand in, once the mouse
+ * lets the selection go (RX20, AQ4).
  */
-export function SelectionComment(props: {
-  onWrite: (spot: Spot) => void;
-  onAsk?: ((lines: Spot) => void) | undefined;
-}) {
-  const { onWrite, onAsk } = props;
+export function SelectionComment(props: { onWrite: (spot: Spot) => void; ask?: AskAct | undefined }) {
+  const { onWrite, ask } = props;
+  const chips = useKeys();
   const host = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const shown = place !== null;
@@ -85,16 +84,21 @@ export function SelectionComment(props: {
   return (
     // Laid out unseen while nothing is selected, so its size is known when it is placed.
     <div ref={host} className="kd-review-selection" style={place ?? { top: 0, left: 0, visibility: "hidden" }}>
-      <Button variant="secondary" kbd="C" onMouseDown={(e) => e.preventDefault()} onClick={take(onWrite)}>
+      <Button
+        variant="secondary"
+        kbd={chips("review.comment")}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={take(onWrite)}
+      >
         Comment
       </Button>
-      {onAsk && (
+      {ask && (
         <Button
           variant="secondary"
-          kbd={modKey(isMac(), "L")}
+          kbd={chips(ask.key)}
           onMouseDown={(e) => e.preventDefault()}
           // A question is about lines, which Claude is given whole.
-          onClick={take((spot) => onAsk(wholeLines(spot)))}
+          onClick={take((spot) => ask.open(wholeLines(spot)))}
         >
           Ask
         </Button>

@@ -4,7 +4,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { clock } from "../clock.js";
 import { errorText } from "../error-text.js";
 
@@ -66,7 +67,8 @@ export function Newer(props: {
 }) {
   const { since, writing, onShow, refocus } = props;
   const isNewer = since !== null && "files" in since && since.files > 0;
-  useSingleKey(isNewer && !writing, "r", onShow);
+  const chips = useKeys();
+  useShortcut(isNewer && !writing, "review.newest", onShow);
   if (since && "error" in since)
     return (
       <p className="kd-review-error" role="alert">
@@ -83,7 +85,7 @@ export function Newer(props: {
       </p>
       <Button
         variant="primary"
-        kbd="R"
+        kbd={chips("review.newest")}
         disabled={writing}
         onClick={() => {
           onShow();

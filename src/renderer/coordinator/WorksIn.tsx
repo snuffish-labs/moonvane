@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorksIn as Place } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
@@ -88,6 +89,7 @@ export function WorksIn(props: {
   onTab: (tab: CoordinatorTab) => void;
 }) {
   const { id, folders, starting, tab, onTab } = props;
+  const chips = useKeys();
   const paths = folders.map(({ folder }) => folder);
   const places = usePlaces(id, paths);
   const [refused, setRefused] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function WorksIn(props: {
         asking.current = false;
       });
   }, [id]);
-  useSingleKey(!starting, "⇧a", add);
+  useShortcut(!starting, "coordinator.addFolder", add);
   useEffect(() => {
     if (starting) return;
     const onKey = (e: KeyboardEvent) => {
@@ -139,7 +141,7 @@ export function WorksIn(props: {
             />
           ))}
         </div>
-        <Button variant="quiet" kbd="⇧A" onClick={add}>
+        <Button variant="quiet" kbd={chips("coordinator.addFolder")} onClick={add}>
           Add a folder
         </Button>
         <TabList label="Coordinator" items={COORDINATOR_TABS} shown={tab} onShow={onTab} variant="underline" kbd="⇥" />

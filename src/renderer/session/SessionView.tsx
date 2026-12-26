@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
+import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { splitFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
@@ -16,7 +17,6 @@ import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
-import { isMac, windowKey } from "../keys.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
@@ -181,17 +181,16 @@ export function SessionView({
     [sessionId, client, toggleMaximized],
   );
 
-  // Focus composer on Mod+L and interrupt on Mod+. when this session view is visible.
+  // The keys that go to the message box and stop Claude, while this session view is visible.
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || sheetOpen()) return;
-      const key = windowKey(e, isMac());
-      if (key === "l") {
+      if (isKey(e, "session.message")) {
         e.preventDefault();
         uncoverChat();
         setFocusSignal((n) => n + 1);
-      } else if (key === "." && snap.state.busy) {
+      } else if (isKey(e, "session.stop") && snap.state.busy) {
         e.preventDefault();
         client.send({ type: "interrupt" });
       }

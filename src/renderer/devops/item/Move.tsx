@@ -14,6 +14,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
@@ -85,7 +86,7 @@ export async function lettingGo(
 
 const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
 
-/** The button that M opens to where an item can go (boards item-move, sprint-board-move). */
+/** The button that opens to where an item can go (boards item-move, sprint-board-move). */
 export function MoveMenu(props: {
   /** What the button says. */
   children?: ReactNode;
@@ -102,6 +103,7 @@ export function MoveMenu(props: {
   onClosed: () => void;
 }) {
   const { children, items, button, disabled, controlled, load, onPick, onClosed } = props;
+  const chips = useKeys();
   const [open, setOpen] = useState(controlled !== undefined);
   const [choices, setChoices] = useState<Choices | null>(null);
   // Only what the menu that is open now asked for counts.
@@ -177,7 +179,7 @@ export function MoveMenu(props: {
       {button && (
         <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
           {children}
-          <Kbd keys="M" />
+          <Kbd keys={chips("devops.move")} />
         </MenuTrigger>
       )}
       <MenuContent

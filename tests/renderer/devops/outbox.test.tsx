@@ -4,9 +4,12 @@ import type { Held, KnownItem, Unsent, Work, WorkItemDetails } from "@moonvane/a
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { details, html } from "./work-item-details.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -330,4 +333,23 @@ it("formats non-Error failures from onChange with errorText", () => {
     />,
   );
   expect(onError).toHaveBeenCalledWith("Couldn't read what waits to go out: broken");
+});
+
+it.each(NEW_KEYS)("opens the list of what waits, on its page too, on a key changed to %s", (key) => {
+  for (const opened of [false, true]) {
+    bindKeys({ "devops.outbox": key });
+    show([unsent("a", reply("Later"))], { opened });
+    expect(screen.getByRole("button", { name: /^1 waits to go out/ }).textContent).toContain(keyText(key, false));
+    fireEvent.keyDown(document.body, { key: "w" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pressKey(key, document.body, { mac: false });
+    expect(screen.getByRole("dialog", { name: "Waits to go out" })).toBeTruthy();
+    cleanup();
+  }
+});
+
+it.each(NEW_KEYS)("shows a refresh key changed to %s while you are offline", async (key) => {
+  bindKeys({ "devops.refresh": key });
+  show([], { opened: true });
+  expect((await screen.findByRole("button", { name: /^Try again/ })).textContent).toContain(keyText(key, false));
 });

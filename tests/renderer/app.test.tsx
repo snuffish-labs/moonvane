@@ -22,8 +22,9 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
-import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
+import { DEFAULT_SETTINGS, vimOf } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
+import { NEW_KEYS, pressKey } from "../helpers/press-key.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -1083,7 +1084,17 @@ describe("a coordinator's tabs", () => {
   });
 
   it("keep what you typed in the message box, which Ctrl+L goes back to", async () => {
-    await onRules();
+    let bind: (key: string) => void = () => undefined;
+    const vim = vimOf(DEFAULT_SETTINGS);
+    await onRules(
+      {},
+      {
+        onVimKeys: (fn) => {
+          bind = (key) => fn({ ...vim, keys: { ...DEFAULT_KEYS, "session.message": key } });
+          return () => undefined;
+        },
+      },
+    );
     await press("Home");
     await act(async () => void fireEvent.click(tab("Conversation")));
     fireEvent.change(box() as HTMLElement, { target: { value: "And the footer" } });
@@ -1092,6 +1103,15 @@ describe("a coordinator's tabs", () => {
     expect(shownTab()).toBe("Conversation");
     await waitFor(() => expect(document.activeElement).toBe(box()));
     expect(box()?.value).toBe("And the footer");
+    // On its changed key alone.
+    for (const key of NEW_KEYS) {
+      act(() => bind(key));
+      await act(async () => void fireEvent.click(tab("Rules")));
+      await act(async () => pressKey("Mod+L", document.body, { mac: false }));
+      expect(shownTab()).toBe("Rules");
+      await act(async () => pressKey(key, document.body, { mac: false }));
+      expect(shownTab()).toBe("Conversation");
+    }
   });
 
   it("land on the conversation again after another session, with the rule you were typing kept", async () => {

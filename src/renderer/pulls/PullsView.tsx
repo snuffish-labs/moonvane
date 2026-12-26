@@ -23,6 +23,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
@@ -48,19 +49,12 @@ import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
-/** The keys the list answers to, at its foot, with a teammate's PR beside it. */
-const TEAMMATE_FOOT: readonly KeyHint[] = [
+/** The keys the list answers to, at its foot, on a line where ↵ does `enter`. `starts`: Claude can start on it. */
+const footOn = (chips: Chips, enter: string, starts: boolean): readonly KeyHint[] => [
   [["J", "K"], "next, previous"],
-  [["↵"], "review"],
-  [["N"], "next to review"],
-  [["⇥"], "switch list"],
-];
-/** The same where S starts Claude on the picked one's next step, which only your own can have. */
-const OWN_FOOT: readonly KeyHint[] = [
-  [["J", "K"], "next, previous"],
-  [["↵"], "review"],
-  [["S"], "start with Claude"],
-  [["N"], "next to review"],
+  [["↵"], enter],
+  ...(starts ? [[[chips("pulls.start")], "start with Claude"] satisfies KeyHint] : []),
+  [[chips("pulls.next")], "next to review"],
   [["⇥"], "switch list"],
 ];
 /** The same in a narrow view, where the picked one opens under its row. */
@@ -82,13 +76,11 @@ const FIND_FOOT: readonly KeyHint[] = [
   [["↵"], "go to it"],
 ];
 
-/** With no list to show, all there is to do is to try again. */
-const FAILED_FOOT: readonly KeyHint[] = [[["R"], "try again"]];
-
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
   pull: InboxPull,
   picked: boolean,
+  chips: Chips,
   act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
@@ -100,9 +92,13 @@ function rowMenu(
   const { step } = act;
   const next =
     step !== null && typeof step !== "string"
-      ? [{ label: step.label, ...(picked ? { keys: step.kbd } : {}), onSelect: step.run }]
+      ? [{ label: step.label, ...(picked ? { keys: chips(step.shortcut) } : {}), onSelect: step.run }]
       : [];
-  const whole = { label: "Whole pull request", ...(picked ? { keys: "A" } : {}), onSelect: act.onWhole };
+  const whole = {
+    label: "Whole pull request",
+    ...(picked ? { keys: chips("pulls.whole") } : {}),
+    onSelect: act.onWhole,
+  };
   if (hasNews(pull)) return [[...next, first, whole]];
   return [[...next, first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
@@ -132,9 +128,10 @@ function SyncLine({ inbox, now }: { inbox: Inbox; now: number }) {
   );
 }
 
-/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). / and ⌘F go to it. */
+/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). Its key and ⌘F go to it. */
 function Find({ find }: { find: PullLines["find"] }) {
   useFindField(find.box);
+  const chips = useKeys();
   return (
     <label className="kd-pulls-find">
       <input
@@ -146,7 +143,7 @@ function Find({ find }: { find: PullLines["find"] }) {
         onChange={(e) => find.setQuery(e.target.value)}
         onKeyDown={find.onKeyDown}
       />
-      <Kbd keys={find.query ? "Esc" : "/"} />
+      <Kbd keys={find.query ? "Esc" : chips("pulls.find")} />
     </label>
   );
 }
@@ -235,20 +232,16 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFr
 }
 
 /** The keys that act now. */
-function footOf(inbox: Inbox, { viewing, find, listed, room, at }: PullLines, step: NextStep): readonly KeyHint[] {
-  if (inbox.state === "failed") return FAILED_FOOT;
+function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): readonly KeyHint[] {
+  const { viewing, find, listed, room, at } = lines;
+  // With no list to show, all there is to do is to try again.
+  if (inbox.state === "failed") return [[[chips("pulls.sync")], "try again"]];
   if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
   if (find.words.length > 0) return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
   if (!room.beside) return NARROW_FOOT;
-  if (at && !at.pull)
-    return [
-      [["J", "K"], "next, previous"],
-      [["↵"], at.together ? "review together" : "unfold group"],
-      [["N"], "next to review"],
-      [["⇥"], "switch list"],
-    ];
-  return step !== null && typeof step !== "string" && step.kbd === "S" ? OWN_FOOT : TEAMMATE_FOOT;
+  if (at && !at.pull) return footOn(chips, at.together ? "review together" : "unfold group", false);
+  return footOn(chips, "review", step !== null && typeof step !== "string" && step.shortcut === "pulls.start");
 }
 
 const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
@@ -256,19 +249,19 @@ const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints
 /** Whether the latest sync read all there is. */
 const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
 
-/** Presses the open row's Read again, which has R when it shows, and otherwise syncs. */
+/** Presses the open row's Read again, which has the key when it shows, and otherwise syncs. */
 function readAgainOr(sync: () => void, view: HTMLElement | null): void {
   const again = view?.querySelector<HTMLButtonElement>("[data-read-again]");
   if (again) again.click();
   else sync();
 }
 
-/** R syncs now, or has Claude read the open pull request again when its read failed. On the window, since a view with no row to focus leaves the focus outside it. */
+/** Syncs now, or has Claude read the open pull request again when its read failed. On the window, since a view with no row to focus leaves the focus outside it. */
 function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      if (!isKey(e, "pulls.sync") || e.defaultPrevented || typing(e.target)) return;
       const at = e.target instanceof Node ? e.target : null;
       const here = view.current?.contains(at) || at?.contains(view.current);
       if (!here || (at instanceof Element && at.closest("[role=menu]"))) return;
@@ -386,7 +379,8 @@ function InboxList(props: {
   const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
-  const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
+  const chips = useKeys();
+  const leftOut = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   const [merging, setMerging] = useState<MergePull | null>(null);
@@ -403,7 +397,7 @@ function InboxList(props: {
       lines.pick(key);
       startStep(e.pull, step);
     };
-    return { ...STEPS[step], kbd: "S", run };
+    return { ...STEPS[step], shortcut: "pulls.start" as const, run };
   };
   /** What is on its way for a pull request, which its row says instead of its reason. */
   const doing = ({ pull, group }: NextPull) => {
@@ -420,7 +414,7 @@ function InboxList(props: {
       lines.pick(keyOf(e.pull));
       setMerging(ready);
     };
-    return { label: "Merge…", kbd: "M", note: "Asks before it merges.", run };
+    return { label: "Merge…", shortcut: "pulls.merge" as const, note: "Asks before it merges.", run };
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
@@ -433,7 +427,7 @@ function InboxList(props: {
   const width = usePanelSize("pull-list", LIST);
   const entry = listed.find((e) => isPicked(e.pull));
   const step = entry ? nextStep(entry) : null;
-  const keys = footOf(inbox, lines, step);
+  const keys = footOf(inbox, lines, step, chips);
   const escBack = from !== null && !finding && !viewing.open;
   const foot: readonly KeyHint[] = escBack ? [...keys, [["Esc"], `back to ${from.name}`]] : keys;
   const hasPanel = room.beside && at !== undefined;
@@ -463,7 +457,7 @@ function InboxList(props: {
         <SyncState inbox={inbox} now={now} onSignIn={onSignIn} onSyncNow={onSyncNow} />
         {all.length > 0 && listed.length === 0 && (
           <>
-            {chips}
+            {leftOut}
             <NoRows {...lines} />
           </>
         )}
@@ -488,9 +482,9 @@ function InboxList(props: {
             onTogether={onTogether}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
             doing={doing}
-            menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
+            menu={(e) => rowMenu(e.pull, isPicked(e.pull), chips, acts(e))}
           >
-            {chips}
+            {leftOut}
           </PullList>
         )}
       </div>
@@ -562,7 +556,7 @@ export function PullsView({
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `moonvane.pulls.syncNow`, for R and Try again. */
+  /** The bridge's `moonvane.pulls.syncNow`, for its key and Try again. */
   onSyncNow: () => void;
   /** The bridge's `moonvane.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;

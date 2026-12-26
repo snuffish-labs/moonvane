@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../../../src/main/plans/handoffs.js";
 import { HandoffSheet } from "../../../src/renderer/handoff/HandoffSheet.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -100,6 +102,17 @@ describe("HandoffSheet", () => {
     });
     await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(props.onSaved).toHaveBeenCalledWith("Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md");
+  });
+
+  it("saves on its changed key alone, which the button shows", async () => {
+    bindKeys({ "handoff.save": "Mod+Shift+U" });
+    const props = sheet(Promise.resolve(written));
+    const next = await screen.findByRole("textbox", { name: "Next steps" });
+    expect(screen.getByRole("button", { name: /^Save only/ }).textContent).toBe("Save only⇧⌘U");
+    pressKey("Mod+S", next);
+    expect(props.save).not.toHaveBeenCalled();
+    pressKey("Mod+Shift+U", next);
+    expect(props.save).toHaveBeenCalledOnce();
   });
 
   it("cancels without saving, which keeps the file as Claude wrote it", async () => {

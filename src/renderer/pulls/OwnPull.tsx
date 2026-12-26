@@ -2,8 +2,8 @@ import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey } from "../keys.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
@@ -94,6 +94,7 @@ export function OwnPull({
   ComponentProps<typeof PullReview>,
   "pull" | "syncedAt" | "active" | "stopped" | "claude" | "onReviewing" | "onBack" | "readYours" | "openFile"
 >) {
+  const chips = useKeys();
   const reviewing = useCallback((r: Reviewing | null) => onReviewing(id, r), [onReviewing, id]);
   const busy = useSyncExternalStore(claude.subscribe, () => claude.getSnapshot().state.busy);
   const why = unread(inbox, pull);
@@ -112,7 +113,7 @@ export function OwnPull({
           <p className="kd-pulls-note">Its session: {left}. That stays in its folder when you archive it.</p>
         )}
         {ended && (
-          <Button variant="secondary" kbd={modKey(isMac(), "⌫")} onClick={() => onArchive(id)}>
+          <Button variant="secondary" kbd={chips("session.archive")} onClick={() => onArchive(id)}>
             Archive
           </Button>
         )}

@@ -30,7 +30,7 @@ export function Banner({ title, action, children }: { title: string; action?: Re
 }
 
 const TryAgain = ({ onSyncNow }: Fixes) => (
-  <Button variant="secondary" kbd="R" onClick={onSyncNow}>
+  <Button variant="secondary" kbd={useKeys(mac)("pulls.sync")} onClick={onSyncNow}>
     Try again
   </Button>
 );

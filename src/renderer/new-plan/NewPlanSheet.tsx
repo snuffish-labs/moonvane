@@ -8,6 +8,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
 import { slug } from "../../shared/slug.js";
 import { Button } from "../../ui/components/Button.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
@@ -107,13 +108,15 @@ function Foot(props: {
   );
 }
 
-/** What a key does anywhere in the sheet: ⌘S saves, ⌘↵ starts, ⌥↵ adds a phase. */
+/** What a key does anywhere in the sheet: its shortcut saves, ⌘↵ starts, ⌥↵ adds a phase. */
 function keyOf(e: KeyboardEvent, mac: boolean): "save" | "start" | "phase" | "none" {
-  if (e.nativeEvent.isComposing || e.shiftKey) return "none";
+  if (e.nativeEvent.isComposing) return "none";
+  if (isKey(e.nativeEvent, "plan.save", mac)) return "save";
+  if (e.shiftKey) return "none";
   const enter = e.key === "Enter";
   if (e.altKey) return enter && !e.metaKey && !e.ctrlKey ? "phase" : "none";
   if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return "none";
-  return enter ? "start" : e.key.toLowerCase() === "s" ? "save" : "none";
+  return enter ? "start" : "none";
 }
 
 /** What the sheet says under its name, on the goal step, of Claude's plan and of your own. */
@@ -207,11 +210,12 @@ function EditStep(props: {
 /** What the footer offers beside Cancel on each step. */
 function StepButtons(props: { mac: boolean; drafting: Drafting; off: boolean; save: () => void; start: () => void }) {
   const { mac, drafting, off } = props;
+  const chips = useKeys(mac);
   const { step, goal, failure } = drafting;
   if (step === "edit")
     return (
       <>
-        <Button variant="secondary" kbd={modKey(mac, "S")} disabled={off} onClick={props.save}>
+        <Button variant="secondary" kbd={chips("plan.save")} disabled={off} onClick={props.save}>
           Save only
         </Button>
         <Button variant="primary" kbd={modKey(mac, "↵")} disabled={off} onClick={props.start}>

@@ -2,6 +2,7 @@
 
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { useKeys } from "../../bound-keys.js";
 import { bothOf, type Part, versionsOf } from "./both.js";
 import { CALLED, type Edits, typedOf } from "./Edit.js";
 import { wordsOf } from "./RichText.js";
@@ -23,6 +24,7 @@ function Version({ title, parts }: { title: string; parts: Part[] }) {
 /** Both texts where they differ, and the three ways on. Nothing is sent from here but by the sheet. */
 export function Conflict({ edits }: { edits: Edits }) {
   const { editing, onEditing, now, at, save } = edits;
+  const chip = useKeys()("devops.edit");
   if (!editing) return null;
   const { what, item, typed } = editing;
   const theirs = typedOf(what, now);
@@ -53,7 +55,7 @@ export function Conflict({ edits }: { edits: Edits }) {
               at.current = el;
             }}
             variant="secondary"
-            kbd="I"
+            kbd={chip}
             onClick={both}
           >
             Edit both together

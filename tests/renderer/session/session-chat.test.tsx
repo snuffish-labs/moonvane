@@ -10,6 +10,9 @@ import type { SessionSnapshot } from "../../../src/renderer/session/session-view
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import { NOTES } from "../../../src/shared/copied.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -111,6 +114,17 @@ describe("the chat of a session that stopped", () => {
     await waitFor(() => expect(startAgain).toHaveBeenCalledExactlyOnceWith("1", undefined));
   });
 
+  it.each(NEW_KEYS)("starts it again on its changed key alone, %s, which the button shows", async (key) => {
+    bindKeys({ "session.restart": key });
+    const { startAgain } = chat(gone, { startedAt: AT - 60_000 });
+    const start = screen.getByRole("button", { name: /^Start it again/ });
+    expect(start.textContent).toBe(`Start it again${keyText(key, false)}`);
+    pressKey("R", undefined, { mac: false });
+    expect(startAgain).not.toHaveBeenCalled();
+    pressKey(key, undefined, { mac: false });
+    await waitFor(() => expect(startAgain).toHaveBeenCalledOnce());
+  });
+
   it("leaves a turn that was done as it is, with the band after it, and takes the band away once it runs", () => {
     const { now } = chat({}, { startedAt: AT - 60_000, endedAt: AT, end: "done" });
     expect(band()).toEqual([]);
@@ -148,6 +162,8 @@ describe("the chat of a session that stopped", () => {
       expect(state()).toBe(`Its folder is gonesince MoonVane opened at ${clockTime(AT, Date.now())}`);
       fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
       expect(onArchive).toHaveBeenCalledOnce();
+      bindKeys({ "session.archive": "F2" });
+      expect(screen.getByRole("button", { name: /^Archive/ }).textContent).toBe("ArchiveF2");
       expect(screen.getByRole("button", { name: /^Make the folder again/ })).toBeTruthy();
       fireEvent.keyDown(window, { key: "r" });
       await waitFor(() => expect(makeFolder).toHaveBeenCalledExactlyOnceWith("1", undefined));

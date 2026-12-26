@@ -16,7 +16,8 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import type { FolderNotes, Note, RepositoryNotes } from "../../shared/notes.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { RowWords } from "../surface/primitives.js";
@@ -165,7 +166,7 @@ function Lines(props: {
   notes: RepositoryNotes;
   /** The repository's name. */
   name: string;
-  /** `E` and `N` write here. */
+  /** The keys of Edit and New note write here. */
   keys: boolean;
   now: number;
   drafts: NoteDrafts;
@@ -176,6 +177,7 @@ function Lines(props: {
   onRemove: (note: string) => Promise<void>;
 }) {
   const { notes, name, keys, now, drafts, onDraft, onAdd, onEdit, onRemove } = props;
+  const chips = useKeys();
   const { added, edited } = drafts;
   const list = newestFirst(notes);
   const editForm = useRef<HTMLFormElement>(null);
@@ -198,8 +200,8 @@ function Lines(props: {
     focusField(addForm.current);
   };
   const editLast = () => edit(list.find((n) => n.id === last.current) ?? list[0]);
-  useSingleKey(keys, "e", editLast);
-  useSingleKey(keys, "n", add);
+  useShortcut(keys, "notes.edit", editLast);
+  useShortcut(keys, "notes.add", add);
   const remove = ({ id, text }: Note) => {
     setKept(null);
     // The button goes with its row. Another row's Remove would take a held ↵.
@@ -282,11 +284,16 @@ function Lines(props: {
       {kept && <Problem title="Couldn't remove a note.">{kept}</Problem>}
       <div className="kd-notes-do">
         {(list.length > 0 || edited) && (
-          <Button ref={editButton} variant="secondary" {...(keys ? { kbd: "E" } : {})} onClick={editLast}>
+          <Button
+            ref={editButton}
+            variant="secondary"
+            {...(keys ? { kbd: chips("notes.edit") } : {})}
+            onClick={editLast}
+          >
             Edit
           </Button>
         )}
-        <Button ref={addButton} variant="secondary" {...(keys ? { kbd: "N" } : {})} onClick={add}>
+        <Button ref={addButton} variant="secondary" {...(keys ? { kbd: chips("notes.add") } : {})} onClick={add}>
           New note
         </Button>
       </div>

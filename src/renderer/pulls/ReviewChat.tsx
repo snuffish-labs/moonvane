@@ -7,6 +7,7 @@ import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   type ComponentProps,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useLayoutEffect,
@@ -18,8 +19,9 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { AskedTurn, type AskedTurnProps, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "../ask/AskedTurn.js";
+import { AskedTurn, type AskedTurnProps, nameOf, QueuedQuestion, textOf, Waits } from "../ask/AskedTurn.js";
 import { AskUnder } from "../ask/AskUnder.js";
+import { isBound, isKey, useKeys } from "../bound-keys.js";
 import {
   FileLinkContext,
   FilePlaceContext,
@@ -29,7 +31,6 @@ import {
 } from "../chat/Markdown.js";
 import { groupTurns, type Turn, toolInput, toolOutputs, toolResults } from "../chat/turn.js";
 import { SurfaceTitles, surfaceTitles } from "../chat/UserMessage.js";
-import { isMac, modKey } from "../keys.js";
 import type { AskBoxProps } from "../review/ask-lines.js";
 import { linesOf, type Spot } from "../review/comments.js";
 import type { Place } from "../review/Diffs.js";
@@ -59,6 +60,7 @@ export function useAskPlaces(props: {
   showFiles: () => void;
 }) {
   const { root, claude, rail, narrow, onLines, showFiles } = props;
+  const chips = useKeys();
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
@@ -70,12 +72,12 @@ export function useAskPlaces(props: {
   return {
     inSheet: claude !== undefined && narrow.askOpen && (narrow.narrow || !railShown),
     open: claude && open,
-    /** ⌘L, while there is a session to ask. */
-    keys: claude ? [{ is: isAskKey, act: open }] : [],
+    /** Asks about the lines picked, else about the pull request, while there is a session to ask. */
+    keys: claude ? [{ is: (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.ask"), act: open }] : [],
     /** At the walkthrough's foot, while no rail shows the conversation: a way to it. */
     atFoot: claude && !railShown && (
       <span>
-        <Button variant="secondary" kbd={modKey(isMac(), "L")} onClick={open}>
+        <Button variant="secondary" kbd={chips("pull.ask")} onClick={open}>
           Ask Claude
         </Button>
       </span>
@@ -211,9 +213,10 @@ type ReviewChatProps = {
   changed: ReadonlySet<string> | null;
 };
 
-/** Ask Claude: the session's conversation, then the box (⌘L), whose question carries the lines selected. */
+/** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
   const { claude, stopped, onGo } = props;
+  const chips = useKeys();
   const { text: written, setText, about, setAbout } = props.question;
   const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
   // The first read the session was given is no question of yours, so it shows nowhere.
@@ -301,8 +304,8 @@ function ReviewChat(props: ReviewChatProps) {
               disabled={stopped}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                // The review's own ⌘ keys still act; its letters (V, A, E, X, N) are typed here.
-                if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
+                // The review's and the window's keys still act, but for those that type here.
+                if (!e.metaKey && !e.ctrlKey && !isBound(e.nativeEvent)) e.stopPropagation();
                 if (e.key === "Escape") e.currentTarget.blur();
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -311,7 +314,7 @@ function ReviewChat(props: ReviewChatProps) {
                 }
               }}
             />
-            <Kbd keys={modKey(isMac(), "L")} />
+            <Kbd keys={chips("pull.ask")} />
           </label>
         </section>
       </FilePlaceContext.Provider>
