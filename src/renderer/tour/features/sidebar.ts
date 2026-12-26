@@ -66,7 +66,7 @@ export const SIDEBAR: FeatureGroup = {
       id: "fold-the-sidebar",
       name: "Fold the sidebar",
       does: "The sidebar becomes a rail of icons with a word for each session, and the view gets the room.",
-      wayIn: "Fold sidebar at its foot, or drag its edge all the way in.",
+      wayIn: "Fold sidebar in More, the menu at its foot, or drag its edge all the way in.",
       keys: "⇧⌘B · {leader} B",
       shortcuts: ["Everywhere: Fold the sidebar to a rail of icons, or unfold it", "Space: Fold or unfold the sidebar"],
       commands: ["sidebar"],

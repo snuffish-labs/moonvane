@@ -219,23 +219,27 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
   );
 }
 
+const more = () => screen.getByRole("button", { name: "More" });
+/** Picks an item of More, the menu at the sidebar's foot. */
+function pickMore(name: string) {
+  fireEvent.click(more());
+  fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+}
+
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     const rows = within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
-      "New session⌘N",
       "Pull requests3⇧⌘P",
       "DevOps⇧⌘D",
       // The list's sort, an icon.
       "",
+      "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
-      "History⌘Y",
-      "TourF1",
-      "Settings⌘,",
-      "Fold sidebar⇧⌘B",
+      "More",
     ]);
     expect(rows[5]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
@@ -246,7 +250,7 @@ describe("the window", () => {
     const onSettings = vi.fn();
     const sessions = [entry("a", "kladler"), entry("b", "dotfiles")];
     win(true, sessions, ...USUAL, { onSettings });
-    fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    pickMore("Settings");
     expect(onSettings).toHaveBeenCalledOnce();
     cleanup();
 
@@ -267,7 +271,7 @@ describe("the window", () => {
   it("opens the Tour from the sidebar, which names its feature and the one step back, also over Settings", () => {
     const onTour = vi.fn();
     win(true, [entry("a", "kladler")], ...USUAL, { onTour });
-    fireEvent.click(screen.getByRole("button", { name: /^Tour/ }));
+    pickMore("Tour");
     expect(onTour).toHaveBeenCalledOnce();
     cleanup();
 
@@ -357,12 +361,29 @@ describe("the window", () => {
     expect(onPalette).toHaveBeenCalledOnce();
   });
 
-  it("opens History with ⌘Y or its entry", () => {
+  it("opens History with ⌘Y or from More, which is marked while it shows", () => {
     const go = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "y", metaKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    expect(more().getAttribute("aria-current")).toBeNull();
+    pickMore("History");
     expect(go.mock.calls).toEqual([[{ view: "history" }], [{ view: "history" }]]);
+    cleanup();
+    win(true, [entry("a", "kladler")], ...USUAL, { route: HISTORY });
+    expect(more().getAttribute("aria-current")).toBe("true");
+  });
+
+  it("keeps in More what you open now and then, each with its key, and no fold in a window too narrow for it", () => {
+    win(true, []);
+    fireEvent.click(more());
+    const items = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,", "Fold sidebar⇧⌘B"]);
+    cleanup();
+    vi.stubGlobal("innerWidth", 900);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    win(true, []);
+    fireEvent.click(more());
+    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,"]);
   });
 
   it("opens DevOps with ⇧⌘D or its entry", () => {
@@ -1152,17 +1173,18 @@ describe("the window's normal mode", () => {
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? window, { key });
     const at = () => document.activeElement?.textContent?.split("⌘")[0];
     press("j");
-    expect(at()).toBe("New session");
+    expect(at()).toBe("Pull requests⇧");
     press("ArrowDown");
     press("j");
+    expect(at()).toBe("New session");
     press("j");
     expect(at()).toBe("kladler");
     press("k");
     press("k");
     press("ArrowUp");
-    expect(at()).toBe("New session");
+    expect(at()).toBe("Pull requests⇧");
     press("G");
-    expect(at()).toBe("Settings");
+    expect(at()).toBe("More");
     press("g");
     press("g");
     expect(at()).toBe("Needs you0");
@@ -2220,7 +2242,7 @@ describe("Settings › Vim in the window", () => {
     withVim({ listWrap: true });
     act(() => rows()[0]?.focus());
     press("k");
-    expect(document.activeElement?.textContent).toMatch(/^Settings/);
+    expect(document.activeElement?.textContent).toBe("More");
     press("ArrowDown");
     expect(document.activeElement).toBe(rows()[0]);
   });
@@ -2556,14 +2578,13 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("320px");
   });
 
-  it("switches with its button, ⇧⌘B, Space b, the command line and the palette's command", () => {
+  it("switches from More, with ⇧⌘B, Space b, the command line and the palette's command", () => {
     win(true, []);
-    const button = screen.getByRole("button", { name: /^Fold sidebar/ });
-    expect(button.querySelector(".kd-kbd")?.textContent).toBe("⇧⌘B");
-    fireEvent.click(button);
+    pickMore("Fold sidebar");
     expect(rail()).toBe(true);
-    // The same button, so the focus stays on it.
-    expect(screen.getByRole("button", { name: /^Unfold sidebar/ })).toBe(button);
+    pickMore("Unfold sidebar");
+    expect(rail()).toBe(false);
+    pickMore("Fold sidebar");
     fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
     expect(rail()).toBe(false);
     // ⌘B is the file tree's, in a pull request's review.
@@ -2654,10 +2675,10 @@ describe("the sidebar's workspaces", () => {
       moved: movedSince(rows, now),
     });
     const head = () => screen.getByRole("heading", { name: "Workspaces" }).closest(".kd-sidebar-head")?.textContent;
-    expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterday`);
+    expect(head()).toBe(`WorkspacesNew session⌘N1 moved since ${time(at(17, 6))} yesterday`);
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
-    expect(head()).toBe("Workspaces");
+    expect(head()).toBe("WorkspacesNew session⌘N");
   });
 
   it("draws a group and a split as one row each, named for the focused session, with ⌘1–9 per row", () => {
