@@ -94,7 +94,7 @@ export const FINDING: FeatureGroup = {
       id: "history",
       name: "History",
       does: "Search the titles and words of every past session, its handoffs and its screens.",
-      wayIn: "History in the sidebar.",
+      wayIn: "History in More, the menu at the foot of the sidebar.",
       keys: "⌘Y · {leader} Y",
       shortcuts: ["Everywhere: Show History", "Space: History"],
       commands: ["history"],
@@ -280,9 +280,9 @@ export const FINDING: FeatureGroup = {
           { says: "Needs you, with much to click.", does: [{ press: "⌘0" }], shows: "least sure first" },
           { says: "{hints} puts letters on everything you can click.", does: [{ press: "{hints}" }], shows: "HINTS" },
           {
-            says: "Type the letters on something to click it. Here they are those on History.",
-            does: [{ hint: "History" }],
-            shows: "Search titles, transcripts and handoffs",
+            says: "Type the letters on something to click it. Here they are those on Pull requests.",
+            does: [{ hint: "Pull requests" }],
+            shows: "Review Mikael's order history next.",
           },
         ],
       },
@@ -416,7 +416,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "Settings › Vim has the keys that need no ⌘.",
-            does: [{ click: "Settings" }, { click: "Vim" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Vim" }],
             shows: "Starts a two-key command",
           },
           { says: "Change waits for a key.", does: [{ click: "Change leader key" }], shows: "Press a key" },

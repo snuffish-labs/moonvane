@@ -7,6 +7,7 @@ import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef,
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { layerOpen } from "../../../ui/sheet-open.js";
 import { useFindField } from "../../find/find-key.js";
 import { modKey, typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
@@ -144,7 +145,7 @@ function Found(props: {
   picked: number | null;
   onPick: (id: number) => void;
   onMore: () => void;
-  onOpen: (item: OpenItem) => void;
+  onOpen: (...items: OpenItem[]) => void;
   /** When the items were read, so the picked one is as new as its row. */
   readAt: string;
 }) {
@@ -227,6 +228,7 @@ export function allWords(search: Search): TabWords {
 function isOurs(e: globalThis.KeyboardEvent, page: HTMLElement | null): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return false;
   if (!(e.target instanceof Element) || e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
+  if (layerOpen(page)) return false;
   const view = page?.closest("section");
   return !!view && (view.contains(e.target) || e.target.contains(view));
 }
@@ -239,7 +241,7 @@ export function AllItems(props: {
   onMore: () => void;
   onReadNow: () => void;
   onSettings: () => void;
-  onOpen: (item: OpenItem) => void;
+  onOpen: (...items: OpenItem[]) => void;
 }) {
   const { search, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
   const { words } = at;
@@ -269,11 +271,12 @@ export function AllItems(props: {
   });
   useFindField(field);
   const onFieldKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && words) {
-      // The first Esc clears it; the next leaves the field, as in every other one.
+    if (e.key === "Escape") {
+      // The first Esc clears a non-empty query; the second blurs the field.
       e.preventDefault();
       e.stopPropagation();
-      look({ words: "" });
+      if (words) look({ words: "" });
+      else field.current?.blur();
     } else if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault();
       page.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
@@ -338,25 +341,36 @@ export function AllItems(props: {
               onOpen={onOpen}
               readAt={search.at}
             />
+          ) : search.asked.words ? (
+            <EmptyState scene="calm" line="Nothing matches. Azure DevOps can also look in descriptions and comments.">
+              <div className="kd-search-fixes">
+                <a
+                  className="kd-button"
+                  data-variant="secondary"
+                  href={`https://dev.azure.com/${encodeURIComponent(search.work.team.organization)}/${encodeURIComponent(search.work.team.project)}/_search?type=workitem&text=${encodeURIComponent(search.asked.words)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Search there ↗
+                </a>
+                <Button variant="secondary" kbd="Esc" onClick={clear}>
+                  Clear
+                </Button>
+              </div>
+            </EmptyState>
           ) : (
-            search.asked.words && (
-              <EmptyState scene="calm" line="Nothing matches. Azure DevOps can also look in descriptions and comments.">
-                <div className="kd-search-fixes">
-                  <a
-                    className="kd-button"
-                    data-variant="secondary"
-                    href={`https://dev.azure.com/${encodeURIComponent(search.work.team.organization)}/${encodeURIComponent(search.work.team.project)}/_search?type=workitem&text=${encodeURIComponent(search.asked.words)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Search there ↗
-                  </a>
-                  <Button variant="secondary" kbd="Esc" onClick={clear}>
-                    Clear
-                  </Button>
-                </div>
-              </EmptyState>
-            )
+            <EmptyState
+              scene="calm"
+              line={
+                search.asked.done ? "This project has no work items yet." : "Nothing is open in this project right now."
+              }
+            >
+              {!search.asked.done && (
+                <Button variant="secondary" onClick={() => look({ done: true })}>
+                  Show done items
+                </Button>
+              )}
+            </EmptyState>
           )}
         </>
       )}

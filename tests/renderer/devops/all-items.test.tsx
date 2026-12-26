@@ -298,3 +298,15 @@ it("lists done ones too, and what moved last first, from the View menu on V", as
   expect(find).toHaveBeenLastCalledWith({ words: "", order: "changed", done: true });
   expect(screen.getByRole("button", { name: /^Moved last, open and done/ })).toBeTruthy();
 });
+
+it("blurs the search field on the second Esc and shows EmptyState when nothing is open", async () => {
+  const find = vi.fn(async (_: WorkSearch) => found([]));
+  const { field } = show(find);
+  expect(await screen.findByText("Nothing is open in this project right now.")).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "/" });
+  expect(document.activeElement).toBe(field);
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(document.activeElement).not.toBe(field);
+  fireEvent.click(screen.getByRole("button", { name: "Show done items" }));
+  expect(await screen.findByText("This project has no work items yet.")).toBeTruthy();
+});

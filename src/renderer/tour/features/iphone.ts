@@ -17,7 +17,7 @@ export const IPHONE: FeatureGroup = {
         steps: [
           {
             says: "While Answer from your phone is off, nothing can reach MoonVane.",
-            does: [{ click: "Settings" }, { click: "Phone", in: "Settings sections" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Phone", in: "Settings sections" }],
             shows: "Answer from your phone",
           },
           {
@@ -158,7 +158,7 @@ export const IPHONE: FeatureGroup = {
         steps: [
           {
             says: "A computer that sleeps can't be reached from your phone.",
-            does: [{ click: "Settings" }, { click: "Phone", in: "Settings sections" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Phone", in: "Settings sections" }],
             shows: "Keep this computer awake",
           },
           {
@@ -181,7 +181,7 @@ export const IPHONE: FeatureGroup = {
         steps: [
           {
             says: "Settings › Phone lists each paired phone, and when it was last here.",
-            does: [{ click: "Settings" }, { click: "Phone", in: "Settings sections" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Phone", in: "Settings sections" }],
             shows: "Sam's iPhone",
           },
           {

@@ -9,6 +9,7 @@ import { NEEDS_YOU } from "../../src/renderer/tour/features/needs-you.js";
 import { isNoticed } from "../../src/renderer/tour/marks.js";
 import { builtPages } from "./diff-page.js";
 import { drawn } from "./drawn.js";
+import { pickMore } from "./more.js";
 import { sideBySide } from "./side-by-side.js";
 
 /** The Tour's part of `npm run compare`: its boards beside the build. */
@@ -52,7 +53,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   it("lists every feature and says why one isn't demonstrated, as TR-listed has it", async () => {
     const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+1");
-    await page.getByRole("button", { name: /^Tour/ }).click();
+    await pickMore(page, "Tour");
     await page.getByRole("button", { name: /^Outside the window/ }).click();
     await page.getByRole("button", { name: "Dock menu" }).click();
     await page.getByRole("heading", { name: "Dock menu" }).waitFor();
@@ -62,7 +63,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   it("finds a feature, as TR-find has it", async () => {
     const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+1");
-    await page.getByRole("button", { name: /^Tour/ }).click();
+    await pickMore(page, "Tour");
     await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
     await page.keyboard.press("Meta+f");
     await page.keyboard.type("undo");
@@ -79,7 +80,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   ])("plays $feature, as $board has it", async ({ board, group, feature, step, of, marked }) => {
     const page = await open(mode, "mac", { ...start, waiting, settings, ...marked });
     await page.keyboard.press("Meta+1");
-    await page.getByRole("button", { name: /^Tour/ }).click();
+    await pickMore(page, "Tour");
     await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
     await page.getByRole("button", { name: group }).last().click();
     await page.getByRole("button", { name: feature }).click();

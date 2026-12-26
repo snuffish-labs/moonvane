@@ -229,7 +229,10 @@ export const starts: Record<string, () => Start> = {
       at: clockAt(12, 12),
       answers: (bridge) => {
         bridge.decided = (fn) => decided.hears(fn);
-        bridge.takeBack = async () => decided.becomes(after.decided ?? {});
+        bridge.takeBack = async () => {
+          decided.becomes(after.decided ?? {});
+          return null;
+        };
       },
     };
   },

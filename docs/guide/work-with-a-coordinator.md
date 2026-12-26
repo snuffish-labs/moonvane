@@ -88,7 +88,9 @@ you**, with the words it went by.
 
 1. Read the list. Needs you also has a row under **Quiet · not counted** while there are decisions you haven't seen.
 2. Press **Take back** on one, or U for the newest.
-3. Read the notice. It says what the session did since it got the message. Press **Open #4220** (↵) to look at it there.
+3. If the session is working on it, say what happens to its turn: **Stop it now** (↵) or **Let it end its turn** (E).
+   **Don't take back** (Esc) leaves all as it was.
+4. Read the notice. It says what the session did since it got the message. Press **Open #4220** (↵) to look at it there.
 
 Taking back ends those words, so nothing more goes under them. If the session has the message already, MoonVane tells it
 that the message no longer stands and to wait for you. It undoes nothing: commits and edits stay. A standing rule stays

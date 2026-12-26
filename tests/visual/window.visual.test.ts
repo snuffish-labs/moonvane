@@ -36,6 +36,7 @@ import { details } from "../renderer/devops/work-item-details.js";
 import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
+import { pickMore } from "./more.js";
 import { settingsStub } from "./settings-bridge.js";
 import { windowReady } from "./window-ready.js";
 
@@ -2079,7 +2080,7 @@ describe("a review session", () => {
     await region.getByRole("button", { name: "Reply" }).click();
     await page.keyboard.type("Azure asks for it");
     await page.evaluate(settingsStub);
-    await page.locator(".kd-sidebar-settings").click();
+    await pickMore(page, "Settings");
     await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
     expect(await region.isVisible()).toBe(false);
     // Keys are Settings' now: j walks its sections, and moves nothing in the review behind.

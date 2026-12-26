@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
-import type { DecidedBy } from "../../shared/decided.js";
+import type { AtWork, DecidedBy, ItsTurn } from "../../shared/decided.js";
 import { startedInOf } from "../../shared/folders.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
@@ -18,10 +18,10 @@ import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
-import type { SessionViews } from "../session/session-views.js";
+import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
-import { Decided, decidedIn } from "./Decided.js";
+import { type Asked, Decided, decidedIn } from "./Decided.js";
 import { limitNotice, wakesAt } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
@@ -33,7 +33,8 @@ type WatchQueue = (fn: (waiting: readonly Waiting[]) => void) => () => void;
 /** What coordinators decided without you, now and on each change, and taking one of those back. */
 export interface Decisions {
   watch: (fn: (by: DecidedBy) => void, onError: (err: Error) => void) => () => void;
-  takeBack: (decision: string) => Promise<void>;
+  /** Without `turn` it takes back nothing while its session works with that message, and says what it does. */
+  takeBack: (decision: string, turn?: ItsTurn) => Promise<AtWork | null>;
 }
 
 interface CoordinatorChatProps extends ChatColumnProps {
@@ -75,10 +76,11 @@ function withoutIt(n: number): string {
   return `${n === 0 ? "" : `${on} Cards still reach Needs you. `}Nothing is decided without you while it is stopped.`;
 }
 
-/** What a coordinator decided without you, what of it you haven't seen, and taking one back; `onProblem` hears why not. */
+/** What a coordinator decided without you, what of it you haven't seen, and taking one back, which may ask first; `onProblem` hears why not. */
 function useDecided(
   { watch, takeBack }: Decisions,
   self: SessionInfo | undefined,
+  sessions: readonly SessionSnapshot[],
   onProblem: (problem: string | null) => void,
   { land, onLanded }: Pick<ChatColumnProps, "land" | "onLanded">,
 ) {
@@ -96,12 +98,21 @@ function useDecided(
   useEffect(() => {
     if (nothing) onLanded?.();
   }, [nothing, onLanded]);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const about = asked && own.find((d) => d.id === asked.decision && !d.back);
+  // Once that turn is over there is nothing to ask, and Take back is as it was.
+  const asks = about && sessions.some(({ info }) => info.link === about.session && info.activeAt === asked.since);
   return {
-    ...{ own, unseen },
-    takeBack: (decision: string) => {
+    ...{ own, unseen, asked: asks ? asked : null },
+    takeBack: (decision: string, turn?: ItsTurn) => {
       onProblem(null);
-      takeBack(decision).catch((err: unknown) => onProblem(`Couldn't take it back: ${errorText(err)}`));
+      setAsked(null);
+      takeBack(decision, turn).then(
+        (atWork) => atWork && setAsked({ decision, ...atWork }),
+        (err: unknown) => onProblem(`Couldn't take it back: ${errorText(err)}`),
+      );
     },
+    keep: () => setAsked(null),
   };
 }
 
@@ -114,7 +125,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const self = sessions.find((s) => s.info.id === id)?.info;
   /** Why what was decided can't be shown or taken back, or the limit not raised. */
   const [problem, setProblem] = useState<string | null>(null);
-  const { own, unseen, takeBack } = useDecided(decided, self, setProblem, chat);
+  const { own, unseen, asked, takeBack, keep } = useDecided(decided, self, sessions, setProblem, chat);
   const raise = () => {
     setProblem(null);
     onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
@@ -208,8 +219,11 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
         decided={made}
         sessions={sessions.map((s) => s.info)}
         // ↵ replies to a session that asks, and else opens the one that stopped, where there is one.
-        keys={{ takeBack: keys, open: keys && !question && (stopped.ended !== undefined || !again) }}
+        keys={{ takeBack: keys, open: keys && !asked && !question && (stopped.ended !== undefined || !again) }}
+        asked={made.some((d) => d.id === asked?.decision) ? asked : null}
+        visible={chat.visible}
         onTakeBack={takeBack}
+        onKeep={keep}
         onOpen={onOpen}
       />
     );

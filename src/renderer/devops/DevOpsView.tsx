@@ -30,7 +30,9 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { modKey, typing } from "../keys.js";
@@ -60,6 +62,7 @@ import { OldRow, useLetGo } from "./OldRow.js";
 import { OutboxBand, useOutbox } from "./Outbox.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
+import { useRowMenu } from "./row-menu.js";
 import { StandUpSheet } from "./StandUpSheet.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
 import { useSearch } from "./search/useSearch.js";
@@ -206,6 +209,8 @@ type Rows = {
   onFix: OnFix;
   /** Why an item wasn't moved, when nothing here can say it. */
   onLate: (why: string) => void;
+  /** Opens the Move picker for a row from its context menu. */
+  onMove: (key: WorkItemKey, anchor?: Element | null) => void;
 };
 /** Prepares a session that fixes the build, for the item it is for. */
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
@@ -242,9 +247,10 @@ export function MyWork(
   props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
 ) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold } = props;
-  const { onFix, onLate } = props;
-  const { sessions } = useClaude();
+  const { onFix, onLate, onMove } = props;
+  const { sessions, onSession } = useClaude();
   const startKey = useStartKey();
+  const rowMenu = useRowMenu(onLate);
   const wide = useWide();
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
@@ -269,9 +275,8 @@ export function MyWork(
     here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
   });
   const { lead, rest } = headline(groups);
-  // Something beside the list shows the picked item: its title whole, so the rows cut theirs to one line, and one click
-  // only picks. In the widest window a build for no item has nothing there, and a pick would move the rows.
-  const cut = wide ? shown !== undefined : room;
+  // Keep the split open and single-line rows steady in ultrawide even when an orphan failed build is picked.
+  const cut = wide || room;
   const columns = cut ? COLUMNS.cut : COLUMNS.wrapped;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
@@ -354,6 +359,7 @@ export function MyWork(
             {(g.title === OLD ? [] : g.items).map((i) => {
               const session = sessionFor(i, sessions);
               const waits = g.title === NEEDS && waiting.find((d) => keyOf(d) === keyOf(i));
+              const key = { organization: i.organization, id: i.id };
               return (
                 <ListRow
                   key={keyOf(i)}
@@ -366,7 +372,7 @@ export function MyWork(
                   }
                   title={i.title}
                   number={`#${i.id}`}
-                  onOpen={() => openItem(i)}
+                  onOpen={() => (session ? onSession(session.id) : openItem(i))}
                   onPick={cut ? () => onPick(keyOf(i)) : undefined}
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
@@ -385,6 +391,15 @@ export function MyWork(
                     sprintOf(i),
                     ageSince(i.changed, now),
                   ]}
+                  menu={rowMenu({
+                    item: i,
+                    onOpen: () => openItem(i),
+                    onMove: () => {
+                      const anchor = document.querySelector(".kd-list-row[data-open]");
+                      onPick(keyOf(i));
+                      onMove(key, anchor);
+                    },
+                  })}
                 />
               );
             })}
@@ -398,7 +413,7 @@ export function MyWork(
           item={openOf(shown)}
           mark={<TypeIcon type={shown.type} />}
           readAt={readAt}
-          onOpen={(next) => (keyOf(next) === keyOf(shown) ? onOpen(next) : onOpen(openOf(shown), next))}
+          onOpen={onOpen}
         />
       )}
       {/* Its room stays, so the rows don't move under the pointer as the pick goes to an item and back. */}
@@ -414,25 +429,30 @@ export function MyWork(
     <div
       ref={split}
       className="kd-work-split"
-      data-wide={wide && shown !== undefined}
+      data-wide={wide}
       style={{ "--work-list": `${width.value}%` } as CSSProperties}
     >
       {list}
-      {wide && shown && (
+      {wide && (
         <Divider {...width} className="kd-work-divider" what="my work" dir="row" step={5} unit={shareOfParent} />
       )}
-      {wide && shown && (
-        <WorkItemBeside
-          key={keyOf(shown)}
-          item={openOf(shown)}
-          items={items}
-          now={now}
-          listRead={readAt}
-          onRest={toPicked}
-          onFull={() => onOpen(openOf(shown))}
-          onOpen={(next) => onOpen(openOf(shown), next)}
-        />
-      )}
+      {wide &&
+        (shown ? (
+          <WorkItemBeside
+            key={keyOf(shown)}
+            item={openOf(shown)}
+            items={items}
+            now={now}
+            listRead={readAt}
+            onRest={toPicked}
+            onFull={() => onOpen(openOf(shown))}
+            onOpen={(next) => onOpen(openOf(shown), next)}
+          />
+        ) : (
+          <section className="kd-item kd-work-orphan" aria-label="No work item">
+            <p className="kd-item-note">This build is for none of your items.</p>
+          </section>
+        ))}
       {sheet}
     </div>
   );
@@ -462,14 +482,13 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
 
 /** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a row that opens in place. */
 type Keys = DevOpsTab | "board" | "opens";
-type Hint = readonly [keys: readonly string[], what: string];
-const NEXT: Hint = [["J", "K"], "next, previous"];
-const OPEN: Hint = [["↵"], "open"];
-const START: Hint = [["S"], "start with Claude"];
-const STAND_UP: Hint = [["U"], "stand-up"];
-const IN_PLACE: Hint = [["L", "H"], "open, close here"];
+const NEXT: KeyHint = [["J", "K"], "next, previous"];
+const OPEN: KeyHint = [["↵"], "open"];
+const START: KeyHint = [["S"], "start with Claude"];
+const STAND_UP: KeyHint = [["U"], "stand-up"];
+const IN_PLACE: KeyHint = [["L", "H"], "open, close here"];
 /** At most five keys for where you are; `?` lists the rest. */
-const FOOT: Record<Keys, readonly Hint[]> = {
+const FOOT: Record<Keys, readonly KeyHint[]> = {
   work: [NEXT, OPEN, START, STAND_UP],
   opens: [NEXT, IN_PLACE, OPEN, START, STAND_UP],
   sprint: [NEXT, [["[", "]"], "sprint before, after"], [["V"], "group, filter"], OPEN, START],
@@ -503,26 +522,7 @@ function opensIn(
 }
 
 /** The keys that act where you are, at the view's foot. */
-function Foot({ on }: { on: Keys }) {
-  return (
-    <footer className="kd-work-foot">
-      <div className="kd-work-keys">
-        {FOOT[on].map(([keys, what]) => (
-          <span key={what}>
-            {keys.map((k) => (
-              <Kbd key={k} keys={k} />
-            ))}
-            {what}
-          </span>
-        ))}
-      </div>
-      <span>
-        <Kbd keys="?" />
-        all keys
-      </span>
-    </footer>
-  );
-}
+const Foot = ({ on }: { on: Keys }) => <KeysFooter className="kd-work-foot" hints={FOOT[on]} />;
 
 /** The stand-up over My work: what opens it, null when there is no work to write it from, its key, and its sheet. */
 function useStandUp(shown: DevOpsTab, work: Work, write: () => Promise<StandUp>) {
@@ -570,13 +570,14 @@ function useViewKeys(
   useEffect(() => {
     if (!readable || item) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (e.defaultPrevented || e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (sheetOpen(view.current)) return;
       e.preventDefault();
       readNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, item, readNow]);
+  }, [view, readable, item, readNow]);
   // On the window as above; the window's own area takes the focus when the view has no row for it.
   useEffect(() => {
     if (!readable) return;
@@ -599,16 +600,22 @@ function useRowFocus(
   item: OpenItem | undefined,
   /** Whether All items was asked for to find something, so its field gets the focus. */
   finding: RefObject<boolean>,
+  /** Keeps roving focus inside the tablist when stepping with arrow/Home/End keys. */
+  fromTablist: RefObject<boolean>,
 ) {
-  // The tab shown before took its rows with it, so the focus goes to the new one's.
+  // The tab shown before took its rows with it, so the focus goes to the new one's unless arrows moved inside the tablist.
   const before = useRef(tab);
   useEffect(() => {
     if (tab === before.current) return;
     before.current = tab;
+    if (fromTablist.current) {
+      fromTablist.current = false;
+      return;
+    }
     const to = finding.current ? ".kd-search-find input" : "[data-view-focus]";
     finding.current = false;
     (view.current?.querySelector<HTMLElement>(to) ?? view.current)?.focus({ preventScroll: true });
-  }, [view, tab, finding]);
+  }, [view, tab, finding, fromTablist]);
   // The page that had focus is gone, so focus goes back to the row it was opened from.
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -627,20 +634,51 @@ function useWords(words: TabWords | null, onWords: (words: TabWords | null) => v
   return crumb;
 }
 
-function Tabs(props: { work: Work; discussions: Discussions; shown: DevOpsTab; onTab: (tab: DevOpsTab) => void }) {
-  const { work, discussions, shown, onTab } = props;
+function Tabs(props: {
+  work: Work;
+  discussions: Discussions;
+  shown: DevOpsTab;
+  onTab: (tab: DevOpsTab) => void;
+  onArrowTab: () => void;
+}) {
+  const { work, discussions, shown, onTab, onArrowTab } = props;
+  const listRef = useRef<HTMLDivElement>(null);
   const waits = waitingCount(discussions);
   const names: Record<DevOpsTab, string> = {
-    work: work.state === "synced" ? `My work, ${work.items.length}` : "My work",
+    work: work.state === "synced" ? `My work · ${work.items.length}` : "My work",
     sprint: "Sprint",
-    threads: waits > 0 ? `Threads, ${waits}` : TAB_NAMES.threads,
+    threads: waits > 0 ? `Threads · ${waits}` : TAB_NAMES.threads,
     all: TAB_NAMES.all,
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const at = TABS.indexOf(shown);
+    let next: number;
+    if (e.key === "ArrowRight") next = (at + 1) % TABS.length;
+    else if (e.key === "ArrowLeft") next = (at - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = TABS.length - 1;
+    else return;
+    e.preventDefault();
+    const target = TABS[next];
+    if (!target) return;
+    if (target !== shown) onArrowTab();
+    onTab(target);
+    listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   return (
     <div className="kd-work-tabs">
-      <div role="tablist" aria-label="DevOps">
+      <div ref={listRef} className="kd-segmented" role="tablist" aria-label="DevOps" onKeyDown={onKeyDown}>
         {TABS.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={t === shown} onClick={() => onTab(t)}>
+          <button
+            key={t}
+            type="button"
+            className="kd-segment"
+            role="tab"
+            aria-selected={t === shown}
+            tabIndex={t === shown ? 0 : -1}
+            onClick={() => onTab(t)}
+          >
             {names[t]}
           </button>
         ))}
@@ -800,7 +838,7 @@ const troubleOf = (work: Work) => ({
 function useLook(sprint: SprintBridge, team: Team | null, onError: (message: string) => void) {
   const [looks, setLooks] = useState<Settings["sprintLooks"]>({});
   useEffect(
-    () => sprint.onLooks(setLooks, (err) => onError(`Couldn't read how your sprints show: ${err.message}`)),
+    () => sprint.onLooks(setLooks, (err) => onError(`Couldn't read how your sprints show: ${errorText(err)}`)),
     [sprint, onError],
   );
   const key = `${team?.organization}/${team?.id}`;
@@ -818,7 +856,7 @@ function useKept(keeping: Pick<WorkBridge, "onKept" | "keep">, onError: (message
     () =>
       keeping.onKept(setKept, (err) => {
         setKept({});
-        onError(`Couldn't read which old items you kept: ${err.message}`);
+        onError(`Couldn't read which old items you kept: ${errorText(err)}`);
       }),
     [keeping, onError],
   );
@@ -893,6 +931,7 @@ export function DevOpsView(
 
   const view = useRef<HTMLElement>(null);
   const finding = useRef(false);
+  const fromTablist = useRef(false);
   const onAllItems = useCallback(
     (find: boolean) => {
       finding.current = find;
@@ -922,7 +961,7 @@ export function DevOpsView(
     [shown, state, goTo, standUpKey, waits, list, onAllItems],
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
-  useRowFocus(view, tab, item, finding);
+  useRowFocus(view, tab, item, finding, fromTablist);
   const keep = useKept(props.keeping, onError);
   const knowsKept = keep.kept !== null;
   const hasRows = synced.state === "synced" && synced.items.length > 0;
@@ -949,7 +988,7 @@ export function DevOpsView(
   );
   const moves = useMoves({ items, onSent: readNow, onLate: onError }, toRow);
   const beside: Beside = {
-    ...{ items, now, root: view, move: moves.move, draftingTo, onRest: toRow },
+    ...{ items, now, root: view, move: moves.move, draftingTo, onRest: toRow, onSettings: () => onSignIn() },
     room: useRoom(view, !item),
     threadOf: (key) => threadIn(discussions, key),
     onSetAside: (waits) => onSetAside(waits, true),
@@ -990,7 +1029,7 @@ export function DevOpsView(
           onMore={reads.all.readMore}
           onReadNow={readNow}
           onSettings={() => onSignIn()}
-          onOpen={(next) => onOpen([next])}
+          onOpen={(...next) => onOpen(next)}
         />
       )}
       {shown === "sprint" && (
@@ -1001,7 +1040,7 @@ export function DevOpsView(
           onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
           look={look}
           onLook={onLook}
-          onOpen={(next) => onOpen([next])}
+          onOpen={(...next) => onOpen(next)}
           onReadNow={readNow}
           sending={{ items, onLate: onError }}
           onGoTo={goTo}
@@ -1014,7 +1053,8 @@ export function DevOpsView(
       {!read && (
         <ReadPage
           {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-          {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
+          {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, onMove: moves.moveNow }}
+          draftingTo={draftingTo}
           onOpen={(...next) => onOpen(next)}
           onTab={setTab}
           {...actions}
@@ -1031,7 +1071,15 @@ export function DevOpsView(
         {...headOf(read, team, page, synced, work, now)}
         onStandUp={standUp.onOpen}
       >
-        <Tabs work={work} discussions={discussions} shown={shown} onTab={setTab} />
+        <Tabs
+          work={work}
+          discussions={discussions}
+          shown={shown}
+          onTab={setTab}
+          onArrowTab={() => {
+            fromTablist.current = true;
+          }}
+        />
       </Head>
       {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
       {!read && synced.state === "synced" && (

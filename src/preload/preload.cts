@@ -110,7 +110,7 @@ const bridge: MoonVaneBridge = {
   addFolder: (id) => ipcRenderer.invoke("coordinator:add-folder", id),
   raiseForToday: () => ipcRenderer.invoke("coordinator:raise"),
   decided: (fn, onError) => subscribe("coordinator:decided-changed", "coordinator:decided", fn, onError),
-  takeBack: (decision) => ipcRenderer.invoke("coordinator:take-back", decision),
+  takeBack: (decision, turn) => ipcRenderer.invoke("coordinator:take-back", { decision, turn }),
   rules: {
     on: (id, fn, onError) =>
       subscribe("coordinator:rules-changed", "coordinator:rules", {

@@ -173,11 +173,16 @@ export const COORDINATOR: FeatureGroup = {
     {
       id: "take-back",
       name: "Decided without you, and Take back",
-      does: "Lists what it told its sessions on your word, and which word. Take back ends that word.",
+      does: "Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it.",
       wayIn: "Under one of its turns; Take back undoes the newest.",
       keys: "U takes back the newest",
       needs: "A coordinator.",
-      shortcuts: ["Session: Take back what a coordinator decided last without you"],
+      shortcuts: [
+        "Session: Take back what a coordinator decided last without you",
+        "Session: Stop the session that works on it, when Take back asks",
+        "Session: Let that session end its turn first, when Take back asks",
+        "Session: Don't take it back, when Take back asks",
+      ],
       place: "home",
       demonstration: {
         from: "it decided two things",
@@ -470,7 +475,7 @@ export const COORDINATOR: FeatureGroup = {
           },
           {
             says: "Settings has the limits: how many sessions, how many turns, how many dollars and how much of the window.",
-            does: [{ click: "Settings" }, { click: "Sessions" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Sessions" }],
             shows: "No new sessions past this share of the 5-hour window",
           },
         ],

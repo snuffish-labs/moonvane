@@ -176,7 +176,7 @@ const press = (key: string) => fireEvent.keyDown(document.activeElement as Eleme
 
 it("lists the discussions by who they wait for, with the quiet ones folded, and counts yours on the tab", () => {
   show(read(ALL));
-  expect(screen.getByRole("tab", { name: "Threads, 2" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "Threads · 2" }).getAttribute("aria-selected")).toBe("true");
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
     "Waits for you, 2",
     "You wait for others, 1",
@@ -219,7 +219,7 @@ it("goes with N to the next that waits for you, and round", () => {
 
 it("keeps the picked discussion and the focus when a read moves it to another group", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   expect(document.activeElement).toBe(row("Item 1"));
   press("n");
   const quiet = { ...(ALL[3] as Discussion), waits: "nobody" as const };
@@ -231,7 +231,7 @@ it("keeps the picked discussion and the focus when a read moves it to another gr
 
 it("opens the folded quiet ones when the picked discussion becomes one", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   const quietOnes = () => screen.getByRole("button", { name: /quietNobody/ });
   fireEvent.click(quietOnes());
   fireEvent.click(quietOnes());
@@ -257,7 +257,7 @@ it("gives the row its focus back after a click in the discussion, so the list's 
 
 it("stays at the end of the discussion as a comment arrives, unless you scrolled up", () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   const said = screen.getByRole("list", { name: "Discussion" });
   let tall = 500;
   Object.defineProperty(said, "scrollHeight", { get: () => tall });
@@ -299,14 +299,14 @@ function Kept() {
 
 it("puts a discussion among the quiet ones with X, goes to the next that waits, and takes it back with X", async () => {
   render(<Kept />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   press("x");
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   // X still held down.
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "x", repeat: true });
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   expect(row("2 quietNobody waits for anybody").getAttribute("aria-expanded")).toBe("false");
   // The last one has no next, so it stays, and says where it went.
   fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
@@ -314,7 +314,7 @@ it("puts a discussion among the quiet ones with X, goes to the next that waits, 
   await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   press("x");
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
 });
 
@@ -363,7 +363,7 @@ it("says so when no discussion concerns you, with the way to the sprint", () => 
   expect(screen.getByText("No discussion mentions you, and none is on your items.")).toBeTruthy();
   press("Tab");
   press("Tab");
-  expect(screen.getByRole("tab", { name: "My work, 0" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "My work · 0" }).getAttribute("aria-selected")).toBe("true");
   fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
   fireEvent.click(screen.getByRole("button", { name: "See the sprint" }));
   expect(screen.getByRole("tab", { name: "Sprint" }).getAttribute("aria-selected")).toBe("true");
