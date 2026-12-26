@@ -85,6 +85,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
   else {
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
   }
   await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();
@@ -428,7 +429,14 @@ describe("the file tree beside its boards", () => {
         return names;
       });
     const named = () => over.getByRole("button").allInnerTexts();
-    expect((await named()).length).toBeGreaterThan(1);
+    // Where half the list falls depends on the height of what is over it, so go on to a row with holders of its own.
+    await expect
+      .poll(async () => {
+        const names = await named();
+        if (names.length < 2) await list.evaluate((el) => el.scrollBy(0, 22));
+        return names.length;
+      })
+      .toBeGreaterThan(1);
     expect(await named()).toEqual(await holders());
     // In a short window the chapter gives way, and five rows stay.
     await page.setViewportSize({ width: 900, height: 600 });
@@ -554,10 +562,12 @@ describe("the mark on the file in view", () => {
     await page.close();
   });
 
-  it("follows the diffs in a narrow window, where they scroll under the list", async () => {
+  it("follows the diffs in a narrow window, where Files opens the list over them", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });
+    await expect.poll(() => page.getByRole("navigation", { name: "Changed files" }).count()).toBe(0);
     await scrollDiffs(page, 12_000);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
     await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();

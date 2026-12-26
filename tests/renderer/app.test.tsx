@@ -1914,6 +1914,16 @@ describe("what a session's chat asks of the window", () => {
     await screen.findByText("Since my review didn't move: git failed");
   });
 
+  it("goes back to the chat on ⌘L, with the caret in the message box", async () => {
+    await open({ sessions: two });
+    await press("R", { ctrlKey: true, shiftKey: true });
+    const shown = () => document.querySelector(".kd-window-review:not([hidden])") !== null;
+    expect(shown()).toBe(true);
+    await press("l", { ctrlKey: true });
+    expect(shown()).toBe(false);
+    expect(document.activeElement).toBe(await screen.findByRole("textbox", { name: /^Message/ }));
+  });
+
   it("opens the handoff it started from, to read", async () => {
     const file = "/work/a/docs/handoffs/phase-1.md";
     const handoff = { file, phase: 1, tokens: 520, from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21", at: 1 };
@@ -2080,6 +2090,31 @@ describe("panes side by side", () => {
     await click("Maximize");
     await act(async () => void fireEvent.click(row("Session a")));
     expect(covered()).toBe(false);
+  });
+
+  it("asks in its chat before it archives one in the middle of a turn, with nothing over the question", async () => {
+    const archive = vi.fn(async () => null);
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const w = await open({ sessions: [info("a"), coordinator], plans: { a: plan } }, { archive });
+    for (const id of ["a", "b"]) {
+      await act(async () => void fireEvent.click(row(`Session ${id}`)));
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Maximize" })).toHaveLength(1));
+      await click("Maximize");
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
+      await w.say(id, { type: "busy", busy: true });
+      // From another session's row menu too.
+      if (id === "a") await act(async () => void fireEvent.click(row("Session b")));
+      await pickFromRow(`Session ${id}`, "Archive");
+      const asks = await screen.findByRole("group", { name: "Archive while Claude works" });
+      expect(front()).toBe(`Session ${id}`);
+      expect(asks.closest("[hidden]")).toBeNull();
+      expect(archive).not.toHaveBeenCalled();
+      await click(/^Stop and archive/, asks);
+      expect(archive).toHaveBeenCalledExactlyOnceWith(id);
+      expect(asks.isConnected).toBe(false);
+      archive.mockClear();
+    }
   });
 
   it("gives the chat back when the maximized plan can't be drawn", async () => {

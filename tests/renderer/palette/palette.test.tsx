@@ -241,7 +241,7 @@ describe("the palette", () => {
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
     expect(tab()).toBe("All");
     expect(options().filter((o) => o?.startsWith("screen"))).toHaveLength(5);
-    expect(screen.getByText("3 more under Screens and decisions")).toBeTruthy();
+    expect(screen.getByText("3 more under Surfaces and decisions")).toBeTruthy();
     // Typed words search everything, not only the newest.
     fireEvent.change(find(), { target: { value: "screen" } });
     expect(options().filter((o) => o?.startsWith("screen "))).toHaveLength(8);
@@ -251,7 +251,7 @@ describe("the palette", () => {
     expect(options()).toEqual(["Approve Bash?"]);
     fireEvent.keyDown(find(), { key: "Tab" });
     fireEvent.keyDown(find(), { key: "Tab" });
-    expect(tab()).toBe("Screens and decisions");
+    expect(tab()).toBe("Surfaces and decisions");
     expect(options()).toHaveLength(8);
     fireEvent.keyDown(find(), { key: "Tab", shiftKey: true });
     expect(tab()).toBe("Sessions");
@@ -269,7 +269,7 @@ describe("the palette", () => {
       "All",
       "Needs you",
       "Sessions",
-      "Screens and decisions",
+      "Surfaces and decisions",
       "Commands",
       "Settings",
       "Features",
@@ -368,7 +368,7 @@ describe("the palette", () => {
       null,
     );
     const c = context({ records });
-    const items = paletteItems(c).filter((i) => i.group === "Screens and decisions");
+    const items = paletteItems(c).filter((i) => i.group === "Surfaces and decisions");
     expect(items.map((i) => [i.label, i.detail])).toEqual([
       ["checkout-v2", "Pick the checkout layout"],
       ["0004 Cart (superseded)", "Pick the checkout layout"],
@@ -463,7 +463,7 @@ describe("the palette", () => {
     await waitFor(() => expect(result.current.map((r) => r.label)).toEqual(["checkout-v2"]));
     const broken = { ...history, decisions: vi.fn(async () => Promise.reject(new Error("git is gone"))) };
     renderHook(() => usePastRecords(broken as HistoryBridge, null, onError));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't read past screens and decisions: git is gone"));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't read past surfaces and decisions: git is gone"));
   });
 
   it("lists every Settings row last, under its section, and opens Settings searching for that row", () => {
@@ -717,7 +717,7 @@ describe("the palette", () => {
         },
       ],
     });
-    const screenGroup = paletteItems(c).filter((i) => i.group === "Screens and decisions");
+    const screenGroup = paletteItems(c).filter((i) => i.group === "Surfaces and decisions");
     expect(screenGroup.map((i) => [i.label, i.detail])).toEqual([
       ["Rate limiter strategy", "dotfiles · waiting · medium"],
       ["CI Health", "Session 1 · open"],

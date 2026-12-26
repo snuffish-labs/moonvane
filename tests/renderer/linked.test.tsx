@@ -228,6 +228,7 @@ describe("coming back", () => {
       comments: [{ id: 1, author: "Anna Lind", text: "Why a new endpoint?", published: inbox.at }],
     });
     show({ view: "pulls", row: "contoso/1482", open: { key: "contoso/1482", asReviewer: true, thread: null } });
+    fireEvent.click(await screen.findByRole("tab", { name: /^Files/ }));
     const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
     fireEvent.click((await thread()).getByRole("button", { name: "Reply" }));
     fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "To keep the old one" } });

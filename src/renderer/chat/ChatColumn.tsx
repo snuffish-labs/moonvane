@@ -56,7 +56,10 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
 }
 
 export type ChatColumnProps = ChatSlotProps &
-  Pick<ChatLogProps, "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "asks" | "ended"> & {
+  Pick<
+    ChatLogProps,
+    "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
+  > & {
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
@@ -189,6 +192,8 @@ export function ChatColumn(props: ChatColumnProps) {
               land={props.land}
               onLanded={props.onLanded}
               under={props.under}
+              archiving={props.archiving}
+              onKeep={props.onKeep}
               asks={props.asks === true}
               ended={props.ended}
               cards={props.inlineSurfaces}
@@ -245,8 +250,9 @@ export function ChatColumn(props: ChatColumnProps) {
         onChange={props.setDraft}
         onSend={(words) => noted.sendWith(withFiles(words, files.take()))}
         onEscape={() => {
-          if (busy) stop();
-          return busy;
+          if (props.onKeep) props.onKeep();
+          else if (busy) stop();
+          return busy || props.onKeep !== undefined;
         }}
         disabled={!props.live}
         placeholder={props.placeholder}

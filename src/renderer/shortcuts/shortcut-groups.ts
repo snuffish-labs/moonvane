@@ -37,6 +37,12 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     },
     { keys: "Home / End", name: "Go to the file list's first or last row" },
     { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
+    { keys: "/", name: "Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears" },
+    {
+      keys: modKey(mac, "P"),
+      name: "Filter the files too, in a session's Review, Cloud review and your own pull request",
+    },
+    { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
     {
       keys: "C",
       name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
@@ -45,26 +51,25 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
     { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
     { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
-    {
-      keys: modKey(mac, "P"),
-      name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
-    },
+    { keys: modKey(mac, "L"), name: "Go to the chat's message box, in a session's Review" },
     { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
     { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },
   ];
   const prOnly: Shortcut[] = [
+    {
+      keys: modKey(mac, "P"),
+      name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
+    },
     { keys: "N", name: "Go to Claude's next suggestion" },
     { keys: "A", name: "Add the suggestion to your review" },
     { keys: "E", name: "Edit the suggestion before you add it" },
     { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
     { keys: "↵", name: "Comment on the selection or the cursor's line" },
-    { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
     {
       keys: modKey(mac, "L"),
       name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
     },
     { keys: "C", name: "Turn Claude's answer in that box into your comment on the lines" },
-    { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
     { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
     {
       keys: modKey(mac, "↵", true),
@@ -135,13 +140,13 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
         { keys: "?", name: "Show keyboard shortcuts" },
         {
           keys: "⇥ / ⇧⇥",
-          name: "Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review",
+          name: "Step through the tabs or filters: the palette, the shortcuts sheet, History, DevOps, the pull requests and a pull request's review",
         },
         { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests, DevOps" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
-        { keys: "L / H", name: "Step into a workspace's sessions in the sidebar, or back out" },
+        { keys: "L / H", name: "Step into a workspace's sessions in the sidebar or History's preview, or back out" },
         { keys: "V / S / T", name: "Place the sidebar's session beside, below or as a tab of the shown one" },
         { keys: "D", name: "Show the diff since you looked, on a sidebar row that counts one" },
         { keys: "W", name: "Wrap the code block the focus is in" },
@@ -208,6 +213,9 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
         { keys: modKey(mac, "↵"), name: "Draft the plan or start phase 1, in the New plan sheet" },
         { keys: modKey(mac, "."), name: "Stop every running subagent, in the subagents panel" },
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
+        { keys: "↵", name: "Stop the turn and archive, when Archive asks" },
+        { keys: "E", name: "Archive once the turn ends, when Archive asks" },
+        { keys: "Esc", name: "Keep the session, when Archive asks" },
         { keys: "↵", name: "Send the message" },
         { keys: "↑ ↓", name: "Step through messages you sent" },
         { keys: modKey(mac, "L"), name: "Focus the message box" },
@@ -320,21 +328,29 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
 }
 
 /**
- * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group; a
- * group left empty goes.
+ * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group and
+ * under its `sub` heading; what is left empty goes.
  */
 export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
   if (!query.trim()) return [...groups];
+  const matches = (rows: Shortcut[]) =>
+    rows
+      .flatMap((r) => {
+        const score = fuzzyScore(query, [r.name, r.keys]);
+        return score === null ? [] : [{ r, score }];
+      })
+      .sort((a, b) => b.score - a.score)
+      .map(({ r }) => r);
   return groups
-    .map(({ sub: _, ...g }) => ({
-      ...g,
-      rows: g.rows
-        .flatMap((r) => {
-          const score = fuzzyScore(query, [r.name, r.keys]);
-          return score === null ? [] : [{ r, score }];
-        })
-        .sort((a, b) => b.score - a.score)
-        .map(({ r }) => r),
-    }))
+    .map(({ sub, ...g }) => {
+      if (!sub) return { ...g, rows: matches(g.rows) };
+      const own = matches(g.rows.slice(0, sub.from));
+      const rest = matches(g.rows.slice(sub.from));
+      return {
+        ...g,
+        rows: [...own, ...rest],
+        ...(rest.length > 0 && { sub: { title: sub.title, from: own.length } }),
+      };
+    })
     .filter((g) => g.rows.length > 0);
 }

@@ -61,6 +61,7 @@ export function diffPages(port: number) {
     const page = await open(mode, os, data);
     await page.keyboard.press(os === "mac" ? "Meta+Shift+p" : "Control+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
     const article = page.getByRole("article", { name: PATH });
     await article.locator(".kd-code").first().waitFor();
     await commentOn(article, 37);

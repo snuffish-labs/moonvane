@@ -19,7 +19,8 @@ import type { First, SessionViews } from "./session-views.js";
 
 export type StoppableViews = Pick<SessionViews, "subscribe" | "getSnapshot" | "startAgain" | "makeFolder">;
 
-const infoOf = (m: UIMessage | undefined) => m?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+/** How the turn that message `m` started went; undefined for a message that started none. */
+export const infoOf = (m: UIMessage | undefined) => m?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
 
 /** The messages with the turn that still ran when the process ended cut short then: its own end never came. */
 function cutAt(messages: readonly UIMessage[], at: number): readonly UIMessage[] {

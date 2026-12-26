@@ -40,6 +40,7 @@ export const REVIEWING: FeatureGroup = {
       shortcuts: [
         "Review: Next or previous change, across the files, in Review and Cloud review",
         "Review: Previous or next file, in Review and Cloud review",
+        "Review: Filter the files too, in a session's Review, Cloud review and your own pull request",
       ],
       place: "review",
     },

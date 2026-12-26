@@ -70,6 +70,26 @@ beforeEach(() => {
 });
 
 describe("SessionViews", () => {
+  it("asks before it archives a session in the middle of a turn, and not a second time once it goes later", () => {
+    busy.add("a").add("r");
+    const views = new SessionViews();
+    const pull = { id: 7 } as NonNullable<SessionInfo["pull"]>;
+    views.sync([info("a", "running"), info("b", "running"), { ...info("r", "running"), pull }]);
+    busy.clear();
+    const drawn = vi.fn();
+    views.subscribe(drawn);
+    expect(["b", "r", "gone"].map((id) => views.asksToArchive(id))).toEqual([false, false, false]);
+    expect(drawn).not.toHaveBeenCalled();
+    expect(views.asksToArchive("a")).toBe(true);
+    expect(views.archivingOf("a")).toBe("asks");
+    expect(drawn).toHaveBeenCalledOnce();
+    views.setArchiving("a", "later");
+    expect(views.asksToArchive("a")).toBe(false);
+    views.setArchiving("a");
+    expect(views.archivingOf("a")).toBeUndefined();
+    expect(views.asksToArchive("a")).toBe(true);
+  });
+
   it("dials a session only once main reports it running, and again after a restart", () => {
     const views = new SessionViews();
     views.sync([info("1", "starting")]);

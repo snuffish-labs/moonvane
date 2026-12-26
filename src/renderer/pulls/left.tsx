@@ -1,19 +1,18 @@
-// A review left over a link to its work item comes back as it was: on its tab, with the reply you were writing.
+// A review left over a link to its work item comes back with the reply you were writing.
 
 import { type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
 import { Linked } from "../linked.js";
-import type { ReviewTab } from "./Threads.js";
 
 /** `replyTo`: the thread a reply is being written to, with its words. */
-export type Left = { tab: ReviewTab; replyTo: number | null; replyText: string };
+export type Left = { replyTo: number | null; replyText: string };
 /** `item`: the work item whose link you followed. */
 type LeftOver = Left & { item: number | null };
 
 // By pull request, while the app runs.
 const lefts = new Map<string, LeftOver>();
-const FRESH: LeftOver = { item: null, tab: "files", replyTo: null, replyText: "" };
+const FRESH: LeftOver = { item: null, replyTo: null, replyText: "" };
 
-/** How the review `key` starts: as it was left over a link, once, else on Files. */
+/** How the review `key` starts: as it was left over a link, once. */
 export function useLeft(key: string): LeftOver {
   const [left] = useState(() => lefts.get(key) ?? FRESH);
   useEffect(() => void lefts.delete(key), [key]);

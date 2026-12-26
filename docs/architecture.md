@@ -82,7 +82,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
-- **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its keys, header, file list and panels. [Review](#review)
+- **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
 
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
@@ -267,6 +267,11 @@ what a build makes again. It reads names, never a file's contents. `src/main/coo
 `.worktreeinclude` names, and `makeFor` copies them, links left out. Archive notes which of them it dropped, for
 `bringBack` to copy again. The window counts which of the sessions beside it are in
 a turn or wait for you, as their states change after the read.
+
+**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first. The window keeps the
+answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
+(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
+hears what Claude asks at a turn's end after the chat hears that it ended.
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it

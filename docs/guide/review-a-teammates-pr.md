@@ -47,7 +47,7 @@ are, such as *6 of 21 read*.
 
 The picked pull request stands beside the list: what it does and for which work item, what is new or in the way, how the
 votes and the checks stand, what to read in which order, and its branch. Hover over the votes to see each one. When its author has
-pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) every change,
+pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) all of it,
 and your oldest comment without an answer is quoted. Click a row to look at another; a double click, or ↵, opens its
 review. In a wide window (from 2000 pixels) the steps show their lines too, and you can drag the edge between the two to
 give either more room; a double click on it puts it back.
@@ -106,7 +106,8 @@ is an old one, as when you are offline, the panel says *Merge when synced*.
 
 ## Find your way in
 
-The review has four tabs. Tab and ⇧Tab step through them, unless you are typing in a box:
+The review has four tabs and opens on Overview; **Review what's new** opens on Files instead. Tab and ⇧Tab step through
+them, unless you are typing in a box:
 
 | Tab | Shows |
 | --- | --- |

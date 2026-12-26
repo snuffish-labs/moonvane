@@ -462,10 +462,11 @@ const pastPlan: PastPlan = {
   error: null,
 };
 
-/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+/** Opens the review of !1482 on Files, which the review boards show; another one is first in the list. */
 async function startReview(page: Page) {
   await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
   await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("tab", { name: /^Files/ }).click();
 }
 
 /** The review boards' pull requests: three wait on you, one you reviewed, one yours. */
@@ -1407,6 +1408,34 @@ async function askedByDateFilter(p: Page) {
   await p.clock.fastForward("02:00");
 }
 
+/** Opens #4211 Date filter, 17 minutes into its brief. */
+async function openDateFilter(p: Page) {
+  // A coordinator's sessions have no number of their own: the row under the coordinator's opens it.
+  await p
+    .locator(".kd-sidebar")
+    .getByRole("button", { name: /^#4211 Date filter/ })
+    .click();
+  await p.mouse.move(0, 0);
+  await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+  // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+  await p.clock.fastForward("17:02");
+  await p.getByText("Working · 17m").first().waitFor();
+}
+
+/** ⌘⌫ on that session. */
+async function archiveDateFilter(p: Page) {
+  await openDateFilter(p);
+  await p.keyboard.press("Meta+Backspace");
+  await p.getByText("Claude is working on this.").waitFor();
+}
+
+/** Its files so far aren't committed. */
+function dateFilterAtWork(): BridgeData {
+  const data = briefedSessions();
+  const left = { activeAt: clockAt(8, 41), workLeft: { files: 3, commits: 0 } };
+  return { ...data, sessions: data.sessions.map((s) => (s.link === "9f2c41d7" ? { ...s, ...left } : s)) };
+}
+
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
@@ -1602,6 +1631,49 @@ const failHistory = async (p: Page) => {
   }`);
   await p.keyboard.press("Meta+y");
   await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
+};
+
+const authorData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [yourPull],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  own: {
+    id: "own",
+    cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+    state: "running",
+    startedAt: now,
+    own: yourPull,
+  },
+  threads: yourThreads,
+  suggestions: [
+    {
+      thread: 1,
+      step: "fix",
+      why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
+      reply: "",
+    },
+    {
+      thread: 2,
+      step: "answer",
+      why: "Support needs the column.",
+      reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
+    },
+    {
+      thread: 3,
+      step: "push back",
+      why: "status matches the API field.",
+      reply: "status matches the API field; renaming means a migration. Keep?",
+    },
+    { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
+  ],
 };
 
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1892,19 +1964,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CO-session",
     keys: [],
-    open: async (p) => {
-      // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4211 Date filter/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
-      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
-      await p.clock.fastForward("17:02");
-      await p.getByText("Working · 17m").first().waitFor();
-    },
+    open: openDateFilter,
     data: briefedSessions(),
+  },
+  {
+    board: "CO-archive-asks",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByText("Its turn has run for 17 min").waitFor();
+    },
+    data: dateFilterAtWork(),
+  },
+  {
+    board: "CO-archive-later",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByRole("button", { name: "Archive when its turn ends" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Archived when this turn ends.").waitFor();
+    },
+    data: dateFilterAtWork(),
   },
   {
     board: "CO-stopped",
@@ -2540,6 +2621,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-SessionSplit",
     keys: ["Meta+4"],
     open: async (p) => {
+      await p.getByRole("tab", { name: /^Files/ }).click();
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: {
@@ -2918,48 +3000,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
       expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [yourPull],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      own: {
-        id: "own",
-        cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
-        state: "running",
-        startedAt: now,
-        own: yourPull,
-      },
-      threads: yourThreads,
-      suggestions: [
-        {
-          thread: 1,
-          step: "fix",
-          why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
-          reply: "",
-        },
-        {
-          thread: 2,
-          step: "answer",
-          why: "Support needs the column.",
-          reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
-        },
-        {
-          thread: 3,
-          step: "push back",
-          why: "status matches the API field.",
-          reply: "status matches the API field; renaming means a migration. Keep?",
-        },
-        { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
-      ],
+    data: authorData,
+  },
+  {
+    board: "F-Author-files",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Files/ }).click();
+      await p
+        .getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" })
+        .locator(".kd-code")
+        .first()
+        .waitFor();
+      await p.mouse.move(0, 0);
     },
+    data: { ...authorData, pullDiffs },
   },
   {
     board: "F-Empty-Start",

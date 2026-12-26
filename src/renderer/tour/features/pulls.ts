@@ -146,7 +146,7 @@ export const PULLS: FeatureGroup = {
         "Review: Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
         "Review: Go to the file list's first or last row",
         "Review: Go to the file in the diffs, or open or fold the folder or chapter, in the file list",
-        "Review: Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears",
+        "Review: Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears",
       ],
       place: "pulls",
     },
