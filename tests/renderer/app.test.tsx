@@ -2526,6 +2526,11 @@ describe("a cloud session", () => {
     );
     expect(front()).toBe("CSV export for reports");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bring home" }).disabled).toBe(false);
+
+    // Asked again, the old failure is no news.
+    home.mockImplementationOnce(() => new Promise(() => undefined));
+    await click("Bring home");
+    expect(document.body.textContent).not.toContain("Couldn't bring the cloud session home");
   });
 
   it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {

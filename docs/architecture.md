@@ -885,7 +885,9 @@ claude.ai login and calls no claude.ai address itself.
 
 **What a cloud session pushed.** `CloudWatch` in `src/main/cloud/cloud-watch.ts` reads GitHub for every row: at
 launch, when a row is added, when a window comes to the front, when the view's Check again asks (`cloud:check`), and
-a minute after each read for as long as there is a row. `readPushed` runs git in the folder the session was opened
+a minute after each read for as long as there is a row. Clones are read side by side, and the rows of one
+after each other, since two fetches in it would fight over the start branch. When `git ls-remote` gets no answer in 30
+seconds, the clone's other rows say so too and aren't asked for in that round. `readPushed` runs git in the folder the session was opened
 from, with the sign-in that clone has and no prompt. `git ls-remote origin` says whether the branch is there and at
 which commit. Only when that commit is new does it fetch the branch and the start branch into the clone's
 `refs/remotes/origin/`, since the cloud started from GitHub's start branch and not from the clone's copy, and count
@@ -915,8 +917,9 @@ still stands, and `Entries.onCloud` (`src/shared/entries.ts`) puts them in the o
 after the failed builds. From there each is a card in Needs you (`src/renderer/needs-you/Cloud.tsx`), counts in the
 sidebar, the title bar, the Dock badge and the menu bar, and notifies once, known by the session and the comment's
 time; what the first read after a launch finds is no news. Nothing is answered from MoonVane: the card's button calls
-`cloud:show`, which opens `https://claude.ai/code` once the session has pushed, since MoonVane doesn't know the
-session's address there, and the prefilled task before that.
+`cloud:show`, which opens the prefilled task until the session has pushed, and its own page on claude.ai after that.
+Claude Code signs its commits there with that page's address (`Claude-Session:`), which `pageInCommits` in
+`src/main/cloud/cloud-pull.ts` finds in those made since the session was opened, and the row saves; where no commit has one it opens `https://claude.ai/code`.
 
 **A cloud session on Azure DevOps.** claude.ai's link takes repositories on GitHub alone, so `cloudLink` leaves the
 repository out and `azureTask` in `src/main/cloud/cloud-sessions.ts` says in the task where to clone it, how to sign in
@@ -960,8 +963,9 @@ elsewhere. A worktree that is there from before is used again, moved forward by 
 refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
 brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
 `src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then saves the worktree's folder and the
-time on the row (`broughtHome`), starts a session in the worktree with that brief (`Sessions.startWith`), and answers with
-the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
+time on the row (`broughtHome`), with the branch's newest commit the first time, so a later brief can tell the cloud
+session's own commits from those that may be yours. It then starts a session in the worktree with that brief
+(`Sessions.startWith`), and answers with the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
 as your own message each time the session is ready, until Claude Code has a conversation for it. So a quit, a crash or an
 unanswered trust question loses nothing, and nothing is said twice. The row keeps the folder and not the session's id,
 which lasts one launch: the view finds the open session by its folder. A second ask answers with the session that is open

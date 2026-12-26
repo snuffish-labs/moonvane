@@ -3,7 +3,8 @@
 
 import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { cloudHost } from "../../shared/cloud-host.js";
-import { type PullRead, readPull, saidInCommit } from "./cloud-pull.js";
+import { repositoryIn } from "../sessions/repository.js";
+import { type PullRead, pageInCommits, readPull, saidInCommit } from "./cloud-pull.js";
 import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
 
 /** How long after one look at GitHub the next starts. */
@@ -15,6 +16,9 @@ const QUIET = { GIT_TERMINAL_PROMPT: "0" };
 /** How long git may wait for GitHub. */
 export const GITHUB_WAIT_MS = 30_000;
 
+/** Origin didn't even say what it has. A slow fetch isn't that: it is about one row's commits. */
+export class NoAnswer extends Error {}
+
 /** git that asks origin: given up after a while, since a connection that stalls would hold every row's read for good. */
 async function gitOnline(folder: string, args: string[]): Promise<string> {
   const stop = new AbortController();
@@ -23,7 +27,8 @@ async function gitOnline(folder: string, args: string[]): Promise<string> {
     return await git(folder, args, QUIET, undefined, "utf8", stop.signal);
   } catch (err) {
     if (!stop.signal.aborted) throw err;
-    throw new Error(`git ${args[0]} got no answer from origin in ${GITHUB_WAIT_MS / 1000} seconds`);
+    const why = `git ${args[0]} got no answer from origin in ${GITHUB_WAIT_MS / 1000} seconds`;
+    throw args[0] === "ls-remote" ? new NoAnswer(why) : new Error(why);
   } finally {
     clearTimeout(timer);
   }
@@ -51,9 +56,9 @@ export async function originBranches(folder: string): Promise<{ start: string | 
  * origin.
  */
 export async function readPushed(
-  session: Pick<CloudSession, "folder" | "branch" | "from" | "pushed">,
+  session: Pick<CloudSession, "folder" | "branch" | "from" | "openedAt" | "pushed">,
 ): Promise<Pushed | null> {
-  const { folder, branch, from, pushed } = session;
+  const { folder, branch, from, openedAt, pushed } = session;
   const refOf = (b: string) => `refs/heads/${b}`;
   const asked = [branch, ...(from ? [from] : [])].map(refOf);
   const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
@@ -65,15 +70,22 @@ export async function readPushed(
   const there = asked.filter((ref) => listed.some(([, name]) => name === ref));
   const refs = there.map((ref) => `+${ref}:${ref.replace("refs/heads/", "refs/remotes/origin/")}`);
   await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
-  const [tip, ahead] = await Promise.all([
+  const start = from && (await startOf(folder, from, sha));
+  const [tip, ahead, messages] = await Promise.all([
     git(folder, ["log", "-1", "--format=%ct%n%s%n%B", sha]),
-    from ? aheadOf(folder, await startOf(folder, from, sha), sha) : null,
+    start ? aheadOf(folder, start, sha) : null,
+    // Oldest first, since yours come after its own. What is older than the session is another's that it builds on.
+    git(folder, [
+      ...["log", "--reverse", "--format=%B", `--since=@${Math.floor(openedAt / 1000)} +0000`],
+      ...(start ? [`${start}..${sha}`] : ["-1", sha]),
+    ]),
   ]);
   // Pushed before its first commit, it has the start branch's newest one, which says nothing of the session.
   if (ahead?.commits === 0) return pushed;
   const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
   const said = saidInCommit(message.join("\n"));
-  return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }) };
+  const page = pageInCommits(messages) ?? pushed?.page;
+  return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }), ...(page && { page }) };
 }
 
 /**
@@ -135,6 +147,23 @@ export async function readWork(session: Pick<CloudSession, "folder" | "from" | "
 }
 
 /**
+ * The commits a session's branch had when it was first brought home, read as `readWork` does. Null when that can't be
+ * told: it wasn't, the row doesn't have the commit, or the clone doesn't any more.
+ */
+export async function readBefore(
+  session: Pick<CloudSession, "folder" | "from" | "pushed" | "home">,
+): Promise<CloudWork["commits"] | null> {
+  const { pushed, home } = session;
+  if (!pushed || !home?.sha) return null;
+  const { sha } = home;
+  const has = await git(session.folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+  return has ? ((await readWork({ ...session, pushed: { ...pushed, sha } }))?.commits ?? null) : null;
+}
+
+/**
  * What Review shows of a session: its branch against where it left the branch it started from, read from the folder's
  * clone as `readWork` is. Rejects before the first push, and where the start branch isn't known.
  */
@@ -187,8 +216,14 @@ export class CloudWatch {
     try {
       do {
         this.again = false;
-        // One at a time: two fetches in one clone would fight over the start branch's ref.
-        for (const session of this.deps.sessions()) await this.readOne(session);
+        const rows = this.deps.sessions().map((session) => ({ session, clone: repositoryIn(session.folder) }));
+        const read = await Promise.allSettled(
+          [...new Set(rows.map((r) => r.clone))].map((clone) =>
+            this.readRows(rows.filter((r) => r.clone === clone).map((r) => r.session)),
+          ),
+        );
+        const broken = read.find((r) => r.status === "rejected");
+        if (broken) throw broken.reason;
       } while (this.again);
     } finally {
       // Also when a row couldn't even be told that its read failed: the next look must still read.
@@ -197,11 +232,20 @@ export class CloudWatch {
     }
   }
 
-  private async readOne(session: CloudSession): Promise<void> {
-    try {
-      await this.deps.saw(session.id, await this.deps.read(session));
-    } catch (err) {
-      this.deps.failed(session.id, err);
+  /**
+   * Reads the rows of one clone, one at a time: two fetches in it would fight over the start branch's ref.
+   * When its server gives no answer the rest aren't asked for, as each would wait as long again.
+   */
+  private async readRows(rows: CloudSession[]): Promise<void> {
+    let silent: NoAnswer | null = null;
+    for (const session of rows) {
+      try {
+        if (silent) throw silent;
+        await this.deps.saw(session.id, await this.deps.read(session));
+      } catch (err) {
+        if (err instanceof NoAnswer) silent = err;
+        this.deps.failed(session.id, err);
+      }
     }
   }
 }

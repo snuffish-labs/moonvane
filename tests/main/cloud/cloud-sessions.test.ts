@@ -144,6 +144,27 @@ describe("the saved cloud sessions", () => {
     );
   });
 
+  it("keeps the commit a row was first brought home at, also when it is brought home again", async () => {
+    const { sessions, file } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    const seen = (sha: string) => ({ pushed: { sha, subject: "Add it", at: 900, ahead: null }, pull: { pull: null } });
+    await sessions.saw(one.id, seen("3f9c2a1"));
+    await sessions.broughtHome(one.id, "/tmp/csv");
+    await sessions.saw(one.id, seen("9a40c57"));
+    await sessions.broughtHome(one.id, "/tmp/csv");
+    const next = store(file);
+    await next.sessions.read();
+    expect(next.sessions.get(one.id).home).toEqual({ cwd: "/tmp/csv", at: 1_001, sha: "3f9c2a1" });
+  });
+
+  it("opens only a session's page on claude.ai from the file", async () => {
+    const { sessions, file } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    const pushed = { sha: "3f9c2a1", subject: "Add it", at: 900, ahead: null, page: "file:///etc/passwd" };
+    writeFileSync(file, JSON.stringify({ sessions: [{ ...one, pushed }] }));
+    await expect(store(file).sessions.read()).rejects.toThrow("needs an address on claude.ai");
+  });
+
   it("shows no row that couldn't be saved", async () => {
     const { sessions, onChange } = store(join(dir, "missing", "cloud-sessions.json"));
     await expect(
@@ -229,6 +250,9 @@ describe("the link of a saved cloud session", () => {
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
     expect(cloudSessionLink({ ...one, pushed })).toBe("https://claude.ai/code");
+    // Its commits said which one it is.
+    const page = "https://claude.ai/code/session_01AbCd";
+    expect(cloudSessionLink({ ...one, pushed: { ...pushed, page } })).toBe(page);
   });
 });
 

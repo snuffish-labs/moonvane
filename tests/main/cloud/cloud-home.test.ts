@@ -26,7 +26,7 @@ const work = {
 
 describe("the brief of a cloud session brought home", () => {
   it("tells the task, the commits, the pull request and Claude's last word, and asks for no change yet", () => {
-    expect(homeBrief(session, work)).toBe(
+    expect(homeBrief(session, work, null)).toBe(
       [
         "This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.",
         "Its task was:\n\nAdd a CSV export to the report list.\nFollow the PDF export.",
@@ -38,10 +38,26 @@ describe("the brief of a cloud session brought home", () => {
     );
   });
 
+  it("tells the second time what the branch got since the first, which may be yours", () => {
+    const again = { ...session, home: { cwd: "/worktrees/csv", at: 350 } };
+    const [writer] = work.commits;
+    const brief = homeBrief(again, work, writer ? [writer] : null);
+    expect(brief).toContain(
+      "It pushed, before I first brought it home:\n\n- 3f9c2a1 Add the CSV writer\n\nThe branch got these since, from it or from here:\n\n- 9a40c57 Test the CSV export\n\n",
+    );
+    expect(brief).toContain("I brought it home before, so this worktree may have changes that aren't committed.");
+    // Nothing new since.
+    expect(homeBrief(again, work, work.commits)).toContain(
+      "before I first brought it home:\n\n- 3f9c2a1 Add the CSV writer\n- 9a40c57 Test the CSV export\n\nIts draft",
+    );
+    // It can't be told what was there then.
+    expect(homeBrief(again, work, null)).toContain("The branch has these commits, from it or from here:\n\n- 3f9c2a1");
+  });
+
   it("leaves out what GitHub didn't show: a comment it pushed after, the commits and the start branch", () => {
     const asked = { what: "asks" as const, text: "Include archived reports?", at: 200 };
     const went = { ...session, from: null, pull: session.pull && { ...session.pull, draft: false, said: asked } };
-    expect(homeBrief(went, null)).toBe(
+    expect(homeBrief(went, null, null)).toBe(
       [
         "This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.",
         "Its task was:\n\nAdd a CSV export to the report list.\nFollow the PDF export.",
@@ -50,8 +66,8 @@ describe("the brief of a cloud session brought home", () => {
       ].join("\n\n"),
     );
     const waits = { ...went, pull: went.pull && { ...went.pull, said: { ...asked, at: 350 } } };
-    expect(homeBrief(waits, null)).toContain("It asked me:\n\nInclude archived reports?");
-    expect(homeBrief(waits, { failed: "git diff failed: unknown revision origin/main" })).toContain(
+    expect(homeBrief(waits, null, null)).toContain("It asked me:\n\nInclude archived reports?");
+    expect(homeBrief(waits, { failed: "git diff failed: unknown revision origin/main" }, null)).toContain(
       "\n\nMoonVane couldn't list what it pushed: git diff failed: unknown revision origin/main\n\n",
     );
   });

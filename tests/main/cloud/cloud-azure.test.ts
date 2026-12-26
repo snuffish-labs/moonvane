@@ -1,7 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { readAzurePull } from "../../../src/main/cloud/cloud-azure.js";
 
-const SESSION = { repository: "dev.azure.com/contoso/shop web/shop-web", branch: "claude/csv-export", openedAt: 1000 };
+const SESSION = {
+  repository: "dev.azure.com/contoso/shop web/shop-web",
+  branch: "claude/csv-export",
+  openedAt: 3_600_000,
+};
 
 it("is the branch's pull request, with its page on Azure DevOps", async () => {
   const pullFrom = vi.fn(async () => ({ id: 482, draft: true }));
@@ -13,7 +17,8 @@ it("is the branch's pull request, with its page on Azure DevOps", async () => {
   });
   expect(pullFrom).toHaveBeenCalledExactlyOnceWith({
     ...{ organization: "contoso", project: "shop web", repository: "shop-web", source: "claude/csv-export" },
-    since: 1000,
+    // Ten minutes before, as this computer's clock may be ahead of the server's.
+    since: 3_000_000,
   });
 });
 

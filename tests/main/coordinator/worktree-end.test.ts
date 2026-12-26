@@ -57,6 +57,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const child of running) {
     const gone = once(child, "exit");
     child.kill("SIGKILL");
@@ -303,6 +304,17 @@ describe("removing an archived session's worktree", () => {
     for (const folder of [web, yours, moved, dirname(tree), root, dirname(root), join(top, "gone")])
       expect(await archive(folder)).toBeNull();
     for (const folder of [web, yours, moved, tree]) expect(existsSync(folder)).toBe(true);
+  });
+
+  it("says nothing stays of one that something else deletes while git looks in it", async () => {
+    // A git that finds the folder gone, as when a clean-up script was first.
+    const bin = join(top, "bin");
+    mkdirSync(bin);
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nrm -rf '${tree}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    expect(await archive()).toBeNull();
+    expect(existsSync(tree)).toBe(false);
   });
 
   it("says why when git won't, as for a worktree you locked, and has nothing to bring back then", async () => {

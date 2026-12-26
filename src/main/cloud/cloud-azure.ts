@@ -4,7 +4,7 @@
 import type { AzureDevOps } from "@moonvane/azure-devops";
 import { azureUrls } from "../../shared/cloud-host.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
-import type { PullRead } from "./cloud-pull.js";
+import { CLOCKS_APART_MS, type PullRead } from "./cloud-pull.js";
 import type { CloudSession } from "./cloud-sessions.js";
 
 export async function readAzurePull(
@@ -15,7 +15,7 @@ export async function readAzurePull(
     const { clone } = azureUrls(repository);
     const repo = azureRepoOf(clone);
     if (!repo) throw new Error(`${repository} is no repository in Azure DevOps`);
-    const pull = await devOps.pullFrom({ ...repo, source: branch, since: openedAt });
+    const pull = await devOps.pullFrom({ ...repo, source: branch, since: openedAt - CLOCKS_APART_MS });
     if (!pull) return { pull: null };
     return { pull: { number: pull.id, url: `${clone}/pullrequest/${pull.id}`, draft: pull.draft, said: null } };
   } catch (err) {

@@ -100,7 +100,8 @@ from a repository you keep from it in Settings › Accounts.
 
 When a [cloud session](run-work-in-the-cloud.md) says that it waits for you, in a comment on its
 pull request or, on Azure DevOps, in its newest commit, that is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
-can't answer it here: press ↵ (**Open on claude.ai**), pick the session in the list there and answer in its chat. The
+can't answer it here: press ↵ (**Open on claude.ai**) and answer in its chat. When claude.ai shows its list of sessions
+instead, pick the session there. The
 card leaves once Claude pushes again or writes a newer comment.
 
 ## Pushes to your reviews

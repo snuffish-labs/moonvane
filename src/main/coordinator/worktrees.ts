@@ -118,6 +118,9 @@ async function setAside(dir: string, repository: string): Promise<string | null>
   return aside;
 }
 
+/** A worktree that could only be deleted in part: what is left was moved out of the way. */
+class PartLeft extends Error {}
+
 /** What a worktree is of: the repository, its branch and the checkout it was made from. */
 type Made = { repository: string; branch: string; checkout: string };
 
@@ -367,12 +370,16 @@ export class Worktrees {
    * folder in it too. Null for any folder MoonVane didn't make, which it leaves alone.
    */
   async remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
+    let dir: string | null = null;
     try {
-      const dir = this.#treeAt(cwd);
+      dir = this.#treeAt(cwd);
       // Asked before its turn too, so no other session's archive waits for a start.
       if (dir === null || worktreeRepository(this.root, dir) === null) return null;
-      return await this.#inTurn(() => this.#remove(dir, open));
+      const tree = dir;
+      return await this.#inTurn(() => this.#remove(tree, open));
     } catch (err) {
+      // Something else deleted it meanwhile, so nothing stays.
+      if (dir !== null && !existsSync(dir) && !(err instanceof PartLeft)) return null;
       return { stays: errorOf(err) };
     }
   }
@@ -601,7 +608,7 @@ export class Worktrees {
       if (await this.#isWhole(dir)) rmSync(noteOf(dir));
       else {
         const aside = await setAside(dir, repository);
-        if (aside) throw new Error(`only part of it could be deleted, and the rest is in ${aside}: ${errorOf(err)}`);
+        if (aside) throw new PartLeft(`only part of it could be deleted, and the rest is in ${aside}: ${errorOf(err)}`);
       }
       throw err;
     }
