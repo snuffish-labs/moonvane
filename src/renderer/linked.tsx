@@ -14,16 +14,25 @@ export type Links = {
   /** Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. */
   toPull: (pull: PullKey) => (() => void) | null;
   onBack: (to: To) => void;
+  /** The work item you came back from, whose link the window gives the focus. */
+  backFrom?: number | null;
 };
 
 /** Null outside the window, as in the gallery, where every link goes to Azure DevOps. */
 export const Linked = createContext<Links | null>(null);
 
-function Way(props: { open: (() => void) | null; url: string; focus?: Ref<HTMLButtonElement>; children: ReactNode }) {
-  const { open, url, focus, children } = props;
+function Way(props: {
+  open: (() => void) | null;
+  url: string;
+  focus?: Ref<HTMLButtonElement>;
+  /** You came back to it, so the view it is in opens with the focus on it. */
+  back?: boolean;
+  children: ReactNode;
+}) {
+  const { open, url, focus, back, children } = props;
   if (open)
     return (
-      <button ref={focus} type="button" className="kd-linked" onClick={open}>
+      <button ref={focus} type="button" className="kd-linked" data-view-focus={back || undefined} onClick={open}>
         {children}
       </button>
     );
@@ -45,7 +54,11 @@ export function ItemLink(props: {
   const links = useContext(Linked);
   const { organization, id, title } = item;
   return (
-    <Way url={url} open={links && (() => links.onItem({ organization, id, title: title ?? "" }, on))}>
+    <Way
+      url={url}
+      back={links?.backFrom === id}
+      open={links && (() => links.onItem({ organization, id, title: title ?? "" }, on))}
+    >
       {children}
     </Way>
   );

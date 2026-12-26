@@ -97,7 +97,7 @@ export function usePullLines(
 ) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
-  const [ledTo] = useState(() => (linked ? picked : null));
+  const [ledTo, setLedTo] = useState(() => (linked ? picked : null));
   const entries = inView(all, view, ledTo);
   const [tabOn, setTab] = useState<PullTab>("everything");
   const tab = TABS.find((t) => t.value === tabOn) ?? TABS[0];
@@ -259,6 +259,8 @@ export function usePullLines(
     set: (next: View) => {
       writeView(next);
       setView(next);
+      // What you leave out yourself goes, also when a link led to it.
+      setLedTo(null);
     },
     /** The same from a chip, which goes away with what it brings back, and the focus with it. */
     bringBack: (next: View) => {

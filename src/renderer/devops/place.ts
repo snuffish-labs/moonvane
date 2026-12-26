@@ -37,6 +37,9 @@ export type DevOpsAt = {
   tab: DevOpsTab;
   /** The item whose page shows in place of the list, last, after those it was opened from. */
   open: readonly OpenItem[];
+  /** The row picked in My work, and the failed build whose row is unfolded there, by key. */
+  picked: string | null;
+  unfolded: string | null;
   /** What the first of them was opened from, when that was a pull request; null for the tab. */
   from: CameFrom | null;
   /** The pull request whose link on the open item gets the focus, as you came back from it. */
@@ -50,6 +53,8 @@ export type DevOpsAt = {
 export const DEVOPS_START: DevOpsAt = {
   tab: "work",
   open: [],
+  picked: null,
+  unfolded: null,
   from: null,
   linked: null,
   place: START,

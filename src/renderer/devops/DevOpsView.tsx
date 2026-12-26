@@ -207,6 +207,8 @@ type Rows = {
   onKeep: (item: WorkItemRow) => void;
   /** The row that is open in place: its failed build, or what is asked of an old item. */
   unfolded: string | null;
+  /** The pull request you came back from, whose link in the item beside the list gets the focus. */
+  linked: number | null;
   onUnfold: (key: string | null) => void;
   onFix: OnFix;
   /** Why an item wasn't moved, when nothing here can say it. */
@@ -248,7 +250,7 @@ const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 export function MyWork(
   props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
 ) {
-  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold } = props;
+  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
   const { onFix, onLate, onMove } = props;
   const { sessions, onSession } = useClaude();
   const startKey = useStartKey();
@@ -446,6 +448,7 @@ export function MyWork(
             items={items}
             now={now}
             listRead={readAt}
+            linked={linked}
             onRest={toPicked}
             onFull={() => onOpen(openOf(shown))}
             onOpen={(next) => onOpen(openOf(shown), next)}
@@ -867,12 +870,12 @@ function useKept(keeping: Pick<WorkBridge, "onKept" | "keep">, onError: (message
 function useWayBack({ open, from }: DevOpsAt, onAt: (change: (was: DevOpsAt) => DevOpsAt) => void) {
   const links = useContext(Linked);
   const onOpen = (next: readonly OpenItem[]) =>
-    // Opened from the list, or closed to it, it has no link behind it.
+    // Closed to the list, or opened from anywhere but the item the link led to, it has no link behind it.
     onAt((was) => ({
       ...was,
       open: next,
       linked: null,
-      from: was.open.length > 0 && next.length > 0 ? was.from : null,
+      from: next[0] && was.open[0] && threadKey(next[0]) === threadKey(was.open[0]) ? was.from : null,
     }));
   const under = open.at(-2);
   return {
@@ -927,12 +930,16 @@ export function DevOpsView(
     onSetAside,
     builds,
   } = props;
-  const { tab, thread, open } = at;
+  const { tab, thread, open, picked, unfolded } = at;
   const { onOpen, onBack, backTo } = useWayBack(at, onAt);
-  const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
-  const [picked, onPick] = useState<string | null>(null);
+  const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to, linked: null })), [onAt]);
+  const onPick = useCallback(
+    // Another row's links don't take the focus that the one you came back to does.
+    (key: string) => onAt((was) => (was.picked === key ? was : { ...was, picked: key, linked: null })),
+    [onAt],
+  );
   const onPickThread = useCallback((key: string) => onAt((was) => ({ ...was, thread: key })), [onAt]);
-  const [unfolded, onUnfold] = useState<string | null>(null);
+  const onUnfold = (key: string | null) => onAt((was) => ({ ...was, unfolded: key }));
   const actions = { onReadNow, onSignIn };
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
@@ -1072,7 +1079,16 @@ export function DevOpsView(
       {!read && (
         <ReadPage
           {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-          {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, onMove: moves.moveNow }}
+          {...{
+            builds,
+            ...keep,
+            unfolded,
+            onUnfold,
+            linked: at.linked,
+            onFix: props.onFix,
+            onLate: onError,
+            onMove: moves.moveNow,
+          }}
           draftingTo={draftingTo}
           onOpen={(...next) => onOpen(next)}
           onTab={setTab}

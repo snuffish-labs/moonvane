@@ -444,7 +444,7 @@ function InboxList(props: {
       tabIndex={-1}
       style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
-        if (escBack && e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) {
+        if (escBack && e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing(e.target)) {
           e.preventDefault();
           return onBack();
         }

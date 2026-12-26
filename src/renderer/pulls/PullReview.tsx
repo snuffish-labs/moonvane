@@ -56,6 +56,7 @@ import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js"
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
+import { KeepsReview, useLeft, viewFocus } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
@@ -457,9 +458,10 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setDraftError);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
-  const [replyTo, setReplyTo] = useState<number | null>(null);
+  const left = useLeft(key);
+  const [replyTo, setReplyTo] = useState(left.replyTo);
   // The reply's words, kept here so they last while its thread moves between its line and the sheet.
-  const [replyText, setReplyText] = useState("");
+  const [replyText, setReplyText] = useState(left.replyText);
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
   // What has the focus, for the keys the foot lists on Files.
@@ -467,7 +469,7 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
-  const { tab, setTab, ask: askClaude } = useTabs(root);
+  const { tab, setTab, ask: askClaude } = useTabs(root, left.tab);
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
   const question = useQuestion();
@@ -921,7 +923,7 @@ export function PullReview({
       ref={root}
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
-      data-view-focus=""
+      data-view-focus={viewFocus(left, tab)}
       data-narrow={narrow.narrow || undefined}
       data-room={narrow.room}
       tabIndex={-1}
@@ -992,30 +994,32 @@ export function PullReview({
           />
         )}
         {tab === "overview" && (
-          <OverviewTab
-            pull={pull}
-            files={files}
-            viewed={viewed}
-            drafts={sendable}
-            older={drafts.length - sendable.length}
-            now={now}
-            step={step}
-            onStep={setStep}
-            lines={lines}
-            commentsOn={(path) =>
-              commentsOn(
-                path,
-                drafts.filter((d) => isOn(d, path, head)),
-              )
-            }
-            mac={mac}
-            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-            onJump={jumpToDraft}
-            readAgain={readAgain}
-            pushed={pushed}
-            onNew={openPushes}
-            onFinish={() => setPosting({ vote: null })}
-          />
+          <KeepsReview of={key} is={{ tab, replyTo, replyText }} backFrom={left.item}>
+            <OverviewTab
+              pull={pull}
+              files={files}
+              viewed={viewed}
+              drafts={sendable}
+              older={drafts.length - sendable.length}
+              now={now}
+              step={step}
+              onStep={setStep}
+              lines={lines}
+              commentsOn={(path) =>
+                commentsOn(
+                  path,
+                  drafts.filter((d) => isOn(d, path, head)),
+                )
+              }
+              mac={mac}
+              onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+              onJump={jumpToDraft}
+              readAgain={readAgain}
+              pushed={pushed}
+              onNew={openPushes}
+              onFinish={() => setPosting({ vote: null })}
+            />
+          </KeepsReview>
         )}
         {tab === "threads" && (
           <ThreadsTab

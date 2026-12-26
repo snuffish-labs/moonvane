@@ -917,7 +917,8 @@ export function WorkItemPage(
   const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
-  const [details, setDetails] = useState(false);
+  // Open where they fold, when the link you come back to is in them.
+  const [details, setDetails] = useState(typeof props.linked === "number");
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
@@ -1055,6 +1056,8 @@ export function WorkItemBeside(props: {
   onRest: () => void;
   /** The item takes the list's place. */
   onFull: () => void;
+  /** The pull request you came back from: its link gets the focus. */
+  linked: number | null;
   onOpen: (item: OpenItem) => void;
 }) {
   const { items, now, onOpen } = props;
@@ -1074,6 +1077,7 @@ export function WorkItemBeside(props: {
       <ItemBody
         {...{ shown, items, now, onOpen, details, history, onHistory }}
         id={props.item}
+        linked={props.linked}
         onDetails={() => setDetails(!details)}
       />
     </section>

@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-import type { Discussions, Inbox, InboxPull, Work, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type {
+  Discussions,
+  Inbox,
+  InboxPull,
+  PullThread,
+  Unsent,
+  Work,
+  WorkItemDetails,
+} from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
+import { myWork } from "../../src/renderer/example/devops-data.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { ItemLink, Linked, PullLink } from "../../src/renderer/linked.js";
 import { Details } from "../../src/renderer/pulls/About.js";
@@ -12,6 +21,7 @@ import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
 import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type To, useRoute } from "../../src/renderer/window/route.js";
+import { windowAt } from "../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details } from "./devops/work-item-details.js";
 
@@ -33,26 +43,40 @@ const item: WorkItemDetails = details(9012, {
     linked(1431, "Checkout: retry cards from the page", "abandoned"),
   ],
 });
-const work = {
+let work = {
   ...{ state: "synced", at: inbox.at, items: [], failures: [], error: null },
   ...{ signInRefused: false, offline: false, next: null },
 } as Work;
 
+const threads: PullThread[] = [];
+let outbox = NOTHING_WAITS;
 const calls = {
   ...{ onSignIn: () => {}, onSyncNow: () => {}, onReviewing: () => {}, onMergeFailed: () => {}, startStep: () => {} },
-  ...{ diff: never, iterations: never, pushRead: never, lines: never, threads: never, post: never, merge: never },
+  ...{
+    diff: async () => [],
+    iterations: async () => [],
+    pushRead: never,
+    lines: never,
+    threads: async () => threads,
+    post: never,
+    merge: never,
+  },
   ...{ starting: [], onOpen: () => {} },
   yours: {} as ComponentProps<typeof PullsView>["yours"],
 };
+const onKept: ComponentProps<typeof DevOpsView>["keeping"]["onKept"] = (fn) => {
+  fn({});
+  return () => {};
+};
 const devOps = {
-  ...{ discussions: { state: "syncing" } as Discussions, onSetAside: () => {}, outbox: NOTHING_WAITS, builds: [] },
+  ...{ discussions: { state: "syncing" } as Discussions, onSetAside: () => {}, builds: [] },
   sprint: {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
     ...{ read: never, known: never, sizes: never, teams: never, follow: never, look: never },
   },
   search: { find: never, more: never },
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
-  keeping: { onKept: () => () => {}, keep: never },
+  keeping: { onKept, keep: never },
   ...{
     onWords: () => {},
     onStandUp: never,
@@ -79,7 +103,9 @@ function Views() {
     <Linked value={linksOf(route, move, inbox, (id) => `Session ${id}`)}>
       <main ref={main} tabIndex={-1}>
         {view === "pulls" && <PullsView {...calls} inbox={inbox} now={NOW} at={at} onAt={change.pulls} />}
-        {view === "devops" && <DevOpsView {...devOps} work={work} now={NOW} at={devops} onAt={change.devops} />}
+        {view === "devops" && (
+          <DevOpsView {...devOps} outbox={outbox} work={work} now={NOW} at={devops} onAt={change.devops} />
+        )}
         {view === "session" && (
           <section aria-label={`Session ${route.session.id}, ${route.session.over ?? "chat"}`}>
             <Details pull={pull1482} now={NOW} />
@@ -105,18 +131,14 @@ const row = (id: number) => screen.getByRole("complementary", { name: pulls.find
 
 beforeEach(() => {
   // Room for the panel beside the list.
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  vi.stubGlobal("matchMedia", windowAt(2560));
 });
 afterEach(() => {
   cleanup();
   writeView(PLAIN);
+  threads.length = 0;
+  outbox = NOTHING_WAITS;
+  work = { ...work, items: [] } as Work;
   vi.unstubAllGlobals();
 });
 
@@ -186,6 +208,83 @@ describe("a work item's pull request", () => {
     expect(row(1482)).toBeTruthy();
     esc();
     expect(await onItem()).toBeTruthy();
+  });
+
+  it("leaves again once you change what the view leaves out", async () => {
+    writeView({ ...PLAIN, person: { id: "nobody", name: "Nobody" } });
+    show({ view: "devops", open: [item] });
+    await onItem();
+    fireEvent.click(button(/^!1482 Checkout/));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "v" });
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Drafts" }));
+    expect(screen.queryByRole("complementary", { name: "Checkout: retry failed card payments" })).toBeNull();
+  });
+});
+
+describe("coming back", () => {
+  it("finds the review on its Overview, on the link, with the reply you were writing", async () => {
+    threads.push({
+      ...{ id: 41, status: "active", path: null, line: null, removed: false, iteration: null },
+      comments: [{ id: 1, author: "Anna Lind", text: "Why a new endpoint?", published: inbox.at }],
+    });
+    show({ view: "pulls", row: "contoso/1482", open: { key: "contoso/1482", asReviewer: true, thread: null } });
+    const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
+    fireEvent.click((await thread()).getByRole("button", { name: "Reply" }));
+    fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "To keep the old one" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.click(button("#9012 Retry declined card payments"));
+    await onItem();
+    esc();
+    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(button("#9012 Retry declined card payments"));
+    fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
+    expect((await thread()).getByDisplayValue("To keep the old one")).toBeTruthy();
+  });
+
+  it("finds the item that was beside the list, with the focus on the link", async () => {
+    const [, second] = myWork(NOW).items;
+    work = { ...work, items: myWork(NOW).items } as Work;
+    show({ view: "devops" });
+    fireEvent.click(await screen.findByRole("button", { name: second?.title ?? "" }));
+    await onItem();
+    fireEvent.click(button(/^!1482 Checkout/));
+    esc();
+    await onItem();
+    expect(screen.getByRole("region", { name: `#${second?.id}` })).toBeTruthy();
+    expect(document.activeElement).toBe(button(/^!1482 Checkout/));
+  });
+
+  it("opens the details again where they fold", async () => {
+    show({ view: "devops", open: [item] });
+    await onItem();
+    expect(button("DetailsD").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button(/^!1482 Checkout/));
+    esc();
+    await onItem();
+    expect(button("DetailsD").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("goes one step for a key that is held", async () => {
+    show({ view: "devops", open: [item] });
+    await onItem();
+    fireEvent.click(button(/^!1482 Checkout/));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape", repeat: true });
+    expect(row(1482)).toBeTruthy();
+  });
+
+  it("isn't offered from an item opened out of what waits to be sent", async () => {
+    const draft = { comment: { draft: "d1", text: "One", mentions: [] } };
+    const waits: Unsent = {
+      ...{ key: "a", organization, id: 9050, title: "Show the last try", rev: 1, approved: draft, held: null },
+    };
+    outbox = { ...NOTHING_WAITS, onChange: (tell) => (tell([waits]), () => {}) };
+    show({ view: "pulls", row: "contoso/1482" });
+    fireEvent.click(button("#9012 Retry declined card payments"));
+    await onItem();
+    fireEvent.keyDown(document.body, { key: "w" });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Open/ }));
+    expect(await screen.findByRole("region", { name: "#9050" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "!1482Esc" })).toBeNull();
   });
 });
 

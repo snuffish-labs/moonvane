@@ -26,7 +26,11 @@ function cameFrom(
     return { name: item ? `#${item.id}` : TAB_NAMES[tab], to: { view, tab, open, from, linked: to?.id ?? null } };
   }
   // The first row counts as picked before any was.
-  if (view === "pulls" && on) return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on) } };
+  if (view === "pulls" && on) {
+    // What a review was asked to show as it opened isn't asked again.
+    const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: pulls.open.thread };
+    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open } };
+  }
   if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
   const { id, over, page, own } = session;
   const name = on ? `!${on.id}` : sessionName(id);
