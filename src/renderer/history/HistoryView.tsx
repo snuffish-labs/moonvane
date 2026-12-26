@@ -406,7 +406,7 @@ function ScopePicker(props: {
   return (
     <div className="kd-history-scope">
       <RadioGroup
-        className="kd-segmented"
+        className="kd-tab-strip"
         aria-label="Show"
         value={scope}
         onValueChange={(v) => onScope(offered.find((o) => o === v) ?? "all")}
@@ -415,7 +415,7 @@ function ScopePicker(props: {
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
           <label
             key={o.value}
-            className="kd-segment"
+            className="kd-tab"
             title={o.value === "project" && project !== null ? shortPath(project) : o.title}
           >
             <Radio value={o.value} className="kd-sr-only" />

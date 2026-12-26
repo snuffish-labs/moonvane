@@ -27,7 +27,8 @@ show no list, so they are still those of
 `PL-list`, `PL-own` and `PL-folds` were taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the counts on the tabs with their key, the keys at the foot
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
-boards on those three.
+boards on those three. They were taken again on 2026-12-26 with underlined tabs
+([decision 1852](../../decisions/1852-top-level-lists-have-underlined-tabs.md)), and win on those too.
 
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
@@ -174,7 +175,8 @@ list, the head, the frame's bar and the line of steps under it. The counts are m
 names its features had when the boards were drawn.
 
 `V-History` and `I-History` were drawn again from the build on 2026-12-26, at 1440×900 in both themes, after direction 1
-of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).
+of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)), and once more that day with
+underlined tabs ([decision 1852](../../decisions/1852-top-level-lists-have-underlined-tabs.md)).
 
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
