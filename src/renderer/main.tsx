@@ -146,6 +146,7 @@ import {
   archive,
   archiveEnded,
   backToCli,
+  finishStopOwn,
   markDone,
   scopeOf,
   stopOwn,
@@ -493,13 +494,13 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 }
 
 /** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
-function useDefaultModel(onError: (message: string) => void): string | null {
+function useDefaultModel(onError: (message: string) => void, cwd?: string): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
     bridge()
-      .claudeDefaultModel()
+      .claudeDefaultModel(cwd)
       .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
-  }, [onError]);
+  }, [onError, cwd]);
   return label;
 }
 
@@ -1093,7 +1094,13 @@ function Overlays(props: {
  * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
  * started from, opened from its banner to read (HO1d), with the file as its id.
  */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean; again: () => void };
+type HandingOff = {
+  id: string;
+  pending: Promise<WrittenHandoff>;
+  readOnly: boolean;
+  cwd?: string | undefined;
+  again: () => void;
+};
 
 /** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
 function PlanSide(props: {
@@ -1221,10 +1228,18 @@ function usePlan(id: string | undefined): PlanView | null {
 function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null) {
   const [sheet, setSheet] = useState<HandingOff | null>(null);
   const [confirming, setConfirming] = useState<{ id: string } | null>(null);
-  const write = (id: string) =>
-    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
-  const read = (file: string, readOnly: boolean) =>
-    setSheet({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
+  const write = (id: string) => {
+    const cwd = views.getSnapshot().find((s) => s.info.id === id)?.info.cwd;
+    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, cwd, again: () => write(id) });
+  };
+  const read = (file: string, readOnly: boolean, cwd?: string) =>
+    setSheet({
+      id: file,
+      pending: bridge().handoff.read(file, !readOnly),
+      readOnly,
+      cwd,
+      again: () => read(file, readOnly, cwd),
+    });
   const busy = sheet !== null || confirming !== null;
   return {
     open: sheet ?? confirming,
@@ -1249,8 +1264,8 @@ function useHandOff(views: SessionViews, compactCardOf: (id: string) => string |
     },
     cancelConfirm: () => setConfirming(null),
     view: (file: string) => !busy && read(file, true),
-    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, to change and start again. */
-    edit: (file: string) => !busy && read(file, false),
+    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, with live uncommitted checks (PL15). */
+    edit: (file: string, cwd?: string) => !busy && read(file, false, cwd),
     retry: () => sheet?.again(),
     close: () => setSheet(null),
   };
@@ -1322,7 +1337,7 @@ function RunningHandOff(props: {
   );
 }
 
-/** The open sheet, with the default model read as it opens for Next session's model chip. */
+/** The open sheet, with the folder's effective default model read as it opens for Next session's model chip. */
 function OpenHandOff(props: {
   open: HandingOff;
   retry: () => void;
@@ -1330,7 +1345,7 @@ function OpenHandOff(props: {
   notice: (text: string) => void;
   onStarted: (id: string, message: string) => void;
 }) {
-  const defaultModel = useDefaultModel(props.notice);
+  const defaultModel = useDefaultModel(props.notice, props.open.cwd);
   return (
     <Suspense fallback={null}>
       <HandoffSheet
@@ -2365,6 +2380,7 @@ function App({ views }: { views: SessionViews }) {
         .look(id)
         .catch((err: unknown) => setNotice(`Couldn't note which session you look at: ${errorText(err)}`)),
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    finishStopOwn: (id, action, pending) => finishStopOwn(id, action, pending, handOff, setNotice),
     archive: rowActions.archive,
     archiveNow: (id) => {
       const info = infoOf(id);

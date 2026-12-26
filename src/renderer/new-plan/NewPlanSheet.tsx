@@ -183,6 +183,11 @@ function EditStep(props: {
         <span>{whereText(draft.name, props.file, props.git)}</span>
         <span>{counted(draft)}</span>
       </p>
+      {draft.note && (
+        <p className="kd-newplan-scope-note" role="status">
+          {draft.note}
+        </p>
+      )}
       <PlanEditor editing={editing} mac={props.mac} readOnly={readOnly} busy={running} marks={change?.marks} />
       {error && (
         <p className="kd-sheet-note kd-sheet-error" role="alert">

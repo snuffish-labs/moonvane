@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,10 @@ import {
   handoffChecks,
   handoffReplyOf,
   midPhase,
+  modifiedSinceBaseline,
+  revertSinceBaseline,
   saveHandoff,
+  snapshotWorkingTree,
   startFromHandoff,
   userEditsOf,
 } from "../../../src/main/plans/handoffs.js";
@@ -298,6 +301,7 @@ describe("userEditsOf and startFromHandoff", () => {
     expect(links[0]).toMatchObject({ file: saved.file, phase: null });
     expect(unchanged.message).toContain("Go on from the handoff the earlier session wrote:");
     expect(unchanged.message).not.toContain("last phase");
+    expect(unchanged.message).toMatch(/constraints|limits|wait instructions|before changing files/i);
 
     await editHandoff(saved.file, { ...saved.outline, goal: "Strip trailing slash before comparing URIs." });
     const edited = await startFromHandoff(
@@ -310,5 +314,39 @@ describe("userEditsOf and startFromHandoff", () => {
     expect(edited.message).toContain("differ from the rest of the handoff");
     expect(edited.message).toContain("- Goal: Strip trailing slash before comparing URIs.");
     expect(edited.message).not.toContain("Goal of the plan");
+  });
+});
+
+describe("working-tree baseline revert (PL15)", () => {
+  it("resolves paths against the repository root from a monorepo subfolder, restores staged renames, and restores deleted pre-existing files", async () => {
+    const root = repo();
+    const sub = join(root, "packages", "web");
+    mkdirSync(join(sub, "docs"), { recursive: true });
+    writeFileSync(join(sub, "docs", "plan.md"), "# Plan\n");
+    writeFileSync(join(sub, "keep.txt"), "before\n");
+    git(root, "add", "--all");
+    git(root, "commit", "-q", "-m", "add subpackage");
+
+    // Pre-existing untracked file before the phase starts.
+    writeFileSync(join(sub, "pre-untracked.txt"), "pre-phase note\n");
+
+    const baseline = await snapshotWorkingTree(sub, join(sub, "docs", "plan.md"));
+    expect(baseline).not.toBeNull();
+    if (!baseline) throw new Error("expected baseline");
+
+    // During the phase: edit the ignored plan file, rename a tracked file, and delete the pre-existing untracked file.
+    writeFileSync(join(sub, "docs", "plan.md"), "# Plan\n- [x] done\n");
+    git(root, "mv", "packages/web/keep.txt", "packages/web/renamed.txt");
+    unlinkSync(join(sub, "pre-untracked.txt"));
+
+    const modified = await modifiedSinceBaseline(baseline);
+    expect(modified.map((m) => m.path)).toEqual(["packages/web/pre-untracked.txt", "packages/web/renamed.txt"]);
+
+    await revertSinceBaseline(baseline);
+    expect(existsSync(join(sub, "renamed.txt"))).toBe(false);
+    expect(readFileSync(join(sub, "keep.txt"), "utf8")).toBe("before\n");
+    expect(readFileSync(join(sub, "pre-untracked.txt"), "utf8")).toBe("pre-phase note\n");
+    // The ignored plan file stays touched.
+    expect(readFileSync(join(sub, "docs", "plan.md"), "utf8")).toContain("- [x] done");
   });
 });

@@ -17,7 +17,7 @@ import type { Route, View } from "./route.js";
 import { nameOf } from "./sessions.js";
 
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
-type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
+type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string, cwd?: string) => unknown };
 
 /** The `?` sheet's scope for the view behind it: its keys first. `pull`: a session shows a pull request's review. */
 export function scopeOf(route: Route, pull: boolean, coordinator = false, surface = false): ShortcutScope {
@@ -181,32 +181,80 @@ export function afterPhase(
   }
 }
 
+/** Pending keep-or-revert choice after Stop or Edit stopped a phase that modified files (PL15). */
+export type StoppedPhaseFiles = {
+  edit: boolean;
+  phase: number;
+  fromPhase: number | null;
+  files: readonly string[];
+  file: string | undefined;
+  cwd: string | undefined;
+};
+
 /**
- * Stop and Edit on the banner of a phase started on its own: Stop ends that session and keeps its handoff; Edit ends
- * it too and opens the handoff in the sheet, to change it and start again.
+ * Stop and Edit on the banner of a phase started on its own: when the phase modified files since it started, stops it
+ * and returns those files so the banner offers Keep vs Revert (PL15). Otherwise archives it right away and opens Edit
+ * or shows the notice.
  */
-export function stopOwn(
+export async function stopOwn(
   id: string,
   edit: boolean,
   sessions: readonly SessionSnapshot[],
   handOff: HandOff,
   notice: (text: string) => void,
-): void {
-  const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
+): Promise<StoppedPhaseFiles | null> {
+  const match = sessions.find((s) => s.info.id === id)?.info;
+  const file = match?.handoff?.file;
+  const cwd = match?.cwd;
   // Edit opens the sheet after the session ends, so a sheet already open would leave neither.
   if (edit && handOff.open) {
     notice("Close the open handoff sheet first, then Edit.");
-    return;
+    return null;
   }
-  bridge()
-    .plan.stop(id)
-    .then(
-      () => {
-        if (edit && file) handOff.edit(file);
-        else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
-      },
-      (err: unknown) => notice(`Couldn't stop the session: ${errorText(err)}`),
-    );
+  try {
+    const res = await bridge().plan.stop(id);
+    if (res && !res.archived) {
+      return { edit, phase: res.phase, fromPhase: res.fromPhase, files: res.files, file, cwd };
+    }
+    if (edit && file) handOff.edit(file, cwd);
+    else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
+  } catch (err: unknown) {
+    notice(`Couldn't stop the session: ${errorText(err)}`);
+  }
+  return null;
+}
+
+/** Finishes a paused Stop/Edit after the user chooses to keep or revert the phase's modified files (PL15). */
+export async function finishStopOwn(
+  id: string,
+  action: "keep" | "revert",
+  pending: StoppedPhaseFiles,
+  handOff: HandOff,
+  notice: (text: string) => void,
+): Promise<boolean> {
+  if (pending.edit && handOff.open) {
+    notice("Close the open handoff sheet first, then Edit.");
+    return false;
+  }
+  try {
+    await bridge().plan.stop(id, action);
+    if (pending.edit && pending.file) {
+      handOff.edit(pending.file, pending.cwd);
+    } else {
+      const count = pending.files.length;
+      const filesText = `${count} ${count === 1 ? "file" : "files"}`;
+      const where = pending.file ? ` in ${pending.file}` : "";
+      notice(
+        action === "revert"
+          ? `Stopped Phase ${pending.phase} and reverted ${filesText}. Its handoff stays${where}.`
+          : `Stopped Phase ${pending.phase} (${filesText} left in the folder). Its handoff stays${where}.`,
+      );
+    }
+    return true;
+  } catch (err: unknown) {
+    notice(`Couldn't stop the session: ${errorText(err)}`);
+    return false;
+  }
 }
 
 /** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */

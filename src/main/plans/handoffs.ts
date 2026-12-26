@@ -3,8 +3,9 @@
 // import, and no dependency on `src/main/plans/plans.ts` or `src/main/sessions/sessions.ts`.
 
 import { execFile } from "node:child_process";
-import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { createHash } from "node:crypto";
+import { appendFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import {
   askAnswerOf,
@@ -42,6 +43,12 @@ export type PhaseNext =
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */
 const FOLDER = join("docs", "handoffs");
 const EXCLUDE = "/docs/handoffs/";
+/** Cap in-memory pre-phase file snapshots so restoring an already-dirty file never buffers huge binaries. */
+const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
+
+type BaselineEntry = { status: string; hash: string | null; bytes: Buffer | null };
+/** Snapshot of uncommitted paths when a phase started, so Stop/Revert restores only that phase's own edits (PL15). */
+export type PhaseBaseline = { root: string; entries: Map<string, BaselineEntry>; ignore?: string };
 
 /** Approximate token count for a handoff file (~4 characters a token, as the handoff sheet counts). */
 export function estimateTokens(text: string): number {
@@ -60,13 +67,195 @@ export function answerOf(value: unknown): string {
 
 /** Runs git in `cwd`: its output, or null when it exits 1 (git's "there is none"); any other failure throws. */
 export function git(cwd: string, args: string[]): Promise<string | null> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolvePromise, reject) => {
     execFile("git", ["-C", cwd, ...args], { encoding: "utf8" }, (err, out, stderr) => {
-      if (!err) resolve(out.trim());
-      else if (err.code === 1 && !stderr.trim()) resolve(null);
+      if (!err) resolvePromise(out.trim());
+      else if (err.code === 1 && !stderr.trim()) resolvePromise(null);
       else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
     });
   });
+}
+
+/** Runs git returning raw stdout (preserving leading spaces and NUL separators for `status --porcelain -z`). */
+function gitRaw(cwd: string, args: string[]): Promise<string> {
+  return new Promise((resolvePromise, reject) => {
+    execFile("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }, (err, out, stderr) => {
+      if (!err) resolvePromise(out);
+      else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+    });
+  });
+}
+
+type PorcelainEntry = { path: string; status: string; origPath?: string };
+
+/** Parses `git status --porcelain -z -uall` into `{ path, status, origPath? }` without losing leading status spaces. */
+function parsePorcelainZ(raw: string): PorcelainEntry[] {
+  const parts = raw.split("\0");
+  const out: PorcelainEntry[] = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const entry = parts[i];
+    if (!entry || entry.length < 4) continue;
+    const status = entry.slice(0, 2);
+    const path = entry.slice(3);
+    let origPath: string | undefined;
+    // Renames and copies emit the original path as the next NUL-delimited token.
+    if (status[0] === "R" || status[0] === "C" || status[1] === "R" || status[1] === "C") {
+      origPath = parts[i + 1] || undefined;
+      i += 1;
+    }
+    out.push({ path, status, ...(origPath ? { origPath } : {}) });
+  }
+  return out;
+}
+
+async function hashFile(full: string, keepBytes: boolean): Promise<{ hash: string | null; bytes: Buffer | null }> {
+  try {
+    const info = await lstat(full);
+    if (!info.isFile()) return { hash: null, bytes: null };
+    const buf = await readFile(full);
+    const hash = createHash("sha256").update(buf).digest("hex");
+    return { hash, bytes: keepBytes && buf.length <= MAX_SNAPSHOT_BYTES ? buf : null };
+  } catch {
+    return { hash: null, bytes: null };
+  }
+}
+
+function insideRepo(root: string, rel: string): string {
+  const full = resolve(root, rel);
+  const back = relative(root, full);
+  if (back.startsWith("..") || isAbsolute(back)) throw new Error(`Refusing path outside repository: ${rel}`);
+  return full;
+}
+
+/** Captures the repository's uncommitted files before a phase starts; null outside a git repository. */
+export async function snapshotWorkingTree(cwd: string, ignoreFile?: string): Promise<PhaseBaseline | null> {
+  const top = await git(cwd, ["rev-parse", "--show-toplevel"]).catch(() => null);
+  if (!top) return null;
+  const root = resolve(top);
+  let raw: string;
+  try {
+    raw = await gitRaw(root, ["status", "--porcelain", "-z", "-uall"]);
+  } catch {
+    return null;
+  }
+  const entries = new Map<string, BaselineEntry>();
+  for (const { path, status } of parsePorcelainZ(raw)) {
+    const { hash, bytes } = await hashFile(insideRepo(root, path), true);
+    entries.set(path, { status, hash, bytes });
+  }
+  let ignore: string | undefined;
+  if (ignoreFile) {
+    const rel = relative(root, resolve(cwd, ignoreFile)).replaceAll("\\", "/");
+    if (rel && !rel.startsWith("..") && !isAbsolute(rel)) ignore = rel;
+  }
+  return { root, entries, ...(ignore ? { ignore } : {}) };
+}
+
+type ModifiedFile = { path: string; status: string; origPath?: string; baseline: BaselineEntry | undefined };
+
+async function missingBaselineEntries(baseline: PhaseBaseline, seen: ReadonlySet<string>): Promise<ModifiedFile[]> {
+  const missing: ModifiedFile[] = [];
+  for (const [path, prev] of baseline.entries) {
+    if (seen.has(path) || path === baseline.ignore) continue;
+    const { hash } = await hashFile(insideRepo(baseline.root, path), false);
+    if (hash !== prev.hash) missing.push({ path, status: "  ", baseline: prev });
+  }
+  return missing;
+}
+
+/** Lists only files created, edited, or deleted since `baseline` was captured, sorted by path. */
+export async function modifiedSinceBaseline(baseline: PhaseBaseline): Promise<ModifiedFile[]> {
+  let raw: string;
+  try {
+    raw = await gitRaw(baseline.root, ["status", "--porcelain", "-z", "-uall"]);
+  } catch {
+    return [];
+  }
+  const modified: ModifiedFile[] = [];
+  const seen = new Set<string>();
+  for (const { path, status, origPath } of parsePorcelainZ(raw)) {
+    seen.add(path);
+    if (path === baseline.ignore) continue;
+    const prev = baseline.entries.get(path);
+    const extra = origPath ? { origPath } : {};
+    if (!prev) {
+      modified.push({ path, status, ...extra, baseline: undefined });
+      continue;
+    }
+    const { hash } = await hashFile(insideRepo(baseline.root, path), false);
+    if (hash !== prev.hash || status !== prev.status) modified.push({ path, status, ...extra, baseline: prev });
+  }
+  // Pre-existing dirty or untracked files deleted or reverted during the phase leave git status and need restoring.
+  modified.push(...(await missingBaselineEntries(baseline, seen)));
+  return modified.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+async function isInHead(root: string, path: string): Promise<boolean> {
+  try {
+    await gitRaw(root, ["cat-file", "-e", `HEAD:${path}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function restoreBaselineEntry(root: string, item: ModifiedFile, prev: BaselineEntry): Promise<void> {
+  const full = insideRepo(root, item.path);
+  const wasUnstaged = prev.status[0] === " " || prev.status[0] === "?";
+  if (wasUnstaged && item.status[0] !== " " && item.status[0] !== "?") {
+    await gitRaw(root, ["reset", "-q", "HEAD", "--", item.path]).catch(() => undefined);
+  }
+  if (prev.bytes !== null) {
+    await mkdir(dirname(full), { recursive: true });
+    // Remove first so a symlink created during the phase cannot redirect writeFile outside the repository.
+    await rm(full, { force: true });
+    await writeFile(full, prev.bytes);
+  } else if (prev.hash === null) {
+    await rm(full, { force: true });
+  }
+}
+
+async function revertNewEntry(baseline: PhaseBaseline, item: ModifiedFile): Promise<void> {
+  const full = insideRepo(baseline.root, item.path);
+  if (item.status === "??") {
+    await rm(full, { force: true });
+  } else if (await isInHead(baseline.root, item.path)) {
+    await gitRaw(baseline.root, ["reset", "-q", "HEAD", "--", item.path]).catch(() => undefined);
+    await gitRaw(baseline.root, ["checkout", "--", item.path]);
+  } else {
+    await gitRaw(baseline.root, ["rm", "-f", "-q", "--", item.path]);
+  }
+  if (!item.origPath) return;
+  insideRepo(baseline.root, item.origPath);
+  await gitRaw(baseline.root, ["reset", "-q", "HEAD", "--", item.origPath]).catch(() => undefined);
+  if (!baseline.entries.has(item.origPath) && (await isInHead(baseline.root, item.origPath))) {
+    await gitRaw(baseline.root, ["checkout", "--", item.origPath]);
+  }
+}
+
+/** Restores only the files changed since `baseline`, leaving pre-phase uncommitted files as they were (PL15). */
+export async function revertSinceBaseline(baseline: PhaseBaseline): Promise<string[]> {
+  const changed = await modifiedSinceBaseline(baseline);
+  for (const item of changed) {
+    if (item.baseline && item.baseline.bytes === null && item.baseline.hash !== null) {
+      throw new Error(`Cannot revert ${item.path}: its pre-phase copy exceeded 2 MB and was not snapshotted.`);
+    }
+  }
+  for (const item of changed) {
+    if (item.baseline) await restoreBaselineEntry(baseline.root, item, item.baseline);
+    else await revertNewEntry(baseline, item);
+  }
+  return changed.map((c) => c.path);
+}
+
+/** Live uncommitted path count in `cwd` from `git status --porcelain`; null when git cannot read it. */
+export async function uncommittedCount(cwd: string): Promise<number | null> {
+  try {
+    const status = await gitRaw(cwd, ["status", "--porcelain"]);
+    return status.split("\n").filter(Boolean).length;
+  } catch {
+    return null;
+  }
 }
 
 /** How full the session's context was at its last answer, from its transcript; null when it has none yet. */
@@ -279,7 +468,7 @@ function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: User
   if (!edits) {
     const intro = inPlan
       ? `Go on from the handoff the last phase wrote: read ${rel} first.`
-      : `Go on from the handoff the earlier session wrote: read ${rel} first.`;
+      : `Go on from the handoff the earlier session wrote: read ${rel} first, and follow any constraints or wait instructions in it before changing files.`;
     return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
   }
   const override = inPlan

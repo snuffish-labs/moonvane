@@ -505,4 +505,19 @@ describe("NewPlanSheet changing Claude's plan", () => {
     expect(lines()).toEqual(plan);
     expect(line("Phase 1").readOnly).toBe(false);
   });
+
+  it("shows Claude's scope note when a drafted goal is too big for one plan (PL15)", async () => {
+    const note = "This goal spans separate apps and a certification; split it into smaller plans.";
+    await goalStep({
+      goal: "Build a web app, an iPhone app, and get SOC 2 certification",
+      draftFrom: vi.fn(async () => ({
+        name: "First slice",
+        goal: "Build a web app, an iPhone app, and get SOC 2 certification",
+        note,
+        phases: [{ name: "Scope", steps: ["Define phase 1"] }],
+      })),
+    });
+    fireEvent.click(button(/^Draft the phases/));
+    expect(await screen.findByText(note)).toBeTruthy();
+  });
 });

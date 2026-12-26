@@ -32,9 +32,14 @@ import {
   handoffChecks,
   handoffReplyOf,
   midPhase,
+  modifiedSinceBaseline,
+  type PhaseBaseline,
   type PhaseNext,
+  revertSinceBaseline,
   saveHandoff,
+  snapshotWorkingTree,
   startFromHandoff,
+  uncommittedCount,
   type WrittenHandoff,
 } from "./handoffs.js";
 import type { PhaseDone } from "./phase-checks.js";
@@ -62,6 +67,11 @@ type RanPhase = {
 export type PhaseDoneOutcome =
   { ok: true; ended: boolean } | { ok: false; phase: number; name: string; file: string; open: string[] };
 
+/** Result of `plan:stop`: archived right away when clean (or after choosing keep/revert), else pending the user's choice (PL15). */
+export type StopPhaseResult =
+  | { archived: true; files: string[]; reverted: boolean }
+  | { archived: false; phase: number; fromPhase: number | null; files: string[] };
+
 /** A phase that finished while MoonVane was closed without writing its handoff (PL4). */
 export type PausedPlan = {
   phase: number;
@@ -82,8 +92,8 @@ export type PlanView = {
   title: string | null;
   phases: { number: number; name: string; done: boolean }[];
   current: number;
-  /** The phases that wrote a handoff: its file and the tokens the phase used then. */
-  handoffs: { number: number; file: string; tokens: number | null }[];
+  /** The phases that wrote a handoff: its file, tokens, and `midPhase` when written before the phase ended. */
+  handoffs: { number: number; file: string; tokens: number | null; midPhase?: true }[];
   error: string | null;
   /** Set when the phase ended but MoonVane holds writing the handoff until queued user messages are answered. */
   holdingHandoff?: "queued";
@@ -415,6 +425,8 @@ type Running = {
   joined?: { sent: boolean; waits: string | null };
   /** Set on relaunch when this phase finished while MoonVane was closed without writing a handoff (PL4). */
   paused?: PausedPlan;
+  /** Working-tree baseline captured when this phase started from a handoff, for Stop/Edit keep-or-revert (PL15). */
+  baseline?: PhaseBaseline;
 };
 
 /**
@@ -446,7 +458,9 @@ type WaitingTurn = {
   noted?: boolean;
 };
 
-type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send">;
+type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send"> & {
+  stop?(id: string): Promise<void>;
+};
 
 export type PlansDeps = {
   /** Path to `plans.json` in the profile folder. */
@@ -740,14 +754,41 @@ export class Plans {
   }
 
   /**
-   * Stop on a phase started on its own (HO4b): archives session `id`, and once archived rolls the run back to how it
-   * was before it started, putting back any mid-phase record it took over. A failed archive leaves the run intact.
+   * Stop on a phase started on its own (HO4b, PL15): if `action` is omitted and the phase modified files since it
+   * started, stops its process and returns the modified files so the user can choose Keep vs Revert. Otherwise archives
+   * session `id` (reverting only this phase's edits when `action === "revert"`) and rolls the run back.
    */
-  async stop(id: unknown): Promise<void> {
+  async stop(id: unknown, action?: unknown): Promise<StopPhaseResult> {
     if (typeof id !== "string") throw new Error("A session id must be a string");
+    if (action !== undefined && action !== "keep" && action !== "revert")
+      throw new Error("MoonVane got a stop action it can't read.");
     const running = this.#running.get(id);
     if (running?.joined)
       throw new Error("The session had work in it before this phase. Archive it if you want to end all of it.");
+    const baseline = running?.baseline;
+    if (action === undefined && baseline) {
+      await this.#sessions().stop?.(id);
+      const changed = await modifiedSinceBaseline(baseline);
+      if (changed.length > 0) {
+        const fromPhase =
+          this.#sessions()
+            .list()
+            .find((s) => s.id === id)?.handoff?.phase ?? null;
+        return { archived: false, phase: running.phase, fromPhase, files: changed.map((c) => c.path) };
+      }
+    }
+    let files: string[] = [];
+    if (action === "revert" && baseline) {
+      await this.#sessions().stop?.(id);
+      files = await revertSinceBaseline(baseline);
+    } else if (action === "keep" && baseline) {
+      files = (await modifiedSinceBaseline(baseline)).map((c) => c.path);
+    }
+    await this.#archiveStopped(id, running);
+    return { archived: true, files, reverted: action === "revert" };
+  }
+
+  async #archiveStopped(id: string, running: Running | undefined): Promise<void> {
     await this.#sessions().archive(id);
     if (!running) return;
     this.#running.delete(id);
@@ -775,13 +816,12 @@ export class Plans {
    */
   async sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
     let learned = false;
+    const pushed = new Set<string>();
     for (const { id, claude } of sessions) {
-      if (!claude) continue;
-      const running = this.#running.get(id);
-      if (running) learned = this.#learn(running, claude) || learned;
-      else learned = (await this.#find(id, claude)) || learned;
+      if (claude && (await this.#syncSession(id, claude, pushed))) learned = true;
     }
     const givenBack = this.#dropClosed(sessions);
+    for (const file of givenBack) pushed.add(file);
     for (const [file, followed] of this.#followed) {
       if ([...this.#running.values()].some((r) => r.run.file === file)) continue;
       followed.watcher?.close();
@@ -789,7 +829,15 @@ export class Plans {
     }
     this.#prunePlanTrust();
     if (learned || givenBack.length > 0) await this.#save();
-    for (const file of givenBack) this.#push(file);
+    for (const file of pushed) this.#push(file);
+  }
+
+  async #syncSession(id: string, claude: string, pushed: Set<string>): Promise<boolean> {
+    const running = this.#running.get(id);
+    if (!running) return this.#find(id, claude);
+    if (!this.#learn(running, claude)) return false;
+    pushed.add(running.run.file);
+    return true;
   }
 
   /** Forgets the sessions that aren't among the open ones; gives the plan files in which one gave a phase back. */
@@ -853,7 +901,16 @@ export class Plans {
     this.#busy.delete(id);
     const interrupted = this.#interrupted.delete(id);
     const waiting = this.#waitingTurn.get(id);
-    if (!waiting) return;
+    if (!waiting) {
+      // Refresh an existing Phase/Plan done card after a follow-up turn finishes (PL15).
+      const running = this.#running.get(id);
+      if (this.#done.has(id) && running && !this.#lost(id, running)) {
+        void this.#checkPhase(id).catch((err: unknown) =>
+          this.#deps.log.error(`rechecking phase ${running.phase} of session ${id}`, err),
+        );
+      }
+      return;
+    }
     if (!interrupted && (this.#queued.get(id) ?? 0) > 0) {
       // Reset the wait ceiling so answering the queued message has its own full turn budget.
       clearTimeout(waiting.timer);
@@ -1104,8 +1161,11 @@ export class Plans {
     const pending: StartingPhase = { file: next.file, phase: next.phase, name: nonEmpty(next.name) };
     this.#starting.add(pending);
     try {
+      const baseline = await snapshotWorkingTree(next.cwd, next.file);
       const { id, message } = await start();
-      await this.#link(id, next.file, next.cwd, pending.phase, pending.name ?? next.name);
+      await this.#link(id, next.file, next.cwd, pending.phase, pending.name ?? next.name, {
+        ...(baseline ? { baseline } : {}),
+      });
       return { id, message: `${message}\n\n${next.message}` };
     } finally {
       this.#starting.delete(pending);
@@ -1113,17 +1173,21 @@ export class Plans {
   }
 
   /** Reads a handoff back (`handoff:read`): only one main wrote, a plan ran, or a session started from. */
-  async readHandoff(file: unknown): Promise<WrittenHandoff> {
+  async readHandoff(file: unknown, live = false): Promise<WrittenHandoff> {
     // The page names the file, so never any other path.
     if (typeof file !== "string") throw new Error("MoonVane reads only handoffs it wrote or started from.");
-    const known =
-      this.#files.has(file) ||
-      this.#isHandoff(file) ||
+    const cwd =
+      this.#files.get(file)?.cwd ??
+      this.#wrote(file)?.run.cwd ??
       this.#sessions()
         .list()
-        .some((s) => s.handoff?.file === file);
-    if (!known) throw new Error("MoonVane reads only handoffs it wrote or started from.");
-    return { ...readHandoff(await readFile(file, "utf8")), file };
+        .find((s) => s.handoff?.file === file)?.cwd;
+    if (cwd === undefined) throw new Error("MoonVane reads only handoffs it wrote or started from.");
+    const parsed = readHandoff(await readFile(file, "utf8"));
+    if (!live) return { ...parsed, file };
+    const uncommitted = await uncommittedCount(cwd);
+    if (uncommitted === null) return { ...parsed, file };
+    return { ...parsed, checks: { ...parsed.checks, uncommitted }, file };
   }
 
   /** Ask phase N (`handoff:ask`, HO3c): asks a known plan/handoff session `from` a question in a read-only fork of it. */
@@ -1181,7 +1245,16 @@ export class Plans {
           if (!followed.plan || !p.name) return true;
           return phases.some((ph) => ph.number === p.phase && ph.name === p.name);
         })
-        .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
+        .map((p) => {
+          const phaseDone = phases.find((ph) => ph.number === p.phase)?.done === true;
+          const isMid = !phaseDone && !p.ended && !this.#phaseEnded(running.run.file, p.phase, p.name ?? null);
+          return {
+            number: p.phase,
+            file: p.handoff ?? "",
+            tokens: p.tokens ?? null,
+            ...(isMid ? { midPhase: true as const } : {}),
+          };
+        }),
       error: followed.error,
       ...(holding ? { holdingHandoff: holding } : {}),
       ...(running.paused ? { paused: running.paused } : {}),
@@ -1286,10 +1359,6 @@ export class Plans {
     this.#clearNeed(id);
     await this.#save();
     this.#push(running.run.file);
-  }
-
-  #isHandoff(file: string): boolean {
-    return this.#runs.some((r) => r.phases.some((p) => p.handoff === file));
   }
 
   #handoffSource(file: string): { cwd: string; from: string } | null {
@@ -1473,7 +1542,7 @@ export class Plans {
     cwd: string,
     phase: number,
     name: string,
-    known: Pick<Running, "claude" | "joined"> & { commitEachPhase?: boolean; saveCommit?: boolean } = {},
+    known: Pick<Running, "claude" | "joined" | "baseline"> & { commitEachPhase?: boolean; saveCommit?: boolean } = {},
   ): Promise<PlanRun> {
     const { commitEachPhase, saveCommit = true, ...runningKnown } = known;
     const { run, dirty } = this.#runOf(file, cwd, commitEachPhase);
@@ -1880,6 +1949,30 @@ export class Plans {
     return !info || info.state === "stopped" || info.stoppedAt !== undefined;
   }
 
+  #refreshNextPhase(id: string, view: PlanView, done: PhaseDone, nextPhase: PhaseDone["nextPhase"]): void {
+    const prev = done.nextPhase;
+    if (
+      prev?.number === nextPhase?.number &&
+      prev?.name === nextPhase?.name &&
+      prev?.remaining === nextPhase?.remaining
+    ) {
+      return;
+    }
+    const { nextPhase: _old, ...rest } = done;
+    const now: PhaseDone = nextPhase ? { ...rest, nextPhase } : rest;
+    this.#done.set(id, now);
+    this.#syncDoneNeed(id, view, now);
+    this.#deps.onPhaseDone(id, now);
+  }
+
+  #reopenPlan(id: string, view: PlanView, done: PhaseDone, own: PlanView["phases"][number], plan: string | null): void {
+    const nextPhase = plan === null && own.done ? nextPhaseLeft(view, own.number) : undefined;
+    const now: PhaseDone = { ...done, ticked: own.done, plan: null, ...(nextPhase ? { nextPhase } : {}) };
+    this.#done.set(id, now);
+    this.#syncDoneNeed(id, view, now);
+    this.#deps.onPhaseDone(id, now);
+  }
+
   /**
    * After an edit: a finished plan's card goes back to its phase's once a box is open again or a phase is added, and the
    * last phase's card becomes the plan's once the others are done too. The cards of earlier phases stay their own.
@@ -1890,18 +1983,21 @@ export class Plans {
     if (!done || !view || !own) return;
     const plan = finished(view, done.phase);
     // Said done by Claude without its boxes ticked, a phase counts as done until they are.
-    if (done.plan !== null && (plan === null || (done.ticked && !own.done))) {
-      const now = { ...done, ticked: own.done, plan: null };
-      this.#done.set(id, now);
-      this.#syncDoneNeed(id, view, now);
-      this.#deps.onPhaseDone(id, now);
+    if (done.plan !== null) {
+      if (plan === null || (done.ticked && !own.done)) this.#reopenPlan(id, view, done, own, plan);
+      return;
     }
     // A half-written file can read without its later phases.
-    if (done.plan !== null || plan === null || !own.done || shrank || own !== view.phases.at(-1)) return;
-    // Its checks are from when the phase ended, so they run again.
-    void this.#checkPhase(id).catch((err: unknown) =>
-      this.#deps.log.error(`checking the finished plan of session ${id}`, err),
-    );
+    if (plan !== null && own.done && !shrank && own === view.phases.at(-1)) {
+      // Its checks are from when the phase ended, so they run again.
+      void this.#checkPhase(id).catch((err: unknown) =>
+        this.#deps.log.error(`checking the finished plan of session ${id}`, err),
+      );
+      return;
+    }
+    if (done.nextPhase !== undefined && !shrank) {
+      this.#refreshNextPhase(id, view, done, plan === null && own.done ? nextPhaseLeft(view, own.number) : undefined);
+    }
   }
 
   /** Marks a phase ended, deferring checks and handoff until Claude's current turn and any queued user messages finish. */
@@ -2041,10 +2137,13 @@ export class Plans {
     if (!running || !view) return;
     // Read the phase after async checks complete so any remap while checks ran is reflected in the card.
     const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running));
+    const plan = own ? finished(view, own.number) : null;
+    const prevNext = this.#done.get(id)?.nextPhase;
+    const nextPhase = plan === null && prevNext && own?.done ? nextPhaseLeft(view, own.number) : undefined;
     const done: PhaseDone = {
       phase: running.phase,
       name: own?.name ?? running.name ?? `Phase ${running.phase}`,
-      plan: own ? finished(view, own.number) : null,
+      plan,
       file: basename(view.file),
       ticked: own?.done ?? false,
       tests: checks.tests,
@@ -2052,6 +2151,7 @@ export class Plans {
       pull: checks.pull,
       tokens: checks.tokens,
       ...(running.run.commitEachPhase === undefined ? {} : { commitEachPhase: running.run.commitEachPhase }),
+      ...(nextPhase ? { nextPhase } : {}),
     };
     this.#done.set(id, done);
     this.#deps.onPhaseDone(id, done);
@@ -2240,6 +2340,13 @@ export class Plans {
       .catch((err: unknown) => this.#deps.onRunError(err));
     return this.#saving;
   }
+}
+
+/** The first undone phase left in `view` after `after` (or anywhere in `view`), with how many remain (PL15). */
+function nextPhaseLeft(view: PlanView, after: number): NonNullable<PhaseDone["nextPhase"]> | undefined {
+  const undone = view.phases.filter((p) => !p.done);
+  const next = undone.find((p) => p.number > after) ?? undone[0];
+  return next ? { number: next.number, name: next.name, remaining: undone.length } : undefined;
 }
 
 /** Ensures `text` ends with a period so following sentences never produce double punctuation. */

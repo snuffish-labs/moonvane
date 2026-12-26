@@ -29,7 +29,9 @@ You say what should be done, and Claude splits the work into phases for you to e
      right-click the session's row, then press **New plan…** (N). The goal starts empty.
 2. Say what should be done at the end.
 3. Press **Draft the phases** (⌘↵). Claude reads the folder, changes nothing, and splits the work into phases in a minute
-   or two. Esc stops it. To write the phases without Claude, press **Write it myself** instead.
+   or two. If the goal is far too big for one plan or asks for work outside the repository, Claude flags that in a note
+   above the draft and suggests narrowing or splitting it. Esc stops it. To write the phases without Claude, press
+   **Write it myself** instead.
 
 ![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan.png#gh-dark-mode-only)
 ![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan-latte.png#gh-light-mode-only)
@@ -154,9 +156,11 @@ What happens next is Settings › Sessions' **At the end of a phase**:
   window switches to that new session only when you are already viewing that plan; if you are working in another
   session or view, the next phase starts in the background with a status-bar notice so your view, focus, and typing
   stay put. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
-  which ends it and opens the handoff in the sheet so you can change it and start again. Once you run another phase in
-  that session both are gone, since ending it would end that work too. If another open session already runs the next
-  phase, MoonVane keeps the handoff and starts none.
+  which ends it and opens the handoff in the sheet (with the uncommitted file count refreshed live) so you can change
+  it and start again. If that phase already modified files in the folder, Stop and Edit pause it and show a banner
+  offering **Revert Phase N edits** (reverting only the files changed since that phase started) or **Keep files & edit
+  handoff** (⌘↵). Once you run another phase in that session both are gone, since ending it would end that work too. If
+  another open session already runs the next phase, MoonVane keeps the handoff and starts none.
 - **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
 
@@ -167,9 +171,10 @@ compact right away and go on in the same session. A `/compact` you send yourself
 
 After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,
 such as **Checkout rewrite is done**: **Review the changes** (⌘↵) opens the Review tab on everything the branch changed,
-and **Close** puts the card away. Add a phase to the plan file, or
-open a box again, and the ordinary card comes back. If the final test run failed, Needs you also lists the finished plan
-under **Plans** until you open the session.
+and **Close** puts the card away. If you ask Claude for one more change in that session, the card refreshes its checks
+(including the latest test count) once that turn ends. Add a phase to the plan file, or open a box again, and the
+ordinary card comes back naming the added phase left to run. If the final test run failed, Needs you also lists the
+finished plan under **Plans** until you open the session.
 
 If a phase stops on a turn error, ends unexpectedly, pauses on relaunch, or fails to advance to the next phase, Needs you
 lists it under **Plans** with **Open session** (↵). Every ask from a plan session in Needs you is named after the plan,

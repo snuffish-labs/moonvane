@@ -252,3 +252,7 @@ direction A that Snuffish picked for [#1917](https://github.com/snuffish-labs/mo
 `PL14-no-focus-steal` shows another session staying focused with its composer text intact while a plan auto-advances in
 the background, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1918](https://github.com/snuffish-labs/moonvane/issues/1918).
+
+`PL15-stop-edit-files` shows the banner after Stop or Edit stops an auto-started phase that modified files in the
+folder, offering **Revert Phase N edits** or **Keep files & edit handoff** (⌘↵), drawn in Mocha and Latte after
+direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/moonvane/issues/1919).

@@ -24,8 +24,8 @@ function stateOf(plan: PlanView, phase: PlanView["phases"][number], held: number
   const tokens = current ? held : (handoff?.tokens ?? null);
   const state = () => {
     if (done) return "Done";
+    if (current && (!handoff || handoff.midPhase)) return "Under way";
     if (handoff) return "Handed off";
-    if (current) return "Under way";
     return next === phase ? "Next" : "Not started";
   };
   return tokens === null ? state() : `${state()} · ${Math.round(tokens / 1000)}k tokens`;
@@ -99,6 +99,7 @@ export function PlanPane(props: {
           <ol className="kd-plan-rows">
             {plan.phases.map((p) => {
               const handoff = plan.handoffs.find((h) => h.number === p.number);
+              const handoffLabel = handoff?.midPhase ? "Mid-phase handoff" : `Handoff ${p.number} → ${p.number + 1}`;
               const body = (
                 <>
                   <StatusRing state={p.done ? "done" : "idle"} size={14} />
@@ -115,7 +116,7 @@ export function PlanPane(props: {
                           className="kd-plan-row-handoff"
                           onClick={() => props.onOpenHandoff(handoff.file)}
                         >
-                          Handoff {p.number} → {p.number + 1}
+                          {handoffLabel}
                         </button>
                       )}
                     </span>
@@ -131,7 +132,7 @@ export function PlanPane(props: {
                   {handoff ? (
                     <ContextMenu
                       className="kd-plan-menu"
-                      top={{ kind: "none", label: `Handoff ${p.number} → ${p.number + 1}` }}
+                      top={{ kind: "none", label: handoffLabel }}
                       groups={[[{ label: "Open handoff", onSelect: () => props.onOpenHandoff(handoff.file) }]]}
                     >
                       {body}

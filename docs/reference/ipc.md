@@ -95,7 +95,7 @@ sending to the page, which listens with `on`.
 | `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
-| `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
+| `claude:default-model` | ask | `claudeDefaultModel(cwd?)` | The model Claude Code's settings pick (respecting `cwd`'s project settings when given). |
 
 ## Needs you
 
@@ -229,7 +229,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping MoonVane's checks; resolves with it as saved. |
-| `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
+| `handoff:read` | ask | `handoff.read(file, live?)` | A handoff main wrote since launch or a session started from, read back for the banner's Open or Edit (`live` refreshes the uncommitted file count from disk). |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, or one a plan's phase wrote (History's Start again, outside the plan's run), linked to it; resolves with its id and the first message to send. |
 | `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
 | `plan:open` | ask | `plan.open(cwd)` | The folder's plans with a phase left to do (`docs/plan.md`, `plan.md` and `docs/plans/*.md`), each with its next phase. Only in a folder main handed out. |
@@ -241,7 +241,7 @@ sending to the page, which listens with `on`.
 | `plan:draft-cancel` | ask | `plan.cancelDraft()` | Stops the draft or change under way and its Claude Code process; does nothing without one. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
-| `plan:stop` | ask | `plan.stop(id)` | Stop on the banner of a phase started on its own: drops that session's phase from its plan run, putting back the record it took over, then archives the session. Refused when the phase was run in a session that was already open. |
+| `plan:stop` | ask | `plan.stop(id, action?)` | Stop on the banner of a phase started on its own: pauses and returns files changed since the phase started when `action` is omitted and files changed, or drops that session's phase from its plan run, putting back the record it took over, and archives the session (`"keep"` keeps files, `"revert"` reverts only that phase's edits). Refused when the phase was run in a session that was already open. |
 | `plan:continue` | ask | `plan.continuePaused(id)` | Continues a plan paused on relaunch: writes the handoff from session `id` and starts the next undone phase in one press, returning its id and first message. |
 | `plan:leave-paused` | ask | `plan.leavePaused(id)` | Dismisses the paused-on-relaunch prompt for session `id` for this launch. |
 | `plan:unqueued` | ask | `plan.unqueued(id, text)` | The user deleted a message from a session's queue. When it was the message of the phase the session runs, `phase_done` counts once the next message goes to Claude. |

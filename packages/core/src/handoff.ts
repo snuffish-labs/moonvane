@@ -66,9 +66,13 @@ const schemaFor = (inPlan: boolean) => ({
         : "The goal of this work, in one or two sentences.",
     },
     done: { type: "string", description: "What this session finished, naming files, functions and pull requests." },
-    decisions: list("Each decision this session took, with why, in one sentence each."),
+    decisions: list(
+      "Each decision this session took and any constraint or boundary the user set, with why, in one sentence each.",
+    ),
     didntWork: list("Each approach tried and dropped, and why, so the next session doesn't try it again."),
-    next: list("The next steps, in the order to do them."),
+    next: list(
+      "The next steps, in the order to do them. Put any user wait or do-not-edit constraint first (for example, 'change nothing yet' or 'wait for review').",
+    ),
     readFirst: list("Paths, relative to the folder, the next session should read before it starts."),
     questions: list("Questions still open for the user or the next session."),
   },
@@ -81,15 +85,18 @@ const promptFor = (inPlan: boolean) =>
         "This session's phase of work ends here, and a fresh session will go on from a handoff you write now. It will not",
         "see this conversation, only the handoff. Fill the outline from what happened in this session: the goal of the plan,",
         "what was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
-        "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md, the user's",
-        "settings and plan.md. Change nothing; read a file only to check a detail.",
+        "questions still open. Preserve any constraints or wait instructions the user gave (such as not changing files yet",
+        "or saving work for later) and put them first in next steps. Be specific and short. Leave out what every session",
+        "loads anyway: CLAUDE.md, the user's settings and plan.md. Change nothing; read a file only to check a detail.",
       ].join("\n")
     : [
         "This session ends here, and a fresh session will go on from a handoff you write now. It will not see this",
         "conversation, only the handoff. Fill the outline from what happened in this session: the goal of this work, what",
         "was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
-        "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md and the user's",
-        "settings. Change nothing; read a file only to check a detail.",
+        "questions still open. Preserve any constraints, deferrals or wait instructions the user gave (such as 'change",
+        "nothing yet' or 'this is for later') and put them first in next steps so the next session respects them. Be",
+        "specific and short. Leave out what every session loads anyway: CLAUDE.md and the user's settings. Change nothing;",
+        "read a file only to check a detail.",
       ].join("\n");
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;

@@ -381,7 +381,7 @@ describe("a plan session's automatic compact", () => {
     expect(s.openCompactCards()).toEqual([]);
     const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
     expect(closed).toBeDefined();
-    expect(closed?.type === "card-closed" && "cancelled" in closed.outcome).toBe(true);
+    expect(closed?.type === "card-closed" && closed.outcome !== undefined && "cancelled" in closed.outcome).toBe(true);
   }, 20_000);
 
   it("blocks compacting instead of compacting when the turn is interrupted while paused in PreCompact", async () => {
@@ -398,7 +398,7 @@ describe("a plan session's automatic compact", () => {
       }),
     );
     const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
-    expect(closed?.type === "card-closed" && "cancelled" in closed.outcome).toBe(true);
+    expect(closed?.type === "card-closed" && closed.outcome !== undefined && "cancelled" in closed.outcome).toBe(true);
     await s.stop();
   }, 20_000);
 

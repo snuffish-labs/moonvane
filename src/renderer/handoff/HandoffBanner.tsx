@@ -2,9 +2,13 @@
 // which handoff, how big, from which phase's session and when, with Open to read it and Ask phase N (HO3c). A phase
 // started on its own (HO4b) also offers Stop and Edit.
 
+import { useEffect } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { ageOf } from "../clock.js";
+import { isMac, modKey, typing, windowKey } from "../keys.js";
 
 /** About how many tokens, as the board writes them: `520`, `2.1k`. */
 const tokens = (n: number) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);
@@ -65,5 +69,66 @@ export function HandoffBanner(props: {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Shown in place of HandoffBanner when Stop or Edit stops an auto-started phase that modified files (PL15, Direction B,
+ * board PL15-stop-edit-files): lets the user keep those files or revert only this phase's edits before restarting.
+ */
+export function StoppedFilesBanner(props: {
+  phase: number;
+  fromPhase: number | null;
+  files: readonly string[];
+  edit: boolean;
+  busy?: boolean;
+  visible?: boolean;
+  mac?: boolean;
+  onKeep: () => void;
+  onRevert: () => void;
+}) {
+  const { phase, fromPhase, files, edit, busy = false, visible = true, mac = isMac(), onKeep, onRevert } = props;
+  useEffect(() => {
+    if (!visible || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (windowKey(e, mac) !== "enter" || e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
+      e.preventDefault();
+      onKeep();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, busy, mac, onKeep]);
+
+  const count = files.length;
+  const first = files[0] ?? "";
+  const summary = count > 1 ? `${first} +${count - 1}` : first;
+  const fromLabel = fromPhase !== null ? `the Phase ${fromPhase} handoff` : "the handoff";
+  const heading = `Phase ${phase} stopped — ${count} ${count === 1 ? "file" : "files"} modified in the folder`;
+  return (
+    <section className="kd-stopped-files" aria-label={heading}>
+      <div className="kd-stopped-files-head">
+        <span className="kd-stopped-files-title">
+          <StatusRing state="waiting" size={12} />
+          <b>{heading}</b>
+        </span>
+        {summary && (
+          <span className="kd-stopped-files-list" title={files.join("\n")}>
+            {summary}
+          </span>
+        )}
+      </div>
+      <p className="kd-stopped-files-copy">
+        Keep Phase {phase}&apos;s edits in the working tree so the {edit ? "new" : "next"} run builds on them, or revert
+        them before restarting from {fromLabel}.
+      </p>
+      <div className="kd-stopped-files-actions">
+        <Button variant="secondary" disabled={busy} onClick={onRevert}>
+          Revert Phase {phase} edits
+        </Button>
+        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={busy} onClick={onKeep}>
+          {edit ? "Keep files & edit handoff" : "Keep files"}
+        </Button>
+      </div>
+    </section>
   );
 }

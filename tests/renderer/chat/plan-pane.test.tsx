@@ -189,6 +189,9 @@ describe("the Plan pane", () => {
     // This session's own phase, once it wrote its handoff.
     rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000 }] }));
     expect(rows()[1]?.textContent).toBe("2Payment serviceHanded off · 197k tokensHandoff 2 → 3");
+    // A mid-phase handoff on the phase the session is still working on stays Under way (PL15).
+    rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000, midPhase: true }] }));
+    expect(rows()[1]?.textContent).toBe("2Payment serviceUnder way · 197k tokensMid-phase handoff");
   });
 
   it("hides from its header", () => {

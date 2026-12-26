@@ -55,6 +55,24 @@ describe("draftReadRequest", () => {
     expect(asked?.prompt.endsWith(`\n${goal}`)).toBe(true);
     expect(request.timeoutMs).toBe(DRAFT_TIMEOUT_MS);
   });
+
+  it("tells Claude to flag goals that are far too big for one plan and parses the optional note (PL15)", async () => {
+    const request = draftReadRequest({
+      cwd: "/work/shop-web",
+      goal: "Build a web app, an iPhone app, and get SOC 2 security certification",
+    });
+    expect(request.prompt).toMatch(/too (?:big|large|much)/i);
+    const withNote = {
+      ...answer,
+      note: "This goal spans separate products and an external certification; consider splitting it into smaller plans.",
+    };
+    const { output } = await run(request, withNote);
+    expect(draftOf(output, "Big goal")).toEqual({
+      ...answer,
+      goal: "Big goal",
+      note: "This goal spans separate products and an external certification; consider splitting it into smaller plans.",
+    });
+  });
 });
 
 describe("changeReadRequest", () => {

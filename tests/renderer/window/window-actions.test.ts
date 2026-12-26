@@ -7,6 +7,7 @@ import {
   afterPhase,
   archive,
   backToCli,
+  finishStopOwn,
   markDone,
   scopeOf,
   stopOwn,
@@ -147,9 +148,9 @@ describe("stopOwn", () => {
     const bridge = fakeBridge();
     const handOff = sheet();
     const notice = vi.fn();
-    stopOwn("2", false, own(file), handOff, notice);
+    await stopOwn("2", false, own(file), handOff, notice);
     expect(bridge.plan.stop).toHaveBeenCalledWith("2");
-    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith(said));
+    expect(notice).toHaveBeenCalledWith(said);
     expect(handOff.edit).not.toHaveBeenCalled();
   });
 
@@ -157,28 +158,70 @@ describe("stopOwn", () => {
     fakeBridge();
     const handOff = sheet();
     const notice = vi.fn();
-    stopOwn("2", true, own(FILE), handOff, notice);
-    expect(handOff.edit).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(handOff.edit).toHaveBeenCalledWith(FILE));
+    await stopOwn("2", true, own(FILE), handOff, notice);
+    expect(handOff.edit).toHaveBeenCalledWith(FILE, "/work/shop");
     expect(notice).not.toHaveBeenCalled();
+  });
+
+  it("returns pending modified files when stop pauses for keep-or-revert and finishes both choices (PL15)", async () => {
+    const bridge = fakeBridge();
+    bridge.plan.stop.mockResolvedValueOnce({
+      archived: false,
+      phase: 3,
+      fromPhase: 2,
+      files: ["src/receipts.ts", "src/tax.ts"],
+    });
+    const handOff = sheet();
+    const notice = vi.fn();
+    const pending = await stopOwn("2", true, own(FILE), handOff, notice);
+    expect(pending).toEqual({
+      edit: true,
+      phase: 3,
+      fromPhase: 2,
+      files: ["src/receipts.ts", "src/tax.ts"],
+      file: FILE,
+      cwd: "/work/shop",
+    });
+    expect(handOff.edit).not.toHaveBeenCalled();
+    if (!pending) throw new Error("expected pending stopped files");
+
+    // Choosing keep with edit opens the handoff sheet with the folder cwd.
+    bridge.plan.stop.mockResolvedValueOnce({
+      archived: true,
+      files: ["src/receipts.ts", "src/tax.ts"],
+      reverted: false,
+    });
+    expect(await finishStopOwn("2", "keep", pending, handOff, notice)).toBe(true);
+    expect(bridge.plan.stop).toHaveBeenLastCalledWith("2", "keep");
+    expect(handOff.edit).toHaveBeenCalledWith(FILE, "/work/shop");
+
+    // Choosing revert on Stop (edit: false) reports reverted file count.
+    bridge.plan.stop.mockResolvedValueOnce({
+      archived: true,
+      files: ["src/receipts.ts", "src/tax.ts"],
+      reverted: true,
+    });
+    expect(await finishStopOwn("2", "revert", { ...pending, edit: false }, handOff, notice)).toBe(true);
+    expect(bridge.plan.stop).toHaveBeenLastCalledWith("2", "revert");
+    expect(notice).toHaveBeenLastCalledWith(`Stopped Phase 3 and reverted 2 files. Its handoff stays in ${FILE}.`);
   });
 
   it("only says it stopped when Edit has no handoff to open", async () => {
     fakeBridge();
     const handOff = sheet();
     const notice = vi.fn();
-    stopOwn("2", true, own(null), handOff, notice);
-    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Stopped the next phase. Its handoff stays."));
+    await stopOwn("2", true, own(null), handOff, notice);
+    expect(notice).toHaveBeenCalledWith("Stopped the next phase. Its handoff stays.");
     expect(handOff.edit).not.toHaveBeenCalled();
   });
 
-  it("stops nothing for Edit while a sheet is open, but Stop still stops", () => {
+  it("stops nothing for Edit while a sheet is open, but Stop still stops", async () => {
     const bridge = fakeBridge();
     const notice = vi.fn();
-    stopOwn("2", true, own(FILE), sheet({}), notice);
+    await stopOwn("2", true, own(FILE), sheet({}), notice);
     expect(bridge.plan.stop).not.toHaveBeenCalled();
     expect(notice).toHaveBeenCalledWith("Close the open handoff sheet first, then Edit.");
-    stopOwn("2", false, own(FILE), sheet({}), notice);
+    await stopOwn("2", false, own(FILE), sheet({}), notice);
     expect(bridge.plan.stop).toHaveBeenCalledWith("2");
   });
 
@@ -186,8 +229,8 @@ describe("stopOwn", () => {
     fakeBridge(new Error("gone"));
     const handOff = sheet();
     const notice = vi.fn();
-    stopOwn("2", true, own(FILE), handOff, notice);
-    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't stop the session: gone"));
+    await stopOwn("2", true, own(FILE), handOff, notice);
+    expect(notice).toHaveBeenCalledWith("Couldn't stop the session: gone");
     expect(handOff.edit).not.toHaveBeenCalled();
   });
 });

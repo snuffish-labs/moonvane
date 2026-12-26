@@ -94,6 +94,13 @@ export function PhaseDoneCard(props: {
           </li>
         ))}
       </ul>
+      {!done.plan && done.nextPhase && (
+        <p className="kd-card-note">
+          {done.nextPhase.remaining > 1
+            ? `${done.nextPhase.remaining} phases are left to do, starting with Phase ${done.nextPhase.number} · ${done.nextPhase.name}. Write the handoff when you're ready to run it.`
+            : `Phase ${done.nextPhase.number} · ${done.nextPhase.name} was added and hasn't started yet. Write the handoff when you're ready to run it.`}
+        </p>
+      )}
       {!done.plan && done.tokens !== null && (
         <p className="kd-card-note">This session holds {thousands(done.tokens)} tokens.</p>
       )}

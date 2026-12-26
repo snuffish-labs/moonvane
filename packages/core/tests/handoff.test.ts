@@ -63,6 +63,12 @@ describe("handoffReadRequest", () => {
     expect(asked[0]?.prompt).toContain("CLAUDE.md");
   });
 
+  it("instructs Claude to preserve user constraints and wait instructions in standalone and plan handoffs (PL15)", () => {
+    const standalone = handoffReadRequest({ ...request, inPlan: false });
+    expect(standalone.prompt).toMatch(/constraint|defer|change nothing|wait/i);
+    expect(JSON.stringify(standalone.schema)).toMatch(/constraint|wait|change nothing/i);
+  });
+
   it("puts each item on one line, so the file can hold it", async () => {
     const messy = { ...outline, goal: "Two\nlines", next: ["  First\n  step ", ""] };
     const { query } = fake([init, result({ structured_output: messy })]);

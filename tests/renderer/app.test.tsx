@@ -1900,7 +1900,7 @@ describe("what a session's chat asks of the window", () => {
 
   it("stops the phase that a phase's end started on its own", async () => {
     let next: (step: PhaseNext) => void = () => undefined;
-    const stop = vi.fn(async () => undefined);
+    const stop = vi.fn(async () => ({ archived: true as const, files: [] as string[], reverted: false }));
     const handoff = { file: "/work/a/docs/handoffs/phase-1.md", phase: 1, tokens: 520, from: "p", at: 1 };
     const plan = { stop, onPhaseNext: (fn: typeof next) => ((next = fn), () => undefined) };
     await open({ sessions: [info("a"), info("b", { handoff })] }, { plan });

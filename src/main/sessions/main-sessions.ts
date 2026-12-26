@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
-import { claudeSources, defaultModel } from "@moonvane/core/default-model";
+import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvane/core/default-model";
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
@@ -52,6 +52,7 @@ import type { Apart, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
+import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
 import type { Looked } from "./looked.js";
@@ -422,7 +423,7 @@ export interface MainSessionsDeps<
   historyMessages?: typeof historyMessages;
   folderHistory?: typeof folderHistory;
   historySession?: typeof historySession;
-  readDefaultModel?: () => Promise<string | null>;
+  readDefaultModel?: (cwd?: string) => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
 
@@ -505,11 +506,11 @@ export function serveSessions<
    * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
    */
   let modelLabel: { at: number; label: Promise<string | null> } | null = null;
-  const readModelLabel = async (): Promise<string | null> => {
+  const folderModelLabels = new Map<string, { at: number; key: string; label: Promise<string | null> }>();
+  const readModelLabel = async (cwd?: string, project?: ProjectModelSettings): Promise<string | null> => {
     try {
-      return deps.readDefaultModel
-        ? await deps.readDefaultModel()
-        : await defaultModel(claudeSources(buildSdkEnv(env, readToken())));
+      if (deps.readDefaultModel) return await deps.readDefaultModel(cwd);
+      return await defaultModel(claudeSources(buildSdkEnv(env, readToken())), project);
     } catch (err) {
       log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -1011,10 +1012,34 @@ export function serveSessions<
   handle(WINDOW_CONTROL, (action) => controlWindow(parseWindowControl(action)));
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => settings.defaultMode(knownFolders.check(cwd, home)));
-  handle(CLAUDE_MODEL, () => {
+  const globalModelLabel = () => {
     const t = now();
     if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: t, label: readModelLabel() };
     return modelLabel.label;
+  };
+  handle(CLAUDE_MODEL, async (cwd) => {
+    if (cwd === undefined || cwd === null) return globalModelLabel();
+    const folder = knownFolders.check(cwd, home);
+    if (deps.readDefaultModel) return readModelLabel(folder);
+    let project: ProjectModelSettings | null;
+    try {
+      project = await readProjectModelSettings(folder);
+    } catch (err) {
+      log.warn(
+        `couldn't read project model settings in ${folder}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return globalModelLabel();
+    }
+    if (!project) return globalModelLabel();
+    const key = JSON.stringify(project);
+    const t = now();
+    const cached = folderModelLabels.get(folder);
+    if (!cached || cached.key !== key || t - cached.at > MODEL_LABEL_MS) {
+      const entry = { at: t, key, label: readModelLabel(folder, project) };
+      folderModelLabels.set(folder, entry);
+      return entry.label;
+    }
+    return cached.label;
   });
 
   // --- History ---
@@ -1120,14 +1145,14 @@ export function serveSessions<
   handle(PLAN_DRAFT_CANCEL, () => drafts.cancel());
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
-  handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(PLAN_STOP, (id, action) => (action === undefined ? plans.stop(id) : plans.stop(id, action)));
   handle(PLAN_CONTINUE, (id) => plans.continuePaused(id));
   handle(PLAN_LEAVE_PAUSED, (id) => plans.leavePaused(id));
   handle(PLAN_UNQUEUED, (id, text) => plans.unqueued(id, text));
   handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
-  handle(HANDOFF_READ, (file) => plans.readHandoff(file));
+  handle(HANDOFF_READ, (file, live) => (live === true ? plans.readHandoff(file, true) : plans.readHandoff(file)));
   handle(HANDOFF_ASK, async (from, question) => {
     // It is asked in the folder it ran in, which no session keeps after that.
     const past = typeof from === "string" && SESSION_ID.test(from) ? await findPast(from) : null;
@@ -1150,6 +1175,7 @@ export function serveSessions<
     currentSetupChecks,
     invalidateModelLabel: () => {
       modelLabel = null;
+      folderModelLabels.clear();
     },
   };
 }
