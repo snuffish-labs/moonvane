@@ -7,6 +7,7 @@ import { type ElectronApplication, _electron as electron, type Page } from "play
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
+import { pickMore } from "../visual/more.js";
 import { smokeHome } from "./smoke-app.js";
 
 /** The Tour's example in the built app (decision 1750): that it plays, and that nothing gets out of it. */
@@ -30,6 +31,7 @@ const show: Show = {
   type: "show",
   feature: "the-queue",
   step: 0,
+  pace: "skip",
   look,
   keys: { leader: ",", hints: "f", command: ":" },
 };
@@ -123,7 +125,7 @@ describe("the Tour's example", () => {
 
   it("shows in the Tour, on a feature's page, plays its demonstration, and takes the keyboard from no one", async () => {
     await page.evaluate('document.getElementById("example")?.remove()');
-    await page.getByRole("button", { name: /^Tour/ }).click();
+    await pickMore(page, "Tour");
     await page.getByRole("heading", { level: 1 }).waitFor();
     await page
       .getByRole("button", { name: /^Needs you/ })
@@ -335,7 +337,8 @@ describe("the Tour's example", () => {
     expect(Object.keys(tried())).not.toContain("undo-an-answer");
     const { box } = await open();
     await box.getByText("Refund emails").first().click();
-    await box.getByRole("button", { name: /^History/ }).click();
+    await box.getByRole("button", { name: "More", exact: true }).click();
+    await box.getByRole("menuitem", { name: /^History/ }).click();
     await page.evaluate("document.getElementById('example').remove()");
     expect(Object.keys(tried())).not.toContain("history");
 
@@ -343,7 +346,8 @@ describe("the Tour's example", () => {
     await page.keyboard.press("ControlOrMeta+k");
     await page.keyboard.type("my own words");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: /^History/ }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^History/ }).click();
     await expect.poll(tried).toMatchObject({ palette: expect.any(String), history: expect.any(String) });
     const { known, ...rest } = JSON.parse(readFileSync(file, "utf8"));
     expect(Object.keys(rest)).toEqual(["tried"]);

@@ -394,7 +394,7 @@ don't cross.
 
 - A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
-**Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
+**Taking back a message** ([decision 1804](decisions/1804-take-back-asks-about-a-running-turn.md))**.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
 before anything is said, so a quit at any point leaves something to go on from.
 
@@ -404,6 +404,11 @@ before anything is said, so a quit at any point leaves something to go on from.
 - Main posts `unsay` with that id and what to say `instead`. The host alone knows whether the message still waits, so it
   decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
   from `waits` to `never` or `told` by its answer.
+
+- While the session is in a turn and has the message, `takeBack` without a `turn` changes nothing and answers with `AtWork`,
+  so the window asks. With `stop`, `unsay` has `stop` too and `back` has `stopped`: the host interrupts the turn before it
+  queues the other text. `AtWork.since` is the session's `activeAt`, which changes when the turn ends, so the window drops
+  the question then, and an answer for a turn that is over is asked again.
 
 - On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
   started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is
@@ -812,11 +817,12 @@ The Tour's example is the app's own build in a frame, on made-up data, and gets 
 assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, which names only that scheme, lets only the
 window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
 for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
-storage starts empty; it empties that again as it goes. The window posts what to show and how it looks (`Show`), and the
+storage starts empty; it empties that again as it goes. The window posts what to show, at what pace and how it looks (`Show`), and the
 example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
 example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
 itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
-nothing. Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
+nothing. A demonstration is acted by a pointer in the example (`pointer.ts`, at the pace `pace.ts` keeps), and the
+page covers the frame until you ask to try it yourself ([decision 1813](decisions/1813-a-pointer-plays-each-demonstration.md)). Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
 an example: its policy frames nothing, and neither `EXAMPLE_CSP` nor `staysInSubframe` lets it.
 
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,

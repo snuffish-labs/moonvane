@@ -31,6 +31,7 @@ import {
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
+import type { AtWork } from "../../../src/shared/decided.js";
 import type { CloudHome } from "../../../src/shared/ipc.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
@@ -127,6 +128,7 @@ function createHarness(
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
+    atWork: vi.fn(async (): Promise<AtWork | null> => null),
     addFolder: vi.fn(),
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
     ...{
@@ -992,10 +994,28 @@ describe("what coordinators decided", () => {
     await h.invoke("coordinator:raise");
     expect(h.limits.raise).toHaveBeenCalledExactlyOnceWith();
     expect(await h.invoke("coordinator:decided")).toEqual(h.decided);
-    await h.invoke("coordinator:take-back", "d1");
-    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1");
-    expect(() => h.invoke("coordinator:take-back", { id: "d1" })).toThrow("must be a string");
+    expect(await h.invoke("coordinator:take-back", { decision: "d1" })).toBeNull();
+    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1", false);
+    await expect(h.invoke("coordinator:take-back", { id: "d1" })).rejects.toThrow("must be a string");
+    await expect(
+      h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 1, end: "pause" } }),
+    ).rejects.toThrow("stops or");
     expect(h.coordinators.takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("takes back nothing while the session works on it, until you say what happens to its turn", async () => {
+    const h = createHarness();
+    const atWork = { since: 1, first: true, commits: 2 };
+    h.coordinators.atWork.mockResolvedValue(atWork);
+    expect(await h.invoke("coordinator:take-back", { decision: "d1" })).toEqual(atWork);
+    expect(h.coordinators.takeBack).not.toHaveBeenCalled();
+    // Another turn than the one you were asked about.
+    expect(await h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 0, end: "stop" } })).toEqual(
+      atWork,
+    );
+    expect(h.coordinators.takeBack).not.toHaveBeenCalled();
+    expect(await h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 1, end: "stop" } })).toBeNull();
+    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1", true);
   });
 
   it("gives the window a coordinator's rules, and adds and removes one", async () => {

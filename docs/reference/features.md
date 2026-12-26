@@ -14,7 +14,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. | New session in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
+| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
 | Pick a recent folder | The folder in the message box opens a list of the folders Claude Code worked in. The first four have a number. | The folder in the message box on New session. | ⌘O, then 1–4 | |
 | Resume a CLI session | Go on here with a session you ran in a terminal. History opens with every one Claude Code knows. | Resume a CLI session, in the folder's menu on New session. | ⇧⌘O | A session from the CLI. |
 | Start in the shown session's folder | Opens New session with the folder of the session you are looking at. | New session in this folder, in a session row's right-click menu. | ⌥⌘N | A session. |
@@ -126,7 +126,7 @@ claims.
 | Pane keys | Move between panes, move a session to another, split one out or make them even. | Space, then W: a panel lists the keys that follow. | Space W, then H J K L · M · V · S · X · = | Vim keys on, and a session showing. |
 | Place a session beside another | Puts a session beside, below or as a tab of the one you are looking at. | Place in this workspace, in a session row's right-click menu. | V · S · T on a row | |
 | Maximize a pane | One pane fills the workspace until you restore it. The others go on meanwhile. | Maximize in the pane's tab strip. | Space W Z | A workspace with several panes. |
-| Fold the sidebar | The sidebar becomes a rail of icons with a word for each session, and the view gets the room. | Fold sidebar at its foot, or drag its edge all the way in. | ⇧⌘B · Space B | |
+| Fold the sidebar | The sidebar becomes a rail of icons with a word for each session, and the view gets the room. | Fold sidebar in More, the menu at its foot, or drag its edge all the way in. | ⇧⌘B · Space B | |
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
 | Sort workspaces | By where something last happened, or in your own order. | The button at the WORKSPACES heading. | | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
@@ -160,7 +160,7 @@ claims.
 | Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
-| Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |
+| Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |
 | Rules | What it may settle without you: your standing rules, your words for this work, and what no rule can change. | The Rules tab over its conversation. | A adds a rule | A coordinator. |
 | Reply to a session that asks | Answer a question the coordinator left to you, or make a rule of it for the next time. | Under the coordinator's turn. | ↵ replies · ⇧R makes it a rule | A coordinator. |
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
@@ -255,7 +255,7 @@ claims.
 | Palette | One search over cards, sessions, screens, decisions, pull requests, work items, commands and settings. | The search in the title bar. | ⌘K · ⇥ steps the tabs | |
 | Every setting in ⌘K | Type a setting's name, and Settings opens on its row. | A setting's name, in ⌘K. | ⌘K | |
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
-| History | Search the titles and words of every past session, its handoffs and its screens. | History in the sidebar. | ⌘Y · Space Y | |
+| History | Search the titles and words of every past session, its handoffs and its screens. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |
 | Decisions | Every surface you answered, found by what you picked, the options, why or your note. | Decisions, over the list in History. | | A surface you have answered. |
 | Copy as decision record | Copies a decision as Markdown, for the folder where your repository keeps its own. | Beside a decision in History. | | A surface you have answered. |
@@ -285,7 +285,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Settings | Every setting in one place, with a search over all of them. A change is saved as you make it. | Settings in the sidebar. | ⌘, · Space , | |
+| Settings | Every setting in one place, with a search over all of them. A change is saved as you make it. | Settings in More, the menu at the foot of the sidebar. | ⌘, · Space , | |
 | Accent, density and type | The colour of the buttons, how much fits on screen, how large the text is and which font code has. | Settings › Appearance. | | |
 | Light or dark | Switch at once, or have it follow your computer. | The moon in the title bar, or Settings › Appearance. | Space T | |
 | Spinner, motion and icon | How the mark moves while a session works, less motion everywhere, and the Dock icon's look. | Settings › Appearance. | | |

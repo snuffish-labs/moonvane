@@ -124,6 +124,12 @@ the session beside it is filler. They win over the older Settings boards on wher
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
 build's has one.
 
+The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
+([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
+drawn over the build on 2026-12-26 after direction *2 · A menu at the foot* that Snuffish picked from three. `SM-menu` has
+the menu open and `SM-rail` is the rail. They win over every older board on the entries above and below the workspaces,
+`SE-entry`, `TR-entry` and `SR-rail-*` too. The counts beside Pull requests and DevOps are made up.
+
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
 `FN-chat` over a session, `FN-none` with nothing found, and `FN-two` with two panes open. They draw the box and the marks;
@@ -133,7 +139,8 @@ The `TR-*` boards are the Tour ([#1748](https://github.com/snuffish-labs/moonvan
 2026-12-25 at 1440×900 in both themes. They show direction *1 · The real window, playing on example data*, which Snuffish
 picked from three, with the Tour in the sidebar's place as Settings is. `TR-play` is a demonstration playing,
 `TR-coordinator` one of something you may not have, `TR-listed` a feature with no demonstration, `TR-find` the find box
-with matches, `TR-marks` is `TR-play` with what you haven't tried and what is new marked, and `TR-entry` the sidebar's
+with matches, `TR-pointer` and `TR-paused` the pointer that plays a demonstration and what a press on it asks, drawn over
+the build on 2026-12-26 from the direction Snuffish picked ([decision 1813](../../decisions/1813-a-pointer-plays-each-demonstration.md)), `TR-marks` is `TR-play` with what you haven't tried and what is new marked, and `TR-entry` the sidebar's
 entry. The window inside the dashed frame is the app itself on example sessions, so it is filler: the boards are for the
 list, the head, the frame's bar and the line of steps under it. The counts are made up, and each open group shows the
 names its features had when the boards were drawn.

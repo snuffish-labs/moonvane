@@ -66,6 +66,14 @@ describe("noticing what you use", () => {
     expect(await press("z")).toEqual(["maximize-a-pane"]);
   });
 
+  it("notices them also once the leader's panel has come up over what they are for", async () => {
+    takes = [" ", "w", "z"];
+    draw('<div class="kd-workspace-panes"></div><div class="kd-leader" role="dialog"></div>', "div");
+    for (const key of [" ", "w"]) await press(key);
+    used.mockClear();
+    expect(await press("z")).toEqual(["maximize-a-pane"]);
+  });
+
   it("notices a click on a feature's control, by the name it has", () => {
     draw('<div class="kd-needs"><button>Undo <kbd>U</kbd></button></div>', "button").click();
     draw("<button>Undo</button>", "button").click();
@@ -124,6 +132,12 @@ describe("noticing what you use", () => {
     line.value = "sea";
     await press("Enter", line);
     await vi.waitFor(() => expect(used).toHaveBeenCalledWith("history"));
+  });
+
+  it("notices what you pick in More, the menu that has its keys beside each name", () => {
+    const item = '<div role="menuitem"><span>Settings</span><span class="kd-ctx-keys">⌘,</span></div>';
+    draw(`<div role="menu" class="kd-ctx" aria-label="More">${item}</div>`, '[role="menuitem"]').click();
+    expect(used).toHaveBeenCalledWith("settings");
   });
 
   it("notices a setting picked with the arrows, which send no click", async () => {

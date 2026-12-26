@@ -8,7 +8,7 @@ export const THE_APP: FeatureGroup = {
       id: "settings",
       name: "Settings",
       does: "Every setting in one place, with a search over all of them. A change is saved as you make it.",
-      wayIn: "Settings in the sidebar.",
+      wayIn: "Settings in More, the menu at the foot of the sidebar.",
       keys: "⌘, · {leader} ,",
       shortcuts: ["Everywhere: Open Settings", "Space: Settings"],
       commands: ["settings"],
@@ -19,8 +19,8 @@ export const THE_APP: FeatureGroup = {
         from: "your settings",
         steps: [
           {
-            says: "Settings in the sidebar opens every setting, in sections.",
-            does: [{ click: "Settings" }],
+            says: "Settings, in the menu at the foot of the sidebar, opens every setting, in sections.",
+            does: [{ click: "More" }, { click: "Settings", in: "More" }],
             shows: "Open at launch",
           },
           {
@@ -48,7 +48,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Settings › Appearance has the colour, the room between rows, the text size and the font of code.",
-            does: [{ click: "Settings" }, { click: "Appearance", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Appearance", in: "Settings sections" },
+            ],
             shows: "Waiting stays peach in every accent",
           },
           {
@@ -80,7 +84,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "The theme follows your computer until you pick one.",
-            does: [{ click: "Settings" }, { click: "Appearance", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Appearance", in: "Settings sections" },
+            ],
             shows: "Follows your system unless you pick one",
           },
           { says: "Latte is the light one.", does: [{ click: "Latte", in: "Theme" }], shows: { picked: "Latte" } },
@@ -105,7 +113,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Settings › Appearance has how the mark moves while a session works. On a Mac, the Dock icon is here too.",
-            does: [{ click: "Settings" }, { click: "Appearance", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Appearance", in: "Settings sections" },
+            ],
             shows: "How the Crescent Vane moves while a session works.",
           },
           {
@@ -128,7 +140,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "A small diff stands over the settings, drawn as a review draws it.",
-            does: [{ click: "Settings" }, { click: "Code and diffs", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Code and diffs", in: "Settings sections" },
+            ],
             shows: "MaxCratesPerPallet",
           },
           {
@@ -152,7 +168,7 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Settings › General says what the window shows when MoonVane starts.",
-            does: [{ click: "Settings" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }],
             shows: "Open at launch",
           },
           {
@@ -180,7 +196,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "What each new session starts with. Claude Code in your terminal uses the same.",
-            does: [{ click: "Settings" }, { click: "Sessions", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Sessions", in: "Settings sections" },
+            ],
             shows: "Defaults for new sessions",
           },
           {
@@ -218,7 +238,11 @@ export const THE_APP: FeatureGroup = {
           },
           {
             says: "Settings › Needs you & alerts says what counts.",
-            does: [{ click: "Settings" }, { click: "Needs you", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Needs you", in: "Settings sections" },
+            ],
             shows: "When a build fails on a branch of yours",
           },
           {
@@ -242,7 +266,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Settings › Needs you & alerts says when MoonVane tells you something.",
-            does: [{ click: "Settings" }, { click: "Needs you", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Needs you", in: "Settings sections" },
+            ],
             shows: "Tell me when a session finishes",
           },
           {
@@ -270,7 +298,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Claude Code's rules: what runs without asking, what always asks and what never runs.",
-            does: [{ click: "Settings" }, { click: "Permissions", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Permissions", in: "Settings sections" },
+            ],
             shows: "Bash(rm -rf:*)",
           },
           {
@@ -298,7 +330,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "The folders Claude Code worked in. shop-api has a model of its own.",
-            does: [{ click: "Settings" }, { click: "Projects", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Projects", in: "Settings sections" },
+            ],
             shows: "Uses your defaults",
           },
           {
@@ -325,7 +361,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Without a token, Settings › Accounts says how to get one from Claude Code.",
-            does: [{ click: "Settings" }, { click: "Accounts", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Accounts", in: "Settings sections" },
+            ],
             shows: "Sessions use your Claude subscription",
           },
           {
@@ -349,7 +389,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Two switches say if Claude reads the code of pull requests, and the discussions under work items.",
-            does: [{ click: "Settings" }, { click: "Accounts", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Accounts", in: "Settings sections" },
+            ],
             shows: "Code in PRs and branches",
           },
           {
@@ -459,7 +503,11 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Reveal logs shows the log files in your file manager.",
-            does: [{ click: "Settings" }, { click: "Advanced", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Advanced", in: "Settings sections" },
+            ],
             shows: "Reveal logs",
           },
           {

@@ -98,13 +98,15 @@ describe("the head and the keys of DevOps", () => {
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
     expect((await head.boundingBox())?.height).toBe(44);
     // A key that has no room goes whole, and `?` stays.
-    const keys = page.locator(".kd-work-keys > span");
+    const keys = page.locator(".kd-keys-bar-hints > span");
     const tops = await keys.evaluateAll((all) => all.map((k) => Math.round(k.getBoundingClientRect().top)));
     const shown = tops.filter((top) => top === tops[0]).length;
     expect(shown).toBeGreaterThanOrEqual(2);
     expect(await keys.count()).toBeLessThanOrEqual(5);
     expect(
-      await page.locator(".kd-work-keys").evaluate((k) => k.clientHeight / (k.firstElementChild?.clientHeight ?? 1)),
+      await page
+        .locator(".kd-keys-bar-hints")
+        .evaluate((k) => k.clientHeight / (k.firstElementChild?.clientHeight ?? 1)),
     ).toBe(1);
     await page.keyboard.press("?");
     await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
@@ -445,7 +447,7 @@ describe("My work's rows", () => {
         ),
       );
       expect(name && list && name.x - list.x).toBe(8);
-      expect(row && list && row.x - list.x).toBe(128);
+      expect(row && list && row.x - list.x).toBe(140);
       // A long title is cut, and its number still shows.
       const title = group.locator(".kd-list-title").first();
       expect(await title.evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
@@ -642,7 +644,7 @@ describe("every tab with full data", () => {
     const page = await tabAt(width, "My work", colorScheme, { discussions: discussions(THREADS) });
     if (sidebar === "folded") {
       await page.keyboard.press("Meta+Shift+b");
-      await page.getByRole("button", { name: /^Fold sidebar/ }).waitFor({ state: "detached" });
+      await page.locator('.kd-window[data-rail="true"]').waitFor();
     }
     const shot = async (tab: string) => {
       await page.screenshot({ path: resolve(shots, "every", `${tab}-${width}-${colorScheme}-${sidebar}.png`) });

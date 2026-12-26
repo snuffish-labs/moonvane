@@ -113,8 +113,12 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   // The menu and the sheet of a move have keys of their own.
   if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
   if (e.key === "m" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    // The line of items without tasks is no task: the picked one isn't moved from there.
-    if (e.target instanceof Element && e.target.closest(".kd-board-bare")) return;
+    // The line of items without tasks is no task: stop the event before ItemPanel's window listener opens Move.
+    if (e.target instanceof Element && e.target.closest(".kd-board-bare")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     e.preventDefault();
     // On its card, or in the panel beside the columns.
     e.currentTarget.parentElement?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
@@ -163,7 +167,7 @@ export function Board(props: {
   sum: ReactNode;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
-  onOpen: (item: Pick<SprintWork, "id" | "title">) => void;
+  onOpen: (...items: Pick<SprintWork, "id" | "title">[]) => void;
   sending: Sending;
   readAt: string;
 }) {

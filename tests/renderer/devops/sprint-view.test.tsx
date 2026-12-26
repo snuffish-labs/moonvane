@@ -299,13 +299,16 @@ it("keeps every item on one row: nothing opens under it, and L and H are the boa
   expect(screen.queryByRole("button", { name: /here$/ })).toBeNull();
 });
 
-it("opens a task's page from the panel beside the list, and comes back to the sprint as it was with Esc", async () => {
+it("opens a task's page from the panel beside the list, and steps back through its parent item to the sprint", async () => {
   vi.stubGlobal("matchMedia", windowAt(1300));
   const { items, read } = await show(readOf(sprint()));
   items.read.mockImplementation(async ({ id }) => withTasks(id));
   const panel = screen.getByRole("complementary", { name: "#1" });
   fireEvent.click(await within(panel).findByRole("button", { name: /Alert rule/ }));
   expect(screen.queryByRole("heading", { name: "Payments" })).toBeNull();
+  expect(screen.getByRole("button", { name: /#1/ })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Sprint 51/ })).toBeTruthy();
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 1" }));
@@ -1079,4 +1082,65 @@ it("has Claude suggest the tasks of an item that has none, with T or its button,
   await waitFor(() => expect(document.activeElement).toBe(row));
   fireEvent.click(screen.getByRole("button", { name: /^Tasks\s+for Item 4/ }));
   expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+});
+
+it("stops M on .kd-board-bare from opening Move in the ItemPanel beside the board", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const bare = item(9, 1, { category: "proposed", state: "New", tasks: [] });
+  const baseSprint = boardSprint();
+  const { items } = await show(readOf({ ...baseSprint, items: [...baseSprint.items, bare] }));
+  items.read.mockResolvedValue(details(1));
+  await press("b");
+  const readyCol = await screen.findByRole("region", { name: "Ready" });
+  const line = within(readyCol).getByRole("button", { name: /1 item without tasks/ });
+  line.focus();
+  fireEvent.keyDown(line, { key: "m" });
+  expect(screen.queryByRole("menu", { name: "Move to" })).toBeNull();
+});
+
+it("preserves the parent item in the back-stack when opening a task from Sprint's ItemPanel", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items } = await show(readOf(sprint()));
+  items.read.mockResolvedValue(
+    details(1, {
+      related: {
+        parent: null,
+        children: [
+          {
+            organization: "shop",
+            id: 50,
+            type: "Task",
+            title: "Sub task",
+            state: "Doing",
+            category: "inProgress",
+            assigned: null,
+          },
+        ],
+      },
+    }),
+  );
+  const panel = await screen.findByRole("complementary", { name: "#1" });
+  fireEvent.click(await within(panel).findByRole("button", { name: /Sub task/ }));
+  expect(await screen.findByRole("button", { name: /^#1/ })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  expect(await screen.findByRole("heading", { name: "Item 1" })).toBeTruthy();
+});
+
+it("opens a right-click context menu on Sprint rows with Open, Start with Claude, Move, and Copy link", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { items } = await show(readOf(sprint()));
+  items.read.mockResolvedValue(details(1));
+  items.states.mockResolvedValue([{ name: "Active", category: "inProgress" }]);
+  items.sprints.mockResolvedValue([]);
+  const row = screen.getByRole("button", { name: "Item 1" });
+  fireEvent.contextMenu(row);
+  const menu = await screen.findByRole("menu", { name: /#1/ });
+  expect(within(menu).getByRole("menuitem", { name: /Open/ })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: /Start with Claude/ })).toBeTruthy();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
+  expect(writeText).toHaveBeenCalledWith(ITEMS[0]?.url);
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
+  expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
 });

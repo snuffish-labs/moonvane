@@ -8,7 +8,7 @@ export const STARTING: FeatureGroup = {
       id: "new-session",
       name: "New session",
       does: "One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs.",
-      wayIn: "New session in the sidebar, or “new” in ⌘K.",
+      wayIn: "The + beside WORKSPACES in the sidebar, or “new” in ⌘K.",
       keys: "⌘N · ⇧⌘N · {leader} S",
       shortcuts: [
         "Everywhere: Start a session",
@@ -175,7 +175,7 @@ export const STARTING: FeatureGroup = {
         steps: [
           {
             says: "Projects in Settings lists the folders Claude Code worked in.",
-            does: [{ click: "Settings" }, { click: "Projects" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Projects" }],
             shows: "The folders Claude Code worked in.",
           },
           {

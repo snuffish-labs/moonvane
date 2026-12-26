@@ -2,7 +2,7 @@
 // the sheet a move is shown on before it is sent.
 
 import { UNREACHABLE, type WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { errorText } from "../error-text.js";
 import { MoveMenu, useChangeSheet } from "./item/Move.js";
@@ -31,7 +31,9 @@ export type Sending = {
 const isOffline = (err: unknown) => errorText(err) === UNREACHABLE;
 
 /** M on the picked item, which is read only then. */
-function MoveButton(props: Pick<ComponentProps<typeof MoveMenu>, "items" | "load" | "onPick" | "onClosed">) {
+function MoveButton(
+  props: Pick<ComponentProps<typeof MoveMenu>, "items" | "disabled" | "load" | "onPick" | "onClosed">,
+) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: only keeps a click in the menu from opening the item.
@@ -43,12 +45,21 @@ function MoveButton(props: Pick<ComponentProps<typeof MoveMenu>, "items" | "load
   );
 }
 
-/** `move` is the button for an item, and `sheet` what it asks before anything is sent; `onClosed` takes the focus back. */
+/**
+ * `move` is the button for an item, `moveNow` opens the picker from a row's context menu, and `sheet` asks before
+ * anything is sent; `onClosed` takes the focus back.
+ */
 export function useMoves(
   sending: Sending,
   onClosed: () => void,
-): { move: (key: WorkItemKey) => ReactNode; sheet: ReactNode } {
+): {
+  move: (key: WorkItemKey, disabled?: boolean) => ReactNode;
+  moveNow: (key: WorkItemKey, anchor?: Element | null) => void;
+  sheet: ReactNode;
+} {
   const { items, onSent, onLate } = sending;
+  const [moving, setMoving] = useState<{ key: WorkItemKey; anchor: Element | null } | null>(null);
+  const pickedFromMenu = useRef(false);
   const { ask, sheet } = useChangeSheet({
     items,
     onChanged: (item) => {
@@ -62,20 +73,53 @@ export function useMoves(
     onLate,
     onClosed,
   });
-  const move = (key: WorkItemKey) => (
+  const load = (key: WorkItemKey) => () =>
+    items.read(key).catch(async (err: unknown) => {
+      // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
+      const known = isOffline(err) ? await items.known(key) : null;
+      if (known) return known.item;
+      throw err;
+    });
+  const move = (key: WorkItemKey, disabled?: boolean) => (
     <MoveButton
       items={items}
-      load={() =>
-        items.read(key).catch(async (err: unknown) => {
-          // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
-          const known = isOffline(err) ? await items.known(key) : null;
-          if (known) return known.item;
-          throw err;
-        })
-      }
+      {...(disabled !== undefined ? { disabled } : {})}
+      load={load(key)}
       onPick={ask}
       onClosed={onClosed}
     />
   );
-  return { move, sheet };
+  const moveNow = (key: WorkItemKey, anchor: Element | null = null) => {
+    pickedFromMenu.current = false;
+    setMoving({ key, anchor });
+  };
+  const closeMenu = () => {
+    const picked = pickedFromMenu.current;
+    pickedFromMenu.current = false;
+    setMoving(null);
+    if (!picked) onClosed();
+  };
+  const picker = moving && (
+    <MoveMenu
+      key={`${moving.key.organization}/${moving.key.id}`}
+      items={items}
+      controlled={{ anchor: moving.anchor, onClose: closeMenu }}
+      load={load(moving.key)}
+      onPick={(asking) => {
+        pickedFromMenu.current = true;
+        ask(asking);
+      }}
+      onClosed={onClosed}
+    />
+  );
+  return {
+    move,
+    moveNow,
+    sheet: (
+      <>
+        {picker}
+        {sheet}
+      </>
+    ),
+  };
 }

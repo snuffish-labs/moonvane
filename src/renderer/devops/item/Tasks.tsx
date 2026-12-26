@@ -128,19 +128,21 @@ function Who(props: { row: Row; people: Teammate[]; disabled: boolean; onWho: (w
   return (
     <span className="kd-split-who">
       {person && <Avatar name={person.name} avatar={person.avatar} />}
-      <select
-        aria-label={`Who gets “${row.title}”`}
-        value={row.who ?? ""}
-        disabled={disabled}
-        onChange={(e) => onWho(e.target.value || null)}
-      >
-        <option value="">Nobody</option>
-        {people.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <span className="kd-select">
+        <select
+          aria-label={`Who gets “${row.title}”`}
+          value={row.who ?? ""}
+          disabled={disabled}
+          onChange={(e) => onWho(e.target.value || null)}
+        >
+          <option value="">Nobody</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </span>
     </span>
   );
 }

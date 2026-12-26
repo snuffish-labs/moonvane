@@ -156,7 +156,7 @@ export const SIDEBAR: FeatureGroup = {
       id: "fold-the-sidebar",
       name: "Fold the sidebar",
       does: "The sidebar becomes a rail of icons with a word for each session, and the view gets the room.",
-      wayIn: "Fold sidebar at its foot, or drag its edge all the way in.",
+      wayIn: "Fold sidebar in More, the menu at its foot, or drag its edge all the way in.",
       keys: "⇧⌘B · {leader} B",
       shortcuts: ["Everywhere: Fold the sidebar to a rail of icons, or unfold it", "Space: Fold or unfold the sidebar"],
       commands: ["sidebar"],
@@ -165,13 +165,13 @@ export const SIDEBAR: FeatureGroup = {
       demonstration: {
         from: "several workspaces",
         steps: [
-          { says: "The sidebar has a row for each workspace.", does: [], shows: "Fold sidebar" },
+          { says: "The sidebar has a row for each workspace.", does: [], shows: "Workspaces" },
           {
             says: "⇧⌘B folds it to a rail of icons, with a word for each session.",
             does: [{ press: "⇧⌘B" }],
-            shows: "Unfold sidebar",
+            shows: { gone: "Workspaces" },
           },
-          { says: "⇧⌘B again brings it back.", does: [{ press: "⇧⌘B" }], shows: "Fold sidebar" },
+          { says: "⇧⌘B again brings it back.", does: [{ press: "⇧⌘B" }], shows: "Workspaces" },
         ],
       },
     },
@@ -185,16 +185,16 @@ export const SIDEBAR: FeatureGroup = {
       demonstration: {
         from: "three sessions",
         steps: [
-          { says: "The sidebar's edge can be dragged, as can the edge of any panel.", does: [], shows: "Fold sidebar" },
+          { says: "The sidebar's edge can be dragged, as can the edge of any panel.", does: [], shows: "Workspaces" },
           {
             says: "← and → on the focused edge do the same. All the way in, the sidebar becomes a rail.",
             does: [{ click: "Resize sidebar" }, { press: "← ← ← ←" }],
-            shows: "Unfold sidebar",
+            shows: { gone: "Workspaces" },
           },
           {
             says: "A double-click on the edge puts it back.",
             does: [{ click: "Resize sidebar", twice: true }],
-            shows: "Fold sidebar",
+            shows: "Workspaces",
           },
         ],
       },

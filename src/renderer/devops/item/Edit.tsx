@@ -175,6 +175,7 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
     else if (sendKey(e) && !e.repeat) save();
     else return;
     e.preventDefault();
+    e.stopPropagation();
   };
   const shared = {
     ref: field,
@@ -182,10 +183,10 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
     "aria-label": `The ${CALLED[what]} of #${item.id}`,
     value: typed,
     onChange: (e: { target: { value: string } }) => onEditing(() => ({ what, item, typed: e.target.value })),
-    onKeyDown,
   };
   return (
-    <div className="kd-edit">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc and ⌘↵ act from Save and Cancel as well as the field.
+    <div className="kd-edit" onKeyDown={onKeyDown}>
       {what === "title" ? <input type="text" maxLength={255} {...shared} /> : <textarea rows={5} {...shared} />}
       <div className="kd-edit-actions">
         <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!canSave} onClick={save}>

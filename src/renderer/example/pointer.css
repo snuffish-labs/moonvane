@@ -1,0 +1,58 @@
+/* What plays a demonstration (board TR-pointer): the pointer, the ring of its press and the keys. It takes no mouse. */
+.kd-played {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  overflow: hidden;
+  pointer-events: none;
+}
+.kd-played-pointer {
+  position: absolute;
+  /* The arrow's tip, not the corner of its drawing, is where it points. */
+  inset: calc(var(--pointer) * -2 / 24) auto auto calc(var(--pointer) * -4 / 24);
+  width: var(--pointer);
+  height: var(--pointer);
+  translate: var(--x) var(--y);
+  transform-origin: calc(100% * 4 / 24) calc(100% * 2 / 24);
+  fill: var(--pointer-fill);
+  stroke: var(--pointer-edge);
+  stroke-width: var(--stroke-3);
+  stroke-linejoin: round;
+}
+.kd-played-ripple {
+  position: absolute;
+  inset: calc(var(--space-12) / -2) auto auto calc(var(--space-12) / -2);
+  width: var(--space-12);
+  height: var(--space-12);
+  border: var(--stroke-4) solid var(--accent);
+  border-radius: 50%;
+  box-sizing: border-box;
+  opacity: 0;
+  translate: var(--x) var(--y);
+}
+.kd-played-keys {
+  position: absolute;
+  inset: auto 0 28%;
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  opacity: 0;
+}
+.kd-played-keys > kbd {
+  display: grid;
+  place-items: center;
+  min-width: var(--space-16);
+  height: var(--space-16);
+  padding: 0 var(--space-4);
+  border: var(--focus-width) solid var(--accent);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  box-shadow: 0 var(--space-1) 0 var(--accent);
+  box-sizing: border-box;
+  color: var(--fg);
+  font: 600 var(--text-3xl) / 1 var(--font-mono);
+}
+.kd-played-keys[data-down] > kbd {
+  box-shadow: none;
+  translate: 0 var(--space-1);
+}

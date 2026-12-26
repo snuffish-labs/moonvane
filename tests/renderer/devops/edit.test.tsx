@@ -390,3 +390,13 @@ it("offers no edit to a sign-in that may only read", async () => {
   expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
   expect(screen.queryByText("edit the text")).toBeNull();
 });
+
+it("cancels the edit on Esc from Save or Cancel without leaving the item", async () => {
+  const { onBack } = await open(STORY);
+  key("i");
+  const cancel = screen.getByRole("button", { name: /^Cancel/ });
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: "Escape" });
+  expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
+  expect(onBack).not.toHaveBeenCalled();
+});

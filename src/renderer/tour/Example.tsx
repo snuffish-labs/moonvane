@@ -7,7 +7,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { bridge } from "../bridge.js";
-import type { Play } from "./play.js";
+import type { Play, PlayState } from "./play.js";
 
 /** The least room the app is drawn in at full size: its sidebar is still one with words. With less, it is drawn smaller. */
 const LEAST = { width: 960, height: 560 };
@@ -80,6 +80,7 @@ export function Example(props: Props) {
       <p className="kd-tour-bar">
         <span className="kd-tour-tag">Example</span>
         {barOf(props.needs)}
+        {play && !NESTED && failure === null && <span className="kd-tour-state">{STATES[play.state]}</span>}
       </p>
       {NESTED ? (
         <p className="kd-empty-text kd-tour-nested">This is an example already, and it plays no other in itself.</p>
@@ -104,6 +105,13 @@ export function Example(props: Props) {
   );
 }
 
+const STATES: Record<PlayState, string> = {
+  playing: "Playing",
+  paused: "Paused",
+  played: "Played",
+  yours: "Yours to try",
+};
+
 /** What went wrong in which example, and at which step (0: before the first). */
 type Failed = { run: string; step: number; why: string };
 
@@ -126,7 +134,7 @@ function Steps({ play }: { play: Play }) {
       <Button variant="quiet" kbd="←" disabled={step === 1} onClick={play.back}>
         Back
       </Button>
-      <Button variant="secondary" kbd="→" disabled={step === says.length} onClick={play.next}>
+      <Button variant="secondary" kbd="→" disabled={!play.hasNext} onClick={play.next}>
         Next
       </Button>
     </footer>
@@ -153,8 +161,9 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const room = useRef<HTMLDivElement>(null);
   const scale = useScale(room);
   const look = useLook();
+  const pace = play?.pace ?? "skip";
+  const held = pace === "hold";
   const onReached = play?.onReached;
-  const onTaken = play?.onTaken;
 
   useEffect(() => {
     const settle = setTimeout(() => setSettled(true), SETTLE_MS);
@@ -174,7 +183,7 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   // Also when Settings change while it shows.
   useEffect(() => {
     if (!loaded || !look) return;
-    const show: Show = { type: "show", feature, step, look, keys };
+    const show: Show = { type: "show", feature, step, pace, look, keys };
     const tell = () => frame.current?.contentWindow?.postMessage(show, place.origin);
     tell();
     if (!there) return;
@@ -185,20 +194,15 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
       tell();
     }, ASK_MS);
     return () => clearInterval(again);
-  }, [loaded, look, feature, step, keys, place, there, onFailed]);
+  }, [loaded, look, feature, step, pace, keys, place, there, onFailed]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each step has the whole wait to itself.
   useEffect(() => {
     if (there) return onReached?.();
+    // A step on hold takes as long as you do.
+    if (held) return;
     const late = setTimeout(() => onFailed(0, "It didn't answer."), MOST_WAIT_MS);
     return () => clearTimeout(late);
-  }, [there, step, onFailed, onReached]);
-  // The window loses the focus to the frame when the user goes into the example.
-  useEffect(() => {
-    if (!onTaken) return;
-    const onBlur = () => document.activeElement === frame.current && onTaken();
-    window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
-  }, [onTaken]);
+  }, [there, step, held, onFailed, onReached]);
 
   return (
     <div className="kd-tour-room" ref={room} aria-busy={!there}>
@@ -211,10 +215,46 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
           allow="focus-without-user-activation 'none'"
           referrerPolicy="no-referrer"
           data-there={reached !== null || undefined}
+          // While it is shown it isn't yours to go into, by Tab either.
+          tabIndex={play && play.state !== "yours" ? -1 : undefined}
           style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
           onLoad={() => setLoaded(true)}
         />
       )}
+      {play && play.state !== "yours" && <Shown play={play} onTry={() => frame.current?.focus()} />}
+    </div>
+  );
+}
+
+/** Over an example that is shown to you: a press on it pauses it and asks whether you want to try it yourself. */
+function Shown({ play, onTry }: { play: Play; onTry: () => void }) {
+  const isOver = play.state === "played";
+  if (!play.asks)
+    return (
+      <button
+        type="button"
+        className="kd-tour-shown"
+        aria-label={isOver ? "Try the example yourself" : "Pause the demonstration"}
+        onClick={play.pause}
+      />
+    );
+  return (
+    <div className="kd-tour-asks">
+      <fieldset aria-label="How to go on">
+        <p>{isOver ? "Played to its end" : "Paused"}</p>
+        <Button variant="primary" autoFocus onClick={isOver ? play.again : play.goOn}>
+          {isOver ? "Play again" : "Go on"}
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            play.onTaken();
+            onTry();
+          }}
+        >
+          Try it yourself
+        </Button>
+      </fieldset>
     </div>
   );
 }

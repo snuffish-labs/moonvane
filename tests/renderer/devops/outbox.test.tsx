@@ -110,7 +110,7 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
   const work = { state: "synced", at: READ, items: [], failures: [], ...trouble } as Work;
   const onError = vi.fn();
   render(<View {...{ opened, work, items, outbox, onError }} />);
-  return { outbox, read, onError, becomes: (next: Unsent[]) => act(() => becomes(next)) };
+  return { outbox, read, items, onError, becomes: (next: Unsent[]) => act(() => becomes(next)) };
 }
 
 const list = async () => {
@@ -238,4 +238,44 @@ it("reads the item again once what waited for it went out", async () => {
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   becomes([]);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+});
+
+it("loads embedded pictures in queued text edits through items.picture", async () => {
+  const imgEdit: Unsent["approved"] = {
+    change: {
+      ...nothing,
+      what: "description",
+      from: "",
+      to: '<p><img src="https://dev.azure.com/shop/pic.png" alt="Diagram"></p>',
+      markdown: false,
+    },
+  };
+  const { items } = show([unsent("pic", imgEdit)]);
+  items.picture.mockResolvedValue("data:image/png;base64,AA==");
+  await list();
+  const img = await screen.findByRole<HTMLImageElement>("img", { name: "Diagram" });
+  expect(items.picture).toHaveBeenCalledWith("shop", "https://dev.azure.com/shop/pic.png");
+  expect(img.src).toBe("data:image/png;base64,AA==");
+});
+
+it("formats non-Error failures from onChange with errorText", () => {
+  const onError = vi.fn();
+  const outbox = {
+    onChange: (_: unknown, onErr: (err: Error) => void) => {
+      onErr("broken" as unknown as Error);
+      return () => {};
+    },
+    drop: vi.fn(),
+    send: vi.fn(),
+  };
+  render(
+    <View
+      opened={false}
+      work={{ state: "syncing" }}
+      items={{ known: never, read: never, picture: never } as unknown as ComponentProps<typeof DevOpsView>["items"]}
+      outbox={outbox}
+      onError={onError}
+    />,
+  );
+  expect(onError).toHaveBeenCalledWith("Couldn't read what waits to go out: broken");
 });

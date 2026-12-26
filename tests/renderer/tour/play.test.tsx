@@ -29,10 +29,11 @@ function play(reduced = false) {
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
   const { result } = renderHook(() => usePlay(SAYS));
   const at = () => [result.current.step, result.current.run];
-  const does = (what: "again" | "back" | "next" | "onTaken") => act(() => result.current[what]());
+  const does = (what: "again" | "back" | "next" | "onTaken" | "pause" | "goOn") => act(() => result.current[what]());
   const arrive = () => act(() => result.current.onReached());
   const wait = () => act(() => void vi.advanceTimersByTime(60_000));
-  return { at, does, arrive, wait };
+  const how = () => [result.current.state, result.current.pace, result.current.asks];
+  return { at, how, does, arrive, wait, result };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -72,7 +73,9 @@ describe("a demonstration", () => {
     does("back");
     expect(at()).toEqual([1, 0]);
     does("next");
+    arrive();
     does("next");
+    arrive();
     does("next");
     expect(at()).toEqual([3, 0]);
     does("back");
@@ -81,7 +84,52 @@ describe("a demonstration", () => {
     expect(at()).toEqual([2, 1]);
   });
 
-  it("stops when you go into the example, and takes a new one for the next step", () => {
+  it("holds a step where it is while it asks, and then goes on by itself", () => {
+    const { at, how, does, arrive, wait } = play();
+    arrive();
+    wait();
+    does("pause");
+    expect(how()).toEqual(["paused", "hold", true]);
+    does("goOn");
+    expect(how()).toEqual(["playing", "act", false]);
+    arrive();
+    does("pause");
+    wait();
+    expect(at()).toEqual([2, 0]);
+    does("goOn");
+    wait();
+    expect(at()).toEqual([3, 0]);
+    arrive();
+    expect(how()).toEqual(["played", "act", false]);
+  });
+
+  it("goes a step on when you go on with less motion", () => {
+    const { at, how, does, arrive } = play(true);
+    arrive();
+    does("pause");
+    does("goOn");
+    expect(at()).toEqual([2, 0]);
+    expect(how()).toEqual(["playing", "act", false]);
+  });
+
+  it("does the rest of a step at once on Next, also on the last", () => {
+    const { at, how, does, arrive, wait, result } = play();
+    arrive();
+    does("next");
+    does("next");
+    expect(at()).toEqual([2, 0]);
+    expect(how()).toEqual(["playing", "skip", false]);
+    arrive();
+    wait();
+    expect(at()).toEqual([2, 0]);
+    does("next");
+    expect(result.current.hasNext).toBe(true);
+    does("next");
+    expect(how()[1]).toBe("skip");
+    expect(result.current.hasNext).toBe(false);
+  });
+
+  it("stops when the example is yours, and takes a new one for the next step", () => {
     const { at, does, arrive, wait } = play();
     arrive();
     does("onTaken");
@@ -89,6 +137,17 @@ describe("a demonstration", () => {
     expect(at()).toEqual([1, 0]);
     does("next");
     expect(at()).toEqual([2, 1]);
+  });
+
+  it("has nothing more to do on the last step once it failed there or the example is yours", () => {
+    const { does, arrive, result } = play();
+    arrive();
+    does("next");
+    arrive();
+    does("next");
+    expect(result.current.hasNext).toBe(true);
+    does("onTaken");
+    expect(result.current.hasNext).toBe(false);
   });
 
   it("stops where it is once Reduce motion is turned on", () => {
