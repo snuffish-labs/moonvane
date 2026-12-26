@@ -35,6 +35,9 @@ export function whyOf({ step, cause }: ExplainedBuild): string {
 /** The failed step's log in Azure DevOps, or the build's page when there is no step to show. */
 export const logUrl = ({ url, step }: ExplainedBuild): string => (step && "page" in step ? `${url}${step.page}` : url);
 
+/** What the way to it is called: its log, or its page when no log could be read. */
+export const buildWay = ({ step }: ExplainedBuild) => (step && "log" in step ? "Open the log" : "Open the build");
+
 /** The step a session can fix the build from: Claude may read the code, and there is a log to go by. */
 export const fixable = ({ step, cause }: ExplainedBuild): FailedStep | null =>
   cause !== null && step && "log" in step ? step : null;
@@ -75,7 +78,7 @@ export function BuildView(props: {
       <BuildLog build={build} />
       <div className="kd-needs-actions" data-spread="">
         <a className="kd-button" data-variant="quiet" href={logUrl(build)} target="_blank" rel="noreferrer">
-          {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
+          {buildWay(build)} ↗
           <Kbd keys="O" />
         </a>
         <span>
