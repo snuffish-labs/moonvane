@@ -17,7 +17,7 @@ const features = FEATURE_GROUPS.flatMap((g) => g.features);
 function paletteCommands(): string[] {
   const act = vi.fn();
   const context: PaletteContext = {
-    ...{ mac: true, queue: [], sessions: [], numbered: [], visited: [], records: [], session: "s1" },
+    ...{ mac: true, queue: [], sessions: [], numbered: [], visited: [], records: [], session: "s1", reviewable: true },
     ...{ inbox: { state: "signed-out" }, work: { state: "signed-out" }, sessionName: String },
     ...{ openPull: act, openItem: act, startItem: act, reopen: act, openDecision: act, openCard: act, go: act },
     ...{
@@ -26,9 +26,12 @@ function paletteCommands(): string[] {
       next: act,
       review: act,
       shortcuts: act,
+      feedback: act,
+      theme: act,
       zoom: act,
       settings: act,
       tour: act,
+      vimKeys: true,
       keyMap: DEFAULT_KEY_MAP,
     },
   };
