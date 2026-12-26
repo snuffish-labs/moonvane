@@ -2725,12 +2725,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "I-History",
     keys: ["Meta+y"],
     open: async (p) => {
-      await p.getByText("Plans", { exact: true }).click();
+      await p.getByText(/^Plans/).click();
       // The board previews the handoff from phase 2 to 3.
-      const handoff = p.getByRole("button", { name: /Handoff 2 → 3/ });
-      await handoff.hover();
-      // A row takes the pick once the pointer moves on it, not when it is drawn under it, so one move isn't enough.
-      await handoff.hover({ position: { x: 20, y: 10 } });
+      await p.getByRole("button", { name: /Handoff 2 → 3/ }).click();
       await p.getByText("Next: phase 3").waitFor();
     },
     data: {

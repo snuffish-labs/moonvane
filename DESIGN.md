@@ -513,7 +513,7 @@ The sizes, in pixels:
 | Threads and Pushes lists | 364 | 340 | 560 | The open thread or push, 600 |
 | Side column on a PR's Overview | 260 | 260 | 480 | The overview, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
-| History's list | A third of the view, at least 560 | 400 | All but the preview's 400 | The preview, 400 |
+| History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
 | A work item's details | 300 | 240 | 480 | |
 
 Where a review's file list and context rail don't both fit, the rail gives way first, then the list, each down to its
@@ -607,6 +607,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   edge with no name beside them, and a title is one line with or without the panel. Who has an item is their avatar
   alone, with the name beside it from a list 1500px wide. Beside the panel, a list under 740px leaves out what an
   item is part of and its sprint rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
+- **In History** (boards *V-History* and *I-History*, `src/renderer/history/HistoryList.tsx`). A `--icon-sm` mark says
+  what a row is: a session, a review, a screen, a decision, or a plan and its handoffs. After the title its folder, then
+  what it left or where the search matched in 176px, and its age in mono at the right end. The groups are days, or plans
+  under *Plans*. Beside a list with rows is always the preview, on `--surface-raised`.
 - **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After the lead, on
   its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
   in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room
@@ -657,7 +661,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
-  window, a pull request group's name stands over its rows instead of at their edge.
+  window, a pull request group's name, and one in History, stands over its rows instead of at their edge.
 
 ### Keys footer
 
