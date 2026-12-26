@@ -51,7 +51,9 @@ async function lineOf(field: Locator, no: number): Promise<At> {
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
-const codeIn = (page: Page, field: string) => page.locator(field).evaluate((el) => el.textContent);
+/** The code without its line breaks: lines still far away are one text that holds them, and lose them once drawn. */
+const codeIn = (page: Page, field: string) =>
+  page.locator(field).evaluate((el) => (el.textContent ?? "").replaceAll("\n", ""));
 
 /** The DX-selection and DX-cursor boards' own pixels: code selected on a plain line, and the cursor's line. */
 const GROUNDS = {
