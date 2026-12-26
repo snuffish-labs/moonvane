@@ -221,7 +221,7 @@ export const starts: Record<string, () => Start> = {
     data: yours({ threads: yourThreads.map((t) => (t.id === 1 || t.id === 4 ? { ...t, status: "fixed" } : t)) }),
     answers: (bridge) => {
       let ahead = ["Keep the Amount column's width", "Fix a typo in the README"];
-      bridge.pulls.fixState = async () => ({ ahead, behind: 0 });
+      bridge.pulls.fixState = async () => ({ head: "f".repeat(40), ahead, behind: 0 });
       bridge.pulls.push = async () => {
         ahead = [];
       };

@@ -104,6 +104,15 @@ export function parseReReviewArg(value: unknown): { key: PullKey; text: string }
   return { key, text };
 }
 
+/** Pull key and the last commit to push, for `pulls:push`. */
+export function parsePushArg(value: unknown): { key: PullKey; head: string } {
+  const key = pullKeyOf(value);
+  const { head } = value as Record<string, unknown>;
+  if (typeof head !== "string" || !/^[0-9a-f]{40,64}$/.test(head))
+    throw new Error("Push needs the last commit you saw");
+  return { key, head };
+}
+
 /** Pull key and required push range for `pulls:push-read`. */
 export function parsePushReadArg(value: unknown): { key: PullKey; range: PushRange } {
   const key = pullKeyOf(value);
@@ -212,7 +221,10 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
   handle(PULLS_AVATAR, (value) => devOps.avatar(avatarRefOf(value)));
   handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
-  handle(PULLS_PUSH, (value) => devOps.push(pullKeyOf(value)));
+  handle(PULLS_PUSH, (value) => {
+    const { key, head } = parsePushArg(value);
+    return devOps.push(key, head);
+  });
   handle(PULLS_RE_REVIEW, (value) => {
     const { key, text } = parseReReviewArg(value);
     return devOps.reReview(key, text);

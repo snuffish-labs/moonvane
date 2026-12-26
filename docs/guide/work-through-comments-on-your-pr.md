@@ -93,7 +93,8 @@ If posting fails, the box keeps your text and says whether the reply went out.
 
 Under the reviewers, *When you are done* lists the commits the session made.
 
-1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force.
+1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force. Only the commits in the list
+   go: one the session makes in the meantime is listed for the next push.
 2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press
    **Bring them in** to merge them, then push. A merge that conflicts is undone, and the branch stays as it was.
 

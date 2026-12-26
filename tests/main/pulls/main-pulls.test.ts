@@ -299,7 +299,11 @@ describe("servePulls IPC handlers", () => {
     // Remaining pull-key operations forward cleanly.
     await h.invoke("pulls:threads", VALID_PULL_KEY);
     await h.invoke("pulls:fix-state", VALID_PULL_KEY);
-    await h.invoke("pulls:push", VALID_PULL_KEY);
+    const head = "a".repeat(40);
+    await h.invoke("pulls:push", { ...VALID_PULL_KEY, head });
+    // It goes to git as an argument, so it is only ever a commit's id.
+    for (const bad of [undefined, "main", "--force"])
+      expect(() => h.invoke("pulls:push", { ...VALID_PULL_KEY, head: bad })).toThrow("the last commit you saw");
     await h.invoke("pulls:seen", VALID_PULL_KEY);
     await h.invoke("pulls:read", VALID_PULL_KEY);
     await h.invoke("pulls:read-again", VALID_PULL_KEY);
@@ -309,7 +313,7 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:iterations", VALID_PULL_KEY);
     expect(h.devOps.threads).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.fixState).toHaveBeenCalledWith(VALID_PULL_KEY);
-    expect(h.devOps.push).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.devOps.push.mock.calls).toEqual([[VALID_PULL_KEY, head]]);
     expect(h.devOps.seen).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readYours).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readAgain).toHaveBeenCalledWith(VALID_PULL_KEY);

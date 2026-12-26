@@ -166,18 +166,23 @@ export function checkoutFix(root: string, p: PullCheckout, auth: string, remote 
   });
 }
 
-/** What the fix branch holds that Azure DevOps doesn't (subject lines, oldest first), and how many commits it lacks. */
-export type FixState = { ahead: string[]; behind: number };
+/**
+ * What the fix branch holds that Azure DevOps doesn't (subject lines, oldest first), how many commits it lacks, and the
+ * commit it was at when this was read: Push sends no later one.
+ */
+export type FixState = { head: string; ahead: string[]; behind: number };
 
 async function readFixState(root: string, p: PullCheckout, auth: string, remote: string): Promise<FixState | null> {
   const tree = fixDir(root, p);
   if (!existsSync(tree)) return null;
   await fetchPull(root, p, auth, remote);
   const ref = pullRef(p);
+  // The session can commit while this runs, and all of it is told of one commit.
+  const head = await headOf(tree);
   // A target branch merged in to solve a conflict is one commit here, not all that came with it.
-  const log = await git(tree, ["log", "--reverse", "--first-parent", "--format=%s", `${ref}..HEAD`]);
-  const behind = Number((await git(tree, ["rev-list", "--count", `HEAD..${ref}`])).trim());
-  return { ahead: log.split("\n").filter(Boolean), behind };
+  const log = await git(tree, ["log", "--reverse", "--first-parent", "--format=%s", `${ref}..${head}`]);
+  const behind = Number((await git(tree, ["rev-list", "--count", `${head}..${ref}`])).trim());
+  return { head, ahead: log.split("\n").filter(Boolean), behind };
 }
 
 /**
@@ -190,9 +195,16 @@ export function fixState(root: string, p: PullCheckout, auth: string, remote = r
 
 /**
  * Pushes the fix branch to the PR's branch on Azure DevOps (YP4, decision 0023): only on the user's Push, with the
- * sign-in for that one command, and never forced. Refused when Azure DevOps has commits the fix branch lacks.
+ * sign-in for that one command, and never forced. It sends the commits up to `head`, the last one the user saw; what
+ * the session committed since waits for the next Push. Refused when Azure DevOps has commits the fix branch lacks.
  */
-export function pushFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+export function pushFix(
+  root: string,
+  p: PullCheckout,
+  auth: string,
+  head: string,
+  remote = remoteOf(p),
+): Promise<void> {
   return inRepo(repoDir(root, p), async () => {
     const state = await readFixState(root, p, auth, remote);
     if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
@@ -201,8 +213,12 @@ export function pushFix(root: string, p: PullCheckout, auth: string, remote = re
         `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
       );
     const tree = fixDir(root, p);
-    // The session can commit while this runs, and that isn't pushed.
-    const head = (await git(tree, ["rev-parse", "HEAD"])).trim();
+    // An amend or a rebase since took the commit off the branch: pushed anyway, the new ones could never follow it.
+    const kept = await git(tree, ["merge-base", "--is-ancestor", head, state.head]).then(
+      () => true,
+      () => false,
+    );
+    if (!kept) throw new Error("The commits changed since you saw them, so nothing was pushed. Look at the list again");
     await git(tree, ["push", "--quiet", remote, `${head}:refs/heads/${p.source}`], signedIn(auth, remote));
     // Azure DevOps has them now, and nothing may fetch the branch again before the pull request ends.
     await git(tree, ["update-ref", pullRef(p), head]);

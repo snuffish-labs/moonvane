@@ -64,6 +64,8 @@ const pull = (head: string | null): PullCheckout => ({
   head,
 });
 
+const headIn = (tree: string) => git(tree, "rev-parse", "HEAD");
+
 describe("MoonVane's clones of teammates' pull requests", () => {
   it("checks a pull request's commit out in a worktree, and follows the branch when it moves", async () => {
     const origin = teammate();
@@ -234,7 +236,7 @@ describe("the worktree a fix session runs in (plan M6, YP3)", () => {
     writeFileSync(join(tree, "a.txt"), "fixed\n");
     git(tree, "commit", "--quiet", "-am", "fix");
     git(origin.dir, "checkout", "--quiet", "--detach");
-    await pushFix(root, second, "Bearer t", origin.dir);
+    await pushFix(root, second, "Bearer t", headIn(tree), origin.dir);
     expect(git(origin.dir, "rev-parse", "feature/pay")).toBe(git(tree, "rev-parse", "HEAD"));
   });
 
@@ -301,12 +303,13 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     commitIn(tree, "a.txt", "pin amount\n");
     commitIn(tree, "a.txt", "fix typo\n");
     expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({
+      head: headIn(tree),
       ahead: ["pin amount", "fix typo"],
       behind: 0,
     });
-    await pushFix(root, pull(null), "Bearer t", bare);
+    await pushFix(root, pull(null), "Bearer t", headIn(tree), bare);
     expect(git(bare, "rev-parse", "feature/pay")).toBe(git(tree, "rev-parse", "HEAD"));
-    expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({ ahead: [], behind: 0 });
+    expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({ head: headIn(tree), ahead: [], behind: 0 });
   });
 
   it("tells what was never pushed without Azure DevOps, whose branch may be gone", async () => {
@@ -320,7 +323,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     for (const name of ["a.txt", "b.txt"]) writeFileSync(join(tree, "new", name), "not committed\n");
     expect(await unpushed(root, pull(null))).toEqual({ commits: 1, files: 2 });
     // Nothing fetches between the push and the end.
-    await pushFix(root, pull(null), "Bearer t", bare);
+    await pushFix(root, pull(null), "Bearer t", headIn(tree), bare);
     rmSync(bare, { recursive: true });
     expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 2 });
   });
@@ -332,13 +335,43 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     commitIn(tree, "a.txt", "pin amount\n");
     push("from the laptop\n");
     const moved = git(bare, "rev-parse", "feature/pay");
-    expect(await fixState(root, pull(null), "t", bare)).toEqual({ ahead: ["pin amount"], behind: 1 });
-    await expect(pushFix(root, pull(null), "t", bare)).rejects.toThrow("since: 1 new commit. Bring them in");
+    expect(await fixState(root, pull(null), "t", bare)).toEqual({
+      head: headIn(tree),
+      ahead: ["pin amount"],
+      behind: 1,
+    });
+    await expect(pushFix(root, pull(null), "t", headIn(tree), bare)).rejects.toThrow(
+      "since: 1 new commit. Bring them in",
+    );
     expect(git(bare, "rev-parse", "feature/pay")).toBe(moved);
     await bringInFix(root, pull(null), "t", bare);
     expect(readFileSync(join(tree, "b.txt"), "utf8")).toBe("from the laptop\n");
-    await pushFix(root, pull(null), "t", bare);
+    await pushFix(root, pull(null), "t", headIn(tree), bare);
     expect(git(bare, "merge-base", "--is-ancestor", moved, "feature/pay")).toBe("");
+  });
+
+  it("pushes only the commits you saw, and leaves what the session committed since for the next Push", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "t", bare);
+    commitIn(tree, "a.txt", "pin amount\n");
+    const seen = headIn(tree);
+    commitIn(tree, "a.txt", "try something\n");
+    await pushFix(root, pull(null), "t", seen, bare);
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(seen);
+    expect(await fixState(root, pull(null), "t", bare)).toMatchObject({ ahead: ["try something"], behind: 0 });
+  });
+
+  it("pushes nothing when the commits you saw were amended since", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "t", bare);
+    const before = git(bare, "rev-parse", "feature/pay");
+    commitIn(tree, "a.txt", "pin amount\n");
+    const seen = headIn(tree);
+    git(tree, "commit", "--quiet", "--amend", "-m", "pin the amount");
+    await expect(pushFix(root, pull(null), "t", seen, bare)).rejects.toThrow("changed since you saw them");
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(before);
   });
 
   it("undoes bringing in commits that conflict with the fixes", async () => {
@@ -370,10 +403,10 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     expect(readFileSync(join(tree, "b.txt"), "utf8")).toBe("elsewhere\n");
     expect(() => git(tree, "merge", "--quiet", ref)).toThrow();
     commitIn(tree, "a.txt", "both\n");
-    expect(await fixState(root, own, "t", bare)).toEqual({ ahead: ["both"], behind: 0 });
+    expect(await fixState(root, own, "t", bare)).toEqual({ head: headIn(tree), ahead: ["both"], behind: 0 });
     expect(await unpushed(root, own)).toEqual({ commits: 1, files: 0 });
     await expect(readyToSolve(root, own, "t", bare)).rejects.toThrow("main is already merged into your branch here");
-    await pushFix(root, own, "t", bare);
+    await pushFix(root, own, "t", headIn(tree), bare);
     expect(git(bare, "merge-base", "--is-ancestor", "main", "feature/pay")).toBe("");
   });
 
@@ -407,9 +440,13 @@ describe("pushing the fixes (plan M6, YP4)", () => {
       chmodSync(file, 0o755);
     }
     await checkoutPull(root, pull(null), "Bearer secret", bare);
-    expect(await fixState(root, pull(null), "Bearer secret", bare)).toEqual({ ahead: ["fix before hook"], behind: 1 });
+    expect(await fixState(root, pull(null), "Bearer secret", bare)).toEqual({
+      head: headIn(tree),
+      ahead: ["fix before hook"],
+      behind: 1,
+    });
     await bringInFix(root, pull(null), "Bearer secret", bare);
-    await pushFix(root, pull(null), "Bearer secret", bare);
+    await pushFix(root, pull(null), "Bearer secret", headIn(tree), bare);
     expect(existsSync(marker)).toBe(false);
   });
 

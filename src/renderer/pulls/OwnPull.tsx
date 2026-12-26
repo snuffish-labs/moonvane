@@ -95,6 +95,7 @@ export function OwnPull({
   "pull" | "syncedAt" | "active" | "stopped" | "claude" | "onReviewing" | "onBack" | "readYours" | "openFile"
 >) {
   const reviewing = useCallback((r: Reviewing | null) => onReviewing(id, r), [onReviewing, id]);
+  const busy = useSyncExternalStore(claude.subscribe, () => claude.getSnapshot().state.busy);
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
@@ -143,6 +144,7 @@ export function OwnPull({
           diff={calls.diff}
           lines={calls.lines}
           start={thread}
+          busy={busy}
           onBack={back}
         />
       )}
