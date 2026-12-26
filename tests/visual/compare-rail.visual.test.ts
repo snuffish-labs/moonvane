@@ -141,9 +141,9 @@ describe("the sidebar's rail beside its boards", () => {
     await page.keyboard.press("Shift+Tab");
     const focused = page.locator(".kd-sidebar button:focus > .kd-session-words");
     await expect.poll(() => width(focused)).toBe(240);
-    await page.locator(".kd-sidebar-history").hover();
+    await page.locator(".kd-sidebar-more").hover();
     await expect.poll(() => width(focused)).toBe(1);
-    expect(await width(page.locator(".kd-sidebar-history > .kd-sidebar-words"))).toBe(240);
+    expect(await width(page.locator(".kd-sidebar-more > .kd-sidebar-words"))).toBe(240);
     // Its right-click menu takes the card's place.
     await row.click({ button: "right" });
     await page.getByRole("menuitem", { name: /^Rename/ }).waitFor();
