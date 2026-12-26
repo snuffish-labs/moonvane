@@ -74,12 +74,6 @@ async function startOf(cwd: string): Promise<CloudStart> {
   return { repository, from: { branch: head.replace(/^origin\//, ""), ahead } };
 }
 
-/** The branches under `claude/` that the clone knows on origin, as of its last fetch. */
-export async function claudeBranches(cwd: string): Promise<string[]> {
-  const refs = await git(cwd, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/claude"]);
-  return refs.split("\n").filter((name) => name !== "");
-}
-
 // claude.ai's page on the link names no limit; servers commonly refuse an address over 8 KB, and by then the task is
 // out of the message box.
 const LINK_MAX = 8000;

@@ -22,14 +22,7 @@ import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
-import type {
-  CloudHome,
-  ItemStart,
-  PastDecision,
-  PastScreen,
-  PastSession,
-  WindowControlAction,
-} from "../../shared/ipc.js";
+import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
@@ -39,7 +32,7 @@ import { homeBrief } from "../cloud/cloud-home.js";
 import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
-import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
+import { readCloudStart } from "../cloud/cloud-start.js";
 import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
@@ -324,6 +317,8 @@ export interface MainSessionsDeps<
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
+  /** The branches under `claude/` on origin (`claudeBranches`). */
+  claudeBranches: (folder: string) => Promise<string[]>;
   /** The pull request of a cloud session's branch: Claude's words for it, and opening it with yours. */
   cloudPulls: {
     draft: (session: CloudSession, change: PullChange | null) => Promise<PullText>;
@@ -433,6 +428,7 @@ export function serveSessions<
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    claudeBranches,
     cloudPulls,
     knownFolders,
     isTeammates,
@@ -787,21 +783,27 @@ export function serveSessions<
     if (typeof blob !== "string") throw new Error("MoonVane got an image request it can't read.");
     return blobBase64(cloudSessions.get(idOf(id)).folder, blob);
   });
-  handle(CLOUD_HOME, async (id): Promise<CloudHome> => {
-    const session = cloudSessions.get(idOf(id));
+  const comingHome = new Map<string, Promise<string>>();
+  const bringHome = async (session: CloudSession): Promise<string> => {
     // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
     const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
-    if (there) return { session: there.id, brief: null };
+    if (there) return there.id;
     const cwd = await worktrees.makeOn(session.folder, session.branch);
     // Before the session starts, so nothing that fails leaves one that was never told. The commits are only part of
     // the brief: where they can't be listed, it says so.
     const work = await readWork(session).catch((err: unknown) => ({
       failed: err instanceof Error ? err.message : String(err),
     }));
-    const brief = homeBrief(session, work);
-    const started = await sessions.start(cwd, null, null, session.name);
+    // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
     await cloudSessions.broughtHome(session.id, cwd);
-    return { session: started, brief };
+    return sessions.startWith(cwd, session.name, homeBrief(session, work));
+  };
+  handle(CLOUD_HOME, (arg) => {
+    const session = cloudSessions.get(idOf(arg));
+    // Pressed again while it is on its way: both get the one session.
+    const coming = comingHome.get(session.id) ?? bringHome(session).finally(() => comingHome.delete(session.id));
+    comingHome.set(session.id, coming);
+    return coming;
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {

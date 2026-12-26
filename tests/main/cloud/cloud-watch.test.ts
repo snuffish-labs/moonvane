@@ -8,6 +8,7 @@ import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.
 import {
   CLOUD_WATCH_MS,
   CloudWatch,
+  claudeBranches,
   GITHUB_WAIT_MS,
   readDiff,
   readOrigin,
@@ -59,6 +60,26 @@ function repositories() {
   const session = { folder: work, branch: BRANCH, from: "main", pushed: null };
   return { origin, work, cloud, session };
 }
+
+describe("claudeBranches", () => {
+  it("lists the branches under claude/ on origin, also those this clone hasn't fetched", async () => {
+    const { cloud, work } = repositories();
+    expect(await claudeBranches(work)).toEqual([]);
+    git(cloud, "push", "-q", "origin", "main:claude/csv-export", "main:claude/nested/eslint-10", "main:feature/other");
+    expect(await claudeBranches(work)).toEqual(["claude/csv-export", "claude/nested/eslint-10"]);
+    // Merged and deleted there, and still here: Bring home would find the old work on it.
+    git(work, "branch", "claude/old-task", "main");
+    expect(await claudeBranches(work)).toContain("claude/old-task");
+  });
+
+  it("lists those the clone knows where origin can't be asked", async () => {
+    const { cloud, origin, work } = repositories();
+    git(cloud, "push", "-q", "origin", "main:claude/csv-export");
+    git(work, "fetch", "-q", "origin");
+    rmSync(origin, { recursive: true });
+    expect(await claudeBranches(work)).toEqual(["claude/csv-export"]);
+  });
+});
 
 describe("readPushed", () => {
   it("has nothing before the first push", async () => {

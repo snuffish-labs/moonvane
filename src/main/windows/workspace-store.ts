@@ -320,6 +320,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy = null,
     startedIn = null,
     brief = null,
+    firstMessage = null,
     activeAt = null,
     begunAt = null,
     queued = null,
@@ -365,6 +366,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
+    // Files written before main sent a session's first message have none.
+    firstMessage: textOf(firstMessage, "firstMessage is not text", file),
     activeAt,
     ...ranOf(begunAt, turns, tokens, wakes, file),
     // Files written before sessions waited in a queue have none that do.

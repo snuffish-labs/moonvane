@@ -1888,14 +1888,10 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
-  // The session that is there already was briefed when it started.
   const bringHome = (id: string) =>
     bridge()
       .cloud.home(id)
-      .then(
-        ({ session, brief }) => (brief === null ? goToSession(session) : started(session, brief)),
-        (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
-      );
+      .then(goToSession, (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`));
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef({ place, notice });
