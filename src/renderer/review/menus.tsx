@@ -1,8 +1,8 @@
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { cursorRow, fieldProps, inCode } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { cursorRow, fieldProps, inCode } from "./code-field.js";
 
 /**
  * What a menu item says back: "Copied" for a moment, as the Copy button does, and why when a copy or an open failed,

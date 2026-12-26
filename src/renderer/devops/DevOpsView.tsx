@@ -40,8 +40,9 @@ import { modKey, typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useRoom } from "../list/room.js";
-import { fixable } from "../needs-you/Build.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
+import { fixable } from "../parts/FailedBuild.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import { stepTabs } from "../tabs.js";
 import { FailedRow } from "./FailedRow.js";
 import {
@@ -83,7 +84,6 @@ import {
 import { TeamMenu } from "./sprint/TeamMenu.js";
 import { type SprintState, useSprint } from "./sprint/useSprint.js";
 import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
-import { TypeIcon } from "./TypeIcon.js";
 import { Threads } from "./threads/Threads.js";
 import { standing, threadWords, waitingCount, waitsForYou } from "./threads/words.js";
 import { saidBy, WorkBand } from "./WorkBand.js";

@@ -1,6 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { type UIEvent, useCallback, useState } from "react";
-import { pathAt } from "./file-at.js";
+import { pathAt } from "../code/file-at.js";
 
 /** How far down the diffs a file's top must have passed for the file to be the one in view, as a share of them. */
 export const IN_VIEW_AT = 1 / 3;

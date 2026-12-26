@@ -6,11 +6,11 @@ import { Book, Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { useRestFocus } from "../list/rest-focus.js";
-import { ageOf } from "../window/sessions.js";
+import { Avatar } from "../parts/Avatar.js";
 import { WorkItemLink } from "./About.js";
-import { Avatar } from "./Avatar.js";
 import {
   branchLine,
   isToReview,

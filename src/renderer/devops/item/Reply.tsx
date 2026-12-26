@@ -10,11 +10,11 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
+import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { isOurs } from "../ours.js";
 import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
-import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
 
 /** Claude's part in a draft: what it goes by, and the last comment it knew. */

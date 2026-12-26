@@ -18,6 +18,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { ageOf } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
@@ -111,7 +112,7 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { opening } from "./needs-you/place.js";
 import { nextAt } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
-import { ReadAvatar } from "./pulls/Avatar.js";
+import { ReadAvatar } from "./parts/Avatar.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
@@ -173,7 +174,6 @@ import {
 import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
-  ageOf,
   cloudRows,
   commentsOn,
   folderName,

@@ -1,6 +1,5 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
-import { clockTime } from "../clock.js";
-import { ageOf } from "../window/sessions.js";
+import { ageOf, clockTime } from "../clock.js";
 
 /**
  * How fresh the list is: "synced just now" or "synced 5m ago", and for the last run's list (plan PL10) "from 17:42

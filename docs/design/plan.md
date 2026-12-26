@@ -2070,7 +2070,7 @@ Snuffish picked *Untangle and enforce* over new packages on 2026-12-26, after
 - ✓ **BV1.** A surface asks the app through a context
   ([#1847](https://github.com/snuffish-labs/moonvane/issues/1847)).
 
-- [ ] **BV2.** Shared helpers get a shared home
+- ✓ **BV2.** Shared helpers get a shared home
   ([#1848](https://github.com/snuffish-labs/moonvane/issues/1848)).
 
 - [ ] **BV3.** A boundary test and a decision record

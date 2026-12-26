@@ -2,9 +2,9 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { TypeIcon } from "../devops/TypeIcon.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { isMac, modKey } from "../keys.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import { stepTabs } from "../tabs.js";
 import {
   findItems,

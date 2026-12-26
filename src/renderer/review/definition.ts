@@ -2,7 +2,7 @@
 // declare the name, as they do for the symbols a diff adds (RX8).
 
 import type { FoundFile } from "@moonvane/azure-devops/protocol";
-import { colourLines, languageOf, type Token } from "./highlight.js";
+import { colourLines, languageOf, type Token } from "../code/highlight.js";
 import { declaredOn } from "./symbols.js";
 
 /** A line that declares a name, or may, with its whole file as tokens. */

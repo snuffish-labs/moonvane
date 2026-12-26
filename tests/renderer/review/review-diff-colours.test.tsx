@@ -4,8 +4,8 @@ import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
+import { colourLines, oldFileOf, useColours } from "../../../src/renderer/code/highlight.js";
 import { FileDiffView } from "../../../src/renderer/review/FileDiffView.js";
-import { colourLines, oldFileOf, useColours } from "../../../src/renderer/review/highlight.js";
 
 afterEach(cleanup);
 

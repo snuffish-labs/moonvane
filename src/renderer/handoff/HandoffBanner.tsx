@@ -4,7 +4,7 @@
 
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
-import { ageOf } from "../window/sessions.js";
+import { ageOf } from "../clock.js";
 
 /** About how many tokens, as the board writes them: `520`, `2.1k`. */
 const tokens = (n: number) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);

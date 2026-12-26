@@ -3,8 +3,8 @@
 import { type RefObject, useEffect } from "react";
 import type { VimSettings } from "../../shared/settings.js";
 import { isAside } from "../../ui/sheet-open.js";
+import { isSelecting, useCursor } from "../code/code-field.js";
 import { typing } from "../keys.js";
-import { isSelecting, useCursor } from "../review/code-field.js";
 
 /** Where a view's keys start: its open card or first row, which takes focus when it is shown, or its message box. */
 const TARGET = "[data-view-focus]";

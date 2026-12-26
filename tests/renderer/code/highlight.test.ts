@@ -1,6 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { describe, expect, it, vi } from "vitest";
-import { colourLines, languageOf, oldFileOf, type Token } from "../../../src/renderer/review/highlight.js";
+import { colourLines, languageOf, oldFileOf, type Token } from "../../../src/renderer/code/highlight.js";
 
 const roles = (tokens: Token[]) => tokens.filter((t) => t.role).map((t) => `${t.role}:${t.text.trim()}`);
 

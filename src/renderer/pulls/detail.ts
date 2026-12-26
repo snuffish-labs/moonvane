@@ -2,7 +2,7 @@
 // what it does, what stands in the way or is new, and how its checks and votes stand.
 
 import type { InboxPull, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
-import { plainText } from "../history/plain-text.js";
+import { plainText } from "../plain-text.js";
 import { inTime, minutesOf, riskOf } from "./found.js";
 import { count, type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
 

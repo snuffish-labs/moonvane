@@ -2,7 +2,8 @@
 // send it becomes the Spark beside Working while your colour draws back to your side.
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { mayMove, motionOn, play } from "./motion.js";
+import { motionOn } from "../motion-on.js";
+import { mayMove, play } from "./motion.js";
 
 /** The moon on its way out of each chat, and its setting, until there is a Spark for it to become. */
 const leaving = new WeakMap<Element, { moon: SVGSVGElement; setting: Animation }>();

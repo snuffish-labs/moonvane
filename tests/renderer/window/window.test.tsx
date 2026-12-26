@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import { readFileSync } from "node:fs";
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
+import { ageOf } from "../../../src/renderer/clock.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
@@ -17,7 +19,6 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
-  ageOf,
   folderName,
   movedSince,
   nameOf,

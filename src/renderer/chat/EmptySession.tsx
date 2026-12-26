@@ -7,9 +7,10 @@ import type { LastSession, SessionFolder } from "../../main/sessions/session-fol
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../../ui/spark-geometry.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { plainText } from "../history/plain-text.js";
-import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { plainText } from "../plain-text.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import { useMoon } from "./moon.js";
 import "./empty.css";
 

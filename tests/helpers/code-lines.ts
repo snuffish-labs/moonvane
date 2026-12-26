@@ -1,5 +1,5 @@
 import { fireEvent } from "@testing-library/react";
-import { cursorRow } from "../../src/renderer/review/code-field.js";
+import { cursorRow } from "../../src/renderer/code/code-field.js";
 
 type Of = { removed?: boolean; within?: ParentNode | undefined };
 

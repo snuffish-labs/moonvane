@@ -9,12 +9,12 @@ import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/
 import { Spark } from "../../ui/components/Spark.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
+import { ageOf } from "../clock.js";
+import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
-import { useColours } from "../review/highlight.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
-import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { isOpen } from "./open-threads.js";

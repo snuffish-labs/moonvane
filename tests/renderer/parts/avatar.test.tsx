@@ -2,7 +2,7 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Avatar, ReadAvatar } from "../../../src/renderer/pulls/Avatar.js";
+import { Avatar, ReadAvatar } from "../../../src/renderer/parts/Avatar.js";
 
 afterEach(cleanup);
 

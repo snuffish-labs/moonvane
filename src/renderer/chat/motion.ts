@@ -2,10 +2,9 @@
 // script and not in CSS, where a session shown again would play all of it again.
 
 import { useLayoutEffect, useRef } from "react";
+import { motionOn } from "../motion-on.js";
 
 type Time = "--motion-state" | "--motion-step" | "--motion-band" | "--motion-rise" | "--motion-sway" | "--motion-send";
-
-export const motionOn = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
 /** Not with reduced motion, and not for what a chat already held when it opened: that happened before. */
 export const mayMove = (el: Element) => motionOn() && el.closest("[data-opened]") !== null;

@@ -8,11 +8,11 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PullLink } from "../linked.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
-import { BuildLog, fixable, logUrl, whyOf } from "../needs-you/Build.js";
+import { BuildLog, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import type { Failed } from "./groups.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
-import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
 
 /** Why a build failed, the log around it, and what you can do. `keys`: those of its buttons that answer to one. */

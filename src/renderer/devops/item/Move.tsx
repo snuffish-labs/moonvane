@@ -15,12 +15,12 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, 
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../error-text.js";
+import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
 import { Linked, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
-import { SendFrame } from "./SendFrame.js";
 import "./move.css";
 
 /** Where an item can go, or why nothing can be picked. */

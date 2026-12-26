@@ -3,7 +3,7 @@
 // draw nothing in the text field and change nothing in it.
 
 import { type RefObject, useLayoutEffect } from "react";
-import { firstColumn, pointAt } from "./code-field.js";
+import { firstColumn, pointAt } from "../code/code-field.js";
 import { lastLine, type Spot } from "./comments.js";
 
 /** `held` looks like a selection, `quiet` a step under it. */

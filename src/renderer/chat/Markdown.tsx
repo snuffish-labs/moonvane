@@ -23,10 +23,10 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { letGo } from "../code/code-field.js";
+import { grammarOfFence, useColouredText } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
-import { letGo } from "../review/code-field.js";
-import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";

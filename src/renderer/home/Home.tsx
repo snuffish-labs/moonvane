@@ -16,13 +16,14 @@ import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { useFiles } from "../chat/use-files.js";
+import { ageOf } from "../clock.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
-import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";

@@ -2,7 +2,7 @@
 // whose grammar marks no declarations, from the lines' text.
 
 import type { FileDiff } from "@moonvane/core";
-import { colourLines, languageOf, sidesOf, type Token } from "./highlight.js";
+import { colourLines, languageOf, sidesOf, type Token } from "../code/highlight.js";
 
 /** A function, class or type declared on an added line: `changed` when a removed line declared the same name, or the line alters it. */
 export type DiffSymbol = { kind: string; name: string; state: "new" | "changed"; line: number };

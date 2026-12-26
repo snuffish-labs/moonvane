@@ -1,8 +1,8 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { lineOver, putCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { lineOver, putCursor } from "../review/code-field.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";

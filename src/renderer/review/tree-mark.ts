@@ -1,7 +1,7 @@
 // The mark on the file in view in a review's file tree (plan FT3): which row has it, and the list's scroll after it.
 
 import { type RefObject, useLayoutEffect, useRef } from "react";
-import { motionOn } from "../chat/motion.js";
+import { motionOn } from "../motion-on.js";
 import type { Folder, Row } from "./tree.js";
 
 const inFolder = (folder: Folder, path: string): boolean =>

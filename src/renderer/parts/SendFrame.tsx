@@ -3,9 +3,9 @@
 
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
-import { Button } from "../../../ui/components/Button.js";
-import { StatusRing } from "../../../ui/components/StatusRing.js";
-import { isMac, modKey } from "../../keys.js";
+import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isMac, modKey } from "../keys.js";
 import "./send.css";
 
 export const sendKey = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">) =>

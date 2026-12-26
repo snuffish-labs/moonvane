@@ -3,10 +3,10 @@
 
 import type { DiffLine as Line } from "@moonvane/core";
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
+import { cursorRow, inCode, OPEN_ROW, takesComment } from "../code/code-field.js";
+import { pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
-import { cursorRow, inCode, OPEN_ROW, takesComment } from "./code-field.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
-import { pathAt } from "./file-at.js";
 
 const ROW = ".kd-review-row[data-at]";
 /** What a press on a line's numbers or + is on: they are drawn on the row, whose code is an element of its own. */

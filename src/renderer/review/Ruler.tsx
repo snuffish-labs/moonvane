@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { articleOf } from "./file-at.js";
+import { articleOf } from "../code/file-at.js";
 import { IN_VIEW_AT } from "./in-view.js";
 import { lengthOf, type RulerNote, rulerMarks } from "./ruler-marks.js";
 

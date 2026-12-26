@@ -775,6 +775,11 @@ A surface doesn't call the bridge itself. What it asks of the app, saving a temp
 comes through `SurfaceHostContext` (`src/renderer/surface/host.ts`), which `main.tsx` fills in. Without it, a surface
 that needs the app fails instead of missing the answer.
 
+What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
+`ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
+grouped lists, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+`clock.ts` and `keys.ts`, stand beside `main.tsx`.
+
 The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
 gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its
 session is shown and then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and

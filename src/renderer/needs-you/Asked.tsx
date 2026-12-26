@@ -1,8 +1,7 @@
 import { type AskedEntry, wordsOf } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { clockTime } from "../clock.js";
-import { ageOf } from "../window/sessions.js";
+import { ageOf, clockTime } from "../clock.js";
 import "./asked.css";
 
 const MINUTE = 60_000;

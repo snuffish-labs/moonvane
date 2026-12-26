@@ -8,9 +8,9 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
-import { ageOf } from "../window/sessions.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 

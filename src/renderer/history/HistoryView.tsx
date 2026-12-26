@@ -31,6 +31,7 @@ import { copyText, type Report, ReportButton } from "../../ui/components/ReportB
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
@@ -41,14 +42,14 @@ import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { stepTabs } from "../tabs.js";
-import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../main/plans/plans.js";
+import { plainText } from "../plain-text.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
 import { HistoryList, rowTime } from "./HistoryList.js";
 import { type HistoryAt, placeOf, rowKey, type Scope } from "./place.js";
-import { plainText } from "./plain-text.js";
 import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */

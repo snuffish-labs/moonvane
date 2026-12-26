@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
+import { ageOf } from "../clock.js";
 import { isMac, modKey, windowKey } from "../keys.js";
-import { ageOf } from "../window/sessions.js";
 
 /** "612k": tokens in thousands, as the strip's meter writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
