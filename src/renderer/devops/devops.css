@@ -63,6 +63,14 @@
 .kd-work-tabs > .kd-tab-strip {
   flex-wrap: nowrap;
 }
+@container kd-work (max-width: 719px) {
+  .kd-work-tabs > .kd-tab-strip {
+    gap: 0;
+  }
+  .kd-work-tabs .kd-tab {
+    padding-inline: var(--space-2);
+  }
+}
 .kd-work-main {
   display: flex;
   flex: 1;

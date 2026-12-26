@@ -265,6 +265,14 @@
   gap: var(--space-1);
   margin-block: calc(-1 * var(--space-3));
 }
+@container kd-pulls-head (max-width: 640px) {
+  .kd-pulls-tabs > .kd-tab-strip {
+    gap: 0;
+  }
+  .kd-pulls-tabs .kd-tab {
+    padding-inline: var(--space-2);
+  }
+}
 .kd-pulls > .kd-keys-bar {
   grid-column: 1 / -1;
 }

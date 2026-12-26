@@ -85,6 +85,7 @@ const rowsOf = async (of: Locator) =>
 
 describe("the head and the keys of DevOps", () => {
   it.concurrent.each([
+    [712, "items"],
     [1000, "items"],
     [1000, "board"],
     [1440, "items"],

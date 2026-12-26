@@ -109,3 +109,17 @@ it.concurrent.each([
     await page.close();
   }
 });
+
+it("keeps the tabs and the buttons after them in the head of a narrow window", async () => {
+  const page = await browser.newPage({ viewport: { width: 640, height: 900 }, colorScheme: "dark" });
+  page.setDefaultTimeout(10_000);
+  await page.addInitScript(installBridge, withEntries(data));
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Control+Shift+p");
+  const head = page.locator(".kd-pulls-head");
+  await head.locator(".kd-tab").first().waitFor();
+  expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+  expect(await notUnderlined(head)).toEqual([]);
+  await page.close();
+});

@@ -22,5 +22,5 @@ too?" and then "do it for history too".
 
 ## Consequences
 
-- The tabs are wider than the segments were. With five filters or more, History gives them a row of their own in a head
-  under 1000px, and its search is narrower before that.
+- The tabs are wider than the segments were. History gives them a row of their own in a narrow head, and its search
+  is narrower before that. In the narrowest windows the other two set their tabs closer together.

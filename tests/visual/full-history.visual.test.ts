@@ -59,39 +59,53 @@ const data: BridgeData = {
 };
 const screens = past.map((s) => ({ sessionId: s.sessionId, file: "surface", at: s.lastModified, surfaceId: "s" }));
 
+/** With every filter in it, and with two: All and This project. */
+const few: BridgeData = {
+  ...data,
+  past: past.map((p) => ({ ...p, screens: 0, decisions: 0 })),
+  decisions: "[]",
+  pastPlans: [],
+};
+
 it.concurrent.each([
   // `oneRow`: the search stands beside the tabs, not over them.
-  { width: 900, oneRow: false },
-  { width: 1000, oneRow: false },
-  { width: 1280, oneRow: true },
-  { width: 1440, oneRow: true },
-  { width: 2560, oneRow: true },
-])("underlines the picked filter on the head's edge at $width px, in both themes", async ({ width, oneRow }) => {
-  for (const colorScheme of ["dark", "light"] as const) {
-    const page = await browser.newPage({
-      viewport: { width, height: 900 },
-      colorScheme,
-      reducedMotion: "reduce",
-      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-    });
-    page.setDefaultTimeout(10_000);
-    await page.addInitScript(installBridge, withEntries(data));
-    await page.goto(url);
-    await windowReady(page);
-    await page.evaluate(`moonvane.history.screens = async () => ${JSON.stringify(screens)};
+  { width: 800, oneRow: false, tabs: 2 },
+  { width: 900, oneRow: true, tabs: 2 },
+  { width: 900, oneRow: false, tabs: 7 },
+  { width: 1000, oneRow: false, tabs: 7 },
+  { width: 1280, oneRow: true, tabs: 7 },
+  { width: 1440, oneRow: true, tabs: 7 },
+  { width: 2560, oneRow: true, tabs: 7 },
+])(
+  "underlines the picked one of $tabs filters on the head's edge at $width px, in both themes",
+  async ({ width, oneRow, tabs: filters }) => {
+    for (const colorScheme of ["dark", "light"] as const) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      page.setDefaultTimeout(10_000);
+      await page.addInitScript(installBridge, withEntries(filters === 7 ? data : few));
+      await page.goto(url);
+      await windowReady(page);
+      if (filters === 7)
+        await page.evaluate(`moonvane.history.screens = async () => ${JSON.stringify(screens)};
       moonvane.history.archived = async () => ${JSON.stringify([id(149)])};`);
-    await page.keyboard.press("Meta+y");
-    await page.getByText(/^Archived · 1$/).waitFor();
-    await page.screenshot({ path: resolve(shots, `full-history-${width}-${colorScheme}.png`) });
-    const head = page.locator(".kd-history-head");
-    expect(await head.locator(".kd-tab").count()).toBe(7);
-    expect(await notUnderlined(head)).toEqual([]);
-    expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
-    expect(await brokenLabels(page)).toEqual([]);
-    const find = await head.locator(".kd-history-find").boundingBox();
-    const tabs = await head.locator(".kd-tab-strip").boundingBox();
-    if (!find || !tabs) throw new Error("The head has no search or no tabs");
-    expect(find.y + find.height > tabs.y).toBe(oneRow);
-    await page.close();
-  }
-});
+      await page.keyboard.press("Meta+y");
+      await page.getByText(filters === 7 ? /^Archived · 1$/ : /^This project · /).waitFor();
+      await page.screenshot({ path: resolve(shots, `full-history-${filters}-${width}-${colorScheme}.png`) });
+      const head = page.locator(".kd-history-head");
+      expect(await head.locator(".kd-tab").count()).toBe(filters);
+      expect(await notUnderlined(head)).toEqual([]);
+      expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+      expect(await brokenLabels(page)).toEqual([]);
+      const find = await head.locator(".kd-history-find").boundingBox();
+      const tabs = await head.locator(".kd-tab-strip").boundingBox();
+      if (!find || !tabs) throw new Error("The head has no search or no tabs");
+      expect(find.y + find.height > tabs.y).toBe(oneRow);
+      await page.close();
+    }
+  },
+);
