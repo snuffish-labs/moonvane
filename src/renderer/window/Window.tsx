@@ -6,12 +6,13 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
-import type { VimSettings } from "../../shared/settings.js";
+import type { VimSettings, Zoom } from "../../shared/settings.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
@@ -198,6 +199,8 @@ interface WindowProps {
   onPalette: () => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
+  /** Zooms every window, as ⌘+ and ⌘− do (:zoom-in, :zoom-out, :zoom-reset). */
+  onZoom: (zoom: Zoom) => void;
   /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
   onWindowControl?: (action: WindowControlAction) => void;
   /** ⌘, and Space ,: Settings. */
@@ -279,14 +282,23 @@ type KeyProps = OnShown &
     pull: boolean;
     /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
     coordinator: boolean;
+    /** The selected session waits to start, so Mark done doesn't act on it. */
+    queued: boolean;
+    /** Removes the shown cloud session row on ⌘⌫; null outside a cloud view. */
+    onRemoveCloud: (() => void) | null;
     /** ⇧⌘B: the sidebar's rail, or its full width. */
     onSidebar: () => void;
   };
 
+const blockedSessionKey = (key: string, p: KeyProps) =>
+  (p.pull && key !== "d" && key !== "backspace") ||
+  (p.coordinator && (key === "⇧r" || key === "⇧h")) ||
+  (p.queued && key === "d");
+
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
-  if (p.session === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
-  if (p.coordinator && (key === "⇧r" || key === "⇧h")) return undefined;
+  if (p.session === null) return key === "backspace" && p.onRemoveCloud ? p.onRemoveCloud : undefined;
+  if (blockedSessionKey(key, p)) return undefined;
   // There it asks for re-review.
   if (key === "⇧r") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
   if (key === "r") return p.onRename;
@@ -327,7 +339,10 @@ const LEADER_AS: Record<string, string> = {
 };
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "onTheme" | "onSettings" | "onTour" | "onFeedback" | "onShortcuts" | "zen"> & {
+  Pick<
+    WindowProps,
+    "onTheme" | "onZoom" | "onSettings" | "onTour" | "onFeedback" | "onShortcuts" | "onPanes" | "zen"
+  > & {
     onCommandLine: () => void;
     onMessages: () => void;
   };
@@ -390,8 +405,20 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   const shown = all.find((s) => s.id === rowOf(route));
   const pull = shown?.pull === true;
   const coordinator = shown?.coordinator === true || shown?.queued === true;
+  const queued = shown?.queued === true;
   const ordinary = sessionOf(route) !== null && !pull;
-  return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
+  const messageReady = route.view === "home" || (ordinary && !queued);
+  return {
+    sessions,
+    all,
+    shown,
+    pull,
+    coordinator,
+    queued,
+    ordinary,
+    reviewable: ordinary && !coordinator,
+    messageReady,
+  };
 }
 
 /** The views in the sidebar's place, by name. */
@@ -429,10 +456,11 @@ function leaderPanelOf(
   session: boolean,
   panes: boolean,
   review: boolean,
+  message: boolean,
 ): { title: string; groups: LeaderGroup[] } {
   if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
   if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
-  return { title: "What next?", groups: leaderGroups(mac, session, panes, review) };
+  return { title: "What next?", groups: leaderGroups(mac, session, panes, review, message) };
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
@@ -447,58 +475,64 @@ export function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     if (name && found) return void p.onPick(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
+  const hist = {
+    detail: "History, by title and transcript",
+    keys: modKey(mac, "Y"),
+    run: done(() => p.go({ view: "history" })),
+  };
+  const cmd = (name: string, detail: string, run: () => void, keys?: string): LineCommand => ({
+    name,
+    detail,
+    ...(keys ? { keys } : {}),
+    run: done(run),
+  });
+  const maximizeCmds: LineCommand[] =
+    sessionId === null
+      ? []
+      : [
+          cmd("maximize-pane", "Maximize or restore the pane", () => p.onPanes({ maximize: "pane" })),
+          cmd("maximize-beside", "Maximize or restore the stage or the plan", () => p.onPanes({ maximize: "beside" })),
+        ];
   const surfaceCmds: LineCommand[] =
     sessionId === null || p.pull || p.coordinator
       ? []
       : [
-          {
-            name: "review",
-            detail: "Show the Review tab or the session",
-            keys: modKey(mac, "R", true),
-            run: done(() => p.onOver(over === "review" ? null : "review")),
-          },
-          {
-            name: "stage",
-            detail: "Show or hide the surface stage",
-            run: done(() => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId)),
-          },
-          {
-            name: "surface-next",
-            detail: "Switch to the next open surface",
-            run: done(() => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId)),
-          },
-          {
-            name: "surface-comment",
-            detail: "Toggle comment mode on the active surface",
-            run: done(() => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId)),
-          },
-          {
-            name: "surface-diff",
-            detail: "Switch between Previous, Current and Diff surface views",
-            run: done(() => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId)),
-          },
-          {
-            name: "surface-accept",
-            detail: "Accept the recommended surface option",
-            keys: "⇧R",
-            run: done(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId)),
-          },
-          {
-            name: "surface-copy",
-            detail: "Copy the current surface reply DSL",
-            run: done(() => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId)),
-          },
+          cmd(
+            "review",
+            "Show the Review tab or the session",
+            () => p.onOver(over === "review" ? null : "review"),
+            modKey(mac, "R", true),
+          ),
+          cmd("stage", "Show or hide the surface stage", () =>
+            dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
+          ),
+          cmd("surface-next", "Switch to the next open surface", () =>
+            dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
+          ),
+          cmd("surface-pin", "Pin the active surface", () => dispatchSurfaceCommand({ kind: "pin" }, sessionId)),
+          cmd("surface-unpin", "Unpin the pinned surface", () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId)),
+          cmd("surface-comment", "Toggle comment mode on the active surface", () =>
+            dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
+          ),
+          cmd("surface-diff", "Switch between Previous, Current and Diff surface views", () =>
+            dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
+          ),
+          cmd(
+            "surface-accept",
+            "Accept the recommended surface option",
+            () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
+            "⇧R",
+          ),
+          cmd("surface-copy", "Copy the current surface reply DSL", () =>
+            dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
+          ),
         ];
   return [
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
     { name: "tour", detail: "Every feature, and where to find it", keys: "F1", run: done(p.onTour) },
-    {
-      name: "search",
-      detail: "History, by title and transcript",
-      keys: modKey(mac, "Y"),
-      run: done(() => p.go({ view: "history" })),
-    },
+    { name: "search", ...hist },
+    { name: "history", ...hist },
     {
       name: "send-feedback",
       detail: "Mark the window and file an issue",
@@ -506,6 +540,9 @@ export function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
       run: done(p.onFeedback),
     },
     { name: "theme", detail: "Light or dark", run: done(p.onTheme) },
+    { name: "zoom-in", detail: "Zoom in", keys: modKey(mac, "+"), run: done(() => p.onZoom("in")) },
+    { name: "zoom-out", detail: "Zoom out", keys: modKey(mac, "−"), run: done(() => p.onZoom("out")) },
+    { name: "zoom-reset", detail: "Zoom to actual size", run: done(() => p.onZoom("reset")) },
     {
       name: "sidebar",
       detail: "Fold the sidebar to a rail, or unfold it",
@@ -529,6 +566,7 @@ export function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     },
     { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.go({ view: "devops" })) },
     { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(p.onNew) },
+    ...maximizeCmds,
     ...surfaceCmds,
     { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
   ];
@@ -946,6 +984,7 @@ export function Window(props: WindowProps) {
     onArchive,
     onHandOff,
     onTheme,
+    onZoom,
     onSettings,
     onTour,
     onFeedback,
@@ -966,18 +1005,25 @@ export function Window(props: WindowProps) {
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const { view } = route;
   const session = sessionOf(route);
+  const cloud = route.view === "cloud" ? route.cloud.id : null;
+  const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
   const over = overOf(route);
   const onOver = useCallback(
     (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
     [session, go],
   );
-  const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, route);
+  const { sessions, all, shown, pull, coordinator, queued, ordinary, reviewable, messageReady } = sessionsIn(
+    rows,
+    route,
+  );
   const sidebar = useSidebar(props.onNotice, inItsPlace(view));
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
   const acts: LeaderProps = {
     pull,
     coordinator,
+    queued,
+    onRemoveCloud,
     ...{ session, over, onOver, rows, go, onPick },
     onNext,
     onNew,
@@ -987,11 +1033,13 @@ export function Window(props: WindowProps) {
     onArchive,
     onHandOff,
     onTheme,
+    onZoom,
     onSettings,
     onTour,
     onFeedback,
     onShortcuts,
     onSidebar,
+    onPanes,
     zen: props.zen,
     onCommandLine: openCommand,
     onMessages: openMessages,
@@ -1027,6 +1075,8 @@ export function Window(props: WindowProps) {
       const act = keyAction(key, {
         pull,
         coordinator,
+        queued,
+        onRemoveCloud,
         ...{ session, over, onOver, rows, go, onPick },
         onNext,
         onNew,
@@ -1046,6 +1096,8 @@ export function Window(props: WindowProps) {
   }, [
     pull,
     coordinator,
+    queued,
+    onRemoveCloud,
     mac,
     rows,
     session,
@@ -1065,12 +1117,12 @@ export function Window(props: WindowProps) {
     vim,
   ]);
   // The row menu's keys for the shown session: ⌥⌘N, which windowKey leaves alone, a session in its folder, and ⇧⌘E Back
-  // to CLI, which ends it here, so never from under a sheet.
+  // to CLI, which ends it here, so never from under a sheet or on a coordinator.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (underDialog(e.target)) return;
       // Held down, it would go on to end the session shown next.
-      const back = windowKey(e, mac) === "⇧e" && !e.repeat;
+      const back = windowKey(e, mac) === "⇧e" && !e.repeat && !coordinator;
       if (!(back || startsHere(e, mac)) || !ordinary || session === null) return;
       e.preventDefault();
       if (back) rowActions.backToCli(session);
@@ -1078,7 +1130,7 @@ export function Window(props: WindowProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, ordinary, session, rowActions]);
+  }, [mac, ordinary, coordinator, session, rowActions]);
 
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
@@ -1213,7 +1265,7 @@ export function Window(props: WindowProps) {
         <LeaderPanel
           leader={vim.keys.leader}
           typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, reviewable, paneSession !== null, props.zen !== null)}
+          {...leaderPanelOf(typedKeys, mac, reviewable, paneSession !== null, props.zen !== null, messageReady)}
           onClose={closeLeader}
         />
       )}

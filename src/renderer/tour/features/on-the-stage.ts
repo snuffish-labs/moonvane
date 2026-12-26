@@ -288,6 +288,7 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "A pinned surface stays in sight while others come and go on the stage.",
       wayIn: "Pin in the stage's header.",
       commands: ["surface-pin", "surface-unpin"],
+      line: ["surface-pin", "surface-unpin"],
       place: "session",
       demonstration: {
         from: "one answer, more to come",
@@ -390,6 +391,7 @@ export const ON_THE_STAGE: FeatureGroup = {
       keys: "{leader} W F",
       shortcuts: ["Space: Maximize the stage or the plan beside the chat, or restore it"],
       commands: ["maximize-beside"],
+      line: ["maximize-beside"],
       place: "session",
       demonstration: {
         from: "two answers",

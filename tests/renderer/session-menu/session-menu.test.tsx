@@ -56,16 +56,20 @@ describe("the session menu", () => {
       expect(screen.getByRole("button", { name })).toBeTruthy();
   });
 
-  it("names the model, effort and context in effect, and the mode only when it isn't Ask", () => {
+  it("names the model, effort and context in effect, and the mode only when it isn't Ask first", () => {
     expect(menuLabel(settings, null, null)).toBe("Opus 5.5");
     expect(menuLabel({ ...settings, effort: "high" }, null, { percent: 41.4 })).toBe("Opus 5.5 · high · ctx 41%");
     expect(menuLabel({ ...settings, model: "sonnet", effort: "low", mode: "plan" }, null, { percent: 7 })).toBe(
       "Sonnet 5.5 · low · Plan · ctx 7%",
     );
+    menu(true);
+    const modes = screen.getByRole("radiogroup", { name: "Mode" });
+    expect(within(modes).getByText("Ask first")).toBeTruthy();
+    expect(within(modes).getByText("Plan")).toBeTruthy();
   });
 
   it("says when the mode is the user's own default, which the session doesn't report", () => {
-    expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5 · Your default mode");
+    expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5 · Default mode");
     menu(true, { mode: null });
     const modes = screen.getByRole("radiogroup", { name: "Mode" });
     expect(within(modes).queryByRole("radio", { checked: true })).toBeNull();
@@ -93,7 +97,7 @@ describe("the session menu", () => {
     const change = menu(true, over);
     expect(screen.queryByRole("radiogroup", { name: "Mode" })).toBeNull();
     expect(screen.getByText(/so it has no mode/)).toBeTruthy();
-    for (const name of [/^Hand off/, /^Run as phases/, /^Reset to my settings/])
+    for (const name of [/^Hand off/, /^Run as phases/, /^Reset to my settings/, /^Back to CLI/])
       expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
     // Its own model and effort change as any session's do.
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Effort" })).getByText("high"));

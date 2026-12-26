@@ -7,7 +7,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
-import { modKey } from "../keys.js";
+import { keyLabel, modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { sectionsOn } from "../settings/sections.js";
@@ -179,8 +179,10 @@ export interface PaletteContext {
   numbered: readonly string[];
   /** Session ids in the order they were shown, most recent first; the one shown now comes first. */
   visited: readonly string[];
-  /** The selected session's id, for its Review tab; null with none selected. */
+  /** The selected session's id, for maximize and (when `reviewable`) its Review tab and surfaces; null with none selected. */
   session: string | null;
+  /** Whether the selected session is an ordinary session (not a review, coordinator, or queued session). */
+  reviewable: boolean;
   sessionName(id: string): string;
   /** Currently open DSL surfaces across active sessions. */
   openSurfaces?: readonly LiveSurfaceEntry[];
@@ -210,12 +212,18 @@ export interface PaletteContext {
   next(): void;
   review(): void;
   shortcuts(): void;
+  /** Sends feedback, as ⇧⌘F does. */
+  feedback(): void;
+  /** Switches between light and dark theme. */
+  theme(): void;
   /** Zooms every window, as ⌘+ and ⌘− do. */
   zoom(zoom: Zoom): void;
   /** Opens Settings; with `find`, searching for it. */
   settings(find?: string): void;
   /** Opens the Tour, at a feature by its id. */
   tour(feature?: string): void;
+  /** Whether Settings › Vim's Vim keys are on, which decides whether the leader key chip shows. */
+  vimKeys: boolean;
   /** The leader, hint and command line keys as they are bound. */
   keyMap: KeyMap;
 }
@@ -328,16 +336,8 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     run,
   });
   const sessionId = c.session;
-  const sessionCommands = sessionId
+  const maximizeCommands = sessionId
     ? [
-        command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review),
-        command(
-          "surface-stage",
-          "Toggle surface stage",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
-          "surface stage pane toggle",
-        ),
         command("maximize-pane", "Maximize or restore the pane", undefined, () => c.maximize("pane"), "full zoom"),
         command(
           "maximize-beside",
@@ -346,68 +346,91 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
           () => c.maximize("beside"),
           "full zoom surface phases",
         ),
-        command(
-          "surface-next",
-          "Switch to next open surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
-          "surface tab next",
-        ),
-        command(
-          "surface-pin",
-          "Pin active surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "pin" }, sessionId),
-          "surface pin dock pane",
-        ),
-        command(
-          "surface-unpin",
-          "Unpin pinned surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId),
-          "surface unpin dock pane",
-        ),
-        command(
-          "surface-comment",
-          "Toggle surface comments",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
-          "surface comment pin annotate",
-        ),
-        command(
-          "surface-diff",
-          "Switch surface revision view",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
-          "surface diff previous current revision",
-        ),
-        command(
-          "surface-accept",
-          "Accept recommended surface option",
-          "⇧R",
-          () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
-          "surface recommend pick",
-        ),
-        command(
-          "surface-copy",
-          "Copy surface reply DSL",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
-          "surface reply copy clipboard",
-        ),
       ]
     : [];
+  const sessionCommands =
+    sessionId && c.reviewable
+      ? [
+          command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review),
+          command(
+            "surface-stage",
+            "Toggle surface stage",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
+            "surface stage pane toggle",
+          ),
+          command(
+            "surface-next",
+            "Switch to next open surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
+            "surface tab next",
+          ),
+          command(
+            "surface-pin",
+            "Pin active surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "pin" }, sessionId),
+            "surface pin dock pane",
+          ),
+          command(
+            "surface-unpin",
+            "Unpin pinned surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId),
+            "surface unpin dock pane",
+          ),
+          command(
+            "surface-comment",
+            "Toggle surface comments",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
+            "surface comment pin annotate",
+          ),
+          command(
+            "surface-diff",
+            "Switch surface revision view",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
+            "surface diff previous current revision",
+          ),
+          command(
+            "surface-accept",
+            "Accept recommended surface option",
+            "⇧R",
+            () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
+            "surface recommend pick",
+          ),
+          command(
+            "surface-copy",
+            "Copy surface reply DSL",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
+            "surface reply copy clipboard",
+          ),
+        ]
+      : [];
   const commands = [
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
+    command("home", "Show home", modKey(c.mac, "N", true), c.newSession, "home start"),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.go({ view: "needs-you" })),
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
+    command("pulls", "Show Pull requests", modKey(c.mac, "P", true), () => c.go({ view: "pulls" }), "pr inbox review"),
+    command(
+      "devops",
+      "Show DevOps",
+      modKey(c.mac, "D", true),
+      () => c.go({ view: "devops" }),
+      "azure work items sprint board",
+    ),
     command("history", "Show History", modKey(c.mac, "Y"), () => c.go({ view: "history" })),
+    ...maximizeCommands,
     ...sessionCommands,
     command(
       "messages",
       "Show earlier messages",
-      "Space E",
+      c.vimKeys ? `${keyLabel(c.keyMap.leader)} E` : undefined,
       () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
       "status bar log",
     ),
@@ -418,13 +441,58 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
       "rail narrow widen collapse expand toggle",
     ),
+    command("theme", "Switch light or dark", undefined, c.theme, "theme mocha latte appearance dark light"),
     command("zoom-in", "Zoom in", modKey(c.mac, "+"), () => c.zoom("in"), "bigger larger text size"),
     command("zoom-out", "Zoom out", modKey(c.mac, "−"), () => c.zoom("out"), "smaller text size"),
     command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
+    command("feedback", "Send feedback", modKey(c.mac, "F", true), c.feedback, "issue report"),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
     command("tour", "Open the Tour", "F1", () => c.tour(), "help features"),
   ];
+  const sectionKeywords: Record<string, string> = {
+    permissions: "rules allow deny ask claude",
+    projects: "worktrees folders repositories overrides",
+    advanced: "logs diagnostics reset troubleshooting",
+    accounts: "sign in oauth azure devops claude token",
+  };
+  const settingsItems: PaletteItem[] = sectionsOn(c.mac).flatMap((s) => {
+    const keywords = sectionKeywords[s.id];
+    const sectionRow: PaletteItem[] = keywords
+      ? [
+          {
+            id: `setting-section-${s.id}`,
+            group: "Settings",
+            label: s.title,
+            detail: "Settings",
+            keywords,
+            run: () => c.settings(s.title),
+          },
+        ]
+      : [];
+    const phoneRow: PaletteItem[] = s.phone
+      ? [
+          {
+            id: "setting-pair-phone",
+            group: "Settings",
+            label: "Pair a phone",
+            detail: s.title,
+            keywords: "iphone ios tailscale qr pairing code",
+            run: () => c.settings(s.title),
+          },
+        ]
+      : [];
+    const rows: PaletteItem[] = s.groups.flatMap((g) =>
+      g.rows.map((r) => ({
+        id: `setting-${r.key}`,
+        group: "Settings" as const,
+        label: r.label,
+        detail: s.title,
+        run: () => c.settings(r.label),
+      })),
+    );
+    return [...sectionRow, ...phoneRow, ...rows];
+  });
   const { named, features } = featureItems(c, commands);
   return [
     ...cards,
@@ -434,17 +502,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...pulls,
     ...work,
     ...named,
-    ...sectionsOn(c.mac).flatMap((s) =>
-      s.groups.flatMap((g) =>
-        g.rows.map((r) => ({
-          id: `setting-${r.key}`,
-          group: "Settings" as const,
-          label: r.label,
-          detail: s.title,
-          run: () => c.settings(r.label),
-        })),
-      ),
-    ),
+    ...settingsItems,
     ...features,
   ];
 }
