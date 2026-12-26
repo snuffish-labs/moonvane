@@ -11,7 +11,6 @@ import { cloudEnded, cloudSaid, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { ReplyMarkdown } from "../chat/Markdown.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
@@ -26,6 +25,7 @@ import "../session/surface-stage.css";
 import { counted, shortPath } from "../window/sessions.js";
 import "./cloud.css";
 import { HomeAsks, RemoveAsks } from "./CloudAsks.js";
+import { CloudWords } from "./CloudWords.js";
 
 const MINUTE = 60_000;
 
@@ -87,6 +87,7 @@ function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: s
   const { id } = session;
   // From another folder it is another read: the one before failed when that folder was gone.
   const of = session.pushed && `${id} ${session.pushed.sha} ${session.folder}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new look at GitHub may bring what this lacked.
   useEffect(() => {
     if (!of) return;
     let current = true;
@@ -97,7 +98,7 @@ function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: s
     return () => {
       current = false;
     };
-  }, [readWork, id, of]);
+  }, [readWork, id, of, session.readAt]);
   return read && read.of === of ? read.work : null;
 }
 
@@ -175,9 +176,11 @@ function headlineOf(session: CloudRow & { pushed: NonNullable<CloudRow["pushed"]
   const { pushed } = session;
   const said = cloudSaid(session);
   if (!said || said.text.trim() === "")
-    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, rest: "" };
+    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, said: null };
+  const { title, rest } = cloudHeadline(said);
   return {
-    ...cloudHeadline(said),
+    title,
+    said: rest ? { said, rest } : null,
     from: said.pull
       ? `Claude’s comment on ${said.pull.draft ? "draft " : ""}pull request ${said.pull.number}, ${clockTime(said.at, now)}.`
       : `From Claude’s newest commit, pushed at ${clockTime(said.at, now)}.`,
@@ -376,7 +379,7 @@ function OnHost(props: CloudViewProps) {
   const band = bandOf(props);
   const work = useWork(props);
   if (pushed) {
-    const { title, from, rest } = headlineOf({ ...session, pushed }, now);
+    const { title, from, said } = headlineOf({ ...session, pushed }, now);
     const over = cloudEnded(session) !== null || cloudSaid(session)?.what === "done";
     return (
       <div className="kd-turn-claude">
@@ -384,17 +387,15 @@ function OnHost(props: CloudViewProps) {
         <div className="kd-result">
           <h4>{title}</h4>
         </div>
-        {rest && (
+        {said && (
           <div className="kd-reply">
-            <div className="kd-msg kd-read">
-              <ReplyMarkdown source={rest} />
-            </div>
+            <CloudWords {...said} className="kd-msg kd-read" />
           </div>
         )}
         <p className="kd-under-caption">{from}</p>
         {band}
-        {/* A list that fails for want of the folder is in the band already. */}
-        {!(session.gone && work && "failed" in work) && <WorkRead work={work} />}
+        {/* Without the folder the band says why, and before GitHub is read the clone may lack the commit. */}
+        {!((session.gone || readAt === null) && work && "failed" in work) && <WorkRead work={work} />}
         {/* Done is its last word, and a merge or a close ends it, so whether it works now is no question. */}
         {readAt !== null && !over && (
           <p className="kd-under-caption">

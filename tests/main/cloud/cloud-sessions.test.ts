@@ -121,13 +121,17 @@ describe("the saved cloud sessions", () => {
     const one = await sessions.add(start, TASK, []);
     const two = await sessions.add(start, "Fix the header", []);
     const other = await sessions.add({ ...start, folder: "/work/other" }, "Fix the footer", []);
+    await sessions.saw(one.id, { pushed: null, pull: { pull: null } });
     for (const { id } of [one, two]) sessions.failed(id, new FolderGone("/work/shop-web"));
     expect(sessions.list().map((r) => [r.id, r.gone])).toEqual([
       [other.id, undefined],
       [two.id, true],
       [one.id, true],
     ]);
+    expect(sessions.list()[2]?.readAt).not.toBeNull();
     await sessions.moved(one.id, "/code/shop-web");
+    // Nothing was read there yet.
+    expect(sessions.list()[2]?.readAt).toBeNull();
     expect(sessions.list().map((r) => [r.id, r.folder, r.failed, r.gone])).toEqual([
       [other.id, "/work/other", null, undefined],
       [two.id, "/code/shop-web", null, undefined],

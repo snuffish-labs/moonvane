@@ -365,10 +365,8 @@ export class CloudSessions {
       const its = (s: CloudSession) => s.folder === before && s.repository === repository;
       const ids = this.sessions.filter(its).map((s) => s.id);
       await this.save(this.sessions.map((s) => (its(s) ? { ...s, folder } : s)));
-      for (const one of ids) {
-        const last = this.reads.get(one);
-        if (last) this.reads.set(one, { readAt: last.readAt, failed: null, unread: last.unread });
-      }
+      // Nothing was read there yet.
+      for (const one of ids) this.reads.delete(one);
     });
   }
 

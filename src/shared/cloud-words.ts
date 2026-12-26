@@ -4,8 +4,8 @@
 import { firstSentence, plainText } from "./plain-text.js";
 
 const HEADING = /^\s{0,3}#{1,6}\s/;
-/** A line of a list, a table, a quote or a block of code, which says little on its own. */
-const IN_BLOCK = /^\s*(?:[-*+]\s|\d+[.)]\s|\||>|```|~~~)/;
+/** A line of a list, a table, a quote or a block of code, or a picture, which says little on its own. */
+const IN_BLOCK = /^\s*(?:!\[|[-*+]\s|\d+[.)]\s|\||>|```|~~~)/;
 
 export const onOneLine = (markdown: string) => plainText(markdown).replace(/\s+/g, " ");
 

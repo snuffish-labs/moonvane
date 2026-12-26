@@ -286,7 +286,7 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
   max-width: none;
   margin: var(--space-1) 0 var(--space-3);
 }
-.kd-md:has(+ .kd-needs-cloud-from) > :last-child {
+.kd-cloud-words:has(+ .kd-needs-cloud-from) > .kd-md > :last-child {
   margin-bottom: 0;
 }
 .kd-needs-cloud-where {

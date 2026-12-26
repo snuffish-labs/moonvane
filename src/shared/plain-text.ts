@@ -15,5 +15,15 @@ export function plainText(markdown: string): string {
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 
+/** Where the segmenter ends a sentence and a reader doesn't: inside an address, and after an abbreviation. */
+const GOES_ON = /\S$|\b(?:e\.g|i\.e|vs|cf)\.\s*$/i;
+
 /** The first sentence of plain text. */
-export const firstSentence = (text: string): string => [...sentences.segment(text)][0]?.segment.trim() ?? text;
+export function firstSentence(text: string): string {
+  let first = "";
+  for (const { segment } of sentences.segment(text)) {
+    first += segment;
+    if (!GOES_ON.test(first)) break;
+  }
+  return first.trim();
+}

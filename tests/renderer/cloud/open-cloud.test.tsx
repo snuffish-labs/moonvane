@@ -102,6 +102,46 @@ describe("OpenCloud and CloudView (CS7)", () => {
     expect(document.body.textContent).not.toContain("Error invoking remote method");
   });
 
+  it("has a comment's own lines, folds and the way to its pictures, as GitHub has (plan CF13)", () => {
+    const text = [
+      "Which separator?",
+      "A: comma\nB: semicolon",
+      "![The export](https://a.b/shot.png)",
+      "<details>\n<summary>Log</summary>\n\nall green\n\n</details>",
+    ].join("\n\n");
+    const said = { what: "asks" as const, text, at: 1_200 };
+    const pull = { number: 7, url: "https://github.com/acme/shop-web/pull/7", draft: true, said };
+    const shown = (session: CloudRow) => (
+      <CloudView
+        session={session}
+        now={2_000}
+        onReview={null}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        onHome={vi.fn()}
+        asks={null}
+        keys={true}
+        onNotNow={vi.fn()}
+        bringing={false}
+        onShowLocal={null}
+        readWork={async () => null}
+        onOpenPull={vi.fn()}
+        onNewPull={vi.fn()}
+        onCheck={vi.fn()}
+        onFind={vi.fn()}
+      />
+    );
+    const { rerender } = render(shown({ ...row, pull }));
+    expect(screen.getByRole("link", { name: "The export" }).getAttribute("href")).toBe("https://a.b/shot.png");
+    expect(document.querySelector(".kd-reply img")).toBeNull();
+    expect(screen.getByText("Log").tagName).toBe("SUMMARY");
+    expect(screen.getByText(/A: comma/).closest("[data-lines]")).not.toBeNull();
+    // A commit's message is wrapped by hand, so its lines say nothing.
+    const { pushed } = row;
+    rerender(shown({ ...row, pushed: pushed && { ...pushed, said: { what: "asks", text } } }));
+    expect(screen.getByText(/A: comma/).closest("[data-lines]")).toBeNull();
+  });
+
   it("offers to find a folder that is gone, and lists the branch from where it is then (plan CF14)", async () => {
     const work = vi.fn(
       async (): Promise<CloudWork> => ({ files: [], commits: [{ sha: "abc1234", subject: "Quote" }] }),
@@ -138,7 +178,12 @@ describe("OpenCloud and CloudView (CS7)", () => {
     expect(folder).toHaveBeenCalledExactlyOnceWith("cl-1");
     expect(onError).toHaveBeenCalledExactlyOnceWith("Another repository");
 
-    rerender(shown({ ...row, folder: "/Users/me/code/shop-web" }));
+    // Pointed at another clone, which has no commit of the branch until GitHub is read there.
+    work.mockRejectedValueOnce(new Error("fatal: bad object abc1234"));
+    rerender(shown({ ...row, folder: "/Users/me/code/shop-web", readAt: null }));
+    await act(async () => undefined);
+    expect(document.querySelector(".kd-ended-error")).toBeNull();
+    rerender(shown({ ...row, folder: "/Users/me/code/shop-web", readAt: 1_900 }));
     expect(await screen.findByText("Quote")).toBeTruthy();
     expect(document.querySelector(".kd-ended-error")).toBeNull();
   });

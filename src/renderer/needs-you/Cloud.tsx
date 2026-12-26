@@ -1,6 +1,6 @@
 import type { CloudAsk } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
-import { ReplyMarkdown } from "../chat/Markdown.js";
+import { CloudWords } from "../cloud/CloudWords.js";
 import { cloudHeadline } from "../cloud/headline.js";
 import { counted } from "../window/sessions.js";
 import "../coordinator/under-turn.css";
@@ -15,7 +15,7 @@ export function CloudAskView({ ask, onOpen, skip }: { ask: CloudAsk; onOpen: () 
     <>
       <p className="kd-under-caption">Cloud · asks {pull ? "on its pull request" : "in its newest commit"}</p>
       <h2 className="kd-needs-said-to-you">{title}</h2>
-      {rest && <ReplyMarkdown source={rest} />}
+      {rest && <CloudWords {...{ said, rest }} />}
       <p className="kd-under-caption kd-needs-cloud-from">
         {pull
           ? `Claude’s comment on ${pull.draft ? "draft " : ""}pull request ${pull.number}`

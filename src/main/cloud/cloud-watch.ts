@@ -96,7 +96,7 @@ export async function readPushed(
   const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
   const sha = listed.find(([, name]) => name === ref)?.[0];
   // A branch that is gone after its push, as when its pull request merged: what it had stays the row's last news.
-  if (!sha || sha === pushed?.sha) return pushed;
+  if (!sha || (sha === pushed?.sha && (await has(folder, sha)))) return pushed;
   // The start branch too: the cloud started from GitHub's, which this clone may not have yet. Once it is renamed or
   // gone there, a fetch that names it fails, and the clone's copy is what the session left.
   const refs = [...kept]
@@ -128,6 +128,13 @@ export async function readPushed(
     ...(page && { page }),
   };
 }
+
+/** Whether the clone has commit `sha`: a row pointed at another clone names one that this may never have fetched. */
+const has = (folder: string, sha: string) =>
+  git(folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
 
 /**
  * What to compare `sha` with to see the session's own work: the start branch, or where that has the work since a merge
@@ -197,11 +204,9 @@ export async function readBefore(
   const { pushed, home } = session;
   if (!pushed || !home?.sha) return null;
   const { sha } = home;
-  const has = await git(session.folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
-    () => true,
-    () => false,
-  );
-  return has ? ((await readWork({ ...session, pushed: { ...pushed, sha } }))?.commits ?? null) : null;
+  return (await has(session.folder, sha))
+    ? ((await readWork({ ...session, pushed: { ...pushed, sha } }))?.commits ?? null)
+    : null;
 }
 
 /**

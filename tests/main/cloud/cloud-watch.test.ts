@@ -165,6 +165,18 @@ describe("readPushed", () => {
     expect((await readDiff({ ...session, pushed })).map((f) => f.path)).toEqual(["a.txt", "csv.ts"]);
   });
 
+  it("fetches the branch it knows into another clone, which hasn't seen it (plan CF14)", async () => {
+    const { origin, cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    const other = join(root, "other");
+    git(root, "clone", "-q", "--single-branch", "-b", "main", `file://${origin}`, other);
+    expect(await readPushed({ ...session, folder: other, pushed })).toEqual(pushed);
+    expect((await readWork({ ...session, folder: other, pushed }))?.commits).toHaveLength(1);
+  });
+
   it("keeps what the branch had once it is gone from GitHub", async () => {
     const { cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);
