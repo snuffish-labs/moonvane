@@ -2947,7 +2947,7 @@ describe("the pull request inbox", () => {
       read: {
         summary: "Adds retries to payments.",
         order: [{ path: "src/pay.ts", why: "The change." }],
-        comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Can `charge()` run twice?" }],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
         walk: null,
@@ -2983,9 +2983,9 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
     expect(overview.textContent).toContain("Adds retries to payments.");
-    expect(within(overview).getByRole("region", { name: "Where to look" }).textContent).toContain(
-      "pay.ts:3Can this charge twice?",
-    );
+    const look = within(overview).getByRole("region", { name: "Where to look" });
+    expect(look.textContent).toContain("pay.ts:3Can charge() run twice?");
+    expect(within(look).getByText("charge()").tagName).toBe("CODE");
     expect(within(overview).getByRole("region", { name: "What changed" }).textContent).toBe(
       "What changedPayments retry1 file+1−1",
     );

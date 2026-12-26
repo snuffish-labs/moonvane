@@ -23,6 +23,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
 import {
   atItsLimit,
@@ -418,21 +419,58 @@ export class Coordinators {
   }
 
   /**
+   * What the session of decision `id` does now, when it is in a turn and has that message: the user is asked what
+   * happens to the turn before anything is taken back. Null when there is nothing to ask.
+   */
+  async atWork(id: string): Promise<AtWork | null> {
+    const { back, got, session: link } = this.#decision(id).decision;
+    // One Claude hasn't got is withdrawn, whatever else its session works on.
+    if (back || got === null) return null;
+    const works = () => {
+      const session = this.#sessions()
+        .list()
+        .find((s) => s.link === link);
+      return session && this.#sessions().working(session.id) ? session : null;
+    };
+    const session = works();
+    if (!session) return null;
+    const commits = got
+      ? await doneSince(session.cwd, got.at).then(
+          (done) => done.commits,
+          (err: unknown) => {
+            this.#deps.failed(session.id, err);
+            return null;
+          },
+        )
+      : null;
+    // The turn may have ended while they were counted.
+    const { activeAt: since, turns = 0 } = works() ?? {};
+    return since === undefined ? null : { since, first: got !== undefined && turns - got.turns <= 1, commits };
+  }
+
+  /** Decision `id` and whose it is. */
+  #decision(id: string) {
+    const found = this.#deps.words.decision(id);
+    if (!found) throw new Error("MoonVane has no such decision.");
+    return found;
+  }
+
+  /**
    * The user takes decision `id` back: its word ends, and its session is told that the message no longer stands. Only
    * the window asks for this, never a coordinator. It is kept first, so after a quit the session is still told, once it
-   * runs again. Again on the same one does nothing.
+   * runs again. Again on the same one does nothing. The turn its session is in goes on to its
+   * end, unless it is to `stop`.
    */
-  takeBack(id: string): void {
+  takeBack(id: string, stop = false): void {
     const { words } = this.#deps;
-    const found = words.decision(id);
-    if (!found) throw new Error("MoonVane has no such decision.");
-    const { coordinator, decision } = found;
+    const { coordinator, decision } = this.#decision(id);
     if (decision.back) return;
     const list = this.#sessions().list();
     const session = list.find((s) => s.link === decision.session);
     // It waits in the process it was sent to, and went with that when the process ended.
     const lost = decision.got === null && !(session && runs(session) && session.startedAt <= decision.at);
-    words.takeBack(id, lost ? "never" : "waits");
+    const stops = stop && !lost && session && this.#sessions().working(session.id);
+    words.takeBack(id, { told: lost ? "never" : "waits", ...(stops ? { stopped: true } : {}) });
     if (session && !lost) {
       this.#tellBack(session, (d) => d.id === id);
       void this.#countSince(session, id);
@@ -449,7 +487,7 @@ export class Coordinators {
     if (!runs(session)) return;
     for (const { id, text, back } of this.#deps.words.tookBack(which)) {
       const instead = { type: "say", ...noLongerStands(text, back.at), id: backOf(id) } as const;
-      this.#sessions().send(session.id, { type: "unsay", id, instead });
+      this.#sessions().send(session.id, { type: "unsay", id, instead, ...(back.stopped ? { stop: true } : {}) });
     }
   }
 

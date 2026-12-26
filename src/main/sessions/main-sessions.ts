@@ -291,7 +291,10 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "addFolder" | "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
+  coordinators: Pick<
+    Coordinators,
+    "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
+  > &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
@@ -624,9 +627,16 @@ export function serveSessions<
   handle(COORDINATOR_LIMITS, () => limits.now());
   handle(COORDINATOR_RAISE, () => limits.raise());
   handle(COORDINATOR_DECIDED, () => words.decided());
-  handle(COORDINATOR_TAKE_BACK, (decision) => {
+  handle(COORDINATOR_TAKE_BACK, async (arg) => {
+    const { decision, turn } = recordOf(arg);
     if (typeof decision !== "string") throw new Error("A decision's id must be a string");
-    coordinators.takeBack(decision);
+    const { since, end } = recordOf(turn);
+    if (turn !== undefined && end !== "stop" && end !== "finish") throw new Error("A turn stops or finishes");
+    const atWork = await coordinators.atWork(decision);
+    // What you said was of the turn you were asked about, not of one that began since.
+    if (atWork && atWork.since !== since) return atWork;
+    coordinators.takeBack(decision, end === "stop");
+    return null;
   });
   handle(COORDINATOR_RULES, (id) => coordinators.rules(idOf(id)));
   handle(COORDINATOR_ADD_RULE, (arg) => {
