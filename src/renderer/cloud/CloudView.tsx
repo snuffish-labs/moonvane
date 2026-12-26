@@ -194,15 +194,28 @@ const UNREAD_NEXT = {
   failed: "",
 };
 
-/** Why the pull request couldn't be read (board CL-no-gh), and what that leaves the row without. */
-function PullNotRead({ unread, host, onCheck }: { unread: Unread; host: string; onCheck: () => void }) {
+/** Why the pull request couldn't be read (board CL-no-gh), and what that leaves the row without, or with what it `said`. */
+function PullNotRead({
+  unread,
+  host,
+  said,
+  onCheck,
+}: {
+  unread: Unread;
+  host: string;
+  said: boolean;
+  onCheck: () => void;
+}) {
+  const row = said
+    ? "shows what GitHub had when MoonVane last read it."
+    : "stops at Pushed, and can’t say when Claude asks you something or is done.";
   return (
     <div className="kd-ended-error">
       <h4 className="kd-ended-title">MoonVane can’t read the pull request.</h4>
       <p className="kd-ended-text">{unread.why}</p>
       <p>
         {host === "GitHub"
-          ? `So this row stops at Pushed, and can’t say when Claude asks you something or is done.${UNREAD_NEXT[unread.kind]}`
+          ? `So this row ${row}${UNREAD_NEXT[unread.kind]}`
           : "So this view can’t show whether there is one. MoonVane reads it with your Azure DevOps sign-in, in Settings › Accounts."}
       </p>
       <Button variant="secondary" onClick={onCheck}>
@@ -216,7 +229,8 @@ function PullNotRead({ unread, host, onCheck }: { unread: Unread; host: string; 
 function bandOf({ session, onCheck }: CloudViewProps) {
   const host = cloudHost(session.repository);
   if (session.failed !== null) return <NotRead why={session.failed} host={host} onCheck={onCheck} />;
-  return session.unread && <PullNotRead unread={session.unread} host={host} onCheck={onCheck} />;
+  if (!session.unread) return null;
+  return <PullNotRead unread={session.unread} host={host} said={cloudSaid(session) !== null} onCheck={onCheck} />;
 }
 
 /**

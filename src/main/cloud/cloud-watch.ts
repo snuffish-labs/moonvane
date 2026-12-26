@@ -30,19 +30,26 @@ async function gitOnline(folder: string, args: string[]): Promise<string> {
 }
 
 /**
- * The branches under `claude/` on origin now, which this clone may not have fetched, and those in the clone, where one
- * that is gone on origin still has its work. Where origin can't be asked, only the clone's: the row that follows then
- * says itself that it can't be read.
+ * What a new cloud session needs to know of origin: its default branch, where the session starts, and the branches under
+ * `claude/` that are taken. Those are origin's own, which this clone may not have fetched, and the clone's, where one that
+ * is gone on origin still has its work. Where origin can't be asked, `start` is null and only the clone's are there: the
+ * row that follows then says itself that it can't be read.
  */
-export async function claudeBranches(folder: string): Promise<string[]> {
+export async function originBranches(folder: string): Promise<{ start: string | null; claude: string[] }> {
   const [there, here] = await Promise.all([
-    gitOnline(folder, ["ls-remote", "origin", "refs/heads/claude/*"]).catch(() => ""),
+    gitOnline(folder, ["ls-remote", "--symref", "origin", "HEAD", "refs/heads/claude/*"]).catch(() => ""),
     git(folder, ["for-each-ref", "--format=%(refname)", "refs/heads/claude", "refs/remotes/origin/claude"]),
   ]);
-  return [...new Set(`${there}\n${here}`.match(/claude\/.+$/gm))];
+  return {
+    start: /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(there)?.[1] ?? null,
+    claude: [...new Set(`${there}\n${here}`.match(/(?<=refs\/(?:heads|remotes\/origin)\/)claude\/.+$/gm))],
+  };
 }
 
-/** What origin has of a session's branch now; null before its first push. Rejects when git can't read origin. */
+/**
+ * What origin has of a session's branch now; null before it has a commit of its own there. Rejects when git can't read
+ * origin.
+ */
 export async function readPushed(
   session: Pick<CloudSession, "folder" | "branch" | "from" | "pushed">,
 ): Promise<Pushed | null> {
@@ -62,9 +69,10 @@ export async function readPushed(
     git(folder, ["log", "-1", "--format=%ct%n%s%n%B", sha]),
     from ? aheadOf(folder, `origin/${from}`, sha) : null,
   ]);
+  // Pushed before its first commit, it has the start branch's newest one, which says nothing of the session.
+  if (ahead?.commits === 0) return pushed;
   const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
-  // A branch pushed before its first commit has the start branch's newest one, which may be another session's last word.
-  const said = ahead?.commits === 0 ? null : saidInCommit(message.join("\n"));
+  const said = saidInCommit(message.join("\n"));
   return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }) };
 }
 

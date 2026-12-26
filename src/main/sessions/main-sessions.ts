@@ -33,7 +33,7 @@ import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { readCloudStart } from "../cloud/cloud-start.js";
-import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
+import { type CloudWatch, type originBranches, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -317,8 +317,7 @@ export interface MainSessionsDeps<
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
-  /** The branches under `claude/` on origin (`claudeBranches`). */
-  claudeBranches: (folder: string) => Promise<string[]>;
+  originBranches: typeof originBranches;
   /** The pull request of a cloud session's branch: Claude's words for it, and opening it with yours. */
   cloudPulls: {
     draft: (session: CloudSession, change: PullChange | null) => Promise<PullText>;
@@ -428,7 +427,7 @@ export function serveSessions<
     workspaceStore,
     cloudSessions,
     cloudWatch,
-    claudeBranches,
+    originBranches,
     cloudPulls,
     knownFolders,
     isTeammates,
@@ -735,8 +734,9 @@ export function serveSessions<
     const cloud = await readCloudStart(folder);
     if ("refused" in cloud) throw new Error(cloud.refused);
     // The row first: once the browser has the task, nothing tells MoonVane whether it was sent.
-    const start = { repository: cloud.repository, folder, from: cloud.from?.branch ?? null };
-    const session = await cloudSessions.add(start, task, await claudeBranches(folder));
+    const origin = await originBranches(folder);
+    const start = { repository: cloud.repository, folder, from: origin.start ?? cloud.from?.branch ?? null };
+    const session = await cloudSessions.add(start, task, origin.claude);
     try {
       await openExternal(cloudSessionLink(session));
     } catch (err) {

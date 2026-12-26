@@ -2295,6 +2295,10 @@ describe("a cloud session", () => {
         ...named("cloud-no-gh", "Rebuild the search index"),
         unread: { kind: "missing", why: "gh: command not found" },
       },
+      {
+        ...named("cloud-asked", "Asked before"),
+        ...{ pull: { ...pull, said: asks }, unread: { kind: "failed", why: "gh: API rate limit exceeded" } },
+      },
     ]);
     await open({ sessions: two }, { cloud: main });
     const asking = row("CSV export for reports");
@@ -2311,8 +2315,14 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
     expect(screen.getByText("gh: command not found")).toBeTruthy();
     expect(screen.getByText(/Install GitHub’s CLI and sign in with gh auth login\.$/)).toBeTruthy();
+    expect(screen.getByText(/^So this row stops at Pushed/)).toBeTruthy();
     await click("Check again");
     expect(main.check).toHaveBeenCalledOnce();
+    // One that asked before gh failed still says so.
+    await act(async () => void fireEvent.click(row("Asked before")));
+    expect(row("Asked before").textContent).toContain("Asks you");
+    expect(screen.queryByText(/stops at Pushed/)).toBeNull();
+    expect(screen.getByText("So this row shows what GitHub had when MoonVane last read it.")).toBeTruthy();
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(screen.getByText("Asks you")).toBeTruthy();
     expect(screen.getByText(/^its comment at \d/)).toBeTruthy();

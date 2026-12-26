@@ -8,8 +8,8 @@ import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.
 import {
   CLOUD_WATCH_MS,
   CloudWatch,
-  claudeBranches,
   GITHUB_WAIT_MS,
+  originBranches,
   readDiff,
   readOrigin,
   readPushed,
@@ -61,15 +61,16 @@ function repositories() {
   return { origin, work, cloud, session };
 }
 
-describe("claudeBranches", () => {
-  it("lists the branches under claude/ on origin, also those this clone hasn't fetched", async () => {
+describe("originBranches", () => {
+  it("has origin's default branch and those under claude/, also the ones this clone hasn't fetched", async () => {
     const { cloud, work } = repositories();
-    expect(await claudeBranches(work)).toEqual([]);
+    // This clone was never told origin's default branch, as one that was made here and pushed.
+    expect(await originBranches(work)).toEqual({ start: "main", claude: [] });
     git(cloud, "push", "-q", "origin", "main:claude/csv-export", "main:claude/nested/eslint-10", "main:feature/other");
-    expect(await claudeBranches(work)).toEqual(["claude/csv-export", "claude/nested/eslint-10"]);
+    expect((await originBranches(work)).claude).toEqual(["claude/csv-export", "claude/nested/eslint-10"]);
     // Merged and deleted there, and still here: Bring home would find the old work on it.
     git(work, "branch", "claude/old-task", "main");
-    expect(await claudeBranches(work)).toContain("claude/old-task");
+    expect((await originBranches(work)).claude).toContain("claude/old-task");
   });
 
   it("lists those the clone knows where origin can't be asked", async () => {
@@ -77,7 +78,7 @@ describe("claudeBranches", () => {
     git(cloud, "push", "-q", "origin", "main:claude/csv-export");
     git(work, "fetch", "-q", "origin");
     rmSync(origin, { recursive: true });
-    expect(await claudeBranches(work)).toEqual(["claude/csv-export"]);
+    expect(await originBranches(work)).toEqual({ start: null, claude: ["claude/csv-export"] });
   });
 });
 
@@ -139,14 +140,12 @@ describe("readPushed", () => {
     expect(await readPushed({ ...session, pushed: asks })).not.toHaveProperty("said");
   });
 
-  it("doesn't take the start branch's newest commit for the session's word", async () => {
+  it("has nothing of a branch that was pushed before its first commit, which holds the start branch's newest", async () => {
     const { cloud, session } = repositories();
     commit(cloud, "The list exports as CSV.\n\nMoonVane: done", 300);
     git(cloud, "push", "-q", "origin", "HEAD:main");
     git(cloud, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
-    const pushed = await readPushed(session);
-    expect(pushed).toMatchObject({ ahead: { commits: 0 } });
-    expect(pushed).not.toHaveProperty("said");
+    expect(await readPushed(session)).toBeNull();
   });
 
   it("keeps what the branch had once it is gone from GitHub", async () => {

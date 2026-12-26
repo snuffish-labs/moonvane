@@ -863,9 +863,10 @@ sentence that says why the folder can't go. Send then asks `cloud:open` with the
 folder again, so the page never names the repository. `CloudSessions` in `src/main/cloud/cloud-sessions.ts` picks a
 branch under `claude/` from the task's first words and saves the row in `cloud-sessions.json` before anything opens,
 since nothing tells MoonVane whether the task was sent. No other row and no branch on `origin` has that name:
-`claudeBranches` in `src/main/cloud/cloud-watch.ts` asks `origin` itself, since the clone may not have fetched the newest.
+`originBranches` in `src/main/cloud/cloud-watch.ts` asks `origin` itself, since the clone may not have fetched the newest.
 It adds the clone's own, which can hold the work of a branch that is gone there, and goes by those alone where `origin`
-can't be asked. Main then builds the documented `claude.ai/code` link with the
+can't be asked. The same answer names the default branch, which the row keeps as the one the session starts from: a clone
+of a repository that was made here and pushed was never told. Main then builds the documented `claude.ai/code` link with the
 repository and the task, which ends with a brief: work on that branch, open a draft pull request with the first push,
 and comment there before waiting and when done. It opens the link in the browser, and takes the row back if that
 fails. The window hears of the rows over `cloud:changed` and lists them before the workspaces (`cloudRows` in
@@ -879,7 +880,8 @@ a minute after each read for as long as there is a row. `readPushed` runs git in
 from, with the sign-in that clone has and no prompt. `git ls-remote origin` says whether the branch is there and at
 which commit. Only when that commit is new does it fetch the branch and the start branch into the clone's
 `refs/remotes/origin/`, since the cloud started from GitHub's start branch and not from the clone's copy, and count
-the commits the start branch lacks. It touches no branch of yours and no file. `CloudSessions` saves what the branch
+the commits the start branch lacks. A branch pushed before its first commit has none, and counts as not pushed yet: its
+newest commit is the start branch's. It touches no branch of yours and no file. `CloudSessions` saves what the branch
 had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
 last answered and why the last read failed. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
@@ -895,7 +897,9 @@ author counts: on a public repository anyone can comment, and Claude writes as w
 row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
 comment is newer than the branch's newest commit (`cloudSaid` in `src/shared/cards.ts`), since a push
 after it means the work went on. Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
-had, stops at Pushed and says which, and the view has the CLI's words with Check again.
+had, stops at Pushed and says which, and the view has the CLI's words with Check again. A row that said Asks you or Done
+goes on saying it, and the view then says that this is what GitHub had. `saidIn` leaves out the signature that Claude
+Code puts under its comments.
 
 **A cloud session that asks you.** `cloudEntries` in `src/shared/cards.ts` picks the rows whose comment asks and
 still stands, and `Entries.onCloud` (`src/shared/entries.ts`) puts them in the one list of what waits on you,
