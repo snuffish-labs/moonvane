@@ -15,24 +15,93 @@ export interface Shortcut {
 export interface ShortcutGroup {
   title: ShortcutScope | "Space";
   rows: Shortcut[];
+  /** Optional heading inserted before `rows[from]`, such as "PR only" inside Review. */
+  sub?: { title: string; from: number };
 }
-
-/** A session key from vc's view, as `sessionShortcuts()` gives it. */
-export interface SessionKey extends Shortcut {
-  group: string;
-}
-
-/** Session shortcut groups by the sheet's column: chat/layout/app keys act on the session, surface/screen/pane keys on surfaces. */
-const SESSION_GROUPS = ["Chat", "Layout", "App"];
-const SCREEN_GROUPS = ["Surface", "Screen", "Pane"];
 
 /**
  * Every key the window has, by where it works, with the session view's native surface keys and the leader, hint and
  * command line keys as the key map binds them.
  */
-export function shortcutGroups(mac: boolean, session: readonly SessionKey[], keys: KeyMap): ShortcutGroup[] {
-  const of = (groups: string[]) =>
-    session.filter((k) => groups.includes(k.group)).map(({ keys, name }) => ({ keys, name }));
+export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys: KeyMap): ShortcutGroup[] {
+  const sharedReview: Shortcut[] = [
+    { keys: "J / K", name: "Next or previous change, across the files, in Review and Cloud review" },
+    { keys: "[ / ]", name: "Previous or next file, in Review and Cloud review" },
+    {
+      keys: "V",
+      name: "Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter",
+    },
+    {
+      keys: "↑ ↓ ← →",
+      name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
+    },
+    { keys: "Home / End", name: "Go to the file list's first or last row" },
+    { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
+    {
+      keys: "C",
+      name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
+    },
+    { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
+    { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
+    { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
+    { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
+    {
+      keys: modKey(mac, "P"),
+      name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
+    },
+    { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
+    { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },
+  ];
+  const prOnly: Shortcut[] = [
+    { keys: "N", name: "Go to Claude's next suggestion" },
+    { keys: "A", name: "Add the suggestion to your review" },
+    { keys: "E", name: "Edit the suggestion before you add it" },
+    { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
+    { keys: "↵", name: "Comment on the selection or the cursor's line" },
+    { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
+    {
+      keys: modKey(mac, "L"),
+      name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
+    },
+    { keys: "C", name: "Turn Claude's answer in that box into your comment on the lines" },
+    { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
+    { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
+    {
+      keys: modKey(mac, "↵", true),
+      name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
+    },
+    { keys: "Esc", name: "Back to the pull requests; in zen mode, out of it first" },
+    { keys: "⇧C", name: "Go to the open chapter in the file tree, in Files" },
+    { keys: "]] / [[", name: "Open the next or previous chapter in the file tree" },
+    { keys: "]c / [c", name: "Next or previous change, across the files" },
+    { keys: "]t / [t", name: "Next or previous thread" },
+    { keys: "]s / [s", name: "Next or previous suggestion of Claude's" },
+    { keys: "]f / [f", name: "Next or previous file" },
+    { keys: "gg / G", name: "Top or bottom of the file the focus is in" },
+    { keys: "gd", name: "Peek at the definition of a name in the diff; again, of the next name on the line" },
+    { keys: "↵ / ⇧↵", name: "In a peek, go to the definition, or list the name's uses in the pull request" },
+    { keys: "zc / zo", name: "Fold or open the change the focus is in" },
+    { keys: "⇧Z", name: "Zen mode: hide the sidebar, the file tree and the context rail, or show them again" },
+    { keys: "[ / ]", name: "Step through the filters, in Threads" },
+    { keys: "↵", name: "Open the step or the file in Files, in Overview" },
+    {
+      keys: "J / K",
+      name: "Move through the threads, the pushes in Iterations, or the steps or files in Overview",
+    },
+    { keys: "N", name: "Show only what was pushed since you looked, in Overview" },
+    { keys: "S", name: "Start with the riskiest file, or go on where you left off, in Overview" },
+    {
+      keys: "R",
+      name: "Reply to the thread, in Threads; have Claude read again, in Overview after its read failed",
+    },
+    { keys: "↵", name: "Show the thread in Files, in Threads; open the pushes in Files, in Iterations" },
+    { keys: "F / T", name: "Pick the pushes to compare from and to, in Iterations" },
+    { keys: "A", name: "Show every change again, in Iterations" },
+    { keys: modKey(mac, "R", true), name: "Ask for re-review, on your own pull request" },
+    { keys: "N / J / K", name: "Move to the next or previous open thread, on your own pull request" },
+    { keys: "R", name: "Reply to the picked thread, on your own pull request" },
+    { keys: "↵", name: "Act on the picked thread, on your own pull request" },
+  ];
   return [
     {
       title: "Everywhere",
@@ -44,6 +113,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         },
         { keys: modKey(mac, "N"), name: "Start a session" },
         { keys: modKey(mac, "N", true), name: "Show home, where a session starts" },
+        { keys: modKey(mac, "O"), name: "Pick or choose a folder, on home" },
+        { keys: modKey(mac, "O", true), name: "Resume a CLI session, on home" },
         { keys: modKey(mac, "T"), name: "Pick New worktree on home, or take it off" },
         { keys: startsHereKey(mac), name: "Start a session in the shown session's folder" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
@@ -52,6 +123,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
+        { keys: modKey(mac, "↵"), name: "Continue a past session or handoff, in History" },
         { keys: modKey(mac, "1–9"), name: "Show workspace 1 to 9" },
         { keys: modKey(mac, "B", true), name: "Fold the sidebar to a rail of icons, or unfold it" },
         { keys: `${modKey(mac, "+")} / ${modKey(mac, "−")}`, name: "Zoom the whole app in or out" },
@@ -142,9 +214,14 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↵", name: "Attach the note to the message" },
         { keys: modKey(mac, "↵"), name: "Send the note now, by itself" },
         { keys: modKey(mac, "."), name: "Stop Claude" },
+        { keys: "R", name: "Start a session that stopped again" },
+      ],
+    },
+    {
+      title: "Coordinator",
+      rows: [
         { keys: "E", name: "Edit the briefs a coordinator proposes" },
         { keys: modKey(mac, "↵"), name: "Start the sessions a coordinator proposes" },
-        { keys: "R", name: "Start a session that stopped again" },
         { keys: "↵", name: "Reply to the session that asks, or open the one shown, under a coordinator's turn" },
         { keys: "⇧R", name: "Make a standing rule of a session's question, under a coordinator's turn" },
         { keys: "⇧L", name: "Raise the share of the 5-hour window for today, under a coordinator's turn" },
@@ -160,99 +237,16 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "C", name: "Commit what a session left uncommitted, on a coordinator's Landing" },
         { keys: "E", name: "Edit the note you are on, on a coordinator's Notes" },
         { keys: "N", name: "Write a note, on a coordinator's Notes" },
-        ...of(SESSION_GROUPS),
       ],
     },
     {
-      title: "Screen",
-      rows: [
-        ...of(SCREEN_GROUPS),
-        { keys: "V", name: "Mark the file viewed; in the file list, also all in a folder" },
-        {
-          keys: "↑ ↓ ← →",
-          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
-        },
-        { keys: "Home / End", name: "Go to the file list's first or last row" },
-        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder, in the file list" },
-        { keys: "C", name: "Comment on the code selected in the diff, or on the cursor's line" },
-        { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
-        { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
-        { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
-        { keys: modKey(mac, "↵"), name: "Approve the changes" },
-        { keys: modKey(mac, "↵", true), name: "Request changes" },
-      ],
+      title: "Surface",
+      rows: [...surface],
     },
     {
-      // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
-      title: "PR review",
-      rows: [
-        {
-          keys: "V",
-          name: "Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter",
-        },
-        {
-          keys: "↑ ↓ ← →",
-          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
-        },
-        { keys: "Home / End", name: "Go to the file list's first or last row" },
-        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
-        { keys: "N", name: "Go to Claude's next suggestion" },
-        { keys: "A", name: "Add the suggestion to your review" },
-        { keys: "E", name: "Edit the suggestion before you add it" },
-        { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
-        {
-          keys: "C",
-          name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
-        },
-        { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
-        { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
-        { keys: "↵", name: "Comment on the selection or the cursor's line" },
-        {
-          keys: modKey(mac, "P"),
-          name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
-        },
-        { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
-        {
-          keys: modKey(mac, "L"),
-          name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
-        },
-        { keys: "C", name: "Turn Claude's answer in that box into your comment on the lines" },
-        { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
-        { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
-        {
-          keys: modKey(mac, "↵", true),
-          name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
-        },
-        { keys: "Esc", name: "Back to the pull requests; in zen mode, out of it first" },
-        { keys: "⇧C", name: "Go to the open chapter in the file tree, in Files" },
-        { keys: "]] / [[", name: "Open the next or previous chapter in the file tree" },
-        { keys: "]c / [c", name: "Next or previous change, across the files" },
-        { keys: "]t / [t", name: "Next or previous thread" },
-        { keys: "]s / [s", name: "Next or previous suggestion of Claude's" },
-        { keys: "]f / [f", name: "Next or previous file" },
-        { keys: "gg / G", name: "Top or bottom of the file the focus is in" },
-        { keys: "gd", name: "Peek at the definition of a name in the diff; again, of the next name on the line" },
-        { keys: "↵ / ⇧↵", name: "In a peek, go to the definition, or list the name's uses in the pull request" },
-        { keys: "zc / zo", name: "Fold or open the change the focus is in" },
-        { keys: "⇧Z", name: "Zen mode: hide the sidebar, the file tree and the context rail, or show them again" },
-        { keys: "[ / ]", name: "Step through the filters, in Threads" },
-        { keys: "↵", name: "Open the step or the file in Files, in Overview" },
-        {
-          keys: "J / K",
-          name: "Move through the threads, the pushes in Iterations, or the steps or files in Overview",
-        },
-        { keys: "N", name: "Show only what was pushed since you looked, in Overview" },
-        { keys: "S", name: "Start with the riskiest file, or go on where you left off, in Overview" },
-        {
-          keys: "R",
-          name: "Reply to the thread, in Threads; have Claude read again, in Overview after its read failed",
-        },
-        { keys: "↵", name: "Show the thread in Files, in Threads; open the pushes in Files, in Iterations" },
-        { keys: "F / T", name: "Pick the pushes to compare from and to, in Iterations" },
-        { keys: "A", name: "Show every change again, in Iterations" },
-      ],
+      title: "Review",
+      rows: [...sharedReview, ...prOnly],
+      sub: { title: "PR only", from: sharedReview.length },
     },
     {
       title: "DevOps",
@@ -291,6 +285,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "L / H", name: "Open a row in place, or close it, in My work" },
         { keys: "Y", name: "Keep the open item that nobody has touched for over a month, in My work" },
         { keys: "B / X", name: "Move that item to the backlog, or close it, on a sheet you send" },
+        { keys: "W", name: "Open the waiting changes sheet (Outbox), when changes wait to go out" },
         { keys: "T", name: "Have Claude suggest the tasks of an item that has none, in Sprint" },
         { keys: "B", name: "Show the sprint as a board, or as a list, in Sprint" },
         { keys: "H / L", name: "Go to the column on the left or right, on the board" },
@@ -330,7 +325,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
 export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
   if (!query.trim()) return [...groups];
   return groups
-    .map((g) => ({
+    .map(({ sub: _, ...g }) => ({
       ...g,
       rows: g.rows
         .flatMap((r) => {
