@@ -88,6 +88,20 @@ export const Chevron = ({ open }: { open: boolean }) => (
   <ChevronRight className="kd-list-chevron" data-open={open || undefined} aria-hidden="true" />
 );
 
+/** Keeps the count glued to the last word so narrow group columns never orphan `, 2` on a line of its own. */
+function GroupLabel({ title, count }: { title: string; count: number }) {
+  const trimmed = title.trimEnd();
+  const space = trimmed.lastIndexOf(" ");
+  const tail = `${trimmed.slice(space + 1)}, ${count}`;
+  if (space < 0) return <span className="kd-list-tail">{tail}</span>;
+  return (
+    <>
+      {trimmed.slice(0, space + 1)}
+      <span className="kd-list-tail">{tail}</span>
+    </>
+  );
+}
+
 export function ListGroup(props: {
   title: string;
   count: number;
@@ -99,7 +113,7 @@ export function ListGroup(props: {
 }) {
   const { title, count, icon, onFold, children } = props;
   const id = useId();
-  const words = `${title}, ${count}`;
+  const label = <GroupLabel title={title} count={count} />;
   return (
     <section className="kd-list-group" aria-labelledby={id}>
       <div className="kd-list-group-name">
@@ -107,10 +121,10 @@ export function ListGroup(props: {
         <h2 id={id} className="kd-list-caps">
           {onFold ? (
             <button type="button" aria-expanded="true" onClick={onFold}>
-              {words}
+              {label}
             </button>
           ) : (
-            words
+            label
           )}
         </h2>
       </div>

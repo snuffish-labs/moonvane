@@ -83,7 +83,14 @@ const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: 
 /** Opens an item from My work's list; the panel beside it may name the same item as a task. */
 const toItem = (title: string) => (p: Page) =>
   p.locator(".kd-list").getByRole("button", { name: title, exact: true }).press("Enter");
-const retries = toItem(story.title);
+// #9012 is under With Claude, where opening the row opens its session; Open in the panel opens its page.
+const retries = async (p: Page) => {
+  await p.locator(".kd-list").getByRole("button", { name: story.title, exact: true }).click();
+  await p
+    .getByRole("complementary", { name: `#${story.id}` })
+    .getByRole("button", { name: /^Open/ })
+    .click();
+};
 const items: BridgeData = {
   ...itemData,
   builds,

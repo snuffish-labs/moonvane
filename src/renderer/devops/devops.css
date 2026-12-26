@@ -57,29 +57,11 @@
 .kd-work-tabs {
   display: flex;
   align-items: center;
-  align-self: stretch;
   gap: var(--space-2);
 }
-.kd-work-tabs > [role="tablist"] {
-  display: flex;
-  align-self: stretch;
-}
-/* The same rule over the name as under it, so the name stands in the middle of the row. */
-.kd-work-tabs button {
-  padding: 0 var(--space-3);
-  border: 0;
-  border-block: calc(var(--rule) * 2) solid transparent;
-  background: none;
-  color: var(--fg-2);
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
-}
-.kd-work-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--fg);
-}
-.kd-work-tabs button:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-width) * -1);
+.kd-work-tabs > .kd-segmented {
+  align-self: center;
+  flex-wrap: nowrap;
 }
 .kd-work-main {
   display: flex;
@@ -166,7 +148,7 @@
 }
 .kd-work-bones > span {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 160px 60px;
+  grid-template-columns: var(--icon-sm) minmax(0, 1fr) var(--thumb-w) calc(var(--control-sm) * 3);
   gap: var(--space-3);
   align-items: center;
   height: calc(var(--control-md) + var(--space-2));
@@ -212,7 +194,7 @@
   text-decoration: underline;
   text-decoration-color: var(--line-control);
   text-overflow: ellipsis;
-  text-underline-offset: 2px;
+  text-underline-offset: var(--space-half);
   white-space: nowrap;
 }
 .kd-work-session:focus-visible {
@@ -292,34 +274,8 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.kd-work-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-1) var(--space-4);
-  border-top: var(--rule) solid var(--line);
-  color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-/* The tabs' keys on one line: a key that doesn't fit wraps out of sight whole, and `?` after them lists it. */
-.kd-work-keys {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  min-width: 0;
-  height: calc(1lh + 2 * var(--rule));
-  overflow: hidden;
-}
-.kd-work-keys,
-.kd-work-keys + span {
-  white-space: nowrap;
-}
-.kd-work-foot span {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.kd-work-orphan {
+  padding: var(--space-4);
 }
 @media (max-width: 959px) {
   .kd-work-page {
