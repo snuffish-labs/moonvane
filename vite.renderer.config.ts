@@ -40,6 +40,8 @@ export default defineConfig({
               test: /src[\\/](ui[\\/]components[\\/](Kbd|Button|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names)|shared[\\/](copied|folders|key-map|landing|limits))\.tsx?$/,
               priority: 1,
             },
+            // What every menu and dialog of the first paint starts from, and the Tour's switch too: one file, as above.
+            { name: "primitives", test: /@ui-sdk[\\/].*[\\/](use-primitive|env|sides|popup)\.js$/, priority: 1 },
           ],
         },
       },

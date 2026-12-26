@@ -43,7 +43,8 @@ export type Section = {
   phone?: boolean;
   projects?: boolean;
   keyMap?: boolean;
-  groups: { title: string; rows: Row[] }[];
+  /** `forget`: a button under its rows forgets what the Tour kept. */
+  groups: { title: string; rows: Row[]; forget?: true }[];
 };
 
 export const ON_OFF = [
@@ -83,6 +84,18 @@ export const SECTIONS: Section[] = [
             ],
           },
           { key: "launchAtLogin", label: "Launch at login", note: "Opens MoonVane when you log in.", options: ON_OFF },
+        ],
+      },
+      {
+        title: "Tour",
+        forget: true,
+        rows: [
+          {
+            key: "tourMarks",
+            label: "Mark what you haven't tried",
+            note: "Also marks what is new. Keeps the day you first used each feature, on this computer only.",
+            options: ON_OFF,
+          },
         ],
       },
     ],

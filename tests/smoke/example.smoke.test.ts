@@ -138,7 +138,7 @@ describe("the Tour's example", () => {
     await at("2 of 3").waitFor();
     await page.keyboard.press("ArrowRight");
     await at("3 of 3").waitFor();
-    expect(await page.evaluate("document.activeElement.textContent")).toBe("Undo an answer");
+    expect(await page.evaluate("document.activeElement.textContent")).toMatch(/^Undo an answer/);
     await page.keyboard.press("Escape");
     await page.locator(".kd-tour").waitFor({ state: "detached" });
   });
@@ -327,6 +327,31 @@ describe("the Tour's example", () => {
     expect(await frame.evaluate(inside)).toBe("SecurityError");
     const addresses = page.frames().map((f) => f.url());
     expect(addresses.filter((url) => url.startsWith("app:"))).toEqual(["app://kladler/"]);
+  });
+
+  it("leaves no mark of what is done in it: only what you use yourself is noticed, by its id and the day", async () => {
+    const file = join(profileDir, "tour.json");
+    const tried = (): Record<string, string> => JSON.parse(readFileSync(file, "utf8")).tried;
+    // The Tour played this one above, and closing the Tour made its list known.
+    expect(Object.keys(tried())).not.toContain("undo-an-answer");
+    const { box } = await open();
+    await box.getByText("Refund emails").first().click();
+    await box.getByRole("button", { name: "More", exact: true }).click();
+    await box.getByRole("menuitem", { name: /^History/ }).click();
+    await page.evaluate("document.getElementById('example').remove()");
+    expect(Object.keys(tried())).not.toContain("history");
+
+    await page.locator(".kd-window-main").click();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("my own words");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^History/ }).click();
+    await expect.poll(tried).toMatchObject({ palette: expect.any(String), history: expect.any(String) });
+    const { known, ...rest } = JSON.parse(readFileSync(file, "utf8"));
+    expect(Object.keys(rest)).toEqual(["tried"]);
+    for (const id of [...known, ...Object.keys(rest.tried)]) expect(id).toMatch(/^[a-z0-9-]+$/);
+    for (const day of Object.values(rest.tried)) expect(day).toMatch(/^\d{4}-\d\d-\d\d$/);
   });
 
   it("has no way to main: it sent nothing all along, and every channel refuses it and any other frame", async () => {

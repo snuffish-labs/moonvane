@@ -50,6 +50,7 @@ import type { Limits } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
+import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Workspace } from "../../shared/workspaces.js";
 
 /**
@@ -61,6 +62,8 @@ export type BridgeData = {
   /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
   decisions?: string;
   sessions: SessionInfo[];
+  /** What the Tour marks features by; off without it, as in the example. */
+  tourMarks?: TourMarks;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -303,6 +306,13 @@ export function installBridge(data: BridgeData): void {
     },
     markDone: refused,
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    tour: {
+      marks: (fn) => {
+        fn(data.tourMarks ?? null);
+        return () => undefined;
+      },
+      ...{ tried: refused, closed: async () => undefined, forget: refused },
+    },
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });
       return () => undefined;

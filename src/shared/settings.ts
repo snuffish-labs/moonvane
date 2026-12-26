@@ -272,6 +272,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vimKeys: true,
   modeChip: true,
   listWrap: false,
+  tourMarks: true,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",

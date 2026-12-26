@@ -149,6 +149,7 @@ import { spendFile } from "./sessions/spend.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { TourMarksFile } from "./settings/tour-marks.js";
 import {
   createOpenFileQueue,
   DOCK_RECENT_FOLDERS,
@@ -241,6 +242,12 @@ const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
 const NOTES_CHANGED = "coordinator:notes-changed";
+/** What the Tour marks features by (src/shared/ipc.ts's TourBridge; written in src/preload/preload.cts too). */
+const TOUR_MARKS = "tour:marks";
+const TOUR_CHANGED = "tour:marks-changed";
+const TOUR_TRIED = "tour:tried";
+const TOUR_CLOSED = "tour:closed";
+const TOUR_FORGET = "tour:forget";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
@@ -833,7 +840,12 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   },
   globalShortcut: {
     isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
-    register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+    register: (accelerator, callback) =>
+      globalShortcut.register(accelerator, () => {
+        // The page never hears this key.
+        tourMarks.tried("next-card-from-any-app");
+        callback();
+      }),
   },
   alerts: {
     onMainWindowFocused: () => alerts.onMainWindowFocused(),
@@ -1101,6 +1113,13 @@ const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
+/** What the Tour marks features by: only its own page's channels, below, write it. */
+const tourMarks = new TourMarksFile({
+  file: join(app.getPath("userData"), "tour.json"),
+  on: () => settingsStore.current.tourMarks,
+  changed: (marks) => win?.webContents.send(TOUR_CHANGED, marks),
+  failed: showFailure("MoonVane can't keep what the Tour marks", "saving tour.json"),
+});
 /** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
 const limits = new CoordinatorLimits({
   file: join(app.getPath("userData"), "coordinator-limits.json"),
@@ -1202,17 +1221,19 @@ const landings = new Landings({
     void workLeft.look();
   },
 });
+/** Reads one of the profile's files; one that can't be read is said, with what goes on instead. */
+function load(what: { load: () => void }, file: string, title: string, instead: string): void {
+  try {
+    what.load();
+  } catch (err) {
+    const id = log.error(`reading ${file}`, err);
+    const why = err instanceof Error ? err.message : String(err);
+    reportError(title, withErrorId(`${why}\n\n${instead}`, id));
+  }
+}
+
 /** What you told coordinators and the orders you set, each from its file; one that can't be read starts empty. */
 function loadCoordinators(): void {
-  const load = (what: { load: () => void }, file: string, title: string, instead: string) => {
-    try {
-      what.load();
-    } catch (err) {
-      const id = log.error(`reading ${file}`, err);
-      const why = err instanceof Error ? err.message : String(err);
-      reportError(title, withErrorId(`${why}\n\n${instead}`, id));
-    }
-  };
   load(
     words,
     "coordinators.json",
@@ -1365,6 +1386,7 @@ const settingsStore = new MainSettings({
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
   onSettingsChanged: () => {
+    tourMarks.look();
     alerts.onSettingsChanged();
     keepAwake.look();
     pushSetupChecks();
@@ -1659,6 +1681,12 @@ app.whenReady().then(async () => {
       .start(settingsStore.current.phone)
       .catch((err: unknown) => log.error("taking back the phone's address", err));
     loadCoordinators();
+    load(
+      tourMarks,
+      "tour.json",
+      "MoonVane can't read what the Tour marks",
+      "Every feature counts as not tried until you use it again.",
+    );
     // Before any session comes back: a queued one wants its branch.
     worktrees
       .clearUnfinished()
@@ -1846,6 +1874,10 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    handle(TOUR_MARKS, () => tourMarks.now());
+    handle(TOUR_TRIED, (id) => tourMarks.tried(id));
+    handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
+    handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));

@@ -2628,3 +2628,5 @@ createRoot(root).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+// The Tour marks what you have used, which the first paint needn't wait for.
+requestIdleCallback(() => void import("./tour/noticing.js"));

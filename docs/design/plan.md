@@ -1998,7 +1998,7 @@ is last.
 - ✓ **TR14.** Demonstrations of finding things, Settings and your iPhone
   ([#1764](https://github.com/snuffish-labs/moonvane/issues/1764)).
 
-- **TR15.** Mark what you haven't tried and what is new, board `TR-marks`
+- ✓ **TR15.** Mark what you haven't tried and what is new, board `TR-marks`
   ([#1765](https://github.com/snuffish-labs/moonvane/issues/1765)).
 
 - **TR16.** Every feature demonstrated or explained, and the guide

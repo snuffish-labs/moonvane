@@ -256,6 +256,8 @@ type Props = {
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
   onAction: (action: Action) => Promise<void>;
+  /** Forgets what you have tried, as the Tour marks it. */
+  onForgetTour: () => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
   /** Settings › Phone, which asks main itself. */
@@ -298,6 +300,7 @@ export function SettingsView({
   onRemoveRule,
   onForgetFolder,
   onAction,
+  onForgetTour,
   accounts,
   phone,
   optOut,
@@ -450,6 +453,7 @@ export function SettingsView({
                       onPick={change}
                     />
                   ))}
+                  {g.forget && settings.tourMarks && <ForgetTour onForget={() => shownError(onForgetTour())} />}
                 </div>
               </div>
             ))}
@@ -986,6 +990,28 @@ function KeyControl({ label, value, onPick }: { label: string; value: string; on
         {listening ? "Cancel" : "Change"}
       </button>
     </span>
+  );
+}
+
+/** Forget, under the switch for the Tour's marks. */
+function ForgetTour({ onForget }: { onForget: () => Promise<boolean> }) {
+  const [forgotten, setForgotten] = useState(false);
+  return (
+    <div className="kd-settings-row">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label">What you have tried</span>
+        <span className="kd-settings-note" role="status">
+          {forgotten
+            ? "Forgotten. Every feature counts as not tried again."
+            : "Forget it, and every feature counts as not tried again."}
+        </span>
+      </div>
+      <span className="kd-settings-buttons">
+        <Button variant="secondary" onClick={() => void onForget().then(setForgotten)}>
+          Forget
+        </Button>
+      </span>
+    </div>
   );
 }
 

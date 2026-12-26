@@ -26,6 +26,8 @@ beforeAll(() => {
   };
   // A wide window unless a test says otherwise (the review's layout below 960px, src/renderer/pulls/Narrow.tsx).
   window.matchMedia ??= wideWindow;
+  // jsdom is never idle, so what waits for that stays out of a test.
+  window.requestIdleCallback ??= () => 0;
   document.head.append(
     Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
   );

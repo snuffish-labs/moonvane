@@ -30,6 +30,7 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
       "Everywhere: Open the place where the feature is, in the Tour",
     ],
     ...{ commands: ["tour"], line: ["tour"], views: ["tour"] },
+    settings: ["tourMarks"],
     why: "The Tour shows the list, so whoever reads it is there already.",
   },
 ];

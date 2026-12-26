@@ -344,6 +344,15 @@ In place of a view that failed to draw (boards `F-Failed` and `F-Failed-open`, `
 - The picture is the scene *failed*, the title "History couldn't be shown" in `--text-lg` weight 600, then a line on what still works and Show it again (secondary).
 - *What went wrong*, a ▸ and words in `--text-sm` `--fg-2`, opens under itself: the error's own text in mono `--text-sm` `--fg`, and where the log has it in `--text-sm` `--fg-2`.
 
+### The Tour's marks
+
+In the Tour's list (board `TR-marks`, `src/renderer/tour/TourView.tsx`).
+
+- A `--dot` wide mark stands before each feature's name, `--space-2` from it: filled `--accent` for one you haven't tried,
+  a `--rule` ring in `--fg-3` for one you have, and only its room where nothing tells.
+- NEW is a chip at the row's end, as the example's EXAMPLE is, in `--info` on `--info-surface`.
+- All, Not tried and New are a [segmented control](#settings-row) over the list, as wide as it.
+
 ### The Tour's example
 
 The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/renderer/tour/Example.tsx`).

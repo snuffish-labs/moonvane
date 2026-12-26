@@ -71,6 +71,7 @@ function view(
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
       onAction={onAction}
+      onForgetTour={vi.fn(async () => undefined)}
       accounts={<p>The Azure DevOps sign-in</p>}
       optOut={optOut}
       phone={noPhone}
@@ -121,6 +122,7 @@ describe("Settings", () => {
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
+        onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
@@ -758,6 +760,7 @@ describe("Settings", () => {
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
+        onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
@@ -988,5 +991,29 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
     expect(screen.getByText("Accept recommended option")).toBeTruthy();
     expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
+  });
+
+  it("forgets what the Tour kept, says so, and has nothing to forget while its marks are off", async () => {
+    const onForgetTour = vi.fn(async () => undefined);
+    const shown = (tourMarks: boolean) => (
+      <View
+        {...{ effort: null, accounts: null, optOut: noOptOut, phone: noPhone, projects: [], mac: true }}
+        settings={{ ...snapshot, tourMarks }}
+        onChange={vi.fn(async () => undefined)}
+        onRemoveRule={vi.fn(async () => undefined)}
+        onForgetFolder={vi.fn(async () => undefined)}
+        onAction={vi.fn(async () => undefined)}
+        onForgetTour={onForgetTour}
+        onSetProject={vi.fn(async () => undefined)}
+        onAbout={vi.fn(async () => undefined)}
+        find="tried"
+      />
+    );
+    const { rerender } = render(shown(true));
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    await screen.findByText("Forgotten. Every feature counts as not tried again.");
+    expect(onForgetTour).toHaveBeenCalledOnce();
+    rerender(shown(false));
+    expect(screen.queryByRole("button", { name: "Forget" })).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { Activity, type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
+import { isNoticed } from "../../../src/renderer/tour/marks.js";
 import type { PlaceActs } from "../../../src/renderer/tour/open-place.js";
 import { TOUR_START } from "../../../src/renderer/tour/place.js";
 import { TourView } from "../../../src/renderer/tour/TourView.js";
@@ -11,11 +12,26 @@ import { moved, START, type To } from "../../../src/renderer/window/route.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
+import type { TourMarks } from "../../../src/shared/tour-marks.js";
 
-afterEach(cleanup);
+/** What main says of the Tour's marks; off unless a test sets it. */
+let marks: TourMarks | null = null;
+const closed = vi.fn(async (_ids: string[]) => undefined);
+const tour = {
+  marks: (fn: (marks: TourMarks | null) => void) => {
+    fn(marks);
+    return () => undefined;
+  },
+  closed,
+};
+afterEach(() => {
+  cleanup();
+  marks = null;
+  closed.mockClear();
+});
 // The example is in example.test.tsx: here its frame only has to stand there.
 beforeAll(() => {
-  Object.assign(window, { moonvane: { settings: { onChange: () => () => undefined } } });
+  Object.assign(window, { moonvane: { settings: { onChange: () => () => undefined }, tour } });
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal(
     "ResizeObserver",
@@ -282,5 +298,79 @@ describe("Open, on a feature's page", () => {
     press("Enter");
     expect(step()).toBe("2 of 3");
     expect(fact("Way in")).toBeUndefined();
+  });
+});
+
+describe("the Tour's marks", () => {
+  const all = FEATURE_GROUPS.flatMap((g) => g.features);
+  const count = () => document.querySelector(".kd-tour-count")?.textContent;
+  const choose = (name: string) => fireEvent.click(within(list()).getByRole("radio", { name }));
+  const rows = () => [...list().querySelectorAll(".kd-tour-feature")].map((b) => b.textContent);
+
+  it("marks what you haven't tried and what is new, and leaves only those when asked", () => {
+    const known = all.map((f) => f.id).filter((id) => id !== "zoom" && id !== "earlier");
+    marks = { tried: { "the-queue": "2026-12-26", zoom: "2026-12-26" }, known };
+    show("undo-an-answer");
+    const untried = all.filter((f) => isNoticed(f) && !["the-queue", "zoom"].includes(f.id)).length;
+    expect(count()).toBe(`${all.length} features · ${untried} not tried`);
+    expect(document.querySelector(".kd-tour-meta")?.textContent).toBe("Needs you · U · you haven't tried it");
+    const mark = (name: RegExp) =>
+      within(list()).getByRole("button", { name }).querySelector(".kd-tour-tried")?.getAttribute("data-tried");
+    expect([mark(/^The queue$/), mark(/^Undo an answer, not tried$/)]).toEqual(["true", "false"]);
+
+    choose("New");
+    expect(rows()).toEqual(["Earlier: what left the queue, not triedNew"]);
+    expect(count()).toBe(`2 of ${all.length} features · ${untried} not tried`);
+    choose("Not tried");
+    expect(rows()).not.toContain("The queue");
+    expect(count()).toBe(`${untried} of ${all.length} features · ${untried} not tried`);
+    choose("All");
+    expect(rows()).toContain("The queue");
+  });
+
+  it("has nothing new the first time, says so, and knows the whole list once it closes", () => {
+    marks = { tried: {}, known: null };
+    show();
+    choose("New");
+    expect(rows()).toEqual([]);
+    expect(list().textContent).toContain("Nothing is new since you last closed the Tour.");
+    expect(closed).not.toHaveBeenCalled();
+    cleanup();
+    expect(closed).toHaveBeenCalledExactlyOnceWith(all.map((f) => f.id));
+  });
+
+  it("keeps what is new while the Tour waits behind Settings, and says when the switch hides what a search finds", () => {
+    marks = { tried: {}, known: [] };
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Tour
+          {...{ feature: null, onBack: vi.fn(), onShown: vi.fn(), mac: true, keys: DEFAULT_KEY_MAP }}
+          acts={{ go: vi.fn(), sessions: [], visited: [], openHome: vi.fn(), setOverlay: vi.fn() }}
+        />
+      </Activity>
+    );
+    const { rerender, unmount } = render(page("visible"));
+    rerender(page("hidden"));
+    expect(closed).not.toHaveBeenCalled();
+    marks = { tried: {}, known: all.map((f) => f.id) };
+    rerender(page("visible"));
+    choose("New");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zoom" } });
+    expect(list().textContent).toContain("No feature matches “zoom” under New.");
+    unmount();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it("puts no mark on what nothing can notice", () => {
+    marks = { tried: {}, known: null };
+    show("empty-states");
+    expect(list().querySelector('[aria-current="page"] .kd-tour-tried')?.hasAttribute("data-tried")).toBe(false);
+    expect(document.querySelector(".kd-tour-meta")?.textContent).not.toContain("tried");
+  });
+
+  it("is as before while Settings has them off", () => {
+    show();
+    expect(count()).toBe(`${all.length} features`);
+    expect(list().querySelector(".kd-tour-tried, [role=radio]")).toBeNull();
   });
 });

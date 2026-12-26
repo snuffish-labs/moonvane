@@ -70,6 +70,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
 
+- **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
+
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
@@ -796,6 +798,12 @@ them stays mounted in a hidden `Activity`, so it is as you left it and hears no 
 `behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain
 data that [`reference/features.md`](reference/features.md) is compared with, and `open-place.ts` takes you from a feature
 to its view.
+
+Once the window stands, `noticing.ts` loads beside it and listens to its keys and clicks, before the app hears them. `uses.ts` has each
+feature's keys and controls, and a command or a row of Settings counts for the feature that claims it in `features/`. A key counts only when the
+app acted on it. The page hands main the feature's id the first time and nothing else; `TourMarksFile` takes only what an id
+can be, adds the day and keeps it in `tour.json`. With the setting `tourMarks` off nobody listens and there is no file. The
+Tour's own keys don't count, and the example is a page of its own whose bridge has the marks off.
 
 Of a session the route says what stands over its chat (its Review tab, or your own pull request), a coordinator's page,
 and what to do on the way in, `land`: put the caret in the message box, go to what was decided, or have the review show

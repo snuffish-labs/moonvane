@@ -4,6 +4,9 @@ import type { Page } from "playwright-core";
 import { describe, it } from "vitest";
 import { start, waiting } from "../../src/renderer/example/demo-data.js";
 import { settings } from "../../src/renderer/example/settings-data.js";
+import { FEATURE_GROUPS } from "../../src/renderer/tour/features/index.js";
+import { NEEDS_YOU } from "../../src/renderer/tour/features/needs-you.js";
+import { isNoticed } from "../../src/renderer/tour/marks.js";
 import { builtPages } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { pickMore } from "./more.js";
@@ -22,6 +25,22 @@ async function compare(page: Page, name: string) {
   const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`) });
   await sideBySide(page, name, readFileSync(resolve(boards, `${name}.png`)), build, resolve(out, `${name}.png`));
 }
+
+const features = FEATURE_GROUPS.flatMap((g) => g.features);
+const needsYou = ["the-queue", "filter-what-waits", "answer-with-keys", "next-card", "comments-on-your-pull-requests"];
+/** As the board has them: these of Needs you and some of the rest tried, 148 not, and one new. */
+const tourMarks = {
+  tried: Object.fromEntries(
+    [
+      ...needsYou,
+      ...features
+        .filter((f) => isNoticed(f) && !NEEDS_YOU.features.includes(f))
+        .slice(0, features.filter(isNoticed).length - 148 - needsYou.length)
+        .map((f) => f.id),
+    ].map((id) => [id, "2026-12-26"]),
+  ),
+  known: features.map((f) => f.id).filter((id) => id !== "earlier"),
+};
 
 describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
   it("has its way in in the sidebar, as TR-entry has it", async () => {
@@ -56,9 +75,10 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
 
   it.each([
     { board: "TR-play", group: /^Needs you/, feature: "Undo an answer", step: 3, of: 3 },
+    { board: "TR-marks", group: /^Needs you/, feature: "Undo an answer", step: 3, of: 3, marked: { tourMarks } },
     { board: "TR-coordinator", group: /^Coordinator/, feature: "Its proposal of sessions", step: 1, of: 4 },
-  ])("plays $feature, as $board has it", async ({ board, group, feature, step, of }) => {
-    const page = await open(mode, "mac", { ...start, waiting, settings });
+  ])("plays $feature, as $board has it", async ({ board, group, feature, step, of, marked }) => {
+    const page = await open(mode, "mac", { ...start, waiting, settings, ...marked });
     await page.keyboard.press("Meta+1");
     await pickMore(page, "Tour");
     await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();

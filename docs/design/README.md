@@ -244,7 +244,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Tour.** Boards: `TR-entry`, `TR-listed`, `TR-find`, `TR-play`, `TR-coordinator` and `TR-marks` (in
   [`boards`](boards)). Every feature MoonVane has, for finding those you don't know of. Planned as TR
-  ([plan](plan.md#tr--tour)); the example doesn't play demonstrations yet, and marks for what is new or not tried aren't built. Opened with F1, Tour
+  ([plan](plan.md#tr--tour)). Opened with F1, Tour
   in More at the sidebar's foot, `:tour`, *Open the Tour* in ⌘K or Help › Tour, which also works with the window closed.
 
   - *Its list* stands in the sidebar's place as Settings' sections do, under **Back to your sessions** (Esc), a find
@@ -256,6 +256,14 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     count their matches, the line over them says "3 of 233 features", and the first match is picked and shown. With no
     match, "No feature matches “x”." stands in the list's place. Esc empties the box, again leaves it, and then leaves
     the Tour. ⌘K lists the features too, and ↵ there opens the Tour on one.
+
+  - *Marks.* A filled dot stands before a feature you haven't tried, a ring before one you have, and a NEW chip after one
+    that wasn't in the list the last time you closed the Tour; the first time, nothing is new. All, Not tried or New over
+    the list leaves only those, the line under it adds "148 not tried", and a feature's line adds "you haven't tried it".
+    You have tried a feature once you used it for real: its key, its command, its row in Settings or its control. Playing
+    its demonstration doesn't count. A feature that only shows, or that is outside the window, has no dot and isn't
+    counted, since nothing tells that you used it. Settings › General › *Mark what you haven't tried*, on from the start,
+    turns the marks off, and **Forget** under it starts over. What is kept is a day per feature, on this computer.
 
   - *A feature's page* has its name, its group and keys, and what it does. One that isn't demonstrated has rows under it
     with the way in, what it needs and why it has no demonstration. The keys are this computer's, and the leader, hint and command line keys are

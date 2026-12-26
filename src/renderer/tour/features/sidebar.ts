@@ -259,7 +259,11 @@ export const SIDEBAR: FeatureGroup = {
             does: [{ point: "Refund emails +1" }],
             shows: "Drag onto a pane to place it",
           },
-          { says: "A click opens the one you want.", does: [{ click: "Gift cards" }], shows: "Gift cards +1" },
+          {
+            says: "A click opens the one you want.",
+            does: [{ click: "Gift cards", in: "Sessions" }],
+            shows: "Gift cards +1",
+          },
         ],
       },
     },

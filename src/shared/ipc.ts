@@ -106,6 +106,7 @@ import type { PhoneState } from "./phone.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
+import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
@@ -458,6 +459,21 @@ export type PlanBridge = {
   unqueued(id: string, text: string): Promise<void>;
 };
 
+/** What the Tour marks features by (plan TR15). Main keeps it in the profile and sends it nowhere. */
+interface TourBridge {
+  /**
+   * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
+   * after each change, until the returned function is called.
+   */
+  marks(fn: (marks: TourMarks | null) => void, onError: (err: Error) => void): () => void;
+  /** You used the feature with this id for real. */
+  tried(id: string): Promise<void>;
+  /** You closed the Tour, whose list held the features with these ids. */
+  closed(ids: string[]): Promise<void>;
+  /** Settings' Forget: removes the file. */
+  forget(): Promise<void>;
+}
+
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
 interface CloudBridge {
   /**
@@ -650,6 +666,7 @@ export type MoonVaneBridge = {
   folderAt(cwd: string): Promise<SessionFolder>;
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
+  tour: TourBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

@@ -1,6 +1,7 @@
 // The Tour (plan TR3, boards TR-*): every feature in groups in the sidebar's place, and the picked feature's page in the
 // rest of the window: what it does, where to find it, and a button to where it is.
 
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
@@ -11,12 +12,26 @@ import type { Demonstration } from "./features/demonstration.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
 import { FEATURE_GROUPS } from "./features/index.js";
 import { detailOf, findFeatures } from "./find-features.js";
+import { type Mark, markOf, onlyShown, type Show, useMarks } from "./marks.js";
 import { type PlaceActs, placeAt } from "./open-place.js";
 import type { TourAt } from "./place.js";
 import { usePlay } from "./play.js";
 import "./tour.css";
 
 const FEATURES = FEATURE_GROUPS.flatMap((group) => group.features.map((feature) => ({ feature, group })));
+
+const SHOWS: { show: Show; label: string; none: string }[] = [
+  { show: "all", label: "All", none: "" },
+  { show: "untried", label: "Not tried", none: "You have tried every feature." },
+  { show: "new", label: "New", none: "Nothing is new since you last closed the Tour." },
+];
+
+/** Why the list is empty. `hidden`: the search finds some that the switch leaves out. */
+function noneOf(query: string, show: Show, hidden: boolean): string | undefined {
+  const { label, none } = SHOWS.find((s) => s.show === show) ?? {};
+  if (!query) return none;
+  return hidden ? `No feature matches “${query}” under ${label}.` : `No feature matches “${query}”.`;
+}
 
 /** The feature shown: the one asked for, else the list's first. */
 function pickedIn(id: string | null): { feature: Feature; group: FeatureGroup } {
@@ -49,19 +64,27 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   const name = say(feature.name);
   const search = useRef<HTMLInputElement>(null);
   const finding = at.query.trim() !== "";
-  const groups = findFeatures(at.query, say);
+  const list = useRef<HTMLElement>(null);
+  const { marks, error } = useMarks(list);
+  const [show, setShow] = useState<Show>("all");
+  const all = findFeatures(at.query, say);
+  const groups = onlyShown(all, show, marks);
   const found = groups.reduce((n, g) => n + g.features.length, 0);
+  const untried = marks && FEATURES.filter((f) => markOf(f.feature, marks).tried === false).length;
   // One group is open at a time: the picked feature's, until you open or close one. A search opens all it finds.
   const [open, setOpen] = useState<{ group: string | null; for: string }>({ group: group.name, for: feature.id });
   if (open.for !== feature.id) setOpen({ group: group.name, for: feature.id });
+  // The first group is open when the open one has nothing of what the switch shows.
+  const opened = open.group === null || groups.some((g) => g.name === open.group) ? open.group : groups[0]?.name;
   /** The first match is picked as you type. */
   const find = (query: string) => {
-    const [first] = query.trim() ? findFeatures(query, say) : [];
+    const [first] = query.trim() ? onlyShown(findFeatures(query, say), show, marks) : [];
     onAt((was) => ({ query, feature: first?.features[0]?.id ?? was.feature }));
   };
   const place = feature.place && placeAt(feature.place, acts, onBack);
 
-  const page = { feature, group: group.name, name, say, keys, place };
+  const mark = marks && markOf(feature, marks);
+  const page = { feature, group: group.name, name, say, keys, place, untried: mark?.tried === false };
 
   useEffect(() => onShown(name), [onShown, name]);
   useEffect(() => {
@@ -87,7 +110,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
 
   return (
     <div className="kd-tour">
-      <nav className="kd-tour-nav" aria-label="Features" data-nav-list=".kd-tour-group, .kd-tour-feature">
+      <nav ref={list} className="kd-tour-nav" aria-label="Features" data-nav-list=".kd-tour-group, .kd-tour-feature">
         <Button variant="secondary" kbd="Esc" onClick={onBack}>
           Back to your sessions
         </Button>
@@ -108,16 +131,39 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           />
           <Kbd keys={modKey(mac, "F")} />
         </div>
+        {marks && (
+          <RadioGroup
+            className="kd-segmented kd-tour-show"
+            aria-label="Show"
+            value={show}
+            onValueChange={(v) => setShow(SHOWS.find((s) => s.show === v)?.show ?? "all")}
+          >
+            {SHOWS.map((s) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+              <label key={s.show} className="kd-segment">
+                <Radio value={s.show} className="kd-sr-only" />
+                {s.label}
+              </label>
+            ))}
+          </RadioGroup>
+        )}
         <p className="kd-tour-count">
-          {finding && `${found} of `}
+          {(finding || groups !== all) && `${found} of `}
           {FEATURES.length} features
+          {untried !== null && ` · ${untried} not tried`}
         </p>
-        {found === 0 && <p className="kd-tour-none">No feature matches “{at.query.trim()}”.</p>}
+        {error && (
+          <p className="kd-tour-none" role="alert">
+            Couldn't read what you have tried: {error}
+          </p>
+        )}
+        {found === 0 && <p className="kd-tour-none">{noneOf(at.query.trim(), show, all.length > 0)}</p>}
         {groups.map((g) => (
           <Group
             key={g.name}
             group={g}
-            open={finding || open.group === g.name}
+            open={finding || opened === g.name}
+            markOf={(f) => marks && markOf(f, marks)}
             picked={g.name === group.name ? feature.id : null}
             say={say}
             onOpen={finding ? null : (to) => setOpen({ group: to ? g.name : null, for: feature.id })}
@@ -143,10 +189,20 @@ type PageProps = {
   say: (text: string) => string;
   keys: KeyMap;
   place: { name: string; open: () => void } | undefined;
+  /** You haven't used it yet, as far as MoonVane can tell. */
+  untried: boolean;
 };
 
 /** The top of a feature's page: its name, its group and keys, its buttons, and what it does. */
-function Head({ feature, group, name, say, place, children }: Omit<PageProps, "keys"> & { children?: ReactNode }) {
+function Head({
+  feature,
+  group,
+  name,
+  say,
+  place,
+  untried,
+  children,
+}: Omit<PageProps, "keys"> & { children?: ReactNode }) {
   return (
     <>
       <header className="kd-tour-head">
@@ -155,6 +211,7 @@ function Head({ feature, group, name, say, place, children }: Omit<PageProps, "k
           <p className="kd-tour-meta">
             {detailOf(feature, group, say)}
             {feature.noDemonstration && " · no demonstration"}
+            {untried && " · you haven't tried it"}
           </p>
         </div>
         <div className="kd-tour-acts">
@@ -236,11 +293,13 @@ function Group(props: {
   /** The picked feature's id, where it is one of these. */
   picked: string | null;
   say: (text: string) => string;
+  /** Null while Settings has the marks off. */
+  markOf: (feature: Feature) => Mark | null;
   /** Null while a search keeps every group it finds open. */
   onOpen: ((open: boolean) => void) | null;
   onPick: (id: string) => void;
 }) {
-  const { group, open, picked, say, onOpen, onPick } = props;
+  const { group, open, picked, say, markOf, onOpen, onPick } = props;
   return (
     <>
       <button
@@ -259,19 +318,25 @@ function Group(props: {
         <span className="kd-tour-number">{group.features.length}</span>
       </button>
       {open &&
-        group.features.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className="kd-tour-feature"
-            aria-current={f.id === picked ? "page" : undefined}
-            data-view-focus={f.id === picked || undefined}
-            title={say(f.name)}
-            onClick={() => onPick(f.id)}
-          >
-            <span className="kd-tour-label">{say(f.name)}</span>
-          </button>
-        ))}
+        group.features.map((f) => {
+          const mark = markOf(f);
+          return (
+            <button
+              key={f.id}
+              type="button"
+              className="kd-tour-feature"
+              aria-current={f.id === picked ? "page" : undefined}
+              data-view-focus={f.id === picked || undefined}
+              title={say(f.name)}
+              onClick={() => onPick(f.id)}
+            >
+              {mark && <span className="kd-tour-tried" data-tried={mark.tried ?? undefined} />}
+              <span className="kd-tour-label">{say(f.name)}</span>
+              {mark?.tried === false && <span className="kd-sr-only">, not tried</span>}
+              {mark?.isNew && <span className="kd-tour-new">New</span>}
+            </button>
+          );
+        })}
     </>
   );
 }

@@ -102,7 +102,7 @@ export const COORDINATOR: FeatureGroup = {
           },
           {
             says: "Click one to open it. It starts with the brief the coordinator gave it, in a worktree of its own.",
-            does: [{ click: "#4211 Date filter" }],
+            does: [{ click: "#4211 Date filter", in: "Sessions" }],
             shows: "Coordinator · brief",
           },
           {
@@ -420,8 +420,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "The coordinator has a question",
           },
           {
-            says: "1 picks the first answer and ⌘↵ sends it. The coordinator tells the session that gives way.",
-            does: [{ press: "1 ⌘↵" }, { happens: "It tells #4215" }],
+            says: "In the message box, 1 picks the first answer and ⌘↵ sends it. The coordinator tells the session that gives way.",
+            does: [{ press: "⌘L 1 ⌘↵" }, { happens: "It tells #4215" }],
             shows: "Told #4215 to rebase on #4220's branch.",
           },
         ],

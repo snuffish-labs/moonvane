@@ -1,10 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Browser, chromium } from "playwright-core";
-import { preview } from "vite";
+import { build, preview } from "vite";
 import { afterAll, beforeAll, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import type { FeatureGroup } from "../../src/renderer/tour/features/feature.js";
+import { isNoticed } from "../../src/renderer/tour/marks.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
@@ -22,6 +23,34 @@ const COMPUTERS = {
   Linux: { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", viewport: { width: 960, height: 560 } },
 };
 
+/** Features whose demonstration says how to use them, or shows what they do, and leaves the use itself to you. */
+const ONLY_TOLD = [
+  ...["at-the-limit", "attach-files", "comments-on-your-pull-requests", "context-meter", "earlier"],
+  ...["mode-chip", "panes", "setup-checks", "undo-an-answer"],
+];
+
+/**
+ * What the Tour notices you use a feature with (`src/renderer/tour/notice.ts`), as a script for the example's page, which
+ * says each id on the console. The app never notices anything there: here it proves that the keys and controls that the
+ * demonstration uses are the ones that are noticed.
+ */
+async function noticing(): Promise<string> {
+  const entry = resolve(root, "src", "renderer", "tour", "notice.ts");
+  const built = await build({
+    ...{ configFile: false, logLevel: "error", root },
+    build: {
+      write: false,
+      lib: { entry, name: "tour", formats: ["iife"] },
+      rollupOptions: { output: { codeSplitting: false } },
+    },
+  });
+  const [out] = Array.isArray(built) ? built : [built];
+  if (!out || !("output" in out)) throw new Error("Vite built no script");
+  return `${out.output[0].code};
+    if (location.protocol === "example:" || window !== top)
+      tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEY_MAP)}), used: (id) => console.info("used " + id) });`;
+}
+
 /**
  * Plays every demonstration of a group to its last step, in the example as the Tour frames it. Each step fails when what
  * it says must show doesn't, so a key that was rebound or a button that was renamed fails here, by the feature. Every
@@ -31,6 +60,7 @@ export function playsAll(group: FeatureGroup): void {
   let server: Awaited<ReturnType<typeof preview>>;
   let browser: Browser;
   let url: string;
+  let notices: string;
 
   beforeAll(async () => {
     server = await preview({
@@ -40,6 +70,7 @@ export function playsAll(group: FeatureGroup): void {
     const local = server.resolvedUrls?.local[0];
     if (!local) throw new Error("vite preview printed no local URL");
     url = local;
+    notices = await noticing();
     browser = await chromium.launch({
       args: [FOCUS_RULE],
       ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
@@ -52,20 +83,23 @@ export function playsAll(group: FeatureGroup): void {
     await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
   });
 
-  const demonstrated = group.features.flatMap(({ id, demonstration }) =>
-    demonstration ? [{ id, steps: demonstration.steps.length }] : [],
+  const demonstrated = group.features.flatMap((feature) =>
+    feature.demonstration ? [{ id: feature.id, feature, steps: feature.demonstration.steps.length }] : [],
   );
   // The keys are written and pressed in another way off a Mac.
   const played = Object.entries(COMPUTERS).flatMap(([on, computer]) =>
     demonstrated.map((one) => ({ ...one, on, computer })),
   );
-  it.for(played)("$id, on $on", async ({ id, steps, on, computer }, { expect }) => {
+  it.for(played)("$id, on $on", async ({ id, feature, steps, on, computer }, { expect }) => {
     const page = await browser.newPage({
       ...computer,
       ...{ colorScheme: "dark", reducedMotion: "reduce" },
     });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
+    const used = new Set<string>();
+    page.on("console", (said) => said.text().startsWith("used ") && used.add(said.text().slice(5)));
+    await page.addInitScript(notices);
     await installAtTop(page, railData(3));
     await page.goto(url);
     await windowReady(page);
@@ -103,6 +137,9 @@ export function playsAll(group: FeatureGroup): void {
     expect(await page.evaluate("document.activeElement.id")).not.toBe("example");
     if (on === "Mac") await page.screenshot({ path: resolve(shots, `${id}.png`) });
     expect(errors).toEqual([]);
+    // It shows how to use the feature, so the Tour would have noticed it.
+    const isUsed = isNoticed(feature) && !ONLY_TOLD.includes(id);
+    expect({ [id]: used.has(id) }, `noticed only ${[...used].join(", ")}`).toEqual({ [id]: isUsed });
     await page.close();
   });
 }
