@@ -12,3 +12,8 @@ export function plainText(markdown: string): string {
     .replace(/`([^`\n]+)`/g, "$1")
     .trim();
 }
+
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+/** The first sentence of plain text. */
+export const firstSentence = (text: string): string => [...sentences.segment(text)][0]?.segment.trim() ?? text;

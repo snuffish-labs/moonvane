@@ -36,7 +36,13 @@ import {
   homeApart,
   homeWorking,
 } from "../../src/renderer/example/cloud-csv-data.js";
-import { cloudAsks, cloudRow, csvPushed, linterDone } from "../../src/renderer/example/cloud-data.js";
+import {
+  cloudAsks,
+  cloudAsksAtLength,
+  cloudRow,
+  csvPushed,
+  linterDone,
+} from "../../src/renderer/example/cloud-data.js";
 import {
   allFourDone,
   allFourLanded,
@@ -794,6 +800,7 @@ const OPENED_AT: Record<string, number> = {
   ...{
     "CL-home-working": clockAt(9, 16),
     "CL-remove": clockAt(9, 16),
+    "CL-words": clockAt(9, 20),
     "CL-home-asks": clockAt(9, 20),
     "CL-home-apart": clockAt(10, 10),
   },
@@ -1073,6 +1080,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: homeApart,
+  },
+  {
+    board: "CL-words",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("table").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: cloudAsksAtLength,
   },
   {
     board: "CL-remove",

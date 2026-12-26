@@ -11,6 +11,7 @@ import { cloudEnded, cloudSaid, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { ReplyMarkdown } from "../chat/Markdown.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
@@ -18,6 +19,7 @@ import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import "../chat/ended.css";
 import "../chat/receipt.css";
+import { cloudHeadline } from "./headline.js";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
@@ -164,21 +166,19 @@ function WorkRead({ work }: { work: ReturnType<typeof useWork> }) {
 }
 
 /**
- * What stands large over the branch: Claude's words while it asks you or says it is done, their first paragraph as the
- * headline, else the newest commit.
+ * What stands large over the branch: Claude's first sentence while it asks you or says it is done, with the rest under
+ * it, else the newest commit.
  */
 function headlineOf(session: CloudRow & { pushed: NonNullable<CloudRow["pushed"]> }, now: number) {
   const { pushed } = session;
   const said = cloudSaid(session);
-  const [first = "", ...rest] = said ? said.text.split(/\n\s*\n/) : [];
-  if (!said || first === "")
-    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, more: "" };
+  if (!said || said.text.trim() === "")
+    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, rest: "" };
   return {
-    title: first,
+    ...cloudHeadline(said),
     from: said.pull
       ? `Claude’s comment on ${said.pull.draft ? "draft " : ""}pull request ${said.pull.number}, ${clockTime(said.at, now)}.`
       : `From Claude’s newest commit, pushed at ${clockTime(said.at, now)}.`,
-    more: rest.join("\n\n"),
   };
 }
 
@@ -351,7 +351,7 @@ function OnHost(props: CloudViewProps) {
   const band = bandOf(props);
   const work = useWork(props);
   if (pushed) {
-    const { title, from, more } = headlineOf({ ...session, pushed }, now);
+    const { title, from, rest } = headlineOf({ ...session, pushed }, now);
     const over = cloudEnded(session) !== null || cloudSaid(session)?.what === "done";
     return (
       <div className="kd-turn-claude">
@@ -359,7 +359,13 @@ function OnHost(props: CloudViewProps) {
         <div className="kd-result">
           <h4>{title}</h4>
         </div>
-        {more && <p className="kd-cloud-more">{more}</p>}
+        {rest && (
+          <div className="kd-reply">
+            <div className="kd-msg kd-read">
+              <ReplyMarkdown source={rest} />
+            </div>
+          </div>
+        )}
         <p className="kd-under-caption">{from}</p>
         {band}
         <WorkRead work={work} />

@@ -129,4 +129,42 @@ describe("OpenCloud and CloudView (CS7)", () => {
     expect(scrolled.mock.contexts).toEqual([screen.getByRole("group", { name: "Remove the row" })]);
     scrolled.mockRestore();
   });
+
+  it("shows Claude's question as a headline over the rest of it, formatted (plan CF13)", () => {
+    const text =
+      "**Include `archived` reports?** They are *40%* of the rows.\n\n- With them: larger\n- Without: as the PDF";
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true };
+    const view = (said: string) => (
+      <CloudView
+        session={{ ...row, pull: { ...pull, said: { what: "asks", text: said, at: 1_200 } } }}
+        now={2_000}
+        onReview={null}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        onHome={vi.fn()}
+        asks={null}
+        keys={true}
+        onNotNow={vi.fn()}
+        bringing={false}
+        onShowLocal={null}
+        readWork={async () => null}
+        onOpenPull={vi.fn()}
+        onNewPull={vi.fn()}
+        onCheck={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(text));
+    expect(screen.getByRole("heading", { name: "Include archived reports?" })).toBeTruthy();
+    expect(screen.getByText("40%").tagName).toBe("EM");
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "With them: larger",
+      "Without: as the PDF",
+    ]);
+
+    // One long sentence would fill the view.
+    const long = `Should ${"every one of the reports and ".repeat(8)}the rest be in?`;
+    rerender(view(long));
+    expect(screen.getByRole("heading", { name: "Claude waits for you." })).toBeTruthy();
+    expect(screen.getByText(long).tagName).toBe("P");
+  });
 });
