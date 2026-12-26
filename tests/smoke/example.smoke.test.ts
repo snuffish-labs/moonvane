@@ -36,7 +36,7 @@ const show: Show = {
 };
 
 /** Puts an example in the window, as the Tour does, and answers once it has said something. */
-async function open(place = exampleFor({ protocol: "app:", hostname: "kladler", port: "" })) {
+async function open(place = exampleFor({ protocol: "app:", hostname: "kladler", port: "" }), asked: Show = show) {
   // String scripts: tests typecheck without the DOM lib.
   await page.evaluate(`{
     document.getElementById("example")?.remove();
@@ -44,7 +44,7 @@ async function open(place = exampleFor({ protocol: "app:", hostname: "kladler", 
     const frame = document.createElement("iframe");
     Object.assign(frame, { id: "example", title: "Example", src: ${JSON.stringify(place.src)} });
     frame.style.cssText = "position:fixed;top:40px;right:0;width:1100px;height:760px;z-index:9999;border:0";
-    frame.onload = () => frame.contentWindow.postMessage(${JSON.stringify(show)}, ${JSON.stringify(place.origin)});
+    frame.onload = () => frame.contentWindow.postMessage(${JSON.stringify(asked)}, ${JSON.stringify(place.origin)});
     window.onmessage = (e) => e.source === frame.contentWindow && answers.push([e.origin, e.data]);
     document.body.append(frame);
   }`);
@@ -186,6 +186,38 @@ describe("the Tour's example", () => {
     expect(await again.frame.evaluate("localStorage.getItem('mark')")).toBeNull();
     const next = await open();
     expect(await next.frame.evaluate("localStorage.getItem('mark')")).toBeNull();
+  });
+
+  it("changes its own settings and never yours, and keeps them when the Tour says how the window looks", async () => {
+    const file = join(profileDir, "settings.json");
+    const drawn =
+      "[document.documentElement.style.colorScheme, getComputedStyle(document.body).backgroundColor].join()";
+    const yours = async () => [readFileSync(file, "utf8"), await page.evaluate(drawn)];
+    const before = await yours();
+    // It picks Latte, then Mocha, then goes back to Latte with the moon.
+    const picks = { ...show, feature: "light-or-dark", step: 4 };
+    const { place, frame } = await open(undefined, picks);
+    expect(await page.evaluate("answers")).toEqual([
+      [place.origin, { type: "there", feature: picks.feature, step: 4 }],
+    ]);
+    expect(await frame.evaluate("document.documentElement.style.colorScheme")).toBe("light");
+    expect(await yours()).toEqual(before);
+
+    const dark = { ...picks, look: { ...look, theme: "mocha" } };
+    await page.evaluate(
+      `document.getElementById("example").contentWindow.postMessage(${JSON.stringify(dark)}, ${JSON.stringify(place.origin)})`,
+    );
+    await expect.poll(() => page.evaluate("answers.length")).toBe(2);
+    expect(await frame.evaluate("document.documentElement.style.colorScheme")).toBe("light");
+  });
+
+  it.each([
+    ["phone-notifications", 3],
+    ["write-from-the-phone", 3],
+    ["send-feedback", 3],
+  ])("plays %s, which needs a network or a picture of the window, without either", async (feature, step) => {
+    const { place } = await open(undefined, { ...show, feature, step });
+    expect(await page.evaluate("answers")).toEqual([[place.origin, { type: "there", feature, step }]]);
   });
 
   it("takes the keyboard only when you press in it, and gives it back on your Esc and no other", async () => {

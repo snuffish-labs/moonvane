@@ -4,6 +4,7 @@ const DEVOPS = "An Azure DevOps sign-in.";
 
 export const PULLS: FeatureGroup = {
   name: "Pull requests",
+  starts: async () => (await import("../../example/starts/pulls.js")).starts,
   features: [
     {
       id: "pull-request-list",
@@ -17,6 +18,22 @@ export const PULLS: FeatureGroup = {
       line: ["pulls"],
       views: ["pulls"],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          { says: "You are in a session.", does: [], shows: "Say why in the refund email" },
+          {
+            says: "⇧⌘P shows the pull requests. The top line says which to review next.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "Review Mikael's order history next.",
+          },
+          {
+            says: "Yours come after, each with why. What waits for others is folded until you click it.",
+            does: [{ click: "6 waiting for others" }],
+            shows: "Elif has 2 comments from you",
+          },
+        ],
+      },
     },
     {
       id: "claudes-first-read",
@@ -25,6 +42,21 @@ export const PULLS: FeatureGroup = {
       wayIn: "The end of a teammate's row; point at the bars.",
       needs: `${DEVOPS.slice(0, -1)}, and Claude allowed to read the code.`,
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "Claude has read each one that waits for you. Its row ends with how long a review takes.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "28 min",
+          },
+          {
+            says: "Red bars mean a likely bug. Pick the row to read what Claude found.",
+            does: [{ click: "Checkout: retry failed card payments" }],
+            shows: "Likely bug:",
+          },
+        ],
+      },
     },
     {
       id: "pull-request-beside-the-list",
@@ -35,6 +67,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Open the row or folded group, or close the row, then fold its group"],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "The first one that waits for you is open already.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "The order history loads 20 orders at a time",
+          },
+          {
+            says: "Click another to read what it does, how it stands and what to read first.",
+            does: [{ click: "Checkout: retry failed card payments" }],
+            shows: "Cards declined for a temporary reason are tried again",
+          },
+          {
+            says: "On one of yours it says what is in the way, and what Claude can do about it.",
+            does: [{ click: "Checkout: keep the cart when the session expires" }],
+            shows: "Claude works on your branch.",
+          },
+        ],
+      },
     },
     {
       id: "pull-request-to-its-work-item",
@@ -58,6 +110,28 @@ export const PULLS: FeatureGroup = {
         "PRs: Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears",
       ],
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          { says: "The list goes by what's next.", does: [{ press: "⇧⌘P" }], shows: "Yours, needs you" },
+          {
+            says: "Press / and type a part of a title, a number or a person.",
+            does: [{ press: "/" }, { write: "ledger" }],
+            shows: "2 of",
+          },
+          { says: "Esc brings the whole list back.", does: [{ press: "Esc" }], shows: "Yours, needs you" },
+          {
+            says: "V opens View, where you group and sort the list and leave things out.",
+            does: [{ press: "V" }],
+            shows: "Sort inside a group",
+          },
+          {
+            says: "Pick Repository and each repository has a group of its own.",
+            does: [{ click: "Repository", in: "View" }],
+            shows: { picked: "Repository" },
+          },
+        ],
+      },
     },
     {
       id: "next-to-review",
@@ -71,6 +145,26 @@ export const PULLS: FeatureGroup = {
         "PRs: Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed",
       ],
       place: "pulls",
+      demonstration: {
+        from: "a list from before",
+        steps: [
+          {
+            says: "The list was read 12 minutes ago.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "synced 12m ago",
+          },
+          {
+            says: "N goes to the next one that waits for your review.",
+            does: [{ press: "N" }],
+            shows: "Keeps one row per merchant and month",
+          },
+          {
+            says: "R reads the list again at once. Mikael has pushed since, so his is next now.",
+            does: [{ press: "R" }],
+            shows: "Review Mikael's order history next.",
+          },
+        ],
+      },
     },
     {
       id: "stacked-pull-requests",
@@ -79,6 +173,21 @@ export const PULLS: FeatureGroup = {
       wayIn: "“Review !n first” on a row.",
       needs: DEVOPS,
       place: "pulls",
+      demonstration: {
+        from: "the list",
+        steps: [
+          {
+            says: "Anna has two on the ledger. The second builds on the first, so it stands right under it.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "Review !1471 first",
+          },
+          {
+            says: "Pick the second to read why the first goes before it.",
+            does: [{ click: "Ledger: export payouts as CSV" }],
+            shows: "Its branch starts from al/payout-read-model",
+          },
+        ],
+      },
     },
     {
       id: "dependency-updates",
@@ -88,6 +197,27 @@ export const PULLS: FeatureGroup = {
       keys: "↵",
       needs: DEVOPS,
       place: "pulls",
+      demonstration: {
+        from: "updates",
+        steps: [
+          {
+            says: "Dependency updates are folded into one line, with how many passed.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "5 dependency updates",
+          },
+          {
+            says: "Unfold them, and those that passed can go in one go.",
+            does: [{ click: "5 dependency updates" }],
+            shows: "Review 4 together",
+          },
+          { says: "↵ opens the first.", does: [{ press: "↵" }], shows: "Dependency updates, 1 of 4" },
+          {
+            says: "Finish with your vote, and the next one opens. In this example nothing is posted.",
+            does: [{ press: "⇧⌘↵" }, { click: "Approve" }, { press: "⌘↵" }],
+            shows: "Dependency updates, 2 of 4",
+          },
+        ],
+      },
     },
     {
       id: "merge-your-own",
@@ -98,6 +228,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Merge your own that is ready, once you confirm it"],
       place: "pulls",
+      demonstration: {
+        from: "one to merge",
+        steps: [
+          {
+            says: "One of yours has its votes and a build that passed.",
+            does: [{ press: "⇧⌘P" }, { click: "Receipt email: show VAT per line" }],
+            shows: "Merge…",
+          },
+          {
+            says: "M asks before it merges, and says who approved.",
+            does: [{ press: "M" }],
+            shows: "Merge !1477 into main?",
+          },
+          {
+            says: "⌘↵ sends it. This is an example, so nothing is merged in Azure DevOps.",
+            does: [{ press: "⌘↵" }],
+            shows: "Merge sent",
+          },
+        ],
+      },
     },
     {
       id: "solve-with-claude",
@@ -108,6 +258,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Have Claude start on what is in the way of your own: a conflict, a failed build or comments"],
       place: "pulls",
+      demonstration: {
+        from: "a conflict",
+        steps: [
+          {
+            says: "One of yours conflicts with main.",
+            does: [{ press: "⇧⌘P" }, { click: "Checkout: keep the cart when the session expires" }],
+            shows: "Solve with Claude",
+          },
+          {
+            says: "S has Claude start on it, in a session on that branch.",
+            does: [{ press: "S" }],
+            shows: "conflicts with main. Solve it on this branch.",
+          },
+          {
+            says: "Claude says how it solved it. Nothing is pushed until you do that.",
+            does: [{ happens: "Claude solves it" }],
+            shows: "The 14 cart tests pass.",
+          },
+        ],
+      },
     },
     {
       id: "start-review",
@@ -118,6 +288,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Start the review, or work through the comments on your own"],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "Anna's pull request waits for your review.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "Start review",
+          },
+          {
+            says: "↵ opens it as a session of its own, which stands in the sidebar.",
+            does: [{ press: "↵" }],
+            shows: "Finish review",
+          },
+          {
+            says: "Its files are there to read, in the order Claude suggests. Claude can only read here.",
+            does: [],
+            shows: "0 of 7 viewed",
+          },
+        ],
+      },
     },
     {
       id: "walkthrough",
@@ -133,6 +323,31 @@ export const PULLS: FeatureGroup = {
         "Review: Start with the riskiest file, or go on where you left off, in Overview",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "A review opens on its Overview, where Claude explains the change.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            shows: "A declined card no longer fails the order.",
+          },
+          {
+            says: "J goes to the next step, with the lines it is about.",
+            does: [{ press: "J" }],
+            shows: { picked: "A decline can now wait" },
+          },
+          {
+            says: "C writes a comment on the step's lines.",
+            does: [{ press: "C" }],
+            shows: "Add to my review",
+          },
+          {
+            says: "Esc closes it again, and ↵ opens the step's lines in Files.",
+            does: [{ press: "Esc ↵" }],
+            shows: { picked: "Files" },
+          },
+        ],
+      },
     },
     {
       id: "files-by-chapter",
@@ -149,6 +364,31 @@ export const PULLS: FeatureGroup = {
         "Review: Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "The files stand in Claude's chapters, in the order to read them.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "The card is tried again",
+          },
+          {
+            says: "V marks the first file viewed, which folds it.",
+            does: [{ press: "V" }],
+            shows: "1 of 7 viewed",
+          },
+          {
+            says: "Folders lists them as they are on disk.",
+            does: [{ click: "Folders" }],
+            shows: { picked: "Folders" },
+          },
+          {
+            says: "/ filters them by name.",
+            does: [{ press: "/" }, { write: "retry" }],
+            shows: "3 of 7",
+          },
+        ],
+      },
     },
     {
       id: "comment-in-a-review",
@@ -165,6 +405,31 @@ export const PULLS: FeatureGroup = {
         "Review: Comment on the selection or the cursor's line",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "You review a pull request of seven files.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "0 of 7 viewed",
+          },
+          {
+            says: "] and C go to a change. C alone then opens a comment on the line you are on.",
+            does: [{ press: "] C ] C C" }],
+            shows: "Add to my review",
+          },
+          {
+            says: "Write it, and ⌘↵ adds it to your review. Only you see it until you post.",
+            does: [{ write: "Which declines count as temporary?" }, { press: "⌘↵" }],
+            shows: "1 comment drafted",
+          },
+          {
+            says: "Select a few words and press C, and the comment is about those.",
+            does: [{ select: "setStatus" }, { press: "C" }],
+            shows: "Add to my review",
+          },
+        ],
+      },
     },
     {
       id: "claudes-suggested-comments",
@@ -180,6 +445,26 @@ export const PULLS: FeatureGroup = {
         "Review: Discard the suggestion; in Threads, resolve the thread",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "Claude has drafted comments on some of the lines.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "Claude has 2 suggestions in this PR",
+          },
+          {
+            says: "N goes to the next one and opens it.",
+            does: [{ press: "N" }],
+            shows: "Discard",
+          },
+          {
+            says: "A adds it to your review, as a draft of yours.",
+            does: [{ press: "A" }],
+            shows: "1 comment drafted",
+          },
+        ],
+      },
     },
     {
       id: "ask-about-a-pull-request",
@@ -193,6 +478,36 @@ export const PULLS: FeatureGroup = {
         "Review: Turn Claude's answer in that box into your comment on the lines",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "You review a pull request of seven files.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "0 of 7 viewed",
+          },
+          {
+            says: "Select the lines you wonder about. ⌘L asks Claude about them, right there.",
+            does: [
+              { press: "] F ] F ] F" },
+              { select: "const job of retryQueue.due()" },
+              { press: "⌘L" },
+              { write: "Does it skip an order that was paid meanwhile?" },
+            ],
+            shows: "only you see it",
+          },
+          {
+            says: "Claude reads the code and answers under the lines.",
+            does: [{ press: "↵" }, { happens: "Claude answers" }],
+            shows: "never reads its status",
+          },
+          {
+            says: "C turns the answer into your comment, which you can post with the review.",
+            does: [{ press: "C" }],
+            shows: "1 comment drafted",
+          },
+        ],
+      },
     },
     {
       id: "go-to-file-symbol-line",
@@ -205,6 +520,23 @@ export const PULLS: FeatureGroup = {
         "Review: Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "You review a pull request of seven files.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            shows: "0 of 7 viewed",
+          },
+          { says: "⌘P lists its files.", does: [{ press: "⌘P" }], shows: "Files in this PR" },
+          {
+            says: "Type @ and a part of a name for the functions it adds or changes.",
+            does: [{ write: "@pend" }],
+            shows: "Symbols added or changed",
+          },
+          { says: "↵ goes to its line.", does: [{ press: "↵" }], shows: "Ln 8," },
+        ],
+      },
     },
     {
       id: "peek-at-a-definition",
@@ -218,6 +550,26 @@ export const PULLS: FeatureGroup = {
         "Review: In a peek, go to the definition, or list the name's uses in the pull request",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "You read a pull request. G G goes to the top of it, and ] and C to the next change.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "G G ] C" }],
+            shows: "change 2 of",
+          },
+          {
+            says: "GD shows where isRetryable is declared, without leaving the line.",
+            does: [{ press: "G D" }],
+            shows: "The declines a bank takes back by itself",
+          },
+          {
+            says: "⇧↵ lists where the pull request uses it.",
+            does: [{ press: "⇧↵" }],
+            shows: { picked: "1 use in this PR" },
+          },
+        ],
+      },
     },
     {
       id: "motions",
@@ -235,6 +587,36 @@ export const PULLS: FeatureGroup = {
         "Review: Fold or open the change the focus is in",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one with threads",
+        steps: [
+          {
+            says: "You review a pull request of seven files.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "0 of 7 viewed",
+          },
+          {
+            says: "] and C go to the next change. The bar at the bottom says which it is.",
+            does: [{ press: "] C" }],
+            shows: "change 1 of",
+          },
+          {
+            says: "] and T go to the next thread.",
+            does: [{ press: "] T" }],
+            shows: "thread 2 of 4",
+          },
+          {
+            says: "Z and C fold what you have read.",
+            does: [{ press: "Z C" }],
+            shows: "folded",
+          },
+          {
+            says: "] and F go on to the next file. With [ first, each goes back.",
+            does: [{ press: "] F" }],
+            shows: "file 2 of 7",
+          },
+        ],
+      },
     },
     {
       id: "chapters",
@@ -248,6 +630,26 @@ export const PULLS: FeatureGroup = {
         "Review: Open the next or previous chapter in the file tree",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "Claude split the change into three chapters.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "What people see",
+          },
+          {
+            says: "Read this chapter, in the rail that ⌘\\ shows, leaves only its files. Tick off what to check in it.",
+            does: [{ press: "⌘\\", unless: "Claude's read" }, { click: "Read this chapter" }],
+            shows: "All files",
+          },
+          {
+            says: "] twice goes on to the next chapter.",
+            does: [{ press: "] ]" }],
+            shows: "The worker charges the orders that are due",
+          },
+        ],
+      },
     },
     {
       id: "rail-and-tree",
@@ -258,6 +660,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["Review: Hide or show the file tree", "Review: Hide or show the context rail"],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "The files stand at the left of the diffs.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "0 of 7 viewed",
+          },
+          {
+            says: "The rail at the right follows the file you read, and says why it stands there. ⌘\\ shows or hides it.",
+            does: [{ press: "⌘\\", unless: "Claude's read" }, { press: "] F ] F" }],
+            shows: "Where a declined card goes in the queue.",
+          },
+          {
+            says: "⌘B hides the files for more room, and the rail goes on with you.",
+            does: [{ press: "⌘B ] F" }],
+            shows: "The core change. Start here.",
+          },
+        ],
+      },
     },
     {
       id: "zen-mode",
@@ -271,6 +693,21 @@ export const PULLS: FeatureGroup = {
         "Space: Zen mode",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one to review",
+        steps: [
+          {
+            says: "A review has a sidebar, a list of files and a rail around the code.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
+            shows: "0 of 7 viewed",
+          },
+          {
+            says: "⇧Z hides all of it but the code and one line on top.",
+            does: [{ press: "⇧Z" }],
+            shows: "Leave zen",
+          },
+        ],
+      },
     },
     {
       id: "settle-threads",
@@ -285,6 +722,31 @@ export const PULLS: FeatureGroup = {
         "Review: Show the thread in Files, in Threads; open the pushes in Files, in Iterations",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one with threads",
+        steps: [
+          {
+            says: "Threads lists every thread on the pull request, the open ones first.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Threads" }],
+            shows: "The waits are 1 minute, 10 minutes and 1 hour now",
+          },
+          {
+            says: "Claude has read the latest push, and says that it answers the first. X resolves that one when you post.",
+            does: [{ press: "X" }],
+            shows: "Resolved when you post.",
+          },
+          {
+            says: "J goes to the next, which has no answer yet.",
+            does: [{ press: "J" }],
+            shows: "Not answered yet.",
+          },
+          {
+            says: "Take Claude's words as your reply, or write your own with R. It goes with the review.",
+            does: [{ click: "Turn into a reply" }],
+            shows: "draft reply",
+          },
+        ],
+      },
     },
     {
       id: "compare-pushes",
@@ -298,6 +760,26 @@ export const PULLS: FeatureGroup = {
         "Review: Show every change again, in Iterations",
       ],
       place: "pulls",
+      demonstration: {
+        from: "one with pushes",
+        steps: [
+          {
+            says: "Iterations lists the pushes. It compares the latest with main at first.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Iterations" }],
+            shows: "Comparing main → 2",
+          },
+          {
+            says: "J goes to the first push, and F compares from there.",
+            does: [{ press: "J F" }],
+            shows: "Comparing 1 → 2",
+          },
+          {
+            says: "↵ opens Files with only what the second push changed.",
+            does: [{ press: "↵" }],
+            shows: "0 of 2 viewed",
+          },
+        ],
+      },
     },
     {
       id: "review-whats-new",
@@ -308,6 +790,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Review the whole pull request, where ↵ shows only what was pushed since your review"],
       place: "pulls",
+      demonstration: {
+        from: "one with a new push",
+        steps: [
+          {
+            says: "You voted on this one, and Anna has pushed since.",
+            does: [{ press: "⇧⌘P" }],
+            shows: "New push since your review",
+          },
+          {
+            says: "Review what's new opens it with only what the push changed.",
+            does: [{ click: "Review what's new" }],
+            shows: "0 of 2 viewed",
+          },
+          {
+            says: "Esc goes back to the list, where Whole pull request opens all of it.",
+            does: [{ press: "Esc" }, { click: "Whole pull request" }],
+            shows: "0 of 7 viewed",
+          },
+        ],
+      },
     },
     {
       id: "finish-review",
@@ -318,6 +820,31 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["Review: Finish review: your drafts, your vote and Post (⌘↵ too)"],
       place: "pulls",
+      demonstration: {
+        from: "one to finish",
+        steps: [
+          {
+            says: "You have read a pull request, and drafted a comment on it.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "N A" }],
+            shows: "1 comment drafted",
+          },
+          {
+            says: "⇧⌘↵ shows your drafts once more, with the vote to pick.",
+            does: [{ press: "⇧⌘↵" }],
+            shows: "Finish review · !1482",
+          },
+          {
+            says: "No vote is picked for you. This one waits for Anna.",
+            does: [{ click: "Wait for author" }],
+            shows: { picked: "Wait for author" },
+          },
+          {
+            says: "⌘↵ posts both. This is an example, so nothing reaches Azure DevOps.",
+            does: [{ press: "⌘↵" }],
+            shows: "0 comments drafted",
+          },
+        ],
+      },
     },
     {
       id: "work-through-comments",
@@ -332,6 +859,36 @@ export const PULLS: FeatureGroup = {
         "Review: Act on the picked thread, on your own pull request",
       ],
       place: "pulls",
+      demonstration: {
+        from: "comments on yours",
+        steps: [
+          {
+            says: "Your pull request has four comments to answer.",
+            does: [{ press: "⇧⌘P" }, { click: "Show retry status on the admin page" }],
+            shows: "Work through comments",
+          },
+          {
+            says: "↵ lists them, each with the next step Claude suggests.",
+            does: [{ click: "Work through comments" }],
+            shows: "4 comments to work through",
+          },
+          {
+            says: "J goes to the next. R answers it, and Claude has a reply ready.",
+            does: [{ press: "J R" }],
+            shows: "Reply and resolve",
+          },
+          {
+            says: "Esc closes it. Fix in a session has Claude do what the first one asks for.",
+            does: [{ press: "Esc" }, { click: "Fix in a session" }],
+            shows: "Fix a reviewer's comment on my pull request",
+          },
+          {
+            says: "Claude fixes it and commits. You push it yourself.",
+            does: [{ happens: "Claude fixes it" }],
+            shows: "It is committed, not pushed.",
+          },
+        ],
+      },
     },
     {
       id: "push-and-ask-again",
@@ -342,6 +899,30 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["Review: Ask for re-review, on your own pull request"],
       place: "pulls",
+      demonstration: {
+        from: "fixes to push",
+        steps: [
+          {
+            says: "Claude has fixed two of the comments on your pull request, and committed that.",
+            does: [
+              { press: "⇧⌘P" },
+              { click: "Show retry status on the admin page" },
+              { click: "Work through comments" },
+            ],
+            shows: "Push 2 commits",
+          },
+          {
+            says: "Push sends them to its branch. In this example nothing leaves your computer.",
+            does: [{ click: "Push 2 commits" }],
+            shows: "Nothing to push",
+          },
+          {
+            says: "Then ask the reviewers for a new look. Change the note as you like before you post it.",
+            does: [{ click: "Ask for re-review" }],
+            shows: "Ready for another look.",
+          },
+        ],
+      },
     },
     {
       id: "link-a-pull-request-to-its-item",
@@ -351,6 +932,26 @@ export const PULLS: FeatureGroup = {
       needs: `${DEVOPS.slice(0, -1)}, and a session started from an item.`,
       settings: ["followPulls"],
       place: "settings:accounts",
+      demonstration: {
+        from: "a session for an item",
+        steps: [
+          {
+            says: "This session was started from a work item.",
+            does: [{ press: "⌘1" }],
+            shows: "A cancelled order leaves the retry queue at once.",
+          },
+          {
+            says: "Its pull request is open now, so a card offers to link the two and to move the task.",
+            does: [{ happens: "The pull request opens" }],
+            shows: "Link it and move the task?",
+          },
+          {
+            says: "Untick what you don't want. Nothing goes before you press Send.",
+            does: [{ click: "Move #9106 to In review" }],
+            shows: "Send 1 change",
+          },
+        ],
+      },
     },
     {
       id: "pull-requests-in-the-palette",
@@ -360,6 +961,22 @@ export const PULLS: FeatureGroup = {
       keys: "⌘K, then !",
       needs: DEVOPS,
       place: "palette",
+      demonstration: {
+        from: "the list",
+        steps: [
+          { says: "⌘K searches everything.", does: [{ press: "⌘K" }], shows: "Jump to a card" },
+          {
+            says: "Start with ! and it looks only for pull requests, by number or by title.",
+            does: [{ write: "!ledger" }],
+            shows: "Pull requests 2",
+          },
+          {
+            says: "↵ opens the one that is picked.",
+            does: [{ press: "↵" }],
+            shows: "Finish review",
+          },
+        ],
+      },
     },
   ],
 };

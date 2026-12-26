@@ -24,7 +24,7 @@ import {
   planPast,
   underWay,
 } from "../plans-data.js";
-import { settings } from "../settings-data.js";
+import { answerSettings } from "../settings-answers.js";
 import { list, type Start, say } from "../start.js";
 
 const FOLDER = "/Users/me/work/shop-web";
@@ -92,29 +92,6 @@ const handsOff = (data: BridgeData) => (bridge: MoonVaneBridge) => {
   };
   bridge.handoff.start = async () => startsFromHandoff(data, written);
 };
-
-/** Settings' two rows for handoffs, kept in the example's page. */
-function keepsHandoffRows(bridge: MoonVaneBridge) {
-  let now = settings;
-  let tellSettings: (all: typeof settings) => void = () => undefined;
-  let tellAt: (at: number) => void = () => undefined;
-  bridge.settings.onChange = (fn) => {
-    tellSettings = fn;
-    fn(now);
-    return () => undefined;
-  };
-  bridge.onHandoffAt = (fn) => {
-    tellAt = fn;
-    fn(now.handoffAt);
-    return () => undefined;
-  };
-  bridge.settings.effort = async () => ({ model: "Opus 5.5", level: null, levels: ["low", "medium", "high"] });
-  bridge.settings.set = async (key, value) => {
-    now = { ...now, [key]: key === "handoffAt" ? Number(value) : value };
-    tellSettings(now);
-    tellAt(now.handoffAt);
-  };
-}
 
 /** Phase 2 while Claude is at it, and what main tells the window as it ends. */
 function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void = () => undefined) {
@@ -255,8 +232,8 @@ export const starts: Record<string, () => Start> = {
     return { data, answers: handsOff(data), happens: READS_IT };
   },
   "phase 2 about to end": () => phase2Ends((bridge, data) => handsOff(data)(bridge)),
-  "phase 2 about to end, with your settings": () => phase2Ends(keepsHandoffRows),
-  "a session filling up": () => ({ data: phase2(), answers: keepsHandoffRows }),
+  "phase 2 about to end, with your settings": () => phase2Ends((bridge) => void answerSettings(bridge)),
+  "a session filling up": () => ({ data: phase2(), answers: answerSettings }),
   "a plan in History": () => plansInHistory(),
   "a plan in History, with an answer": () =>
     plansInHistory({ answer: "Three: card_declined, requires_action and network. Only network is retried." }),

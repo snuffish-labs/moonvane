@@ -93,7 +93,7 @@ export const STARTING: FeatureGroup = {
             shows: "What’s next in",
           },
           {
-            says: "⌘O opens the folder’s menu, which has Resume a CLI session.",
+            says: "⌘O opens the folder's menu, which has Resume a CLI session.",
             does: [{ press: "⌘O" }],
             shows: "Resume a CLI session…",
           },
@@ -153,7 +153,7 @@ export const STARTING: FeatureGroup = {
             shows: "A new worktree keeps the two apart.",
           },
           {
-            says: "⌘T picks it. You read what the worktree won’t have, such as the files not committed.",
+            says: "⌘T picks it. You read what the worktree won't have, such as the files not committed.",
             does: [{ press: "⌘T" }],
             shows: "Not in the worktree:",
           },
@@ -242,7 +242,7 @@ export const STARTING: FeatureGroup = {
             shows: "a test found card digits in the log",
           },
           {
-            says: "⌘↵ starts a session in the branch’s repository, told of the cause, the log and the branch.",
+            says: "⌘↵ starts a session in the branch's repository, told of the cause, the log and the branch.",
             does: [{ press: "⌘↵" }, { happens: "Claude gets to work" }],
             shows: "mask it there too",
           },
@@ -260,7 +260,7 @@ export const STARTING: FeatureGroup = {
         from: "an earlier session",
         steps: [
           {
-            says: "Under the message box is the folder’s last session, and how it ended.",
+            says: "Under the message box is the folder's last session, and how it ended.",
             does: [{ press: "⌘N" }],
             shows: "Continue",
           },
@@ -283,7 +283,7 @@ export const STARTING: FeatureGroup = {
         from: "home",
         steps: [
           {
-            says: "shop-web has four files that aren’t committed.",
+            says: "shop-web has four files that aren't committed.",
             does: [{ press: "⌘N" }],
             shows: "4 files not committed",
           },
@@ -351,7 +351,7 @@ export const STARTING: FeatureGroup = {
         from: "a folder with settings",
         steps: [
           {
-            says: "The first session in shop-web asks before it loads the folder’s own hooks and MCP servers.",
+            says: "The first session in shop-web asks before it loads the folder's own hooks and MCP servers.",
             does: [],
             shows: "Load this folder's settings?",
           },
@@ -374,7 +374,7 @@ export const STARTING: FeatureGroup = {
         steps: [
           { says: "You are in a session.", does: [{ press: "⌘3" }], shows: "Take the docs screenshots again" },
           {
-            says: "On New session the sidebar’s foot says whether all is set up. Here all but one thing is.",
+            says: "On New session the sidebar's foot says whether all is set up. Here all but one thing is.",
             does: [{ press: "⌘N" }],
             shows: "Claude Code found, signed in",
           },

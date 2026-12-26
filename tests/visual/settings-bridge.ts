@@ -1,7 +1,14 @@
 import type { Page } from "playwright-core";
 import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
-import { projects, settings, teams } from "../../src/renderer/example/settings-data.js";
+import {
+  claudeAccount,
+  devOpsAccount,
+  effort,
+  projects,
+  settings,
+  teams,
+} from "../../src/renderer/example/settings-data.js";
 import type { PhoneState } from "../../src/shared/phone.js";
 import { pickMore } from "./more.js";
 import { windowReady } from "./window-ready.js";
@@ -18,29 +25,19 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() =>
       onChange(fn) { fn(settings); return () => {}; },
       onOpen() { return () => {}; },
       set: async () => {},
-      effort: async () => ({ model: "Opus 5.6", level: "high", levels: ["low", "medium", "high", "xhigh"] }),
+      effort: async () => (${JSON.stringify(effort)}),
       repos: async () => [],
       pickRepoCheckout: async () => null,
       clearRepoCheckout: async () => {},
       projects: async () => projects,
       setProject: async () => projects,
       claude: {
-        account: async () => ({
-          state: "signed-in",
-          via: "keychain",
-          account: { email: "sam@example.com", organization: null, subscriptionType: "max" },
-        }),
+        account: async () => (${JSON.stringify(claudeAccount)}),
         setToken: async () => ({ state: "signed-out" }),
         clearToken: async () => ({ state: "signed-out" }),
       },
       devOps: {
-        account: async () => ({
-          state: "signed-in",
-          via: "token",
-          account: { id: "u-sam", name: "Sam Lind", email: "", organizations: ["contoso"] },
-          sync: null,
-          stops: false,
-        }),
+        account: async () => (${JSON.stringify(devOpsAccount)}),
         teams: async () => ({ teams, failures: [] }),
         signOut: async () => 2,
       },

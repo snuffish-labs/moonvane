@@ -11,6 +11,8 @@ export type Start = {
   at?: number;
   /** Gives the example's bridge answers of its own, where the example should do what main would and not refuse. */
   answers?: (bridge: MoonVaneBridge) => void;
+  /** Shows another page in place of the window: the one a phone gets. */
+  page?: () => Promise<void>;
   /** What can happen from outside the window, by the name a step has for it. */
   happens?: Record<string, () => void>;
 };

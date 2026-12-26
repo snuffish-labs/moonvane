@@ -1,5 +1,6 @@
-import type { TeamChoices } from "@moonvane/azure-devops/protocol";
-import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
+import type { DevOpsState, TeamChoices } from "@moonvane/azure-devops/protocol";
+import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
+import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../shared/settings.js";
 
 /** The Vim-style keys as they are from the start. */
@@ -43,3 +44,18 @@ export const teams: TeamChoices["teams"] = [
   { ...shop, id: "t2", name: "Checkout", yours: { sprint: "Sprint 51", people: 5 } },
   { ...shop, id: "t3", name: "Platform", yours: { sprint: null, people: 4 } },
 ];
+
+export const effort: DefaultEffort = { model: "Opus 5.6", level: "high", levels: ["low", "medium", "high", "xhigh"] };
+export const claudeAccount: ClaudeAccountState = {
+  state: "signed-in",
+  via: "keychain",
+  account: { email: "sam@example.com", organization: null, subscriptionType: "max" },
+};
+export const devOpsAccount: DevOpsState = {
+  state: "signed-in",
+  via: "token",
+  account: { id: "u-sam", name: "Sam Lind", email: "", organizations: ["contoso"] },
+  sync: null,
+  stops: false,
+  rights: null,
+};

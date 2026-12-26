@@ -92,7 +92,7 @@ export const ON_THE_STAGE: FeatureGroup = {
             shows: "Combined preview",
           },
           {
-            says: "Score them on what matters to you. Claude’s own score stays beside yours.",
+            says: "Score them on what matters to you. Claude's own score stays beside yours.",
             does: [{ click: "Score Two rows on Calm" }, { write: "4" }],
             shows: "was 2",
           },
@@ -114,7 +114,7 @@ export const ON_THE_STAGE: FeatureGroup = {
             shows: "3 questions for you",
           },
           {
-            says: "Do that takes Claude’s own suggestion.",
+            says: "Do that takes Claude's own suggestion.",
             does: [{ click: "Do that: Can someone pay" }],
             shows: "2 questions for you",
           },
@@ -185,7 +185,7 @@ export const ON_THE_STAGE: FeatureGroup = {
             shows: "visitsCoffee list",
           },
           {
-            says: "Press Comment, then a line’s number, to write about that line.",
+            says: "Press Comment, then a line's number, to write about that line.",
             does: [
               { click: "Comment" },
               { click: "Comment on line 3" },
@@ -239,7 +239,7 @@ export const ON_THE_STAGE: FeatureGroup = {
         from: "a feed",
         steps: [
           {
-            says: "This surface follows git in the session’s folder. Two files are changed.",
+            says: "This surface follows git in the session's folder. Two files are changed.",
             does: [{ press: "⌘1" }],
             shows: "src/mail/reasons.ts",
           },
@@ -299,7 +299,7 @@ export const ON_THE_STAGE: FeatureGroup = {
             shows: "Ordered from the maker",
           },
           {
-            says: "Press the pin in its header. Claude’s next surface comes in above it, and it stays.",
+            says: "Press the pin in its header. Claude's next surface comes in above it, and it stays.",
             does: [{ click: "Pin" }, { happens: "Claude shows a chart" }],
             shows: "Pinned · How an order ships",
           },

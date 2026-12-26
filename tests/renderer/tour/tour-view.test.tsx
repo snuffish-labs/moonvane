@@ -113,7 +113,9 @@ describe("the Tour", () => {
   it("shows a feature's group, keys, sentence and needs, with this computer's keys", () => {
     show("move-an-item");
     expect(document.querySelector(".kd-tour-meta")?.textContent).toBe("Work items · M");
-    expect([fact("Needs"), fact("Demonstration")]).toEqual(["An Azure DevOps sign-in.", undefined]);
+    cleanup();
+    show("item-beside-the-list");
+    expect(fact("Needs")).toBe("An Azure DevOps sign-in.");
     cleanup();
     show("history", {}, false);
     expect(document.querySelector(".kd-tour-meta")?.textContent).toBe(

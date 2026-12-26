@@ -7,12 +7,15 @@
  * with a space between ("Space N").
  */
 export type Act =
-  | { press: string }
+  /** `unless` these words show already: for a key that hides what it shows, where that depends on the window's width. */
+  | { press: string; unless?: string }
   | { click: string; in?: string; twice?: true }
   /** Rests the pointer on a control, for what shows only then. */
   | { point: string; in?: string }
   /** Right-clicks a control. */
   | { menu: string; in?: string }
+  /** Types the letters that a hint has on a control, once the hint key has put them there. */
+  | { hint: string; in?: string }
   /** Selects these words with the mouse. */
   | { select: string }
   /** Writes in the field that has the focus; in a dropdown, picks the option that starts so. */

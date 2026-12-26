@@ -4,6 +4,7 @@ const DEVOPS = "An Azure DevOps sign-in.";
 
 export const WORK_ITEMS: FeatureGroup = {
   name: "Work items",
+  starts: async () => (await import("../../example/starts/work-items.js")).starts,
   features: [
     {
       id: "connect-azure-devops",
@@ -12,6 +13,37 @@ export const WORK_ITEMS: FeatureGroup = {
       wayIn: "Settings › Accounts, or DevOps in the sidebar before you have signed in.",
       needs: "An Azure DevOps account.",
       place: "settings:accounts",
+      demonstration: {
+        from: "signed out",
+        steps: [
+          {
+            says: "⇧⌘D opens DevOps. Before you have signed in it says so, with a way to Settings.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Sign in to Azure DevOps to see your work items here.",
+          },
+          {
+            says: "Settings › Accounts takes a token for your organization, or your Azure CLI sign-in.",
+            does: [{ click: "Open Settings" }, { click: "Accounts" }],
+            shows: "Use the Azure CLI",
+          },
+          {
+            says: "Type the organization and the token, and sign in. Here both are made up, and nobody is asked.",
+            does: [
+              { click: "Organization" },
+              { write: "contoso" },
+              { click: "Personal access token" },
+              { write: "a-made-up-token" },
+              { click: "Sign in" },
+            ],
+            shows: "Pick the team whose sprint you follow.",
+          },
+          {
+            says: "Follow your team, and DevOps shows its sprint.",
+            does: [{ click: "Follow shop / Payments" }],
+            shows: "Change",
+          },
+        ],
+      },
     },
     {
       id: "my-work",
@@ -25,6 +57,26 @@ export const WORK_ITEMS: FeatureGroup = {
       line: ["devops"],
       views: ["devops"],
       place: "devops",
+      demonstration: {
+        from: "a comment on its way",
+        steps: [
+          {
+            says: "⇧⌘D shows your open items. The ones with a comment that waits for you are on top.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "2 need you: comments.",
+          },
+          {
+            says: "The others stand by what their state means, whatever your team calls it.",
+            does: [],
+            shows: "In progress, 1",
+          },
+          {
+            says: "Mikael asks you something on a task that was up next, and it moves to the top.",
+            does: [{ happens: "a comment comes" }],
+            shows: "3 need you: comments.",
+          },
+        ],
+      },
     },
     {
       id: "item-beside-the-list",
@@ -33,6 +85,8 @@ export const WORK_ITEMS: FeatureGroup = {
       wayIn: "Click a row, in a window with room for it.",
       needs: DEVOPS,
       place: "devops",
+      noDemonstration:
+        "The example's window is seldom wide enough for a panel beside the list, and without it a click opens the item's page.",
     },
     {
       id: "work-item-page",
@@ -47,6 +101,28 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Show or hide a work item's details, in a narrow window",
       ],
       place: "devops",
+      demonstration: {
+        from: "a long description",
+        // A folded part shows its lines on one line with dots between them, so two that meet are in an open one.
+        steps: [
+          {
+            says: "⇧⌘D shows your work, and its first item is picked.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "2 need you: comments.",
+          },
+          { says: "↵ opens it on a page of its own.", does: [{ press: "↵" }], shows: "Acceptance criteria" },
+          {
+            says: "A long description is folded by its headings. → opens the next part.",
+            does: [{ press: "→" }],
+            shows: "1 day and 3 daysThe bank does not answer",
+          },
+          {
+            says: "⇧→ opens all of them. ← folds the last one again.",
+            does: [{ press: "⇧→" }],
+            shows: "Move the clock one hour forwardSee one retry",
+          },
+        ],
+      },
     },
     {
       id: "item-history",
@@ -57,6 +133,26 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Show or hide a work item's history, on its page"],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "You are on an item's page.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Acceptance criteria",
+          },
+          {
+            says: "H shows who changed what and when, with the lines that differ.",
+            does: [{ press: "H" }],
+            shows: "The customer is charged once per order",
+          },
+          {
+            says: "The older changes are one click away, back to who created it.",
+            does: [{ click: "Show 13 older changes" }],
+            shows: "created it",
+          },
+        ],
+      },
     },
     {
       id: "write-in-the-discussion",
@@ -67,6 +163,31 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Write in the discussion, on a work item's page and in Threads"],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "Anna waits for your answer on this item.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Anna L. waits for your answer.",
+          },
+          {
+            says: "R goes to the field, and you write.",
+            does: [{ press: "R" }, { write: "In the customer's. The order knows it." }],
+            shows: "Post to #9012",
+          },
+          {
+            says: "⌘↵ posts nothing yet. A sheet shows all that is sent, and who gets an email.",
+            does: [{ press: "⌘↵" }],
+            shows: "This is everything that is sent, as you.",
+          },
+          {
+            says: "⌘↵ on the sheet sends it. Here it stays in the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "just now",
+          },
+        ],
+      },
     },
     {
       id: "name-and-link-in-a-comment",
@@ -81,6 +202,36 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Link a pull request, in a comment on a work item",
       ],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "You write in an item's discussion. @ and a few letters list the people to name.",
+            does: [
+              { press: "⇧⌘D" },
+              { click: "Retry declined card payments", twice: true },
+              { click: "Write to the team" },
+              { write: "@jo" },
+            ],
+            shows: "Johanna Ek",
+          },
+          {
+            says: "↵ takes the first. # finds a work item by its number or its words.",
+            does: [{ press: "↵" }, { write: "@Johanna Ek look at #card" }],
+            shows: "Refund webhook writes the first six digits",
+          },
+          {
+            says: "! finds a pull request the same way.",
+            does: [{ write: "@Johanna Ek look at #9052 and !mask" }],
+            shows: "Mask card data in logs",
+          },
+          {
+            says: "The sheet says who gets an email and what each number links to, before you send it.",
+            does: [{ press: "↵ ⌘↵" }],
+            shows: "!1468 Mask card data in logs",
+          },
+        ],
+      },
     },
     {
       id: "move-an-item",
@@ -91,6 +242,31 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Move the work item to another state or sprint, from its page or the board"],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "You are on an item's page.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Acceptance criteria",
+          },
+          {
+            says: "M lists the states it can go to, the next sprint and the backlog.",
+            does: [{ press: "M" }],
+            shows: "Resolved…",
+          },
+          {
+            says: "3 picks Resolved, and a sheet shows what is sent. It says which tasks aren't done.",
+            does: [{ press: "3" }],
+            shows: "of its tasks aren't done",
+          },
+          {
+            says: "⌘↵ sends it, and the item is resolved. Here that is only in the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "User Story · Resolved",
+          },
+        ],
+      },
     },
     {
       id: "edit-an-item",
@@ -101,6 +277,34 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Edit the text of the work item, on its page"],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "The description on this page says less than you have agreed by now.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Acceptance criteria",
+          },
+          {
+            says: "I opens the description where it stands.",
+            does: [
+              { press: "I" },
+              { write: "Try a declined card again, at most three times, before we cancel the order." },
+            ],
+            shows: "Save",
+          },
+          {
+            says: "⌘↵ shows the old text and what it becomes, before anything is sent.",
+            does: [{ press: "⌘↵" }],
+            shows: "Becomes",
+          },
+          {
+            says: "⌘↵ again sends it. H shows your edit in the history, here only in the example.",
+            does: [{ press: "⌘↵ H" }],
+            shows: "changed the description",
+          },
+        ],
+      },
     },
     {
       id: "check-the-criteria",
@@ -111,6 +315,22 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: "An Azure DevOps sign-in, and an item with criteria and an open pull request.",
       shortcuts: ["DevOps: Have Claude check a work item's acceptance criteria against its pull request"],
       place: "devops",
+      demonstration: {
+        from: "criteria nobody checked",
+        steps: [
+          {
+            says: "This item has criteria and an open pull request, and nobody has checked one against the other.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Claude hasn't held the criteria against !1493 yet.",
+          },
+          {
+            says: "C has Claude hold each of them against the pull request.",
+            does: [{ press: "C" }],
+            shows: "3 of 5 criteria are met.",
+          },
+          { says: "Each says how it stands, and which file shows it.", does: [], shows: "retryPolicy.test.ts" },
+        ],
+      },
     },
     {
       id: "start-with-claude",
@@ -120,6 +340,31 @@ export const WORK_ITEMS: FeatureGroup = {
       keys: "S",
       needs: DEVOPS,
       place: "devops",
+      demonstration: {
+        from: "a task to start",
+        steps: [
+          {
+            says: "You are in your work, and the next task is an email to the customer.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Next, 2",
+          },
+          {
+            says: "J goes down to it, and S gets a session ready. It lists what Claude reads, and you can leave parts out.",
+            does: [{ press: "J J J S" }],
+            shows: "Claude reads these.",
+          },
+          {
+            says: "↵ starts it, and Claude goes to work.",
+            does: [{ press: "↵" }, { happens: "Claude begins" }],
+            shows: "I'll read how the retries end first.",
+          },
+          {
+            says: "Back in DevOps the task stands under With Claude, and S goes to its session.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "With Claude",
+          },
+        ],
+      },
     },
     {
       id: "sprint",
@@ -130,6 +375,26 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Go to the sprint before or after, in Sprint"],
       place: "devops:sprint",
+      demonstration: {
+        from: "other sprints",
+        steps: [
+          {
+            says: "The Sprint tab shows the team's sprint: what stands still first, then what moves.",
+            does: [{ press: "⇧⌘D" }, { click: "Sprint" }],
+            shows: "Sprint 51",
+          },
+          {
+            says: "[ goes to the sprint before, with what was left over.",
+            does: [{ press: "[" }],
+            shows: "Payment pending, from checkout to support",
+          },
+          {
+            says: "] goes on to the ones that come, and says what isn't ready yet.",
+            does: [{ press: "] ]" }],
+            shows: "Pay with a gift card and a card in the same order",
+          },
+        ],
+      },
     },
     {
       id: "sprint-board",
@@ -143,6 +408,32 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Go to the column on the left or right, on the board",
       ],
       place: "devops:sprint",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          { says: "You are in the team's sprint.", does: [{ press: "⇧⌘D" }, { click: "Sprint" }], shows: "Sprint 51" },
+          {
+            says: "B shows it as a board, with your team's own columns.",
+            does: [{ press: "B" }],
+            shows: { picked: "Board" },
+          },
+          {
+            says: "L goes to the next column, and M says where its picked task can go. J and K go through the tasks.",
+            does: [{ press: "L M" }],
+            shows: "Move to",
+          },
+          {
+            says: "4 picks Done, and a sheet shows what is sent.",
+            does: [{ press: "4" }],
+            shows: "This is everything that is sent, as you.",
+          },
+          {
+            says: "⌘↵ sends it, and the card moves. Here that is only in the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "13 of 35 tasks done",
+          },
+        ],
+      },
     },
     {
       id: "sprint-view",
@@ -153,6 +444,27 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Group the sprint and pick what it shows, in Sprint"],
       place: "devops:sprint",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "The sprint goes by progress: what stands still, what moves and what is done.",
+            does: [{ press: "⇧⌘D" }, { click: "Sprint" }],
+            shows: "Group by progress",
+          },
+          { says: "Mine leaves out what others do.", does: [{ click: "Mine" }], shows: { picked: "Mine" } },
+          {
+            says: "V says how it is grouped and what it shows.",
+            does: [{ press: "V" }],
+            shows: "Remembered for Payments",
+          },
+          {
+            says: "Pick Epic, Type or Person to group it by that. MoonVane remembers it for the team.",
+            does: [{ click: "Person", in: "View" }],
+            shows: "Group by person",
+          },
+        ],
+      },
     },
     {
       id: "suggest-tasks",
@@ -163,6 +475,32 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Have Claude suggest the tasks of an item that has none, in Sprint"],
       place: "devops:sprint",
+      demonstration: {
+        from: "a sprint to come",
+        steps: [
+          { says: "You are in the team's sprint.", does: [{ press: "⇧⌘D" }, { click: "Sprint" }], shows: "Sprint 51" },
+          {
+            says: "] goes to the next one, where the first item has no tasks yet.",
+            does: [{ press: "]" }],
+            shows: "Sprint 52 has two items that aren’t ready.",
+          },
+          {
+            says: "T has Claude split it the way your team splits others.",
+            does: [{ press: "T" }],
+            shows: "6 tasks, 20 h",
+          },
+          {
+            says: "Change what you like. Untick a task and it isn't made.",
+            does: [{ click: "Make “Tell support how a split refund looks”" }],
+            shows: "5 tasks, 19 h",
+          },
+          {
+            says: "⌘↵ creates them. Here they are only in the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "Sprint 52 has one item that isn’t ready.",
+          },
+        ],
+      },
     },
     {
       id: "threads",
@@ -177,6 +515,22 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Scroll the picked discussion, in Threads",
       ],
       place: "devops:threads",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "Threads has the discussions that wait for your answer on top.",
+            does: [{ press: "⇧⌘D" }, { click: "Threads" }],
+            shows: "Should the email go out in the customer",
+          },
+          { says: "N goes to the next one that waits.", does: [{ press: "N" }], shows: "Sara K. asks you" },
+          {
+            says: "X says Not now. It waits for you no longer, until someone writes again.",
+            does: [{ press: "X" }],
+            shows: "Threads · 2",
+          },
+        ],
+      },
     },
     {
       id: "draft-a-reply",
@@ -190,6 +544,31 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Edit Claude's draft, on a work item's page and in Threads",
       ],
       place: "devops:threads",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "Anna waits for your answer.",
+            does: [{ press: "⇧⌘D" }, { click: "Threads" }],
+            shows: "Draft with Claude",
+          },
+          {
+            says: "D has Claude write one from the item and its code. Only you see it.",
+            does: [{ press: "D" }],
+            shows: "Claude's draft, from orders.ts:18",
+          },
+          {
+            says: "E edits it, and #9012 gets exactly what stands there.",
+            does: [{ press: "E" }],
+            shows: "#9012 gets exactly this text, as you.",
+          },
+          {
+            says: "⌘↵ shows what is sent, and ⌘↵ again sends it. Here it stays in the example.",
+            does: [{ press: "⌘↵" }, { press: "⌘↵" }],
+            shows: "Threads · 2",
+          },
+        ],
+      },
     },
     {
       id: "a-long-discussion",
@@ -200,6 +579,22 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Show or hide the earlier messages of a long discussion, in Threads"],
       place: "devops:threads",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "Threads lists every discussion you are in.",
+            does: [{ press: "⇧⌘D" }, { click: "Threads" }],
+            shows: "Draft with Claude",
+          },
+          {
+            says: "This one has 34 messages. Claude puts the first 30 in a few sentences.",
+            does: [{ click: "Move the monthly payout report" }],
+            shows: "the new report uses the ledger",
+          },
+          { says: "P shows them all.", does: [{ press: "P" }], shows: "Hide 30 earlier messages" },
+        ],
+      },
     },
     {
       id: "all-items",
@@ -213,6 +608,31 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Pick the order and whether done items show, in All items",
       ],
       place: "devops:all",
+      demonstration: {
+        from: "all items",
+        steps: [
+          {
+            says: "All items has every open item of the team's project, also the ones that aren't yours.",
+            does: [{ press: "⇧⌘D" }, { click: "All items" }],
+            shows: "Order list jumps to the top after a refund",
+          },
+          {
+            says: "/ goes to the find field. It finds done ones too.",
+            does: [{ press: "/" }, { write: "refund" }],
+            shows: "Refund part of an order from the admin",
+          },
+          {
+            says: "Esc brings the whole list back.",
+            does: [{ press: "Esc" }],
+            shows: "Merchants choose which currencies they show",
+          },
+          {
+            says: "V says in which order it stands, and whether done items show.",
+            does: [{ press: "↓" }, { press: "V" }, { click: "Done items too" }],
+            shows: "Newest first, open and done",
+          },
+        ],
+      },
     },
     {
       id: "stand-up",
@@ -223,6 +643,35 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Write your stand-up, in My work"],
       place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "You are in My work, and the stand-up is about to begin.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "2 need you: comments.",
+          },
+          {
+            says: "U has Claude write yours from your items, pull requests and sessions.",
+            does: [{ press: "U" }],
+            shows: "Finished the worker that charges a card again",
+          },
+          {
+            says: "E edits it, and ⌘↵ is done.",
+            does: [
+              { press: "E" },
+              { write: "Finished the retry worker, and masked card data in the log." },
+              { press: "⌘↵" },
+            ],
+            shows: "Finished the retry worker, and masked card data in the log.",
+          },
+          {
+            says: "C copies it, for you to paste where your team talks. MoonVane sends it nowhere.",
+            does: [],
+            shows: "Nothing is sent.",
+          },
+        ],
+      },
     },
     {
       id: "a-failed-build-on-my-work",
@@ -236,6 +685,26 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Open a row in place, or close it, in My work",
       ],
       place: "devops",
+      demonstration: {
+        from: "a failed build",
+        steps: [
+          {
+            says: "A build failed on your branch, so its item is on top.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Build failed",
+          },
+          {
+            says: "L opens the row, with why it failed. O opens the log in your browser.",
+            does: [{ press: "L" }],
+            shows: "Your mask is only on the normal path.",
+          },
+          {
+            says: "S starts a session with the cause, the log and the branch, and Claude goes to work.",
+            does: [{ press: "S" }, { happens: "Claude begins" }],
+            shows: "The mask is only on the normal path",
+          },
+        ],
+      },
     },
     {
       id: "untouched-for-a-month",
@@ -249,6 +718,36 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Move that item to the backlog, or close it, on a sheet you send",
       ],
       place: "devops",
+      demonstration: {
+        from: "old items",
+        steps: [
+          {
+            says: "The last group of My work has the items nobody has touched for over a month.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Untouched for over a month, 2",
+          },
+          {
+            says: "L on one asks whether it is still yours to do.",
+            does: [{ press: "J J J J J J L" }],
+            shows: "Is this still yours to do?",
+          },
+          {
+            says: "Y keeps it, and it stands among the others again.",
+            does: [{ press: "Y" }],
+            shows: "Untouched for over a month, 1",
+          },
+          {
+            says: "B lets go of the other one. A sheet shows that it goes to the backlog, with nobody on it.",
+            does: [{ click: "Open Try the bank’s new sandbox here" }, { click: "Move to the backlog" }],
+            shows: "This is everything that is sent, as you.",
+          },
+          {
+            says: "⌘↵ sends it, and it is off your list. Here that is only in the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "My work · 7",
+          },
+        ],
+      },
     },
     {
       id: "work-offline",
@@ -259,6 +758,36 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["DevOps: Open the waiting changes sheet (Outbox), when changes wait to go out"],
       place: "devops",
+      demonstration: {
+        from: "a network that goes",
+        steps: [
+          {
+            says: "You are on an item's page.",
+            does: [{ press: "⇧⌘D" }, { click: "Retry declined card payments", twice: true }],
+            shows: "Acceptance criteria",
+          },
+          {
+            says: "The network goes. ⌘R can't read the item again, and what was read last stays.",
+            does: [{ happens: "the network goes" }, { press: "⌘R" }],
+            shows: "You are offline.",
+          },
+          {
+            says: "You can still answer. What you send waits.",
+            does: [{ press: "R" }, { write: "In the customer's language." }, { press: "⌘↵" }, { press: "⌘↵" }],
+            shows: "1 waits to go out",
+          },
+          {
+            says: "W lists what waits. Change it or take it away while there is time.",
+            does: [{ press: "W" }],
+            shows: "It goes out in this order when you are back online.",
+          },
+          {
+            says: "You are back, and it goes out by itself. Here it stays in the example.",
+            does: [{ happens: "the network comes back" }],
+            shows: "just now",
+          },
+        ],
+      },
     },
     {
       id: "work-items-in-the-palette",
@@ -268,6 +797,22 @@ export const WORK_ITEMS: FeatureGroup = {
       keys: "⌘K, then # · ⌘↵ starts",
       needs: DEVOPS,
       place: "palette",
+      demonstration: {
+        from: "a task to start",
+        steps: [
+          {
+            says: "⌘K opens from anywhere.",
+            does: [{ press: "⌘K" }],
+            shows: "Jump to a card, a session, a command or a setting",
+          },
+          {
+            says: "# and a number or a word finds an item, also one that isn't yours.",
+            does: [{ write: "#9040" }],
+            shows: "Move the monthly payout report",
+          },
+          { says: "↵ opens it. ⌘↵ would start a session on it.", does: [{ press: "↵" }], shows: "#9040 · User Story" },
+        ],
+      },
     },
     {
       id: "read-again",
@@ -280,6 +825,21 @@ export const WORK_ITEMS: FeatureGroup = {
         "DevOps: Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again",
       ],
       place: "devops",
+      demonstration: {
+        from: "a read that failed",
+        steps: [
+          {
+            says: "The last read failed. A band says why, and the list is from before.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Azure DevOps answered with an error (503).",
+          },
+          {
+            says: "⌘R reads again without the wait, in any tab of DevOps. A new task of yours is there.",
+            does: [{ press: "⌘R" }],
+            shows: "Say in the receipt when a refund arrives",
+          },
+        ],
+      },
     },
   ],
 };

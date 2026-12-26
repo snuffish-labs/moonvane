@@ -16,7 +16,8 @@ import { phoneShownOf } from "../../src/main/phone/phone-list.js";
 import { phoneSends } from "../../src/main/phone/phone-sends.js";
 import { Phones } from "../../src/main/phone/phones.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import type { PhoneCard, PhoneList, PhoneSession, PhoneState } from "../../src/shared/phone.js";
+import { ago, board, HOST, opened, phone, works } from "../../src/renderer/example/phone-data.js";
+import type { PhoneState } from "../../src/shared/phone.js";
 import { settingsStubWith, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -25,7 +26,6 @@ const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
 const webDist = resolve(root, "dist", "renderer");
-const HOST = "studio-mac.example.ts.net";
 let server: Awaited<ReturnType<typeof preview>>;
 let browser: Browser;
 let base: string;
@@ -54,91 +54,12 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const at = (year: number, month: number, day: number) => new Date(year, month, day, 12).getTime();
-const phone = { id: "p1", name: "Sam's iPhone", pairedAt: at(2026, 11, 24), seenAt: Date.now() + 60_000 };
-const works = { state: "works", host: HOST } as const;
 const code = { code: "7QK4-M2XD", until: 0 };
 const states: Record<string, PhoneState> = {
   off: { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] },
   setup: { tailscale: "missing", address: { state: "waiting" }, code: null, phones: [] },
   pair: { tailscale: "running", address: works, code, phones: [phone] },
   paired: { tailscale: "running", address: works, code: null, phones: [phone] },
-};
-
-const today = (hours: number, minutes: number) => new Date().setHours(hours, minutes, 0, 0);
-const ago = (minutes: number) => Date.now() - minutes * 60_000 - 5_000;
-/** The boards' own example. */
-const board = (): Omit<PhoneList, "computer"> => ({
-  waiting: [
-    {
-      id: "a",
-      session: "a",
-      name: "Refund table",
-      line: "Approve Bash: git push origin refund-table",
-      ring: "waiting",
-      at: ago(4),
-    },
-    {
-      id: "b",
-      session: "b",
-      name: "Search filters",
-      line: "Which filters stay when you go back?",
-      ring: "waiting",
-      at: ago(9),
-    },
-    { id: "c", session: "c", name: "Invoice export", line: "Which layout for the PDF?", ring: "waiting", at: ago(12) },
-  ],
-  sessions: [
-    { id: "1", session: "1", name: "Cart rounding", line: "Running npm test", ring: "working", at: ago(6) },
-    { id: "2", session: "2", name: "Email receipts", line: "Done, tests ran", ring: "done", at: today(21, 58) },
-    { id: "3", session: "3", name: "Checkout copy", line: "Idle", ring: "idle", at: today(20, 12) },
-  ],
-});
-
-const wrote = (text: string) => ({ from: "you" as const, text });
-const said = (text: string) => ({ from: "claude" as const, text });
-const card: PhoneCard = {
-  ...{ id: "a", name: "Refund table", folder: "shop-web", title: "Approve Bash?", at: ago(4) },
-  ask: { kind: "approval", detail: "git push origin refund-table" },
-};
-const asking: PhoneSession = {
-  ...{ id: "a", name: "Refund table", line: "Approve Bash", ring: "waiting", at: ago(4), running: true },
-  latest: { words: [said("Tests pass. I want to push the branch so the pull request updates.")] },
-  unread: [],
-};
-const options = [
-  { label: "All of them", description: "The list looks as you left it" },
-  { label: "Only the search words", description: "Less to clear by hand" },
-  { label: "None", description: "As today" },
-];
-const question: PhoneCard = {
-  ...{ ...card, id: "b", name: "Search filters", title: "Which filters stay when you go back?", at: ago(9) },
-  ask: {
-    kind: "question",
-    questions: [{ question: "Which filters stay when you go back?", header: "Filters", multiSelect: false, options }],
-  },
-};
-const rounding: PhoneSession = {
-  ...{ id: "1", name: "Cart rounding", line: "Running npm test", ring: "working", at: ago(6), running: true },
-  latest: {
-    words: [
-      wrote("Round once, on the order, not on every line."),
-      said("The total is rounded once now. I am running the tests to see that the receipt lines still add up."),
-    ],
-  },
-  unread: [],
-};
-const OPEN = {
-  a: { card, session: asking },
-  b: { card: question, session: asking },
-  "1": { card: null, session: rounding },
-};
-const MINUTES = { a: 4, b: 9, "1": 6 };
-/** What a phone gets for a session, its minutes from now: the consts' own are from when this file loaded, which gets late. */
-const opened = (id: keyof typeof OPEN) => {
-  const { card, session } = OPEN[id];
-  const at = ago(MINUTES[id]);
-  return { card: card && { ...card, at }, session: { ...session, at } };
 };
 
 async function check(page: Page): Promise<void> {

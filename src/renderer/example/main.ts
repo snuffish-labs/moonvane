@@ -2,11 +2,11 @@
 // say what to show and says when it is there. It loads the rest only then, so it hears the Tour from its first moment:
 // the frame's `load` event comes after this file has run.
 
-import { type ExampleAnswer, type ExampleLook, type Show, showIn, windowAround } from "../../shared/example.js";
+import { type ExampleAnswer, type Show, showIn, windowAround } from "../../shared/example.js";
 import type { KeyMap } from "../../shared/key-map.js";
-import { lookCss } from "../../shared/look.js";
 import { errorText } from "../error-text.js";
 import type { Step } from "../tour/features/demonstration.js";
+import { wear } from "./look.js";
 import type { Stage } from "./play.js";
 import type { Start } from "./start.js";
 
@@ -16,14 +16,6 @@ const LOOK_MS = 20;
 
 const around = windowAround(location);
 const answer = (said: ExampleAnswer) => window.parent.postMessage(said, around);
-
-const style = document.head.appendChild(document.createElement("style"));
-
-/** Looks as the window does. Main zooms the frame with the window, so of the text size only `--zoom` is left to set. */
-function wear(look: ExampleLook): void {
-  document.documentElement.style.colorScheme = { system: "", mocha: "dark", latte: "light" }[look.theme];
-  style.textContent = lookCss(look);
-}
 
 /** Why it didn't start, for the user: Chromium names a file it couldn't load by its address. */
 const whyNot = (err: unknown) =>
@@ -75,6 +67,11 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     return () => undefined;
   };
   start.answers?.(window.moonvane);
+  const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0 };
+  if (start.page) {
+    await start.page();
+    return playing;
+  }
   let failed: string | null = null;
   // The app has main log a view it couldn't draw. An example has no log, and when it is the whole window, nothing shows.
   window.moonvane.viewFailed = async (view, text) => {
@@ -93,7 +90,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
   window.removeEventListener("error", onError);
   if (failed !== null) throw new Error(failed);
   if (!hearsKeys()) throw new Error("It took too long.");
-  return { steps, stage: { keys, happens: start.happens ?? {} }, at: 0 };
+  return playing;
 }
 
 let started: Promise<Playing> | null = null;

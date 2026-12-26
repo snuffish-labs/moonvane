@@ -96,7 +96,7 @@ export const IN_A_SESSION: FeatureGroup = {
         steps: [
           { says: "The message box stands at the foot of the session.", does: [], shows: "Message Claude" },
           {
-            says: "/ in it lists Claude Code’s commands and your skills.",
+            says: "/ in it lists Claude Code's commands and your skills.",
             does: [{ press: "⌘L" }, { write: "/" }],
             shows: "Sum up the conversation to free context",
           },
@@ -130,7 +130,7 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Shell mode.",
           },
           {
-            says: "↵ runs it in the session’s folder. What it printed stands under your words, and Claude can read it.",
+            says: "↵ runs it in the session's folder. What it printed stands under your words, and Claude can read it.",
             does: [{ press: "↵" }, { happens: "The command has run" }],
             shows: "M src/cart/total.ts",
           },
@@ -157,7 +157,7 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "orders.csv",
           },
           {
-            says: "Write what it is for. Claude gets the file’s path with your message.",
+            says: "Write what it is for. Claude gets the file's path with your message.",
             does: [{ press: "⌘L" }, { write: "Check these orders too." }],
             shows: "Check these orders too.",
           },
@@ -261,7 +261,7 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Rewind to here",
           },
           {
-            says: "Rewind takes it and Claude’s answer out. Your words are back in the message box, to change and send.",
+            says: "Rewind takes it and Claude's answer out. Your words are back in the message box, to change and send.",
             does: [{ click: "Rewind to here" }, { happens: "The session goes back" }],
             shows: "Check every place that shows money",
           },
@@ -566,7 +566,7 @@ export const IN_A_SESSION: FeatureGroup = {
         from: "an error ended the turn",
         steps: [
           {
-            says: "An error ended Claude’s turn. The band says what happened and what you can do.",
+            says: "An error ended Claude's turn. The band says what happened and what you can do.",
             does: [],
             shows: "or rewind and ask again.",
           },
@@ -598,12 +598,12 @@ export const IN_A_SESSION: FeatureGroup = {
         from: "Claude is done",
         steps: [
           {
-            says: "Claude’s code has Copy, Wrap and Open on its head.",
+            says: "Claude's code has Copy, Wrap and Open on its head.",
             does: [],
             shows: "export function splitVat(vat: Ore, lines: Line[]) {",
           },
           {
-            says: "Wrap breaks its long lines, so you needn’t scroll sideways.",
+            says: "Wrap breaks its long lines, so you needn't scroll sideways.",
             does: [{ click: "Wrap", in: "ts, 8 lines" }],
             shows: { picked: "Wrap" },
           },

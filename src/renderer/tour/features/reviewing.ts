@@ -192,7 +192,7 @@ export const REVIEWING: FeatureGroup = {
           {
             says: "The code in Review takes a cursor, as in an editor.",
             does: [{ press: "⇧⌘R" }],
-            shows: "0 of 4 viewed",
+            shows: "export function Appearance()",
           },
           {
             says: "Click in the code to put it there, or press J and ↓. The status bar says where it is.",
