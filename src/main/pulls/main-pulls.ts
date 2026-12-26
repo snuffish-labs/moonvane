@@ -542,7 +542,15 @@ export interface ServeSettingsDeps<HandleEvent> {
   fromSettings: (e: HandleEvent) => boolean;
   settingsStore: Pick<
     MainSettings,
-    "projects" | "setProject" | "defaultEffort" | "openKeyMap" | "snapshot" | "set" | "checkRepoKey" | "setRepoCheckout"
+    | "projects"
+    | "setProject"
+    | "defaultEffort"
+    | "openKeyMap"
+    | "listenForKey"
+    | "snapshot"
+    | "set"
+    | "checkRepoKey"
+    | "setRepoCheckout"
   >;
   repositories: () => NamedRepo[];
   revealLogs: () => void;
@@ -587,6 +595,10 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   ipcMain.handle("settings:open-keys", (e) => {
     if (!fromSettings(e)) throw new Error("settings:open-keys is only for MoonVane's page");
     return settingsStore.openKeyMap();
+  });
+  ipcMain.handle("settings:listen-for-key", (e, on: unknown) => {
+    if (!fromSettings(e)) throw new Error("settings:listen-for-key is only for MoonVane's page");
+    return settingsStore.listenForKey(on === true);
   });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for MoonVane's page");

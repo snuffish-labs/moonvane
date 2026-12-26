@@ -33,8 +33,8 @@ its view, so J, K and ↵ go on from there.
 
 A shortcut with an id in the tables below can have another key. The keys you changed are in `keys.json` in the
 [profile folder](profile.md), by id; a shortcut the file leaves out keeps the key shown here
-([decision 1997](../decisions/1997-any-shortcut-can-change.md)). Settings › Vim changes `leader`, `hints` and `command`
-for you.
+([decision 1997](../decisions/1997-any-shortcut-can-change.md)). Settings › Keyboard writes the file for you, one
+shortcut at a time.
 
 ```json
 { "leader": ",", "window.palette": "Mod+Shift+K", "window.tour": "F2" }

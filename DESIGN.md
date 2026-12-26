@@ -445,6 +445,12 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 
 - Label in `--text-base` weight 600 over its note in `--text-sm` `--fg-2`, the control at the right. A row kept in Claude Code's own file (Settings › Sessions' Model and Permission mode) has a `~/.claude` chip after its label: mono `--text-xs` `--fg-3`, a `--rule` `--line-control` border, `--radius-1`, inline padding `--space-1`, `--space-2` from the label.
 
+### Key box
+
+- A shortcut's key in a box that changes it (boards `KB-*`, `src/renderer/settings/KeyBox.tsx`), at the end of its row in Settings › Keyboard and Vim: a button `--control-sm` high, mono `--text-sm`, a `--rule` `--line-control` edge on `--surface-raised`, `--radius-1`, inline padding `--space-2`. A changed one has a `--pick` edge on `--pick-surface`, with `was` and its own key in `--text-sm` `--fg-3` and a Reset link in `--accent` weight 600 before it, `--space-3` apart.
+- Waiting, it says "Press the new key" in `--fg-2` inside the focus ring, its row is on `--surface-high`, and a line in `--text-sm` `--fg-2` under the name says what Esc keeps. A refused key shows in the box in `--error` with that edge, and the line says why in `--error`, after a `✗`. The shortcut that has the key is a link in it, `--fg` and underlined, since `--accent` falls under 4.5:1 on Latte's `--surface-high`. Nothing moves while it waits.
+- The rows stand in one list on `--surface-raised` with a `--rule` `--line` edge, `--radius-2` and a hairline between them: at least `--control-md` high, `--space-2` `--space-4` inside. A fixed key has no box: it stands in `--fg-3` in the column of the others, after why it is fixed.
+
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.

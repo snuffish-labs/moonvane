@@ -494,8 +494,11 @@ function meet(a: Place, b: Place): boolean {
   return a === "everywhere" || b === "everywhere";
 }
 
+/** The row that has a key, by its name and its tab. */
+export type Holder = { tab: Tab; name: string };
+
 /** The tab and the row that has `key` where `id` works, with the keys as bound; null when it is free there. */
-export function holderOf(id: ShortcutId, key: string, keys: KeyMap): { tab: Tab; name: string } | null {
+export function holderOf(id: ShortcutId, key: string, keys: KeyMap): Holder | null {
   const at = TABS.flatMap((t) => t.rows.filter((r) => r.id === id).flatMap((r) => r.at));
   for (const { title, rows } of TABS) {
     const row = rows.find(

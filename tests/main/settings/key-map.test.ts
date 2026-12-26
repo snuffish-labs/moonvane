@@ -105,6 +105,25 @@ describe("the key map", () => {
     expect(() => withKey(swapped, "window.palette", "Mod+K", true)).toThrow("⌘K is taken: “Show History”");
   });
 
+  it("puts a shortcut back on its own key, unless another one has that by now", () => {
+    const moved = { "session.rename": "F2", "session.done": "Mod+R" };
+    expect(() => withKey(moved, "session.rename", null, true)).toThrow(
+      "⌘R is taken: “Mark the session done, or not done” in Session has it",
+    );
+    expect(withKey(moved, "session.done", null, true)).toEqual({ "session.rename": "F2" });
+  });
+
+  it("says why a shortcut can't have a key without naming its entry in the file", () => {
+    for (const [key, why] of [
+      ["Mod+C", "⌘C can't be used: it is Copy in the menu"],
+      ["Enter", "↵ can't be used: it means the same in every app"],
+      ["Mod+Alt+.", "⌥⌘. can't be used: ⌥ makes another sign or letter of it"],
+      ["Unidentified", '"Unidentified" is no key a shortcut can have'],
+    ] as const)
+      expect(() => withKey({}, "session.rename", key, true)).toThrow(why);
+    expect(() => withKey({}, "nothing", "F2", true)).toThrow('there is no shortcut "nothing"');
+  });
+
   it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {
     const f = file();
     const saved = vi.fn();

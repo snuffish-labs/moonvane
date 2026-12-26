@@ -143,13 +143,15 @@ export async function readKeysFile(file: string): Promise<KeysFile> {
 }
 
 /**
- * `file` with `id` on `key`, or on its own key again, as Settings changes it. The other entries stay as they are, also
- * one that can't be used. Throws when `id` can't have the key, naming what has it.
+ * `file` with `id` on the key `value`, or on its own key again with null, as Settings changes it. The other entries stay
+ * as they are, also one that can't be used. Throws when `id` can't have the key, naming what has it.
  */
-export function withKey(file: KeysFile, id: ShortcutId, value: unknown, mac: boolean): KeysFile {
-  const entry = entryOf(id, value, mac);
-  if ("wrong" in entry) throw new Error(entry.wrong);
-  const { key } = entry;
+export function withKey(file: KeysFile, id: string, value: unknown, mac: boolean): KeysFile {
+  if (!isId(id)) throw new Error(`there is no shortcut "${id}"`);
+  const key = value === null ? DEFAULT_KEYS[id] : keyFrom(value, mac);
+  if (!key) throw new Error(`${JSON.stringify(value)} is no key a shortcut can have`);
+  const why = unfit(id, key, mac);
+  if (why) throw new Error(`${keyText(key, mac)} can't be used: ${why}`);
   const taken = takenBy(id, { ...keysIn(file, mac).keys, [id]: key });
   if (taken) throw new Error(`${keyText(key, mac)} is taken: ${taken}`);
   const { [id]: _before, ...rest } = file;

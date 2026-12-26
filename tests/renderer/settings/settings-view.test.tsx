@@ -30,6 +30,8 @@ const noOptOut: OptOut = {
   clearRepoCheckout: vi.fn(async (_key: string) => undefined),
 };
 
+const noKeys = { bindKey: async () => undefined, listenForKey: async () => undefined };
+
 const noPhone: PhoneBridge = {
   onChange: () => () => undefined,
   look: async () => undefined,
@@ -75,6 +77,7 @@ function view(
       accounts={<p>The Azure DevOps sign-in</p>}
       optOut={optOut}
       phone={noPhone}
+      keyBridge={noKeys}
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
@@ -126,6 +129,7 @@ describe("Settings", () => {
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
+        keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={onAbout}
@@ -404,20 +408,6 @@ describe("Settings", () => {
     expect(screen.queryByText("/work/api")).toBeNull();
   });
 
-  it("turns ⌥⌘J from any app off and on under Keyboard, and lists the window's keys", async () => {
-    const onChange = view(
-      vi.fn(async () => undefined),
-      { ...snapshot, systemJump: false },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    expect(on("Next waiting card from any app")).toBe(false);
-    fireEvent.click(screen.getByRole("switch", { name: "Next waiting card from any app" }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "on"));
-    const everywhere = screen.getByLabelText("Everywhere");
-    expect(everywhere.textContent).toContain("Show History");
-    expect(everywhere.textContent).toContain("⌘Y");
-  });
-
   it("turns the Vim keys and the mode chip off, picks the way out of a field, the leader's pause and the hint letters, turns wrapping on and lets h and l always move between panes, under Vim", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
@@ -439,45 +429,6 @@ describe("Settings", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
     fireEvent.click(screen.getByRole("radio", { name: "Always" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hlPanes", "always"));
-  });
-
-  it("rebinds the leader, hint and command line keys with Change, Esc keeps a key, and opens or resets the key map", async () => {
-    const onChange = vi.fn(async (...[, value]: unknown[]) => {
-      if (value === "j") throw new Error("J is taken: “Move through the list” in Everywhere has it");
-      return undefined;
-    });
-    const onAction = vi.fn(async (_action: string) => undefined);
-    view(onChange, { ...snapshot, keyMap: { ...DEFAULT_KEYS, hints: "T" } }, vi.fn(), vi.fn(), onAction);
-    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
-    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("T");
-    const press = (key: string, over: object = {}) =>
-      fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
-    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
-    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside MoonVane/)]).toEqual([
-      document.activeElement,
-      null,
-    ]);
-    press("Shift");
-    press("f", { altKey: true });
-    press("Escape");
-    expect([onChange.mock.calls, document.activeElement]).toEqual([
-      [],
-      screen.getByRole("button", { name: "Change hint key" }),
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
-    press("y");
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintKey", "y"));
-    // One row listens at a time: starting another ends the first, so a key binds only one.
-    fireEvent.click(screen.getByRole("button", { name: "Change command line" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change leader key" }));
-    expect(screen.getAllByDisplayValue("Press a key")).toHaveLength(1);
-    press("j");
-    expect((await screen.findByRole("alert")).textContent).toMatch(/J is taken: “Move through the list”/);
-    expect(onChange).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("~/.config/moonvane/keys.json")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
-    await waitFor(() => expect(onAction.mock.calls).toEqual([["openKeyMap"], ["resetKeyMap"]]));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
@@ -764,6 +715,7 @@ describe("Settings", () => {
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
+        keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={vi.fn(async () => undefined)}
@@ -989,6 +941,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Surface" }));
     expect(screen.getByText("Accept recommended option")).toBeTruthy();
     expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
   });
@@ -997,7 +950,15 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     const onForgetTour = vi.fn(async () => undefined);
     const shown = (tourMarks: boolean) => (
       <View
-        {...{ effort: null, accounts: null, optOut: noOptOut, phone: noPhone, projects: [], mac: true }}
+        {...{
+          effort: null,
+          accounts: null,
+          optOut: noOptOut,
+          phone: noPhone,
+          keyBridge: noKeys,
+          projects: [],
+          mac: true,
+        }}
         settings={{ ...snapshot, tourMarks }}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}

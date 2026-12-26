@@ -422,7 +422,7 @@ export const FINDING: FeatureGroup = {
       name: "Change the Vim keys",
       does: "Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off.",
       wayIn: "Settings › Vim.",
-      settings: ["vimKeys", "leaveField", "leaderKey", "commandKey", "hintKey"],
+      settings: ["vimKeys", "leaveField", "leader", "command", "hints"],
       place: "settings:vim",
       demonstration: {
         from: "your settings",
@@ -432,11 +432,15 @@ export const FINDING: FeatureGroup = {
             does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Vim" }],
             shows: "Starts a two-key command",
           },
-          { says: "Change waits for a key.", does: [{ click: "Change leader key" }], shows: "Press a key" },
+          {
+            says: "Press a key's box, and it waits for a new one.",
+            does: [{ click: "Space: Leader key" }],
+            shows: "Press the new key",
+          },
           {
             says: "It gets a comma, which is the leader from now on in this example.",
             does: [{ press: "," }],
-            shows: { gone: "Press a key" },
+            shows: { gone: "Press the new key" },
           },
           { says: "Back in a view, the comma opens the panel.", does: [{ press: "Esc ," }], shows: "What next?" },
         ],
