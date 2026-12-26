@@ -18,7 +18,7 @@ import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/dra
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
-import type { CloudHome, MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
+import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
 import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
@@ -2438,8 +2438,8 @@ describe("a cloud session", () => {
     const done = { ...csv, pushed, pull, readAt: minutes(1) };
     const main = cloud([done, { ...done, id: "cloud-on", name: "Still at it", pull: { ...pull, said: null } }]);
     const worktree = "/profile/worktrees/shop-web/claude-csv-export";
-    let arrive: (home: CloudHome) => void = () => undefined;
-    const home = vi.fn(() => new Promise<CloudHome>((resolve) => void (arrive = resolve)));
+    let arrive: (session: string) => void = () => undefined;
+    const home = vi.fn(() => new Promise<string>((resolve) => void (arrive = resolve)));
     const w = await open({ sessions: two }, { cloud: { ...main, home } });
     // Only work that is done comes home.
     await act(async () => void fireEvent.click(row("Still at it")));
@@ -2458,15 +2458,9 @@ describe("a cloud session", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bringing home…" }).disabled).toBe(true);
     expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     await w.list([...two, info("c", { cwd: worktree, title: "CSV export for reports" })]);
-    await act(async () => arrive({ session: "c", brief: "This worktree is on the branch claude/csv-export." }));
-    // The session there is in front, and was told what the cloud session did.
+    await act(async () => arrive("c"));
+    // The session there is in front. Main tells it what the cloud session did.
     expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Idle");
-    await waitFor(() =>
-      expect(w.heard).toContainEqual([
-        "c",
-        { type: "send", text: "This worktree is on the branch claude/csv-export." },
-      ]),
-    );
 
     // Main says where it was brought home to: the row says when, and the view shows the way there.
     const at = new Date().setHours(9, 40);
@@ -2492,13 +2486,13 @@ describe("a cloud session", () => {
     expect(cloudRow.textContent).toMatch(/Pushed · [12]m/);
     expect(await screen.findByRole("button", { name: "Show the local session" })).toBeTruthy();
 
-    // Its session archived, it can come home again; a second press of a slow one opens the same session untold.
+    // Its session archived, it can come home again.
     await w.list(two);
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     await click("Bring home");
-    await act(async () => arrive({ session: "b", brief: null }));
+    await act(async () => arrive("b"));
     expect(front()).toBe("Session b");
-    expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1);
+    expect(w.heard.filter(([, m]) => m.type === "send")).toEqual([]);
   });
 
   it("says why a cloud session couldn't be brought home, and can be asked again", async () => {

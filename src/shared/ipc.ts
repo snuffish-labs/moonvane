@@ -506,14 +506,11 @@ interface CloudBridge {
   image(id: string, blob: string): Promise<string>;
   /**
    * Bring home: makes a worktree on the session's branch in the profile and starts a session in it. Resolves with that
-   * session and the brief to send it first; with the session that is in the worktree already, and no brief, when there
-   * is one. Rejects with why when the branch can't be brought home.
+   * session, which main tells what the cloud session did; with the one that is in the worktree already when there is
+   * one. Rejects with why when the branch can't be brought home.
    */
-  home(id: string): Promise<CloudHome>;
+  home(id: string): Promise<string>;
 }
-
-/** The session on this computer that goes on with a cloud session's branch, and what to tell it first, if anything. */
-export type CloudHome = { session: string; brief: string | null };
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
 export type WorkspacesBridge = {

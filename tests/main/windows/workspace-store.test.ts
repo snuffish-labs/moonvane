@@ -45,6 +45,7 @@ const A: OpenSession = {
   passedOn: null,
   cut: false,
   brief: null,
+  firstMessage: null,
   activeAt: 1000,
 };
 
@@ -165,6 +166,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        firstMessage: null,
         activeAt: 1_766_000_000_000,
       },
       {
@@ -198,6 +200,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: "Fix the dates.",
+        firstMessage: null,
         activeAt: 1_766_000_000_000,
       },
       {
@@ -231,6 +234,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        firstMessage: "Go on with the export.",
         activeAt: 1_766_000_000_000,
       },
     ];
@@ -318,6 +322,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"startedIn":1}]', /startedIn is not a folder/],
       ['[{"cwd":"/a","resume":null,"mode":null,"folders":["/b",1]}]', /folders are not a list of folders/],
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],

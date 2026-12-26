@@ -91,7 +91,7 @@ export const starts: Record<string, () => Start> = {
       bridge.cloud.home = async () => {
         list(csvHome.sessions);
         cloud.are(rowsOf(csvHome));
-        return { session: atHome.id, brief: CSV_BRIEF };
+        return atHome.id;
       };
     };
     return {
@@ -101,7 +101,8 @@ export const starts: Record<string, () => Start> = {
       happens: {
         "Claude reads the branch": () => {
           const here = playedSession(atHome.id);
-          here.answers(
+          here.starts(CSV_BRIEF);
+          here.goesOn(
             [
               ...calls("diff", "Bash", { command: "git diff main...HEAD" }),
               came("diff"),

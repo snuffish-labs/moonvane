@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claudeBranches, cloudLink, readCloudStart } from "../../../src/main/cloud/cloud-start.js";
+import { cloudLink, readCloudStart } from "../../../src/main/cloud/cloud-start.js";
 
 let root: string;
 beforeEach(() => {
@@ -92,17 +92,6 @@ describe("readCloudStart", () => {
     expect(await readCloudStart(work)).toEqual({
       refused: expect.stringMatching(/^git couldn't read this folder's repository: fatal: .*origin\/main\.\.HEAD/),
     });
-  });
-});
-
-describe("claudeBranches", () => {
-  it("lists the branches under claude/ that the clone knows on GitHub", async () => {
-    const work = repository("https://github.com/acme/shop-web.git");
-    fetched(work);
-    expect(await claudeBranches(work)).toEqual([]);
-    git(work, "update-ref", "refs/remotes/origin/claude/csv-export", "HEAD");
-    git(work, "update-ref", "refs/remotes/origin/claude/eslint-10", "HEAD");
-    expect(await claudeBranches(work)).toEqual(["claude/csv-export", "claude/eslint-10"]);
   });
 });
 
