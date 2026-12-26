@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+
 import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 import { parseSurfaceChatMessage } from "../../../src/renderer/chat/UserMessage.js";
@@ -10,7 +12,6 @@ import { dispatchHostAction } from "../../../src/renderer/session/host-actions.j
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../../../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
-import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
 import {
   extractPartialDataArg,
   extractPartialDslArg,
@@ -21,6 +22,7 @@ import {
   SurfaceStore,
 } from "../../../src/renderer/session/surface-store.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
+import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 
 afterEach(() => {
   cleanup();
@@ -1144,12 +1146,10 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     const item = makeItem(`surface "checks" wait=false { text "Hi" }`);
     store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
     const saveTemplate = vi.fn(async (_cwd: string, _dsl: string) => ".moonvane/surfaces/checks.kdl");
-    vi.stubGlobal("moonvane", { saveTemplate });
-    onTestFinished(() => void vi.unstubAllGlobals());
     const stage = (cwd?: string) => (
       <SurfaceStage store={store} cwd={cwd} onReply={() => undefined} onAction={() => undefined} />
     );
-    const { rerender } = render(stage());
+    const { rerender } = renderInApp(stage(), { saveTemplate });
     expect(screen.queryByRole("button", { name: "Save as template" })).toBeNull();
     rerender(stage("/work/api"));
     fireEvent.click(screen.getByRole("button", { name: "Save as template" }));

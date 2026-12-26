@@ -3,8 +3,7 @@
 
 import electron = require("electron");
 
-import type { DrawingEnd } from "../main/app/drawing-guard.js";
-import type { MoonVaneBridge } from "../shared/ipc.js";
+import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";

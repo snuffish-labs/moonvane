@@ -1,15 +1,19 @@
 // SectionWorker: the line on a surface's section that says which subagent owns it and how it does, with a note and Stop.
 
+import type { SubagentInfo } from "@moonvane/core/protocol";
 import { type DslNode, sectionOwner } from "@moonvane/dsl";
 import { createContext, useContext, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
-import { AGENT_STATUS } from "../session/agent-status.js";
-import type { SubagentSlot } from "../session/types.js";
+import { AGENT_STATUS } from "./agent-status.js";
 
-export type SurfaceWorkers = Pick<SubagentSlot, "list" | "stop" | "note">;
+export type SurfaceWorkers = {
+  list: readonly SubagentInfo[];
+  stop: ((id: string) => void) | undefined;
+  note: (id: string, text: string, pins: number[]) => void;
+};
 
 /** The session's subagents, for the sections they own; none where no session runs, such as History. */
 export const SurfaceWorkersContext = createContext<SurfaceWorkers>({

@@ -20,11 +20,11 @@ import { isMac, windowKey } from "../keys.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
+import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
-import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
