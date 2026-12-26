@@ -5,7 +5,7 @@ import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
@@ -14,7 +14,7 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
-import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -175,6 +175,17 @@ function running(before: UIMessage[] = []) {
 }
 
 const review = (id: number) => screen.findByRole("region", { name: `Review !${id}` });
+
+/** The window over a review and a chat, which moves the focus into the one shown. */
+function Page({ shown }: { shown: string }) {
+  const main = useRef<HTMLElement>(null);
+  useViewFocus(main, shown);
+  return (
+    <main ref={main} tabIndex={-1}>
+      <ReviewSession {...base(1)} shown={shown === "review"} />
+    </main>
+  );
+}
 
 describe("a review session's view", () => {
   it("goes to a file and to Ask Claude in its own review, not in another one in the page", async () => {
@@ -483,6 +494,18 @@ describe("a review session's view", () => {
     cleanup();
     render(page(synced([pull(1)]), false));
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives Overview the focus when you come back to it, so its keys work, and the review on the other tabs", async () => {
+    const view = render(<Page shown="chat" />);
+    const overview = await screen.findByRole("region", { name: "Overview tab" });
+    act(() => (document.activeElement as HTMLElement).blur());
+    view.rerender(<Page shown="review" />);
+    expect(document.activeElement).toBe(overview);
+    openFiles();
+    view.rerender(<Page shown="chat" />);
+    view.rerender(<Page shown="review" />);
+    expect(document.activeElement).toBe(await review(1));
   });
 
   it("puts Finish review away while another view is shown", async () => {

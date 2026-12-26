@@ -921,7 +921,7 @@ export function PullReview({
       ref={root}
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
-      data-view-focus=""
+      {...viewFocus(tab)}
       data-narrow={narrow.narrow || undefined}
       data-room={narrow.room}
       tabIndex={-1}
@@ -1252,6 +1252,9 @@ function useStep(pull: InboxPull, pushed: Pushed | null): [number, (at: number) 
 /** Whether a draft is a comment on this file as this push has it. */
 const isOn = (d: PullDraft, path: string, head: string | null) =>
   d.path === path && d.thread === undefined && d.head === head;
+
+/** The window focuses the review as you come back to it, but on Overview the tab itself, whose keys act only in it. */
+const viewFocus = (tab: ReviewTab) => (tab === "overview" ? {} : { "data-view-focus": "" });
 
 /** What Overview steps through: the walkthrough, the files while Claude hasn't read them, or nothing. */
 type Stepped = "steps" | "files" | "failed" | null;

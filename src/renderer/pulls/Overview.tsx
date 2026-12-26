@@ -381,6 +381,7 @@ export function OverviewTab(props: {
       aria-label="Overview tab"
       data-columns={columns || undefined}
       tabIndex={-1}
+      data-view-focus=""
       onKeyDown={onKeys(keys)}
     >
       <div className="kd-overview-main">
