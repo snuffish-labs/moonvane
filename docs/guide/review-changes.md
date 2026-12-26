@@ -106,6 +106,9 @@ lines are now. While you write a comment, add or cancel it first.
 
 ## Ask Claude about the code
 
+![A box under three marked lines of a diff: two questions with their answers, the files Claude read, and Turn into comment, Ask more and Dismiss](images/ask-in-review.png#gh-dark-mode-only)
+![A box under three marked lines of a diff: two questions with their answers, the files Claude read, and Turn into comment, Ask more and Dismiss](images/ask-in-review-latte.png#gh-light-mode-only)
+
 1. Select the code you wonder about and press **Ask** (⌘L). For one line, put the cursor on it and press ⌘L, or
    right-click it for **Ask Claude about this line**. A box opens under the lines, which stay marked.
 2. Write your question and press ↵. Claude gets the code along with it, and is told to change nothing unless you ask for

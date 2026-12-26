@@ -1815,7 +1815,7 @@ picked from three more the same day. The tracking issue is
 - ✓ **AQ5.** Turn into comment, and a box that stays with its code
   ([#2005](https://github.com/snuffish-labs/moonvane/issues/2005)).
 
-- **AQ6.** The guide page, its pictures and the Tour
+- ✓ **AQ6.** The guide page, its pictures and the Tour
   ([#2006](https://github.com/snuffish-labs/moonvane/issues/2006)).
 
 - **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines
