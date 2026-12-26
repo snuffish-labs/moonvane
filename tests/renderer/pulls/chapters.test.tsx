@@ -5,6 +5,7 @@ import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
+import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // Wide enough for the context rail.
@@ -77,6 +78,7 @@ async function open(chapters: Chapter[] | null = CHAPTERS) {
       onBack={() => undefined}
     />,
   );
+  openFiles();
   await screen.findByRole("region", { name: "Diffs" });
   return { review: screen.getByRole("region", { name: `Review !${id}` }), landed };
 }

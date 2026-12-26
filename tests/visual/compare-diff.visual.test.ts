@@ -52,6 +52,7 @@ async function open(mode: "mocha" | "latte", data = allocator): Promise<{ page: 
   await windowReady(page);
   await page.keyboard.press("Meta+Shift+p");
   await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("tab", { name: /^Files/ }).click();
   const article = page.getByRole("article", { name: PATH });
   await article.locator(".kd-code").first().waitFor();
   return { page, article };

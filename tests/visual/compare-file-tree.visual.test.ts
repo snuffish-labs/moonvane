@@ -85,6 +85,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
   else {
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
   }
   await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();

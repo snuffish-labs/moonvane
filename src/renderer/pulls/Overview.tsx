@@ -293,6 +293,8 @@ function Tour(props: {
  */
 export function OverviewTab(props: {
   pull: InboxPull;
+  /** Whether the window's keys act on this review. */
+  active: boolean;
   files: FileDiff[];
   viewed: Viewed;
   /** Your draft comments Finish review sends, and how many others stay. */
@@ -318,7 +320,7 @@ export function OverviewTab(props: {
   onNew: (range: PushRange) => void;
   onFinish: () => void;
 }) {
-  const { pull, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
+  const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
   const { onShow, onJump, readAgain, pushed, onNew, onFinish } = props;
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
@@ -334,7 +336,13 @@ export function OverviewTab(props: {
   const picked = useState(0);
   const [place, setPlace] = steps ? walked : picked;
   const at = Math.min(place, last);
-  useEffect(() => root.current?.focus(), []);
+  // A review opens on this tab, so it may be drawn while you type elsewhere or look at another pane.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens.
+  useEffect(() => {
+    const at = document.activeElement;
+    const nowhere = at === null || at.contains(root.current);
+    if (root.current?.closest(".kd-pull-review")?.contains(at) || (active && nowhere)) root.current?.focus();
+  }, []);
   // The review's keys go on from the step, not from the row or button that opened it.
   const goTo = (to: number) => {
     // A comment being written on this step would go with it, so its box takes the focus instead.
