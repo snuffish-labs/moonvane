@@ -2366,6 +2366,7 @@ function App({ views }: { views: SessionViews }) {
                 onHandOff={(id) => handOff.start(id)}
                 onNewSession={() => openHome()}
                 mac={mac}
+                wrap={vim.listWrap}
                 now={now}
               />
             </Findable>
