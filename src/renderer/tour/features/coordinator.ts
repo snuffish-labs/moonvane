@@ -470,7 +470,7 @@ export const COORDINATOR: FeatureGroup = {
           },
           {
             says: "Settings has the limits: how many sessions, how many turns, how many dollars and how much of the window.",
-            does: [{ click: "Settings" }, { click: "Sessions" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Sessions" }],
             shows: "No new sessions past this share of the 5-hour window",
           },
         ],

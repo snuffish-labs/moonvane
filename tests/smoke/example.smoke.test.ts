@@ -7,6 +7,7 @@ import { type ElectronApplication, _electron as electron, type Page } from "play
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
+import { pickMore } from "../visual/more.js";
 import { smokeHome } from "./smoke-app.js";
 
 /** The Tour's example in the built app (decision 1750): that it plays, and that nothing gets out of it. */
@@ -123,7 +124,7 @@ describe("the Tour's example", () => {
 
   it("shows in the Tour, on a feature's page, plays its demonstration, and takes the keyboard from no one", async () => {
     await page.evaluate('document.getElementById("example")?.remove()');
-    await page.getByRole("button", { name: /^Tour/ }).click();
+    await pickMore(page, "Tour");
     await page.getByRole("heading", { level: 1 }).waitFor();
     await page
       .getByRole("button", { name: /^Needs you/ })

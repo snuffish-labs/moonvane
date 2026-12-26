@@ -642,7 +642,7 @@ describe("every tab with full data", () => {
     const page = await tabAt(width, "My work", colorScheme, { discussions: discussions(THREADS) });
     if (sidebar === "folded") {
       await page.keyboard.press("Meta+Shift+b");
-      await page.getByRole("button", { name: /^Fold sidebar/ }).waitFor({ state: "detached" });
+      await page.locator('.kd-window[data-rail="true"]').waitFor();
     }
     const shot = async (tab: string) => {
       await page.screenshot({ path: resolve(shots, "every", `${tab}-${width}-${colorScheme}-${sidebar}.png`) });
