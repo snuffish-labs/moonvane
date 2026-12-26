@@ -18,8 +18,9 @@ interface BoxProps {
   start?: string;
   focus?: number;
   queued?: { id: string; text: string }[];
+  holdingPhase?: number | null;
 }
-function Box({ history = [], start = "", focus = 0, queued = [] }: BoxProps) {
+function Box({ history = [], start = "", focus = 0, queued = [], holdingPhase = null }: BoxProps) {
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -37,6 +38,7 @@ function Box({ history = [], start = "", focus = 0, queued = [] }: BoxProps) {
       oneLine={false}
       errors={[]}
       queued={queued}
+      holdingPhase={holdingPhase}
       onSendNow={sentNow}
       onDelete={deleted}
       commands={commands}
@@ -301,5 +303,12 @@ describe("pasted images", () => {
     const big = { mimeType: "image/png", data: "x".repeat(4_600_000) };
     expect(attachmentProblem([big])).toBeNull();
     expect(attachmentProblem([big, big])).toBe("These images are too large together. Remove one.");
+  });
+
+  it("says when the phase handoff waits for a queued message", () => {
+    const kept = { id: "q2", text: "From before MoonVane closed", held: true } as const;
+    render(<Box queued={[{ id: "q1", text: "No BOM in CSV." }, kept]} holdingPhase={2} />);
+    expect(screen.getAllByText("Queued · Phase 2 handoff waits until Claude answers this")).toHaveLength(1);
+    expect(screen.getByText("Not sent yet")).toBeTruthy();
   });
 });
