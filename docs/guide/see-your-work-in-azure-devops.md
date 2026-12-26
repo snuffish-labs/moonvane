@@ -96,7 +96,9 @@ What waits for you stands first. When your build failed on the item, the page sh
 a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
 When someone waits for your answer, their comment stands over the field where you write it. **Not now** (X) sets it aside.
 
-Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
+Click a task or the item it is part of to open that one. Click a pull request to see it in Pull
+requests, where ↵ starts the review. One with ↗ after its title isn't in your list there, such as a closed one, and opens in Azure
+DevOps. **Esc** goes back to where you came from, one link at a time. ⌘R reads the
 item again. You can [reply](#reply-to-your-team), [move it](#move-a-work-item) and [edit its text](#edit-a-work-item) here.
 To change anything else, such as who has it, press **Open in Azure DevOps**.
 

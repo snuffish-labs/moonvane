@@ -191,6 +191,7 @@ claims.
 | Pull requests by what's next | What to review now, what of yours needs you, what is ready to merge and what waits for others, each with why. | Pull requests in the sidebar. | ⇧⌘P · Space P | An Azure DevOps sign-in. |
 | Claude's first read | How many minutes each takes to review, and whether Claude found a likely bug or something worth asking. | The end of a teammate's row; point at the bars. | | An Azure DevOps sign-in, and Claude allowed to read the code. |
 | The picked one beside the list | What it does, what is new or in the way, how votes and checks stand, and what to read first. | Click a row. In a narrow window it opens under the row. | L opens · H closes | An Azure DevOps sign-in. |
+| To its work item and back | Opens the work item a pull request is for, and from a work item its pull request in the list. | Click the work item beside the list, or a pull request on a work item's page. | Esc comes back | An Azure DevOps sign-in. |
 | Find, group and sort | Search by title, number, person or branch, group the list another way, and leave out what you don't want to see. | The field and View, over the list. | / · V · ⇥ steps the tabs | An Azure DevOps sign-in. |
 | Next one to review, and sync | Go to the next that waits for you, or read the list from Azure DevOps at once. | In the list, or the sync's own words over it. | N · R | An Azure DevOps sign-in. |
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in. |

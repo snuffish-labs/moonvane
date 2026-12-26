@@ -119,7 +119,9 @@ export function moved(from: Route, to: To): Route {
     return { ...from, view, [view]: { ...from[view], ...open, back } };
   }
   const { view, ...open } = to;
-  return { ...from, session: left(from.session), view, [view]: { ...from[view], ...open } };
+  // Esc goes back over a link only while you are where it took you.
+  const linked = view === "pulls" ? { from: null } : view === "devops" ? { from: null, linked: null } : {};
+  return { ...from, session: left(from.session), view, [view]: { ...from[view], ...linked, ...open } };
 }
 
 /** The route on the way back from Settings or the Tour, with every view as it was when it opened. */

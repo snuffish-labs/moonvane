@@ -18,6 +18,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -36,6 +37,7 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { modKey, typing } from "../keys.js";
+import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useRoom } from "../list/room.js";
 import { fixable } from "../needs-you/Build.js";
@@ -60,7 +62,7 @@ import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage
 import { useMoves } from "./moves.js";
 import { OldRow, useLetGo } from "./OldRow.js";
 import { OutboxBand, useOutbox } from "./Outbox.js";
-import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
+import { type DevOpsAt, type DevOpsTab, TAB_NAMES, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { useRowMenu } from "./row-menu.js";
 import { StandUpSheet } from "./StandUpSheet.js";
@@ -544,12 +546,6 @@ function useStandUp(shown: DevOpsTab, work: Work, write: () => Promise<StandUp>)
   };
 }
 
-const TAB_NAMES: Record<DevOpsTab, string> = {
-  work: "My work",
-  sprint: "Sprint",
-  threads: "Threads",
-  all: "All items",
-};
 const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
 
 /** ⌘R reads what shows again, and ⇥ steps the tabs. */
@@ -867,6 +863,29 @@ function useKept(keeping: Pick<WorkBridge, "onKept" | "keep">, onError: (message
   return { kept, onKeep };
 }
 
+/** Opens items over the list, and goes back from one: to the item under it, to what you followed a link from, or to the tab. */
+function useWayBack({ open, from }: DevOpsAt, onAt: (change: (was: DevOpsAt) => DevOpsAt) => void) {
+  const links = useContext(Linked);
+  const onOpen = (next: readonly OpenItem[]) =>
+    // Opened from the list, or closed to it, it has no link behind it.
+    onAt((was) => ({
+      ...was,
+      open: next,
+      linked: null,
+      from: was.open.length > 0 && next.length > 0 ? was.from : null,
+    }));
+  const under = open.at(-2);
+  return {
+    onOpen,
+    onBack: () => {
+      onOpen(open.slice(0, -1));
+      if (!under && from) links?.onBack(from.to);
+    },
+    /** Where back is, by name; undefined for the tab. */
+    backTo: under ? `#${under.id}` : from?.name,
+  };
+}
+
 export function DevOpsView(
   props: Actions & {
     work: Work;
@@ -909,7 +928,7 @@ export function DevOpsView(
     builds,
   } = props;
   const { tab, thread, open } = at;
-  const onOpen = (open: readonly OpenItem[]) => onAt((was) => ({ ...was, open }));
+  const { onOpen, onBack, backTo } = useWayBack(at, onAt);
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
   const onPickThread = useCallback((key: string) => onAt((was) => ({ ...was, thread: key })), [onAt]);
@@ -976,7 +995,6 @@ export function DevOpsView(
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
   const [picking, onPicking] = useState(false);
-  const from = open.at(-2);
   const draftingTo = (key: string): Drafting => ({
     draft: at.drafts[key],
     onDraft: (change) => onAt((was) => ({ ...was, drafts: { ...was.drafts, [key]: change(was.drafts[key]) } })),
@@ -999,10 +1017,11 @@ export function DevOpsView(
         <WorkItemPage
           key={`${item.organization}/${item.id}`}
           item={item}
-          from={from ? `#${from.id}` : (crumb ?? TAB_NAMES.work)}
+          from={backTo ?? crumb ?? TAB_NAMES.work}
+          linked={at.linked}
           items={items}
           now={now}
-          onBack={() => onOpen(open.slice(0, -1))}
+          onBack={onBack}
           onOpen={(next) => onOpen([...open, next])}
           drafting={draftingTo(threadKey(item))}
           editing={at.edits[threadKey(item)]}

@@ -1,8 +1,9 @@
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { Folded } from "../find/unfold.js";
+import { ItemLink } from "../linked.js";
 import { ageOf } from "../window/sessions.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
@@ -62,12 +63,23 @@ export function Description({ pull }: { pull: InboxPull }) {
   );
 }
 
+/** A work item linked to the pull request; its number alone when its title couldn't be read. */
+export function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
+  const { organization, project } = pull;
+  const at = [organization, project, "_workitems", "edit", String(item.id)].map(encodeURIComponent);
+  return (
+    <ItemLink item={{ organization, ...item }} url={`https://dev.azure.com/${at.join("/")}`} on={pull}>
+      #{item.id}
+      {item.title && ` ${item.title}`}
+    </ItemLink>
+  );
+}
+
 /** The pull request's facts in Azure DevOps: its tags, branches, work items and age. */
 export function Details({ pull, now }: { pull: InboxPull; now: number }) {
   const { about } = pull;
   const age = ageOf(Math.max(0, now - Date.parse(pull.created)));
   const items = "error" in about ? [] : about.workItems;
-  const project = `https://dev.azure.com/${encodeURIComponent(pull.organization)}/${encodeURIComponent(pull.project)}`;
   return (
     <section className="kd-overview-details" aria-label="Details">
       <h3 className="kd-pulls-caps">Details</h3>
@@ -84,15 +96,9 @@ export function Details({ pull, now }: { pull: InboxPull; now: number }) {
         <code>{pull.source}</code> into <code>{pull.target}</code>
       </p>
       {items.map((item) => (
-        <a
-          key={item.id}
-          className="kd-overview-line"
-          href={`${project}/_workitems/edit/${item.id}`}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          #{item.id} {item.title}
-        </a>
+        <p key={item.id} className="kd-overview-line">
+          <WorkItemLink pull={pull} item={item} />
+        </p>
       ))}
       {"error" in about && <p className="kd-pulls-error">Couldn't read the work items: {about.error}</p>}
       {"titlesError" in about && about.titlesError && (

@@ -141,3 +141,8 @@ with matches, `TR-marks` is `TR-play` with what you haven't tried and what is ne
 entry. The window inside the dashed frame is the app itself on example sessions, so it is filler: the boards are for the
 list, the head, the frame's bar and the line of steps under it. The counts are made up, and each open group shows the
 names its features had when the boards were drawn.
+
+The `LK-*` boards are direction *A · Go there, Esc comes back* of
+[the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
+([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without
+the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` a pull request picked from a work item.

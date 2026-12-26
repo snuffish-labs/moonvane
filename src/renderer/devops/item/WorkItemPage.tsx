@@ -33,6 +33,7 @@ import { sheetOpen } from "../../../ui/sheet-open.js";
 import { errorText } from "../../error-text.js";
 import { Findable } from "../../find/Findable.js";
 import { modKey, windowKey } from "../../keys.js";
+import { PullLink } from "../../linked.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { fixable, logUrl } from "../../needs-you/Build.js";
 import { usePanelSize } from "../../panel-size.js";
@@ -338,7 +339,12 @@ function Discussion(props: { comments: WorkItemDetails["comments"]; now: number;
   );
 }
 
-function PullLine({ pull }: { pull: ItemPull }) {
+/** `organization` is the item's. `focused`: you came back from it, so its link gets the focus. */
+function PullLine({ pull, organization, focused }: { pull: ItemPull; organization: string; focused: boolean }) {
+  const link = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focused) link.current?.focus();
+  }, [focused]);
   if ("error" in pull)
     return (
       <p className="kd-item-line kd-item-error">
@@ -351,9 +357,9 @@ function PullLine({ pull }: { pull: ItemPull }) {
     <p className="kd-item-line">
       <GitPullRequest aria-hidden="true" />
       <span>
-        <a href={pull.url} target="_blank" rel="noreferrer noopener">
+        <PullLink pull={{ organization, id: pull.id }} url={pull.url} focus={link}>
           !{pull.id} {pull.title}
-        </a>
+        </PullLink>
         <span className="kd-item-note">{says}</span>
       </span>
     </p>
@@ -392,6 +398,7 @@ function Details(
     now: number;
     keyed: boolean;
     onOpen: (item: OpenItem) => void;
+    linked: number | null;
   } & Shown,
 ) {
   const { item, failed, onOpen } = props;
@@ -439,7 +446,7 @@ function Details(
             </p>
           ))}
           {pulls.map((pull) => (
-            <PullLine key={pull.id} pull={pull} />
+            <PullLine key={pull.id} pull={pull} organization={item.organization} focused={pull.id === props.linked} />
           ))}
           {failed && (
             <p className="kd-item-line kd-item-broke">
@@ -687,6 +694,8 @@ function ItemBody(
     here?: Here;
     /** A band over it says why the last read failed. */
     said?: boolean;
+    /** The pull request you came back from. */
+    linked?: number | null;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory, here } = props;
@@ -762,6 +771,7 @@ function ItemBody(
                   {...{ item, history, onHistory, now: props.now, keyed: main !== undefined }}
                   failed={here?.builds[0]}
                   onOpen={props.onOpen}
+                  linked={props.linked ?? null}
                 />
               </aside>
             </>
@@ -885,6 +895,8 @@ type ForYou = {
 export function WorkItemPage(
   props: ForYou & {
     item: OpenItem;
+    /** The pull request you came back from: its link gets the focus. */
+    linked?: number | null;
     /** Where Esc goes, as its button says. */
     from: string;
     items: ItemsBridge;
@@ -1018,6 +1030,7 @@ export function WorkItemPage(
           {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
           id={props.item}
           said={(offline ?? expired) !== null}
+          linked={props.linked ?? null}
           onDetails={() => setDetails(!details)}
           reply={!answers && reply}
           here={here(reply)}

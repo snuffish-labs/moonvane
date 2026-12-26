@@ -116,6 +116,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         },
         { keys: "M", name: "Merge your own that is ready, once you confirm it" },
         { keys: "L / H", name: "Open the row or folded group, or close the row, then fold its group" },
+        { keys: "Esc", name: "Go back to the work item or session whose link led here" },
       ],
     },
     {
