@@ -429,7 +429,7 @@ describe("what was said of lines in a session's Review", () => {
     expect(picked()).toBe("Whole session");
     again({ ask: { ...PLACE, code: "gone" } });
     await screen.findByText(GONE);
-    expect(screen.queryByText("No main branch here")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("No main branch here")).toBeNull());
     await waitFor(() => expect(picked()).toBe("Whole session"));
   });
 
