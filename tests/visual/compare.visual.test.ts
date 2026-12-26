@@ -250,10 +250,11 @@ const menuHello = {
   usage: { ...phaseHello.usage, context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 } },
 };
 
-/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+/** Opens the review of !1482 on Files, which the review boards show; another one is first in the list. */
 async function startReview(page: Page) {
   await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
   await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("tab", { name: /^Files/ }).click();
 }
 
 /** The review boards' pull requests: three wait on you, one you reviewed, one yours. */
@@ -2070,6 +2071,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-SessionSplit",
     keys: ["Meta+4"],
     open: async (p) => {
+      await p.getByRole("tab", { name: /^Files/ }).click();
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: {

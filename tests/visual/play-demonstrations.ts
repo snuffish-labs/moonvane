@@ -55,7 +55,7 @@ export function playsAll(group: FeatureGroup): void {
   const played = Object.entries(COMPUTERS).flatMap(([on, userAgent]) =>
     demonstrated.map((one) => ({ ...one, on, userAgent })),
   );
-  it.concurrent.for(played)("$id, on $on", async ({ id, steps, on, userAgent }, { expect }) => {
+  it.for(played)("$id, on $on", async ({ id, steps, on, userAgent }, { expect }) => {
     const page = await browser.newPage({
       ...{ viewport: { width: 1200, height: 760 }, colorScheme: "dark", reducedMotion: "reduce" },
       userAgent,
