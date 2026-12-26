@@ -1594,7 +1594,7 @@ the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
 - ✓ **CT1.** Take back and a session that is already working on the message
   ([#1772](https://github.com/snuffish-labs/moonvane/issues/1772)).
 
-- **CT2.** A session that gets one more message can be done again
+- ✓ **CT2.** A session that gets one more message can be done again
   ([#1773](https://github.com/snuffish-labs/moonvane/issues/1773)).
 
 - **CT3.** What a session does about commits when you didn't say
@@ -1609,7 +1609,7 @@ the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
 - ✓ **CT6.** A test run with options, or sent with the edit, counts
   ([#1777](https://github.com/snuffish-labs/moonvane/issues/1777)).
 
-- **CT7.** A follow-up for a session you marked done
+- ✓ **CT7.** A follow-up for a session you marked done
   ([#1778](https://github.com/snuffish-labs/moonvane/issues/1778)).
 
 - ✓ **CT8.** "Where are we?" is answered from how things are now

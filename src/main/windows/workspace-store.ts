@@ -276,12 +276,20 @@ async function writeOpenSessions(file: string, open: OpenSessions): Promise<void
 /** The work item a session was started from; files written before that was kept have none. */
 const fromItemOf = (value: unknown) => (value === null ? null : sessionItemOf(value));
 
-/** Whether a session is marked done, and by whom; files written before either mark have neither. */
-function doneOf(done: unknown, doneByClaude: unknown, file: string): Pick<OpenSession, "done" | "doneByClaude"> {
+/** Whether a session is marked done, by whom and when; files written before one of these have it not. */
+function doneOf(
+  done: unknown,
+  doneAt: unknown,
+  doneByClaude: unknown,
+  wasDone: unknown,
+  file: string,
+): Pick<OpenSession, "done" | "doneAt" | "doneByClaude" | "wasDone"> {
   if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
+  if (doneAt !== null && typeof doneAt !== "number") throw new Error(`${file}: a session's doneAt is not a time`);
   if (doneByClaude !== null && typeof doneByClaude !== "number")
     throw new Error(`${file}: a session's doneByClaude is not a time`);
-  return { done, doneByClaude };
+  if (typeof wasDone !== "boolean") throw new Error(`${file}: a session's wasDone is not true or false`);
+  return { done, doneAt, doneByClaude, wasDone };
 }
 
 function textOf(value: unknown, problem: string, file: string): string | null {
@@ -298,7 +306,9 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     title = null,
     handoff = null,
     done = false,
+    doneAt = null,
     doneByClaude = null,
+    wasDone = false,
     readOnly = false,
     pull = null,
     own = null,
@@ -339,7 +349,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     // Files written before Rename have no title.
     title: textOf(title, "title is not text", file),
     handoff: linkOf(handoff, file),
-    ...doneOf(done, doneByClaude, file),
+    ...doneOf(done, doneAt, doneByClaude, wasDone, file),
     readOnly,
     pull: pullOf(pull, file),
     own: pullOf(own, file),

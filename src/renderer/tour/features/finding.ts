@@ -96,7 +96,11 @@ export const FINDING: FeatureGroup = {
       does: "Search the titles and words of every past session, its handoffs and its screens.",
       wayIn: "History in More, the menu at the foot of the sidebar.",
       keys: "⌘Y · {leader} Y",
-      shortcuts: ["Everywhere: Show History", "Space: History"],
+      shortcuts: [
+        "Everywhere: Show History",
+        "Everywhere: Continue a past session or handoff, in History",
+        "Space: History",
+      ],
       commands: ["history"],
       line: ["search", "history"],
       views: ["history"],

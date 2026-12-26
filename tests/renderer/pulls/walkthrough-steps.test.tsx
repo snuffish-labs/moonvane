@@ -111,6 +111,7 @@ type Setup = {
   readAgain?: () => Promise<void>;
   /** The file whose diff says the review is ready. */
   shows?: string;
+  wrap?: boolean;
 };
 async function open({
   read = () => Promise.resolve(FILE),
@@ -119,6 +120,7 @@ async function open({
   over = {},
   readAgain,
   shows = "src/pay.ts",
+  wrap = false,
 }: Setup = {}) {
   const lines = vi.fn(read);
   render(
@@ -136,6 +138,7 @@ async function open({
       readYours={undefined}
       readAgain={readAgain}
       onBack={() => undefined}
+      wrap={wrap}
     />,
   );
   await screen.findByRole("article", { name: shows });
@@ -186,11 +189,35 @@ describe("the walkthrough on a wide screen", () => {
   });
 });
 
+describe("the walkthrough's keys (#1741)", () => {
+  it("goes round the ends only with Wrap at the ends, and to them with gg, G, Home and End", async () => {
+    for (const wrap of [false, true]) {
+      await open({ wrap });
+      const current = () => screen.getByRole("button", { current: "step" }).textContent;
+      const [first, last] = ["The card is charged", "It waits"];
+      press("ArrowUp");
+      expect(current()).toContain(wrap ? last : first);
+      press("End");
+      expect(current()).toContain(last);
+      press("ArrowDown");
+      expect(current()).toContain(wrap ? first : last);
+      press("Home");
+      expect(current()).toContain(first);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "G", shiftKey: true });
+      expect(current()).toContain(last);
+      press("g");
+      press("g");
+      expect(current()).toContain(first);
+      cleanup();
+    }
+  });
+});
+
 describe("Overview's right column", () => {
   it("counts files and minutes as the header does, leaves generated files out and says so", async () => {
     await open({ diff: [pay, docs, { ...pay, path: "package-lock.json" }] });
     expect(side().textContent).toContain("0 of 2 files viewed~15 of 15 min left1 generated file isn't counted");
-    fireEvent.click(screen.getByRole("tab", { name: "Files · 3" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
     expect(document.querySelector(".kd-pull-head")?.textContent).toContain("0 of 2 viewed · ~15 min left");
     fireEvent.keyDown(screen.getByRole("article", { name: "docs/pay.md" }), { key: "v" });
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));

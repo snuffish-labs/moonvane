@@ -24,9 +24,9 @@ afterEach(() => {
 function HistoryView({
   from = HISTORY_START,
   ...props
-}: Omit<ComponentProps<typeof View>, "at" | "onAt"> & { from?: HistoryAt }) {
+}: Omit<ComponentProps<typeof View>, "at" | "onAt" | "onNew"> & { from?: HistoryAt; onNew?: () => void }) {
   const [at, setAt] = useState(from);
-  return <View {...props} at={at} onAt={setAt} />;
+  return <View onNew={vi.fn()} {...props} at={at} onAt={setAt} />;
 }
 
 const NOW = Date.UTC(2026, 11, 16, 12);
@@ -138,13 +138,20 @@ function InMain({ history, from }: { history: HistoryBridge; from: Partial<Histo
   );
 }
 
-/** Moves the pointer onto `row`: its first event may be the list drawn under a still pointer, so it takes a second. */
-function pointAt(row: HTMLElement) {
-  fireEvent.mouseMove(row, { screenX: 1 });
-  fireEvent.mouseMove(row, { screenX: 2 });
-}
-
-const names = () => [...document.querySelectorAll(".kd-history-name")].map((n) => n.textContent);
+/** One click by mouse, which unlike ↵ (a click without a pointer) only picks the row. */
+const clickOnce = (row: HTMLElement) => {
+  row.focus();
+  fireEvent.click(row, { detail: 1 });
+};
+const titles = (within: ParentNode) => [...within.querySelectorAll(".kd-list-title")].map((n) => n.textContent);
+const names = () => titles(document);
+const picked = () => [...document.querySelectorAll("[data-picked] .kd-list-title")].map((n) => n.textContent);
+/** What the row with this title says, its title and cells one after the other. */
+const lineOf = (title: RegExp) => screen.getByRole("button", { name: title }).closest(".kd-list-row")?.textContent;
+/** A filter, whose name ends with how many it lists. */
+const filter = (label: string) => new RegExp(`^${label}( · \\d+)?$`);
+const pickFilter = async (label: string) =>
+  void fireEvent.click(await screen.findByRole("radio", { name: filter(label) }));
 
 describe("History", () => {
   it("keeps the sessions whose title, folder or transcript holds the query", () => {
@@ -175,8 +182,9 @@ describe("History", () => {
     );
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     const first = screen.getByRole("button", { name: /Fix the Safari export button/ });
-    expect(first.textContent).toContain("kladler · main2h");
-    expect(first.textContent).toContain("~/Projects/kladler");
+    expect(lineOf(/^Fix the Safari/)).toBe("Fix the Safari export buttonkladler2h");
+    const pane = screen.getByRole("complementary", { name: "Preview" });
+    expect(pane.textContent).toContain("~/Projects/kladler · main · 2h");
     fireEvent.click(first);
     await waitFor(() => expect(onReopened).toHaveBeenCalledWith("3"));
     expect(history.reopen).toHaveBeenCalledWith(sessions[0]?.sessionId);
@@ -202,7 +210,9 @@ describe("History", () => {
     fireEvent.change(find, { target: { value: "z" } });
     fireEvent.change(find, { target: { value: "zsh" } });
     expect(names()).toEqual([]);
-    expect(screen.getByText("No session matches “zsh”.")).toBeTruthy();
+    // The transcripts may still have it.
+    expect(screen.queryByText(/No session matches/)).toBeNull();
+    expect(screen.getByText("Searching the transcripts…")).toBeTruthy();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -254,11 +264,10 @@ describe("History", () => {
       />,
     );
     const pane = await screen.findByRole("complementary", { name: "Preview" });
-    const picked = () => [...document.querySelectorAll("[data-picked] .kd-history-name")].map((n) => n.textContent);
-    expect(picked()).toEqual(["Fix the Safari export button"]);
+    await waitFor(() => expect(picked()).toEqual(["Fix the Safari export button"]));
     // The rows hold no buttons of their own: each is one target, Reopen.
-    expect(document.querySelectorAll(".kd-history-item button")).toHaveLength(2);
-    pointAt(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
+    expect(document.querySelectorAll(".kd-list-row button")).toHaveLength(2);
+    clickOnce(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
     expect(picked()).toEqual(["Tidy the dotfiles"]);
     expect(pane.querySelector("h2")?.textContent).toBe("Tidy the dotfiles");
     fireEvent.click(screen.getByRole("button", { name: /^Reopen/ }));
@@ -316,7 +325,7 @@ describe("History", () => {
     expect(onReopened).not.toHaveBeenCalled();
   });
 
-  it("previews the first session, then the one pointed at or focused, with why one can't be read", async () => {
+  it("previews the first session, then the one clicked or focused, with why one can't be read", async () => {
     const history = fakeHistory();
     render(
       <HistoryView
@@ -343,7 +352,7 @@ describe("History", () => {
     );
     expect(pane().textContent).toContain("Tidy the dotfiles");
     // Back on the first: read once, not again.
-    pointAt(screen.getByRole("button", { name: /Fix the Safari export button/ }));
+    clickOnce(screen.getByRole("button", { name: /Fix the Safari export button/ }));
     expect(pane().textContent).toContain("Started with");
     expect(history.preview).toHaveBeenCalledTimes(2);
   });
@@ -386,9 +395,9 @@ describe("History", () => {
       />,
     );
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
-    fireEvent.click(screen.getByRole("radio", { name: "This project" }));
+    await pickFilter("This project");
     expect(names()).toEqual(["Tidy the dotfiles"]);
-    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    await pickFilter("All");
     expect(names()).toHaveLength(2);
     unmount();
     render(
@@ -432,15 +441,13 @@ describe("History", () => {
     await waitFor(() =>
       expect(names()).toEqual(["Pick the onboarding layout", "checkout-v2", "checkout-v1", "Tidy the dotfiles"]),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
+    await pickFilter("Sessions");
     expect(names()).toEqual(["Pick the onboarding layout", "Tidy the dotfiles"]);
-    expect(screen.getByRole("button", { name: /Pick the onboarding layout/ }).textContent).toContain("1h · 2 screens");
-    expect(screen.getByRole("button", { name: /Tidy the dotfiles/ }).textContent).not.toContain("screen");
-    fireEvent.click(screen.getByRole("radio", { name: "Screens" }));
+    expect(lineOf(/^Pick the onboarding/)).toBe("Pick the onboarding layoutshop2 screens1h");
+    expect(lineOf(/^Tidy the dotfiles/)).not.toContain("screen");
+    await pickFilter("Screens");
     await waitFor(() => expect(names()).toEqual(["checkout-v2", "checkout-v1"]));
-    expect(screen.getByRole("button", { name: /checkout-v2/ }).textContent).toContain(
-      "Pick the onboarding layout · shop · 3h",
-    );
+    expect(lineOf(/checkout-v2/)).toBe("checkout-v2shopPick the onboarding layout3h");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "V1" } });
     expect(names()).toEqual(["checkout-v1"]);
     fireEvent.click(screen.getByRole("button", { name: /checkout-v1/ }));
@@ -449,7 +456,7 @@ describe("History", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
-    expect(screen.queryByRole("radio", { name: "Screens" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: filter("Screens") })).toBeNull();
   });
 
   it("counts each session's decisions, and lists each record under Decisions to reopen its session", async () => {
@@ -476,14 +483,10 @@ describe("History", () => {
         "Cart (superseded)",
       ]),
     );
-    expect(screen.getByRole("button", { name: /^Settle the checkout layout/ }).textContent).toContain(
-      "5h · 2 screens · 2 decisions",
-    );
-    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    expect(lineOf(/^Settle the checkout layout/)).toContain("2 screens · 2 decisions5h");
+    await pickFilter("Decisions");
     await waitFor(() => expect(names()).toEqual(["Checkout", "Cart (superseded)"]));
-    expect(screen.getByRole("button", { name: /^Checkout/ }).textContent).toBe(
-      "CheckoutPicked Token bucketSettle the checkout layout · shop · 2026-12-16",
-    );
+    expect(lineOf(/^Checkout/)).toBe("CheckoutshopPicked Token bucket6h");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
     expect(screen.getByText("No decision matches “nothing”.")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cart" } });
@@ -515,7 +518,7 @@ describe("History", () => {
         onReopened={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: "Decisions" }));
+    await pickFilter("Decisions");
     const found = (query: string) => {
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
       return names();
@@ -532,7 +535,7 @@ describe("History", () => {
     expect(pane).toContain("PickedToken bucketYour noteShip behind a flagYour commentsMind the clock skew");
   });
 
-  it("opens on the decision picked in the palette, with its replay, and keeps it under a still pointer", async () => {
+  it("opens on the decision picked in the palette, with its replay, and keeps it as the pointer passes other rows", async () => {
     const [api, dots] = sessions as [PastSession, PastSession];
     const limiter = decided(api, "Rate limiter", 3);
     const shell = decided(dots, "Shell", 4, { picked: ["zsh"], note: "Fast enough" });
@@ -565,7 +568,7 @@ describe("History", () => {
       />,
     );
     // Until the decisions are read, nothing says that none match.
-    await screen.findByRole("radio", { name: "Decisions" });
+    await screen.findByRole("radio", { name: filter("Decisions") });
     expect(screen.queryByText(/No decision matches/)).toBeNull();
     await act(async () => read([limiter, shell]));
     expect(names()).toEqual(["Rate limiter", "Shell"]);
@@ -574,18 +577,18 @@ describe("History", () => {
     const pane = () => screen.getByRole("complementary", { name: "Preview" }).textContent;
     expect(pane()).toContain("Pickedzsh");
     expect(pane()).toContain("Surface snapshot");
-    // The click in the palette leaves the pointer over another row, which the browser reports without a move.
     const other = screen.getByRole("button", { name: /^Rate limiter/ });
     fireEvent.mouseMove(other, { screenX: 1 });
-    expect(pane()).toContain("Pickedzsh");
     fireEvent.mouseMove(other, { screenX: 2 });
+    expect(pane()).toContain("Pickedzsh");
+    clickOnce(other);
     expect(pane()).toContain("PickedToken bucket");
     expect(history.reopen).not.toHaveBeenCalled();
   });
 
   describe("when you come back", () => {
     const [button, tidy] = sessions as [PastSession, PastSession];
-    const focused = () => document.querySelector(".kd-history-row:focus .kd-history-name")?.textContent;
+    const focused = () => document.querySelector(".kd-list-title:focus")?.textContent;
 
     it("goes on from the row you picked, also when only its transcript has the word", async () => {
       const history = fakeHistory([{ sessionId: tidy.sessionId, snippet: "the export button there" }]);
@@ -636,7 +639,7 @@ describe("History", () => {
         from={atDecision(limiter, HISTORY_START)}
       />,
     );
-    await screen.findByRole("radio", { name: "Decisions" });
+    await screen.findByRole("radio", { name: filter("Decisions") });
     const box = screen.getByRole("searchbox");
     box.focus();
     fireEvent.change(box, { target: { value: "rat" } });
@@ -662,7 +665,7 @@ describe("History", () => {
     await screen.findByRole("button", { name: /^Fix the Safari/ });
     // A session has no record to copy.
     expect(screen.queryByRole("button", { name: "Copy as decision record" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    await pickFilter("Decisions");
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const copy = await screen.findByRole("button", { name: "Copy as decision record" });
@@ -693,7 +696,7 @@ describe("History", () => {
       />,
     );
     await screen.findByRole("button", { name: /^Fix the Safari/ });
-    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    await pickFilter("Decisions");
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     fireEvent.click(await screen.findByRole("button", { name: "Copy DSL" }));
@@ -720,7 +723,7 @@ describe("History", () => {
       />,
     );
     await screen.findByRole("button", { name: /^Fix the Safari/ });
-    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    await pickFilter("Decisions");
     fireEvent.click(await screen.findByRole("button", { name: "Open in “Tidy up”" }));
     const message = expect.stringMatching(
       /^Show this surface again with `surface_open`[\s\S]*```kdl\nsurface id="s"\n```$/,
@@ -750,7 +753,7 @@ describe("History", () => {
         onReopened={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: "This project" }));
+    await pickFilter("This project");
     expect(names()).toEqual(["Fix the Safari export button", "Settle the limiter", "Rate limiter"]);
   });
 
@@ -808,16 +811,16 @@ describe("History", () => {
     await waitFor(() => expect(names()).toHaveLength(2));
     // No filter to pick while nothing is archived and no session is shown.
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
-    pointAt(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
+    clickOnce(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
     expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);
-    fireEvent.click(screen.getByRole("radio", { name: "Archived" }));
+    await pickFilter("Archived");
     expect(names()).toEqual(["Tidy the dotfiles"]);
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     // Nothing archived is left, so History shows all again and the filter goes.
     await waitFor(() => expect(names()).toHaveLength(2));
-    expect(screen.queryByRole("radio", { name: "Archived" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: filter("Archived") })).toBeNull();
   });
 
   it("groups a plan's phase sessions under Plans, and its preview shows tokens by phase and opens the newest", async () => {
@@ -894,21 +897,23 @@ describe("History", () => {
         onReopened={onReopened}
       />,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
+    await pickFilter("Plans");
     // Phase 3's transcript is gone, so it has no row and the plan opens phase 2.
     expect(names()).toEqual([
-      "Checkout rewrite",
+      "Plan",
       "Phase 1 · Map the cart",
       "Phase 2 · Payment service",
-      "Dotfiles",
+      "Plan",
       "Phase 1 · Tidy",
       "Phase 2 · Link",
     ]);
     // One session ran both of its phases, so its tokens count once.
-    expect(screen.getByRole("button", { name: /Dotfiles/ }).textContent).toContain("2 of 2 phases · 1k tokens");
-    expect(screen.getByRole("button", { name: /Checkout rewrite/ }).textContent).toContain(
-      "Plan · docs/plan.md · 3 of 5 phases · 930k tokens",
+    expect(screen.getByRole("region", { name: "Dotfiles, 3" }).textContent).toContain("2 of 2 phases · 1k tokens");
+    expect(screen.getByRole("region", { name: "Checkout rewrite, 3" }).textContent).toContain(
+      "Plandocs/plan.md3 of 5 phases · 930k tokens",
     );
+    // The filter counts the plans, not their rows.
+    expect(screen.getByRole("radio", { name: "Plans · 2" })).toBeTruthy();
     const pane = screen.getByRole("complementary", { name: "Preview" });
     const bars = [...pane.querySelectorAll(".kd-history-tokens-row")].map((r) => r.textContent);
     expect(bars).toEqual([
@@ -920,7 +925,7 @@ describe("History", () => {
     await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(sessions[0]?.sessionId));
     expect(onReopened).toHaveBeenCalledWith("3");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "payment" } });
-    expect(names()).toEqual(["Checkout rewrite", "Phase 1 · Map the cart", "Phase 2 · Payment service"]);
+    expect(names()).toEqual(["Plan", "Phase 1 · Map the cart", "Phase 2 · Payment service"]);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "tmux" } });
     expect(names()).toEqual([]);
   });
@@ -977,15 +982,10 @@ describe("History", () => {
         onReopened={onReopened}
       />,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
-    expect(names()).toEqual([
-      "Checkout rewrite",
-      "Phase 1 · Map the cart",
-      "Handoff 1 → 2",
-      "Phase 2 · Payment service",
-    ]);
+    await pickFilter("Plans");
+    expect(names()).toEqual(["Plan", "Phase 1 · Map the cart", "Handoff 1 → 2", "Phase 2 · Payment service"]);
     const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
-    expect(row.textContent).toContain("1-to-2.md · 1.6k tokens");
+    expect(lineOf(/Handoff 1/)).toBe("Handoff 1 → 21-to-2.md1.6k tokens");
     fireEvent.focus(row);
     const pane = screen.getByRole("complementary", { name: "Preview" });
     expect(pane.textContent).toContain("Read by phase 2's session as its first message.");
@@ -1067,16 +1067,163 @@ describe("History", () => {
         onReopened={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
+    await pickFilter("Plans");
     const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
     fireEvent.focus(row);
     const pane = screen.getByRole("complementary", { name: "Preview" });
     expect(pane.textContent).toContain("Can't read the handoff: ENOENT: no such file");
     expect(screen.queryByRole("button", { name: /Open phase 2/ })).toBeNull();
+    // ↵ on the row reopens the phase that wrote it, so that button says so.
+    expect(screen.getByRole("button", { name: /^Reopen phase 1/ }).textContent).toBe("Reopen phase 1↵");
     expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
     fireEvent.keyDown(row, { key: "Enter", metaKey: true });
     expect(history.continueFrom).not.toHaveBeenCalled();
     expect(handoff.start).not.toHaveBeenCalled();
+  });
+});
+
+describe("the list and its keys", () => {
+  const show = async (history = fakeHistory(), more: Partial<ComponentProps<typeof HistoryView>> = {}) => {
+    const onReopened = vi.fn();
+    const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened };
+    render(<HistoryView {...{ history, ...rest, ...more }} mac now={NOW} />);
+    await screen.findByRole("heading", { name: "History" });
+    return { history, onReopened };
+  };
+  const key = (key: string, more = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
+  const box = () => screen.getByRole<HTMLInputElement>("searchbox");
+  const rowAt = (name: RegExp) => screen.findByRole("button", { name });
+  const withScreen = () => {
+    const [api, dots] = sessions as [PastSession, PastSession];
+    const shot = { sessionId: api.sessionId, file: "cart.html", at: NOW - 3_600_000 };
+    return fakeHistory([], [{ ...api, screens: 1 }, dots], [shot]);
+  };
+
+  it("previews on one click, and reopens on a double-click or ↵", async () => {
+    const { history } = await show();
+    const row = await rowAt(/^Tidy/);
+    clickOnce(row);
+    expect(screen.getByRole("complementary", { name: "Preview" }).textContent).toContain("Tidy the dotfiles");
+    expect(history.reopen).not.toHaveBeenCalled();
+    fireEvent.doubleClick(row);
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledTimes(1));
+    // ↵ on a button is a click without a pointer.
+    fireEvent.click(await rowAt(/^Fix/));
+    await waitFor(() =>
+      expect(vi.mocked(history.reopen).mock.calls).toEqual([[sessions[1]?.sessionId], [sessions[0]?.sessionId]]),
+    );
+  });
+
+  it("has one row for Tab to land on, the picked one", async () => {
+    await show();
+    const [fix, tidy] = [await rowAt(/^Fix/), await rowAt(/^Tidy/)];
+    await waitFor(() => expect([fix.tabIndex, tidy.tabIndex]).toEqual([0, -1]));
+    act(() => tidy.focus());
+    expect([fix.tabIndex, tidy.tabIndex]).toEqual([-1, 0]);
+  });
+
+  it("groups the rows by day", async () => {
+    const at = (n: number, title: string, hours: number) => stored(n, title, "/w", hours);
+    await show(fakeHistory([], [at(1, "A", 1), at(2, "B", 24), at(3, "C", 24 * 5), at(4, "D", 24 * 30)]));
+    await rowAt(/^A$/);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(
+      expect.arrayContaining(["Today, 1", "Yesterday, 1", "Past week, 1", "Earlier, 1"]),
+    );
+  });
+
+  it("counts what each filter lists, and steps through them with ⇥ but not from the preview", async () => {
+    await show(withScreen());
+    const on = () => screen.getByRole("radio", { checked: true }).closest("label")?.textContent;
+    await waitFor(() => expect(on()).toBe("All · 3"));
+    act(() => void key("Tab"));
+    expect(on()).toBe("Sessions · 2");
+    // The focus is on a row of what it lists now.
+    expect(document.activeElement?.className).toBe("kd-list-title");
+    act(() => void key("Tab"));
+    expect(on()).toBe("Screens · 1");
+    act(() => void key("Tab", { shiftKey: true }));
+    expect(on()).toBe("Sessions · 2");
+    act(() => void key("l"));
+    expect(document.activeElement?.textContent).toBe("Reopen↵");
+    act(() => void key("Tab"));
+    expect(on()).toBe("Sessions · 2");
+    act(() => void key("h"));
+    expect(document.activeElement?.className).toBe("kd-list-title");
+  });
+
+  it("goes to the search with /, empties it with Esc, and to the list with a second Esc, ↓ or ↵", async () => {
+    await show();
+    await rowAt(/^Tidy/);
+    for (const into of ["Escape", "ArrowDown", "Enter"]) {
+      act(() => void key("/"));
+      expect(document.activeElement).toBe(box());
+      fireEvent.change(box(), { target: { value: "tidy" } });
+      expect(names()).toEqual(["Tidy the dotfiles"]);
+      act(() => void key("Escape"));
+      expect([box().value, document.activeElement]).toEqual(["", box()]);
+      act(() => void key(into));
+      expect(document.activeElement).toBe(await rowAt(/^Fix/));
+    }
+  });
+
+  it("says that nothing matches with a way back, by its button or Esc from outside the search", async () => {
+    await show();
+    await rowAt(/^Tidy/);
+    for (const back of [() => fireEvent.click(screen.getByRole("button", { name: /Clear/ })), () => key("Escape")]) {
+      fireEvent.change(box(), { target: { value: "nowhere" } });
+      expect(await screen.findByText("No session matches “nowhere”.")).toBeTruthy();
+      expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+      act(() => void back());
+      expect(names()).toHaveLength(2);
+      expect(document.activeElement).toBe(await rowAt(/^Fix/));
+    }
+  });
+
+  it("says that every session is archived, and shows them", async () => {
+    const history = fakeHistory();
+    for (const s of sessions) await history.archive(s.sessionId, true);
+    await show(history);
+    expect(await screen.findByText("Every past session is archived.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+    expect(names()).toHaveLength(2);
+  });
+
+  it("offers a new session when there is no past one, and all when the project has none", async () => {
+    const onNew = vi.fn();
+    await show(fakeHistory([], []), { onNew });
+    fireEvent.click(await screen.findByRole("button", { name: "New session" }));
+    expect(onNew).toHaveBeenCalled();
+    cleanup();
+    await show(fakeHistory(), { project: "/elsewhere" });
+    await pickFilter("This project");
+    expect(await screen.findByText("Nothing from this project yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(names()).toHaveLength(2);
+  });
+
+  it("leaves the keys alone while another view stands over it", async () => {
+    const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
+    render(
+      <div style={{ display: "none" }}>
+        <HistoryView history={withScreen()} {...rest} mac now={NOW} />
+      </div>,
+    );
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(true);
+    expect(names()).toHaveLength(3);
+  });
+
+  it("names only the keys that act on the picked row", async () => {
+    const review = { ...stored(3, "!7 Take cards", "/clones/7", 1), review: { where: "web @ pay" } };
+    await show(fakeHistory([], [review, ...sessions]));
+    const foot = () => screen.getByRole("contentinfo").textContent;
+    await rowAt(/^!7/);
+    expect(foot()).not.toContain("continue");
+    clickOnce(await rowAt(/^Tidy/));
+    expect(foot()).toContain("⌘↵continue in a new session");
+    // With one filter there is none to switch to.
+    expect(foot()).not.toContain("switch filter");
   });
 });
 
@@ -1134,7 +1281,7 @@ describe("a row's menu", () => {
     expect(row.textContent).toContain("web @ feature/pay");
     expect(row.textContent).not.toMatch(/r1-pr-7|HEAD/);
     // Its row in the sidebar starts with the pull request's icon too.
-    expect(row.querySelector(".kd-history-name > svg")).toBeTruthy();
+    expect(row.querySelector(".kd-list-mark > svg.kd-session-plan")).toBeTruthy();
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "web @" } });
     expect(await rowOf("!7 Take card payments")).toBeTruthy();
@@ -1212,7 +1359,7 @@ describe("a row's menu", () => {
     fireEvent.click(item("Archive"));
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
     expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);
-    fireEvent.click(await screen.findByRole("radio", { name: "Archived" }));
+    await pickFilter("Archived");
     rightClick((await rowOf("Tidy the dotfiles")) as Element);
     fireEvent.click(item("Restore"));
     await waitFor(() => expect(history.archive).toHaveBeenLastCalledWith(sessions[1]?.sessionId, false));
@@ -1258,10 +1405,10 @@ describe("the width of History's list", () => {
     return { divider, drag, list };
   };
 
-  it("starts at a third of a wide view and at least a dialog", async () => {
-    expect((await show(1200)).list()).toBe("560px");
+  it("starts at three fifths of the view", async () => {
+    expect((await show(1200)).list()).toBe("720px");
     cleanup();
-    expect((await show(2400)).list()).toBe("800px");
+    expect((await show(2400)).list()).toBe("1440px");
   });
 
   it("leaves the list and the preview 400px each, is kept, and goes back on a double-click", async () => {
@@ -1274,6 +1421,6 @@ describe("the width of History's list", () => {
     const again = await show(1200);
     expect(again.list()).toBe("800px");
     fireEvent.doubleClick(again.divider);
-    expect(again.list()).toBe("560px");
+    expect(again.list()).toBe("720px");
   });
 });

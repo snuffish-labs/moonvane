@@ -8,6 +8,7 @@ import { typing } from "../keys.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { ageOf } from "../window/sessions.js";
 import { ChangedSince, changedSince } from "./Threads.js";
+import { endKey } from "./zen.js";
 
 /** Claude's read of a push while it comes, once it has, or why it couldn't. */
 export type PushReading =
@@ -91,12 +92,15 @@ export function IterationsTab(props: {
   onOpen: (range: PushRange | null) => void;
   /** Claude's read of a push against another (PC3). */
   pushRead: (range: PushRange) => Promise<PushRead>;
+  /** Settings › Vim's Wrap at the ends. */
+  wrap?: boolean;
 }) {
-  const { pushes, target, now, threads, changes, onOpen, pushRead } = props;
+  const { pushes, target, now, threads, changes, onOpen, pushRead, wrap = false } = props;
   const [range, setRange] = useState(() => startRange(pushes));
   const reading = usePushRead(pushRead, upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
   const root = useRef<HTMLElement>(null);
+  const pendingG = useRef(false);
   const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
   const reviewed = pushes.find((p) => p.reviewed)?.id;
@@ -123,15 +127,33 @@ export function IterationsTab(props: {
 
   // The rows J and K move through: the pushes newest first, then the target branch (0).
   const ids = [...newest.map((p) => p.id), 0];
+  const stepBy = (by: 1 | -1) => {
+    const at = ids.indexOf(picked);
+    const next = wrap ? (at + by + ids.length) % ids.length : Math.min(ids.length - 1, Math.max(0, at + by));
+    setPicked(ids[next] ?? picked);
+  };
   const keys: Record<string, () => void> = {
-    j: () => setPicked(ids[Math.min(ids.length - 1, ids.indexOf(picked) + 1)] ?? picked),
-    k: () => setPicked(ids[Math.max(0, ids.indexOf(picked) - 1)] ?? picked),
+    j: () => stepBy(1),
+    k: () => stepBy(-1),
+    arrowdown: () => stepBy(1),
+    arrowup: () => stepBy(-1),
+    home: () => setPicked(ids[0] ?? picked),
+    end: () => setPicked(ids.at(-1) ?? picked),
     f: () => range && picked < range.to && setRange({ ...range, from: picked }),
     t: () => range && picked > range.from && setRange({ ...range, to: picked }),
     enter: () => onOpen(range),
     a: () => onOpen(null),
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (
+      endKey(
+        e,
+        pendingG,
+        () => setPicked(ids[0] ?? picked),
+        () => setPicked(ids.at(-1) ?? picked),
+      )
+    )
+      return;
     const target = e.target as Element;
     const key = e.key.toLowerCase();
     const act = keys[key];
@@ -140,11 +162,11 @@ export function IterationsTab(props: {
     if (
       !act ||
       typing(e.target) ||
-      (key === "enter" && target.closest("a, button:not(.kd-pushes-row)")) ||
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||
-      e.shiftKey
+      e.shiftKey ||
+      (key === "enter" && target.closest("a, button:not(.kd-pushes-row)"))
     )
       return;
     act();
@@ -171,6 +193,7 @@ export function IterationsTab(props: {
       style={list.style}
       aria-label="Iterations tab"
       tabIndex={-1}
+      data-view-focus=""
       onKeyDown={onKeyDown}
     >
       <nav className="kd-threads-list" aria-label="Pushes">

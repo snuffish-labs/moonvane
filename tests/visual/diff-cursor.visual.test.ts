@@ -35,7 +35,7 @@ async function onLine37(os: "mac" | "windows" = "mac") {
 }
 
 const mode = (page: Page) => page.evaluate(() => document.querySelector(".kd-mode")?.textContent);
-const keyRow = (page: Page) => page.evaluate(() => document.querySelector(".kd-pull-keys")?.textContent);
+const keyRow = (page: Page) => page.evaluate(() => document.querySelector(".kd-keys-bar-hints")?.textContent);
 /** The lines a key just went to, by their numbers. */
 const landed = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-landed]")].map((row) => row.dataset.at));
@@ -277,7 +277,7 @@ describe("the review's keys from the cursor", () => {
     await page.keyboard.press("Shift+ArrowDown");
     await expect.poll(() => cursorPlace(page)).toContain("Ln 39, Col 14");
     await expect.poll(() => mode(page)).toBe("VISUAL");
-    expect(await keyRow(page)).toBe("C comment on the selection⌘C copyEsc let go");
+    expect(await keyRow(page)).toBe("Ccomment on the selection⌘CcopyEsclet go");
     // It stands under where the selection ends.
     const comment = await page.getByRole("button", { name: /^Comment ?C$/ }).boundingBox();
     const end = await article.locator('.kd-review-row[data-side="new"][data-at="39"] .kd-diff-code').boundingBox();

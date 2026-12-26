@@ -283,7 +283,7 @@ export const PLANS: FeatureGroup = {
         steps: [
           {
             says: "In History (⌘Y), Plans has every handoff. This one is from phase 2.",
-            does: [{ press: "⌘Y" }, { click: "Plans" }, { point: "Phase 2" }, { point: "Handoff 2 → 3" }],
+            does: [{ press: "⌘Y" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
             shows: "Next: phase 3",
           },
           {
@@ -317,7 +317,7 @@ export const PLANS: FeatureGroup = {
         steps: [
           {
             says: "Phase 3 went another way than you wanted. Its handoff is still in History (⌘Y), under Plans.",
-            does: [{ press: "⌘Y" }, { click: "Plans" }, { point: "Phase 2" }, { point: "Handoff 2 → 3" }],
+            does: [{ press: "⌘Y" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
             shows: "Next: phase 3",
           },
           {
@@ -346,12 +346,12 @@ export const PLANS: FeatureGroup = {
           {
             says: "⌘Y opens History, where Plans shows each plan that ran.",
             does: [{ press: "⌘Y" }, { click: "Plans" }],
-            shows: "Plan · docs/plan.md · 3 of 5 phases",
+            shows: "3 of 5 phases · 944k tokens",
           },
           { says: "The bars compare how many tokens each phase took.", does: [], shows: "Tokens by phase" },
           {
-            says: "Between two phases is the handoff that joined them. Rest on it to read it.",
-            does: [{ point: "Phase 2" }, { point: "Handoff 2 → 3" }],
+            says: "Between two phases is the handoff that joined them. Click it to read it.",
+            does: [{ click: "Handoff 2 → 3" }],
             shows: "Next: phase 3",
           },
           {

@@ -783,6 +783,52 @@ export function windowFull(raised: boolean): BridgeData {
   };
 }
 
+/**
+ * #4211 and #4220 were done, got one more message and are done again, so a place came free for the fix of build 1223.4
+ * (board CO-done-again).
+ */
+export function doneAgain(): BridgeData {
+  const before = windowFull(true);
+  const usage = { ...usedFiveHours(52), model: "claude-sonnet-5-5" };
+  const said = before.said as Record<string, { messages: UIMessage[] }[]>;
+  const answer = `Both committed what was left and are done again.
+
+- [#4211 Date filter](session:9f2c41d7) is done. Tests ran after the last edit, 321 passed.
+  ↑ 4 commits not pushed
+- [#4220 Dependency upgrade](session:c81d07f2) is done. Tests ran after the last edit, 318 passed.
+  ↑ 3 commits not pushed
+- [Fix build 1223.4](session:5f0e9a64) started as a place came free.
+- [#4215 Report export](session:3b60ae15) is checking what was left uncommitted.`;
+  const askedAt = { startedAt: clockAt(14, 7), endedAt: clockAt(14, 9), end: "done" as const };
+  return {
+    ...before,
+    limits: {
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null },
+      window: { used: 52, resetsAt: clockAt(15, 0) },
+    },
+    sessions: changed(before, {
+      "3": { doneAgain: true, turns: 10, workLeft: { commits: 4, files: 0 } },
+      "5": { doneAgain: true, turns: 6, workLeft: { commits: 3, files: 0 } },
+    }),
+    said: Object.fromEntries(
+      Object.entries(said).map(([id, hellos]) => [
+        id,
+        hellos.map((hello) => ({
+          ...{ ...hello, usage },
+          messages:
+            id === "2"
+              ? [
+                  ...hello.messages.slice(0, -2),
+                  asked("commit", "Commit what #4211 and #4220 left. Also fix build 1223.4 on main.", askedAt),
+                  { id: "commit-answer", role: "assistant", parts: [{ type: "text", content: answer }] },
+                ]
+              : hello.messages,
+        })),
+      ]),
+    ),
+  };
+}
+
 /** The coordinator told #4215 at 10:50 to build on #4211's branch, under your word, and #4215 asks now (board CO-session-asked). */
 export function toldUnderWord(): BridgeData {
   const before = briefedSessions();
@@ -1169,6 +1215,53 @@ export function takenBack(): BridgeData {
     }),
   ];
   return { ...before, said: { ...before.said, "5": [restingHello("5", 44, messages)] } };
+}
+
+/** You had marked #4220 done, and asked for one more thing of it, so it is open again (board CO-opened-again). */
+export function openedAgain(): BridgeData {
+  const at = clockAt(12, 20);
+  const before = decidedAlone();
+  const opened: Decided = {
+    ...{ id: "conflict", at, session: "c81d07f2", word: "Have #4220 fix the conflict with main", opened: true },
+    summary: "Told #4220 to merge main and resolve the conflict in the lockfile.",
+  };
+  const answer = `#4220 is open again and fixes the conflict.
+
+- [#4220 Dependency upgrade](session:c81d07f2) is resolving the conflict with main.
+  You had marked it done · open again since 12:20
+- [#4211 Date filter](session:9f2c41d7) is writing tests.
+- [#4215 Report export](session:3b60ae15) builds on #4211's branch.`;
+  return {
+    ...before,
+    decided: { "5e0a94b1": [opened] },
+    sessions: before.sessions.map((s) => {
+      const { done: _done, checked: _checked, ...open } = s;
+      return s.id === "5" ? { ...open, task: "Merging main", turns: 6 } : s;
+    }),
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(44) },
+          messages: [
+            ...conversation(MORNING.slice(0, 2)),
+            asked("conflict", "Have #4220 fix the conflict with main.", { startedAt: at, endedAt: at, end: "done" }),
+            {
+              ...{ id: "conflict-answer", role: "assistant" },
+              parts: [
+                ...did(
+                  ...(["tell", "mcp__moonvane-coordinator__message_session"] as const),
+                  {},
+                  JSON.stringify({ decision: "conflict", at }),
+                ),
+                { type: "text", content: answer },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
 }
 
 /** You want to take back what #4215 was told while it works on that, with two commits so far (board CO-taking-back). */

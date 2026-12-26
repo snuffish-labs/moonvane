@@ -270,10 +270,10 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 
 ### Decided without you
 
-What a coordinator sent its sessions under the user's word (boards `CO-decided` and `CO-taken-back`), as the last part of the turn that sent it, `--space-4` under its reply.
+What a coordinator sent its sessions under the user's word (boards `CO-decided`, `CO-taken-back` and `CO-opened-again`), as the last part of the turn that sent it, `--space-4` under its reply.
 
-- The head, "DECIDED WITHOUT YOU · 2": mono `--text-xs` weight 600, caps, `--fg-2`, `--space-4` more over it.
-- A row per message in the [list of rows](#rows-of-a-coordinator): in place of the ring when, mono `--text-xs` `--fg-2`, then the coordinator's summary in `--text-base` with the mono line `Your word: “a new lockfile is fine”`, or `Standing rule: go on after a restart`, under it, and Take back (quiet) at the right. Only the newest that still stands has the chip, `U`.
+- The head, "DECIDED WITHOUT YOU · 2": mono `--text-xs` weight 600, caps, `--fg-2`, `--space-4` more over it. Under a turn the user asked for it is "TOLD UNDER YOUR WORD · 1".
+- A row per message in the [list of rows](#rows-of-a-coordinator): in place of the ring when, mono `--text-xs` `--fg-2`, then the coordinator's summary in `--text-base` with the mono line `Your word: “a new lockfile is fine”`, or `Standing rule: go on after a restart`, under it, and Take back (quiet) at the right. Only the newest that still stands has the chip, `U`. One that opened a session marked done ends its summary with "That took off its done mark."
 - A row that was taken back has its summary struck through in `--fg-2`, and "Taken back 12:12" in place of the button, in the time's type.
 - The notice under the list, one per message taken back: `--waiting-surface` with a `--focus-width` `--waiting` edge at the left, `--space-3` `--space-4` inside, at most `--chat-text` wide. "Taken back." in bold, then what the session was told and what it did since, and `--space-2` under that Open #4220 (secondary; `↵` on the one taken back last).
 - While the session works on the message, Take back asks in the same notice before the row changes (board `CO-taking-back`): "#4215 is working on this now." in bold, then how long its turn has run and its commits, and in a row `--space-2` apart Stop it now (primary, `↵`), Let it end its turn (secondary, `E`) and Don't take back (quiet, `Esc`). While it stands, `↵` is its alone.
@@ -518,7 +518,7 @@ The sizes, in pixels:
 | Threads and Pushes lists | 364 | 340 | 560 | The open thread or push, 600 |
 | Side column on a PR's Overview | 260 | 260 | 480 | The overview, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
-| History's list | A third of the view, at least 560 | 400 | All but the preview's 400 | The preview, 400 |
+| History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
 | A work item's details | 300 | 240 | 480 | |
 
 Where a review's file list and context rail don't both fit, the rail gives way first, then the list, each down to its
@@ -612,6 +612,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   edge with no name beside them, and a title is one line with or without the panel. Who has an item is their avatar
   alone, with the name beside it from a list 1500px wide. Beside the panel, a list under 740px leaves out what an
   item is part of and its sprint rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
+- **In History** (boards *V-History* and *I-History*, `src/renderer/history/HistoryList.tsx`). A `--icon-sm` mark says
+  what a row is: a session, a review, a screen, a decision, or a plan and its handoffs. After the title its folder, then
+  what it left or where the search matched in 176px, and its age in mono at the right end. The groups are days, or plans
+  under *Plans*. Beside a list with rows is always the preview, on `--surface-raised`.
 - **How far a sprint is** (board *sprint*, `src/renderer/devops/sprint/SprintView.tsx`). After the lead, on
   its line: the figures in words in `--fg-2`, never cut, then at the line's end two bars with their names
   in `--text-sm` `--fg-2`, each `--space-16` wide and drawn as progress is. The bars go whole where the line has no room
@@ -662,7 +666,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
-  window, a pull request group's name stands over its rows instead of at their edge.
+  window, a pull request group's name, and one in History, stands over its rows instead of at their edge.
 
 ### Keys footer
 
@@ -788,9 +792,9 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
   `--line-frame` strokes, 1.5 units wide (`--stroke-3`) with round ends. Never a letter, never the "å". It is decorative
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
-- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting, DevOps with nothing yours); *sessions*, the Spark over three idle
-  rings (the sidebar with no sessions yet); *pulls*, two branches meeting at the Spark, their ends filled (Pull
-  requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
+- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting or nothing under a chip, DevOps with nothing yours, a stage with no surface); *sessions*, the Spark over three idle
+  rings (the sidebar with no sessions yet, a coordinator's overview before it has started one); *pulls*, two branches meeting at the Spark, their ends filled (Pull
+  requests with none open, a coordinator with nothing to land); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
   DevOps is signed in, and DevOps when the first read failed); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again); *failed*,
   a `--error` cross on the halo over *calm*'s water in dashes, without the Spark ([a view that couldn't be shown](#a-view-that-couldnt-be-shown)).

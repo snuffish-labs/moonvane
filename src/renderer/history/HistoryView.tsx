@@ -7,33 +7,49 @@ import {
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
-import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
-import { PullIcon } from "../../ui/components/SessionRow.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
 import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { usePointerMoved } from "../in-view.js";
-import { modKey } from "../keys.js";
+import { modKey, typing } from "../keys.js";
 import { usePanelSize, useWidth } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
+import { stepTabs } from "../tabs.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../main/plans/plans.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
-import { type HistoryAt, rowKey, type Scope } from "./place.js";
+import { HistoryList, rowTime } from "./HistoryList.js";
+import { type HistoryAt, placeOf, rowKey, type Scope } from "./place.js";
 import { plainText } from "./plain-text.js";
-import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
+import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
 const SEARCH_DELAY_MS = 250;
@@ -145,9 +161,6 @@ const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Rep
     "Copied. Paste it where your repository keeps its decisions.",
     "the decision record",
   );
-
-/** The folder a past session ran in; a review's is a clone's worktree, so its pull request's branch instead. */
-const placeOf = ({ review, cwd }: PastSession) => (review ? review.where : shortPath(cwd));
 
 /** What the preview's buttons do to its session; `busy` while one is reopening or continuing. */
 interface PreviewActions {
@@ -344,6 +357,24 @@ function PreviewPane(props: {
   );
 }
 
+/** What stands beside the list: the picked plan, handoff, or session. */
+function Beside(props: ComponentProps<typeof PreviewPane> & { handoff: HandoffActions }) {
+  const { handoff, ...rest } = props;
+  const { row, act } = rest;
+  if (row.plan && !row.plan.phase)
+    return (
+      <PlanPreview
+        plan={row.plan.plan}
+        session={row.session.sessionId}
+        busy={act.busy}
+        onOpen={() => act.open("reopen")}
+      />
+    );
+  if (row.plan?.handoff && row.plan.phase)
+    return <HandoffPreview key={rowKey(row)} plan={row.plan.plan} phase={row.plan.phase} act={handoff} />;
+  return <PreviewPane {...rest} />;
+}
+
 /** Who wrote a line of the preview. */
 function lineWriter({ role, by }: PreviewLine): string {
   if (by) return writerName(by);
@@ -361,35 +392,39 @@ const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "archived", label: "Archived" },
 ];
 
-/** The filters with something to show under them, All always; nothing with All alone. */
+/** The filters with something to show under them and how much, All always; nothing with All alone. */
 function ScopePicker(props: {
   scope: Scope;
-  offered: ReadonlySet<Scope>;
+  offered: readonly Scope[];
+  /** How many each filter lists; null until all is read. */
+  counts: Readonly<Record<Scope, number>> | null;
   project: string | null;
   onScope: (s: Scope) => void;
 }) {
-  const { scope, offered, project, onScope } = props;
-  const options = SCOPES.filter((o) => offered.has(o.value));
-  if (options.length === 1) return null;
+  const { scope, offered, counts, project, onScope } = props;
+  if (offered.length === 1) return null;
   return (
-    <RadioGroup
-      className="kd-segmented kd-history-scope"
-      aria-label="Show"
-      value={scope}
-      onValueChange={(v) => onScope(options.find((o) => o.value === v)?.value ?? "all")}
-    >
-      {options.map((o) => (
-        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-        <label
-          key={o.value}
-          className="kd-segment"
-          title={o.value === "project" && project !== null ? shortPath(project) : o.title}
-        >
-          <Radio value={o.value} className="kd-sr-only" />
-          {o.label}
-        </label>
-      ))}
-    </RadioGroup>
+    <div className="kd-history-scope">
+      <RadioGroup
+        className="kd-segmented"
+        aria-label="Show"
+        value={scope}
+        onValueChange={(v) => onScope(offered.find((o) => o === v) ?? "all")}
+      >
+        {SCOPES.filter((o) => offered.includes(o.value)).map((o) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label
+            key={o.value}
+            className="kd-segment"
+            title={o.value === "project" && project !== null ? shortPath(project) : o.title}
+          >
+            <Radio value={o.value} className="kd-sr-only" />
+            {counts ? `${o.label} · ${counts[o.value]}` : o.label}
+          </label>
+        ))}
+      </RadioGroup>
+      <Kbd keys="⇥" />
+    </div>
   );
 }
 
@@ -413,9 +448,6 @@ function useArchived(
   };
   return [ids, change];
 }
-
-/** " · 3 screens", for a past session's line; nothing when there are none. */
-const countText = (n: number, one: string, many: string) => (n === 0 ? "" : ` · ${n} ${n === 1 ? one : many}`);
 
 /** Whether a past session belongs under a filter that narrows the unarchived ones; `project` is a repository. */
 const IN_SCOPE: Partial<Record<Scope, (s: PastSession, project: string | null) => boolean>> = {
@@ -502,66 +534,70 @@ const NOUN: Record<Scope, string> = {
   archived: "session",
 };
 
-/** A screen's name as History shows it: its file name without `.html`. */
-const screenName = (file: string) => file.replace(/\.html$/i, "");
-
-/** The filters with something under them, All always. */
-function offeredScopes(
-  live: readonly PastSession[],
-  archived: ReadonlySet<string> | null,
-  project: string | null,
-  plans: boolean,
-): ReadonlySet<Scope> {
-  const offered = new Set<Scope>(["all"]);
-  if (plans) offered.add("plans");
-  for (const [scope, keeps] of Object.entries(IN_SCOPE) as [Scope, (s: PastSession, p: string | null) => boolean][]) {
-    if (live.some((s) => keeps(s, project)) || (scope === "project" && project !== null)) offered.add(scope);
-  }
-  if (archived?.size) offered.add("archived");
-  // Sessions alone differs from All only once screens or records mix in.
-  if (offered.has("screens") || offered.has("decisions")) offered.add("sessions");
-  return offered;
+interface Records {
+  sessions: readonly PastSession[] | null;
+  archived: ReadonlySet<string> | null;
+  /** The repository of This project. */
+  project: string | null;
+  screens: readonly PastScreen[];
+  decisions: readonly PastDecision[];
+  plans: readonly PastPlan[];
+  /** Whether the screens, decisions and plans are read. */
+  read: boolean;
 }
 
-/**
- * The filters with something under them, the scope History shows (all when the chosen one has nothing left), and the
- * rows it lists there.
- */
-function listed(
-  sessions: readonly PastSession[] | null,
-  archived: ReadonlySet<string> | null,
-  by: {
-    chosen: Scope;
-    project: string | null;
-    query: string;
-    matches: readonly SessionMatch[];
-    screens: readonly PastScreen[];
-    decisions: readonly PastDecision[];
-    plans: readonly PastPlan[];
-  },
-): { offered: ReadonlySet<Scope>; scope: Scope; rows: HistoryRow[] } {
-  const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
-  const offered = offeredScopes(live, archived, by.project, planRows(by.plans, live, "").length > 0);
-  const scope = offered.has(by.chosen) ? by.chosen : "all";
-  // This project is All, narrowed to the repository.
-  const mixed = scope === "all" || scope === "project";
+/** The past sessions that aren't archived. */
+const liveIn = ({ sessions, archived }: Records) => (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
+
+/** The filters with something under them in their order, All always. */
+function offeredScopes(from: Records): Scope[] {
+  const live = liveIn(from);
+  // Until the records are read, a session's own count says that there are some.
+  const has = (scope: "screens" | "decisions") =>
+    from.read ? rowsIn(scope, from, "", []).length > 0 : live.some((s) => IN_SCOPE[scope]?.(s, from.project));
+  const offered: Partial<Record<Scope, boolean>> = {
+    all: true,
+    // Sessions alone differs from All only once screens or records mix in.
+    sessions: has("screens") || has("decisions"),
+    plans: planRows(from.plans, live, "", live).length > 0,
+    screens: has("screens"),
+    decisions: has("decisions"),
+    project: from.project !== null,
+    archived: (from.archived?.size ?? 0) > 0,
+  };
+  return SCOPES.map((o) => o.value).filter((scope) => offered[scope]);
+}
+
+/** The rows `scope` lists for `query`. */
+function rowsIn(scope: Scope, from: Records, query: string, matches: readonly SessionMatch[]): HistoryRow[] {
+  const live = liveIn(from);
+  if (scope === "plans")
+    return planRows(from.plans, live, query, from.sessions ?? []).map((row) => ({ ...row, snippet: null }));
   const pool =
     scope === "archived"
-      ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
-      : live.filter((s) => IN_SCOPE[scope]?.(s, by.project) ?? true);
-  if (scope === "plans") {
-    const rows = planRows(by.plans, live, by.query).map(({ session, plan }) => ({ session, snippet: null, plan }));
-    return { offered, scope, rows };
-  }
-  const screens = mixed || scope === "screens" ? screenRows(pool, by.screens, by.query) : [];
-  const decisions = mixed || scope === "decisions" ? decisionRows(pool, by.decisions, by.query) : [];
-  if (scope === "screens" || scope === "decisions") return { offered, scope, rows: [...screens, ...decisions] };
-  const rows = historyRows(pool, by.query, by.matches);
-  return { offered, scope, rows: mixed ? newestFirst([...rows, ...screens, ...decisions]) : rows };
+      ? (from.sessions ?? []).filter((s) => from.archived?.has(s.sessionId))
+      : live.filter((s) => IN_SCOPE[scope]?.(s, from.project) ?? true);
+  if (scope === "screens") return screenRows(pool, from.screens, query);
+  if (scope === "decisions") return decisionRows(pool, from.decisions, query);
+  const rows = historyRows(pool, query, matches);
+  // This project is All, narrowed to the repository.
+  if (scope !== "all" && scope !== "project") return rows;
+  return newestFirst([...rows, ...screenRows(pool, from.screens, query), ...decisionRows(pool, from.decisions, query)]);
 }
 
-/** When a row's session ran, its screen was shown or its decision was made, in ms. */
-const rowTime = ({ session, screen, decision }: HistoryRow) => (screen ?? decision)?.at ?? session.lastModified;
+/** How many rows each filter lists with nothing searched for; for Plans, how many plans. */
+function countsOf(from: Records): Record<Scope, number> {
+  const count = (scope: Scope) => rowsIn(scope, from, "", []).length;
+  return {
+    all: count("all"),
+    sessions: count("sessions"),
+    plans: rowsIn("plans", from, "", []).filter((r) => !r.plan?.phase).length,
+    screens: count("screens"),
+    decisions: count("decisions"),
+    project: count("project"),
+    archived: count("archived"),
+  };
+}
 
 /** The file of a handoff row that can start again: one History could read. */
 function handoffFile({ plan }: HistoryRow): string | null {
@@ -599,64 +635,6 @@ function rowMenu(act: PreviewActions & { review: boolean; copy: () => void }): M
   ];
 }
 
-/** A record's own line: the screen's name, or the decision's topic (and that it no longer holds). */
-function RecordName({ row }: { row: HistoryRow }) {
-  const { screen, decision } = row;
-  if (screen) return <span className="kd-history-name">{screenName(screen.file)}</span>;
-  if (!decision) return null;
-  return (
-    <span className="kd-history-name">
-      {decision.topic}
-      {decision.status !== "active" && ` (${decision.status})`}
-    </span>
-  );
-}
-
-/**
- * A row's text: a past session's title and where and when it ran, or under Screens and Decisions the record and the
- * session it came from.
- */
-function RowText({ row, now }: { row: HistoryRow; now: number }) {
-  const { session, snippet, screen, decision, plan } = row;
-  if (plan) return <PlanRowText row={plan} session={session} now={now} />;
-  const age = (at: number) => ageOf(Math.max(0, now - at));
-  if (screen || decision) {
-    return (
-      <>
-        <RecordName row={row} />
-        {decision && decision.picked.length > 0 && (
-          <span className="kd-history-meta">Picked {decision.picked.join(", ")}</span>
-        )}
-        <span className="kd-history-meta">
-          {session.title} · {folderName(screen ? session.cwd : session.repository)} ·{" "}
-          {screen ? age(screen.at) : decision?.date}
-        </span>
-      </>
-    );
-  }
-  return (
-    <>
-      <span className="kd-history-line">
-        <span className="kd-history-name">
-          {session.review && <PullIcon />}
-          {session.title}
-        </span>
-        <span className="kd-history-meta">
-          {session.review ? "Review" : folderName(session.cwd)}
-          {!session.review && session.gitBranch && ` · ${session.gitBranch}`}
-        </span>
-        <span className="kd-history-meta kd-history-when">
-          {age(session.lastModified)}
-          {countText(session.screens, "screen", "screens")}
-          {countText(session.decisions, "decision", "decisions")}
-        </span>
-      </span>
-      <span className="kd-history-path">{placeOf(session)}</span>
-      {snippet && <span className="kd-history-snippet">{snippet}</span>}
-    </>
-  );
-}
-
 /**
  * Focuses the row picked before History opened (`picked` at first) once it is read, so it is in sight and J and K go on
  * from it, unless the user has gone to the search or a filter meanwhile. Returns the list's ref, and whether the row
@@ -664,7 +642,7 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
  * the records are `read` and the transcripts `searched`).
  */
 function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, read: boolean, searched: boolean) {
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(picked);
   const [settled, setSettled] = useState(picked === null);
   const key = shown && rowKey(shown);
@@ -673,31 +651,228 @@ function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, read
   useLayoutEffect(() => {
     if (!drawn) return;
     if (!list.current?.closest(".kd-history")?.contains(document.activeElement))
-      list.current?.querySelector<HTMLElement>("[data-picked] .kd-history-row")?.focus();
+      list.current?.querySelector<HTMLElement>("[data-picked] .kd-list-title")?.focus();
     setOpened(null);
   }, [drawn]);
   return { list, settled };
 }
 
-/** Says that the search finds nothing. Opened on a decision, the list is empty until the decisions are read. */
-function NoMatches({ scope, query }: { scope: Scope; query: string }) {
-  if (scope === "decisions" && !query) return null;
-  return (
-    <p className="kd-history-note">
-      No {NOUN[scope]} matches “{query}”.
-    </p>
+/**
+ * Where the rows would be when there are none: nothing yet, nothing found, or all of it archived. While what may still
+ * come is read, it says so or, with nothing to say it about, stays empty.
+ */
+function NoRows(props: {
+  none: boolean;
+  scope: Scope;
+  query: string;
+  /** Whether the records are read, and the transcripts searched. */
+  read: boolean;
+  searched: boolean;
+  archived: boolean;
+  onNew: () => void;
+  onClear: () => void;
+  onScope: (s: Scope) => void;
+}) {
+  const { none, scope, query, read, searched, archived, onNew, onClear, onScope } = props;
+  const show = (to: Scope, label: string) => (
+    <Button variant="secondary" onClick={() => onScope(to)}>
+      {label}
+    </Button>
   );
+  if (none)
+    return (
+      <EmptyState scene="back" line="No past sessions yet.">
+        <Button variant="secondary" onClick={onNew}>
+          New session
+        </Button>
+      </EmptyState>
+    );
+  if (query)
+    return searched ? (
+      <EmptyState scene="same" line={`No ${NOUN[scope]} matches “${query}”.`}>
+        <Button variant="secondary" kbd="Esc" onClick={onClear}>
+          Clear the search
+        </Button>
+      </EmptyState>
+    ) : (
+      <p className="kd-history-note">Searching the transcripts…</p>
+    );
+  if (!read) return null;
+  if (scope === "all" && archived)
+    return (
+      <EmptyState scene="back" line="Every past session is archived.">
+        {show("archived", "Show archived")}
+      </EmptyState>
+    );
+  return (
+    <EmptyState scene="back" line={scope === "project" ? "Nothing from this project yet." : `No ${NOUN[scope]} here.`}>
+      {scope !== "all" && show("all", "Show all")}
+    </EmptyState>
+  );
+}
+
+/** The keys that act where you are, for the view's foot. */
+function hintsOf(row: HistoryRow | undefined, filters: boolean, mac: boolean): KeyHint[] {
+  const find: KeyHint = [["/"], "find"];
+  const step: KeyHint[] = filters ? [[["⇥"], "switch filter"]] : [];
+  if (!row) return [find, ...step];
+  const again = handoffFile(row) ? "start again" : canContinue(row) ? "continue in a new session" : null;
+  return [
+    [["J", "K"], "next, previous"],
+    [["↵"], "reopen"],
+    ...(again ? [[[modKey(mac, "↵")], again] as const] : []),
+    [["L", "H"], "to the preview, back"],
+    find,
+    ...step,
+  ];
+}
+
+/** Whether ⌘↵ goes on from a copy of the row's session: not for a review, nor a handoff, whose row's session is another phase's. */
+const canContinue = ({ plan, session }: HistoryRow) => !plan?.handoff && !session.review;
+
+/** The top bar: the title, the filters and the search. */
+function Head(props: {
+  field: RefObject<HTMLInputElement | null>;
+  query: string;
+  onQuery: (q: string) => void;
+  toList: () => boolean;
+  children: ReactNode;
+}) {
+  const { field, query, onQuery, toList, children } = props;
+  // The first Esc empties the field, the second goes to the list; with no row there, it is the window's to leave the field.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape" && query) onQuery("");
+    else if (!(e.key === "Escape" || e.key === "Enter" || e.key === "ArrowDown") || !toList()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <header className="kd-history-head">
+      <h1 className="kd-history-title">History</h1>
+      {children}
+      <label className="kd-history-find">
+        <input
+          ref={field}
+          type="search"
+          aria-label="Search titles, transcripts and handoffs"
+          placeholder="Search titles, transcripts and handoffs"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <Kbd keys={query ? "Esc" : "/"} />
+      </label>
+    </header>
+  );
+}
+
+/** Whether a bare key is History's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
+function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement | null): boolean {
+  // It stays drawn, out of sight, behind Settings and the Tour.
+  if (!view || isAside(view) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target))
+    return false;
+  return e.target instanceof Node && (view.contains(e.target) || e.target.contains(view)) && !layerOpen(view);
+}
+
+const PREVIEW = ".kd-history-preview";
+
+/** L or → goes from the list into the preview, whose buttons ⇥ then steps through, and H or ← back. */
+function crossing(e: globalThis.KeyboardEvent, view: HTMLElement): (() => void) | null {
+  const from = (inside: string) => e.target instanceof Element && e.target.closest(inside) !== null;
+  const into = (e.key === "l" || e.key === "ArrowRight") && from(".kd-history-list");
+  const back = (e.key === "h" || e.key === "ArrowLeft") && from(PREVIEW);
+  if (!into && !back) return null;
+  const to = view.querySelector<HTMLElement>(into ? `${PREVIEW} button:not(:disabled)` : "[data-view-focus]");
+  return to && (() => to.focus());
+}
+
+interface ViewActs {
+  find: () => void;
+  /** Empties the search; null while it is empty. */
+  clear: (() => void) | null;
+  /** Shows the filter before or after, for ⇥. */
+  step: (e: globalThis.KeyboardEvent) => void;
+}
+
+/** What a key does in History, if anything. */
+function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, { find, clear, step }: ViewActs): (() => void) | null {
+  if (e.key === "/") return find;
+  if (e.key === "Escape") return clear;
+  // In the preview ⇥ goes through its buttons as it does anywhere.
+  if (e.key === "Tab") return e.target instanceof Element && e.target.closest(PREVIEW) ? null : () => step(e);
+  return crossing(e, view);
+}
+
+/** History's own keys, on the window: with no row to focus, the focus is outside the view. */
+function useViewKeys(view: RefObject<HTMLElement | null>, acts: ViewActs) {
+  const latest = useRef(acts);
+  latest.current = acts;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const at = view.current;
+      const act = at && isOurs(e, at) ? actOn(e, at, latest.current) : null;
+      if (!act) return;
+      // ⇥ says for itself whether there was a filter to step to.
+      if (e.key !== "Tab") e.preventDefault();
+      act();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
+}
+
+/** Moving about in History: into the search and out of it, to the picked row, and from filter to filter. */
+function useMoves(props: {
+  view: RefObject<HTMLElement | null>;
+  list: RefObject<HTMLDivElement | null>;
+  query: string;
+  onQuery: (query: string) => void;
+  offered: readonly Scope[];
+  scope: Scope;
+  onScope: (scope: Scope) => void;
+}) {
+  const { view, list, query, onQuery, offered, scope, onScope } = props;
+  const field = useRef<HTMLInputElement>(null);
+  useFindField(field);
+  const toList = () => {
+    const row = list.current?.querySelector<HTMLElement>("[data-view-focus]");
+    row?.focus();
+    return !!row;
+  };
+  // Goes to the picked row once the rows that a key asked for are drawn: the one that had the focus may be gone.
+  const [asked, setAsked] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each ask goes to the row that is picked by then.
+  useEffect(() => {
+    if (asked > 0) toList();
+  }, [asked]);
+  const clear = () => {
+    onQuery("");
+    setAsked((n) => n + 1);
+  };
+  useViewKeys(view, {
+    find: () => {
+      field.current?.focus();
+      field.current?.select();
+    },
+    clear: query ? clear : null,
+    step: (e) => {
+      if (offered.length > 1 && stepTabs(e, offered, scope, onScope)) setAsked((n) => n + 1);
+    },
+  });
+  return { field, toList, clear };
 }
 
 /** The least the list and the preview each keep, in pixels. */
 const SIDE_MIN = 400;
 
-/** The list's width: a third of the view and at least a dialog (`--dialog`), until you move its divider. */
+/** The list's width: three fifths of the view, until you move its divider. */
 function useListWidth() {
   const view = useRef<HTMLElement>(null);
   const width = useWidth(view);
   const max = Math.max(SIDE_MIN, width - SIDE_MIN);
-  return { view, list: usePanelSize("history", { usual: Math.max(560, width / 3), min: SIDE_MIN, max }) };
+  return { view, list: usePanelSize("history", { usual: width * 0.6, min: SIDE_MIN, max }) };
 }
 
 /**
@@ -715,6 +890,7 @@ export function HistoryView({
   last,
   start,
   onReopened,
+  onNew,
   at,
   onAt,
 }: {
@@ -733,6 +909,8 @@ export function HistoryView({
   start: (cwd: string) => Promise<string>;
   /** The window's session that goes on with the chosen one, and a first message to send it once it runs. */
   onReopened: (id: string, message?: string) => void;
+  /** Shows home, where a session starts. */
+  onNew: () => void;
   at: HistoryAt;
   onAt: (change: (was: HistoryAt) => HistoryAt) => void;
 }) {
@@ -747,12 +925,9 @@ export function HistoryView({
     const timer = setTimeout(() => setCopied(null), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
-  // The row the preview shows: the one last pointed at or focused, else the first.
+  // The row the preview shows: the one last clicked or focused, else the first.
   const pick = (row: HistoryRow) => rowKey(row) !== picked && onAt((was) => ({ ...was, picked: rowKey(row) }));
-  const field = useRef<HTMLInputElement>(null);
-  useFindField(field);
   const search = (query: string) => onAt((was) => ({ ...was, query }));
-  const moved = usePointerMoved();
   useEffect(() => {
     // Read again once the inbox has synced: it names the reviews.
     void synced;
@@ -763,19 +938,22 @@ export function HistoryView({
   const { screens, decisions, plans, read } = useRecords(history, setError);
   // The shown session is itself in Claude Code's history once it has had a turn; until then only its own folder is known.
   const repository = sessions?.find((s) => s.cwd === project)?.repository ?? project;
-  const { offered, scope, rows } = listed(sessions, archived, {
-    chosen: at.scope,
-    project: repository,
-    query,
-    matches,
-    screens,
-    decisions,
-    plans,
-  });
+  const from = useMemo(
+    () => ({ sessions, archived, project: repository, screens, decisions, plans, read }),
+    [sessions, archived, repository, screens, decisions, plans, read],
+  );
+  const offered = useMemo(() => offeredScopes(from), [from]);
+  const counts = useMemo(() => (read && from.sessions && from.archived ? countsOf(from) : null), [read, from]);
+  // All when the chosen one has nothing left.
+  const scope = offered.includes(at.scope) ? at.scope : "all";
+  const rows = rowsIn(scope, from, query, matches);
   const shown = rows.find((r) => rowKey(r) === picked) ?? rows[0];
   const { list, settled } = useOpenedRow(picked, shown, read, searched);
   const preview = usePreview(history, shown?.session.sessionId ?? null);
   const { view, list: listWidth } = useListWidth();
+
+  const onScope = (to: Scope) => onAt((was) => ({ ...was, scope: to }));
+  const { field, toList, clear } = useMoves({ view, list, query, onQuery: search, offered, scope, onScope });
 
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
   const open = async (id: string, how: "reopen" | "continueFrom", message?: string) => {
@@ -803,6 +981,24 @@ export function HistoryView({
       setReopening(null);
     }
   };
+  const openRow = ({ session }: HistoryRow) => reopening === null && void open(session.sessionId, "reopen");
+  const onRowKey = (e: KeyboardEvent, row: HistoryRow) => {
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
+    e.preventDefault();
+    const file = handoffFile(row);
+    if (file) void startAgain(file);
+    else if (canContinue(row)) void open(row.session.sessionId, "continueFrom");
+  };
+  const menuOf = (row: HistoryRow) =>
+    rowMenu({
+      mac,
+      busy: reopening !== null,
+      archived: scope === "archived",
+      review: row.session.review !== undefined,
+      open: (how) => void open(row.session.sessionId, how),
+      archive: () => archive(row.session.sessionId, scope !== "archived"),
+      copy: () => void copyCliCommand(history, row.session).then(setCopied),
+    });
   const handoffActions: HandoffActions = {
     mac,
     busy: reopening !== null,
@@ -819,23 +1015,10 @@ export function HistoryView({
       aria-label="History"
       style={{ "--history-list": `${listWidth.value}px` } as CSSProperties}
     >
-      <div className="kd-history-main">
-        <h1 className="kd-history-title">History</h1>
-        <input
-          ref={field}
-          className="kd-history-find"
-          type="search"
-          aria-label="Search titles, transcripts and handoffs"
-          placeholder="Search titles, transcripts and handoffs"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-        <ScopePicker
-          scope={scope}
-          offered={offered}
-          project={repository}
-          onScope={(to) => onAt((was) => ({ ...was, scope: to }))}
-        />
+      <Head field={field} query={query} onQuery={search} toList={toList}>
+        <ScopePicker scope={scope} offered={offered} counts={counts} project={repository} onScope={onScope} />
+      </Head>
+      <div className="kd-history-main" data-alone={!shown || undefined}>
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -850,80 +1033,43 @@ export function HistoryView({
           </p>
         )}
         {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
-        {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
-        {sessions && sessions.length > 0 && rows.length === 0 && <NoMatches scope={scope} query={query.trim()} />}
-        <ul ref={list} className="kd-history-list" data-nav-list=".kd-history-row">
-          {rows.map((row) => {
-            const button = (
-              <button
-                type="button"
-                className="kd-history-row"
-                data-view-focus={(settled && row === shown) || undefined}
-                disabled={reopening !== null}
-                onClick={() => void open(row.session.sessionId, "reopen")}
-                onFocus={() => pick(row)}
-                // Rows drawn under a still pointer, as when a click in the palette opens a decision, don't take the pick.
-                onMouseMove={(e) => moved(e) && pick(row)}
-              >
-                <RowText row={row} now={now} />
-                {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}
-              </button>
-            );
-            return (
-              <li
-                key={rowKey(row)}
-                className="kd-history-item"
-                data-picked={row === shown || undefined}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
-                  e.preventDefault();
-                  const file = handoffFile(row);
-                  if (file) void startAgain(file);
-                  // A handoff that can't be read has nothing to start again from, and its row's session is another phase's.
-                  else if (!row.plan?.handoff && !row.session.review) void open(row.session.sessionId, "continueFrom");
-                }}
-              >
-                {row.plan ? (
-                  button
-                ) : (
-                  <ContextMenu
-                    className="kd-history-menu"
-                    top={{ kind: "header", ring: "idle", name: row.session.title, folder: placeOf(row.session) }}
-                    groups={rowMenu({
-                      mac,
-                      busy: reopening !== null,
-                      archived: scope === "archived",
-                      review: row.session.review !== undefined,
-                      open: (how) => void open(row.session.sessionId, how),
-                      archive: () => archive(row.session.sessionId, scope !== "archived"),
-                      copy: () => void copyCliCommand(history, row.session).then(setCopied),
-                    })}
-                  >
-                    {button}
-                  </ContextMenu>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        {sessions && archived && rows.length === 0 && (
+          <NoRows
+            none={sessions.length === 0}
+            scope={scope}
+            query={query.trim()}
+            read={read}
+            // Only a session's row can still come from its transcript.
+            searched={searched || NOUN[scope] !== "session"}
+            archived={offered.includes("archived")}
+            onNew={onNew}
+            onClear={clear}
+            onScope={onScope}
+          />
+        )}
+        {rows.length > 0 && (
+          <HistoryList
+            list={list}
+            rows={rows}
+            shown={shown}
+            settled={settled}
+            query={query}
+            now={now}
+            opening={reopening}
+            onPick={pick}
+            onOpen={openRow}
+            onKeyDown={onRowKey}
+            menuOf={menuOf}
+          />
+        )}
       </div>
-      <Divider {...listWidth} className="kd-history-divider" what="history list" dir="row" step={16} />
-      {shown?.plan && !shown.plan.phase && (
-        <PlanPreview
-          plan={shown.plan.plan}
-          session={shown.session.sessionId}
-          busy={reopening !== null}
-          onOpen={() => void open(shown.session.sessionId, "reopen")}
-        />
-      )}
-      {shown?.plan?.handoff && shown.plan.phase && (
-        <HandoffPreview key={rowKey(shown)} plan={shown.plan.plan} phase={shown.plan.phase} act={handoffActions} />
-      )}
-      {shown && !(shown.plan && (!shown.plan.phase || shown.plan.handoff)) && (
-        <PreviewPane
+      {shown && <Divider {...listWidth} className="kd-history-divider" what="history list" dir="row" step={16} />}
+      {shown && (
+        <Beside
           row={shown}
           preview={preview}
           now={now}
+          handoff={handoffActions}
           surfaces={{ last, openInNew: async (cwd, message) => onReopened(await start(cwd), message) }}
           act={{
             mac,
@@ -935,6 +1081,7 @@ export function HistoryView({
           }}
         />
       )}
+      <KeysFooter className="kd-history-foot" hints={hintsOf(shown, offered.length > 1, mac)} />
     </section>
   );
 }

@@ -52,6 +52,7 @@ export const STARTING: FeatureGroup = {
       does: "The folder in the message box opens a list of the folders Claude Code worked in. The first four have a number.",
       wayIn: "The folder in the message box on New session.",
       keys: "⌘O, then 1–4",
+      shortcuts: ["Everywhere: Pick or choose a folder, on home"],
       place: "home",
       demonstration: {
         from: "home",
@@ -81,6 +82,7 @@ export const STARTING: FeatureGroup = {
       wayIn: "Resume a CLI session, in the folder's menu on New session.",
       keys: "⇧⌘O",
       needs: "A session from the CLI.",
+      shortcuts: ["Everywhere: Resume a CLI session, on home"],
       place: "home",
       demonstration: {
         from: "a session from a terminal",
