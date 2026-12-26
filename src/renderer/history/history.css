@@ -27,7 +27,7 @@
 }
 .kd-history-find {
   display: flex;
-  flex: 0 1 var(--drawer);
+  flex: 0 1 var(--list-search);
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
