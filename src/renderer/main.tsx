@@ -2405,6 +2405,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              onChat={() => answerInChat(kept.info.id)}
             />
           </ReadImage>
         </ReviewTab>

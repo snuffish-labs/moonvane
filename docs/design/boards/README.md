@@ -29,6 +29,11 @@ show no list, so they are still those of
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
 boards on those three.
 
+`V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
+[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
+the foot. In a narrow window both open their file list as `F-Narrow-pr` does. The `FT-*` boards of a session are older: their
+filter says ⌘P.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and

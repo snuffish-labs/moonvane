@@ -1,7 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useState } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { isMac, modKey } from "../keys.js";
 import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
@@ -63,10 +62,8 @@ type Props = {
   onPick: (f: FileDiff) => void;
   /** Opens the file in the editor, as the bridge's `moonvane.review.open` does; none where no folder has the file. */
   onOpen?: (f: FileDiff) => Promise<void>;
-  /** The filter box, which ⌘P focuses. */
+  /** The filter box, which / and ⌘P focus. */
   filter: RefObject<HTMLInputElement | null>;
-  /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
-  mac?: boolean;
 };
 
 /**
@@ -74,19 +71,7 @@ type Props = {
  * ones folded at its end, with Hide viewed and Fold all at its foot. A click goes to the file.
  */
 export function FileList(props: Props) {
-  const {
-    files,
-    here,
-    isViewed,
-    isChanged,
-    onToggleViewed,
-    onMarkAll,
-    comments,
-    onPick,
-    onOpen,
-    filter: box,
-    mac = isMac(),
-  } = props;
+  const { files, here, isViewed, isChanged, onToggleViewed, onMarkAll, comments, onPick, onOpen, filter: box } = props;
   const filter = useFileFilter(files);
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -99,13 +84,7 @@ export function FileList(props: Props) {
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
         <FilesProgress files={files} isViewed={isViewed} />
-        <FileFilter
-          box={box}
-          filter={filter}
-          files={files}
-          kbd={modKey(mac, "P")}
-          onEnter={() => first && onPick(first.file)}
-        />
+        <FileFilter box={box} filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file)} />
       </div>
       <div className="kd-review-files-list">
         <FileTree

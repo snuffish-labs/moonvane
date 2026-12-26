@@ -554,10 +554,12 @@ describe("the mark on the file in view", () => {
     await page.close();
   });
 
-  it("follows the diffs in a narrow window, where they scroll under the list", async () => {
+  it("follows the diffs in a narrow window, where Files opens the list over them", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });
+    await expect.poll(() => page.getByRole("navigation", { name: "Changed files" }).count()).toBe(0);
     await scrollDiffs(page, 12_000);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
     await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
