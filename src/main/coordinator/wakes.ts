@@ -80,6 +80,10 @@ type Fact = {
   tookBack?: string;
   /** No reason to wake the coordinator: it goes with the next wake. */
   aside?: true;
+  /** The card or surface it says was put up. */
+  card?: string;
+  /** It went with a message of the user's, so it wakes nobody. The next wake lists it again: the window reads it there. */
+  told?: true;
   /** All of the coordinator's sessions are done. It is told only while that is so. */
   allDone?: true;
   /** The 5-hour window lets no new session start. It is told only while that is so. */
@@ -141,7 +145,7 @@ function askOf(msg: HostMsg): Ask | null {
   return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
 }
 
-const wakes = (fact: Fact): boolean => !fact.aside;
+const wakes = (fact: Fact): boolean => !fact.aside && !fact.told;
 
 /** `14 turns in`, for how far a session was. */
 const ranFor = (turns = 0): string => `${counted(turns, "turn")} in`;
@@ -241,6 +245,8 @@ function againOf(stop: Stop | undefined): Pick<SaidBy, "again"> {
 const spentWords = ({ at, usd }: NonNullable<Held["spent"]>, now: number) =>
   `${timeOf(at, now)} You and your sessions had spent $${usd}, as much as the person let you in a day. No new session started and nothing woke you until the day ended or the person raised that.`;
 
+const factLine = ({ at, text }: Fact, now: number) => `${timeOf(at, now)} ${text}`;
+
 function wakeText({ stops, spent, facts, turnEnds, others }: Held, now: number): string {
   const earlier = [
     ...(turnEnds > 0 ? [counted(turnEnds, "earlier turn end")] : []),
@@ -249,7 +255,7 @@ function wakeText({ stops, spent, facts, turnEnds, others }: Held, now: number):
   return [
     ...stops.map((stop) => stopWords(stop, now)),
     ...(spent ? [spentWords(spent, now)] : []),
-    ...facts.map((f) => `${timeOf(f.at, now)} ${f.text}`),
+    ...facts.map((f) => factLine(f, now)),
     ...(earlier.length > 0 ? [`and ${earlier.join(" and ")}`] : []),
   ].join("\n");
 }
@@ -262,6 +268,8 @@ export class Wakes {
   #sent = new Map<string, Held>();
   /** The wake Claude has a turn on in each coordinator, by the coordinator's id. */
   #answered = new Map<string, Held>();
+  /** The facts that went with the message Claude has a turn on in each coordinator, by the coordinator's id. */
+  #given = new Map<string, Fact[]>();
   /** The coordinators in a turn on a wake that the user hasn't written into. */
   #onWake = new Set<string>();
   /** The running sessions of coordinators. */
@@ -565,6 +573,41 @@ export class Wakes {
     return { at, headline: `${name} was cut off`, text, session: id, found: waits };
   }
 
+  /**
+   * What coordinator `id` hasn't heard yet, for the message that goes to Claude now: one fact a line, the oldest that fit
+   * in `room` characters, or null for none. They count as heard once that turn ended. What is still being read waits for
+   * the wake, and so does all of it when MoonVane just opened, as a wake is about to say that.
+   */
+  catchUp(id: string, room: number): string | null {
+    this.#dropGone(id);
+    const held = this.#held.get(id);
+    if (!held) return null;
+    this.#dropOver(id, held);
+    const isSpent = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits()) !== null;
+    if (held.facts.some((f) => f.opened) && !isSpent) return null;
+    const now = Date.now();
+    const given: Fact[] = [];
+    const lines: string[] = [];
+    let left = room;
+    for (const fact of held.facts.filter((f) => f.text !== null && !f.told)) {
+      const line = factLine(fact, now);
+      left -= line.length + 1;
+      if (left < 0) break;
+      given.push(fact);
+      lines.push(line);
+    }
+    this.#given.set(id, given);
+    return lines.join("\n") || null;
+  }
+
+  /** The user pushed the branch of session `id` from Landing. Its coordinator hears so with what comes next. */
+  pushed(id: string, by: string): void {
+    const session = this.#session(id);
+    if (!session) return;
+    const branch = session.branch ? `its branch ${quote(session.branch.name)}` : "its branch";
+    this.#note(session, by, "was pushed", `is pushed: the person pushed ${branch} from Landing`, { aside: true });
+  }
+
   /** A session's process ended. */
   exited(id: string): void {
     this.#onWake.delete(id);
@@ -648,6 +691,8 @@ export class Wakes {
 
   #heardCoordinator(id: string, msg: HostMsg): void {
     if (msg.type === "failed") this.#coordinatorStopped(id, msg.error, msg.gone ? undefined : msg.tries);
+    if (msg.type === "failed" || msg.type === "ready") this.#given.delete(id);
+    if (msg.type === "rewound") this.#untell(id);
     if (["ready", "work", "session"].includes(msg.type)) this.#coordinatorGoesOn(id);
     if (msg.type === "said") {
       const sent = this.#sent.get(id);
@@ -656,14 +701,16 @@ export class Wakes {
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
     if (msg.type === "idle") this.#hadWake(id);
-    if (msg.type === "ready") {
-      this.tookBack(id);
-      // Nothing woke it since, so what it was to be told of that before a quit it never heard.
-      const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
-      if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
-    }
+    if (msg.type === "ready") this.#coordinatorReady(id);
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
+  }
+
+  #coordinatorReady(id: string): void {
+    this.tookBack(id);
+    // Nothing woke it since, so what it was to be told of that before a quit it never heard.
+    const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
+    if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
   }
 
   /** Coordinator `id` had its turn on the last wake, so what the user took back needn't be told again. */
@@ -671,6 +718,17 @@ export class Wakes {
     for (const { tookBack } of this.#answered.get(id)?.facts ?? [])
       if (tookBack !== undefined) this.#deps.words.noteBack(tookBack, { heard: true });
     this.#answered.delete(id);
+    for (const fact of this.#given.get(id) ?? []) fact.told = true;
+    this.#given.delete(id);
+    this.#calm(id);
+  }
+
+  /** The message that facts went with can be gone from the conversation of coordinator `id`: they are news again. */
+  #untell(id: string): void {
+    const held = this.#held.get(id);
+    if (!held?.facts.some((f) => f.told)) return;
+    for (const fact of held.facts) delete fact.told;
+    if (held.facts.some(wakes)) this.#wakeInAMinute(id, held);
   }
 
   #heardSession(session: SessionInfo, by: string, msg: HostMsg): void {
@@ -704,16 +762,28 @@ export class Wakes {
     if (ask && !seen.open.has(ask.id)) {
       seen.open.add(ask.id);
       const put = `${PUT_UP} ${KINDS[ask.kind]}`;
-      this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
+      this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`, { card: ask.id });
     }
     if (msg.type !== "card-closed" && msg.type !== "surface-closed") return;
     seen.open.delete(msg.id);
     const answer = answerIn(msg);
-    if (answer !== null) this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`);
+    if (answer === null) return;
+    // Answered before it was told of it, or an approval, on which its session goes on: nothing it has to tell you.
+    const put = this.#held.get(by)?.facts.find((f) => f.card === msg.id && wakes(f));
+    if (put) put.aside = true;
+    const isApproval = msg.outcome && "answer" in msg.outcome && "decision" in msg.outcome.answer;
+    this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`, put || isApproval ? { aside: true } : {});
+    this.#calm(by);
   }
 
   /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
-  #note(session: SessionInfo, by: string, what: string, text: string, more: Pick<Fact, "ranOut"> = {}): void {
+  #note(
+    session: SessionInfo,
+    by: string,
+    what: string,
+    text: string,
+    more: Pick<Fact, "ranOut" | "aside" | "card"> = {},
+  ): void {
     const name = this.#deps.nameOf(session.id);
     this.#hold(by, {
       at: Date.now(),
@@ -786,14 +856,23 @@ export class Wakes {
 
   #hold(coordinator: string, fact: Fact): void {
     const held = this.#heldFor(coordinator);
-    if (!fact.aside && !held.facts.some(wakes)) {
-      setTimeout(() => {
-        held.due = true;
-        this.#wake(coordinator);
-      }, WAKE_MS);
-    }
+    if (!fact.aside && !held.facts.some(wakes)) this.#wakeInAMinute(coordinator, held);
     held.facts.push(fact);
     sumUp(held);
+  }
+
+  #wakeInAMinute(coordinator: string, held: Held): void {
+    setTimeout(() => {
+      held.due = true;
+      this.#wake(coordinator);
+    }, WAKE_MS);
+  }
+
+  /** With nothing left that wakes coordinator `id`, the minute starts anew at the next fact that does. */
+  #calm(id: string): void {
+    const held = this.#held.get(id);
+    // The timer of the first fact has the old one.
+    if (held && !held.facts.some(wakes)) this.#held.set(id, { ...held, due: false });
   }
 
   /** A wake Claude never got, or didn't answer, in the coordinator `id` that stopped: it is held again, for the next one. */
@@ -848,7 +927,7 @@ export class Wakes {
     const told = held.facts.filter((f) => !opened || !f.found).length;
     const more = told - 1 + held.turnEnds + held.others;
     // A conflict shows at a turn's end, so it would always stand behind that, and it is what may need the user.
-    const lead = opened ?? held.facts.find((f) => f.clash !== undefined) ?? first;
+    const lead = opened ?? held.facts.find((f) => f.clash !== undefined && !f.told) ?? first;
     const sent = Date.now();
     const wake = { at: lead.at, headline: lead.headline, more, sent, ...lead.opened };
     const by: SaidBy = { who: "moonvane", label: "wake", wake, ...againOf(held.stops.at(-1)) };
