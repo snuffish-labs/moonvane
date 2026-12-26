@@ -67,7 +67,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
       connectHostPort(
         this.#hub,
         { postMessage: post, on: (_event: "message", fn: (e: { data: unknown }) => void) => void (this.#toHost = fn) },
-        { plan: () => undefined, context: () => undefined },
+        { plan: () => undefined, context: () => undefined, trusted: () => undefined },
       ),
     );
   }
@@ -211,6 +211,7 @@ function launch() {
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
+    catchUp: (id, room) => wakes.catchUp(id, room),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
@@ -219,7 +220,7 @@ function launch() {
     ...about,
     words,
     checked: async () => null,
-    lastTool: async () => null,
+    lastCalls: async () => [],
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
       throw err;
@@ -1024,6 +1025,7 @@ describe("a standing rule", () => {
     // One call of each tool there is: a new one doesn't typecheck until it is here.
     const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
       list_sessions: { tool: "list_sessions" },
+      catch_up: { tool: "catch_up" },
       read_session: { tool: "read_session", id: rule },
       start_sessions: {
         tool: "start_sessions",
@@ -1277,7 +1279,7 @@ describe("passing a question on", () => {
     m.sessions.markDone(m.report, false);
     expect(await pass(m, m.by, m.report)).toHaveProperty("question");
     m.type(m.report, "Yes, add it.");
-    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now/);
+    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now.*ask them with ask_user/);
   });
 
   it("is refused for a question you answered meanwhile, when the session asks another by now", async () => {

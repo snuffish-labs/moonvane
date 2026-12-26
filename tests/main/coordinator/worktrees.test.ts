@@ -464,6 +464,68 @@ describe("making worktrees", () => {
     expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
   });
 
+  /** Starts `list` as a MoonVane does that is killed before the start is over: what it noted down is still there. */
+  const killedIn = async (list: ReturnType<typeof wanted>[]) => {
+    const notes = new Map<string, string>();
+    const made = await worktrees.make(list, () => {
+      const folder = join(root, readdirSync(root)[0] ?? "");
+      for (const name of readdirSync(folder).filter((one) => one.endsWith(".starting.json")))
+        notes.set(join(folder, name), readFileSync(join(folder, name), "utf8"));
+    });
+    expect([...notes.keys()].filter((note) => existsSync(note))).toEqual([]);
+    for (const [note, text] of notes) writeFileSync(note, text);
+    return made.map((one) => one.folder);
+  };
+
+  it("takes back at the next launch what a start had made as MoonVane was killed, so it can be tried again", async () => {
+    const [, half = "", gone = ""] = await killedIn(three());
+    rmSync(join(half, "README.md"));
+    rmSync(gone, { recursive: true });
+    // As git leaves one when it is killed while it writes it.
+    git(web, "worktree", "lock", gone);
+    const next = new Worktrees(root);
+    void next.clearUnfinished();
+    expect(await next.make(three(), () => undefined)).toHaveLength(3);
+    expect(left().worktrees).toBe(3);
+  });
+
+  it("leaves a branch of such a start that has commits since, and what somebody put in its worktree", async () => {
+    const [one = "", two = ""] = await killedIn([wanted("One", "lanes/1"), wanted("Two", "lanes/2")]);
+    git(one, "commit", "-q", "--allow-empty", "-m", "Mine");
+    writeFileSync(join(two, "mine.txt"), "mine\n");
+    const next = new Worktrees(root);
+    await next.clearUnfinished();
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 1 });
+    const aside = readdirSync(dirname(two)).find((name) => name.startsWith(".lanes-2.left-")) ?? "";
+    expect(readFileSync(join(dirname(two), aside, "mine.txt"), "utf8")).toBe("mine\n");
+    // Once is enough: the next launch has nothing to take back.
+    await next.clearUnfinished();
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 1 });
+  });
+
+  it("leaves such a branch that you checked out yourself meanwhile", async () => {
+    const [one = ""] = await killedIn([wanted("One", "lanes/1")]);
+    git(web, "worktree", "remove", one);
+    git(web, "switch", "-q", "lanes/1");
+    await new Worktrees(root).clearUnfinished();
+    expect(git(web, "rev-parse", "HEAD")).toBeTruthy();
+    expect(left().branches).toEqual(["lanes/1"]);
+  });
+
+  it("clears the others when one can't be, and tries that again at a later launch", async () => {
+    await killedIn([wanted("One", "lanes/1"), wanted("Two", "lanes/2")]);
+    const lock = join(web, ".git", "refs", "heads", "lanes", "1.lock");
+    writeFileSync(lock, "");
+    await expect(new Worktrees(root).clearUnfinished()).rejects.toThrow("1.lock");
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 0 });
+    rmSync(lock);
+    renameSync(web, `${web}-unplugged`);
+    await new Worktrees(root).clearUnfinished();
+    renameSync(`${web}-unplugged`, web);
+    await new Worktrees(root).clearUnfinished();
+    expect(left()).toEqual(NOTHING);
+  });
+
   it("leaves nothing however early in a start MoonVane quits", async () => {
     for (let ms = 0; ms < 40; ms += 2) {
       const quits = new Worktrees(root);

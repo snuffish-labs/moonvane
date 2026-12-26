@@ -4,6 +4,7 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import type { Limits } from "../../shared/limits.js";
 import { planReading } from "../../shared/plan-window.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
@@ -56,7 +57,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
                 <div key={s.info.id} className="kd-surf-row" data-clicks>
                   <button type="button" className="kd-surf-row-main" onClick={() => onOpen(s.info.id)}>
                     <RowWords
-                      icon={<StatusRing state={ringOf(s)} size={16} />}
+                      icon={ringOf(s) === "working" ? <Spark size={16} /> : <StatusRing state={ringOf(s)} size={16} />}
                       title={nameOf(s.info)}
                       subtitle={lineOf(s, sessions, views.limits)}
                     />

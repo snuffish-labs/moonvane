@@ -493,4 +493,9 @@ describe("Push in this order", () => {
     expect(screen.getByRole("alert").textContent).toBe("Nothing was pushed. Session b isn't done.");
     expect(pushButton().disabled).toBe(false);
   });
+
+  it("carries data-view-focus on the Landing tabpanel", () => {
+    show(landing(), three());
+    expect(screen.getByRole("tabpanel", { name: "Landing" }).hasAttribute("data-view-focus")).toBe(true);
+  });
 });

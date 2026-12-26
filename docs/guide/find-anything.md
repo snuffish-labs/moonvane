@@ -56,9 +56,10 @@ other languages the list may be short or empty, or name something that isn't a d
 3. Press ↵ for the next match and ⇧↵ for the previous one.
 4. Press Esc to close the box. The marks go, and you are back where you were.
 
-It works in a review's diffs, a session's chat and stage, Needs you, DevOps, a pull request's tabs and a file opened
-large. A diff is searched whole, also the files you haven't scrolled to and those that are folded. So are folded
-turns in a chat and folded parts of a description. Going to a match opens what hides it.
+It works in a review's diffs, a session's chat, stage and Plan pane, a coordinator's Landing, Notes and Rules tabs, a cloud
+session view, Needs you, DevOps, a pull request's tabs and a file opened large. A diff is searched whole, also the files
+you haven't scrolled to and those that are folded. So are folded turns in a chat and folded parts of a description. Going
+to a match opens what hides it.
 
 What the box can't search it says under the field, such as unchanged lines that a diff hides. Open those lines, and they
 are searched too. In the list of pull requests, DevOps' **All items**, History, Settings and the Tour, ⌘F goes to the

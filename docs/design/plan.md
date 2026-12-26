@@ -1585,6 +1585,54 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
 
+## CT · What using the coordinator for real found
+
+The coordinator was used for real on 2026-12-26, with real Claude sessions, and these are the gaps the tests don't cover.
+Tracked in [#1771](https://github.com/snuffish-labs/moonvane/issues/1771). CT1, CT2, CT3, CT5 and CT7 wait for a design
+pick.
+
+- **CT1.** Take back and a session that is already working on the message
+  ([#1772](https://github.com/snuffish-labs/moonvane/issues/1772)).
+
+- **CT2.** A session that gets one more message can be done again
+  ([#1773](https://github.com/snuffish-labs/moonvane/issues/1773)).
+
+- **CT3.** What a session does about commits when you didn't say
+  ([#1774](https://github.com/snuffish-labs/moonvane/issues/1774)).
+
+- ✓ **CT4.** The coordinator hears what you pushed from Landing
+  ([#1775](https://github.com/snuffish-labs/moonvane/issues/1775)).
+
+- **CT5.** A session whose folder is gone says so
+  ([#1776](https://github.com/snuffish-labs/moonvane/issues/1776)).
+
+- ✓ **CT6.** A test run with options, or sent with the edit, counts
+  ([#1777](https://github.com/snuffish-labs/moonvane/issues/1777)).
+
+- **CT7.** A follow-up for a session you marked done
+  ([#1778](https://github.com/snuffish-labs/moonvane/issues/1778)).
+
+- ✓ **CT8.** "Where are we?" is answered from how things are now
+  ([#1779](https://github.com/snuffish-labs/moonvane/issues/1779)).
+
+- ✓ **CT9.** A brief says what is a guess
+  ([#1780](https://github.com/snuffish-labs/moonvane/issues/1780)).
+
+- ✓ **CT10.** A crash while worktrees are made leaves nothing in the way
+  ([#1781](https://github.com/snuffish-labs/moonvane/issues/1781)).
+
+- ✓ **CT11.** A question or proposal that a crash took is told
+  ([#1782](https://github.com/snuffish-labs/moonvane/issues/1782)).
+
+- ✓ **CT12.** A session that is stuck reaches you
+  ([#1783](https://github.com/snuffish-labs/moonvane/issues/1783)).
+
+- ✓ **CT13.** No wake for a card you already answered
+  ([#1784](https://github.com/snuffish-labs/moonvane/issues/1784)).
+
+- ✓ **CT14.** Small things in the coordinator's words
+  ([#1785](https://github.com/snuffish-labs/moonvane/issues/1785)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
