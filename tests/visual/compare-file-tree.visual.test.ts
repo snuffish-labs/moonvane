@@ -558,12 +558,8 @@ describe("the mark on the file in view", () => {
   it("follows the diffs in a narrow window, where they scroll under the list", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });
-    // On a busy computer the narrow layout may be drawn after the first scroll, and starts at its top again.
-    const scrolledTo = async () => {
-      await scrollDiffs(page, 12_000);
-      return (await marked(page)).name;
-    };
-    await expect.poll(scrolledTo).not.toBe(FIRST.session);
+    await scrollDiffs(page, 12_000);
+    await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
   });
