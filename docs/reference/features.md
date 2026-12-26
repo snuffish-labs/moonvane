@@ -82,7 +82,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
-| Filter what waits | Show only questions, approvals, surfaces, or what comes from DevOps or the cloud. | The chips over the cards. | / | |
+| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from DevOps or the cloud. | The chips over the cards. | / | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
