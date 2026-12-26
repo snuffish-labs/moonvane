@@ -34,6 +34,10 @@ boards on those three.
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does. The `FT-*` boards of a session are older: their
 filter says ⌘P.
 
+`PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
+[#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
+the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
@@ -127,6 +131,10 @@ three ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
+
+`V-Keys` was taken from the build on 2026-12-25, after the tabs Snuffish picked that day
+([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)): Coordinator, Surface and Review are tabs of their own. The
+window behind the sheet is filler.
 
 The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
 direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
