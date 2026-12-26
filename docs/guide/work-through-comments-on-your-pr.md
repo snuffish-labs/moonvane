@@ -23,7 +23,7 @@ MoonVane's own clone until you push them.
 A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. New comments on the
 same pull request share a card that lists them. Press ↵ there to open the pull request on the first one's thread.
 
-You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
+You can also press ⇧⌘P, pick **Yours**, pick the pull request and press **Work through comments** (↵).
 
 Your pull request has one session, which MoonVane starts on its branch the first time you open it. It has a row in the
 sidebar, named for the pull request. Click its name in the title bar to go to the chat with Claude, and **Pull request**

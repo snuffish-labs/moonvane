@@ -16,8 +16,8 @@ export function memoryCheck(root: string): { report: string; problems: string[] 
   const rows = [
     { name: "Main", value: measured.mainBytes, limit: budget.mainBytes },
     { name: "The window's renderer", value: measured.rendererBytes, limit: budget.rendererBytes },
-    { name: "Per session (vc's host)", value: measured.perSessionBytes, limit: budget.perSessionBytes },
-    { name: "Two sessions (vc's host)", value: measured.multiSessionBytes, limit: budget.multiSessionBytes },
+    { name: "Per session (the session host)", value: measured.perSessionBytes, limit: budget.perSessionBytes },
+    { name: "Two sessions (the session host)", value: measured.multiSessionBytes, limit: budget.multiSessionBytes },
   ];
   return budgetCheck("Memory", "bytes", rows, (bytes) => `${(bytes / 1_000_000).toFixed(1)} MB`);
 }
