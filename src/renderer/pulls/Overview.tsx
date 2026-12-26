@@ -172,6 +172,8 @@ function Notes(props: {
  */
 export function OverviewTab(props: {
   pull: InboxPull;
+  /** Whether the window's keys act on this review. */
+  active: boolean;
   files: FileDiff[];
   viewed: Viewed;
   /** Your draft comments Finish review sends, and how many others stay. */
@@ -199,7 +201,7 @@ export function OverviewTab(props: {
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pull, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
+  const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
   const { onShow, onJump, readAgain, pushed, onNew, onFinish, wrap = false } = props;
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
@@ -216,9 +218,12 @@ export function OverviewTab(props: {
   // In what scrolls, so that Space and Page Down scroll it.
   const focusText = () => text.current?.focus({ preventScroll: true });
   const showStep = (to: number) => text.current?.querySelectorAll("article")[to]?.scrollIntoView?.({ block: "start" });
+  // A review opens on this tab, so it may be drawn while you type elsewhere or look at another pane.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the tab opens.
   useEffect(() => {
-    focusText();
+    const had = document.activeElement;
+    const nowhere = had === null || had.contains(root.current);
+    if (root.current?.closest(".kd-pull-review")?.contains(had) || (active && nowhere)) focusText();
     // What was pushed is said on top, so the page stays there.
     if (steps && at > 0 && !pushed) showStep(at);
   }, []);
