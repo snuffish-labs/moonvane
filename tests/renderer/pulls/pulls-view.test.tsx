@@ -21,7 +21,10 @@ import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import {
   BOX,
   clickInLine,
@@ -33,6 +36,7 @@ import {
 } from "../../helpers/code-lines.js";
 import { findWord } from "../../helpers/find.js";
 import { openFiles } from "../../helpers/open-files.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 
@@ -1034,6 +1038,125 @@ describe("the pull request inbox", () => {
       fireEvent.keyDown(title("Change 4"), { key: "m" });
       shown.rerender(at([pull(1, "waiting")]));
       expect(dialog()).not.toBeNull();
+    });
+  });
+
+  describe("a changed key of the list", () => {
+    const title = (id: number) => screen.getByRole("button", { name: `Change ${id}` });
+    const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((h) => h.textContent);
+    /** Draws the list beside the picked one, with the first row in focus, and says what it asks of the window. */
+    const show = (pulls: InboxPull[], more: Partial<ComponentProps<typeof PullsView>> = {}) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        ...windowOf(false)(query),
+        matches: query.includes("min-width"),
+      }));
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const calls = { onOpen: vi.fn(), startStep: vi.fn(), onSyncNow: vi.fn(), readAgain: vi.fn(async () => {}) };
+      render(<PullsView {...props()} inbox={synced(pulls)} {...calls} {...more} />);
+      act(() => title(pulls[0]?.id ?? 0).focus());
+      return calls;
+    };
+    const own = (over: Partial<InboxPull>) => pull(4, "yours", { toWorkThrough: 0, ...over });
+    const approved = [{ id: "jonas", name: "Jonas B", vote: 10 as const, required: false }];
+    const failed = pull(1, "waiting", { firstRead: { state: "failed", error: "the clone took too long." } });
+    /** What each shortcut acts on, whether it acted, and the words of its button and of its hint at the foot. */
+    const ACTS: [ShortcutId, () => () => boolean, button: string | null, hint: string | null][] = [
+      [
+        "pulls.whole",
+        () => {
+          const { onOpen } = show([pull(1, "updated", { viewed: { seen: 1, files: 3 } })]);
+          return () => onOpen.mock.calls.length > 0;
+        },
+        ...(["Whole pull request", null] as const),
+      ],
+      [
+        "pulls.next",
+        () => {
+          show([pull(1, "waiting"), pull(2, "waiting")]);
+          return () => document.activeElement === title(2);
+        },
+        ...([null, "next to review"] as const),
+      ],
+      [
+        "pulls.view",
+        () => {
+          show([pull(1, "waiting")]);
+          return () => screen.queryByRole("menu", { name: "View" }) !== null;
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.find",
+        () => {
+          show([pull(1, "waiting")]);
+          return () => document.activeElement === screen.getByRole("textbox", { name: "Find a pull request" });
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.sync",
+        () => {
+          const { onSyncNow } = show([pull(1, "waiting")]);
+          return () => onSyncNow.mock.calls.length > 0;
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.sync",
+        () => {
+          const { readAgain } = show([failed]);
+          return () => readAgain.mock.calls.length > 0;
+        },
+        ...(["Read again", null] as const),
+      ],
+      [
+        "pulls.start",
+        () => {
+          const { startStep } = show([own({ conflicts: true })]);
+          return () => startStep.mock.calls.length > 0;
+        },
+        ...(["Solve with Claude", "start with Claude"] as const),
+      ],
+      [
+        "pulls.merge",
+        () => {
+          show([own({ reviewers: approved })]);
+          return () => screen.queryByRole("dialog", { name: /^Merge !4/ }) !== null;
+        },
+        ...(["Merge…", null] as const),
+      ],
+    ];
+    const cases = ACTS.flatMap(([id, ...rest]) => NEW_KEYS.map((key) => [id, key, ...rest] as const));
+
+    it.each(cases)("%s acts on %s alone, and its button and the foot show it", (id, key, open, button, hint) => {
+      bindKeys({ [id]: key });
+      const acted = open();
+      const chip = keyText(key, false);
+      if (button) expect(screen.getByText(button, { selector: ".kd-button" }).textContent).toBe(button + chip);
+      if (hint) expect(foot()).toContain(chip + hint);
+      pressKey(DEFAULT_KEYS[id], undefined, { mac: false });
+      expect(acted()).toBe(false);
+      pressKey(key, undefined, { mac: false });
+      expect(acted()).toBe(true);
+    });
+
+    it("shows on View, in the find field, in a row's menu and on Try again", () => {
+      bindKeys({ "pulls.view": "F2", "pulls.find": "%", "pulls.start": "F3", "pulls.whole": "F4", "pulls.sync": "F6" });
+      const news = pull(1, "updated", { viewed: { seen: 1, files: 3 } });
+      show([own({ conflicts: true }), news], { inbox: synced([own({ conflicts: true }), news], { error: "503" }) });
+      const chip = (el: Element) => el.querySelector("kbd")?.textContent;
+      expect(chip(document.querySelector(".kd-view-button") as Element)).toBe("F2");
+      expect(chip(screen.getByRole("textbox", { name: "Find a pull request" }).parentElement as Element)).toBe("%");
+      expect(chip(screen.getByRole("button", { name: /^Try again/ }))).toBe("F6");
+      act(() => title(1).focus());
+      fireEvent.contextMenu(title(1), { button: 2, clientX: 10, clientY: 10 });
+      expect(screen.getByRole("menuitem", { name: /^Whole pull request/ }).textContent).toBe("Whole pull requestF4");
+    });
+
+    it("says at the foot what tries again when nothing could be read", () => {
+      bindKeys({ "pulls.sync": "%" });
+      view({ state: "failed", error: "503", offline: false, signInRefused: false });
+      expect(foot()).toEqual(["%try again"]);
     });
   });
 

@@ -23,7 +23,7 @@ import { Proposal } from "./Proposal.js";
 export function Question(props: {
   card: QuestionCard;
   onAnswer: (answer: QuestionAnswer) => void;
-  /** Needs you's keys (1–9, ⇧R, ⌘↵ from anywhere in the window). */
+  /** Needs you's keys, from anywhere in the window: 1–9, the recommended option's and ⌘↵. */
   keys?: boolean;
   /** Needs you's Skip and Open, in the answer row. */
   onSkip?: (() => void) | undefined;
@@ -294,7 +294,7 @@ export function CardView(props: {
   answer: (id: string, answer: CardAnswer) => void;
   /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
   onReview?: () => void;
-  /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question takes 1–9 and ⇧R too, a proposal E. */
+  /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question or a proposal has keys of its own. */
   keys?: boolean;
   /** The chat's: a proposal started from Needs you, which holds it so you can undo it. */
   held?: boolean | undefined;

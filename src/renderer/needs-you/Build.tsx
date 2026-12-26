@@ -2,6 +2,7 @@ import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol
 import { buildWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useKeys } from "../bound-keys.js";
 import { useAnswerKey } from "../chat/answer-key.js";
 import { modKey } from "../keys.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
@@ -16,6 +17,7 @@ export function BuildView(props: {
   skip: (() => void) | null;
 }) {
   const { build, keys, mac, onFix, skip } = props;
+  const chips = useKeys(mac);
   const step = fixable(build);
   const fix = () => step && onFix(build, step);
   useAnswerKey(keys && step !== null, mac, fix);
@@ -27,11 +29,11 @@ export function BuildView(props: {
       <div className="kd-needs-actions" data-spread="">
         <a className="kd-button" data-variant="quiet" href={logUrl(build)} target="_blank" rel="noreferrer">
           {buildWay(build)} ↗
-          <Kbd keys="O" />
+          <Kbd keys={chips("queue.log")} />
         </a>
         <span>
           {skip && (
-            <Button variant="secondary" kbd="S" onClick={skip}>
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
               Skip
             </Button>
           )}

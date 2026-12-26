@@ -56,8 +56,9 @@ for you.
   message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
-more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, Review and DevOps can't be changed yet
-([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)).
+more than one press. The keys of Session, Coordinator, Surface, Review and DevOps can't be changed yet
+([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)), and neither can a key that one of them shares with
+another tab, such as ⇧R.
 
 ## Everywhere
 
@@ -109,27 +110,27 @@ more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, 
 | ⌘↵ | Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session | |
 | ↵ | Deny, from the note | |
 | J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
-| S | Skip to the next card | |
-| O | Open the log of the open failed build | |
+| S | Skip to the next card | `queue.skip` |
+| O | Open the log of the open failed build | `queue.log` |
 | E | Edit the briefs a coordinator proposes, or show all of a long change | |
 | 1–9 | Pick a question's option | |
 | ⇧R | Pick the recommended option | |
-| U | Undo the last answer while it waits to send | |
-| X | Not now, to a mention | |
-| / | Go to the filters | |
+| U | Undo the last answer while it waits to send | `queue.undo` |
+| X | Not now, to a mention | `queue.notNow` |
+| / | Go to the filters | `queue.filters` |
 
 ## PRs
 
 | Keys | Does | Id |
 | --- | --- | --- |
 | ↵ | Start the review, or work through the comments on your own | |
-| A | Review the whole pull request, where ↵ shows only what was pushed since your review | |
-| N | Go to the next one to review | |
-| V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | |
-| / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | |
-| R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | |
-| S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | |
-| M | Merge your own that is ready, once you confirm it | |
+| A | Review the whole pull request, where ↵ shows only what was pushed since your review | `pulls.whole` |
+| N | Go to the next one to review | `pulls.next` |
+| V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | `pulls.view` |
+| / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | `pulls.find` |
+| R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | `pulls.sync` |
+| S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | `pulls.start` |
+| M | Merge your own that is ready, once you confirm it | `pulls.merge` |
 | L / H | Open the row or folded group, or close the row, then fold its group | |
 | Esc | Go back to the work item or session whose link led here | |
 

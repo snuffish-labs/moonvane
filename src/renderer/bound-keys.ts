@@ -7,7 +7,10 @@ import { fitsMenu, isBare, type KeyMap, keyOf, keyText } from "../shared/key-map
 import { isMac, typing } from "./keys.js";
 
 declare global {
-  /** The keys as they were bound when the window was made, from its preload. */
+  /**
+   * The keys as they were bound when the window was made, from its preload. The answer panel and a phone's page have
+   * none, since they show no key that can change.
+   */
   var moonvaneKeys: KeyMap;
 }
 
@@ -44,6 +47,12 @@ function subscribe(tell: () => void): () => void {
 export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean {
   const key = now().keys[id];
   return keyOf(e, mac) === key && !(isBare(key) && typing(e.target));
+}
+
+/** What a press does, of a view's `acts` by their shortcuts, as `isKey` says. */
+export function actOf<T>(e: KeyboardEvent, acts: Partial<Record<ShortcutId, T>>, mac = isMac()): T | undefined {
+  const id = (Object.keys(acts) as ShortcutId[]).find((one) => isKey(e, one, mac));
+  return id && acts[id];
 }
 
 /** `isKey` for a shortcut of the application menu, which the page answers to only when the menu can't have its key. */

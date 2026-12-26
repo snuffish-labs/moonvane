@@ -19,6 +19,7 @@ import {
 import { Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useKeys } from "../bound-keys.js";
 import { GROUPINGS, leftOut, type Only, PLAIN, SORTS, type View } from "./view.js";
 import "./view-menu.css";
 
@@ -100,6 +101,7 @@ export function ViewMenu(props: {
   people: Only[];
 }) {
   const { view, onView, open, onOpen, repositories, people } = props;
+  const chips = useKeys();
   const set = (change: Partial<View>) => onView({ ...view, ...change });
   return (
     <Menu open={open} onOpenChange={onOpen}>
@@ -107,7 +109,7 @@ export function ViewMenu(props: {
         <span data-long>{GROUPINGS.find((g) => g.value === view.group)?.button}</span>
         <span data-short>View</span>
         <ChevronDown aria-hidden="true" />
-        <Kbd keys="V" />
+        <Kbd keys={chips("pulls.view")} />
       </MenuTrigger>
       <MenuContent
         className="kd-ctx kd-view"

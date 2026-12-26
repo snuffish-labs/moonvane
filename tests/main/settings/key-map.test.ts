@@ -54,7 +54,7 @@ describe("the key map", () => {
       ["window.palette", 7, /not 7$/],
       ["leader", "ab", /^"leader" must be a key/],
       ["window.palete", "F2", 'there is no shortcut "window.palete"'],
-      ["queue.skip", "F2", '"queue.skip" can\'t be changed yet'],
+      ["devops.board", "F2", '"devops.board" can\'t be changed yet'],
     ] as const) {
       const { keys, wrong } = keysIn({ [id]: value }, true);
       expect(wrong.get(id)).toEqual(typeof why === "string" ? why : expect.stringMatching(why));

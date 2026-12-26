@@ -27,6 +27,10 @@ import { NeedsYou as View } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
 import { chatOf, type Go } from "../../../src/renderer/window/route.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -502,6 +506,9 @@ describe("the window's side of the outbox", () => {
     await act(async () => hook.result.current.put(trust, { trusted: true }));
     expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
     expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+    bindKeys({ "queue.undo": "F2" });
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. F2 undoes it.");
   });
 
   it("drops the line once that answer has left, and only that one's", async () => {
@@ -1155,6 +1162,155 @@ describe("the cards' keys", () => {
     vi.useRealTimers();
     expect(answer).toHaveBeenCalledExactlyOnceWith(compact, { compact: false });
     expect(onHandOff).toHaveBeenCalledExactlyOnceWith("6");
+  });
+});
+
+/** A question with a recommended option. */
+const recommends: Waiting = {
+  ...{ sessionId: "7", since: NOW },
+  card: {
+    ...{ id: "r", kind: "question" },
+    questions: [
+      {
+        ...{ question: "Which?", header: "", multiSelect: false },
+        options: ["Home (recommended)", "Settings"].map((label) => ({ label, description: "" })),
+      },
+    ],
+  },
+};
+const surfaceAsk: Waiting = {
+  ...{ sessionId: "5", since: NOW },
+  card: {
+    ...{ kind: "surface", id: "s", title: "Layout", slot: "stage", asker: "Main", confidence: null },
+    ...{ recommended: "a", choices: [{ id: "a", title: "A" }], multi: false, openedAt: 0 },
+  },
+};
+const proposes: Waiting = {
+  ...{ sessionId: "5", since: NOW },
+  card: {
+    ...{ id: "p", kind: "proposal", mode: null, model: null },
+    sessions: [{ ...{ folder: "/work/shop", name: "Filter", brief: "Fix it." }, ...{ branch: "f", owns: "f" } }],
+  },
+};
+const mentioned = mentionEntry({
+  ...{ organization: "shop", project: "Payments", id: 9012, type: "Bug", title: "Retry", comments: [] },
+  ...{ waits: "you", with: { name: "Anna L." }, url: "https://dev.azure.com/shop", mention: "new" },
+  comment: { id: 7, author: { name: "Anna L." }, text: "Which?", created: new Date(NOW).toISOString() },
+});
+const failed = buildEntry({
+  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, pipeline: "web" },
+  ...{ items: [], pull: null, branch: "main", commit: "a".repeat(40), finished: new Date(NOW).toISOString() },
+  ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", step: null, cause: null },
+});
+
+describe("a changed key in Needs you", () => {
+  const show = (queue: Entry[], sending: Waiting[] = []) => {
+    const calls = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), onNotNow: vi.fn() };
+    render(<NeedsYou {...{ queue, sending, said: "", open: null, sessionName: name }} {...calls} />);
+    return calls;
+  };
+  const isShown = (role: string, name: RegExp | string) => screen.queryByRole(role, { name }) !== null;
+  /** What each shortcut acts on, whether it acted, and the words of its button and of its hint at the foot. */
+  const ACTS: [ShortcutId, () => () => boolean, button: string | null, hint: string | null][] = [
+    [
+      "queue.skip",
+      () => {
+        const { onOpen } = show([trust, approval]);
+        return () => onOpen.mock.calls.length > 0;
+      },
+      ...(["Skip", "skip"] as const),
+    ],
+    [
+      "queue.undo",
+      () => {
+        const { undo } = show([approval], [trust]);
+        return () => undo.mock.calls.length > 0;
+      },
+      ...(["Undo", "undo"] as const),
+    ],
+    [
+      "queue.filters",
+      () => {
+        show([trust]);
+        return () => document.activeElement === screen.getByRole("radio", { name: "All 1" });
+      },
+      ...([null, null] as const),
+    ],
+    [
+      "queue.log",
+      () => {
+        const opened = vi.spyOn(window, "open").mockReturnValue(null);
+        opened.mockClear();
+        show([failed]);
+        return () => opened.mock.calls.length > 0;
+      },
+      ...(["Open the build ↗", "open the build"] as const),
+    ],
+    [
+      "queue.notNow",
+      () => {
+        const { onNotNow } = show([mentioned]);
+        return () => onNotNow.mock.calls.length > 0;
+      },
+      ...(["Not now", "not now"] as const),
+    ],
+    [
+      "briefs.edit",
+      () => {
+        show([proposes]);
+        return () => isShown("button", /^Done editing/);
+      },
+      ...(["Edit a brief", "edit a brief"] as const),
+    ],
+    [
+      "question.recommended",
+      () => {
+        show([recommends]);
+        return () => screen.getByRole<HTMLInputElement>("radio", { name: /^Home/ }).checked;
+      },
+      ...([null, "pick recommended"] as const),
+    ],
+    [
+      "question.recommended",
+      () => {
+        const { answer } = show([surfaceAsk]);
+        return () => answer.mock.calls.length > 0;
+      },
+      ...(["Accept recommended", "accept recommended"] as const),
+    ],
+  ];
+  const cases = ACTS.flatMap(([id, ...rest]) => NEW_KEYS.map((key) => [id, key, ...rest] as const));
+
+  it.each(cases)("%s acts on %s alone, and its button and the foot show it", (id, key, open, button, hint) => {
+    bindKeys({ [id]: key });
+    const acted = open();
+    const chip = keyText(key, true);
+    if (button) expect(screen.getByText(button, { selector: ".kd-button" }).textContent).toBe(button + chip);
+    if (hint) expect(foot()).toContain(chip + hint);
+    pressKey(DEFAULT_KEYS[id]);
+    expect(acted()).toBe(false);
+    pressKey(key);
+    expect(acted()).toBe(true);
+  });
+
+  it("shows in the cards' menus", () => {
+    bindKeys({ "queue.skip": "%", "queue.undo": "F2", "queue.log": "F3" });
+    show([failed, trust], [approval]);
+    const labels = (on: string) => {
+      fireEvent.contextMenu(document.querySelector(on) as Element, { button: 2, clientX: 10, clientY: 10 });
+      return screen.getAllByRole("menuitem").map((i) => i.textContent);
+    };
+    expect(labels(".kd-needs-open")).toEqual(["Open the buildF3", "Skip%"]);
+    cleanup();
+    show([failed, trust], [approval]);
+    expect(labels(".kd-needs-sent")).toEqual(["UndoF2", "Show session"]);
+  });
+
+  it("stays the text's while you type", () => {
+    bindKeys({ "queue.skip": "%" });
+    const { onOpen } = show([recommends, approval]);
+    pressKey("%", screen.getByRole("textbox", { name: "Other answer" }));
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
 

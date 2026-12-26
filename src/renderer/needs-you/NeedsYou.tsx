@@ -16,6 +16,7 @@ import {
   type Waiting,
   wordsOf,
 } from "../../shared/cards.js";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
@@ -27,7 +28,7 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { recommended } from "../../ui/components/QuestionCard.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen } from "../../ui/sheet-open.js";
-import { useKeys } from "../bound-keys.js";
+import { actOf, type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CardView } from "../chat/Cards.js";
 import { ageOf } from "../clock.js";
 import { useActiveInView } from "../in-view.js";
@@ -57,42 +58,45 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
 const isDecided = (item: Entry): item is DecidedEntry => "decided" in item;
 const isAsked = (item: Entry): item is AskedEntry => "asked" in item;
 
-function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
-  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen())
-    return null;
-  if (e.shiftKey && (e.key === "R" || e.key === "r")) return surface.recommended;
+function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk, mac: boolean): string | null {
+  if (e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return null;
+  if (isKey(e, "question.recommended", mac)) return surface.recommended;
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
   if (!surface.multi && !e.shiftKey && e.key >= "1" && e.key <= "9")
     return surface.choices[Number(e.key) - 1]?.id ?? null;
   return null;
 }
 
 /**
- * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, Shift+R accept recommended, or
+ * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, a key that accepts the recommended one, or
  * opening the full interactive surface inside its session. A surface that takes several picks lists none here, since one
  * press would send the answer.
  */
 function SurfaceAskView({
   surface,
   keys,
+  mac,
   onPick,
   onOpen,
 }: {
   surface: SurfaceAsk;
   keys: boolean;
+  mac: boolean;
   onPick: (choiceId: string) => void;
   onOpen: () => void;
 }) {
+  const chips = useKeys(mac);
   useEffect(() => {
     if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
-      const choiceId = matchSurfacePickKey(e, surface);
+      const choiceId = matchSurfacePickKey(e, surface, mac);
       if (!choiceId) return;
       e.preventDefault();
       onPick(choiceId);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keys, surface, onPick]);
+  }, [keys, surface, mac, onPick]);
 
   return (
     <Card label={surface.title}>
@@ -109,7 +113,11 @@ function SurfaceAskView({
       )}
       <footer className="kd-card-actions">
         {surface.recommended && (
-          <Button variant="primary" kbd="⇧R" onClick={() => onPick(surface.recommended as string)}>
+          <Button
+            variant="primary"
+            kbd={chips("question.recommended")}
+            onClick={() => onPick(surface.recommended as string)}
+          >
             Accept recommended
           </Button>
         )}
@@ -139,18 +147,20 @@ function OpenAskBody({
   onHandOff: (sessionId: string) => void;
 }) {
   const { card } = item;
+  const chips = useKeys(mac);
   if (card.kind === "surface") {
     return (
       <>
         <SurfaceAskView
           surface={card}
           keys={!covered}
+          mac={mac}
           onPick={(choiceId) => answer(item, { surfaceReply: quickSurfaceReply(card.id, choiceId) })}
           onOpen={() => goTo(item)}
         />
         {skip && (
           <div className="kd-needs-actions">
-            <Button variant="secondary" kbd="S" onClick={skip}>
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
               Skip
             </Button>
           </div>
@@ -178,7 +188,7 @@ function OpenAskBody({
             Open
           </Button>
           {skip && (
-            <Button variant="secondary" kbd="S" onClick={skip}>
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
               Skip
             </Button>
           )}
@@ -189,8 +199,8 @@ function OpenAskBody({
 }
 
 /** What an entry's way out of Needs you is called, and its key. */
-function wayOf(item: Counted): { label: string; keys: string } {
-  if ("build" in item) return { label: buildWay(item.build), keys: "O" };
+function wayOf(item: Counted, chips: Chips): { label: string; keys: string } {
+  if ("build" in item) return { label: buildWay(item.build), keys: chips("queue.log") };
   if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
@@ -211,6 +221,7 @@ function OpenBody(props: {
   onHandOff: (sessionId: string) => void;
 }) {
   const { item, skip, goTo, onNotNow, onFix, ...rest } = props;
+  const chips = useKeys(rest.mac);
   if ("build" in item)
     return (
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
@@ -219,10 +230,10 @@ function OpenBody(props: {
   if ("cloud" in item)
     return (
       <Suspense fallback={null}>
-        <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />
+        <CloudAskView ask={item.cloud} mac={rest.mac} onOpen={() => goTo(item)} skip={skip} />
       </Suspense>
     );
-  const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
+  const said = { way: wayOf(item, chips).label, mac: rest.mac, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
     return <SaidView note={title} said={comment.text} {...said} onNotNow={() => onNotNow(item)} />;
@@ -241,7 +252,7 @@ function OpenBody(props: {
 }
 
 /** The keys that answer a card in place. */
-function answerHints({ card }: Waiting, mac: boolean): KeyHint[] {
+function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
   const main = [modKey(mac, "↵")];
   if (card.kind === "approval")
     return [...(card.change && isLong(card.change) ? [[["E"], "show all"] satisfies KeyHint] : []), [main, "allow"]];
@@ -249,32 +260,37 @@ function answerHints({ card }: Waiting, mac: boolean): KeyHint[] {
   if (card.kind === "compact") return [[main, "hand off"]];
   if (card.kind === "proposal")
     return [
-      [["E"], "edit a brief"],
+      [[chips("briefs.edit")], "edit a brief"],
       [main, "start"],
     ];
   if (card.kind === "surface")
     return [
       ...(!card.multi && card.choices.length > 0 ? [[["1–9"], "pick"] satisfies KeyHint] : []),
-      ...(card.recommended ? [[["⇧R"], "accept recommended"] satisfies KeyHint] : []),
+      ...(card.recommended ? [[[chips("question.recommended")], "accept recommended"] satisfies KeyHint] : []),
     ];
   return [
     [["1–9"], "pick"],
-    ...(card.questions.some((q) => recommended(q.options)) ? [[["⇧R"], "pick recommended"] satisfies KeyHint] : []),
+    ...(card.questions.some((q) => recommended(q.options))
+      ? [[[chips("question.recommended")], "pick recommended"] satisfies KeyHint]
+      : []),
     [main, "answer"],
   ];
 }
 
 /** The keys of the open entry alone: how it is answered, and the way out of Needs you. */
-function entryHints(item: Listed, mac: boolean): KeyHint[] {
+function entryHints(item: Listed, mac: boolean, chips: Chips): KeyHint[] {
   if (isAsked(item)) return [[["↵"], "answer in the chat"]];
-  const { label, keys } = wayOf(item);
+  const { label, keys } = wayOf(item, chips);
   const out: KeyHint = [[keys], label.toLowerCase()];
   if ("build" in item)
     return [...(fixable(item.build) ? [[[modKey(mac, "↵")], "fix in a session"] as const] : []), out];
   if ("cloud" in item) return [[["↵"], "open on claude.ai"]];
-  if ("mention" in item) return [[["X"], "not now"], out];
+  if ("mention" in item) return [[[chips("queue.notNow")], "not now"], out];
   if (!("sessionId" in item)) return [out];
-  return [...answerHints(item, mac), [["↵"], item.card.kind === "proposal" ? "open the coordinator" : "open session"]];
+  return [
+    ...answerHints(item, mac, chips),
+    [["↵"], item.card.kind === "proposal" ? "open the coordinator" : "open session"],
+  ];
 }
 
 /**
@@ -283,14 +299,14 @@ function entryHints(item: Listed, mac: boolean): KeyHint[] {
  */
 function hintsFor(
   item: Listed | undefined,
-  { mac, count, sending }: { mac: boolean; count: number; sending: boolean },
+  { mac, chips, count, sending }: { mac: boolean; chips: Chips; count: number; sending: boolean },
 ): KeyHint[] {
   const several = count > 1;
   return [
     ...(several ? [[["J", "K"], "move"] satisfies KeyHint] : []),
-    ...(item ? entryHints(item, mac) : [[["↵"], "look"] satisfies KeyHint]),
-    ...(item && several ? [[["S"], "skip"] satisfies KeyHint] : []),
-    ...(sending ? [[["U"], "undo"] satisfies KeyHint] : []),
+    ...(item ? entryHints(item, mac, chips) : [[["↵"], "look"] satisfies KeyHint]),
+    ...(item && several ? [[[chips("queue.skip")], "skip"] satisfies KeyHint] : []),
+    ...(sending ? [[[chips("queue.undo")], "undo"] satisfies KeyHint] : []),
   ];
 }
 
@@ -343,9 +359,9 @@ interface NeedsYouProps {
 
 /**
  * Needs you (plan steps 4b, N1, N2): every session's open cards, oldest first, one open at a time and the rest folded
- * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping,
- * and / focuses the chips; an open question takes 1–9, ⇧R and ⌘↵. An answer waits in main's outbox, folded with Undo
- * (U), before it is sent; each step is announced.
+ * to a row, narrowed by the filter chips. J and K open the next and previous card, Skip the next one, wrapping, and a
+ * key focuses the chips; an open question takes 1–9 and ⌘↵. An answer waits in main's outbox, folded with Undo, before
+ * it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const {
@@ -422,23 +438,25 @@ export function NeedsYou(props: NeedsYouProps) {
       const at = looks.indexOf(document.activeElement as HTMLElement);
       looks[moveBy(by, at, looks.length, wrap)]?.focus();
     };
-    const keys: Record<string, () => void> = {
-      j: () => walk(1),
-      k: () => walk(-1),
-      s: () => show(after),
-      "/": () => section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
-      // U undoes the newest answer still in the outbox.
-      u: () => {
+    const keys: Record<string, () => void> = { j: () => walk(1), k: () => walk(-1) };
+    const bound: Partial<Record<ShortcutId, () => void>> = {
+      "queue.skip": () => show(after),
+      "queue.filters": () =>
+        section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
+      // The newest answer still in the outbox.
+      "queue.undo": () => {
         if (newest !== undefined) undo(newest);
       },
     };
     // ↵ goes where the open card is answered; on a button, a field or an option, Enter stays theirs.
-    if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
+    if (current && "build" in current) bound["queue.log"] = () => goTo(current);
+    else if (current) keys.Enter = () => goTo(current);
     const [quiet] = decided;
     if (!current && quiet) keys.Enter = () => goTo(quiet);
-    if (current && "mention" in current) keys.x = () => setAside(current);
+    if (current && "mention" in current) bound["queue.notNow"] = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
-      const act = keys[e.key];
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+      const act = (plain && keys[e.key]) || actOf(e, bound, mac);
       if (
         e.key === "Enter" &&
         e.target instanceof Element &&
@@ -446,24 +464,13 @@ export function NeedsYou(props: NeedsYouProps) {
       )
         return;
       // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
-      if (
-        !act ||
-        e.defaultPrevented ||
-        e.repeat ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        typing(e.target) ||
-        inList(e.target) ||
-        layerOpen()
-      )
-        return;
+      if (!act || e.defaultPrevented || e.repeat || typing(e.target) || inList(e.target) || layerOpen()) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap]);
+  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap, mac]);
   const openCard = (item: Counted) => (
     <ContextMenu
       key={item.card.id}
@@ -471,8 +478,8 @@ export function NeedsYou(props: NeedsYouProps) {
       top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
       groups={[
         [
-          { ...("build" in item ? wayOf(item) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
-          ...(shown.length > 1 ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
+          { ...("build" in item ? wayOf(item, chips) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
+          ...(shown.length > 1 ? [{ label: "Skip", keys: chips("queue.skip"), onSelect: skip }] : []),
         ],
       ]}
     >
@@ -506,7 +513,7 @@ export function NeedsYou(props: NeedsYouProps) {
       groups={[
         [
           { label: "Open", onSelect: () => onOpen(item.card.id) },
-          { label: wayOf(item).label, onSelect: () => goTo(item) },
+          { label: wayOf(item, chips).label, onSelect: () => goTo(item) },
         ],
       ]}
     >
@@ -582,7 +589,7 @@ export function NeedsYou(props: NeedsYouProps) {
               [
                 {
                   label: "Undo",
-                  ...(item.card.id === newest ? { keys: "U" } : {}),
+                  ...(item.card.id === newest ? { keys: chips("queue.undo") } : {}),
                   onSelect: () => undo(item.card.id),
                 },
                 { label: "Show session", onSelect: () => goTo(item) },
@@ -595,7 +602,7 @@ export function NeedsYou(props: NeedsYouProps) {
               <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
               <Button
                 variant="quiet"
-                {...(item.card.id === newest ? { kbd: "U" } : {})}
+                {...(item.card.id === newest ? { kbd: chips("queue.undo") } : {})}
                 onClick={() => undo(item.card.id)}
               >
                 Undo
@@ -628,6 +635,7 @@ export function NeedsYou(props: NeedsYouProps) {
           open={current?.card.id}
           sessionName={sessionName}
           now={now}
+          mac={mac}
           onOpen={onOpen}
           onAnswer={goTo}
           skip={shown.length > 1 ? skip : null}
@@ -641,6 +649,7 @@ export function NeedsYou(props: NeedsYouProps) {
         <KeysFooter
           hints={hintsFor(current, {
             mac,
+            chips,
             count: current ? shown.length : decided.length,
             sending: newest !== undefined,
           })}

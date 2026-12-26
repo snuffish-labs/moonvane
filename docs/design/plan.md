@@ -2092,7 +2092,7 @@ is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, lan
 - ✓ **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
   ([#1989](https://github.com/snuffish-labs/moonvane/issues/1989)).
 
-- **KB4.** Needs you and PRs read the map
+- ✓ **KB4.** Needs you and PRs read the map
   ([#1990](https://github.com/snuffish-labs/moonvane/issues/1990)).
 
 - **KB5.** Session, Coordinator and Surface read the map
