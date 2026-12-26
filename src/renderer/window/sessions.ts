@@ -3,7 +3,7 @@ import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { asksYou, cloudSaid, pushWords } from "../../shared/cards.js";
+import { asksYou, cloudEnded, cloudSaid, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
@@ -277,13 +277,18 @@ export const UNREAD_WORDS = { missing: "gh is missing", "signed-out": "gh isn’
 function cloudStatus(s: CloudRow, now: number): Pick<SessionEntry, "ring" | "status" | "age" | "pushed"> {
   if (s.failed !== null) return { ring: "idle", status: `Can’t read ${cloudHost(s.repository)}` };
   if (!s.pushed) return { ring: "idle", status: "Opened on claude.ai", age: ageOf(Math.max(0, now - s.openedAt)) };
+  const lines = s.pushed.ahead && { pushed: s.pushed.ahead };
+  const ended = cloudEnded(s);
+  if (ended && s.pull) {
+    const pull = `PR ${s.pull.number}`;
+    return ended.how === "merged"
+      ? { ring: "done", status: `Merged · ${pull}`, ...lines }
+      : { ring: "idle", status: `Closed · ${pull}`, ...lines };
+  }
   const said = cloudSaid(s);
   if (said?.what === "asks") return { ring: "waiting", status: "Asks you", age: ageOf(Math.max(0, now - said.at)) };
   const commits = s.pushed.ahead ? ` · ${counted(s.pushed.ahead.commits, "commit")}` : "";
-  if (said) {
-    const done = { ring: "done" as const, status: `Done${s.pull ? ` · ${pullName(s.pull)}` : commits}` };
-    return s.pushed.ahead ? { ...done, pushed: s.pushed.ahead } : done;
-  }
+  if (said) return { ring: "done", status: `Done${s.pull ? ` · ${pullName(s.pull)}` : commits}`, ...lines };
   // On Azure DevOps the commits say it all, so a pull request that can't be read costs the row nothing.
   if (s.unread && cloudHost(s.repository) === "GitHub")
     return { ring: "idle", status: `Pushed · ${UNREAD_WORDS[s.unread.kind]}` };
@@ -303,8 +308,9 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
       ...(s.home && { home: clockTime(s.home.at, now) }),
       path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
       project: "claude.ai",
-      activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0),
+      activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0, s.pull?.ended?.at ?? 0),
       cloud: true,
+      ...(cloudEnded(s)?.how === "merged" && { merged: true }),
     };
     return { id: s.id, sessions: [entry], panes: [], dividers: [], focus: entry };
   });

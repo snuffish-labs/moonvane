@@ -2328,6 +2328,71 @@ describe("a cloud session", () => {
     expect(screen.getByText(/^its comment at \d/)).toBeTruthy();
   });
 
+  it("says Merged and Closed once its pull request is, and stays Done after a push of yours (plan CF6, CF8)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const ahead = { commits: 4, added: 212, removed: 20 };
+    const pushed = { sha: "3f9c2a1", subject: "Move to flat config", at: minutes(40), ahead };
+    const done = { what: "done" as const, text: "ESLint 10 is in.", at: minutes(38) };
+    const asks = { what: "asks" as const, text: "Which rules?", at: minutes(38) };
+    const pull = { number: 479, url: "https://github.com/acme/shop-web/pull/479", draft: false, said: done };
+    const merged = { how: "merged" as const, at: new Date().setHours(9, 58), into: "release/2" };
+    const early = { ...pushed, at: merged.at - 60_000 };
+    const closed = { how: "closed" as const, at: minutes(10), into: "main" };
+    const mine = { ...pushed, at: minutes(5), ownAt: minutes(40) };
+    const named = (id: string, name: string, over: Partial<CloudRow>) => ({ ...csv, id, name, pushed, pull, ...over });
+    const main = cloud([
+      named("cloud-in", "Upgrade the linter", {
+        ...{ pushed: early, pull: { ...pull, said: { ...done, at: early.at }, ended: merged }, readAt: minutes(1) },
+      }),
+      // Closed while it was a draft and asked: it waits for nobody now.
+      named("cloud-out", "Round the total", { pull: { ...pull, draft: true, said: asks, ended: closed } }),
+      named("cloud-mine", "Translate the texts", { pushed: mine }),
+      // It went on after the merge.
+      named("cloud-on", "Sort the list", {
+        pushed: { ...pushed, at: minutes(2) },
+        pull: { ...pull, ended: { ...closed, at: minutes(30) } },
+      }),
+      // So did you: that commit is in no branch but its own.
+      named("cloud-more", "Sort the names", { pushed: mine, pull: { ...pull, ended: { ...closed, how: "merged" } } }),
+      // It asks after its pull request was closed.
+      named("cloud-again", "Start over", { pull: { ...pull, said: { ...asks, at: minutes(4) }, ended: closed } }),
+      // What it asked is answered by a push of yours.
+      named("cloud-told", "Rebuild the index", { pushed: mine, pull: { ...pull, said: asks } }),
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    const linter = row("Upgrade the linter");
+    expect(linter.textContent).toContain("Merged · PR 479+212 −20 pushed · 4 commits");
+    expect(linter.querySelector('[data-state="done"]')).not.toBeNull();
+    const total = row("Round the total");
+    expect(total.textContent).toContain("Closed · PR 479+212 −20 pushed · 4 commits");
+    expect(total.querySelector('[data-state="idle"]')).not.toBeNull();
+    expect(row("Translate the texts").textContent).toContain("Done · PR 479");
+    expect(row("Sort the list").textContent).toContain("Pushed · 4 commits · 2m");
+    expect(row("Rebuild the index").textContent).toContain("Pushed · 4 commits · 5m");
+    expect(row("Sort the names").textContent).toContain("Done · PR 479");
+    expect(row("Start over").textContent).toContain("Asks you · 4m");
+
+    await act(async () => void fireEvent.click(linter));
+    expect(await screen.findByRole("heading", { name: "ESLint 10 is in." })).toBeTruthy();
+    expect(screen.getByText("Merged")).toBeTruthy();
+    expect(screen.getByText(/^pull request 479, at 09:58( AM)?$/)).toBeTruthy();
+    expect(screen.queryByText(/whether it is working now/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Review compares claude/csv-export with main. The work is in release/2, so there is nothing left to bring home.",
+      ),
+    ).toBeTruthy();
+    // A closed one may still be worth going on with.
+    await act(async () => void fireEvent.click(total));
+    expect(await screen.findByText("Closed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bring home" })).toBeTruthy();
+    // The strip's only: there is nothing to answer.
+    expect(screen.getAllByRole("button", { name: "Open on claude.ai" })).toHaveLength(1);
+    await click("Remove the row");
+    expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-out");
+  });
+
   it("follows a session on Azure DevOps by its commits, which say that it asks you or is done (plan CA2)", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const azure = { ...csv, repository: "dev.azure.com/contoso/shop/shop-web" };

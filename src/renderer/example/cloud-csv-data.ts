@@ -197,3 +197,54 @@ export const csvOpen: BridgeData = {
   ],
   cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
 };
+
+const saidDone = (number: number, text: string, at: number) => ({
+  ...{ ...cloudPull(number), said: { what: "done" as const, text, at } },
+});
+
+/** Two done, one of them brought home, one merged and one closed (board CL-ended). */
+export const cloudEndedRows: BridgeData = {
+  ...beforeCoordinator,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      pushed: { ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }), sha: "9a40c57" },
+      pull: saidDone(482, "The report list has a CSV export, with tests.", clockAt(9, 33)),
+    }),
+    cloudRow("errors", "Translate the error texts", clockAt(8, 40), {
+      // Your push from the worktree it was brought home to leaves it done.
+      pushed: { ...pushedAt(clockAt(10, 5), 2, { added: 96, removed: 31 }), ownAt: clockAt(9, 20) },
+      pull: saidDone(481, "All error texts are in Swedish too.", clockAt(9, 22)),
+      home: { cwd: "/Users/me/code/shop-web-errors", at: clockAt(9, 40) },
+    }),
+    {
+      ...linterDone,
+      pull: {
+        ...saidDone(479, "ESLint 10 is in, and lint passes.", clockAt(7, 52)),
+        ...{ draft: false, ended: { how: "merged", at: clockAt(9, 58), into: "main" } },
+      },
+      readAt: clockAt(10, 10),
+    },
+    cloudRow("total", "Round the total once", clockAt(6, 50), {
+      pushed: pushedAt(clockAt(7, 10), 1, { added: 9, removed: 4 }),
+      pull: {
+        ...saidDone(476, "The total is rounded once.", clockAt(7, 12)),
+        ended: { how: "closed", at: clockAt(9, 12), into: "main" },
+      },
+    }),
+  ],
+  cloudWork: {
+    "cloud-eslint-10": {
+      files: [
+        { path: "eslint.config.js", added: 121, removed: 0 },
+        { path: "package.json", added: 6, removed: 8 },
+        { path: "src/lint.ts", added: 85, removed: 12 },
+      ],
+      commits: [
+        { sha: "1c2d3e4", subject: "Move to flat config" },
+        { sha: "5f6a7b8", subject: "Update the plugins" },
+        { sha: "9c0d1e2", subject: "Fix what the new rules find" },
+        { sha: "3f9c2a1", subject: "Run lint in CI" },
+      ],
+    },
+  },
+};
