@@ -150,6 +150,7 @@ function win(
       banner={null}
       onPick={onPick}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
       tourCrumb=""
@@ -202,6 +203,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       banner={null}
       onPick={vi.fn()}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
       tourCrumb=""
@@ -638,6 +640,7 @@ describe("the window", () => {
       banner: null,
       onPick: vi.fn(),
       onTheme: vi.fn(),
+      onZoom: vi.fn(),
       onSettings: vi.fn(),
       onTour: vi.fn(),
       tourCrumb: "",
@@ -803,29 +806,69 @@ describe("a session row's right-click menu", () => {
     expect(actions.runPlan).not.toHaveBeenCalled();
   });
 
-  it("has Hand off and Run as phases off on a coordinator", () => {
+  it("has Hand off, Run as phases, and Back to CLI off on a coordinator, and blocks ⇧⌘E", () => {
     const { actions } = menuWin({ rows: oneRowEach([{ ...entry("a", "kladler"), coordinator: true }]) });
+    fireEvent.keyDown(window, { key: "E", metaKey: true, shiftKey: true });
+    expect(actions.backToCli).not.toHaveBeenCalled();
     open("kladler");
-    for (const name of [/^Hand off/, /^Run as phases/])
+    for (const name of [/^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     choose("Run as phases");
     expect(actions.runPlan).not.toHaveBeenCalled();
+    choose("Back to CLI");
+    expect(actions.backToCli).not.toHaveBeenCalled();
   });
 
-  it("has what needs a folder or a start off on a queued session, which has no Review tab either", () => {
+  it("has what needs a folder or a start off on a queued session, blocks ⌘D, and has no Review tab", () => {
     const queued = { ...entry("a", "kladler"), queued: true, starting: true, stopped: true };
     const go = vi.fn();
     const onHandOff = vi.fn();
-    const { actions } = menuWin({ rows: oneRowEach([queued]), go, onHandOff });
+    const onMarkDone = vi.fn();
+    const { actions } = menuWin({ rows: oneRowEach([queued]), go, onHandOff, onMarkDone });
     expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
     for (const key of ["R", "H"]) fireEvent.keyDown(window, { key, metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
     expect(go).not.toHaveBeenCalled();
     expect(onHandOff).not.toHaveBeenCalled();
+    expect(onMarkDone).not.toHaveBeenCalled();
     open("kladler");
     for (const name of [/^Mark done/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     choose("Archive");
     expect(actions.archive).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
+  it("offers Open on claude.ai, Bring home, and Remove the row (⌘⌫) on a cloud row, and wires ⌘⌫", () => {
+    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const };
+    const route = routeTo({ view: "cloud", id: "cloud-1" });
+    const { actions } = menuWin({ rows: oneRowEach([cloud]), route, behind: route });
+    fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true });
+    expect(actions.archive).toHaveBeenCalledExactlyOnceWith("cloud-1");
+    open("CSV export");
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
+      "Open on claude.ai",
+      "Bring home",
+      "Remove the row⌘⌫",
+    ]);
+    choose("Open on claude.ai");
+    expect(actions.openCloud).toHaveBeenCalledExactlyOnceWith("cloud-1");
+    open("CSV export");
+    choose("Bring home");
+    expect(actions.bringHome).toHaveBeenCalledExactlyOnceWith("cloud-1");
+  });
+
+  it("keeps Space m enabled on Coordinator and Home, and dimmed on Needs you and pull reviews", () => {
+    const check = (over: Partial<Parameters<typeof Window>[0]>, disabled: boolean) => {
+      cleanup();
+      menuWin(over);
+      fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+      const row = screen.getByText("Message box").closest("li");
+      expect(row?.getAttribute("aria-disabled")).toBe(disabled ? "true" : null);
+    };
+    check({ rows: oneRowEach([{ ...entry("a", "kladler"), coordinator: true }]) }, false);
+    check({ route: HOME, behind: HOME }, false);
+    check({ route: NEEDS_YOU, behind: NEEDS_YOU }, true);
+    check({ rows: oneRowEach([{ ...entry("a", "kladler"), pull: true }]) }, true);
   });
 
   it("outlines the row it is open on and leaves it unselected", () => {
@@ -1197,6 +1240,7 @@ describe("the Space leader", () => {
       tourCrumb: "",
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
+      onZoom: vi.fn(),
     };
     render(
       <Window
@@ -1524,6 +1568,7 @@ describe("hints", () => {
         banner={null}
         onPick={onPick}
         onTheme={vi.fn()}
+        onZoom={vi.fn()}
         onSettings={vi.fn()}
         onTour={vi.fn()}
         tourCrumb=""
@@ -1704,7 +1749,14 @@ describe("hints", () => {
 describe("the command line", () => {
   const SESSIONS = [entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")];
   function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
-    const props = { onPick: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
+    const props = {
+      onPick: vi.fn(),
+      onSettings: vi.fn(),
+      onTheme: vi.fn(),
+      onZoom: vi.fn(),
+      onPanes: vi.fn(),
+      go: vi.fn(),
+    };
     const win = (sessions: SessionEntry[]) => (
       <Window
         pullsCrumb={null}
@@ -1717,7 +1769,6 @@ describe("the command line", () => {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        go={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
         onTour={vi.fn()}
@@ -1728,7 +1779,6 @@ describe("the command line", () => {
         onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
-        onPanes={vi.fn()}
         rowActions={rowActions()}
         route={onSession("a")}
         behind={onSession("a")}
@@ -1934,6 +1984,30 @@ describe("the command line", () => {
     typeLine("theme");
     key("Enter");
     expect(props.onTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs :zoom-in, :zoom-out, :zoom-reset, :maximize-pane, :maximize-beside, :surface-pin, :surface-unpin, and :history", () => {
+    const props = lineWin();
+    const run = (cmd: string) => {
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      typeLine(cmd);
+      key("Enter");
+    };
+    run("zoom-in");
+    run("zoom-out");
+    run("zoom-reset");
+    expect(props.onZoom.mock.calls).toEqual([["in"], ["out"], ["reset"]]);
+    run("maximize-pane");
+    run("maximize-beside");
+    expect(props.onPanes.mock.calls).toEqual([[{ maximize: "pane" }], [{ maximize: "beside" }]]);
+    run("history");
+    expect(props.go).toHaveBeenCalledWith({ view: "history" });
+    for (const cmd of ["surface-pin", "surface-unpin"]) {
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      typeLine(cmd);
+      expect(rows().some((r) => r?.startsWith(`:${cmd}`))).toBe(true);
+      key("Escape");
+    }
   });
 });
 
@@ -3265,6 +3339,7 @@ describe("window-wide folder drop", () => {
           banner={null}
           onPick={vi.fn()}
           onTheme={vi.fn()}
+          onZoom={vi.fn()}
           onSettings={vi.fn()}
           onTour={vi.fn()}
           tourCrumb=""
