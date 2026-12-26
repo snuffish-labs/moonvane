@@ -275,6 +275,14 @@ work that isn't committed or pushed, ignored files that are only there, files gi
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
 
+**A session whose folder is gone.** `Sessions` asks `Worktrees.isGone` before each start, and `WorkLeft` has
+`Sessions.stopGone` stop the running ones before it reads their folders, once one has been gone for two seconds. `SessionInfo.folderGone` then says so, and
+`Worktrees.lostFrom` finds what can be put back: the repository of the checkout in `open-sessions.json`, or else the one among the folders you
+work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
+forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
+the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
+it with `session:conversation`.
+
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
@@ -318,8 +326,12 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
 
-- `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't over: marked done by you,
-  or by Claude's word with nothing left to push. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
+- `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
+  you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
+  `doneByClaude`), never under a standing rule; `Sessions.openAgain` then takes the mark off, and puts it back
+  when Claude never gets the message ([decision 1814](decisions/1814-a-session-is-done-again-and-your-word-opens-one.md)). Until Claude has it, what follows needs a word as
+  new. When the process took the message with it, the session lists it as `unheard`: the decision loses `opened`, and the
+  coordinator's words don't end, so it can be sent again. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
   calls `Sessions.say`. Nothing in between waits. When the session isn't running the decision is taken out again and the
   tool gets an error.
 
@@ -444,6 +456,12 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
+  `shown.leaves` names the sessions a press leaves out, since their work isn't committed or is built on such work.
+
+- `Landings.commit` commits what one session left, when the window asks over `coordinator:commit`. `commitAll`
+  (`landing-commit.ts`) first checks that the branch and the number of files are what the row had and that no merge
+  conflict is open, and runs no hooks. `SessionInfo.finished` tells the page that Claude's work is over and only files that
+  aren't committed keep the session from being done. Such a session holds no place in the queue (`openOf`).
 
 - `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
   which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)
@@ -658,6 +676,11 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. For a session a coordinator started, commits that aren't pushed
 don't count, nor for one that goes on in its worktree ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
+A session a coordinator started keeps through that work, and across launches, that it was done (`wasDone`,
+`src/main/sessions/done-again.ts`), and `markFinished` marks it done again, with `doneAgain`, when a turn has ended by
+itself, nothing runs beside it and it asks nothing in its chat. A turn that failed or that you stopped (the host posts
+`interrupted`) and a newest `report` of something left don't count. Once it was told that you took a message back, it waits for
+you.
 
 **Since you looked.** The page tells main which session it shows while it has the focus (`session:look`), and `Looked`
 (`src/main/sessions/looked.ts`) takes that session and the active tab of each other pane of its workspace as looked at.

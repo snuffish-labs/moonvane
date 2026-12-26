@@ -1,5 +1,5 @@
 import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { Folded } from "../find/unfold.js";
@@ -29,6 +29,30 @@ function restOf(text: string, opening: string): string {
   return fences.length % 2 === 1 ? `${fences.at(-1)}${rest}` : rest;
 }
 
+/** A part of the Overview's text: a rule, its name at the left edge as on a work item's page, and what it holds. */
+export function Part({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <section className="kd-overview-part" aria-label={name}>
+      <h3 className="kd-pulls-caps">{name}</h3>
+      <div className="kd-overview-held">{children}</div>
+    </section>
+  );
+}
+
+/** Names with their values, as a work item's facts. */
+export function Facts({ facts }: { facts: [string, ReactNode][] }) {
+  return (
+    <dl className="kd-overview-facts">
+      {facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** The author's own description of the pull request, as they wrote it. */
 export function Description({ pull }: { pull: InboxPull }) {
   const [all, setAll] = useState(false);
@@ -36,15 +60,17 @@ export function Description({ pull }: { pull: InboxPull }) {
   const text = "error" in about ? "" : about.description;
   const opening = openingOf(text);
   return (
-    <section className="kd-overview-about" aria-label="Description">
-      <header className="kd-overview-head">
-        <h3 className="kd-pulls-caps">Description by {pull.author.name}</h3>
-        {opening !== text && (
-          <Button variant="quiet" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? "Show less" : "Show all"}
-          </Button>
-        )}
-      </header>
+    <Part name="Description">
+      {text && (
+        <p className="kd-overview-by">
+          Written by {pull.author.name}
+          {opening !== text && (
+            <Button variant="quiet" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Show less" : "Show all"}
+            </Button>
+          )}
+        </p>
+      )}
       {"error" in about ? (
         <p className="kd-pulls-error">Couldn't read the description: {about.error}</p>
       ) : text ? (
@@ -59,7 +85,7 @@ export function Description({ pull }: { pull: InboxPull }) {
       ) : (
         <p className="kd-pulls-note">{pull.author.name} wrote no description.</p>
       )}
-    </section>
+    </Part>
   );
 }
 
@@ -75,38 +101,32 @@ export function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }
   );
 }
 
-/** The pull request's facts in Azure DevOps: its tags, branches, work items and age. */
+/** The pull request's facts in Azure DevOps: its work items, branches, age and tags. */
 export function Details({ pull, now }: { pull: InboxPull; now: number }) {
   const { about } = pull;
   const age = ageOf(Math.max(0, now - Date.parse(pull.created)));
   const items = "error" in about ? [] : about.workItems;
-  return (
-    <section className="kd-overview-details" aria-label="Details">
-      <h3 className="kd-pulls-caps">Details</h3>
-      {pull.tags.length > 0 && (
-        <ul className="kd-pulls-read-tags" aria-label="Tags">
-          {pull.tags.map((tag) => (
-            <li key={tag} className="kd-pulls-tag">
-              {tag}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="kd-overview-line">
+  const facts: [string, ReactNode][] = [
+    [
+      "Branch",
+      <>
         <code>{pull.source}</code> into <code>{pull.target}</code>
-      </p>
-      {items.map((item) => (
-        <p key={item.id} className="kd-overview-line">
-          <WorkItemLink pull={pull} item={item} />
-        </p>
-      ))}
+      </>,
+    ],
+    ["Opened", age === "now" ? "just now" : `${age} ago`],
+  ];
+  if (items.length > 0)
+    facts.unshift(["Part of", items.map((item) => <WorkItemLink key={item.id} pull={pull} item={item} />)]);
+  if (pull.tags.length > 0) facts.push(["Tags", pull.tags.join(", ")]);
+  return (
+    <Part name="Details">
+      <Facts facts={facts} />
       {"error" in about && <p className="kd-pulls-error">Couldn't read the work items: {about.error}</p>}
       {"titlesError" in about && about.titlesError && (
         <p className="kd-pulls-error">
           Couldn't read the work items' titles: {about.titlesError}. A token needs Work Items (Read) for them.
         </p>
       )}
-      <p className="kd-threads-meta">{age === "now" ? "opened just now" : `opened ${age} ago`}</p>
-    </section>
+    </Part>
   );
 }

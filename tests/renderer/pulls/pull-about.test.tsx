@@ -79,19 +79,19 @@ describe("the details", () => {
       { id: 9013, title: null },
     ];
     render(<Details pull={pull({ about: { description: "", workItems, titlesError: null } })} now={NOW} />);
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["payments", "needs-qa"]);
-    expect(screen.getByRole("region", { name: "Details" }).textContent).toContain("feature/retry-cards into main");
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(
+      /feature\/retry-cards into main.*Opened2h ago.*Tagspayments, needs-qa/,
+    );
     expect(screen.getByRole("link", { name: "#9012 Fewer lost orders ↗" }).getAttribute("href")).toBe(
       "https://dev.azure.com/contoso/Web%20shop/_workitems/edit/9012",
     );
     expect(screen.getByRole("link", { name: "#9013 ↗" })).toBeTruthy();
-    expect(screen.getByText("opened 2h ago")).toBeTruthy();
   });
 
   it("says which scope the titles need when they can't be read", () => {
     const about = { description: "", workItems: [{ id: 9012, title: null }], titlesError: "Azure DevOps refused" };
     render(<Details pull={pull({ about, tags: [] })} now={NOW} />);
-    expect(screen.queryByRole("list", { name: "Tags" })).toBeNull();
+    expect(screen.queryByText("Tags")).toBeNull();
     expect(screen.getByText(/Azure DevOps refused\. A token needs Work Items \(Read\)/)).toBeTruthy();
   });
 });

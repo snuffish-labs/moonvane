@@ -409,12 +409,28 @@
 .kd-pull-head > .kd-button[data-variant="primary"] {
   margin-left: auto;
 }
-/* One row: a long title is cut short rather than pushing the progress and Finish review onto a second line. */
+/* One row, as tall as a work item's head, with the tabs' underline on its bottom edge. */
 .kd-pull-review .kd-pull-head {
   flex-wrap: nowrap;
+  box-sizing: border-box;
+  min-height: var(--space-12);
+  padding-block: 0;
 }
 .kd-pull-review .kd-pull-head > :not(.kd-pull-title) {
   flex-shrink: 0;
+}
+.kd-pull-review .kd-pull-head:has(.kd-pull-tabs) {
+  flex-wrap: wrap;
+  row-gap: 0;
+  container: kd-pull-head / inline-size;
+}
+.kd-pull-head > .kd-pull-tabs-bar {
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+}
+.kd-pull-head .kd-pull-tabs {
+  align-self: stretch;
 }
 /* Finish review (decision 0035): one primary split button, its ▾ part past a rule in the pressed fill. */
 .kd-finish {
@@ -452,12 +468,23 @@
 .kd-pull-progress + .kd-finish {
   margin-left: 0;
 }
-/* Cramped, as beside another session: the title goes first. The tree's foot says how many files are viewed. */
-.kd-pull-review[data-room="cramped"] :is(.kd-pull-author-name, .kd-pull-progress) {
-  display: none;
+/* Less room: the progress goes first, which the tree's foot says too, then the tabs take a row of their own. */
+@container kd-pull-head (max-width: 1039px) {
+  .kd-pull-progress {
+    display: none;
+  }
+  .kd-pull-progress + .kd-finish {
+    margin-left: auto;
+  }
 }
-.kd-pull-review[data-room="cramped"] .kd-finish {
-  margin-left: auto;
+@container kd-pull-head (max-width: 819px) {
+  .kd-pull-head > :not(.kd-pull-tabs-bar) {
+    margin-top: var(--space-2);
+  }
+  .kd-pull-head > .kd-pull-tabs-bar {
+    order: 1;
+    width: 100%;
+  }
 }
 .kd-pull-progress-ring {
   flex: none;
@@ -838,11 +865,6 @@
   gap: var(--space-3);
   padding: var(--space-2) 0;
   border-top: var(--rule) solid var(--line);
-}
-.kd-pull-part-file {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
 }
 .kd-pull-part-path {
   display: flex;
@@ -1251,30 +1273,92 @@
   color: var(--info);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
-/* The Overview tab (board PRD-Overview): Claude's first read and where to look, beside your review so far. */
+/* A pull request's Overview (board PRD-Overview), laid out as a work item's page: a title, parts with their names at the
+   left edge, and a rail. It answers to its own width, since a review can stand in a pane. */
+.kd-pull-review:has(.kd-overview) {
+  background: var(--surface);
+}
 .kd-overview {
   display: flex;
   flex: 1;
   min-height: 0;
+  container: kd-overview / inline-size;
 }
-.kd-overview:focus {
+.kd-overview:focus,
+.kd-overview-text:focus {
   outline: none;
 }
 .kd-overview-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
   padding: var(--space-4) var(--space-6);
   overflow-y: auto;
 }
-.kd-overview-head {
+.kd-overview-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-overview-title > h2 {
+  margin: 0;
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-overview-title > p {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-overview-text,
+.kd-overview-top,
+.kd-tour-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.kd-overview-part {
+  display: grid;
+  grid-template-columns: calc(var(--space-16) * 2) minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2) 0;
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-overview-part[data-current] {
+  border-top-color: var(--primary);
+}
+.kd-overview-part > h3 {
+  padding-right: var(--space-2);
+}
+.kd-overview-held {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-overview-held > * {
+  max-width: 100%;
+}
+.kd-overview-held > ul {
+  align-self: stretch;
+}
+.kd-overview-held > .kd-md {
+  max-width: var(--chat-text);
+}
+/* Twice the class, since a paragraph's own margin comes from as strong a rule. */
+.kd-overview-held .kd-md.kd-md > :last-child {
+  margin-bottom: 0;
 }
 .kd-overview-summary {
+  max-width: var(--chat-text);
   margin: 0;
   font-size: var(--text-md);
   line-height: var(--leading-base);
@@ -1284,71 +1368,75 @@
   font-weight: 600;
   line-height: var(--leading-lg);
 }
-.kd-overview-about {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-width: var(--chat-text);
-}
-.kd-overview-about > .kd-overview-head {
-  justify-content: space-between;
-}
-.kd-overview-details {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+.kd-overview-by {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   overflow-wrap: anywhere;
 }
-.kd-overview-details > .kd-pulls-read-tags {
-  padding: 0;
-  list-style: none;
-}
-/* The walkthrough (board PRD-Overview): its steps down the left, the open one's code and notes beside them. */
-.kd-tour-body {
-  display: grid;
-  grid-template-columns: var(--option-min) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: var(--rule) solid var(--line);
-}
-/* With room for three columns (Overview.tsx): the description beside the summary, and every step open. */
-.kd-overview-top {
+.kd-overview-facts {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-overview-facts > div {
+  display: grid;
+  grid-template-columns: var(--space-16) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.kd-overview-facts dt {
+  color: var(--fg-2);
+}
+.kd-overview-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-overview-facts dd > .kd-linked {
+  display: block;
+  width: fit-content;
+}
+.kd-overview-facts code {
+  padding: 0;
+  background: none;
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-overview-tile {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  list-style: none;
+}
+.kd-overview-tile > li {
+  display: flex;
+  align-items: baseline;
   gap: var(--space-3);
+  padding: var(--space-3) 0;
 }
-.kd-overview[data-columns] .kd-overview-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-8);
-}
-.kd-overview[data-columns] .kd-overview-main {
-  gap: var(--space-6);
-  padding: var(--space-6) var(--space-8);
-}
-.kd-tour-columns {
-  display: grid;
-  /* 30% keeps it at three columns however wide the pane is: code reads better wide than narrow. */
-  grid-template-columns: repeat(auto-fit, minmax(max(var(--dialog), 30%), 1fr));
-  align-items: start;
-  gap: var(--space-8);
-  margin-bottom: var(--space-6);
-}
-.kd-tour-columns > .kd-tour {
-  padding-top: var(--space-4);
+.kd-overview-tile > li + li {
   border-top: var(--rule) solid var(--line);
 }
-.kd-tour-columns > .kd-tour[data-current] {
-  border-top-color: var(--primary);
+.kd-overview-tile > li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* With room for three code columns the parts stand beside each other. 30% keeps it at three however wide it is. */
+@container kd-overview (min-width: 2040px) {
+  .kd-overview-top,
+  .kd-tour-parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(var(--dialog), 30%), 1fr));
+    align-items: start;
+    gap: var(--space-6) var(--space-8);
+  }
 }
 .kd-tour-title > button {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   padding: 0;
   border: 0;
   background: none;
@@ -1356,34 +1444,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.kd-tour-steps > ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-half);
-  margin: var(--space-2) 0;
-  padding: 0;
-  list-style: none;
-}
-.kd-tour-pick {
-  display: flex;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2);
-  border: var(--rule) solid transparent;
-  border-radius: var(--radius-2);
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.kd-tour-pick:hover,
-.kd-tour-pick[aria-current] {
-  background: var(--surface-high);
-}
-.kd-tour-pick[aria-current] {
-  border-color: var(--line-control);
 }
 .kd-tour-no {
   display: inline-flex;
@@ -1398,23 +1458,7 @@
   font-size: var(--text-sm);
   font-weight: 700;
 }
-.kd-tour-pick[aria-current] .kd-tour-no,
-.kd-tour-title > button[aria-current] .kd-tour-no {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
-}
-.kd-tour-name {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-half);
-  min-width: 0;
-  font-size: var(--text-base);
-  line-height: var(--leading-sm);
-  overflow-wrap: anywhere;
-}
-:is(.kd-tour-name, .kd-tour-file) > code {
+.kd-tour-file > code {
   padding: 0;
   background: none;
   color: var(--fg-2);
@@ -1430,10 +1474,6 @@
 }
 .kd-tour-mark[data-kind="bug"] {
   color: var(--error);
-}
-/* On the open step's --surface-high the tones fall short of AA; the bars and the words still say which it is. */
-.kd-tour-pick:is(:hover, [aria-current]) .kd-tour-mark {
-  color: var(--fg);
 }
 .kd-tour-mark[data-kind="changed"] {
   color: var(--fg);
@@ -1454,8 +1494,7 @@
   fill: none;
   stroke: currentColor;
 }
-.kd-tour-open,
-.kd-tour {
+.kd-tour-part {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1475,7 +1514,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
 }
-.kd-tour-story .kd-tour {
+.kd-tour-story .kd-tour-part {
   gap: var(--space-2);
 }
 .kd-tour-story b {
@@ -1490,12 +1529,9 @@
   overflow-wrap: anywhere;
 }
 .kd-tour-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   margin: 0;
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
 }
 .kd-tour-text,
 .kd-tour-remark > p {
@@ -1562,14 +1598,6 @@
 .kd-tour-remark[data-kind="bug"] {
   background: var(--error-surface);
 }
-.kd-tour-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.kd-tour-foot > :last-child {
-  margin-left: auto;
-}
 /* Where the review stands (board E, States): across the tab's whole width, over its padding. */
 .kd-overview-state {
   display: flex;
@@ -1581,10 +1609,6 @@
   background: var(--surface-raised);
   line-height: var(--leading-base);
 }
-.kd-overview[data-columns] .kd-overview-state {
-  margin: calc(var(--space-6) * -1) calc(var(--space-8) * -1) 0;
-  padding-inline: var(--space-8);
-}
 .kd-overview-state[data-tone="error"] {
   background: var(--error-surface);
 }
@@ -1592,7 +1616,7 @@
   background: var(--pick-surface);
 }
 .kd-overview-state + .kd-overview-state {
-  margin-top: calc(var(--space-3) * -1);
+  margin-top: calc(var(--space-4) * -1);
 }
 .kd-overview-state[data-tone="done"] {
   background: var(--done-surface);
@@ -1606,8 +1630,8 @@
   max-width: var(--chat-text);
   margin: 0;
 }
-:is(.kd-overview-files, .kd-overview-drafts) > ul {
-  margin: var(--space-2) 0 0;
+:is(.kd-overview-files, .kd-overview-drafts) {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1649,53 +1673,34 @@
   color: var(--fg-2);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
-.kd-overview-boxes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-4);
-}
-.kd-overview-chapter {
-  justify-content: space-between;
-}
-.kd-overview-chapter > b {
-  flex: 1;
-  font-size: var(--text-sm);
-}
 .kd-overview-side {
   display: flex;
   flex: none;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-4);
   width: var(--panel-width);
   padding: var(--space-4);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
   background: var(--surface-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   overflow-y: auto;
 }
-.kd-overview-side > .kd-pulls-caps {
-  margin-top: var(--space-3);
-}
-.kd-overview-line {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-.kd-overview-progress {
+.kd-overview-side > section {
   display: flex;
   flex-direction: column;
-  align-self: stretch;
   gap: var(--space-2);
+  min-width: 0;
 }
-.kd-overview-progress > p {
+.kd-overview-side > section > p {
   margin: 0;
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
 }
-.kd-overview-progress b {
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
+.kd-overview-side .kd-button {
+  justify-content: space-between;
+}
+.kd-overview-side .kd-overview-by + h3 {
+  margin-top: var(--space-2);
 }
 /* Claude's read of a push, and its note on a thread (boards PRD-Iterations, PRD-Threads): read only, so solid. */
 .kd-push-note {
@@ -2055,19 +2060,36 @@
     flex-direction: column;
     overflow-y: auto;
   }
+  /* The title comes first, then the rail as a band, then the text. */
   .kd-overview-main {
-    flex: none;
-    padding: var(--space-4);
-    overflow-y: visible;
+    display: contents;
   }
-  .kd-overview-boxes,
-  .kd-tour-body {
+  .kd-overview-state {
+    flex: none;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+  .kd-overview-title {
+    padding: var(--space-4);
+  }
+  .kd-overview-text {
+    order: 1;
+    padding: var(--space-4);
+  }
+  .kd-overview-text .kd-overview-part {
     grid-template-columns: minmax(0, 1fr);
   }
+  .kd-overview-top > :first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
   .kd-overview-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr));
+    gap: var(--space-4) var(--space-6);
     width: auto;
     border-left: 0;
-    border-top: var(--rule) solid var(--line);
+    border-block: var(--rule) solid var(--line);
     overflow-y: visible;
   }
   .kd-threads {
@@ -2080,15 +2102,8 @@
     border-bottom: var(--rule) solid var(--line);
   }
   .kd-finish-votes,
-  .kd-pull-progress,
-  .kd-pull-head .kd-pull-author {
+  .kd-pull-progress {
     display: none;
-  }
-  .kd-pull-head .kd-pull-title {
-    flex: 1;
-  }
-  .kd-finish {
-    margin-left: 0;
   }
   .kd-finish > .kd-button {
     border-radius: var(--radius-1);

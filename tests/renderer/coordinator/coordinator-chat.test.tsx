@@ -147,6 +147,7 @@ function chat(
         },
         getSnapshot: () => sessions,
         startAgain,
+        makeFolder: vi.fn(),
         limits: more.limits ?? null,
       }}
       id="co"
@@ -926,6 +927,22 @@ describe("what a coordinator decided without you", () => {
     expect(notices()[0]).toMatch(
       /The standing rule stays until you remove it in Rules, and covers nothing more in that session\.$/,
     );
+  });
+
+  it("says that it was told under your word where you had just asked for it, and that this opened it again", () => {
+    const [, answer] = deciding("a", "d1");
+    const { decide } = chat([you("mine", "Have #4220 fix it.", turn(WOKEN)), answer as UIMessage], {
+      decided: [{ ...one, word: "#4220 fix it", opened: true }],
+    });
+    expect(screen.getByRole("heading", { name: "Told under your word · 1" })).toBeTruthy();
+    expect(words()[0]).toContain("Told #4220 d1. That took off its done mark.Your word: “#4220 fix it”");
+    // Under an older word or a standing rule it decided without you, though you wrote the message.
+    decide([{ ...one, opened: true }]);
+    expect(screen.getByRole("heading", { name: "Decided without you · 1" })).toBeTruthy();
+    decide([{ ...one, word: "#4220 fix it", rule: true }]);
+    expect(screen.getByRole("heading", { name: "Decided without you · 1" })).toBeTruthy();
+    decide([{ ...decision("d1", WOKEN, {}), opened: true }]);
+    expect(lines()[0]?.querySelector("del")?.textContent).toBe("Told #4220 d1. That took off its done mark.");
   });
 
   it("names your answer with its time for what went under one", () => {

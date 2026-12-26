@@ -133,10 +133,11 @@ async function setup(...names: string[]) {
   /** Sessions with a card that waits, by id. */
   const cards = new Set<string>();
   const pushed = vi.fn();
+  const committed = vi.fn();
   const devOps = azure();
   const open = () =>
     new Landings({
-      ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed },
+      ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed, committed },
       ...{ pulls: landingPulls(() => devOps), brief: async (id) => `Do ${nameOf(id)}.` },
       pullOpen: (id, is) => sessions.notePullOpen(id, is),
       ...{ nameOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
@@ -205,7 +206,7 @@ async function setup(...names: string[]) {
       told,
       failed,
     },
-    ...{ cards, pushed, devOps },
+    ...{ cards, pushed, committed, devOps },
     sessions: () => sessions,
     landings: () => landings,
   };
@@ -626,7 +627,7 @@ describe("a push in that order", () => {
       change(s.at(name), { [`src/${name}.ts`]: `${name}\n` });
       s.sessions().markDone(s.ids[name] ?? "", true);
     }
-    const page = () => s.order().then(shownIn);
+    const page = () => s.order().then((landing) => shownIn(landing));
     return { ...s, page, push: async () => s.landings().push(s.coordinator, await page()) };
   }
   /** What the remote has beside `main`: each branch and the commit it is at. */
@@ -977,6 +978,35 @@ describe("a push in that order", () => {
     });
   });
 
+  it("leaves out those whose work isn't committed, and refuses one that is built on them", async () => {
+    const s = await ready("filter", "export");
+    change(s.at("export"), { "new.ts": "new\n" }, false);
+    const leaves = [s.ids.export ?? ""];
+    await s.landings().push(s.coordinator, shownIn(await s.order(), leaves));
+    expect(remote(s.origin)).toEqual([`refs/heads/filter ${tip(s.at("filter"))}`]);
+    git(s.at("filter"), "merge", "-q", "--no-edit", "export");
+    // Also where your order has it first, and says so.
+    await s.order();
+    const shown = shownIn(await s.order(), leaves);
+    await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow(
+      "filter is built on export, which isn't pushed.",
+    );
+    expect(remote(s.origin)).toHaveLength(1);
+  });
+
+  it("pushes one that is built on work that is pushed, though a file is left in that one's folder since", async () => {
+    const s = await ready("filter", "export");
+    git(s.at("filter"), "merge", "-q", "--no-edit", "export");
+    const leaves = [s.ids.filter ?? ""];
+    change(s.at("filter"), { "new.ts": "new\n" }, false);
+    await s.landings().push(s.coordinator, shownIn(await s.order(), leaves));
+    git(s.at("filter"), "add", ".");
+    git(s.at("filter"), "commit", "-qm", "New");
+    change(s.at("export"), { "scratch.ts": "x\n" }, false);
+    await s.landings().push(s.coordinator, shownIn(await s.order(), [s.ids.export ?? ""]));
+    expect(remote(s.origin)).toHaveLength(2);
+  });
+
   describe("is refused, with nothing pushed,", () => {
     type Ready = Awaited<ReturnType<typeof ready>>;
     const cases: [string, RegExp, (s: Ready) => unknown][] = [
@@ -1048,5 +1078,90 @@ describe("a push in that order", () => {
       await first;
       expect(remote(s.origin)).toHaveLength(2);
     });
+  });
+});
+
+describe("Commit on a row", () => {
+  /** A session with a changed file and a new one that aren't committed, and the commit it is at. */
+  async function left() {
+    vi.stubEnv("GIT_CONFIG_COUNT", "2");
+    for (const [i, [key, value]] of [
+      ["user.name", "You"],
+      ["user.email", "you@example.com"],
+    ].entries()) {
+      vi.stubEnv(`GIT_CONFIG_KEY_${i}`, key);
+      vi.stubEnv(`GIT_CONFIG_VALUE_${i}`, value);
+    }
+    const s = await setup("filter");
+    change(s.at("filter"), { "ci/build.yml": "mine\n", "src/new.ts": "new\n" }, false);
+    await s.order();
+    const id = s.ids.filter ?? "";
+    const log = () => git(s.at("filter"), "log", "--format=%s", "main..HEAD");
+    return { ...s, id, log, commit: (files = 2) => s.landings().commit(s.coordinator, id, files) };
+  }
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("commits all of it on the session's branch, under its name, and pushes nothing", async () => {
+    const s = await left();
+    await s.commit();
+    expect(s.log()).toBe("filter");
+    expect(git(s.at("filter"), "status", "--porcelain")).toBe("");
+    expect(git(s.at("filter"), "show", "--name-only", "--format=").split("\n")).toEqual(["ci/build.yml", "src/new.ts"]);
+    expect(s.committed).toHaveBeenCalledExactlyOnceWith(s.id);
+    expect(git(s.origin, "for-each-ref", "--format=%(refname)", "refs/heads")).toBe("refs/heads/main");
+    expect((await s.order()).rows[0]?.why).toMatchObject({ is: "clean" });
+  });
+
+  it("runs no hook of the repository's, which a session can have written", async () => {
+    const s = await left();
+    writeFileSync(join(s.web, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await s.commit();
+    expect(s.log()).toBe("filter");
+  });
+
+  it("is refused for another number of files than you saw, on another branch, and while a card waits", async () => {
+    const s = await left();
+    await expect(s.commit(1)).rejects.toThrow("Its folder changed since the page had it.");
+    s.cards.add(s.id);
+    await expect(s.commit()).rejects.toThrow("Something still works in the folder of filter.");
+    s.cards.clear();
+    const works = vi.spyOn(s.sessions(), "worksIn").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    // It began while git was asked.
+    await expect(s.commit()).rejects.toThrow("Something still works in the folder of filter.");
+    works.mockRestore();
+    git(s.at("filter"), "checkout", "-q", "-b", "other");
+    await expect(s.commit()).rejects.toThrow("Its folder changed since the page had it.");
+    await s.order();
+    await expect(s.commit()).rejects.toThrow("filter isn't on the branch MoonVane made for it.");
+    expect(s.log()).toBe("");
+    expect(s.committed).not.toHaveBeenCalled();
+  });
+
+  it("takes a name that begins with # whatever git's settings say of comments", async () => {
+    const s = await left();
+    git(s.web, "config", "commit.cleanup", "strip");
+    s.sessions().rename(s.id, "#4211 Date filter");
+    await s.commit();
+    expect(s.log()).toBe("#4211 Date filter");
+  });
+
+  it("is refused with a repository of its own in the folder, whose files would stay behind", async () => {
+    const s = await left();
+    git(s.at("filter"), "init", "-q", "vendor/lib");
+    change(join(s.at("filter"), "vendor/lib"), { "lib.ts": "lib\n" });
+    await s.order();
+    await expect(s.commit(3)).rejects.toThrow("vendor/lib/ is a git repository of its own");
+    expect(s.log()).toBe("");
+  });
+
+  it("is refused in the middle of a merge conflict, which would commit its marks", async () => {
+    const s = await setup("filter");
+    change(s.at("filter"), { "ci/build.yml": "mine\n" });
+    change(s.web, { "ci/build.yml": "theirs\n" });
+    expect(() => git(s.at("filter"), "merge", "main")).toThrow();
+    await s.order();
+    await expect(s.landings().commit(s.coordinator, s.ids.filter ?? "", 1)).rejects.toThrow(
+      "Its folder has a merge conflict that isn't resolved.",
+    );
   });
 });

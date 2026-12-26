@@ -670,6 +670,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         void workLeft.look();
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
+      isGone: (cwd) => worktrees.isGone(cwd),
+      lostFrom: ({ id, cwd }) =>
+        worktrees.lostFrom(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn }).catch((err: unknown) => {
+          log.error(`looking for the branch of ${cwd}, which is gone`, err);
+          return null;
+        }),
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -986,8 +992,16 @@ async function versionText(): Promise<string> {
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
 
+/** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
+async function workedIn(): Promise<string[]> {
+  const open = sessions?.list().flatMap((s) => [s.cwd, ...(s.folders ?? []), ...(s.startedIn ? [s.startedIn] : [])]);
+  const before = await worktrees.startedIn(await listHistory());
+  return [...new Set([...(open ?? []), ...before.map((s) => s.cwd)])].filter((folder) => existsSync(folder));
+}
+
 /** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
 const workLeft = new WorkLeft({
+  before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
   read: workLeftIn,
   note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
@@ -1180,6 +1194,11 @@ const landings = new Landings({
       wakes.pushed(id, by);
     } else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
     // The rows count what isn't pushed.
+    void workLeft.look();
+  },
+  committed: (id) => {
+    log.info(`committed what session ${id} had left, as you pressed Commit on its row`);
+    // With all of it committed the session can be done.
     void workLeft.look();
   },
 });
@@ -1717,6 +1736,7 @@ app.whenReady().then(async () => {
       landings,
       words,
       worktrees,
+      workedIn,
       first,
       workspaceStore,
       cloudSessions,

@@ -110,12 +110,12 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 
 | Tab | Shows |
 | --- | --- |
-| Overview | What the pull request does in a sentence, the author's description, and Claude's walkthrough of the change step by step, beside the tags, branches and work items, your review so far, policies and reviewers. |
+| Overview | What the pull request does in a sentence, the author's description, its work items, branches and tags, and Claude's walkthrough of the change step by step, beside your review so far, policies and reviewers. |
 | Files | Every changed file as a tree, under Claude's chapters or by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
-The walkthrough explains the change in at most eight steps. Each has a few sentences, the real lines from the diff with
+The walkthrough explains the change in at most eight steps, one under the other. Each has a few sentences, the real lines from the diff with
 Claude's notes under them, and sometimes a likely bug or a question worth asking. J and K go to the next and previous
 step, ↵ opens its lines in Files, and C drafts a comment on them without leaving the step. **Start with the riskiest file** (S), at the
 right, opens the file with the first likely bug; once you have viewed a file, it continues where you left off. A pull request Claude read
@@ -125,7 +125,7 @@ file.
 A note at the top says when something needs you to know it. While Claude is still reading, or if its read failed, you get
 the files biggest first instead of the walkthrough, and **Read again** (R) has Claude try once more. After a new push,
 the note says who pushed and which steps to look at again, and **Show only what's new** (N) opens just those changes.
-Once you have viewed every file, it lists your comments to read through. Nothing is posted before you finish the review.
+Once you have viewed every file, your comments stand before the steps to read through. Nothing is posted before you finish the review.
 
 When Claude split the pull request into chapters, the file tree on Files lists them in the order to read them, and the
 one you're in stands at the top of the rail on the right: what it does, what to check and how long it takes.
@@ -219,7 +219,7 @@ The foot of the review lists the keys for what has the focus, at most six: a sug
 ↵ to comment, the tree's ↑ ↓, ↵ and V. Press `?` for every key the review answers to.
 
 Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
-arrow keys. A double-click puts it back. The lists on Threads and Iterations and the column on Overview work the same.
+arrow keys. A double-click puts it back. The lists on Threads and Iterations and the rail on Overview work the same.
 
 ## Settle threads
 

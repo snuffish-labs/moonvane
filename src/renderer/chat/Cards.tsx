@@ -236,13 +236,19 @@ export function FolderTrust({
 export function CompactHold({
   onAnswer,
   onHandOff,
+  keys = false,
   band,
+  mac = isMac(),
 }: {
   onAnswer: (answer: CompactAnswer) => void;
   /** The caller's: the window answers the card and opens the sheet; the menu-bar panel opens the window on it. */
   onHandOff: () => void;
+  /** Needs you's ⌘↵, which hands off from anywhere in the window. */
+  keys?: boolean | undefined;
   band?: Band | undefined;
+  mac?: boolean | undefined;
 }) {
+  useAnswerKey(keys, mac, onHandOff);
   return (
     <Card label="Hand off or compact?" ring="waiting" band={band}>
       <p className="kd-card-note">
@@ -254,7 +260,7 @@ export function CompactHold({
         <Button variant="secondary" onClick={() => onAnswer({ compact: true })}>
           Compact
         </Button>
-        <Button variant="primary" onClick={onHandOff}>
+        <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} onClick={onHandOff}>
           Hand off
         </Button>
       </footer>
@@ -292,7 +298,15 @@ export function CardView(props: {
 }) {
   const { card, answer, band, mac } = props;
   if (card.kind === "compact")
-    return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} band={band} />;
+    return (
+      <CompactHold
+        keys={props.keys}
+        onAnswer={(a) => answer(card.id, a)}
+        onHandOff={props.onHandOff}
+        band={band}
+        mac={mac}
+      />
+    );
   if (card.kind === "approval")
     return (
       <Approval

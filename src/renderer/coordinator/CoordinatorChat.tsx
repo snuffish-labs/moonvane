@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
-import type { AtWork, DecidedBy, ItsTurn } from "../../shared/decided.js";
+import type { AtWork, DecidedBy, Decided as Decision, ItsTurn } from "../../shared/decided.js";
 import { startedInOf } from "../../shared/folders.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
@@ -60,6 +60,14 @@ interface CoordinatorChatProps extends ChatColumnProps {
 
 /** What of its sessions waits for you, in the order it is told in. */
 type Waits = { session: string; what: "card" | "screen" | "question"; since: number };
+
+/** Whether all a turn sent went under what you wrote in the message it answers; a word stands on one line. */
+function toldIn({ user }: Turn, made: readonly Decision[]): boolean {
+  if (!user || saidBy(user)) return false;
+  const text = user.parts.map((p) => (p.type === "text" ? p.content : "")).join("\n");
+  const line = text.replace(/\s+/g, " ");
+  return made.every((d) => !d.rule && d.answered === undefined && line.includes(d.word));
+}
 
 const kindOf = ({ card }: Waiting): Waits["what"] => (card.kind === "surface" ? "screen" : "card");
 
@@ -157,7 +165,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
   const running = its.filter((s) => s.status !== "Stopped" && s.info.state !== "queued").length;
-  const stopped = useStopped(views, id, chat, withoutIt(running));
+  const stopped = useStopped(views, id, chat, { next: withoutIt(running) });
   const { failed, start } = useStartAgain(views);
   const [oldest] = its
     .filter((s) => stoppedAlone(s.info))
@@ -218,6 +226,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       <Decided
         decided={made}
         sessions={sessions.map((s) => s.info)}
+        told={toldIn(turn, made)}
         // ↵ replies to a session that asks, and else opens the one that stopped, where there is one.
         keys={{ takeBack: keys, open: keys && !asked && !question && (stopped.ended !== undefined || !again) }}
         asked={made.some((d) => d.id === asked?.decision) ? asked : null}

@@ -41,9 +41,12 @@ import {
   coordinatorStopped,
   decidedAlone,
   decidedQuietly,
+  doneAgain,
   endDate,
+  folderGone,
   itsNotes,
   itsRules,
+  openedAgain,
   passesOn,
   proposesSessions,
   REOPENED_AT,
@@ -54,6 +57,7 @@ import {
   takingBack,
   toldUnderWord,
   twoRepositories,
+  twoUncommitted,
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
@@ -1409,19 +1413,25 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
-  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
+  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46), "CO-folder-gone": clockAt(13, 46) },
   ...{
     "CO-decided": clockAt(12, 8),
     "CO-taken-back": clockAt(12, 8),
     "CO-taking-back": clockAt(12, 8),
+    "CO-opened-again": clockAt(12, 16),
     "CO-session-taken-back": clockAt(12, 8),
   },
-  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
+  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51), "CO-done-again": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
   ...{ "CO-back": REOPENED_AT },
-  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
+  ...{
+    "CO-done": clockAt(9, 11),
+    "CO-landing": clockAt(9, 11),
+    "CO-uncommitted": clockAt(9, 11),
+    "CO-landed": clockAt(9, 15),
+  },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -1965,6 +1975,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: decidedQuietly(),
   },
   {
+    board: "CO-folder-gone",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Make the folder again" }).waitFor();
+    },
+    data: folderGone(),
+  },
+  {
     board: "CO-session-ended",
     keys: [],
     open: async (p) => {
@@ -1994,6 +2017,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: "Open #4220" }).waitFor();
     },
     data: takenBack(),
+  },
+  {
+    board: "CO-opened-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Told under your word · 1" }).waitFor();
+      await p.clock.fastForward("04:00");
+      await p.evaluate(() => {
+        const { say } = window as unknown as { say: (msg: unknown, id: string) => void };
+        for (const id of ["4", "5"]) say({ type: "busy", busy: true }, id);
+      });
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("02:00");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: openedAgain(),
   },
   {
     board: "CO-taking-back",
@@ -2030,6 +2069,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 20m").first().waitFor();
     },
     data: windowFull(false),
+  },
+  {
+    board: "CO-done-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Both committed what was left and are done again." }).waitFor();
+      await p.clock.fastForward("19:00");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "6");
+      });
+      await p.getByText("4 sessions · 2 working · 2 done").first().waitFor();
+      await p.clock.fastForward("01:02");
+      await p.getByText("Working · 20m").first().waitFor();
+    },
+    data: doneAgain(),
   },
   {
     board: "CO-limit-raised",
@@ -2071,6 +2125,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-uncommitted",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Push the 2 ready" }).waitFor();
+    },
+    data: twoUncommitted(),
   },
   {
     board: "CO-landed",
@@ -2679,7 +2743,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
-      for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();
     },
     data: {
@@ -2717,12 +2780,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "I-History",
     keys: ["Meta+y"],
     open: async (p) => {
-      await p.getByText("Plans", { exact: true }).click();
+      await p.getByText(/^Plans/).click();
       // The board previews the handoff from phase 2 to 3.
-      const handoff = p.getByRole("button", { name: /Handoff 2 → 3/ });
-      await handoff.hover();
-      // A row takes the pick once the pointer moves on it, not when it is drawn under it, so one move isn't enough.
-      await handoff.hover({ position: { x: 20, y: 10 } });
+      await p.getByRole("button", { name: /Handoff 2 → 3/ }).click();
       await p.getByText("Next: phase 3").waitFor();
     },
     data: {
@@ -3268,11 +3328,56 @@ describe("the Overview on an ultrawide screen", () => {
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
-        .locator(".kd-tour")
+        .locator(".kd-tour-part")
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
       expect(boxes).toHaveLength(6);
       expect(new Set(boxes).size).toBe(3);
       await page.screenshot({ path: resolve(out, "build", `PRD-Overview-ultrawide-${colorScheme}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
+describe("the Overview's structure", () => {
+  it.each([
+    { width: 1440, beside: true, tabRows: 1 },
+    { width: 900, beside: false, tabRows: 2 },
+  ])(
+    "shows a long title whole, and each part's name where there is room, at $width",
+    async ({ width, beside, tabRows }) => {
+      const overview = BOARDS.find((b) => b.board === "PRD-Overview");
+      if (overview?.data.inbox?.state !== "synced") throw new Error("No PRD-Overview board to take the data from");
+      const title =
+        "Checkout: retry failed card payments when the bank says no for a reason that passes, and tell the customer what happens next";
+      const [first, ...rest] = overview.data.inbox.pulls;
+      if (!first) throw new Error("The PRD-Overview board has no pull request");
+      const inbox = { ...overview.data.inbox, pulls: [{ ...first, title }, ...rest] };
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await page.addInitScript(installBridge, { ...overview.data, inbox });
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Control+Shift+p");
+      await overview.open(page);
+      const heading = page.locator(".kd-overview-title h2");
+      expect(await heading.textContent()).toBe(title);
+      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight)).toBe(
+        true,
+      );
+      const parts = await page.locator(".kd-overview-part").evaluateAll((all) =>
+        all.map((part) => {
+          const [name, held] = [...part.children].map((c) => c.getBoundingClientRect());
+          return name !== undefined && held !== undefined && held.left >= name.right;
+        }),
+      );
+      expect(parts).toEqual(Array(9).fill(beside));
+      // The way back and the tabs share a row until there is no room for both.
+      const tops = await page
+        .locator(".kd-pull-head")
+        .evaluate((head) => ["button", "[role=tab]"].map((s) => head.querySelector(s)?.getBoundingClientRect()));
+      const [back, tab] = tops;
+      if (!back || !tab) throw new Error("No way back or tabs in the head");
+      expect(tab.top >= back.bottom ? 2 : 1).toBe(tabRows);
       await page.close();
     },
     60_000,

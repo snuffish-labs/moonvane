@@ -6,6 +6,7 @@ import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "luc
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
 import { Folded } from "../find/unfold.js";
 import { usePanelSize } from "../panel-size.js";
@@ -458,16 +459,27 @@ function useHandoffScrollPreserve(
   }, [stageRef, primaryRef, docked, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
 }
 
-function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | undefined }) {
+function EmptyStage(props: {
+  last: SurfaceStoreSnapshot["history"][number] | undefined;
+  onClose: (() => void) | undefined;
+}) {
+  const { last, onClose } = props;
   return (
-    <div className="kd-stage-empty">
-      <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
+    <EmptyState
+      scene="calm"
+      line="No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here."
+    >
       {last && (
-        <span>
+        <p className="kd-stage-last">
           Last closed: {last.title} ({last.status})
-        </span>
+        </p>
       )}
-    </div>
+      {onClose && (
+        <Button variant="secondary" onClick={onClose}>
+          Hide stage
+        </Button>
+      )}
+    </EmptyState>
   );
 }
 
@@ -586,7 +598,7 @@ export function SurfaceStage({
             onClose={onClose}
           />
         ) : (
-          <EmptyStage last={snap.history[0]} />
+          <EmptyStage last={snap.history[0]} onClose={onClose} />
         )}
       </div>
 

@@ -33,7 +33,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| The conversation in two sides | Your words stand at the left and what Claude did at the right, one row per turn. | Any session in the sidebar. | G G top · G E end | |
+| The conversation in two sides | Your words stand at the left and what Claude did at the right, one row per turn. | Any session in the sidebar. | | |
 | What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
 | Slash commands | Lists Claude Code's commands and your skills as you type. | / at the start of the message box. | / | |
@@ -164,7 +164,7 @@ claims.
 | Rules | What it may settle without you: your standing rules, your words for this work, and what no rule can change. | The Rules tab over its conversation. | A adds a rule | A coordinator. |
 | Reply to a session that asks | Answer a question the coordinator left to you, or make a rule of it for the next time. | Under the coordinator's turn. | ↵ replies · ⇧R makes it a rule | A coordinator. |
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
-| Landing | The order to push its sessions in, worked out from git, with why each stands where it does. | The Landing tab over its conversation. | J K move a session | A coordinator. |
+| Landing | The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted. | The Landing tab over its conversation. | J K move a session, C commits | A coordinator. |
 | Push in this order | Pushes each branch after the other. In Azure DevOps it opens a draft pull request for each too. | The button on Landing. | ⌘↵ | A coordinator; Azure DevOps for the pull requests. |
 | Several repositories | One coordinator can work in more than one, such as an API and the site that calls it. | Add a folder, over its conversation. | ⇧A | A coordinator. |
 | Its own questions | When two of its sessions would collide and nothing you said settles it, it asks you which goes first. | Over its message box, and a card in Needs you. | | A coordinator. |

@@ -32,9 +32,9 @@ settings are in [Settings › Vim](settings.md#vim).
 
 **The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
 (`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
-blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen,
-and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
-`:surface-accept`, `:surface-copy`). `⌘K` also has Pin active surface and Unpin pinned surface.
+blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Surface,
+and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-pin`, `:surface-unpin`,
+`:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
 
 ## Everywhere
 
@@ -44,6 +44,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘F | Find in what you are looking at; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes |
 | ⌘N | Start a session |
 | ⇧⌘N | Show home, where a session starts |
+| ⌘O | Pick or choose a folder, on home |
+| ⇧⌘O | Resume a CLI session, on home |
 | ⌘T | Pick New worktree on home, or take it off |
 | ⌥⌘N | Start a session in the shown session's folder |
 | ⌘0 | Show Needs you |
@@ -52,6 +54,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘J | Go to the next card that waits |
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
+| ⌘↵ | Continue a past session or handoff, in History |
 | ⌘1–9 | Show workspace 1 to 9 |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
 | ⌘+ / ⌘− | Zoom the whole app in or out |
@@ -131,9 +134,14 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ↵ | Attach the note to the message |
 | ⌘↵ | Send the note now, by itself |
 | ⌘. | Stop Claude |
+| R | Start a session that stopped again |
+
+## Coordinator
+
+| Keys | Does |
+| --- | --- |
 | E | Edit the briefs a coordinator proposes |
 | ⌘↵ | Start the sessions a coordinator proposes |
-| R | Start a session that stopped again |
 | ↵ | Reply to the session that asks, or open the one shown, under a coordinator's turn |
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
 | ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn |
@@ -146,46 +154,46 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘↵ | Open Landing, once all of a coordinator's sessions are done |
 | ⌘↵ | Push a coordinator's sessions in this order, on its Landing |
 | J / K | Move the picked session down or up the order, on a coordinator's Landing |
+| C | Commit what a session left uncommitted, on a coordinator's Landing |
 | E | Edit the note you are on, on a coordinator's Notes |
 | N | Write a note, on a coordinator's Notes |
 
-## Screen
+## Surface
+
+Surface shortcuts from `sessionShortcuts` are shown here inside the `?` sheet and Settings › Keyboard.
+
+## Review
+
+Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud review and pull request reviews.
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed; in the file list, also all in a folder |
-| ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
-| Home / End | Go to the file list's first or last row |
-| ↵ | Go to the file in the diffs, or open or fold the folder, in the file list |
-| C | Comment on the code selected in the diff, or on the cursor's line |
-| ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
-| ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
-| ⌘G | Suggest a change to the new lines, in a comment box |
-| W | Wrap the file's diff lines, or unwrap them |
-| ⌘↵ | Approve the changes |
-| ⇧⌘↵ | Request changes |
-
-## PR review
-
-A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, the cursor's line, the
-walkthrough), ending with `?`, which opens this list.
-
-| Keys | Does |
-| --- | --- |
+| J / K | Next or previous change, across the files, in Review and Cloud review |
+| [ / ] | Previous or next file, in Review and Cloud review |
 | V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter |
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
 | Home / End | Go to the file list's first or last row |
 | ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list |
-| N | Go to Claude's next suggestion |
-| A | Add the suggestion to your review |
-| E | Edit the suggestion before you add it |
-| X | Discard the suggestion; in Threads, resolve the thread |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
+| W | Wrap the file's diff lines, or unwrap them |
+| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) |
+| ⌘↵ | Approve the changes, in a session's Review |
+| ⇧⌘↵ | Request changes, in a session's Review |
+
+### PR only
+
+A teammate's pull request (its foot lists up to six keys for what has the focus, ending with `?`) and your own pull request.
+
+| Keys | Does |
+| --- | --- |
+| N | Go to Claude's next suggestion |
+| A | Add the suggestion to your review |
+| E | Edit the suggestion before you add it |
+| X | Discard the suggestion; in Threads, resolve the thread |
 | ↵ | Comment on the selection or the cursor's line |
-| ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
 | / | Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
 | C | Turn Claude's answer in that box into your comment on the lines |
@@ -213,6 +221,10 @@ walkthrough), ending with `?`, which opens this list.
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations |
 | F / T | Pick the pushes to compare from and to, in Iterations |
 | A | Show every change again, in Iterations |
+| ⇧⌘R | Ask for re-review, on your own pull request |
+| N / J / K | Move to the next or previous open thread, on your own pull request |
+| R | Reply to the picked thread, on your own pull request |
+| ↵ | Act on the picked thread, on your own pull request |
 
 ## DevOps
 
@@ -243,6 +255,7 @@ walkthrough), ending with `?`, which opens this list.
 | L / H | Open a row in place, or close it, in My work |
 | Y | Keep the open item that nobody has touched for over a month, in My work |
 | B / X | Move that item to the backlog, or close it, on a sheet you send |
+| W | Open the waiting changes sheet (Outbox), when changes wait to go out |
 | T | Have Claude suggest the tasks of an item that has none, in Sprint |
 | B | Show the sprint as a board, or as a list, in Sprint |
 | H / L | Go to the column on the left or right, on the board |

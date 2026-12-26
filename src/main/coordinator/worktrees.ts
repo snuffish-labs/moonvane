@@ -11,7 +11,7 @@ import type { StoredSession } from "@moonvane/core/protocol";
 import { slug } from "../../shared/slug.js";
 import { checkoutOf, onDisk, repositoryIn } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
-import type { WorktreeOf } from "../sessions/sessions.js";
+import type { LostTree, WorktreeOf } from "../sessions/sessions.js";
 import { copyInto, includedIn } from "./includes.js";
 import { isIn, keptBy, missedWithout, runningIn } from "./keeps.js";
 
@@ -85,6 +85,9 @@ export const folderOf = (repository: string) =>
 /** The name of a branch's worktree. */
 const treeOf = (branch: string) => branch.replaceAll("/", "-");
 
+/** Whether `cwd` is, or was, in a worktree MoonVane made of `repository`: its path says so once it is gone too. */
+export const isTreeOf = (repository: string, cwd: string): boolean => cwd.split(sep).includes(folderOf(repository));
+
 /** Whether the worktree `cwd` is, or is in, was made for `branch`, and not for one checked out there since. */
 export const isMadeFor = (cwd: string, branch: string): boolean => basename(checkoutOf(cwd)) === treeOf(branch);
 
@@ -152,6 +155,27 @@ const stillOf = (checkout: string, repository: string): string =>
 function checkoutFor(tree: string, repository: string): string {
   const file = join(gitDirOf(tree) ?? tree, CHECKOUT_FILE);
   return existsSync(file) ? stillOf(readFileSync(file, "utf8"), repository) : repository;
+}
+
+/** Where to look for what a worktree was made from: the checkout, where that is known, or the folders it can be among. */
+type MadeFrom = { checkout: string | undefined; folders: () => Promise<readonly string[]> };
+
+/**
+ * The branch of `repository` that was checked out in its worktree `dir`, which is gone: as git still lists it when only the
+ * folder was deleted, else by the folder's name. Null when it is gone too, and when it was on no branch with commits that
+ * only git's list still leads to: making the worktree again would take it off that.
+ */
+async function branchOnceIn(repository: string, dir: string): Promise<string | null> {
+  const list = (await git(repository, ["worktree", "list", "--porcelain"])).split("\n\n");
+  const its = list.find((one) => one.startsWith(`worktree ${dir}\n`)) ?? "";
+  const head = /^HEAD (\w+)$/m.exec(its)?.[1];
+  if (head && /^detached$/m.test(its)) {
+    const only = await git(repository, ["rev-list", "--count", head, "--not", "--branches", "--remotes"]);
+    if (Number(only) > 0) return null;
+  }
+  const branches = (await git(repository, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"])).split("\n");
+  const on = /^branch refs\/heads\/(.+)$/m.exec(its)?.[1];
+  return branches.find((one) => one === on) ?? branches.find((one) => one && treeOf(one) === basename(dir)) ?? null;
 }
 
 /** The place `within` a checkout; its top when the branch there now doesn't have it. */
@@ -362,6 +386,73 @@ export class Worktrees {
     return dir !== null && (await this.#inTurn(() => this.#bringBack(dir)));
   }
 
+  /** Whether no session can work in `cwd`: it isn't there, or what put its worktree back was stopped halfway. */
+  isGone(cwd: string): boolean {
+    const dir = this.#treeAt(cwd);
+    return !existsSync(cwd) || (dir !== null && existsSync(noteOf(dir)));
+  }
+
+  /**
+   * What can be put back of the worktree that is gone from `cwd` though MoonVane didn't remove it. It was made from
+   * `made.checkout`, or else of the repository of one of `made.folders()`. Null when that or its branch can't be found,
+   * while the worktree is still there, and for any other folder.
+   */
+  async lostFrom(cwd: string, made: MadeFrom): Promise<LostTree | null> {
+    const at = this.#placeAt(cwd);
+    const lost = at && (await this.#lost(at.dir, made));
+    if (!lost) return null;
+    const { repository, branch, checkout } = lost;
+    const ref = `refs/heads/${branch}`;
+    const [commits, remote] = await Promise.all([
+      git(checkout, ["rev-list", "--count", ref, "--not", "HEAD"]),
+      git(repository, ["for-each-ref", "--count=1", `refs/remotes/*/${branch}`]),
+    ]);
+    return {
+      place: relative(dirname(onDisk(this.root)), at.dir),
+      commits: Number(commits),
+      branch: { name: branch, pushed: remote.trim() !== "" },
+      worktreeOf: { checkout, folder: placeIn(checkout, at.within) },
+    };
+  }
+
+  /** Puts back the worktree that `lostFrom` finds, on its branch as that is now. Nothing for one that is there. */
+  async makeAgain(cwd: string, made: MadeFrom): Promise<void> {
+    const dir = this.#treeAt(cwd);
+    if (dir === null) return;
+    await this.#inTurn(async () => {
+      // Only in its turn: another session of the same worktree may have had it made just before.
+      if (!this.isGone(cwd)) return;
+      const lost = await this.#lost(dir, made);
+      if (!lost) throw new Error(`MoonVane found no branch to make ${dir} again from.`);
+      const brought = await includedIn(lost.checkout);
+      // The note first: a checkout that is stopped halfway is then known not to be whole, and can be tried again.
+      await writeJsonAtomic(noteOf(dir), { ...lost, brought } satisfies Removed);
+      await this.#bringBack(dir, "Its folder was removed outside MoonVane");
+    });
+  }
+
+  /** Counts the worktree `cwd` is in as there again when you put it back yourself after MoonVane couldn't. */
+  async takeBack(cwd: string): Promise<void> {
+    const dir = this.#treeAt(cwd);
+    if (dir === null || !existsSync(noteOf(dir))) return;
+    await this.#inTurn(async () => {
+      if (await this.#isWhole(dir)) await this.#bringBack(dir);
+    });
+  }
+
+  /** What the worktree that is gone from `dir` was of, while its branch is still there. */
+  async #lost(dir: string, { checkout, folders }: MadeFrom): Promise<Made | null> {
+    const known = await removedFrom(dir);
+    if (known) return (await hasRef(known.repository, `refs/heads/${known.branch}`)) ? known : null;
+    // Only a folder in it is gone, and the rest can hold work.
+    if (existsSync(dir)) return null;
+    const from = checkout !== undefined && existsSync(checkout) ? [checkout] : await folders();
+    const repository = from.map(repositoryIn).find((one) => folderOf(one) === basename(dirname(dir)));
+    const branch = repository === undefined ? null : await branchOnceIn(repository, dir);
+    if (repository === undefined || branch === null) return null;
+    return { repository, branch, checkout: stillOf(checkout ?? repository, repository) };
+  }
+
   /** The repository of the worktree that was removed from `cwd`, for History to list its sessions under; else null. */
   async removedOf(cwd: string): Promise<string | null> {
     const dir = this.#treeAt(cwd);
@@ -524,7 +615,7 @@ export class Worktrees {
     return files !== "" && deleted === "";
   }
 
-  async #bringBack(dir: string): Promise<boolean> {
+  async #bringBack(dir: string, was = "Its worktree was removed when it was archived"): Promise<boolean> {
     const removed = await removedFrom(dir);
     if (!removed) return false;
     const { repository, branch } = removed;
@@ -536,10 +627,9 @@ export class Worktrees {
       rmSync(noteOf(dir));
       return false;
     }
-    if (!existsSync(repository))
-      throw new Error(`Its worktree was removed when it was archived, and its repository ${repository} is gone since.`);
+    if (!existsSync(repository)) throw new Error(`${was}, and its repository ${repository} is gone since.`);
     await git(repository, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => {
-      throw new Error(`Its worktree was removed when it was archived, and its branch ${branch} is gone since.`);
+      throw new Error(`${was}, and its branch ${branch} is gone since.`);
     });
     const aside = await setAside(dir, repository);
     const undo: (() => Promise<unknown>)[] = [];
@@ -548,7 +638,7 @@ export class Worktrees {
     } catch (err) {
       for (const step of undo) await step();
       const left = aside ? ` What was left in its folder is in ${aside}.` : "";
-      throw new Error(`Its worktree was removed when it was archived, and can't come back: ${errorOf(err)}${left}`);
+      throw new Error(`${was}, and can't come back: ${errorOf(err)}${left}`);
     }
     return true;
   }

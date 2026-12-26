@@ -29,6 +29,10 @@ show no list, so they are still those of
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
 boards on those three.
 
+`PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
+[#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
+the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
@@ -56,7 +60,7 @@ state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open
 on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards. `CO-pick` is home
 with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
 direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
-`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-session-taken-back` and `CO-session-done` are a session the
+`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back` and `CO-session-done` are a session the
 coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
@@ -121,6 +125,10 @@ The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
 
+`V-Keys` was taken from the build on 2026-12-25, after the tabs Snuffish picked that day
+([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)): Coordinator, Surface and Review are tabs of their own. The
+window behind the sheet is filler.
+
 The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
 direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
 Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
@@ -153,6 +161,9 @@ with matches, `TR-marks` is `TR-play` with what you haven't tried and what is ne
 entry. The window inside the dashed frame is the app itself on example sessions, so it is filler: the boards are for the
 list, the head, the frame's bar and the line of steps under it. The counts are made up, and each open group shows the
 names its features had when the boards were drawn.
+
+`V-History` and `I-History` were drawn again from the build on 2026-12-26, at 1440×900 in both themes, after direction 1
+of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).
 
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26

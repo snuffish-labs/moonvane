@@ -21,15 +21,12 @@ export function useLeft(key: string): LeftOver {
 }
 
 /**
- * Gives Overview (`root`) the focus as it opens, or the link you come back to in it. Answers its `data-view-focus`, which
- * that link has instead then.
+ * In Overview (`root`), gives the link you come back to the focus as it opens. Answers the `data-view-focus` of what has
+ * it otherwise, which the link has instead then.
  */
 export function useFocusBack(root: RefObject<HTMLElement | null>): "" | undefined {
   const back = typeof useContext(Linked)?.backFrom === "number";
-  useEffect(() => {
-    const link = root.current?.querySelector<HTMLElement>(".kd-linked[data-view-focus]");
-    (link ?? root.current)?.focus();
-  }, [root]);
+  useEffect(() => root.current?.querySelector<HTMLElement>(".kd-linked[data-view-focus]")?.focus(), [root]);
   return back ? undefined : "";
 }
 
