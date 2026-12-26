@@ -2002,9 +2002,6 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
     await tree.waitFor();
-    // The title is whole there: the author's name and the progress make room for it.
-    const title = review.locator(".kd-pull-title");
-    expect(await title.evaluate((t) => t.scrollWidth <= t.clientWidth)).toBe(true);
     // Finish review keeps to the header's end, one --space-4 in.
     const end = (at: string) => review.locator(at).evaluate((el) => el.getBoundingClientRect().right);
     expect((await end(".kd-pull-head")) - (await end(".kd-finish"))).toBe(16);

@@ -302,7 +302,7 @@ describe("the pull request inbox", () => {
     view(synced([pull(1, "waiting")]));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Overview");
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Overview tab" }));
+    expect(screen.getByRole("region", { name: "Overview tab" }).contains(document.activeElement)).toBe(true);
   });
 
   it("shows only the pushes since your review in Files, or the whole pull request on Overview", async () => {
@@ -1816,7 +1816,7 @@ describe("the pull request inbox", () => {
     const yours = within(screen.getByRole("region", { name: "Overview tab" })).getByRole("complementary", {
       name: "Your review",
     });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
@@ -3111,8 +3111,8 @@ describe("the pull request inbox", () => {
       "What changedPayments retry1 file+1−1",
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("0 of 1 files viewed~5 of 5 min left");
-    expect(yours.textContent).toContain("Your reviewNo vote yet");
+    expect(yours.textContent).toContain("Files0 of 1 viewedTime~5 min left");
+    expect(yours.textContent).toContain("VoteNo vote yet");
     // ↵ on a fold in the description opens the fold.
     const fold = within(overview).getByText("How to test");
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
@@ -3246,7 +3246,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("says why Show in Files can't show a file the diff doesn't have, keeps the chapter you read, and leaves it for another chapter's", async () => {
@@ -5736,10 +5736,14 @@ describe("the review's keys, menus and counts (#1741)", () => {
     const review = await open({ threads: () => Promise.resolve(THREADS) });
     const target = () => document.querySelector("[data-view-focus]");
     expect(target()).toBe(review);
-    for (const name of ["Threads", "Iterations", "Overview"]) {
+    for (const name of ["Threads", "Iterations"]) {
       fireEvent.click(tabOf(new RegExp(`^${name}`)));
       expect(target()).toBe(screen.getByRole("region", { name: `${name} tab` }));
     }
+    // Overview's text, which is what scrolls there, so Space and Page Down scroll it.
+    fireEvent.click(tabOf(/^Overview/));
+    expect(target()?.className).toBe("kd-overview-text");
+    expect(document.activeElement).toBe(target());
   });
 
   it("walks the threads with J, K, the arrows, gg and G, round the ends only with Wrap at the ends", async () => {

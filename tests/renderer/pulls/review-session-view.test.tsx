@@ -501,7 +501,7 @@ describe("a review session's view", () => {
     const overview = await screen.findByRole("region", { name: "Overview tab" });
     act(() => (document.activeElement as HTMLElement).blur());
     view.rerender(<Page shown="review" />);
-    expect(document.activeElement).toBe(overview);
+    expect(overview.contains(document.activeElement)).toBe(true);
     openFiles();
     view.rerender(<Page shown="chat" />);
     view.rerender(<Page shown="review" />);
