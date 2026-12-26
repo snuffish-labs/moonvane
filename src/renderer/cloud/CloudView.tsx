@@ -13,6 +13,7 @@ import type { RingState } from "../../ui/components/StatusRing.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import "../chat/ended.css";
 import "../chat/receipt.css";
@@ -79,7 +80,7 @@ function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: s
     const of = `${id} ${sha}`;
     readWork(id).then(
       (work) => current && setRead({ of, work }),
-      (err: unknown) => current && setRead({ of, work: { failed: err instanceof Error ? err.message : String(err) } }),
+      (err: unknown) => current && setRead({ of, work: { failed: errorText(err) } }),
     );
     return () => {
       current = false;
@@ -366,7 +367,8 @@ export function CloudView(props: CloudViewProps) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="kd-window-session">
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: receives programmatic view focus when opened.
+    <div className="kd-window-session" tabIndex={-1} data-view-focus>
       <section aria-label="Runs on" className="kd-plan-strip kd-works-in">
         <span className="kd-works-in-caps">Runs on</span>
         <div className="kd-works-in-folder">

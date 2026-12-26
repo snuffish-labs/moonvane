@@ -1,3 +1,4 @@
+import { modelKey } from "../default-model.js";
 import {
   COORDINATOR_REASON,
   EFFORT_LEVELS,
@@ -57,6 +58,8 @@ export type SettingsHub = {
 export class SettingsController {
   private settings: SessionSettings;
   private changing: Promise<void> = Promise.resolve();
+  /** The model a resumed conversation ran on last, by its full id. */
+  private ranOn: string | null = null;
 
   constructor(
     private hub: SettingsHub,
@@ -88,13 +91,28 @@ export class SettingsController {
     this.hub.broadcast({ type: "session-settings", settings: this.current() });
   }
 
+  goesOnWith(model: string | null): void {
+    this.ranOn = model;
+  }
+
+  /** The list's row for the model a resumed session goes on with; null for the default, and for one no single row is. */
+  private resumedModel(models: ModelOption[]): string | null {
+    const { ranOn } = this;
+    if (ranOn === null) return null;
+    const same = models.filter((m) => m.resolvedModel !== null && modelKey(m.resolvedModel) === modelKey(ranOn));
+    if (same.some((m) => m.value === "default")) return null;
+    // A stored message doesn't say `[1m]`, so the row without it is the likelier of two.
+    const row = same.find((m) => m.resolvedModel === ranOn) ?? (same.length === 1 ? same[0] : undefined);
+    return row?.value ?? null;
+  }
+
   /** The SDK's model list, once per agent; an older CLI without it leaves the menu at Default. */
   async loadModels(agent: SessionAgent): Promise<ModelOption[]> {
     if (!agent.control) return [];
     if (this.settings.models.length) return this.settings.models;
     const models = await agent.control.models();
     if (this.hub.agent() === agent) {
-      this.settings = { ...this.settings, models };
+      this.settings = { ...this.settings, models, model: this.settings.model ?? this.resumedModel(models) };
       this.broadcast();
     }
     return models;

@@ -112,8 +112,8 @@ export const CLOUD: FeatureGroup = {
             shows: "claude/csv-export against main",
           },
           {
-            says: "V marks a file as viewed and folds it. Comments go on claude.ai, so there are none here.",
-            does: [{ press: "V" }],
+            says: "Viewed on a file folds it and counts it. Comments go on claude.ai, so there are none here.",
+            does: [{ click: "Viewed" }],
             shows: "1 of 6 viewed",
           },
         ],

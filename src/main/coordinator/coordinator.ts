@@ -49,6 +49,11 @@ import { inTheWay, treesOf, type Worktrees } from "./worktrees.js";
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
 
+/** Characters of what a coordinator is told beside a message: Claude Code cuts more than 10,000, the host's words too. */
+const CATCH_UP_CHARS = 9000;
+/** How long the sessions may take to read for that: the host waits no longer than its `COORDINATE_MS`. */
+const CATCH_UP_MS = 5000;
+
 type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
@@ -83,6 +88,8 @@ type CoordinatorsDeps = {
   words: Words;
   /** What the sessions of each repository learned, as its coordinator noted it. */
   notes: Notes;
+  /** What a coordinator hasn't heard yet, in at most `room` characters: it counts as heard with that turn. Null for none. */
+  catchUp: (coordinator: string, room: number) => string | null;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
   /** Queued session `id` started at its turn, or couldn't and why. */
@@ -867,6 +874,15 @@ export class Coordinators {
     switch (call.tool) {
       case "list_sessions":
         return { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+      case "catch_up": {
+        const asked = Date.now();
+        const now = { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+        // An answer that comes too late would count as heard, so then the wake tells it.
+        if (Date.now() - asked > CATCH_UP_MS) return { news: null, now: null };
+        const long = JSON.stringify(now).length;
+        const fits = long <= CATCH_UP_CHARS / 2;
+        return { news: this.#deps.catchUp(id, CATCH_UP_CHARS - (fits ? long : 0)), now: fits ? now : null };
+      }
       case "read_session": {
         const session = other(call.id);
         const claude = this.#sessions().claudeSession(session.id);
@@ -958,7 +974,9 @@ export class Coordinators {
       throw new Error(`You didn't start ${name}, so what it asks waits for the person already.`);
     if (session.done) throw new Error(`${name} is marked done, so nothing in it waits for an answer.`);
     if (!waitsForReply(session))
-      throw new Error(`${name} asks nothing in its chat now, so there is nothing to pass on.`);
+      throw new Error(
+        `${name} asks nothing in its chat now, so there is nothing to pass on. If it is stuck on something the person has to choose, ask them with ask_user, then send it their answer with message_session.`,
+      );
     // You may have answered since it was woken. It may quote the sentences before the question too.
     if (!saidIn(call.question).endsWith(saidIn(session.asked.question)))
       throw new Error(`${name} asks something else now: “${session.asked.question}”`);

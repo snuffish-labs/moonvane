@@ -290,6 +290,11 @@ export class SessionHub {
     return this.settings.current();
   }
 
+  /** The model a resumed conversation ran on last: Claude Code goes on with it. */
+  goesOnWith(model: string | null): void {
+    this.settings.goesOnWith(model);
+  }
+
   /** Resolves once Claude Code has answered every settings change asked for so far. */
   settingsSettled(): Promise<void> {
     return this.settings.settled();

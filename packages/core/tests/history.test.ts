@@ -9,7 +9,8 @@ import {
   historyMessages,
   historyPreview,
   historySession,
-  lastTool,
+  lastCalls,
+  lastModel,
   listHistory,
   recentFolders,
   rewindPoint,
@@ -364,20 +365,33 @@ describe("history.ts", () => {
     expect((await historyMessages(ID, read, Number.POSITIVE_INFINITY))[0]?.id).toBe("u0");
   });
 
-  it("lastTool names the tool called last in the last turn, and none of an earlier turn's or a subagent's", async () => {
+  it("lastCalls gives the calls of the last turn, and which of them its end cut off", async () => {
     const call = (uuid: string, name: string, ...by: string[]) =>
       msg("assistant", uuid, [{ type: "tool_use", id: `t-${uuid}`, name, input: {} }], ...by);
-    const edited = msg("user", "r1", [{ type: "tool_result", tool_use_id: "t-a1", content: "ok" }]);
-    const last = (...entries: SessionMessage[]) => lastTool(ID, async () => entries);
-    const turn = [msg("user", "u1", "Fix it"), call("a0", "Read"), call("a1", "Edit")];
-    expect(await last()).toBeNull();
-    expect(await last(...turn)).toBe("Edit");
-    expect(await last(...turn, edited, call("s1", "Bash", "t-a1"))).toBe("Edit");
-    expect(await last(...turn, edited, msg("assistant", "a2", [{ type: "text", text: "Fixed" }]))).toBe("Edit");
-    expect(await last(...turn, edited, msg("user", "u2", "Now the tests"))).toBeNull();
+    const result = (of: string, isError = false) =>
+      msg("user", `r-${of}`, [{ type: "tool_result", tool_use_id: `t-${of}`, content: "ok", is_error: isError }]);
+    const calls = async (...entries: SessionMessage[]) =>
+      (await lastCalls(ID, async () => entries)).map(({ name, open }) => (open ? `${name} open` : name));
+    const turn = [msg("user", "u1", "Fix it"), call("a0", "Read"), call("a1", "Edit"), result("a0")];
+    expect(await calls()).toEqual([]);
+    expect(await calls(...turn)).toEqual(["Read", "Edit open"]);
+    expect(await calls(...turn, result("a1"), call("s1", "Bash", "t-a1"))).toEqual(["Read", "Edit"]);
+    // What Claude Code stores when it is stopped in the middle of a call.
+    const stopped = msg("user", "u2", [{ type: "text", text: "[Request interrupted by user for tool use]" }]);
+    expect(await calls(...turn, result("a1", true), stopped)).toEqual(["Read", "Edit open"]);
+    expect(await calls(...turn, result("a1", true), call("a2", "Bash"))).toEqual(["Read", "Edit", "Bash open"]);
+    expect(await calls(...turn, msg("user", "u3", "Now the tests"))).toEqual([]);
     // Sent while Claude worked, it is in the same turn.
-    const steered = Object.assign(msg("user", "u3", "Look at the footer too"), { isQueuedCommand: true });
-    expect(await last(...turn, edited, steered)).toBe("Edit");
+    const steered = Object.assign(msg("user", "u4", "Look at the footer too"), { isQueuedCommand: true });
+    expect(await calls(...turn, steered)).toEqual(["Read", "Edit open"]);
+  });
+
+  it("lastModel gives the model Claude itself answered with last, not a subagent's or an error's", () => {
+    const by = (model: string, parent: string | null = null) =>
+      Object.assign(msg("assistant", model, [], parent), { message: { model, content: [] } });
+    expect(lastModel([msg("user", "u1", "Hi")])).toBeNull();
+    const entries = [by("claude-opus-5-6"), by("claude-sonnet-5-6"), by("claude-haiku-5-5", "t1"), by("<synthetic>")];
+    expect(lastModel(entries)).toBe("claude-sonnet-5-6");
   });
 
   it("historyMessages refuses anything but a session id", async () => {

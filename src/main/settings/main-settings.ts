@@ -486,10 +486,11 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
-  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
-  rememberTrust(cwd: string, fingerprint: string): void {
+  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
+  rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
     this.inTurn(async () => {
       await this.saveSettings({ trustedFolders: { ...this.settings.trustedFolders, [cwd]: fingerprint } });
+      then();
       await this.pushSettings();
     }).catch((err: unknown) => {
       const id = this.deps.log.error(`remembering trust in ${cwd}`, err);

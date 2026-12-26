@@ -105,12 +105,13 @@ async function launch() {
   const coordinators: Coordinators = new Coordinators({
     ...reads,
     worktrees: new Worktrees(join(root, "worktrees")),
+    catchUp: (id, room) => wakes.catchUp(id, room),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
   const wakes: Wakes = new Wakes({
     ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
-    lastTool: async () => null,
+    lastCalls: async () => [],
   });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },

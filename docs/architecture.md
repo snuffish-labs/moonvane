@@ -170,6 +170,13 @@ resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`,
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
+With each message Claude gets, yours or a wake, a `UserPromptSubmit` hook asks main for `catch_up`, which is no tool, and
+adds the answer to what Claude reads ([decision 1791](decisions/1791-a-coordinator-gets-how-its-sessions-stand.md)): what
+`list_sessions` returns then, and the facts no wake has told yet (`Wakes.catchUp`). The chat doesn't show it. When main
+can't answer, Claude is told so. Claude Code cuts what a hook adds at 10,000 characters, so main gives at most 9,000: a
+list over half of that is left for Claude to ask for, and the facts that don't fit wait for the wake. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
+next wake.
+
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
 with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
 `Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
@@ -191,7 +198,9 @@ again with the problem. When it worked, `started` closes the card and the tool r
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
-the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
+the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts.
+While it makes one, a `.<branch>.starting.json` beside it says so. After a crash the next launch finds that and takes
+back the branch and worktree before any session starts (`clearUnfinished`). A branch that moved since stays. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
 `open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
 one whose host failed gets its brief when it is restarted, or on the next launch.
@@ -452,7 +461,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
 
-- your answer to one, and for a question what you picked;
+- your answer to one, and for a question what you picked. A card you answer before the wake that would tell of it wakes
+  nobody, and neither does your answer to an approval: both go with the next wake (`aside`);
 
 - a message you sent the session;
 
@@ -473,6 +483,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
+- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either;
+
 - what you took back (`Wakes.tookBack`);
 
 - MoonVane having opened again, and each session that was cut off (below).
@@ -485,6 +497,10 @@ it; when the process ends before that, the facts are held again. A wake lists at
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
+
+A fact that went with a message of yours counts as heard once that turn ends, and wakes nobody any more. The next wake
+lists it again, since the window reads there what came of an earlier turn. When the turn fails, or you rewind, it is news
+as before. Right after MoonVane opened nothing goes with your message, as the wake that says so is about to come.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
 the wake was sent.
@@ -505,7 +521,10 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
   time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
 - `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
-  `Sessions.wasCut`, and core's `lastTool` for the tool called last in the stored conversation.
+  `Sessions.wasCut`, and core's `lastCalls` for the tool called last in the stored conversation.
+
+- A coordinator has `cut` too. Its own `ask_user` or `start_sessions` that the last turn left `open` was a card that
+  closed with MoonVane (`#lostCards`): after a crash it has no result, and after a quit an error. Its wake says what the card asked, and the coordinator puts it up again. It gets this wake without a session too.
 
 - A session that couldn't start again is in the wake too, with its error.
 
@@ -1122,6 +1141,9 @@ A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
+
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`).
+A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in

@@ -102,7 +102,7 @@ const refunds = agent("refunds", "Check that refunds use the shared lines", {
 });
 
 /** A picture of the receipt, as a screenshot would be pasted. */
-async function receiptPicture(): Promise<File> {
+function receiptPicture(): File {
   const canvas = document.createElement("canvas");
   canvas.width = 640;
   canvas.height = 360;
@@ -123,9 +123,9 @@ async function receiptPicture(): Promise<File> {
     g.fillText(what ?? "", 40, 130 + i * 52);
     g.fillText(price ?? "", 500, 130 + i * 52);
   }
-  const blob = await new Promise<Blob | null>((made) => canvas.toBlob(made, "image/png"));
-  if (!blob) throw new Error("This browser can't save the picture to paste");
-  return new File([blob], "receipt.png", { type: "image/png" });
+  // Not `toBlob`, which waits until the page has nothing else to do.
+  const [, png = ""] = canvas.toDataURL("image/png").split(",");
+  return new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "receipt.png", { type: "image/png" });
 }
 
 /** The user's hand on the picture: an arrow to the total. */
@@ -172,14 +172,13 @@ export const starts: Record<string, () => Start> = {
           picker.files = picked.files;
           picker.dispatchEvent(new Event("change", { bubbles: true }));
         },
-        "You paste a picture": () =>
-          void receiptPicture().then((picture) => {
-            const clipboardData = new DataTransfer();
-            clipboardData.items.add(picture);
-            document.activeElement?.dispatchEvent(
-              new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
-            );
-          }),
+        "You paste a picture": () => {
+          const clipboardData = new DataTransfer();
+          clipboardData.items.add(receiptPicture());
+          document.activeElement?.dispatchEvent(
+            new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+          );
+        },
         "You draw an arrow": drawArrow,
         "The session goes back": () => {
           const at = says.messages.findIndex((m) => m.id === "u3");
