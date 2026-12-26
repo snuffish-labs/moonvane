@@ -665,14 +665,6 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - Context-aware hints sit at the left in a single-line row (`--space-4` apart), each showing its `<Kbd>` chip(s) and short label (`--space-2` apart); hints that do not fit clip whole rather than wrapping.
 - `[?] all keys` sits right-aligned at the end of the bar.
 
-### Keys footer
-
-The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components/KeysFooter.tsx`, styles `.kd-keys-bar` in `src/ui/components.css`).
-
-- A `--rule` `--line` rule on top, inset `--space-1` `--space-4`, in mono `--text-xs` `--fg-2`.
-- Context-aware hints sit at the left in a single-line row (`--space-4` apart), each showing its `<Kbd>` chip(s) and short label (`--space-2` apart); hints that do not fit clip whole rather than wrapping.
-- `[?] all keys` sits right-aligned at the end of the bar.
-
 ### Menu
 
 - The Mocka right-click menu ([decision 0029](docs/decisions/0029-right-click-menus.md)): `--surface-raised`, 1px `--line-pop`, `--radius-2`, inset `--space-1`, `--menu` wide; a submenu sizes to its content. Opens at the pointer and flips to stay inside the window; appears without motion.
