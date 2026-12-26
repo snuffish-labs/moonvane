@@ -518,8 +518,8 @@ export function PullReview({
       setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
     );
   }, [readYours, organization, repositoryId, id, head]);
-  // Overview's own section takes the focus there: its keys (J, K, C) are not the review's.
-  const overview = () => root.current?.querySelector<HTMLElement>(".kd-overview");
+  // Overview's own text takes the focus there: its keys (J, K, C) are not the review's.
+  const overview = () => root.current?.querySelector<HTMLElement>(".kd-overview-text");
   const focusReview = () => (overview() ?? root.current)?.focus({ preventScroll: true });
   // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
   // review takes the focus, so Esc and V still work.
@@ -944,7 +944,6 @@ export function PullReview({
       aria-label={`Review !${pull.id}`}
       {...viewFocusOf(tab)}
       data-narrow={narrow.narrow || undefined}
-      data-room={narrow.room}
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(
@@ -977,12 +976,16 @@ export function PullReview({
             <Button variant="quiet" kbd="Esc" onClick={onBack}>
               Pull requests
             </Button>
-            <span className="kd-pull-id">!{pull.id}</span>
-            <h2 className="kd-pull-title">{pull.title}</h2>
-            <span className="kd-pull-author" title={pull.author.name}>
-              <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-              <span className="kd-pull-author-name">{pull.author.name}</span>
+            <span className="kd-pull-id" title={pull.title}>
+              !{pull.id}
             </span>
+            <ReviewTabs
+              tab={tab}
+              onTab={openTab}
+              files={nonGeneratedCount(files)}
+              threads={countOf(talk)}
+              iterations={countOf(pushes)}
+            />
             <HeadEnd
               tab={tab}
               layout={<LayoutPick split={split} onSplit={setSplit} />}
@@ -992,13 +995,6 @@ export function PullReview({
               onFinish={(vote) => setPosting({ vote })}
             />
           </header>
-          <ReviewTabs
-            tab={tab}
-            onTab={openTab}
-            files={nonGeneratedCount(files)}
-            threads={countOf(talk)}
-            iterations={countOf(pushes)}
-          />
         </>,
       )}
       <OtherTab tab={tab}>

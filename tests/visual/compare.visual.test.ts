@@ -2756,7 +2756,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
-      for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();
     },
     data: {
@@ -3316,11 +3315,56 @@ describe("the Overview on an ultrawide screen", () => {
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
-        .locator(".kd-tour")
+        .locator(".kd-tour-part")
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
       expect(boxes).toHaveLength(6);
       expect(new Set(boxes).size).toBe(3);
       await page.screenshot({ path: resolve(out, "build", `PRD-Overview-ultrawide-${colorScheme}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
+describe("the Overview's structure", () => {
+  it.each([
+    { width: 1440, beside: true, tabRows: 1 },
+    { width: 900, beside: false, tabRows: 2 },
+  ])(
+    "shows a long title whole, and each part's name where there is room, at $width",
+    async ({ width, beside, tabRows }) => {
+      const overview = BOARDS.find((b) => b.board === "PRD-Overview");
+      if (overview?.data.inbox?.state !== "synced") throw new Error("No PRD-Overview board to take the data from");
+      const title =
+        "Checkout: retry failed card payments when the bank says no for a reason that passes, and tell the customer what happens next";
+      const [first, ...rest] = overview.data.inbox.pulls;
+      if (!first) throw new Error("The PRD-Overview board has no pull request");
+      const inbox = { ...overview.data.inbox, pulls: [{ ...first, title }, ...rest] };
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await page.addInitScript(installBridge, { ...overview.data, inbox });
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Control+Shift+p");
+      await overview.open(page);
+      const heading = page.locator(".kd-overview-title h2");
+      expect(await heading.textContent()).toBe(title);
+      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight)).toBe(
+        true,
+      );
+      const parts = await page.locator(".kd-overview-part").evaluateAll((all) =>
+        all.map((part) => {
+          const [name, held] = [...part.children].map((c) => c.getBoundingClientRect());
+          return name !== undefined && held !== undefined && held.left >= name.right;
+        }),
+      );
+      expect(parts).toEqual(Array(9).fill(beside));
+      // The way back and the tabs share a row until there is no room for both.
+      const tops = await page
+        .locator(".kd-pull-head")
+        .evaluate((head) => ["button", "[role=tab]"].map((s) => head.querySelector(s)?.getBoundingClientRect()));
+      const [back, tab] = tops;
+      if (!back || !tab) throw new Error("No way back or tabs in the head");
+      expect(tab.top >= back.bottom ? 2 : 1).toBe(tabRows);
       await page.close();
     },
     60_000,

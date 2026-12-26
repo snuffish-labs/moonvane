@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { InboxPull, PullIteration, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
@@ -149,43 +149,73 @@ async function open({
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 const side = () => screen.getByRole("complementary", { name: "Your review" });
 const step = (no: number) => screen.getByRole("article", { name: `Step ${no}` });
+const current = () => screen.getByRole("button", { current: "step" }).textContent;
 
-describe("the walkthrough on a wide screen", () => {
-  const wide = (width: number) => vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
-  afterEach(() => vi.restoreAllMocks());
-
-  it("opens every step at once, and only with room for three columns", async () => {
-    wide(2039);
-    await open();
-    expect(screen.queryByRole("article", { name: "Step 2" })).toBeNull();
-    cleanup();
-    wide(2040);
-    const { overview } = await open();
-    expect(step(1).textContent).toContain("likely bugA paid order");
-    expect(step(2).textContent).toContain("worth askingHow long?");
-    expect(screen.queryByRole("navigation", { name: "Steps" })).toBeNull();
-    expect(overview.textContent).toContain("1 more file isn't in these steps.");
+describe("Overview laid out as a work item's page (#1809)", () => {
+  it("has the whole title over who wrote it, and only the number and the tabs in the head", async () => {
+    const title = "Take cards again when the bank says no for a reason that passes, and tell the customer";
+    const { overview } = await open({ over: { title } });
+    expect(within(overview).getByRole("heading", { level: 2 }).textContent).toBe(title);
+    expect(overview.querySelector(".kd-overview-title")?.textContent).toBe(`${title}ALAnna Lind`);
+    const head = document.querySelector(".kd-pull-head");
+    expect(head?.textContent).not.toContain(title);
+    expect(head?.contains(screen.getByRole("tab", { name: "Overview" }))).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
+    expect(head?.textContent).toContain(`!${lastId}Overview`);
   });
 
-  it("steps, comments and opens Files from the current step", async () => {
-    wide(3000);
-    await open();
-    const current = () => screen.getByRole("button", { current: "step" }).textContent;
-    expect(current()).toContain("The card is charged");
-    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+  it("names each part: the summary, the description, the details, then every step", async () => {
+    const about = { description: "Cards again.", workItems: [{ id: 9, title: "Lost orders" }], titlesError: null };
+    const { overview } = await open({ over: { about, tags: ["payments", "needs-qa"] } });
+    const names = within(overview.querySelector<HTMLElement>(".kd-overview-text") ?? overview)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent);
+    expect(names).toEqual(["Claude's summary", "Description", "Details", "Step 1 of 2", "Step 2 of 2"]);
+    expect(screen.getByRole("region", { name: "Description" }).textContent).toContain("Written by Anna Lind");
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toBe(
+      "DetailsPart of#9 Lost ordersBranchfeature/cards into mainOpened2h agoTagspayments, needs-qa",
+    );
+  });
+
+  it("keeps its keys after a click on what isn't a control", async () => {
+    const { overview } = await open();
+    // A click there focuses the closest element that can have the focus.
+    const heading = within(overview).getByRole("heading", { level: 2 });
+    act(() => heading.closest<HTMLElement>("[tabindex]")?.focus());
     press("j");
-    expect(current()).toContain("It waits");
+    expect(current()).toBe("It waits");
+  });
+
+  it("doesn't leave for Files with C while a step's lines are still read", async () => {
+    await open({ read: () => new Promise(() => undefined) });
+    press("j");
+    expect(step(2).textContent).toContain("Reading the lines…");
     press("c");
-    const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts lines 4–7" });
-    expect(step(2).contains(box)).toBe(true);
-    fireEvent.keyDown(box, { key: "Escape" });
-    // A step's own Comment makes it the current one.
-    fireEvent.click(within(step(1)).getByRole("button", { name: "Comment" }));
-    expect(current()).toContain("The card is charged");
-    expect(within(step(1)).getByRole("textbox")).toBeTruthy();
-    fireEvent.keyDown(within(step(1)).getByRole("textbox"), { key: "Escape" });
-    press("Enter");
-    await waitFor(() => expect(cursorLine()).toBe("src/pay.ts 3"));
+    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("brings the step the keys go to into view, also the one they are on, and the one you come back to", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      seen.push(this.getAttribute("aria-label") ?? "");
+    };
+    try {
+      await open();
+      expect(seen).toEqual([]);
+      press("j");
+      press("j");
+      press("Home");
+      press("Home");
+      expect(seen).toEqual(["Step 2", "Step 2", "Step 1", "Step 1"]);
+      press("j");
+      fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
+      seen.length = 0;
+      fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+      expect(seen).toEqual(["Step 2"]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 });
 
@@ -193,7 +223,6 @@ describe("the walkthrough's keys (#1741)", () => {
   it("goes round the ends only with Wrap at the ends, and to them with gg, G, Home and End", async () => {
     for (const wrap of [false, true]) {
       await open({ wrap });
-      const current = () => screen.getByRole("button", { current: "step" }).textContent;
       const [first, last] = ["The card is charged", "It waits"];
       press("ArrowUp");
       expect(current()).toContain(wrap ? last : first);
@@ -213,15 +242,17 @@ describe("the walkthrough's keys (#1741)", () => {
   });
 });
 
-describe("Overview's right column", () => {
+describe("Overview's rail", () => {
   it("counts files and minutes as the header does, leaves generated files out and says so", async () => {
     await open({ diff: [pay, docs, { ...pay, path: "package-lock.json" }] });
-    expect(side().textContent).toContain("0 of 2 files viewed~15 of 15 min left1 generated file isn't counted");
+    expect(side().textContent).toContain(
+      "Files0 of 2 viewedTime~15 min leftVoteNo vote yet1 generated file isn't counted",
+    );
     fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
     expect(document.querySelector(".kd-pull-head")?.textContent).toContain("0 of 2 viewed · ~15 min left");
     fireEvent.keyDown(screen.getByRole("article", { name: "docs/pay.md" }), { key: "v" });
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
-    expect(side().textContent).toContain("1 of 2 files viewed~10 of 15 min left");
+    expect(side().textContent).toContain("Files1 of 2 viewedTime~10 min left");
   });
 
   it("starts with S at the walkthrough's likely bug, then goes on where you left off", async () => {
@@ -368,9 +399,9 @@ describe("Overview's states", () => {
     const moved = { lead: "Moved.", steps: steps.map((s, i) => (i === 1 ? { ...s, path: "docs/pay.md" } : s)) };
     const pushes = [pushed(1, [], { reviewed: true }), pushed(2, ["docs/pay.md"])];
     await open({ pushes, over: { firstRead: { state: "read", read: { ...read, walk: moved } } } });
-    await waitFor(() => expect(step(2)).toBeTruthy());
+    await waitFor(() => expect(current()).toBe("It waits"));
     press("k");
-    expect(step(1)).toBeTruthy();
+    expect(current()).toBe("The card is charged");
   });
 
   it("shows what is new in the diffs, also when you were reading a chapter", async () => {
@@ -402,7 +433,7 @@ describe("Overview's states", () => {
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(main().textContent).toContain("You've viewed every fileChoose a vote to finish.");
-    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Your .*comments?$/ })).toBeNull();
   });
 
   it("lists your comments once every file is viewed, and leads to Finish review", async () => {
@@ -410,35 +441,28 @@ describe("Overview's states", () => {
     press("c");
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Read the order first?" } });
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true, ctrlKey: true });
-    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your comment" })).toBeNull();
     press("s");
     await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(main().textContent).toContain("You've viewed every fileYour comment isn't posted yet.");
-    expect(screen.getByRole("region", { name: "Your comments" }).textContent).toContain(
-      "pay.ts:3Read the order first?",
-    );
-    const list = screen.getByRole("navigation", { name: "Steps" });
-    expect(within(list).getAllByText("read")).toHaveLength(2);
-    // Stepping on shows the step in their place.
-    press("j");
-    expect(step(1)).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Your comment" }).textContent).toContain("pay.ts:3Read the order first?");
+    // The steps stay, each marked as read.
+    expect(within(step(1)).getByText("read")).toBeTruthy();
+    expect(within(step(2)).getByText("read")).toBeTruthy();
     fireEvent.click(within(side()).getByRole("button", { name: /^Finish review/ }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 });
 
 describe("the walkthrough in Overview", () => {
-  it("opens on the first step, with the real lines, Claude's note under its line and what to look at", async () => {
+  it("has every step open and is on the first, with the real lines, Claude's note under its line and what to look at", async () => {
     const { overview } = await open();
     expect(overview.textContent).toContain("Declined cards are tried again.");
     expect(overview.textContent).not.toContain("The long summary.");
-    const list = screen.getByRole("navigation", { name: "Steps" });
-    expect(list.textContent).toContain("2 steps");
-    expect(list.textContent).toContain("1 more file isn't in these steps.");
-    expect(within(list).getByRole("button", { current: "step" }).textContent).toContain("The card is charged");
+    expect(overview.textContent).toContain("1 more file isn't in these steps.");
+    expect(current()).toBe("The card is charged");
     expect(step(1).textContent).toMatch(
       /tried again\..*fail\(card\).*pay\(card\)It doesn't read the order\..*likely bugA paid order/,
     );
@@ -447,23 +471,32 @@ describe("the walkthrough in Overview", () => {
   it("steps with J and K, and stops at both ends", async () => {
     await open();
     press("k");
-    expect(step(1)).toBeTruthy();
+    expect(current()).toBe("The card is charged");
     press("j");
-    expect(step(2).textContent).toContain("worth askingHow long?");
+    expect(current()).toBe("It waits");
     press("j");
-    expect(step(2)).toBeTruthy();
+    expect(current()).toBe("It waits");
     press("k");
-    expect(step(1)).toBeTruthy();
+    expect(current()).toBe("The card is charged");
   });
 
-  it("goes on by key from a step picked in the list", async () => {
+  it("goes on by key from a step picked by its title", async () => {
     await open();
-    const row = within(screen.getByRole("navigation", { name: "Steps" })).getByRole("button", { name: /It waits/ });
-    row.focus();
-    fireEvent.click(row);
-    expect(step(2)).toBeTruthy();
+    const title = screen.getByRole("button", { name: "It waits" });
+    title.focus();
+    fireEvent.click(title);
+    expect(current()).toBe("It waits");
     press("k");
-    expect(step(1)).toBeTruthy();
+    expect(current()).toBe("The card is charged");
+  });
+
+  it("makes a step whose Comment you press the current one", async () => {
+    await open();
+    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+    fireEvent.click(within(step(2)).getByRole("button", { name: "Comment" }));
+    expect(current()).toBe("It waits");
+    expect(within(step(2)).getByRole("textbox")).toBeTruthy();
+    expect(within(step(1)).queryByRole("textbox")).toBeNull();
   });
 
   it("reads the lines the diff leaves out from the file, and stops where the file does", async () => {
@@ -489,7 +522,7 @@ describe("the walkthrough in Overview", () => {
     expect(screen.getByRole("tab", { name: "Files · 2" }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(cursorLine()).toBe("src/pay.ts 4"));
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
-    expect(step(2)).toBeTruthy();
+    expect(current()).toBe("It waits");
   });
 
   it("drafts a comment on the step's lines with C, and shows it there", async () => {
@@ -504,10 +537,10 @@ describe("the walkthrough in Overview", () => {
     fireEvent.keyDown(box, { key: "j" });
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     expect(step(2).textContent).toContain("How long does it wait?");
-    expect(within(overview).getByRole("complementary").textContent).toContain("1 comment drafted");
+    expect(within(overview).getByRole("complementary").textContent).toContain("Comments1 drafted");
     // The box took the focus with it when it closed; the walkthrough's keys go on.
     press("k");
-    expect(step(1)).toBeTruthy();
+    expect(current()).toBe("The card is charged");
   });
 
   it("says which code a draft on part of a line is about, since the step doesn't mark it", async () => {
@@ -530,7 +563,7 @@ describe("the walkthrough in Overview", () => {
     press("c");
     const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts line 3" });
     fireEvent.change(box, { target: { value: "Half a thought" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "It waits" }));
     expect(step(1).contains(document.activeElement)).toBe(true);
     expect(screen.getByDisplayValue("Half a thought")).toBe(document.activeElement);
   });
