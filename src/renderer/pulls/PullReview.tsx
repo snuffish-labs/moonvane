@@ -45,6 +45,7 @@ import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import { isTreeKey, LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
@@ -61,7 +62,7 @@ import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
-import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
+import { AskSheet, useNarrowReview } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
@@ -82,9 +83,6 @@ type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
 /** ⇧⌘↵, Finish review's key, opens it; so does ⌘↵, which opened Post before it (Ctrl for ⌘ off the Mac). */
 const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey;
-/** ⌘B (Ctrl+B off the Mac) hides or shows the walkthrough. */
-const isTreeKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
 // Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
 const isRailKey = (e: KeyboardEvent) =>
@@ -928,8 +926,6 @@ export function PullReview({
       onMarkAll={markAll}
       suggested={suggestions.paths}
       comments={commentsByFile([...all.filter(isOpen), ...drafts])}
-      split={split}
-      onSplit={setSplit}
       narrowed={narrowedBy(reading.chapter, range, pull.target, () => setRange(null))}
       onPick={(path) => {
         diffs.go({ path, line: null });
@@ -991,7 +987,8 @@ export function PullReview({
               iterations={countOf(pushes)}
             />
             <HeadEnd
-              onOverview={tab === "overview"}
+              tab={tab}
+              layout={<LayoutPick split={split} onSplit={setSplit} />}
               progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
               drafts={finishDrafts}
               mac={mac}
@@ -1080,7 +1077,7 @@ export function PullReview({
         <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files">
           <ReviewBody
             files={
-              <WalkSlot
+              <ListSlot
                 narrow={narrow.narrow}
                 open={narrow.walkOpen}
                 hidden={treeHidden}
@@ -1091,7 +1088,7 @@ export function PullReview({
                 onLeave={() => narrow.setWalkOpen(false)}
               >
                 {zen.outside(walk)}
-              </WalkSlot>
+              </ListSlot>
             }
             filesShown={isBeside(narrow.narrow, treeHidden, zen.on)}
             railShown={isBeside(narrow.narrow, rail.file === undefined, zen.on)}
@@ -1387,15 +1384,19 @@ const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? rea
  * primary action is until no file is `left`.
  */
 function HeadEnd(props: {
-  onOverview: boolean;
+  tab: ReviewTab;
+  /** Unified or Split, for Files. */
+  layout: ReactNode;
   progress: ReactNode;
   drafts: number;
   mac: boolean;
   onFinish: (vote: PostVote | null) => void;
 }) {
-  const { onOverview, progress, ...finish } = props;
+  const { tab, layout, progress, ...finish } = props;
+  const onOverview = tab === "overview";
   return (
     <>
+      {tab === "files" && layout}
       {!onOverview && progress}
       <FinishReview {...finish} variant={onOverview ? "secondary" : "primary"} />
     </>

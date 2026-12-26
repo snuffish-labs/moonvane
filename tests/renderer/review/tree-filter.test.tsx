@@ -2,10 +2,14 @@
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cloneElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
+import { CloudReview } from "../../../src/renderer/cloud/CloudReview.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { FileList } from "../../../src/renderer/review/FileList.js";
 import { foundInFolder, foundInName, kept } from "../../../src/renderer/review/filter.js";
+import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { focusedFile } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -31,6 +35,104 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("the file list of a review without chapters (#1742)", () => {
+  const refused = () => Promise.reject(new Error("not part of this test"));
+  const session: CloudRow = {
+    ...{ id: "cloud-csv", name: "CSV export", task: "Add a CSV export.", openedAt: 1, folder: "/work/shop" },
+    ...{ repository: "acme/shop-web", branch: "claude/csv-export", from: "main" },
+    pushed: { sha: "9a40c57", subject: "Test it", at: 2, ahead: null },
+    ...{ pull: null, home: null, readAt: 3, failed: null, unread: null },
+  };
+  const diff = () => Promise.resolve(files);
+  const onChat = vi.fn();
+  const reviews = {
+    session: (
+      <ReviewView
+        {...{ diff, lines: refused, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
+        {...{ sessionId: "1", link: "kept", onChat }}
+        mac
+      />
+    ),
+    cloud: <CloudReview session={session} diff={diff} lines={refused} onBack={() => undefined} mac />,
+  };
+  const nav = () => screen.queryByRole("navigation", { name: "Changed files" });
+  const filterBox = () => screen.getByRole("searchbox", { name: "Filter files" });
+  const show = async (kind: keyof typeof reviews) => {
+    render(reviews[kind]);
+    await screen.findByRole("region", { name: "Diffs" });
+    return screen.getByRole("region", { name: kind === "session" ? "Review changes" : "Review the branch" });
+  };
+  const kinds = ["session", "cloud"] as const;
+
+  it.each(kinds)("hides and shows it with ⌘B, and / brings it back for its filter: %s", async (kind) => {
+    const review = await show(kind);
+    expect(nav()).not.toBeNull();
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    expect(nav()).toBeNull();
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    expect(nav()).not.toBeNull();
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "/" });
+    expect(document.activeElement).toBe(filterBox());
+    // In the box they are text.
+    expect(fireEvent.keyDown(filterBox(), { key: "/" })).toBe(true);
+    fireEvent.keyDown(filterBox(), { key: "b", metaKey: true });
+    expect(nav()).not.toBeNull();
+  });
+
+  it.each(kinds)("leaves keys with a modifier alone: %s", async (kind) => {
+    const review = await show(kind);
+    for (const chord of [
+      { key: "/", metaKey: true },
+      { key: "v", ctrlKey: true },
+      { key: "V", shiftKey: true },
+      { key: "j", altKey: true },
+      { key: "]", metaKey: true },
+      { key: "B", metaKey: true, shiftKey: true },
+    ])
+      expect(fireEvent.keyDown(review, chord), JSON.stringify(chord)).toBe(true);
+    expect(document.activeElement).not.toBe(filterBox());
+    expect(screen.getByText("0 of 6 viewed")).toBeTruthy();
+  });
+
+  it.each(kinds)("opens it over the diffs in a narrow window, until a file is picked or Esc: %s", async (kind) => {
+    vi.stubGlobal("matchMedia", windowOf(true));
+    const review = await show(kind);
+    expect(nav()).toBeNull();
+    expect(screen.getByText("0 of 6 files viewed")).toBeTruthy();
+    const over = () => screen.queryByRole("region", { name: "Pick a file" });
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    expect(over()?.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(over()).toBeNull();
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    expect(over()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^CrateAllocator/ }));
+    expect(over()).toBeNull();
+    expect(focusedFile()).toMatch(/CrateAllocator\.cs$/);
+    fireEvent.keyDown(review, { key: "/" });
+    expect(document.activeElement).toBe(filterBox());
+  });
+
+  it.each(kinds)("picks Unified or Split in the header: %s", async (kind) => {
+    const review = await show(kind);
+    const header = review.querySelector("header") as HTMLElement;
+    const split = within(header).getByRole("button", { name: "Split" });
+    expect(split.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(split);
+    expect(split.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("goes to the chat on ⌘L wherever the focus is, and not while the chat already shows", async () => {
+    const { rerender } = render(reviews.session);
+    fireEvent.keyDown(document.body, { key: "l", metaKey: true });
+    expect(onChat).toHaveBeenCalledOnce();
+    rerender(cloneElement(reviews.session, { shown: false }));
+    fireEvent.keyDown(document.body, { key: "l", metaKey: true });
+    expect(onChat).toHaveBeenCalledOnce();
+  });
 });
 
 describe("what the filter finds", () => {
@@ -95,7 +197,6 @@ describe("a session's filter", () => {
         here={undefined}
         onOpen={() => Promise.resolve()}
         filter={{ current: null }}
-        mac
       />,
     );
     return onPick;

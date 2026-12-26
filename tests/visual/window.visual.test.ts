@@ -422,7 +422,7 @@ describe("the palette's tabs", () => {
       "All",
       "Needs you",
       "Sessions",
-      "Screens and decisions",
+      "Surfaces and decisions",
       "Pull requests",
       "Work items",
       "Commands",
@@ -1990,7 +1990,7 @@ describe("a review session", () => {
     const leader = page.locator(".kd-leader");
     await leader.waitFor();
     const leaderOnTop = await leader.evaluate((panel) => {
-      const nav = document.querySelector(".kd-pull-walk-over")?.getBoundingClientRect();
+      const nav = document.querySelector(".kd-review-list-over")?.getBoundingClientRect();
       const { top } = panel.getBoundingClientRect();
       if (!nav || nav.bottom <= top) throw new Error("The leader's panel isn't over the files");
       return panel.contains(document.elementFromPoint((nav.left + nav.right) / 2, (top + nav.bottom) / 2));

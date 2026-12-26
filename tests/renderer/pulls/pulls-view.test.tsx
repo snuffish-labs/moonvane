@@ -2158,7 +2158,7 @@ describe("the pull request inbox", () => {
         .map((a) => a.getAttribute("aria-label"));
     const walk = await open({ state: "read", read });
     const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
-    expect(pressed()).toEqual(["Suggested⇧C", "Unified"]);
+    expect(pressed()).toEqual(["Suggested⇧C"]);
     expect(diffs()).toEqual([
       "src/web/pay.ts",
       "src/api/pay.ts",
@@ -2168,7 +2168,7 @@ describe("the pull request inbox", () => {
     ]);
 
     fireEvent.click(walk.getByRole("button", { name: "Folders" }));
-    expect(pressed()).toEqual(["Folders", "Unified"]);
+    expect(pressed()).toEqual(["Folders"]);
     expect(walk.queryByRole("button", { name: /Paying/ })).toBeNull();
     // The generated file stays last, under its own row.
     fireEvent.click(walk.getByRole("button", { name: /^Generated/ }));

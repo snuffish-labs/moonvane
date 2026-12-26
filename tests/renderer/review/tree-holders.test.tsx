@@ -157,6 +157,7 @@ describe("the foot of the list", () => {
   it("folds and opens every folder of a session's review, and its folder's ring marks the files in the diffs", async () => {
     render(
       <ReviewView
+        onChat={() => undefined}
         sessionId="holders"
         link="holders-link"
         diff={() => Promise.resolve(FILES)}
@@ -186,6 +187,7 @@ describe("the foot of the list", () => {
   it("counts what the list leaves out in a folder's ring and sum, and keeps the focus in the list as rows go", async () => {
     render(
       <ReviewView
+        onChat={() => undefined}
         sessionId="hidden"
         link="hidden-link"
         diff={() => Promise.resolve(FILES)}
@@ -232,6 +234,7 @@ describe("the foot of the list", () => {
   it("marks all of a folder while a filter shows part of it, and keeps the focus as the last match goes", async () => {
     render(
       <ReviewView
+        onChat={() => undefined}
         sessionId="filtered"
         link="filtered-link"
         diff={() => Promise.resolve(FILES)}
@@ -263,7 +266,7 @@ describe("the foot of the list", () => {
     const walk = (viewed: string[], hideViewed: boolean) => (
       <Walkthrough
         {...{ onFolders: vi.fn(), onTurn: vi.fn(), onFoldAll: vi.fn(), onHideViewed: vi.fn(), onAt: vi.fn() }}
-        {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onSplit: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
+        {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
         openFile={undefined}
         pull={{ firstRead: null, url: "https://dev.azure.com" } as InboxPull}
         files={FILES}
@@ -276,7 +279,6 @@ describe("the foot of the list", () => {
         isViewed={(f) => viewed.includes(f.path)}
         suggested={new Set()}
         comments={new Map()}
-        split={false}
         narrowed={null}
         chapter={null}
         ask={null}

@@ -3,40 +3,25 @@
 // and nothing is reverted or opened in an editor, since no folder here holds these files.
 
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { KeysFooter } from "../../ui/components/KeysFooter.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { isMac, modKey } from "../keys.js";
 import { letGo } from "../review/code-field.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
-import { ReviewBody } from "../review/panels.js";
 import "../review/review.css";
 import { readViewed, writeViewed } from "../review/session-kept.js";
+import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 
 type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
-
-/** J K move between hunks, [ ] between files, as in a session's review. */
-const WALK: Record<string, { to: "change" | "file"; step: 1 | -1 }> = {
-  j: { to: "change", step: 1 },
-  k: { to: "change", step: -1 },
-  "]": { to: "file", step: 1 },
-  "[": { to: "file", step: -1 },
-};
-
-/** What a key does in the review; letters typed in the filter are text. */
-function keyOf(e: KeyboardEvent): "viewed" | "filter" | (typeof WALK)[string] | null {
-  const mod = e.metaKey || e.ctrlKey;
-  if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
-  if (typing(e.target) || mod || e.altKey || e.shiftKey) return null;
-  return e.key.toLowerCase() === "v" ? "viewed" : (WALK[e.key] ?? null);
-}
 
 const NONE: Viewed = new Map();
 const NO_COMMENTS: ReadonlyMap<string, number> = new Map();
@@ -103,41 +88,26 @@ export function CloudReview(props: {
 
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   const diffs = useDiffs(files, viewed);
-  const filter = useRef<HTMLInputElement>(null);
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e)) return;
-    const key = keyOf(e);
-    if (!key) return;
-    e.preventDefault();
-    if (key === "filter") filter.current?.focus();
-    else if (key === "viewed") {
-      const file = diffs.fileForV(e.target as Element);
-      if (file) toggle(file);
-    } else diffs.move(key.to, key.step, false);
-  };
+  const root = useRef<HTMLElement>(null);
+  const shell = useShell(root, diffs, (at) => {
+    const file = diffs.fileForV(at);
+    if (file) toggle(file);
+  });
 
   return (
-    <section className="kd-review" aria-label="Review the branch" onKeyDown={onKeyDown}>
+    <section
+      className="kd-review"
+      aria-label="Review the branch"
+      ref={root}
+      data-narrow={shell.narrow || undefined}
+      onKeyDown={(e) => letGo(e) || shell.onKey(e)}
+    >
       <header className="kd-review-bar">
         <h2 className="kd-review-title">Review</h2>
         <span>
           {session.branch} against {session.from}
         </span>
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => setSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
+        <LayoutPick split={split} onSplit={setSplit} />
         <span className="kd-review-verdict">
           <Button variant="secondary" kbd={modKey(mac, "R", true)} onClick={onBack}>
             Back to the session
@@ -163,47 +133,36 @@ export function CloudReview(props: {
         <EmptyState scene="same" line={`${session.branch} has the same files as ${session.from}.`} />
       )}
       {files.length > 0 && (
-        <ReviewBody
-          files={
-            <FileList
-              files={files}
-              here={diffs.inView.file?.path}
-              isViewed={(f) => isViewed(viewed, f)}
-              isChanged={(f) => isChanged(viewed, f)}
-              onToggleViewed={toggle}
-              onMarkAll={mark}
-              comments={NO_COMMENTS}
-              onPick={(f) => diffs.go({ path: f.path, line: null })}
-              filter={filter}
-              mac={mac}
-            />
-          }
-          filesShown
-          rail={null}
-          railShown={false}
-        >
-          <div className="kd-review-main">
-            <Diffs
-              of={diffs}
-              acts={{ onToggle: toggle, lines: (f) => lines(id, f.blob ?? "") }}
-              writing={null}
-              notes={[]}
-              file={(f) => ({ folded: isViewed(viewed, f), drafts: [], split, mac })}
-            />
-            <footer className="kd-review-legend">
-              {[
-                ["J K", "hunk"],
-                ["[ ]", "file"],
-                ["V", "viewed"],
-                [modKey(mac, "P"), "find file"],
-              ].map(([keys, what]) => (
-                <span key={what}>
-                  {keys} {what}
-                </span>
-              ))}
-            </footer>
-          </div>
-        </ReviewBody>
+        <>
+          <ShellBody
+            shell={shell}
+            of={diffs}
+            list={
+              <FileList
+                files={files}
+                here={diffs.inView.file?.path}
+                isViewed={(f) => isViewed(viewed, f)}
+                isChanged={(f) => isChanged(viewed, f)}
+                onToggleViewed={toggle}
+                onMarkAll={mark}
+                comments={NO_COMMENTS}
+                onPick={(f) => diffs.go({ path: f.path, line: null })}
+                filter={shell.filter}
+              />
+            }
+          >
+            <div className="kd-review-main">
+              <Diffs
+                of={diffs}
+                acts={{ onToggle: toggle, lines: (f) => lines(id, f.blob ?? "") }}
+                writing={null}
+                notes={[]}
+                file={(f) => ({ folded: isViewed(viewed, f), drafts: [], split, mac })}
+              />
+            </div>
+          </ShellBody>
+          <KeysFooter hints={shellKeys(mac)} />
+        </>
       )}
     </section>
   );

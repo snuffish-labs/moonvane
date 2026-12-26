@@ -1868,6 +1868,26 @@
   flex: 1;
   min-height: 0;
 }
+.kd-yours-files {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.kd-yours-comments {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.kd-yours-comments[hidden] {
+  display: none;
+}
+.kd-yours-files:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .kd-yours-main {
   display: flex;
   flex: 1;
@@ -1876,9 +1896,6 @@
   min-width: 0;
   padding: var(--space-4) var(--space-6);
   overflow: auto;
-}
-.kd-yours-main[hidden] {
-  display: none;
 }
 .kd-yours-title {
   display: flex;
@@ -2054,9 +2071,6 @@
 /* The review below 960px or in a narrow pane (board F-Narrow-pr): one column. The header keeps one row, the votes wait
    in the Post sheet, the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
 .kd-pull-review[data-narrow] {
-  .kd-review-divider {
-    display: none;
-  }
   .kd-overview {
     flex-direction: column;
     overflow-y: auto;
@@ -2109,42 +2123,6 @@
   .kd-finish > .kd-button {
     border-radius: var(--radius-1);
   }
-  .kd-review-body {
-    position: relative;
-    flex-direction: column;
-  }
-}
-.kd-pull-narrow-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--rule) solid var(--line);
-}
-.kd-pull-narrow-count {
-  margin-right: auto;
-  color: var(--fg-2);
-  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
-}
-/* The file heads, which stick, are raised among the diffs alone, so the walkthrough opens over them. A layer higher, it
-   would hide the leader's panel. */
-.kd-pull-review[data-narrow] .kd-review-diffs {
-  isolation: isolate;
-}
-.kd-pull-walk-over {
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: var(--z-raised);
-  display: flex;
-  max-width: 100%;
-  background: var(--surface);
-}
-.kd-pull-walk-over > .kd-pull-walk {
-  width: var(--review-files);
-  max-height: none;
-  border-right: var(--rule) solid var(--line);
-  border-bottom: 0;
 }
 .kd-pull-sheet {
   display: flex;

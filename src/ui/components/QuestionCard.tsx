@@ -1,6 +1,6 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { sheetOpen } from "../sheet-open.js";
+import { layerOpen } from "../sheet-open.js";
 import { Button } from "./Button.js";
 import { type Band, BandHead } from "./Card.js";
 import { Kbd } from "./Kbd.js";
@@ -101,7 +101,7 @@ export function QuestionCard({
     const onKey = (e: globalThis.KeyboardEvent) => {
       // A text field takes digits as text, a sheet over the card has keys of its own, and inside the card the card's own
       // ⌘↵ answers.
-      if (e.repeat || e.defaultPrevented || typing(e.target) || sheetOpen()) return;
+      if (e.repeat || e.defaultPrevented || typing(e.target) || layerOpen()) return;
       const { options: opts, multiSelect: many, onAnswer: send, answer: now } = latest.current;
       const act = keyAction(e, opts, now);
       const inside = e.target instanceof Node && box.current?.contains(e.target);

@@ -21,8 +21,9 @@ describe("responsive CSS breakpoints", () => {
     for (const selector of [".kd-yours-body", ".kd-yours-side", ".kd-overview", ".kd-threads"]) {
       expect(pulls).toMatch(new RegExp(`@media\\s*\\(\\s*max-width:\\s*959px\\s*\\)\\s*\\{[\\s\\S]*?\\${selector}\\b`));
     }
+    // A review says itself that it is narrow, since its pane can be so in a wide window.
     expect(read("../../src/renderer/review/review.css")).toMatch(
-      /@media\s*\(\s*max-width:\s*959px\s*\)\s*\{[\s\S]*?\.kd-review-body\b[\s\S]*?\.kd-review-files\b/,
+      /\[data-narrow\] \.kd-review-body\s*\{[^}]*flex-direction:\s*column/,
     );
     expect(read("../../src/renderer/chat/chat.css")).toMatch(
       /@media\s*\(\s*max-width:\s*959px\s*\)\s*\{[\s\S]*?\.kd-plan-pane\b/,
