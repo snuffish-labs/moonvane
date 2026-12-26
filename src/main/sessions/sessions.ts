@@ -302,6 +302,8 @@ export type SessionStart = {
   startedByCoordinator: boolean;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
+  /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
+  handoffFile?: string;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -1641,6 +1643,7 @@ export class Sessions {
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
+          ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
         id,
       );

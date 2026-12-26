@@ -2609,6 +2609,7 @@ function App({ views }: { views: SessionViews }) {
                 }}
                 covered={overlay !== null}
                 sessionName={sessionName}
+                inPlan={(id) => plans.has(id)}
                 onHandOff={(id) => handOff.start(id)}
                 onNewSession={() => openHome()}
                 mac={mac}

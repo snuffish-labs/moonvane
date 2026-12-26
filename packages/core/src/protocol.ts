@@ -121,7 +121,7 @@ export type HostMsg =
   | { type: "idle" }
   /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
   | { type: "background"; running: boolean }
-  | { type: "trust"; cwd: string; fingerprint: string }
+  | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
@@ -287,8 +287,12 @@ export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
 export type WriteMsg = { type: "write"; id: string; text: string };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
-/** Every folder the user trusts for good, with the fingerprint of its settings: they may have added one meanwhile. */
-export type TrustedMsg = { type: "trusted"; folders: Record<string, string> };
+/** Every folder the user trusts for good, and any folders trusted for the current plan run (PL7). */
+export type TrustedMsg = {
+  type: "trusted";
+  folders: Record<string, string>;
+  planFolders?: Record<string, string>;
+};
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
@@ -352,7 +356,7 @@ export type SurfaceRefreshMsg = { type: "surface-refresh"; id: string };
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
-  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; token?: string }
+  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; planTrusted?: string; token?: string }
   | { type: "stop"; id: string };
 
 /** Control messages the shared session pool process sends back to main. */
@@ -472,7 +476,13 @@ function coordinateOf(m: Record<string, unknown>): HostMsg | null {
 
 function trustOf(m: Record<string, unknown>): HostMsg | null {
   if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
-  return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
+  if (m.remember !== undefined && typeof m.remember !== "boolean") return null;
+  return {
+    type: "trust",
+    cwd: m.cwd,
+    fingerprint: m.fingerprint,
+    ...(m.remember !== undefined ? { remember: m.remember } : {}),
+  };
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
@@ -825,15 +835,18 @@ export function followMsgOf(data: unknown): FollowMsg | null {
   return type === "follow" && typeof on === "boolean" ? { type, on } : null;
 }
 
-/** The folders the user trusts for good, checked where it enters the host; null for anything else. */
+/** The folders the user trusts for good (and for the current plan), checked where it enters the host; null for anything else. */
 export function trustedMsgOf(data: unknown): TrustedMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, folders } = data as Record<string, unknown>;
-  if (type !== "trusted" || typeof folders !== "object" || folders === null) return null;
+  const { type, folders, planFolders } = data as Record<string, unknown>;
+  if (type !== "trusted" || typeof folders !== "object" || folders === null || Array.isArray(folders)) return null;
   const all = Object.entries(folders);
-  return all.every((one): one is [string, string] => isText(one[1]))
-    ? { type, folders: Object.fromEntries(all) }
-    : null;
+  if (!all.every((one): one is [string, string] => isText(one[1]))) return null;
+  if (planFolders === undefined) return { type, folders: Object.fromEntries(all) };
+  if (typeof planFolders !== "object" || planFolders === null || Array.isArray(planFolders)) return null;
+  const planEntries = Object.entries(planFolders);
+  if (!planEntries.every((one): one is [string, string] => isText(one[1]))) return null;
+  return { type, folders: Object.fromEntries(all), planFolders: Object.fromEntries(planEntries) };
 }
 
 /** Whether drawings with code are on, checked where it enters the host; null for anything else. */
@@ -864,6 +877,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
     Array.isArray(m.args) &&
     m.args.every((a) => typeof a === "string") &&
     typeof m.trusted === "string" &&
+    (m.planTrusted === undefined || typeof m.planTrusted === "string") &&
     (m.token === undefined || typeof m.token === "string")
   ) {
     return {
@@ -872,6 +886,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
       cwd: m.cwd,
       args: m.args,
       trusted: m.trusted,
+      ...(m.planTrusted !== undefined ? { planTrusted: m.planTrusted } : {}),
       ...(m.token !== undefined ? { token: m.token } : {}),
     };
   }
