@@ -8,10 +8,10 @@ import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { layerOpen } from "../../../ui/sheet-open.js";
-import { useKeys } from "../../bound-keys.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import { useFindField } from "../../find/find-key.js";
 import { markedRuns } from "../../find/marked-runs.js";
-import { modKey, typing } from "../../keys.js";
+import { typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
@@ -225,9 +225,9 @@ export function allWords(search: Search): TabWords {
   return { crumb, status: searchLead({ ...search.work, old: null }, search.asked) };
 }
 
-/** A bare key for this tab: from DevOps, or from the window's area around it while nothing in it has the focus. */
-function isOurs(e: globalThis.KeyboardEvent, page: HTMLElement | null): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return false;
+/** A key for this tab: from DevOps, or from the window's area around it while nothing in it has the focus. */
+function pressedHere(e: globalThis.KeyboardEvent, page: HTMLElement | null): boolean {
+  if (e.defaultPrevented || typing(e.target)) return false;
   if (!(e.target instanceof Element) || e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
   if (layerOpen(page)) return false;
   const view = page?.closest("section");
@@ -259,12 +259,12 @@ export function AllItems(props: {
   // On the window: with no row to focus, the focus is outside this view.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!isOurs(e, page.current)) return;
-      if (e.key === "/") {
+      if (!pressedHere(e, page.current)) return;
+      if (isKey(e, "devops.find")) {
         field.current?.focus();
         field.current?.select();
-      } else if (e.key === "v") view.current?.click();
-      else if (e.key === "Escape" && words) clear();
+      } else if (isKey(e, "devops.itemsView")) view.current?.click();
+      else if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey) && words) clear();
       else return;
       e.preventDefault();
     };
@@ -307,7 +307,7 @@ export function AllItems(props: {
             onChange={(e) => look({ words: e.target.value })}
             onKeyDown={onFieldKey}
           />
-          <Kbd keys="/" />
+          <Kbd keys={chips("devops.find")} />
         </label>
         <ViewMenu button={view} view={at} onView={look} />
       </div>
@@ -319,7 +319,7 @@ export function AllItems(props: {
               Sign in again
             </Button>
           ) : (
-            <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onReadNow}>
+            <Button variant="secondary" kbd={chips("devops.refresh")} onClick={onReadNow}>
               Try again
             </Button>
           )}

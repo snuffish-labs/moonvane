@@ -34,10 +34,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
-import { useKeys } from "../bound-keys.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
-import { modKey, typing } from "../keys.js";
+import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useRoom } from "../list/room.js";
@@ -140,11 +140,12 @@ function Head(props: {
   when: string | null;
   /** What shows, in Azure DevOps. */
   href: string | null;
-  /** Null where U doesn't write your stand-up. */
+  /** Null where there is no stand-up to write. */
   onStandUp: (() => void) | null;
   children: ReactNode;
 }) {
   const { team, signed, menu, when, href, onStandUp, children } = props;
+  const chips = useKeys(mac);
   return (
     <header className="kd-work-head">
       {team ? (
@@ -158,7 +159,7 @@ function Head(props: {
       {children}
       <span className="kd-work-read">{when}</span>
       {onStandUp && (
-        <Button variant="secondary" kbd="U" onClick={onStandUp}>
+        <Button variant="secondary" kbd={chips("devops.standUp")} onClick={onStandUp}>
           Stand-up
         </Button>
       )}
@@ -190,7 +191,7 @@ function Fix({ refused, onReadNow, onSignIn }: Actions & { refused: boolean }) {
       </Button>
     );
   return (
-    <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onReadNow}>
+    <Button variant="secondary" kbd={chips("devops.refresh")} onClick={onReadNow}>
       Try again
     </Button>
   );
@@ -397,15 +398,7 @@ export function MyWork(
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={(e) => {
-                    if (
-                      waits &&
-                      props.onSetAside &&
-                      e.key === "x" &&
-                      !e.metaKey &&
-                      !e.ctrlKey &&
-                      !e.altKey &&
-                      !e.repeat
-                    ) {
+                    if (waits && props.onSetAside && isKey(e.nativeEvent, "devops.notNow") && !e.repeat) {
                       e.preventDefault();
                       props.onSetAside(waits, true);
                       return;
@@ -521,24 +514,26 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
 type Keys = DevOpsTab | "board" | "opens";
 const NEXT: KeyHint = [["J", "K"], "next, previous"];
 const OPEN: KeyHint = [["↵"], "open"];
-const START: KeyHint = [["S"], "start with Claude"];
-const STAND_UP: KeyHint = [["U"], "stand-up"];
 const IN_PLACE: KeyHint = [["L", "H"], "open, close here"];
 /** At most five keys for where you are; `?` lists the rest. */
-const FOOT: Record<Keys, readonly KeyHint[]> = {
-  work: [NEXT, OPEN, START, STAND_UP],
-  opens: [NEXT, IN_PLACE, OPEN, START, STAND_UP],
-  sprint: [NEXT, [["[", "]"], "sprint before, after"], [["V"], "group, filter"], OPEN, START],
-  board: [NEXT, [["L", "H"], "next column, previous"], [["M"], "move"], OPEN, START],
-  threads: [
-    NEXT,
-    [["N"], "next that waits"],
-    [["R"], "reply"],
-    [["D"], "draft with Claude"],
-    [["X"], "not now, put back"],
-  ],
-  all: [NEXT, [["/"], "find"], [["V"], "order, done"], OPEN, START],
-};
+function hintsOf(chips: Chips): Record<Keys, readonly KeyHint[]> {
+  const start: KeyHint = [[chips("devops.start")], "start with Claude"];
+  const standUp: KeyHint = [[chips("devops.standUp")], "stand-up"];
+  return {
+    work: [NEXT, OPEN, start, standUp],
+    opens: [NEXT, IN_PLACE, OPEN, start, standUp],
+    sprint: [NEXT, [["[", "]"], "sprint before, after"], [[chips("devops.sprintView")], "group, filter"], OPEN, start],
+    board: [NEXT, [["L", "H"], "next column, previous"], [[chips("devops.move")], "move"], OPEN, start],
+    threads: [
+      NEXT,
+      [[chips("devops.nextDiscussion")], "next that waits"],
+      [[chips("devops.reply")], "reply"],
+      [[chips("devops.draft")], "draft with Claude"],
+      [[chips("devops.notNow")], "not now, put back"],
+    ],
+    all: [NEXT, [[chips("devops.find")], "find"], [[chips("devops.itemsView")], "order, done"], OPEN, start],
+  };
+}
 
 function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean): Keys {
   if (shown === "work" && opens) return "opens";
@@ -559,7 +554,7 @@ function opensIn(
 }
 
 /** The keys that act where you are, at the view's foot. */
-const Foot = ({ on }: { on: Keys }) => <KeysFooter className="kd-work-foot" hints={FOOT[on]} />;
+const Foot = ({ on }: { on: Keys }) => <KeysFooter className="kd-work-foot" hints={hintsOf(useKeys(mac))[on]} />;
 
 /** The stand-up over My work: what opens it, null when there is no work to write it from, its key, and its sheet. */
 function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Promise<StandUp>) {
@@ -567,7 +562,7 @@ function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Pro
   const can = shown === "work" && work.state === "synced";
   const onKey = useCallback(
     (e: KeyboardEvent) => {
-      if (!can || e.key !== "u" || e.metaKey || e.ctrlKey || e.altKey) return false;
+      if (!can || !isKey(e, "devops.standUp")) return false;
       e.preventDefault();
       setOpen(true);
       return true;
@@ -583,7 +578,7 @@ function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Pro
 
 const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
 
-/** ⌘R reads what shows again, and ⇥ steps the tabs. */
+/** The refresh key reads what shows again, and ⇥ steps the tabs. */
 function useViewKeys(
   view: RefObject<HTMLElement | null>,
   props: {
@@ -601,8 +596,7 @@ function useViewKeys(
   useEffect(() => {
     if (!readable || item) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
-      if (sheetOpen(view.current)) return;
+      if (e.defaultPrevented || !isKey(e, "devops.refresh") || sheetOpen(view.current)) return;
       e.preventDefault();
       readNow();
     };
@@ -1012,13 +1006,13 @@ export function DevOpsView(
   const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
     (e: KeyboardEvent) => {
-      if (waits && e.key === "w" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (waits && isKey(e, "devops.outbox")) {
         e.preventDefault();
         list();
         return true;
       }
       if (shown !== "sprint") return standUpKey(e);
-      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && canFill(state)) {
+      if (isKey(e, "devops.find") && canFill(state)) {
         e.preventDefault();
         onAllItems(true);
         return true;

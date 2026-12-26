@@ -60,8 +60,7 @@ for you.
   message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
-more than one press. The keys of DevOps can't be changed yet
-([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)).
+more than one press.
 
 ## Everywhere
 
@@ -271,39 +270,39 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | Keys | Does | Id |
 | --- | --- | --- |
 | ↵ | Open the work item | |
-| S | Start a session from the work item, fix its failed build, or go to the session that is open | |
-| R | Write in the discussion, on a work item's page and in Threads | |
+| S | Start a session from the work item, fix its failed build, or go to the session that is open | `devops.start` |
+| R | Write in the discussion, on a work item's page and in Threads | `devops.reply` |
 | @ | Name someone, in a comment on a work item | |
 | # | Link a work item, in a comment on one | |
 | ! | Link a pull request, in a comment on a work item | |
-| M | Move the work item to another state or sprint, from its page or the board | |
-| D | Have Claude draft a reply, in Threads | |
-| P | Show or hide the earlier messages of a long discussion, in Threads | |
-| E | Edit Claude's draft, on a work item's page and in Threads | |
-| I | Edit the text of the work item, on its page | |
+| M | Move the work item to another state or sprint, from its page or the board | `devops.move` |
+| D | Have Claude draft a reply, in Threads | `devops.draft` |
+| P | Show or hide the earlier messages of a long discussion, in Threads | `devops.earlier` |
+| E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |
+| I | Edit the text of the work item, on its page | `devops.edit` |
 | → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them | |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items | |
-| N | Go to the next discussion that waits for you, in Threads | |
-| X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page | |
+| N | Go to the next discussion that waits for you, in Threads | `devops.nextDiscussion` |
+| X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page | `devops.notNow` |
 | PgUp / PgDn | Scroll the picked discussion, in Threads | |
 | Esc | Leave the work item for what it was opened from | |
-| C | Have Claude check a work item's acceptance criteria against its pull request | |
-| D | Show or hide a work item's details, in a narrow window | |
-| H | Show or hide a work item's history, on its page | |
-| U | Write your stand-up, in My work | |
-| O | Open the log of the failed build, in My work and on a work item's page | |
+| C | Have Claude check a work item's acceptance criteria against its pull request | `devops.criteria` |
+| D | Show or hide a work item's details, in a narrow window | `devops.details` |
+| H | Show or hide a work item's history, on its page | `devops.history` |
+| U | Write your stand-up, in My work | `devops.standUp` |
+| O | Open the log of the failed build, in My work and on a work item's page | `devops.log` |
 | L / H | Open a row in place, or close it, in My work | |
-| Y | Keep the open item that nobody has touched for over a month, in My work | |
+| Y | Keep the open item that nobody has touched for over a month, in My work | `devops.keep` |
 | B / X | Move that item to the backlog, or close it, on a sheet you send | |
-| W | Open the waiting changes sheet (Outbox), when changes wait to go out | |
-| T | Have Claude suggest the tasks of an item that has none, in Sprint | |
-| B | Show the sprint as a board, or as a list, in Sprint | |
+| W | Open the waiting changes sheet (Outbox), when changes wait to go out | `devops.outbox` |
+| T | Have Claude suggest the tasks of an item that has none, in Sprint | `devops.tasks` |
+| B | Show the sprint as a board, or as a list, in Sprint | `devops.board` |
 | H / L | Go to the column on the left or right, on the board | |
 | [ / ] | Go to the sprint before or after, in Sprint | |
-| V | Group the sprint and pick what it shows, in Sprint | |
-| / | Go to the find field, in All items or from a sprint without items | |
-| V | Pick the order and whether done items show, in All items | |
-| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again | |
+| V | Group the sprint and pick what it shows, in Sprint | `devops.sprintView` |
+| / | Go to the find field, in All items or from a sprint without items | `devops.find` |
+| V | Pick the order and whether done items show, in All items | `devops.itemsView` |
+| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again | `devops.refresh` |
 
 ## Space
 

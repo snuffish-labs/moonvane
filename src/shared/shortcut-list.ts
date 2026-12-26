@@ -467,13 +467,6 @@ export const TABS: readonly { title: Tab; rows: readonly Row[]; sub?: { title: s
   { title: "Space", rows: space },
 ];
 
-/** The tabs whose views don't read the key map yet (decision 1997): their keys are fixed until then. */
-const LATER: readonly Tab[] = ["DevOps"];
-
-/** Whether a shortcut stands in a tab that can't be changed yet. */
-export const isLater = (id: ShortcutId): boolean =>
-  TABS.some(({ title, rows }) => LATER.includes(title) && rows.some((r) => r.id === id));
-
 /** Whether two places are ever the same one. Space's next key is its alone. */
 function meet(a: Place, b: Place): boolean {
   if (a === b) return true;

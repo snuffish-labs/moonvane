@@ -65,6 +65,8 @@ describe("ReplyMarkdown", () => {
     fireEvent.keyDown(body, press);
     expect(body.hasAttribute("data-wrap")).toBe(true);
     expect(screen.getByRole("button", { name: /^Wrap/ }).textContent).toBe(`Wrap${chip}`);
+    fireEvent.contextMenu(body, { button: 2, clientX: 1, clientY: 1 });
+    expect(screen.getByRole("menuitem", { name: /^Unwrap/ }).textContent).toBe(`Unwrap${chip}`);
   });
 
   it("shows the code blocks in a previewed Markdown file in the code view too", async () => {

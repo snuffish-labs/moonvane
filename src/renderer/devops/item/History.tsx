@@ -2,6 +2,7 @@ import type { ItemChange, WorkItemKey, WorkItemPerson } from "@moonvane/azure-de
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
+import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { type Did, didOf, stampOf } from "./change-words.js";
 
@@ -118,6 +119,7 @@ export function History(props: {
   useEffect(() => {
     top.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
+  const chip = useKeys()("devops.history");
   const changes = read?.changes ?? [];
   const hidden = all ? 0 : Math.max(0, changes.length - FIRST);
   const count =
@@ -149,7 +151,7 @@ export function History(props: {
             </p>
           )}
           {!reading && <More {...{ read, hidden, failed: error !== null }} onRetry={more} onOlder={older} />}
-          <Button variant="quiet" {...(props.keyed && { kbd: "H" })} onClick={props.onClose}>
+          <Button variant="quiet" {...(props.keyed && { kbd: chip })} onClick={props.onClose}>
             Close
           </Button>
         </div>

@@ -6,7 +6,7 @@ import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import { editsText, fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
-import { holderOf, isLater } from "../../shared/shortcut-list.js";
+import { holderOf } from "../../shared/shortcut-list.js";
 
 /** What `keys.json` says, each value as it stands there. */
 export type KeysFile = Record<string, unknown>;
@@ -102,7 +102,6 @@ const isFromBefore = (id: ShortcutId, key: string, keys: KeyMap) =>
 /** The key one entry of the file asks for, or what is wrong with it by itself. */
 function entryOf(id: string, value: unknown, mac: boolean): { key: string } | { wrong: string } {
   if (!isId(id)) return { wrong: `there is no shortcut "${id}"` };
-  if (isLater(id)) return { wrong: `"${id}" can't be changed yet` };
   const key = keyFrom(value, mac);
   if (!key) return { wrong: `"${id}" must be a key, such as F2, R or Mod+Shift+R, not ${JSON.stringify(value)}` };
   const why = unfit(id, key, mac);
