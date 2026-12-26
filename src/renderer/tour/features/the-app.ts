@@ -569,7 +569,7 @@ export const THE_APP: FeatureGroup = {
           {
             says: "Nothing waits on you. Needs you says what lands here, with a button that starts a session.",
             does: [{ press: "⌘0" }],
-            shows: "Nothing needs you. Questions, approvals and screens",
+            shows: "Nothing needs you. Questions, approvals and surfaces",
           },
           {
             says: "DevOps has nothing of yours, and offers the sprint.",
