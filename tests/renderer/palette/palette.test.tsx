@@ -37,6 +37,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     numbered: ["1", "2"],
     visited: [],
     session: "1",
+    reviewable: true,
     sessionName: (id) => (id === "2" ? "dotfiles" : `Session ${id}`),
     records: [],
     inbox: { state: "signed-out" },
@@ -53,9 +54,12 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     next: vi.fn(),
     review: vi.fn(),
     shortcuts: vi.fn(),
+    feedback: vi.fn(),
+    theme: vi.fn(),
     zoom: vi.fn(),
     settings: vi.fn(),
     tour: vi.fn(),
+    vimKeys: true,
     keyMap: DEFAULT_KEY_MAP,
     ...over,
   };
@@ -302,13 +306,16 @@ describe("the palette", () => {
       ["Sessions", "kladler", "Idle · ~/Projects/kladler", "⌘1"],
       ["Sessions", "dotfiles", "Approval · ~/dotfiles", "⌘2"],
       ["Commands", "Start a session", "", "⌘N"],
+      ["Commands", "Show home", "", "⇧⌘N"],
       ["Commands", "Show Needs you", "", "⌘0"],
       ["Commands", "Go to the next card that waits", "", "⌘J"],
+      ["Commands", "Show Pull requests", "", "⇧⌘P"],
+      ["Commands", "Show DevOps", "", "⇧⌘D"],
       ["Commands", "Show History", "", "⌘Y"],
-      ["Commands", "Show the Review tab", "", "⇧⌘R"],
-      ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Maximize or restore the pane", "", ""],
       ["Commands", "Maximize or restore the stage or the plan", "", ""],
+      ["Commands", "Show the Review tab", "", "⇧⌘R"],
+      ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Switch to next open surface", "", ""],
       ["Commands", "Pin active surface", "", ""],
       ["Commands", "Unpin pinned surface", "", ""],
@@ -318,9 +325,11 @@ describe("the palette", () => {
       ["Commands", "Copy surface reply DSL", "", ""],
       ["Commands", "Show earlier messages", "", "Space E"],
       ["Commands", "Fold or unfold the sidebar", "", "⇧⌘B"],
+      ["Commands", "Switch light or dark", "", ""],
       ["Commands", "Zoom in", "", "⌘+"],
       ["Commands", "Zoom out", "", "⌘−"],
       ["Commands", "Zoom to actual size", "", ""],
+      ["Commands", "Send feedback", "", "⇧⌘F"],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
       ["Commands", "Open the Tour", "", "F1"],
@@ -404,7 +413,7 @@ describe("the palette", () => {
     expect(findItems(both, "shop-api").map((i) => i.label)).toEqual(["Checkout", "rate Limits"]);
     expect(found("btw")).toEqual([]);
     // Commands named "Show …" come before a note that holds the word.
-    expect(found("show")[0]).toBe("Show Needs you");
+    expect(found("show")[0]).toBe("Show home");
     const jumps = items.filter((i) => i.group !== "Features");
     expect(findItems(jumps, "show").at(-1)?.label).toBe("rate Limits");
   });
@@ -510,11 +519,38 @@ describe("the palette", () => {
       [{ view: "session", id: "1" }],
       [{ view: "session", id: "2" }],
       [{ view: "needs-you" }],
+      [{ view: "pulls" }],
+      [{ view: "devops" }],
       [{ view: "history" }],
     ]);
-    for (const f of [c.newSession, c.next, c.review, c.shortcuts]) expect(f).toHaveBeenCalledOnce();
+    expect(c.newSession).toHaveBeenCalledTimes(2);
+    for (const f of [c.next, c.review, c.shortcuts, c.feedback, c.theme]) expect(f).toHaveBeenCalledOnce();
     // Open Settings asks for no search; each Settings row asks for its own.
     expect(vi.mocked(c.settings).mock.calls[0]).toEqual([]);
+  });
+
+  it("indexes Settings sections and Pair a phone, uses the live leader key for messages, and keeps maximize on non-reviewable sessions", () => {
+    const c = context({ reviewable: false, vimKeys: true, keyMap: { ...DEFAULT_KEY_MAP, leader: "g" } });
+    const items = paletteItems(c);
+    const settings = items.filter((i) => i.group === "Settings");
+    for (const [label, detail, arg] of [
+      ["Permissions", "Settings", "Permissions"],
+      ["Projects", "Settings", "Projects"],
+      ["Advanced", "Settings", "Advanced"],
+      ["Accounts", "Settings", "Accounts"],
+      ["Pair a phone", "Phone", "Phone"],
+    ]) {
+      const found = settings.find((i) => i.label === label && i.detail === detail);
+      expect(found, label).toBeTruthy();
+      found?.run();
+      expect(c.settings).toHaveBeenLastCalledWith(arg);
+    }
+    expect(items.find((i) => i.id === "command-messages")?.keys).toBe("G E");
+    expect(paletteItems(context({ vimKeys: false })).find((i) => i.id === "command-messages")?.keys).toBeUndefined();
+    expect(items.some((i) => i.id === "command-maximize-pane")).toBe(true);
+    expect(items.some((i) => i.id === "command-maximize-beside")).toBe(true);
+    expect(items.some((i) => i.id === "command-review")).toBe(false);
+    expect(items.some((i) => i.id === "command-surface-pin")).toBe(false);
   });
 
   it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
@@ -524,7 +560,10 @@ describe("the palette", () => {
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     expect(options()).toEqual([
+      "Show home",
       "Show Needs you",
+      "Show Pull requests",
+      "Show DevOps",
       "Show History",
       "Show the Review tab",
       "Show earlier messages",
@@ -537,9 +576,9 @@ describe("the palette", () => {
       "No new sessions past this share of the 5-hour window",
     ]);
     const selected = () => screen.getByRole("option", { selected: true }).textContent;
-    expect(selected()).toContain("Show Needs you");
+    expect(selected()).toContain("Show home");
     fireEvent.keyDown(find(), { key: "ArrowDown" });
-    expect(selected()).toContain("Show History");
+    expect(selected()).toContain("Show Needs you");
     for (let i = 0; i < 6; i++) fireEvent.keyDown(find(), { key: "ArrowUp" });
     expect(selected()).toContain("Show keyboard shortcuts");
     fireEvent.keyDown(find(), { key: "Enter" });
@@ -558,7 +597,7 @@ describe("the palette", () => {
     fireEvent.keyDown(find(), { key: "ArrowDown" });
     const selected = () => screen.getByRole("option", { selected: true });
     expect([selected().textContent, seen.at(-1), scrolled.mock.lastCall]).toEqual([
-      expect.stringContaining("Show History"),
+      expect.stringContaining("Show Needs you"),
       selected().id,
       [{ block: "nearest" }],
     ]);
@@ -566,7 +605,7 @@ describe("the palette", () => {
     const row = screen.getAllByRole("option")[3] as HTMLElement;
     fireEvent.mouseMove(row, { screenX: 10, screenY: 20 });
     fireEvent.mouseMove(row, { screenX: 10, screenY: 20 });
-    expect(selected().textContent).toContain("Show History");
+    expect(selected().textContent).toContain("Show Needs you");
     fireEvent.mouseMove(row, { screenX: 10, screenY: 24 });
     expect(selected()).toBe(row);
     scrolled.mockRestore();

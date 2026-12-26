@@ -697,6 +697,8 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  openCloud: () => undefined,
+  bringHome: () => undefined,
   pin: () => undefined,
 };
 
@@ -727,6 +729,7 @@ function WindowSample() {
         go={go}
         onPick={show}
         onTheme={() => undefined}
+        onZoom={() => undefined}
         onSettings={() => undefined}
         onTour={() => undefined}
         tourCrumb=""
