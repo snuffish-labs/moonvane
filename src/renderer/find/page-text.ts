@@ -100,12 +100,10 @@ export function findIn(pane: Element, query: string): Found {
   return found;
 }
 
-/** What `pane` shows of itself but not to find: a sealed drawing, a diff's hidden lines, and what other tabs hold. */
+/** What `pane` shows of itself but not to find: a sealed drawing, and what other tabs hold. */
 export function unreadIn(pane: Element): string[] {
   return [
     ...(pane.querySelector("iframe") ? ["drawings with code"] : []),
-    ...(pane.querySelector("[data-large]") ? ["large files that are folded"] : []),
-    ...(pane.querySelector(".kd-review-gap") ? ["unchanged lines that are hidden"] : []),
     ...(pane.querySelector('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
   ];
 }

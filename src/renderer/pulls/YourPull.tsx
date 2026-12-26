@@ -7,7 +7,8 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -19,9 +20,13 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { inCode, letGo } from "../review/code-field.js";
-import { CodeLooks } from "../review/code-look.js";
-import { FileDiffView } from "../review/FileDiffView.js";
+import { useSplit } from "../review/code-look.js";
+import { Diffs, useDiffs } from "../review/Diffs.js";
+import { FileList } from "../review/FileList.js";
 import { REVIEWERS, WithSidePanel } from "../review/panels.js";
+import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
+import { inListOrder } from "../review/tree.js";
+import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
 import { Avatar } from "./Avatar.js";
 import { isOpen } from "./open-threads.js";
@@ -29,6 +34,7 @@ import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
+import { useViewed } from "./viewed.js";
 import { arrowTab, endKey } from "./zen.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
@@ -111,22 +117,45 @@ const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.
 
 /** The view's tabs, as ⇥ steps through them. */
 const YOUR_TABS = ["comments", "files"] as const;
-/** The keys at the foot: a card's only while there is one to act on. */
-const YOUR_FOOT: Record<(typeof YOUR_TABS)[number], readonly KeyHint[]> = {
-  files: [
-    [["⇥"], "switch tab"],
-    [["Esc"], "pull requests"],
-  ],
-  comments: [
-    [["J", "K"], "next, previous"],
-    [["↵"], "act"],
-    [["R"], "reply"],
-    [["⇥"], "switch tab"],
-    [["Esc"], "pull requests"],
-  ],
-};
+const CARD_KEYS: readonly KeyHint[] = [
+  [["J", "K"], "next, previous"],
+  [["↵"], "act"],
+  [["R"], "reply"],
+];
+/** The keys at the foot: a card's or, on Files, the ones every review has, only while there is one to act on. */
+const footOf = (shown: (typeof YOUR_TABS)[number], has: Record<typeof shown, boolean>): readonly KeyHint[] => [
+  ...(!has[shown] ? [] : shown === "files" ? shellKeys(isMac()) : CARD_KEYS),
+  [["⇥"], "switch tab"],
+  [["Esc"], "pull requests"],
+];
 const stepIndex = (at: number, by: number, len: number, wrap: boolean) =>
   wrap ? (at + by + len) % len : Math.min(len - 1, Math.max(0, at + by));
+
+function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode; onBack: () => void }) {
+  return (
+    <header className="kd-review-bar kd-pull-head">
+      <Button variant="quiet" kbd="Esc" onClick={onBack}>
+        Pull requests
+      </Button>
+      <span className="kd-pull-id">!{pull.id}</span>
+      <h2 className="kd-pull-title">{pull.title}</h2>
+      <span className="kd-pull-author">
+        <Avatar name={pull.author.name} avatar={pull.author.avatar} />
+        You · {pull.target} ← {pull.source}
+      </span>
+      {layout}
+      <a
+        className="kd-button kd-yours-devops"
+        data-variant="secondary"
+        href={pull.url}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open in Azure DevOps ↗
+      </a>
+    </header>
+  );
+}
 
 function YourTabBar(props: {
   shown: (typeof YOUR_TABS)[number];
@@ -167,6 +196,26 @@ function YourTabBar(props: {
   );
 }
 
+function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
+  return (
+    <>
+      <h3 className="kd-pulls-caps">Reviewers</h3>
+      {of.length === 0 && <p className="kd-yours-none">No one is asked to review yet.</p>}
+      <ul className="kd-yours-reviewers">
+        {of.map((r) => (
+          <li key={r.id} className="kd-yours-reviewer">
+            <Avatar name={r.name} avatar={r.avatar} />
+            <b>{r.name}</b>
+            <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
+              {VOTE[r.vote].text}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /**
  * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,
  * beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ fixes the picked one in a
@@ -191,6 +240,8 @@ export function YourPull(props: {
   const { pull, threads, actions, start, onBack, wrap = false } = props;
   const [tab, setTab] = useState<"comments" | "files" | null>(null);
   const pendingG = useRef(false);
+  const [split, setSplit] = useSplit();
+  const [hasFiles, setHasFiles] = useState(false);
   const commentsTab = useRef<HTMLButtonElement>(null);
   const filesTab = useRef<HTMLButtonElement>(null);
   const { onOpenSession } = actions;
@@ -351,7 +402,8 @@ export function YourPull(props: {
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
-    setTab(next);
+    // Files takes the focus as it opens, so the tab takes it back once it has.
+    flushSync(() => setTab(next));
     (next === "comments" ? commentsTab : filesTab).current?.focus();
   };
 
@@ -361,29 +413,14 @@ export function YourPull(props: {
       className="kd-review kd-yours"
       aria-label={`Your PR !${pull.id}`}
       tabIndex={-1}
-      data-view-focus=""
+      {...(shown === "comments" ? { "data-view-focus": "" } : {})}
       onKeyDown={onKeyDown}
     >
-      <header className="kd-review-bar kd-pull-head">
-        <Button variant="quiet" kbd="Esc" onClick={onBack}>
-          Pull requests
-        </Button>
-        <span className="kd-pull-id">!{pull.id}</span>
-        <h2 className="kd-pull-title">{pull.title}</h2>
-        <span className="kd-pull-author">
-          <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-          You · {pull.target} ← {pull.source}
-        </span>
-        <a
-          className="kd-button kd-yours-devops"
-          data-variant="secondary"
-          href={pull.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open in Azure DevOps ↗
-        </a>
-      </header>
+      <YourHead
+        pull={pull}
+        onBack={onBack}
+        layout={shown === "files" && <LayoutPick split={split} onSplit={setSplit} />}
+      />
       <YourTabBar
         shown={shown}
         comments={open.length}
@@ -398,19 +435,7 @@ export function YourPull(props: {
         className="kd-yours-body"
         aside={
           <aside className="kd-yours-side" aria-label="Reviewers">
-            <h3 className="kd-pulls-caps">Reviewers</h3>
-            {pull.reviewers.length === 0 && <p className="kd-yours-none">No one is asked to review yet.</p>}
-            <ul className="kd-yours-reviewers">
-              {pull.reviewers.map((r) => (
-                <li key={r.id} className="kd-yours-reviewer">
-                  <Avatar name={r.name} avatar={r.avatar} />
-                  <b>{r.name}</b>
-                  <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
-                    {VOTE[r.vote].text}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Reviewers of={pull.reviewers} />
             <h3 className="kd-pulls-caps">When you are done</h3>
             <p className="kd-yours-done">
               Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
@@ -428,69 +453,77 @@ export function YourPull(props: {
           </aside>
         }
       >
-        <Findable>
-          {shown === "files" && (
-            <div role="tabpanel" aria-label="Files">
-              <YourFiles pull={pull} diff={props.diff} lines={props.lines} openFile={openInCheckout} />
-            </div>
-          )}
-          <div className="kd-yours-main" role="tabpanel" aria-label="Comments" hidden={shown !== "comments"}>
-            {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
-            {loaded.state === "error" && (
-              <p className="kd-pulls-note" role="alert">
-                Couldn't read the threads from Azure DevOps: {loaded.message}
-              </p>
-            )}
-            {loaded.state === "ready" && (
-              <>
-                <div className="kd-yours-title">
-                  <h3>{workLine(open.length)}</h3>
-                  <span className="kd-pulls-tag">
-                    {asked.length - open.length} of {asked.length} resolved
-                  </span>
-                  {open.length > 1 && (
-                    <Button variant="secondary" kbd="N" onClick={() => move(1)}>
-                      Next comment
-                    </Button>
+        {shown === "files" && (
+          <YourFiles
+            pull={pull}
+            diff={props.diff}
+            lines={props.lines}
+            openFile={openInCheckout}
+            split={split}
+            onFiles={setHasFiles}
+          />
+        )}
+        {/* Kept while Files shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
+        <div className="kd-yours-comments" hidden={shown !== "comments"} inert={shown !== "comments"}>
+          <Findable>
+            <div className="kd-yours-main" role="tabpanel" aria-label="Comments">
+              {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
+              {loaded.state === "error" && (
+                <p className="kd-pulls-note" role="alert">
+                  Couldn't read the threads from Azure DevOps: {loaded.message}
+                </p>
+              )}
+              {loaded.state === "ready" && (
+                <>
+                  <div className="kd-yours-title">
+                    <h3>{workLine(open.length)}</h3>
+                    <span className="kd-pulls-tag">
+                      {asked.length - open.length} of {asked.length} resolved
+                    </span>
+                    {open.length > 1 && (
+                      <Button variant="secondary" kbd="N" onClick={() => move(1)}>
+                        Next comment
+                      </Button>
+                    )}
+                  </div>
+                  {open.length > 0 && (
+                    <p className="kd-yours-lede">
+                      {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
+                    </p>
                   )}
-                </div>
-                {open.length > 0 && (
-                  <p className="kd-yours-lede">
-                    {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
-                  </p>
-                )}
-                <YoursAlerts seenError={seenError} openError={openError} />
-                <ul className="kd-yours-list">
-                  {open.map((t) => (
-                    <Card
-                      key={t.id}
-                      thread={t}
-                      picked={t === current}
-                      fix={fixOf(t)}
-                      suggestion={suggestionOf(t) ?? null}
-                      main={actOf(t)}
-                      onPick={() => setPicked(t.id)}
-                      onAct={(a) => act(t, a)}
-                      onOpenSession={onOpenSession}
-                      onOpenFile={openMarkdownFile}
-                      ringOf={actions.ringOf}
-                      writing={writing?.thread === t.id ? writing : null}
-                      onCancel={() => setWriting(null)}
-                      onReply={async (text, resolve) => {
-                        await actions.reply(pull, { thread: t.id, text, resolve });
-                        // You may be writing in another thread by now.
-                        setWriting((w) => (w?.thread === t.id ? null : w));
-                        setReplied((n) => n + 1);
-                      }}
-                    />
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </Findable>
+                  <YoursAlerts seenError={seenError} openError={openError} />
+                  <ul className="kd-yours-list">
+                    {open.map((t) => (
+                      <Card
+                        key={t.id}
+                        thread={t}
+                        picked={t === current}
+                        fix={fixOf(t)}
+                        suggestion={suggestionOf(t) ?? null}
+                        main={actOf(t)}
+                        onPick={() => setPicked(t.id)}
+                        onAct={(a) => act(t, a)}
+                        onOpenSession={onOpenSession}
+                        onOpenFile={openMarkdownFile}
+                        ringOf={actions.ringOf}
+                        writing={writing?.thread === t.id ? writing : null}
+                        onCancel={() => setWriting(null)}
+                        onReply={async (text, resolve) => {
+                          await actions.reply(pull, { thread: t.id, text, resolve });
+                          // You may be writing in another thread by now.
+                          setWriting((w) => (w?.thread === t.id ? null : w));
+                          setReplied((n) => n + 1);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </Findable>
+        </div>
       </WithSidePanel>
-      <KeysFooter hints={YOUR_FOOT[current ? shown : "files"]} />
+      <KeysFooter hints={footOf(shown, { files: hasFiles, comments: current !== undefined })} />
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}
@@ -504,58 +537,110 @@ export function YourPull(props: {
   );
 }
 
+const NO_COMMENTS: ReadonlyMap<string, number> = new Map();
 type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] } | { state: "error"; message: string };
 
 /**
- * Your pull request's files, read-only: the diff a teammate's review shows, read when the tab first opens and again
- * after a push. You change code in a fix session, not here.
+ * Your pull request's files, read-only, in the shell every review has: read when the tab first opens and again after a
+ * push. The marks are the ones its review keeps. You change code in a fix session, not here.
  */
 function YourFiles(props: {
   pull: InboxPull;
   diff: (pull: Ref) => Promise<FileDiff[]>;
   lines: (blob: string) => Promise<string[]>;
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
+  split: boolean;
+  /** Told whether there are files to go through, for the keys at the foot. */
+  onFiles: (any: boolean) => void;
 }) {
-  const { pull, diff, lines, openFile } = props;
-  const { diffLayout } = useContext(CodeLooks);
+  const { pull, diff, lines, openFile, split, onFiles } = props;
   const { organization, repositoryId, id, head } = pull;
-  const [files, setFiles] = useState<FilesLoading>({ state: "loading" });
+  const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
+  const [viewedError, setViewedError] = useState<string | null>(null);
+  const { viewed, mark } = useViewed(pull, setViewedError);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
   useEffect(() => {
     let current = true;
-    setFiles({ state: "loading" });
+    setLoaded({ state: "loading" });
     diff({ organization, repositoryId, id }).then(
-      (list) => current && setFiles({ state: "ready", files: list }),
-      (err: unknown) => current && setFiles({ state: "error", message: errorText(err) }),
+      (list) => current && setLoaded({ state: "ready", files: list }),
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
       current = false;
     };
   }, [diff, organization, repositoryId, id, head]);
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
+  useEffect(() => onFiles(files.length > 0), [files, onFiles]);
+  const diffs = useDiffs(files, viewed);
+  const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
+  const root = useRef<HTMLDivElement>(null);
+  const shell = useShell(root, diffs, (at) => {
+    const file = diffs.fileForV(at);
+    if (file) toggle(file);
+  });
+  // The review's keys act from here. The threads can open this tab late, by when you may be elsewhere.
+  useEffect(() => {
+    const view = root.current?.closest(".kd-yours");
+    if (document.activeElement === document.body || view?.contains(document.activeElement)) root.current?.focus();
+  }, []);
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-    <section className="kd-review-diffs" aria-label="Files" tabIndex={0}>
-      {files.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
-      {files.state === "error" && (
+    // biome-ignore lint/a11y/useSemanticElements: a tab's page has no element of its own.
+    <div
+      ref={root}
+      className="kd-yours-files"
+      role="tabpanel"
+      aria-label="Files"
+      data-narrow={shell.narrow || undefined}
+      tabIndex={-1}
+      data-view-focus=""
+      onKeyDown={shell.onKey}
+    >
+      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
+      {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
-          Couldn't read the changes: {files.message}
+          Couldn't read the changes: {loaded.message}
         </p>
       )}
-      {files.state === "ready" && files.files.length === 0 && (
+      {viewedError && (
+        <p className="kd-review-error" role="alert">
+          {viewedError}
+        </p>
+      )}
+      {loaded.state === "ready" && files.length === 0 && (
         <EmptyState scene="calm" line="This pull request changes no files." />
       )}
-      {files.state === "ready" &&
-        files.files.map((f) => (
-          <FileDiffView
-            key={f.path}
-            file={f}
-            folded={false}
-            lines={() => lines(f.blob ?? "")}
-            {...(openFile ? { onOpen: (line: number | null) => openFile(f.path, line) } : {})}
-            split={diffLayout === "split"}
-          />
-        ))}
-    </section>
+      {files.length > 0 && (
+        <ShellBody
+          shell={shell}
+          of={diffs}
+          list={
+            <FileList
+              files={files}
+              here={diffs.inView.file?.path}
+              isViewed={(f) => isViewed(viewed, f)}
+              isChanged={(f) => isChanged(viewed, f)}
+              onToggleViewed={toggle}
+              onMarkAll={mark}
+              comments={NO_COMMENTS}
+              onPick={(f) => diffs.go({ path: f.path, line: null })}
+              {...(openFile ? { onOpen: (f: FileDiff) => openFile(f.path, f.hunks[0]?.newStart ?? null) } : {})}
+              filter={shell.filter}
+            />
+          }
+        >
+          <div className="kd-review-main">
+            <Diffs
+              of={diffs}
+              acts={{ onToggle: toggle, lines: (f) => lines(f.blob ?? "") }}
+              writing={null}
+              notes={[]}
+              file={(f) => ({ folded: isViewed(viewed, f), drafts: [], onOpen: openFile, split })}
+            />
+          </div>
+        </ShellBody>
+      )}
+    </div>
   );
 }
 

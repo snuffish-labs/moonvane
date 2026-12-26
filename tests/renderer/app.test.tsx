@@ -1914,6 +1914,16 @@ describe("what a session's chat asks of the window", () => {
     await screen.findByText("Since my review didn't move: git failed");
   });
 
+  it("goes back to the chat on ⌘L, with the caret in the message box", async () => {
+    await open({ sessions: two });
+    await press("R", { ctrlKey: true, shiftKey: true });
+    const shown = () => document.querySelector(".kd-window-review:not([hidden])") !== null;
+    expect(shown()).toBe(true);
+    await press("l", { ctrlKey: true });
+    expect(shown()).toBe(false);
+    expect(document.activeElement).toBe(await screen.findByRole("textbox", { name: /^Message/ }));
+  });
+
   it("opens the handoff it started from, to read", async () => {
     const file = "/work/a/docs/handoffs/phase-1.md";
     const handoff = { file, phase: 1, tokens: 520, from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21", at: 1 };

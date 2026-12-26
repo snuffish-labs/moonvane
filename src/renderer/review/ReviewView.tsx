@@ -6,17 +6,19 @@ import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState }
 import type { ReviewScope } from "../../main/sessions/review.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { isMac, modKey, windowKey } from "../keys.js";
 import { isSelecting, letGo, useCursor } from "./code-field.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
-import { ReviewBody } from "./panels.js";
 import { backToWriting, commentOnSelection } from "./range.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
+import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
 import { inListOrder } from "./tree.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 
@@ -29,31 +31,9 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "uncommitted", label: "Not committed" },
 ];
 
-/** J K move between hunks, [ ] between files: the cursor goes to the next one in the diffs, which scroll to it. */
-const WALK: Record<string, { to: "change" | "file"; step: 1 | -1 }> = {
-  j: { to: "change", step: 1 },
-  k: { to: "change", step: -1 },
-  "]": { to: "file", step: 1 },
-  "[": { to: "file", step: -1 },
-};
-
-/** What a key does in the review; letters typed in a box are text. */
-function keyOf(e: KeyboardEvent): "viewed" | "filter" | Verdict | (typeof WALK)[string] | null {
-  const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key === "Enter") return e.shiftKey ? "changes" : "approve";
-  if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
-  if (typing(e.target) || mod || e.altKey || e.shiftKey) return null;
-  return e.key.toLowerCase() === "v" ? "viewed" : (WALK[e.key] ?? null);
-}
-
-/** The review's keys, as its foot lists them (board V-Review). */
-const legendOf = (mac: boolean): [string, string][] => [
-  ["J K", "hunk"],
-  ["[ ]", "file"],
-  ["V", "viewed"],
-  [modKey(mac, "P"), "find file"],
-  [modKey(mac, "L"), "chat"],
-];
+/** ⌘↵ approves and ⇧⌘↵ asks for changes, also from a box. */
+const verdictOf = (e: KeyboardEvent): Verdict | null =>
+  (e.metaKey || e.ctrlKey) && e.key === "Enter" ? (e.shiftKey ? "changes" : "approve") : null;
 
 /** The keys that act on selected code, while some is. */
 export const selectionKeys = (mac: boolean): [string, string][] => [
@@ -98,6 +78,8 @@ type ReviewProps = {
   shown?: boolean;
   /** What the session's folder has left to commit and push: with nothing left, the review says so. */
   workLeft?: WorkLeft | undefined;
+  /** ⌘L: back to the session's chat, with the caret in its message box. */
+  onChat: () => void;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
@@ -119,6 +101,7 @@ export function ReviewView(props: ReviewProps) {
     approvalWaiting,
     shown = true,
     workLeft,
+    onChat,
     mac = isMac(),
   } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
@@ -262,7 +245,6 @@ export function ReviewView(props: ReviewProps) {
 
   const diffs = useDiffs(files, viewed);
   const { go, pane, refocus } = diffs;
-  const filter = useRef<HTMLInputElement>(null);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
@@ -281,16 +263,26 @@ export function ReviewView(props: ReviewProps) {
     const file = diffs.fileForV(at);
     if (file) toggle(file);
   };
+  const root = useRef<HTMLElement>(null);
+  const shell = useShell(root, diffs, toggleAt);
   const onKeyDown = (e: KeyboardEvent) => {
     if (letGo(e) || commentOnSelection(e, pane.current, write)) return;
-    const key = keyOf(e);
-    if (!key) return;
+    const verdict = verdictOf(e);
+    if (!verdict) return void shell.onKey(e);
     e.preventDefault();
-    if (key === "viewed") toggleAt(e.target as Element);
-    else if (key === "filter") filter.current?.focus();
-    else if (key === "approve" || key === "changes") finishWithKey(e, key);
-    else diffs.move(key.to, key.step, false);
+    finishWithKey(e, verdict);
   };
+  // On the window: nothing here has the focus as the review opens, and the message box behind it takes no keys.
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (windowKey(e, mac) !== "l" || sheetOpen()) return;
+      e.preventDefault();
+      onChat();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown, mac, onChat]);
 
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
@@ -299,7 +291,13 @@ export function ReviewView(props: ReviewProps) {
   const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
   return (
-    <section className="kd-review" aria-label="Review changes" onKeyDown={onKeyDown}>
+    <section
+      className="kd-review"
+      aria-label="Review changes"
+      ref={root}
+      data-narrow={shell.narrow || undefined}
+      onKeyDown={onKeyDown}
+    >
       <header className="kd-review-bar">
         <h2 className="kd-review-title">Review</h2>
         <fieldset className="kd-review-scopes">
@@ -316,20 +314,7 @@ export function ReviewView(props: ReviewProps) {
             </button>
           ))}
         </fieldset>
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => setSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
+        <LayoutPick split={split} onSplit={setSplit} />
         <span className="kd-review-verdict">
           <Button
             variant="secondary"
@@ -392,62 +377,62 @@ export function ReviewView(props: ReviewProps) {
         </EmptyState>
       )}
       {files.length > 0 && (
-        <ReviewBody
-          files={
-            <FileList
-              files={files}
-              here={diffs.inView.file?.path}
-              isViewed={(f) => isViewed(viewed, f)}
-              isChanged={(f) => isChanged(viewed, f)}
-              onToggleViewed={toggle}
-              onMarkAll={mark}
-              comments={commentsByFile(drafts)}
-              onPick={(f) => go({ path: f.path, line: null })}
-              onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
-              filter={filter}
-              mac={mac}
-            />
-          }
-          filesShown
-          rail={null}
-          railShown={false}
-        >
-          <div className="kd-review-main">
-            <Diffs
-              of={diffs}
-              acts={{
-                onToggle: toggle,
-                onWrite: write,
-                onAdd: (d) => {
-                  setDrafts([...drafts, d]);
-                  write(null);
-                },
-                onDiscard: (d) => {
-                  setDrafts(drafts.filter((x) => x !== d));
-                  refocus();
-                },
-                lines: (f) => lines(sessionId, f.blob ?? ""),
-              }}
-              writing={writing}
-              notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
-              file={(f) => ({
-                folded: isViewed(viewed, f),
-                drafts: drafts.filter((d) => d.path === f.path),
-                revert: revertHunk,
-                onOpen: openFile,
-                split,
-                mac,
-              })}
-            />
-            <footer className="kd-review-legend">
-              {(selecting ? selectionKeys(mac) : legendOf(mac)).map(([keys, what]) => (
-                <span key={what}>
-                  {keys} {what}
-                </span>
-              ))}
-            </footer>
-          </div>
-        </ReviewBody>
+        <>
+          <ShellBody
+            shell={shell}
+            of={diffs}
+            list={
+              <FileList
+                files={files}
+                here={diffs.inView.file?.path}
+                isViewed={(f) => isViewed(viewed, f)}
+                isChanged={(f) => isChanged(viewed, f)}
+                onToggleViewed={toggle}
+                onMarkAll={mark}
+                comments={commentsByFile(drafts)}
+                onPick={(f) => go({ path: f.path, line: null })}
+                onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
+                filter={shell.filter}
+              />
+            }
+          >
+            <div className="kd-review-main">
+              <Diffs
+                of={diffs}
+                acts={{
+                  onToggle: toggle,
+                  onWrite: write,
+                  onAdd: (d) => {
+                    setDrafts([...drafts, d]);
+                    write(null);
+                  },
+                  onDiscard: (d) => {
+                    setDrafts(drafts.filter((x) => x !== d));
+                    refocus();
+                  },
+                  lines: (f) => lines(sessionId, f.blob ?? ""),
+                }}
+                writing={writing}
+                notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
+                file={(f) => ({
+                  folded: isViewed(viewed, f),
+                  drafts: drafts.filter((d) => d.path === f.path),
+                  revert: revertHunk,
+                  onOpen: openFile,
+                  split,
+                  mac,
+                })}
+              />
+            </div>
+          </ShellBody>
+          <KeysFooter
+            hints={
+              selecting
+                ? selectionKeys(mac).map(([k, what]): KeyHint => [[k], what])
+                : [...shellKeys(mac), [[modKey(mac, "L")], "chat"]]
+            }
+          />
+        </>
       )}
     </section>
   );

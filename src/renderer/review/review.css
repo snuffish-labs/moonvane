@@ -15,7 +15,7 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--rule) solid var(--line);
 }
 
 /* The segmented control of DESIGN.md: one edge around the scopes, the chosen one filled. */
@@ -24,7 +24,7 @@
   margin: 0;
   padding: 0;
   min-inline-size: 0;
-  border: 1px solid var(--line-control);
+  border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
   overflow: hidden;
 }
@@ -85,7 +85,7 @@
   flex-direction: column;
   width: var(--files-width);
   box-sizing: border-box;
-  border-right: 1px solid var(--line);
+  border-right: var(--rule) solid var(--line);
 }
 .kd-review-files-head {
   display: flex;
@@ -130,7 +130,7 @@
   gap: var(--space-2);
   height: var(--control-md);
   padding: 0 var(--space-2);
-  border: 1px solid var(--line-control);
+  border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
   background: var(--surface-raised);
 }
@@ -156,20 +156,16 @@
   min-height: 0;
   overflow-y: auto;
 }
-.kd-review-files-foot,
-.kd-review-legend {
+.kd-review-files-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1);
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--rule) solid var(--line);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-review-files-foot {
-  gap: var(--space-1);
 }
 .kd-review-files-foot button {
   padding: 0;
@@ -262,7 +258,7 @@
 .kd-review-file {
   --file-head: calc(var(--control-md) + 2 * var(--space-2));
   margin-bottom: var(--space-4);
-  border: 1px solid var(--line);
+  border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
 }
 /* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out. It
@@ -281,7 +277,7 @@
 }
 /* A rule under it, so a line pinned beneath it doesn't run into it; a folded file's header has the file's edge there. */
 .kd-review-file-head:not(:last-child) {
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--rule) solid var(--line);
 }
 /* What a key walks to or the focus lands on comes to rest under the stuck header, not behind it. */
 .kd-review-file-head ~ *,
@@ -367,6 +363,7 @@
   font: var(--text-xs) / var(--diff-head) var(--font-mono);
 }
 .kd-review-files-foot button:focus-visible,
+.kd-review-diffs:focus-visible,
 .kd-review-file:focus-visible,
 .kd-review-hunk-head:focus-visible {
   outline: var(--focus-width) solid var(--focus);
@@ -400,8 +397,10 @@
   text-align: left;
   cursor: pointer;
 }
+/* On --surface-high the accent falls under AA in Latte. */
 .kd-review-gap:hover {
   background: var(--surface-high);
+  color: var(--fg);
 }
 .kd-review-gap:disabled {
   color: var(--fg-2);
@@ -688,7 +687,7 @@
 .kd-review-input {
   min-height: calc(var(--diff-row) * 3);
   padding: var(--space-2);
-  border: 1px solid var(--line-control);
+  border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
   background: var(--surface);
   color: var(--fg);
@@ -704,19 +703,6 @@
   box-sizing: border-box;
   min-height: calc(var(--control-md) * 2);
   font-size: var(--text-base);
-}
-
-.kd-review-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--line);
-}
-.kd-review-foot .kd-review-error {
-  flex-basis: 100%;
-  padding: 0;
 }
 
 /* Split: old on the left, new on the right, half the width each. Long lines wrap rather than scroll, so both sides of
@@ -750,7 +736,7 @@
 }
 .kd-review-hunk[data-split] .kd-review-row + .kd-review-row,
 .kd-review-hunk[data-split] .kd-review-empty + .kd-review-row {
-  border-left: 1px solid var(--line);
+  border-left: var(--rule) solid var(--line);
 }
 .kd-review-empty {
   background: var(--surface);
@@ -767,7 +753,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--rule) solid var(--line);
 }
 .kd-review-thread {
   display: flex;
@@ -857,29 +843,54 @@
   overflow-wrap: anywhere;
 }
 
-/* Below 960px the session Review stacks its file list above the diffs so neither column overflows. */
-@media (max-width: 959px) {
-  .kd-review-body {
-    flex-direction: column;
-  }
-  .kd-review-files {
-    width: auto;
-    max-height: 40%;
-    border-right: 0;
-    border-bottom: var(--rule) solid var(--line);
-  }
-  .kd-review-divider {
-    display: none;
-  }
-  /* Under the list the diffs still scroll inside the review, rather than run out of the window. */
-  .kd-review-main {
-    min-height: 0;
-  }
-  .kd-review-verdict {
-    margin-left: 0;
-  }
+/* Below 960px or in a narrow pane (board F-Narrow-pr) a review is one column: the file list opens over the diffs from a
+   bar above them. */
+[data-narrow] .kd-review-divider {
+  display: none;
 }
-
+[data-narrow] .kd-review-body {
+  position: relative;
+  flex-direction: column;
+}
+/* The diffs still scroll inside the review, rather than run out of the window. */
+[data-narrow] .kd-review-main {
+  min-height: 0;
+}
+[data-narrow] .kd-review-verdict {
+  margin-left: 0;
+}
+.kd-review-narrow-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-review-narrow-count {
+  margin-right: auto;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+/* The file heads, which stick, are raised among the diffs alone, so the list opens over them. A layer higher, it
+   would hide the leader's panel. */
+[data-narrow] .kd-review-diffs {
+  isolation: isolate;
+}
+.kd-review-list-over {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: var(--z-raised);
+  display: flex;
+  max-width: 100%;
+  background: var(--surface);
+}
+.kd-review-list-over > .kd-review-files {
+  width: var(--review-files);
+  max-height: none;
+  border-right: var(--rule) solid var(--line);
+  border-bottom: 0;
+}
 /* Sticky scroll (RX14): the declarations around the top line, on a line of their own just under the stuck header. It
    hangs off the header, out of the flow, so showing it moves no lines. */
 .kd-review-sticky-scroll {

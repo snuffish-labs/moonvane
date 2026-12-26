@@ -172,12 +172,15 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
 | Home / End | Go to the file list's first or last row |
 | ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list |
+| / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears |
+| ⌘B | Hide or show the file tree |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) |
+| ⌘L | Go to the chat's message box, in a session's Review |
 | ⌘↵ | Approve the changes, in a session's Review |
 | ⇧⌘↵ | Request changes, in a session's Review |
 
@@ -192,10 +195,8 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
 | ↵ | Comment on the selection or the cursor's line |
-| / | Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
 | C | Turn Claude's answer in that box into your comment on the lines |
-| ⌘B | Hide or show the file tree |
 | ⌘\ | Hide or show the context rail |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests; in zen mode, out of it first |

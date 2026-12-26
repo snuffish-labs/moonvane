@@ -10,6 +10,7 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
     shortcuts: [
       "Surface: Leave comment or edit mode",
       "DevOps: Leave the work item for what it was opened from",
+      "Review: Go to the chat's message box, in a session's Review",
       "Review: Back to the pull requests; in zen mode, out of it first",
     ],
     why: "The way back out of a feature. The feature itself is listed.",

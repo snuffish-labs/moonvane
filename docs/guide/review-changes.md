@@ -9,7 +9,7 @@ so the folder must be a git repository.
 ## Open it
 
 Press ⇧⌘R in a session, or **Review this turn** on an approval card in the chat, which opens it on This turn. Press
-⇧⌘R again to go back to the chat.
+⇧⌘R again to go back to the chat, or ⌘L to go back and write a message.
 
 ## Pick what to compare
 
@@ -49,11 +49,13 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    The list counts how many you have viewed. Generated files, such as migrations
    and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
-   To find a file, press ⌘P and type a part of its name, the first letters of its words (`uhp` finds
+   To find a file, press / or ⌘P and type a part of its name, the first letters of its words (`uhp` finds
    `UpdateHarvestParameters`) or a part of its folder. The letters found are underlined, and the box says how many files
    match. ↵ goes to the first one, ↓ into the list, and Esc clears the box.
    Press **Hide viewed** under the list to see only what is left, and **Fold all** or **Unfold all** to fold or open every
    folder. Drag the list's edge to make it wider or narrower; a double-click puts it back.
+   Press ⌘B to hide the list, and again to show it. In a narrow window or pane it is hidden: press **Files** above the
+   diffs, or ⌘B, to open it over them.
 2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It
    folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. The
    marks are still there after a restart, for the 50 sessions you marked files in last. In the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
@@ -63,7 +65,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    the file in the diffs, and V marks the file or everything in the folder. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
-3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
+3. Switch between **Unified** and **Split** at the top to read the diff one way or side by side. Long lines wrap at the pane's
    edge; press W in a file, or its **Wrap**, to unwrap it and scroll sideways instead.
    [Settings › Code and diffs](change-settings.md#change-how-code-shows-in-reviews) says how every review opens.
 4. Look at the strip at the diffs' right edge to see what lies further down the file: its changes and your drafts, with
@@ -116,7 +118,7 @@ git's index, and fails if the file no longer matches the hunk.
 
 A [cloud session](run-work-in-the-cloud.md) that has pushed has **Review** in its view, and ⇧⌘R opens it
 too. It shows what the session's branch changed since it left the branch it started from, as GitHub had it when
-MoonVane last read it. The file list, the viewed marks, **Unified** and **Split**, and J, K, [, ], V and ⌘P work as
+MoonVane last read it. The file list, the viewed marks, **Unified** and **Split**, and J, K, [, ], V, / and ⌘B work as
 above.
 
 This review only reads. It takes no comments, because you write to a cloud session on claude.ai, and it has no

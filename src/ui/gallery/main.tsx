@@ -1194,6 +1194,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">REVIEW TAB</h2>
       <div className="gallery-review">
         <ReviewView
+          onChat={() => undefined}
           sessionId="1"
           link="9f2c41d7"
           diff={() => Promise.resolve(changes)}

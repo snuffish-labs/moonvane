@@ -37,6 +37,8 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     },
     { keys: "Home / End", name: "Go to the file list's first or last row" },
     { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
+    { keys: "/", name: "Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears" },
+    { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
     {
       keys: "C",
       name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
@@ -49,6 +51,7 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
       keys: modKey(mac, "P"),
       name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
     },
+    { keys: modKey(mac, "L"), name: "Go to the chat's message box, in a session's Review" },
     { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
     { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },
   ];
@@ -58,13 +61,11 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     { keys: "E", name: "Edit the suggestion before you add it" },
     { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
     { keys: "↵", name: "Comment on the selection or the cursor's line" },
-    { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
     {
       keys: modKey(mac, "L"),
       name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
     },
     { keys: "C", name: "Turn Claude's answer in that box into your comment on the lines" },
-    { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
     { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
     {
       keys: modKey(mac, "↵", true),

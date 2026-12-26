@@ -29,11 +29,18 @@ show no list, so they are still those of
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
 boards on those three.
 
+`V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
+[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
+the foot. In a narrow window both open their file list as `F-Narrow-pr` does. The `FT-*` boards of a session are older: their
+filter says ⌘P.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
 *Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
 boards, which are older.
+
+`F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and

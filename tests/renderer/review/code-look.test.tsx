@@ -30,6 +30,7 @@ const reads = { diff: () => Promise.resolve(files), lines: () => Promise.resolve
 const review = (look: Partial<CodeLook>) => (
   <CodeLooks value={{ ...codeLookOf(DEFAULT_SETTINGS), ...look }}>
     <ReviewView
+      onChat={() => undefined}
       {...reads}
       {...{ revert: refused, open: refused, reviewed: refused }}
       sessionId="look"

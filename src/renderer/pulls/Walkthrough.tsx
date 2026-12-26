@@ -44,8 +44,6 @@ type Props = {
   suggested: ReadonlySet<string>;
   /** How many comments are on each file, by path: your drafts and the open threads. */
   comments: ReadonlyMap<string, number>;
-  split: boolean;
-  onSplit: (split: boolean) => void;
   /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
   narrowed: { label: string; onAll: () => void } | null;
   /** A click on a file: go to it in the diffs. */
@@ -65,7 +63,7 @@ type Props = {
 export function Walkthrough(props: Props) {
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, asked, ask, openFile } = props;
+  const { suggested, comments, narrowed, onPick, chapter, asked, ask, openFile } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
@@ -161,20 +159,6 @@ export function Walkthrough(props: Props) {
         }}
       />
       <div className="kd-pull-walk-foot">
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => onSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
           Open in Azure DevOps ↗
         </a>
