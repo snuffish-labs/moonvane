@@ -11,6 +11,7 @@ import "../chat/chat.css";
 import "../chat/proposal.css";
 import "./panel-page.css";
 import "./panel.css";
+import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { counted, type Entry } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
@@ -23,12 +24,39 @@ import { Panel } from "./Panel.js";
 function App() {
   const [queue, setQueue] = useState<readonly Entry[]>([]);
   const [sessions, setSessions] = useState<readonly SessionInfo[]>([]);
+  const [plans, setPlans] = useState<ReadonlyMap<string, PlanView>>(new Map());
   const [problem, setProblem] = useState("");
   useEffect(() => bridge().needsYou.onQueue(setQueue), []);
   useEffect(() => bridge().sessions(setSessions), []);
+  const idsKey = sessions
+    .map((s) => s.id)
+    .sort()
+    .join(" ");
+  useEffect(() => {
+    const watched = idsKey === "" ? [] : idsKey.split(" ");
+    const stops = watched.map((id) =>
+      bridge().plan.watch(id, (view) =>
+        setPlans((now) => {
+          const next = new Map(now);
+          if (view) next.set(id, view);
+          else next.delete(id);
+          return next;
+        }),
+      ),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [idsKey]);
   const sessionOf = (id: string) => {
     const info = sessions.find((s) => s.id === id);
-    return info ? { name: nameOf(info), cwd: shortPath(info.cwd) } : undefined;
+    if (!info) return undefined;
+    const plan = plans.get(id);
+    return {
+      name: plan ? (plan.title ?? plan.file) : nameOf(info),
+      cwd: shortPath(info.cwd),
+      inPlan: plan !== undefined,
+    };
   };
   return (
     <Panel

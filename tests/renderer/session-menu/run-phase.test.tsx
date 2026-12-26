@@ -89,7 +89,7 @@ describe("Run a phase", () => {
     await waitFor(() => expect(runButton().disabled).toBe(false));
     fireEvent.click(radio(/^A new session/));
     press("o");
-    expect(run).toHaveBeenLastCalledWith(null, "new", undefined);
+    expect(run).toHaveBeenLastCalledWith(null, "new", true);
     await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 
@@ -120,7 +120,7 @@ describe("Run a phase", () => {
     press("Enter", { ctrlKey: true });
     expect(run).not.toHaveBeenCalled();
     press("o");
-    expect(run).toHaveBeenCalledWith(null, "this", undefined);
+    expect(run).toHaveBeenCalledWith(null, "this", true);
   });
 
   it("stays open and says why when the plans can't be read or one can't run", async () => {

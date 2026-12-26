@@ -287,6 +287,7 @@ export function ChatColumn(props: ChatColumnProps) {
             onKeep={() => {
               putAway();
               if (phase.plan !== null) props.onClosePlanDone?.();
+              else void props.onLeavePaused?.();
             }}
             onCompact={() => {
               putAway();

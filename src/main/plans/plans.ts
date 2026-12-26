@@ -549,14 +549,15 @@ export class Plans {
       throw new Error("MoonVane runs only a plan it listed or one you pick.");
     const file = listed === null ? await this.#deps.pickPlan(folder) : String(listed);
     if (!file) return null;
-    const effectiveCommit = commitEachPhase ?? this.#runs.find((r) => r.file === file)?.commitEachPhase;
-    const { phase, name, message } = await this.#nextPhase(file, folder, effectiveCommit);
+    const existing = this.#runs.find((r) => r.file === file)?.commitEachPhase;
+    const recordCommit = commitEachPhase ?? (listed === null && existing === undefined ? true : undefined);
+    const { phase, name, message } = await this.#nextPhase(file, folder, recordCommit ?? existing);
     if (joined) {
-      await this.#join(joined.id, file, folder, phase, name, message, commitEachPhase);
+      await this.#join(joined.id, file, folder, phase, name, message, recordCommit);
       return { id: joined.id, message };
     }
     const start = () => this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
-    return { id: await this.#runInNew(start, file, folder, phase, name, commitEachPhase), message };
+    return { id: await this.#runInNew(start, file, folder, phase, name, recordCommit), message };
   }
 
   /** The folder's plans with a phase left to do (`plan:open`), its default ones first, then the last changed. */
@@ -628,11 +629,14 @@ export class Plans {
     }
   }
 
-  /** Dismisses the paused-on-relaunch prompt for session `id` for this launch (`plan:leave-paused`, PL4). */
+  /** Dismisses the paused-on-relaunch prompt or Ask handoff need for session `id` (`plan:leave-paused`, PL4/PL8). */
   leavePaused(id: unknown): void {
     if (typeof id !== "string") throw new Error("A session id must be a string");
     const running = this.#running.get(id);
-    if (!running?.paused) return;
+    if (!running?.paused) {
+      if (this.#needs.get(id)?.state === "handoff") this.#clearNeed(id);
+      return;
+    }
     delete running.paused;
     this.#clearNeed(id);
     this.#push(running.run.file);
@@ -809,7 +813,7 @@ export class Plans {
   turnStarted(id: string): void {
     this.#interrupted.delete(id);
     this.#busy.add(id);
-    if (this.#needs.get(id)?.state !== "handoff") this.#clearNeed(id);
+    this.#clearNeed(id);
   }
 
   /** Updates how many user messages are queued behind the current turn for session `id`. */
@@ -861,7 +865,7 @@ export class Plans {
     const waiting = this.#takeWait(id);
     if (waiting) {
       if (waiting.holding) this.#pushSession(id);
-      this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${error}`);
+      this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${sentence(error)}`);
       return;
     }
     const running = this.#running.get(id);
@@ -1721,8 +1725,24 @@ export class Plans {
     const savedChanged = this.#remapRuns(file, prev, plan.phases);
     this.#remapPhaseStates(file, prev, plan.phases);
     this.#remapDoneCards(file, prev, plan.phases);
+    this.#remapNeeds(file, plan);
     if (savedChanged) void this.#save();
     return located;
+  }
+
+  #remapNeeds(file: string, plan: Plan): void {
+    let changed = false;
+    for (const [id, running] of this.#running) {
+      if (running.run.file !== file) continue;
+      const need = this.#needs.get(id);
+      if (!need) continue;
+      const title = plan.title ?? relative(running.run.cwd, running.run.file);
+      const phases = plan.phases.length;
+      if (need.plan === title && need.phase === running.phase && need.phases === phases) continue;
+      this.#needs.set(id, { ...need, plan: title, phase: running.phase, phases });
+      changed = true;
+    }
+    if (changed) this.#deps.onNeedsChanged?.(this.needs(), true);
   }
 
   #remapRuns(file: string, prev: readonly PlanPhase[] | null, after: readonly PlanPhase[]): boolean {
@@ -1822,9 +1842,9 @@ export class Plans {
     now: PlanPhase | null | undefined,
   ): void {
     if (plan) this.#replan(id, shrank);
-    if (now && this.#needs.get(id)?.state === "handoff") {
+    if (this.#needs.get(id)?.state === "handoff") {
       const view = this.#view(id);
-      if (!now.done || (view && finished(view, now.number) !== null)) this.#clearNeed(id);
+      if (!now || !now.done || (view && finished(view, now.number) !== null)) this.#clearNeed(id);
     }
     // Only a phase present now and not already done before can end: a half-written file can read without it.
     if (!now?.done || wasDone || this.#lost(id, running) || this.#isStopped(id)) return;
@@ -1951,7 +1971,11 @@ export class Plans {
     const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
     const done = view !== null && own !== null && finished(view, own.number) !== null;
-    if (!done) this.#setNeed(id, "stopped", `${error} Open the phase to continue or hand off.`);
+    this.#setNeed(
+      id,
+      "stopped",
+      done ? `${error} Open the plan to check the final phase.` : `${error} Open the phase to continue or hand off.`,
+    );
     const phaseEnd = this.#deps.phaseEnd();
     if (phaseEnd === "off" || state.advanced || (phaseEnd === "ask" ? done : last)) return;
     state.advanced = true;
@@ -2085,33 +2109,27 @@ export class Plans {
     const label = name ? `Phase ${phase} (${name})` : `Phase ${phase}`;
     const target = next ? `to start Phase ${next.number}` : "to continue";
     this.#setNeed(id, "handoff", `${label} is done on Ask. Review the handoff ${target}.`, {
-      ...(next ? { nextPhase: next.number } : {}),
       quiet: this.#lookingAt === id,
     });
   }
 
   /** Surfaces a finished plan whose final test run failed in Needs you, and clears it if tests pass (PL8). */
   #syncDoneNeed(id: string, view: PlanView, done: PhaseDone): void {
-    if (done.plan !== null && done.tests?.result === "failed") {
-      const total = view.phases.length;
-      const count = done.tests.count;
-      const detail = count !== null && count > 0 ? ` (${count} ${count === 1 ? "failure" : "failures"})` : "";
-      this.#setNeed(
-        id,
-        "tests-failed",
-        `All ${total} ${total === 1 ? "phase" : "phases"} finished, but the final test run failed${detail}.`,
-      );
+    if (done.plan === null || done.tests?.result !== "failed" || this.#lookingAt === id) {
+      if (this.#needs.get(id)?.state === "tests-failed") this.#clearNeed(id);
       return;
     }
-    if (this.#needs.get(id)?.state === "tests-failed") this.#clearNeed(id);
+    const total = view.phases.length;
+    const count = done.tests.count;
+    const detail = count !== null && count > 0 ? ` (${count} ${count === 1 ? "failure" : "failures"})` : "";
+    this.#setNeed(
+      id,
+      "tests-failed",
+      `All ${total} ${total === 1 ? "phase" : "phases"} finished, but the final test run failed${detail}.`,
+    );
   }
 
-  #setNeed(
-    id: string,
-    state: PlanNeed["state"],
-    message: string,
-    opts?: { nextPhase?: number; quiet?: boolean },
-  ): void {
+  #setNeed(id: string, state: PlanNeed["state"], message: string, opts?: { quiet?: boolean }): void {
     const running = this.#running.get(id);
     const view = this.#view(id);
     if (!running || !view) return;
@@ -2123,8 +2141,6 @@ export class Plans {
       state,
       phase: own?.number ?? running.phase,
       phases: view.phases.length,
-      phaseName: own?.name ?? running.name,
-      ...(opts?.nextPhase === undefined ? {} : { nextPhase: opts.nextPhase }),
       message,
       at: Date.now(),
     });

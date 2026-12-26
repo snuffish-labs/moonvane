@@ -222,6 +222,10 @@ the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` 
 2026-12-26 ([#1839](https://github.com/snuffish-labs/moonvane/issues/1839)), and `Not-back-all` the same with the whole list
 open. Both are taken from the build.
 
+`PL7-plan-trust` shows the folder trust approval card inside a plan session, with the note explaining that trusting
+carries across all phases of the plan, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1911](https://github.com/snuffish-labs/moonvane/issues/1911).
+
 `PL8-needs-you-plans` shows plan stops, Ask handoffs and finished plans with failed final tests in Needs you under the
 Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1912](https://github.com/snuffish-labs/moonvane/issues/1912).

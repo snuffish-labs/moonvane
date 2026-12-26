@@ -2254,7 +2254,13 @@ function App({ views }: { views: SessionViews }) {
   // What follows a phase's end (HO4b), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
   phaseNext.current = (next) =>
-    afterPhase(next, { views, handOff, started, notice: setNotice, viewing: (id) => session === id });
+    afterPhase(next, {
+      views,
+      handOff,
+      started,
+      notice: setNotice,
+      viewing: (id) => session === id && !covered && overlay === null && document.hasFocus(),
+    });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
   const handoffAt = useHandoffAt(plan !== null, setNotice);

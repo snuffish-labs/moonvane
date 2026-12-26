@@ -1349,8 +1349,6 @@ describe("plan items in Needs you (PL8)", () => {
     state: "handoff",
     phase: 2,
     phases: 4,
-    phaseName: "Checkout screens",
-    nextPhase: 3,
     message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
     at: NOW - 120_000,
   });
@@ -1361,7 +1359,6 @@ describe("plan items in Needs you (PL8)", () => {
     state: "stopped",
     phase: 1,
     phases: 3,
-    phaseName: "Invoices",
     message: "Claude stopped halfway: context limit reached. Open the phase to continue or hand off.",
     at: NOW - 360_000,
   });
@@ -1372,7 +1369,6 @@ describe("plan items in Needs you (PL8)", () => {
     state: "tests-failed",
     phase: 3,
     phases: 3,
-    phaseName: "Exports",
     message: "All 3 phases finished, but the final test run failed (2 failures).",
     at: NOW - 660_000,
   });

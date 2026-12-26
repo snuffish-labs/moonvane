@@ -50,8 +50,6 @@ export type PlanNeed = {
   state: "handoff" | "stopped" | "tests-failed";
   phase: number;
   phases: number;
-  phaseName: string | null;
-  nextPhase?: number;
   message: string;
   at: number;
 };

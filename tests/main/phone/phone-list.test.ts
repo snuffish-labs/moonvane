@@ -167,8 +167,6 @@ it("leaves to the computer what isn't one answer, or comes from no session", () 
         state: "handoff",
         phase: 2,
         phases: 3,
-        phaseName: "Checkout screens",
-        nextPhase: 3,
         message: "Phase 2 is done on Ask.",
         at: 1,
       },

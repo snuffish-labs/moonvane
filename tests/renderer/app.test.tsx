@@ -700,7 +700,7 @@ describe("starting a session", () => {
     const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { run } });
     await runPhase("Session b", "A new session");
-    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null, undefined);
+    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null, true);
     await w.list([...two, info("c", { state: "stopped" })]);
     await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
   });
@@ -1649,7 +1649,7 @@ describe("a row's menu", () => {
     const runIn = vi.fn(async (id: string) => ({ id, message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { runIn } });
     await runPhase("Session b", "This session");
-    expect(runIn).toHaveBeenCalledWith("b", null, undefined);
+    expect(runIn).toHaveBeenCalledWith("b", null, true);
     await waitFor(() => expect(front()).toBe("Session b"));
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do phase 1" }]));
     expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();

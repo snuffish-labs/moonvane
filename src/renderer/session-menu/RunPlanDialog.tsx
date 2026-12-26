@@ -78,6 +78,14 @@ export function RunPlanDialog(props: {
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
             <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
+            {plan.missingHandoff && (
+              <p className="kd-run-phase-warn" role="note">
+                Phase {plan.missingHandoff.phase}
+                {plan.missingHandoff.name ? ` (${plan.missingHandoff.name})` : ""} has no handoff saved yet. Starting
+                Phase {plan.next.number} from here skips its decisions; open Phase {plan.missingHandoff.phase}&apos;s
+                session to write its handoff first.
+              </p>
+            )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}

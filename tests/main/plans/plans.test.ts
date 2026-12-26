@@ -1375,7 +1375,7 @@ describe("Plans", () => {
       expect(failed.phaseNexts[0]).toEqual({
         from: "1",
         step: "failed",
-        error: "The turn failed before the handoff could be written: API overloaded",
+        error: "The turn failed before the handoff could be written: API overloaded.",
         file: null,
       });
       await failed.cleanup();
@@ -2587,7 +2587,6 @@ describe("Plans", () => {
           state: "handoff",
           phase: 2,
           phases: 3,
-          nextPhase: 3,
           message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
         },
       ]);
@@ -2766,6 +2765,66 @@ describe("Plans", () => {
       ]);
       await hAutoFail.cleanup();
     });
+
+    it("remaps plan needs on edits, clears handoff on leavePaused or new turn, and skips tests-failed while viewing", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.plans.calledDone("1");
+      await h.untilPhaseNexts(1);
+      expect(h.plans.needs()).toMatchObject([{ sessionId: "1", plan: "Checkout rewrite", phase: 2, phases: 3 }]);
+
+      // Renaming the plan and inserting an earlier phase remaps the active need.
+      const shifted = `# Checkout v2\n\n## 1. Prep\n- [x] Ready\n\n## 2. Payment service\n- [x] Done\n\n## 3. Checkout screens\n- [x] Cart\n- [x] Pay\n\n## 4. Ship it\n- [ ] Release notes\n`;
+      writeFileSync(h.plan, shifted);
+      await vi.waitFor(() =>
+        expect(h.plans.needs()).toMatchObject([{ sessionId: "1", plan: "Checkout v2", phase: 3, phases: 4 }]),
+      );
+
+      // Dismissing via Keep going here (leavePaused) clears the Ask handoff need.
+      h.plans.leavePaused("1");
+      expect(h.plans.needs()).toEqual([]);
+      await h.cleanup();
+
+      // Starting a follow-up turn (e.g. Compact instead) also clears an Ask handoff need.
+      const hTurn = makeHarness({ phaseEnd: "ask" });
+      await hTurn.plans.run({ cwd: hTurn.cwd });
+      await hTurn.learn("1", CLAUDE);
+      writeFileSync(hTurn.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await hTurn.plans.calledDone("1");
+      await hTurn.untilPhaseNexts(1);
+      expect(hTurn.plans.needs()).toMatchObject([{ sessionId: "1", state: "handoff" }]);
+      hTurn.plans.turnStarted("1");
+      expect(hTurn.plans.needs()).toEqual([]);
+      await hTurn.cleanup();
+
+      // When already viewing the session, failed final tests do not raise a Needs you alert.
+      const hViewed = makeHarness({
+        phaseEnd: "auto",
+        check: async () => ({
+          branch: "main",
+          commit: "abc1234",
+          uncommitted: 0,
+          tokens: 100_000,
+          tests: { command: "npm test", result: "failed", count: 1, at: Date.now() },
+          pull: null,
+        }),
+      });
+      await hViewed.plans.run({ cwd: hViewed.cwd });
+      await hViewed.learn("1", CLAUDE);
+      hViewed.plans.lookingAt("1");
+      writeFileSync(
+        hViewed.plan,
+        PLAN.replace("[ ] Cart", "[x] Cart")
+          .replace("[ ] Pay", "[x] Pay")
+          .replace("[ ] Release notes", "[x] Release notes"),
+      );
+      await hViewed.plans.calledDone("1");
+      await hViewed.untilPhaseDones(1);
+      expect(hViewed.plans.needs()).toEqual([]);
+      await hViewed.cleanup();
+    });
   });
 
   describe("phase commit choice (PL9)", () => {
@@ -2815,6 +2874,12 @@ describe("Plans", () => {
       const leaveNext = await hLeave.plans.startHandoff(leaveWritten.file, null, null);
       expect(leaveNext.message).toContain("leave your changes uncommitted");
       await hLeave.cleanup();
+
+      // Picking a brand-new plan via OS file picker (file: null) defaults commitEachPhase to true.
+      const hPick = makeHarness({ phaseEnd: "ask", pickPlan: async () => hPick.plan });
+      const picked = await hPick.plans.run({ cwd: hPick.cwd, file: null });
+      expect(picked?.message).toContain("commit this phase's own changes locally");
+      await hPick.cleanup();
     });
   });
 });

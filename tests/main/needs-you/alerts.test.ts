@@ -818,8 +818,6 @@ describe("a cloud session that asks you on its pull request", () => {
       state: "handoff" as const,
       phase: 2,
       phases: 4,
-      phaseName: "Checkout screens",
-      nextPhase: 3,
       message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
       at: 1000,
     };
@@ -865,8 +863,6 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
       state: "handoff",
       phase: 2,
       phases: 4,
-      phaseName: "Checkout screens",
-      nextPhase: 3,
       message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
       at: 1,
     }),

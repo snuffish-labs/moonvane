@@ -463,7 +463,10 @@ const plans = new Plans({
   folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
   yourPulls: () => yourPulls(),
   phaseEnd: () => settingsStore.current.phaseEnd,
-  onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPlanChanged: (id, view) => {
+    win?.webContents.send(PLAN_CHANGED, id, view);
+    alerts.refreshTray();
+  },
   onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
   onPlanTrusted: (id) => {
     if (sessions) sendTrusted(sessions, id);

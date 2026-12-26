@@ -33,7 +33,6 @@ export function RunPhase(props: {
   const [file, setFile] = useState<string | null>(null);
   const [picked, setPicked] = useState<RunPlace>("this");
   const [commitEachPhase, setCommitEachPhase] = useState(true);
-  const [commitTouched, setCommitTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -47,7 +46,6 @@ export function RunPhase(props: {
         setPlans(found);
         setFile(found[0]?.file ?? null);
         setCommitEachPhase(found[0]?.commitEachPhase ?? true);
-        setCommitTouched(false);
       },
       (err: unknown) => {
         setPlans([]);
@@ -64,19 +62,13 @@ export function RunPhase(props: {
     setFile(nextFile);
     const nextPlan = plans?.find((p) => p.file === nextFile);
     setCommitEachPhase(nextPlan?.commitEachPhase ?? true);
-    setCommitTouched(false);
-  };
-
-  const pickCommit = (nextCommit: boolean) => {
-    setCommitEachPhase(nextCommit);
-    setCommitTouched(true);
   };
 
   const start = (from: string | null) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    run(from, where, from === null && !commitTouched ? undefined : commitEachPhase).then(
+    run(from, where, commitEachPhase).then(
       (ran) => (ran ? onClose() : setBusy(false)),
       (err: unknown) => {
         setBusy(false);
@@ -158,7 +150,7 @@ export function RunPhase(props: {
               </div>
             </section>
             <RunIn session={{ context, whyNot }} folder={folder} where={where} disabled={busy} set={setPicked} />
-            <CommitChoice value={commitEachPhase} disabled={busy} set={pickCommit} />
+            <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
             {plan?.missingHandoff && (
               <p className="kd-run-phase-warn" role="note">
                 Phase {plan.missingHandoff.phase}
