@@ -844,7 +844,7 @@ describe("Sessions", () => {
     expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
   });
 
-  it("has it saved as Claude's turn starts and ends in a session a coordinator started, and in no other", async () => {
+  it("has it saved as Claude's turn starts and ends in a coordinator and a session one started, and in no other", async () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     last().ready();
@@ -853,17 +853,24 @@ describe("Sessions", () => {
     const lane = sessions.startFor("1", "/work/b", "#4211", "Fix it.");
     last().ready();
     await lane;
+    // The coordinator itself: its turn, with a card of its own open, can be cut off too.
+    expect(sessions.open().map((s) => s.cut)).toEqual([true, false]);
     /** What a save has when main is told of a change, and null when it isn't told. */
     const saves = (type: string) => {
       const before = lists.length;
       last().emit("message", { type });
       return lists.length === before ? null : sessions.open().map((s) => s.cut);
     };
-    expect(saves("work")).toEqual([false, true]);
-    expect(saves("idle")).toEqual([false, false]);
+    expect(saves("work")).toEqual([true, true]);
+    expect(saves("idle")).toEqual([true, false]);
     // A command of yours.
     saves("turn");
     expect(sessions.open()[1]?.cut).toBe(false);
+    const yours = sessions.start("/work/c", null);
+    last().ready();
+    await yours;
+    last().emit("message", { type: "work" });
+    expect(sessions.open()[2]?.cut).toBe(false);
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {

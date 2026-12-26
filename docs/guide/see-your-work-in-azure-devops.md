@@ -97,7 +97,8 @@ a session with the log, and O opens the log in Azure DevOps. If a session is alr
 When someone waits for your answer, their comment stands over the field where you write it. **Not now** (X) sets it aside.
 
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
-item again. To change anything but the discussion, press **Open in Azure DevOps**.
+item again. You can [reply](#reply-to-your-team), [move it](#move-a-work-item) and [edit its text](#edit-a-work-item) here.
+To change anything else, such as who has it, press **Open in Azure DevOps**.
 
 ## Reply to your team
 
