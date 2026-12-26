@@ -3,10 +3,12 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
+import { fileMenu } from "../review/menus.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 import type { Asked } from "../review/tree-focus.js";
 
@@ -52,6 +54,8 @@ type Props = {
   chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
+  /** Opens a file in the editor; undefined without a checkout of the repository. */
+  openFile: ((path: string, line: number | null) => void) | undefined;
 };
 
 /**
@@ -61,7 +65,7 @@ type Props = {
 export function Walkthrough(props: Props) {
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, asked, ask } = props;
+  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, asked, ask, openFile } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
@@ -129,6 +133,20 @@ export function Walkthrough(props: Props) {
           comments={comments}
           asked={asked}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
+          around={(f, row) => (
+            <ContextMenu
+              className="kd-file-menu"
+              top={{ kind: "none", label: f.path }}
+              groups={fileMenu(f, {
+                viewed: isViewed(f),
+                onOpen: openFile ? () => openFile(f.path, null) : undefined,
+                onCopy: () => void navigator.clipboard?.writeText(f.path),
+                onToggleViewed: () => onToggle(f),
+              })}
+            >
+              {row}
+            </ContextMenu>
+          )}
         />
         <NoMatch filter={filter} />
         {filter.matches.length > 0 && rows.length === 0 && (

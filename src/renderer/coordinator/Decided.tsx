@@ -2,19 +2,25 @@
 // what it told which session, your word for it, and Take back, which only you can press.
 
 import type { UIMessage } from "@tanstack/ai";
-import { type Ref, useEffect, useRef } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import type { Decided as Decision, Since, TakenBack } from "../../shared/decided.js";
+import type { AtWork, Decided as Decision, ItsTurn, Since, TakenBack } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { layerOpen } from "../../ui/sheet-open.js";
+import { UNREAD_MS, useSingleKey } from "../chat/answer-key.js";
 import { answerLine, wordLine } from "../chat/said.js";
 import { decisionsIn } from "../chat/turn-steps.js";
+import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
+import { pressed, typing } from "../keys.js";
 import { counted, nameOf } from "../window/sessions.js";
 import "./decided.css";
 
 type Taken = Decision & { back: TakenBack };
+
+/** The decision you want to take back, and what its session does with it. */
+export type Asked = AtWork & { decision: string };
 
 /** What the session did since it got the message, and what to do about it; "" until it is counted. */
 function sinceWords(since: Since | null | undefined): string {
@@ -31,11 +37,15 @@ function sinceWords(since: Since | null | undefined): string {
 }
 
 /** What `session` was told, or why it wasn't. */
-function toldWords({ told }: TakenBack, session: SessionInfo | undefined): string {
+function toldWords({ told, stopped }: TakenBack, session: SessionInfo | undefined): string {
   const it = session ? shortName(nameOf(session)) : "The session";
   if (told === "never") return `${it} never got the message, so it was told nothing, and there is nothing to revert.`;
+  if (told === "told" && stopped)
+    return `${it} was stopped in the middle of its turn, and told the message no longer stands and to wait for you.`;
   if (told === "told") return `${it} was told the message no longer stands and to wait for you.`;
   if (!session) return "The session is closed, so it wasn't told. What it did stays as it is.";
+  if (session.state === "running" && session.stoppedAt === undefined && stopped)
+    return `${it} is stopping, and is then told that the message no longer stands.`;
   if (session.state === "running" && session.stoppedAt === undefined)
     return `${it} is told that the message no longer stands once its turn is over.`;
   return `${it} is stopped. It is told that the message no longer stands once you start it again.`;
@@ -70,6 +80,84 @@ function Notice(props: {
           Open {shortName(nameOf(session))}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** How long the turn has run, and what the session committed since it got the message. */
+function turnWords({ first, commits }: AtWork, ran: string): string {
+  const turn = ran === "" ? "Its turn has just begun" : `Its turn has run for ${ran}`;
+  if (commits === null) return `${turn}. What it committed since it got it couldn't be counted, so look in Review.`;
+  return `${turn}, with ${commits === 0 ? "no commits" : counted(commits, "commit")} ${first ? "so far" : "since it got it"}.`;
+}
+
+/**
+ * The keys of what Take back asks, while `on`: before any other of the window's, as a card or a full pane may have the same
+ * one. A press before you can have read it does nothing.
+ */
+function useAskKeys(on: boolean, acts: Record<"Enter" | "e" | "Escape", () => void>) {
+  const [shownAt] = useState(Date.now);
+  const latest = useRef(acts);
+  latest.current = acts;
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      const key = (["Enter", "e", "Escape"] as const).find((k) => pressed(e, k));
+      if (!key || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen()) return;
+      // On a button ↵ presses that one.
+      if (key === "Enter" && e.target instanceof Element && e.target.closest("button, a")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && Date.now() - shownAt >= UNREAD_MS) latest.current[key]();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [on, shownAt]);
+}
+
+/** What Take back asks while the session works: nothing is taken back until you say what happens to its turn. */
+function Ask(props: {
+  asked: Asked;
+  session: SessionInfo;
+  keys: boolean;
+  onTurn: (end: ItsTurn["end"]) => void;
+  onKeep: () => void;
+}) {
+  const { asked, session, keys, onTurn, onKeep } = props;
+  const ran = useWaited(asked.since);
+  const box = useRef<HTMLDivElement>(null);
+  // Off Take back, where ↵ would only ask again. On no button either: a held ↵ would press it.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+    // It comes once main has looked, and you may write by then.
+    if (!typing(document.activeElement)) box.current?.focus({ preventScroll: true });
+  }, []);
+  useAskKeys(keys, { Enter: () => onTurn("stop"), e: () => onTurn("finish"), Escape: onKeep });
+  const it = shortName(nameOf(session));
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
+    <div
+      className="kd-decided-notice"
+      role="group"
+      aria-label={`Take back what ${it} works on`}
+      tabIndex={-1}
+      ref={box}
+    >
+      <p role="status">
+        <strong>{asked.first ? `${it} is working on this now.` : `${it} is still working after it got this.`}</strong>{" "}
+        {turnWords(asked, ran)} What should happen to it?
+      </p>
+      <div className="kd-under-actions">
+        <Button variant="primary" kbd="↵" onClick={() => onTurn("stop")}>
+          Stop it now
+        </Button>
+        <Button variant="secondary" kbd="E" onClick={() => onTurn("finish")}>
+          Let it end its turn
+        </Button>
+        <Button variant="quiet" kbd="Esc" onClick={onKeep}>
+          Don't take back
+        </Button>
+      </div>
     </div>
   );
 }
@@ -109,10 +197,19 @@ export function Decided(props: {
   sessions: readonly SessionInfo[];
   /** U takes back the newest that still stands, and ↵ opens the session of the one taken back last. */
   keys: { takeBack: boolean; open: boolean };
-  onTakeBack: (decision: string) => void;
+  /** The one of these you want to take back while its session works on. */
+  asked: Asked | null;
+  /** The view is the shown one, so the keys of what it asks act. */
+  visible: boolean;
+  onTakeBack: (decision: string, turn?: ItsTurn) => void;
+  /** You don't take it back after all. */
+  onKeep: () => void;
   onOpen: (session: string) => void;
 }) {
-  const { decided, sessions, keys, onTakeBack, onOpen } = props;
+  const { decided, sessions, keys, asked, visible, onTakeBack, onKeep, onOpen } = props;
+  const sessionOf = (id: string | undefined) =>
+    sessions.find((s) => s.link === decided.find((d) => d.id === id)?.session);
+  const asking = sessionOf(asked?.decision);
   const newest = decided.findLast((d) => !d.back);
   const taken = decided.flatMap((d): Taken[] => (d.back ? [{ ...d, back: d.back }] : []));
   const last = taken.toSorted((a, b) => a.back.at - b.back.at).at(-1);
@@ -137,12 +234,22 @@ export function Decided(props: {
         <Notice
           key={one.id}
           taken={one}
-          session={sessions.find((s) => s.link === one.session)}
+          session={sessionOf(one.id)}
           keys={keys.open && one === last}
           onOpen={onOpen}
           ref={one === last ? notice : undefined}
         />
       ))}
+      {asked && asking && (
+        <Ask
+          key={`${asked.decision} ${asked.since}`}
+          asked={asked}
+          session={asking}
+          keys={visible}
+          onTurn={(end) => onTakeBack(asked.decision, { since: asked.since, end })}
+          onKeep={onKeep}
+        />
+      )}
     </section>
   );
 }

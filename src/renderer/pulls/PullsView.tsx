@@ -624,6 +624,7 @@ export function PullsView({
         lines={lines}
         start={open.thread}
         onBack={onBack}
+        wrap={wrap}
       />
     );
   if (reviewed)

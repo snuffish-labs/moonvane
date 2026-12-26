@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type RefObject,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -17,6 +18,7 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { typing } from "../keys.js";
 import { cursorAt, inCode, letGo } from "../review/code-field.js";
+import { CodeLooks } from "../review/code-look.js";
 import type { Place } from "../review/Diffs.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
 import {
@@ -477,11 +479,12 @@ const CodeLines = ({ lines, first, at }: { lines: Lines; first: number; at: numb
 
 /** The code around a declaration, with its line marked. */
 function Around({ at }: { at: Definition }) {
+  const { wrapLines } = useContext(CodeLooks);
   const box = useRef<HTMLPreElement>(null);
   const writes = useWholeFile(box);
   const first = Math.max(1, at.line - ABOVE);
   return (
-    <pre ref={box} className="kd-peek-code" {...wholeFileProps(at.path)}>
+    <pre ref={box} className="kd-peek-code" data-wrap={wrapLines || undefined} {...wholeFileProps(at.path)}>
       <CodeLines key={writes} lines={at.lines.slice(first - 1, at.line + BELOW)} first={first} at={at.line} />
     </pre>
   );
@@ -489,6 +492,7 @@ function Around({ at }: { at: Definition }) {
 
 /** A declaration's whole file, for one the diff doesn't show, opened with the cursor on the declaration. */
 function WholeFile({ at }: { at: Definition }) {
+  const { wrapLines } = useContext(CodeLooks);
   const box = useRef<HTMLPreElement>(null);
   const writes = useWholeFile(box);
   // Only the box scrolls: scrollIntoView would move the diffs behind the peek too.
@@ -501,7 +505,7 @@ function WholeFile({ at }: { at: Definition }) {
   }, [at.line]);
   const starts = Array.from({ length: Math.ceil(at.lines.length / BLOCK) }, (_, i) => i * BLOCK);
   return (
-    <pre ref={box} className="kd-peek-code" {...wholeFileProps(at.path)}>
+    <pre ref={box} className="kd-peek-code" data-wrap={wrapLines || undefined} {...wholeFileProps(at.path)}>
       {starts.map((from) => (
         // Drawn afresh once an input method wrote in the lines.
         <Block key={`${from} ${writes}`} lines={at.lines.slice(from, from + BLOCK)} first={from + 1} at={at.line} />

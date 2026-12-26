@@ -365,7 +365,13 @@ export class Words {
           ...{ id, at, session, summary, word: rule ?? quoteOf(words, word) },
           ...(rule === undefined ? answeredAt(words.find((w) => w.id === word)) : { rule: true }),
           ...(back
-            ? { back: { at: back.at, told: back.told, ...("since" in back ? { since: back.since } : {}) } }
+            ? {
+                back: {
+                  ...{ at: back.at, told: back.told },
+                  ...("since" in back ? { since: back.since } : {}),
+                  ...(back.stopped ? { stopped: true as const } : {}),
+                },
+              }
             : {}),
         })),
       ]),
@@ -390,13 +396,13 @@ export class Words {
    * The user takes decision `id` back. Its word ends, and so does each other one from words that are taken back with it.
    * A standing rule stays, but for that session (`good`).
    */
-  takeBack(id: string, told: TakenBack["told"]): void {
+  takeBack(id: string, now: Pick<TakenBack, "told" | "stopped">): void {
     const found = this.decision(id);
     if (!found || found.decision.back) return;
     const { coordinator, decision } = found;
     const at = Date.now();
     const kept = this.#of(coordinator);
-    const decisions = kept.decisions.map((d) => (d.id === id ? { ...d, back: { at, told } } : d));
+    const decisions = kept.decisions.map((d) => (d.id === id ? { ...d, back: { at, ...now } } : d));
     const own = ending(kept.words, "taken back", (w) => w.id === decision.word);
     const cut = (w: Word) =>
       kept.typed.some((t) => t.at === w.saidAt && !standing(t.text, t.at, own).match(finderOf(w.quote)));
@@ -504,7 +510,11 @@ const isSince = (v: unknown): v is Since =>
   isObject(v) && [v.turns, v.commits, v.files].every(isTime) && (v.subject === null || isText(v.subject));
 const TOLD: readonly unknown[] = ["never", "waits", "told"] satisfies TakenBack["told"][];
 const isBack = (v: unknown): v is NonNullable<Decision["back"]> =>
-  isObject(v) && isTime(v.at) && TOLD.includes(v.told) && (v.since == null || isSince(v.since));
+  isObject(v) &&
+  isTime(v.at) &&
+  TOLD.includes(v.told) &&
+  (v.since == null || isSince(v.since)) &&
+  (v.stopped === undefined || v.stopped === true);
 const isGot = (v: unknown) => isObject(v) && isTime(v.at) && isTime(v.turns);
 const isDecision = (v: unknown): v is Decision =>
   isObject(v) &&

@@ -626,6 +626,38 @@ describe("what MoonVane says to a session", () => {
     expect(chat()).toHaveLength(2);
   });
 
+  it("stops the turn that runs for it, and says it as soon as that has ended", () => {
+    const { hub, host } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const post = (data: object) => host.emitter.emit("message", { data });
+    post({ type: "say", text: "Do this.", by: BRIEF, id: "a" });
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    post({ type: "unsay", id: "a", instead, stop: true });
+    expect(calls.interrupts).toBe(1);
+    expect(calls.sent).toHaveLength(1);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent.at(-1)).toContain("It no longer stands.");
+    // One that never got to Claude ends no turn.
+    post({ type: "say", text: "And this.", by: BRIEF, id: "c" });
+    post({ type: "unsay", id: "c", instead, stop: true });
+    expect(calls.interrupts).toBe(1);
+  });
+
+  it("stops the turn also beside a command of the user's own", async () => {
+    const { hub, tab, host } = saying({ context: { cwd: process.cwd(), sessionId: null, forkOf: null } });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    hub.handle(tab, { type: "send", text: "Do this.", now: true });
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    host.emitter.emit("message", { data: { type: "unsay", id: "a", instead, stop: true } });
+    expect(calls.interrupts).toBe(1);
+    hub.handle(tab, { type: "interrupt" });
+    expect(calls.interrupts).toBe(1);
+  });
+
   it("says that a message no longer stands once Claude has it, after the turn that runs, and with which ids", () => {
     const { hub, host, posted, chat } = saying();
     const { agent, calls } = fakeAgent();

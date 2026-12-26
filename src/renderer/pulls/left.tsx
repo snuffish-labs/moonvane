@@ -1,6 +1,6 @@
 // A review left over a link to its work item comes back as it was: on its tab, with the reply you were writing.
 
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
 import { Linked } from "../linked.js";
 import type { ReviewTab } from "./Threads.js";
 
@@ -20,8 +20,18 @@ export function useLeft(key: string): LeftOver {
   return left;
 }
 
-/** The review's `data-view-focus`: it opens with the focus on itself, but back from a work item on that one's link. */
-export const viewFocus = ({ item }: LeftOver, tab: ReviewTab) => (item !== null && tab === "overview" ? undefined : "");
+/**
+ * Gives Overview (`root`) the focus as it opens, or the link you come back to in it. Answers its `data-view-focus`, which
+ * that link has instead then.
+ */
+export function useFocusBack(root: RefObject<HTMLElement | null>): "" | undefined {
+  const back = typeof useContext(Linked)?.backFrom === "number";
+  useEffect(() => {
+    const link = root.current?.querySelector<HTMLElement>(".kd-linked[data-view-focus]");
+    (link ?? root.current)?.focus();
+  }, [root]);
+  return back ? undefined : "";
+}
 
 /** Around what holds the links, it keeps how the review `is` when you follow one. */
 export function KeepsReview(props: { of: string; is: Left; backFrom: number | null; children: ReactNode }) {

@@ -5,7 +5,7 @@ row under `WORKSPACES` in the sidebar once you send the first message.
 
 ## From home
 
-Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
+Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows when no session is open.
 
 ![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
 ![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
