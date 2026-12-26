@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PhaseEnding } from "../../../src/main/plans/saved-plans.js";
 import { NewPlanSheet } from "../../../src/renderer/new-plan/NewPlanSheet.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -136,6 +138,18 @@ describe("NewPlanSheet", () => {
     expect(props.onSaved).toHaveBeenCalledWith("Saved the plan to docs/plans/checkout-rewrite.md");
     expect(props.start).not.toHaveBeenCalled();
     expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("saves on its changed key alone, which the button shows", async () => {
+    bindKeys({ "plan.save": "Mod+Shift+U" });
+    const props = await sheet();
+    type("Plan name", "Checkout rewrite");
+    type("Phase 1", "Map the cart");
+    expect(button(/^Save only/).textContent).toBe("Save only⇧⌘U");
+    await act(async () => pressKey("Mod+S", line("Phase 1")));
+    expect(props.onSaved).not.toHaveBeenCalled();
+    await act(async () => pressKey("Mod+Shift+U", line("Phase 1")));
+    expect(props.onSaved).toHaveBeenCalledOnce();
   });
 
   it("stays open when phase 1 doesn't start, and saves over the same file the next time", async () => {

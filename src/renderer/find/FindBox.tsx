@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type { Ref } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isBound } from "../bound-keys.js";
 import "./find.css";
 
 const ICON = { size: 14, "aria-hidden": true } as const;
@@ -30,7 +31,7 @@ export function FindBox(props: {
       aria-label="Find"
       onKeyDown={(e) => {
         // The view must not hear what is typed here, nor ⌘↵, which sends a review; the window's other keys still work.
-        if (e.key === "Enter" || !(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
+        if (e.key === "Enter" || !(e.metaKey || e.ctrlKey || e.altKey || isBound(e.nativeEvent))) e.stopPropagation();
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         e.preventDefault();
         onClose();

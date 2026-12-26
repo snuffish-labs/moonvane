@@ -31,8 +31,8 @@ refuses too much or too little.
 6. **Handlers and chips ask by id.** `isKey(event, id)` and `useKeys()` in `src/renderer/bound-keys.ts` are the only way
    to a key that can change. A new window gets the keys as an argument, so its first paint shows them, and hears of a
    change as it happens.
-7. **One tab at a time.** The tabs whose views don't read the map yet are named in `LATER`, and their ids are refused.
-   A shortcut that stands in two tabs can change once both have moved.
+7. **One tab at a time.** The views moved to the map tab by tab. Until a tab had moved, the ids in it were refused, so
+   that no key could change without doing anything.
 
 This extends 0022. It replaces its point 3: the held keys come from the list, not from one beside the check.
 

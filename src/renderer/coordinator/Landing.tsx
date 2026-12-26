@@ -18,7 +18,8 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Landing, shownIn } from "../../shared/landing.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { useAnswerKey, useSingleKey } from "../answer-key.js";
+import { useAnswerKey, useShortcut, useSingleKey } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -52,7 +53,7 @@ function Row(props: {
   line: LandingLine;
   place: number;
   picked: boolean;
-  /** `C` commits what this one has left. */
+  /** Commit's key commits what this one has left. */
   keyed: boolean;
   /** It is being committed, or the order is being pushed. */
   busy: boolean;
@@ -61,6 +62,7 @@ function Row(props: {
   onCommit: () => void;
 }) {
   const { line, place, picked, keyed, busy, onPick, onOpen, onCommit } = props;
+  const chips = useKeys();
   const { id } = line.session.info;
   const click = (e: MouseEvent) => {
     if (e.target instanceof Element && e.target.closest(".kd-landing-place")) onPick(id);
@@ -93,7 +95,12 @@ function Row(props: {
           </Badge>
         ))}
         {line.files > 0 && (
-          <Button variant="secondary" {...(keyed ? { kbd: "C" } : {})} disabled={busy} onClick={onCommit}>
+          <Button
+            variant="secondary"
+            {...(keyed ? { kbd: chips("landing.commit") } : {})}
+            disabled={busy}
+            onClick={onCommit}
+          >
             Commit
           </Button>
         )}
@@ -204,7 +211,7 @@ function Order(props: {
   useSingleKey(keys, "k", up);
   const [committing, setCommitting] = useState<string | null>(null);
   const [uncommitted, setUncommitted] = useState<{ name: string; why: string } | null>(null);
-  /** The one `C` commits: the picked one, else the first that has something to. */
+  /** The one Commit's key commits: the picked one, else the first that has something to. */
   const next = lines[at]?.files ? lines[at] : lines.find((l) => l.files > 0);
   const busy = committing !== null || landing.pushing !== undefined;
   const commit = ({ session, files }: LandingLine) => {
@@ -216,7 +223,7 @@ function Order(props: {
       .catch((err: unknown) => setUncommitted({ name: nameOf(session.info), why: errorText(err) }))
       .finally(() => setCommitting(null));
   };
-  useSingleKey(keys && next !== undefined && !busy, "c", () => next && commit(next));
+  useShortcut(keys && next !== undefined && !busy, "landing.commit", () => next && commit(next));
   return (
     <>
       <div ref={card}>

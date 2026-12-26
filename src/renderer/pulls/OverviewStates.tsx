@@ -2,6 +2,7 @@ import type { FirstReadState, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { isGenerated } from "../review/generated.js";
@@ -36,6 +37,7 @@ export function NoReadNote(props: {
   onReadAgain: (() => Promise<void>) | undefined;
 }) {
   const { read, onReadAgain } = props;
+  const chips = useKeys();
   const [refused, setRefused] = useState<string | null>(null);
   if (read?.state === "failed")
     return (
@@ -46,7 +48,7 @@ export function NoReadNote(props: {
           onReadAgain && (
             <Button
               variant="secondary"
-              kbd="R"
+              kbd={chips("pull.reply")}
               data-read-again=""
               onClick={() => {
                 setRefused(null);
@@ -79,6 +81,7 @@ const stepsIn = (nos: number[]) =>
 /** What was pushed since you looked, which steps it touches, and the way to only that. */
 export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew: () => void }) {
   const { pushed, steps, onNew } = props;
+  const chips = useKeys();
   const { size } = pushed.paths;
   const touched = (steps ?? []).flatMap((s, i) => (pushed.paths.has(s.path) ? [i + 1] : []));
   return (
@@ -86,7 +89,7 @@ export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew:
       tone="new"
       title={pushed.title}
       action={
-        <Button variant="secondary" kbd="N" data-show-new="" onClick={onNew}>
+        <Button variant="secondary" kbd={chips("pull.onlyNew")} data-show-new="" onClick={onNew}>
           Show only what's new
         </Button>
       }

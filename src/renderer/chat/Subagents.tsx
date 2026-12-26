@@ -8,7 +8,8 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
-import { modKey, windowKey } from "../keys.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { isMac, modKey } from "../keys.js";
 import type { SubagentSlot } from "../session/types.js";
 import { AGENT_STATUS } from "../surface/agent-status.js";
 import { AgentsContext, agentMenu, agentTitle, type SessionAgents, useNow } from "./agents.js";
@@ -17,8 +18,6 @@ import { OPEN_SUBAGENTS } from "./open-subagents.js";
 import { Mark } from "./Receipt.js";
 import { elapsed } from "./turn.js";
 import "./subagents.css";
-
-const mac = navigator.userAgent.includes("Macintosh");
 
 /** How near its end, in px, the log counts as at its end, so it keeps following new steps. */
 const END_SLACK = 48;
@@ -86,7 +85,7 @@ function Note(props: { agent: SubagentInfo; pins: number; disabled: boolean; onS
       />
       <div className="kd-agent-note-foot">
         <span>{pins ? `${pins} pinned step${pins === 1 ? "" : "s"} go with it` : "Pin steps to quote them"}</span>
-        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={disabled || !text.trim()} onClick={send}>
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={disabled || !text.trim()} onClick={send}>
           Send to Claude
         </Button>
       </div>
@@ -177,6 +176,7 @@ function Panel(props: {
   onClose: () => void;
 }) {
   const { slot, asking, selected, onSelect, onStopAll, onClose } = props;
+  const chips = useKeys();
   const list = slot.list;
   const now = useNow(list.some((s) => s.status === "running"));
   const current = list.find((s) => s.id === selected) ?? list.at(-1);
@@ -202,8 +202,8 @@ function Panel(props: {
         className="kd-sheet kd-agents"
         aria-label="Subagents"
         onKeyDown={(e) => {
-          // Stopped here: on the window, the session view takes ⌘. as "stop Claude's whole turn".
-          if (windowKey(e.nativeEvent, mac) !== "." || !onStopAll) return;
+          // Stopped here: on the window, the session view may take the same key as "stop Claude's whole turn".
+          if (!isKey(e.nativeEvent, "subagents.stop") || !onStopAll) return;
           e.preventDefault();
           e.stopPropagation();
           onStopAll();
@@ -212,7 +212,7 @@ function Panel(props: {
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">Subagents</h2>
           {onStopAll && (
-            <Button variant="secondary" kbd={modKey(mac, ".")} onClick={onStopAll}>
+            <Button variant="secondary" kbd={chips("subagents.stop")} onClick={onStopAll}>
               Stop all
             </Button>
           )}
@@ -268,9 +268,9 @@ function Panel(props: {
 const answering = (cards: readonly Card[]) => new Set(cards.flatMap((c) => ("agent" in c && c.agent ? [c.agent] : [])));
 
 /**
- * The panel, and the session's agents for the rows of the receipts in `children`, which open it. ⇧⌘A opens it too, but
- * only from the session shown, since every session's view stays mounted behind it. In the panel, ⌘. stops every running
- * agent. An agent's card waits in the chat and in Needs you like any other; here it counts as waiting. One that runs
+ * The panel, and the session's agents for the rows of the receipts in `children`, which open it. Its key opens it too, but
+ * only from the session shown, since every session's view stays mounted behind it. In the panel, Stop all's key stops
+ * every running agent. An agent's card waits in the chat and in Needs you like any other; here it counts as waiting. One that runs
  * without a row, such as one another agent started, is counted over the message box.
  */
 export function Subagents(props: {
@@ -281,6 +281,7 @@ export function Subagents(props: {
   children?: ReactNode;
 }) {
   const { slot, cards, calls } = props;
+  const chips = useKeys();
   const { list, stop } = slot;
   const [open, setOpen] = useState<{ id: string | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -301,7 +302,7 @@ export function Subagents(props: {
     // A pane beside the shown session (WS3) is quiet, not hidden: its keys are the shown session's.
     const shown = () => root.current?.closest("[hidden], [data-quiet]") === null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || windowKey(e, mac) !== "⇧a" || !shown() || sheetOpen()) return;
+      if (e.defaultPrevented || !isKey(e, "session.subagents") || !shown() || sheetOpen()) return;
       e.preventDefault();
       setOpen({ id: null });
     };
@@ -328,7 +329,7 @@ export function Subagents(props: {
               {rest.length === 1 ? "1 more subagent running" : `${rest.length} more subagents running`}
               {rest.some((s) => agents.asking.has(s.id)) && ", waiting for you"}
             </span>
-            <Button variant="quiet" kbd={modKey(mac, "A", true)} onClick={() => agents.open(newest.id)}>
+            <Button variant="quiet" kbd={chips("session.subagents")} onClick={() => agents.open(newest.id)}>
               Subagents
             </Button>
           </div>

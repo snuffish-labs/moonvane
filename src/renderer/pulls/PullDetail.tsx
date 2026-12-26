@@ -6,6 +6,7 @@ import { Book, Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { useRestFocus } from "../list/rest-focus.js";
@@ -45,20 +46,21 @@ export type Acts = {
   onSelfReview: () => void;
   /** Has Claude read it once more; undefined where nothing can. */
   onReadAgain: (() => Promise<void>) | undefined;
-  /** Whether R is Read again's: not while the list offers Try again, whose key it is. */
+  /** Whether the key that syncs is Read again's: not while the list offers Try again, whose key it is. */
   readKey: boolean;
   step: NextStep;
 };
 
 /** Has Claude read a pull request again whose first read failed, and says why when it can't. */
 function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => Promise<void> }) {
+  const chips = useKeys(mac);
   const [refused, setRefused] = useState<string | null>(null);
   return (
     <>
       <Button
         variant="secondary"
-        // The list's R presses it.
-        {...(keyed ? { kbd: "R", "data-read-again": "" } : {})}
+        // The list's own key presses it.
+        {...(keyed ? { kbd: chips("pulls.sync"), "data-read-again": "" } : {})}
         onClick={() => {
           setRefused(null);
           onReadAgain().catch((err: unknown) => setRefused(errorText(err)));
@@ -92,13 +94,14 @@ function Does({ pull }: { pull: InboxPull }) {
 function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
   const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
   const { pull } = entry;
+  const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
   const first = typeof step === "string" ? null : step;
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
         {first && (
-          <Button variant="primary" {...(picked ? { kbd: first.kbd } : {})} onClick={first.run}>
+          <Button variant="primary" {...(picked ? { kbd: chips(first.shortcut) } : {})} onClick={first.run}>
             {first.label}
           </Button>
         )}
@@ -106,7 +109,7 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
           {opens(entry)}
         </Button>
         {hasNews(pull) && (
-          <Button variant="secondary" {...(picked ? { kbd: "A" } : {})} onClick={onWhole}>
+          <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
           </Button>
         )}

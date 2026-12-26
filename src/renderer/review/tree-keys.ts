@@ -3,7 +3,7 @@
 import type { Row } from "./tree.js";
 
 /** What a key does on a row: the focus goes to another row, by index, or the row itself does something. */
-export type Step = { to: number } | "pick" | "turn" | "mark";
+export type Step = { to: number } | "pick" | "turn";
 
 /** The row that holds row `at`, or `at` itself when none does. */
 function holderOf(rows: readonly Row[], at: number): number {
@@ -37,9 +37,6 @@ export function stepOf(key: string, rows: readonly Row[], at: number, folds: boo
       return open && folds ? "turn" : { to: holderOf(rows, at) };
     case "Enter":
       return row.kind === "file" ? "pick" : "turn";
-    case "v":
-    case "V":
-      return "mark";
     default:
       return null;
   }

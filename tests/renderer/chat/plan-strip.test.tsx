@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -22,6 +23,8 @@ describe("PlanStrip", () => {
     );
     const button = screen.getByRole("button", { name: /^Hand off/ });
     expect(button.textContent).toBe("Hand offCtrl⇧H");
+    bindKeys({ "session.handoff": "F2" });
+    expect(button.textContent).toBe("Hand offF2");
     fireEvent.click(button);
     expect(onHandOff).toHaveBeenCalledTimes(1);
   });

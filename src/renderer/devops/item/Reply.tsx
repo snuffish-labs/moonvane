@@ -4,15 +4,17 @@
 import type { ItemComment, Link, Mention, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { actOf, useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
-import { isOurs } from "../ours.js";
+import { pressedIn } from "../ours.js";
 import { Claude } from "../with-claude.js";
 import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
@@ -44,16 +46,19 @@ export type Drafting = {
   onLate: (why: string) => void;
 };
 
-/** The page's keys for the reply: R or E to write, D for Claude's draft, and ⌘↵ to post what shows. */
-function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "d" | "post", (() => void) | null>) {
+/** The page's keys for the reply: `acts` by their shortcuts, and ⌘↵ to `post` what shows. */
+function useReplyKeys(
+  root: RefObject<HTMLElement | null>,
+  acts: Partial<Record<ShortcutId, (() => void) | null>>,
+  post: (() => void) | null,
+) {
   // On the window: the focus is in the page around it. Before the paint, so a key works as soon as its button shows.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const { target } = e;
       const here = target === document.body || (target instanceof Node && root.current?.contains(target));
       // The field and the sheet have ⌘↵ for themselves.
-      const post = sendKey(e) && here && !typing(target);
-      const act = post ? keys.post : Object.hasOwn(keys, e.key) && isOurs(e, root.current) && keys[e.key as "r"];
+      const act = sendKey(e) && here && !typing(target) ? post : pressedIn(e, root.current) && actOf(e, acts);
       if (!act || e.repeat || e.defaultPrevented) return;
       e.preventDefault();
       act();
@@ -189,6 +194,7 @@ function Field(props: {
   onLeave: () => void;
 }) {
   const { id, field, written, placeholder, readOnly, people, links, post, onText, onEditing, onLeave } = props;
+  const chips = useKeys();
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
     if (e.nativeEvent.isComposing) return;
@@ -214,7 +220,7 @@ function Field(props: {
           onChange={(e) => onText(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        {!written && !readOnly && <Kbd keys="R" />}
+        {!written && !readOnly && <Kbd keys={chips("devops.reply")} />}
       </div>
       <UnreadTeam text={written} people={people} />
       <UnreadLinks error={links.error} />
@@ -236,11 +242,12 @@ function Actions(props: {
   onDone: () => void;
 }) {
   const { id, shows, onPost, postShown, askClaude, draftKey, notNow, onEdit, onDone } = props;
+  const chips = useKeys();
   if (!postShown && !askClaude) return null;
   return (
     <div className="kd-write-actions">
       {askClaude && (
-        <Button variant="secondary" {...(draftKey && { kbd: "D" })} onClick={askClaude}>
+        <Button variant="secondary" {...(draftKey && { kbd: chips("devops.draft") })} onClick={askClaude}>
           <Spark size={12} />
           Draft with Claude
         </Button>
@@ -251,7 +258,7 @@ function Actions(props: {
         </Button>
       )}
       {shows === "draft" && (
-        <Button variant="secondary" kbd="E" onClick={onEdit}>
+        <Button variant="secondary" kbd={chips("devops.editDraft")} onClick={onEdit}>
           Edit
         </Button>
       )}
@@ -261,7 +268,7 @@ function Actions(props: {
         </Button>
       )}
       {shows === "draft" && notNow && (
-        <Button variant="quiet" kbd="X" onClick={notNow}>
+        <Button variant="quiet" kbd={chips("devops.notNow")} onClick={notNow}>
           Not now
         </Button>
       )}
@@ -283,9 +290,9 @@ export function Reply(
     placeholder?: string;
     /** Post shows before there is something to post. */
     postShown?: boolean;
-    /** D asks for Claude's draft; a page that has D for something else leaves it out. */
+    /** A key asks for Claude's draft; a page that has its key for something else leaves it out. */
     draftKey?: boolean;
-    /** Not now (X), beside Claude's draft. */
+    /** Not now, beside Claude's draft. */
     notNow?: () => void;
     /** The discussion has changed, or what you may do here. */
     onChanged: () => void;
@@ -328,12 +335,12 @@ export function Reply(
   });
   // Claude's draft stands as text until you edit it.
   const reads = shows === "draft";
-  useKeys(root, {
-    r: item?.readOnly ? null : edit,
-    e: reads ? edit : null,
-    d: draftKey ? askClaude : null,
-    post: reads ? post : null,
-  });
+  const acts = {
+    "devops.reply": item?.readOnly ? null : edit,
+    "devops.editDraft": reads ? edit : null,
+    "devops.draft": draftKey ? askClaude : null,
+  };
+  useReplyKeys(root, acts, reads ? post : null);
   return (
     <div className="kd-write" data-claude={reads || shows === "edited" || undefined}>
       {draft?.claude && shows !== "yours" && (

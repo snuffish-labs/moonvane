@@ -4,7 +4,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { clock } from "../clock.js";
 import { errorText } from "../error-text.js";
 
@@ -59,7 +60,8 @@ export function useNewer(
 /** `writing`: a comment under way keeps the diff it is on. */
 export function Newer({ since, writing, onShow }: { since: Since | null; writing: boolean; onShow: () => void }) {
   const isNewer = since !== null && "files" in since && since.files > 0;
-  useSingleKey(isNewer && !writing, "r", onShow);
+  const chips = useKeys();
+  useShortcut(isNewer && !writing, "review.newest", onShow);
   if (since && "error" in since)
     return (
       <p className="kd-review-error" role="alert">
@@ -74,7 +76,7 @@ export function Newer({ since, writing, onShow }: { since: Since | null; writing
         <strong>{one ? "1 file has" : `${since.files} files have`} changed since you opened this.</strong> You see{" "}
         {one ? "it as it was" : "them as they were"} at {clock(since.at, Date.now()).time}.
       </p>
-      <Button variant="primary" kbd="R" disabled={writing} onClick={onShow}>
+      <Button variant="primary" kbd={chips("review.newest")} disabled={writing} onClick={onShow}>
         Show the newest
       </Button>
       {writing && <p className="kd-review-newer-why">Add or drop your comment first.</p>}

@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
 import type { AttachedNote } from "./notes.js";
 import { findQuote, selectedQuote } from "./quoting.js";
@@ -271,11 +272,12 @@ function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[],
 }
 
 /**
- * Over the conversation (plan QT): Note (Q) by what you select, the note you write on it, and the marks of those that
+ * Over the conversation (plan QT): Note by what you select, the note you write on it, and the marks of those that
  * wait in the message box. Nothing under it moves.
  */
 export function NoteLayer({ noted }: { noted: Noted }) {
   const { notes, on, lit, writing: draft, setWriting } = noted;
+  const chips = useKeys();
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const written = useMemo(() => (draft ? [draft] : []), [draft]);
@@ -303,7 +305,7 @@ export function NoteLayer({ noted }: { noted: Noted }) {
     letGo();
     show(null);
   };
-  useSingleKey(on && selected !== null, "q", write);
+  useShortcut(on && selected !== null, "session.note", write);
 
   const close = (then: (note: AttachedNote) => void) => (note: AttachedNote) => {
     setWriting(null);
@@ -319,7 +321,7 @@ export function NoteLayer({ noted }: { noted: Noted }) {
       {selected && (
         <Over line={selected}>
           <div className="kd-noting-card" data-mini>
-            <Button variant="quiet" kbd="Q" onMouseDown={(e) => e.preventDefault()} onClick={write}>
+            <Button variant="quiet" kbd={chips("session.note")} onMouseDown={(e) => e.preventDefault()} onClick={write}>
               Note
             </Button>
           </div>

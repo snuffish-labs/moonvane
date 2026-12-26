@@ -33,8 +33,9 @@ const write = ({ mod, ctrl, alt, shift }: Mods, key: string) =>
   `${mod ? "Mod+" : ""}${ctrl ? "Ctrl+" : ""}${alt ? "Alt+" : ""}${shift ? "Shift+" : ""}${key}`;
 
 function modsOf(e: Press, mac: boolean): Mods {
-  // AltGr types a sign, and Windows sends it as Ctrl+Alt.
-  if (e.getModifierState?.("AltGraph")) return { mod: false, ctrl: false, alt: false, shift: e.shiftKey };
+  // AltGr types a sign. Windows sends it as Ctrl+Alt; Ctrl without Alt is held as well.
+  if (e.getModifierState?.("AltGraph"))
+    return { mod: !mac && e.ctrlKey && !e.altKey, ctrl: false, alt: false, shift: e.shiftKey };
   return { mod: mac ? e.metaKey : e.ctrlKey, ctrl: mac && e.ctrlKey, alt: e.altKey, shift: e.shiftKey };
 }
 
@@ -61,14 +62,18 @@ export function keyOf(e: Press, mac: boolean): string | null {
   return write(mods, key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key);
 }
 
-/** Whether a key types a letter or a sign, so that it can't act in a text field: no ⌘, Ctrl or ⌥, and no F key. */
-export const isBare = (key: string): boolean => !/^(Mod|Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
+/**
+ * Whether a key changes the text in a text field, so that it can't act there: it types a letter or a sign, with no ⌘,
+ * Ctrl or ⌥ and no F key, or it deletes, which ⌘⌫ does too.
+ */
+export const editsText = (key: string): boolean =>
+  !/^(Mod|Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key) || /(^|\+)(Backspace|Delete)$/.test(key);
 
 /**
  * Whether the system can hold a key for MoonVane, in the application menu or for every app: with ⌘, Ctrl or ⌥, or an F
  * key, or it would never reach a text field again. Of the letters and signs only those that every layout has as they are.
  */
-export const fitsMenu = (key: string): boolean => !isBare(key) && /(^|\+)([A-Z\d,.]|[A-Z][a-z]+|F\d+)$/.test(key);
+export const fitsMenu = (key: string): boolean => !editsText(key) && /(^|\+)([A-Z\d,.]|[A-Z][a-z]+|F\d+)$/.test(key);
 
 /** What a key's chip has for a key that is not its own letter or sign. */
 const NAMES: Record<string, string> = {
