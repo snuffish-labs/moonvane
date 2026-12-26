@@ -37,7 +37,7 @@ export const FINDING: FeatureGroup = {
       id: "history",
       name: "History",
       does: "Search the titles and words of every past session, its handoffs and its screens.",
-      wayIn: "History in the sidebar.",
+      wayIn: "History in More, the menu at the foot of the sidebar.",
       keys: "⌘Y · {leader} Y",
       shortcuts: [
         "Everywhere: Show History",
