@@ -3,8 +3,11 @@
 
 import { Suspense, useEffect, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
+import { Findable } from "../find/Findable.js";
+import { isMac, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { ReadImage } from "../review/read-image.js";
 import { CloudView } from "./CloudView.js";
@@ -41,7 +44,7 @@ export function OpenCloud(props: {
     if (!reviewable) return setReviewing(false);
     // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "r") return;
+      if (e.defaultPrevented || e.repeat || sheetOpen() || windowKey(e, isMac()) !== "⇧r") return;
       e.preventDefault();
       setReviewing((was) => !was);
     };
@@ -59,31 +62,33 @@ export function OpenCloud(props: {
       </div>
     );
   const view = (
-    <CloudView
-      session={session}
-      now={props.now}
-      onReview={reviewable ? () => setReviewing(true) : null}
-      onOpen={props.onOpen}
-      onRemove={props.onRemove}
-      onHome={() => {
-        setBringing(true);
-        void props.onHome().finally(() => setBringing(false));
-      }}
-      bringing={bringing}
-      onShowLocal={props.onShowLocal}
-      readWork={cloudWork}
-      onOpenPull={() =>
-        void bridge()
-          .cloud.pull(id)
-          .catch((err: unknown) => onError(`Couldn't open the pull request: ${errorText(err)}`))
-      }
-      onNewPull={() => setPullOf(session.pushed?.sha ?? null)}
-      onCheck={() =>
-        void bridge()
-          .cloud.check()
-          .catch((err: unknown) => onError(errorText(err)))
-      }
-    />
+    <Findable>
+      <CloudView
+        session={session}
+        now={props.now}
+        onReview={reviewable ? () => setReviewing(true) : null}
+        onOpen={props.onOpen}
+        onRemove={props.onRemove}
+        onHome={() => {
+          setBringing(true);
+          void props.onHome().finally(() => setBringing(false));
+        }}
+        bringing={bringing}
+        onShowLocal={props.onShowLocal}
+        readWork={cloudWork}
+        onOpenPull={() =>
+          void bridge()
+            .cloud.pull(id)
+            .catch((err: unknown) => onError(`Couldn't open the pull request: ${errorText(err)}`))
+        }
+        onNewPull={() => setPullOf(session.pushed?.sha ?? null)}
+        onCheck={() =>
+          void bridge()
+            .cloud.check()
+            .catch((err: unknown) => onError(errorText(err)))
+        }
+      />
+    </Findable>
   );
   return (
     <>

@@ -34,3 +34,31 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+
+/* Flat underline tabs, used on a coordinator's strip (D1: 2). */
+.kd-surf-tabs[data-variant="underline"] {
+  align-items: stretch;
+  gap: var(--space-4);
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.kd-surf-tabs[data-variant="underline"] > .kd-surf-tab {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: calc(-1 * var(--rule));
+  padding: 0 var(--space-1);
+  border-bottom: var(--focus-width) solid transparent;
+  border-radius: 0;
+  background: transparent;
+}
+.kd-surf-tabs[data-variant="underline"] > .kd-surf-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  background: transparent;
+  color: var(--fg);
+}
+.kd-surf-tabs[data-variant="underline"] > .kd-kbd {
+  align-self: center;
+  margin-left: calc(-1 * var(--space-2));
+}
