@@ -77,6 +77,8 @@ export interface MainSettingsDeps {
   linuxExecPath: string;
   log: Log;
   onError: (title: string, detail: string) => void;
+  /** What an error titled `title` said is no longer so. */
+  onErrorGone: (title: string) => void;
   setThemeSource: (source: "system" | "dark" | "light") => void;
   isDark: () => boolean;
   /** Holds a key for the whole system, for the next waiting card; false when another app has it. */
@@ -131,8 +133,7 @@ const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${it
 
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** What an entry that can't be used at launch comes to. */
-const KEYS_LEFT_OUT = "What is wrong there has its own key.";
+const KEYS_ERROR = "MoonVane could not use your key map";
 
 const sameKeys = (a: KeyMap, b: KeyMap) => (Object.keys(a) as ShortcutId[]).every((id) => a[id] === b[id]);
 
@@ -258,16 +259,18 @@ export class MainSettings {
         wrong.push(`"${ANYWHERE}" can't change: ${reasonOf(err)}`);
       }
     }
-    this.keysWrong = wrong.join(". ");
+    this.keysWrong = wrong.join("; ");
     // MoonVane's own change to such a file is read back too, and has nothing in it that isn't in use.
     if (this.keysWrong === told && keys && sameKeys(keys, this.keyMap)) return;
-    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : KEYS_LEFT_OUT);
+    this.deps.onErrorGone(KEYS_ERROR);
+    const atLaunch = keys ? "A shortcut it can't use is on its own key." : "Every shortcut is on its own key.";
+    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : atLaunch);
   }
 
   private tellKeysWrong(so: string): void {
     if (!this.keysWrong) return;
     const id = this.deps.log.error("reading the key map", new Error(this.keysWrong));
-    this.deps.onError("MoonVane could not use your key map", withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
+    this.deps.onError(KEYS_ERROR, withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
   }
 
   /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
@@ -489,7 +492,7 @@ export class MainSettings {
       throw new Error(`${first}: ${reasonOf(err)}`);
     });
     const { keys, wrong } = keysIn(file, this.isMac());
-    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join(". ")}`);
+    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join("; ")}`);
     return file;
   }
 

@@ -1491,6 +1491,7 @@ const settingsStore = new MainSettings({
   linuxExecPath: process.env.APPIMAGE ?? process.execPath,
   log,
   onError: (title, detail) => reportError(title, detail),
+  onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {
     nativeTheme.themeSource = source;
   },

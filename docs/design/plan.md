@@ -2145,7 +2145,7 @@ is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, lan
 - ✓ **KB9.** The guide, its pictures and the Tour
   ([#1995](https://github.com/snuffish-labs/moonvane/issues/1995)).
 
-- **KB10.** Test changed keys for real in the built app
+- ✓ **KB10.** Test changed keys for real in the built app
   ([#1996](https://github.com/snuffish-labs/moonvane/issues/1996)).
 
 ## Docs

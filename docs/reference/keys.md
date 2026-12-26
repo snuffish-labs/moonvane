@@ -52,12 +52,12 @@ shortcut at a time.
   shortcut works outside one. You press `handoff.save`, `plan.save` and `review.suggest` while you type, so they can't
   have such a key.
 
-- **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit
-  with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
+- **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
+  digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
 
 - **When something in the file is wrong.** At launch, only the wrong entry is left out. When you save the file while
   MoonVane runs, the last keys that worked stay until it is right, and Settings changes no key until then. Either way a
-  message says what to fix.
+  message says what to fix, and goes once you have.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
 more than one press.

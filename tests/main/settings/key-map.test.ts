@@ -50,6 +50,7 @@ describe("the key map", () => {
       ["window.palette", "Mod+Alt+/", '"window.palette" can\'t be ⌥⌘/: ⌥ makes another sign or letter of it'],
       ["window.palette", "Alt+ö", '"window.palette" can\'t be ⌥Ö: ⌥ makes another sign or letter of it'],
       ["window.nextCardAnywhere", "Y", /^"window.nextCardAnywhere" can't be Y: it works in every app/],
+      ["window.nextCardAnywhere", "Mod+Å", /be ⌘Å: .+ an F key, or one of A to Z or a digit with ⌘, ⌃ or ⌥$/],
       ["window.nextCardAnywhere", "Mod+Alt+Delete", /^"window.nextCardAnywhere" can't be ⌥⌘Delete: it works in every/],
       ["plan.save", "S", '"plan.save" can\'t be S: you press it while you type, and S changes the text'],
       ["review.suggest", "%", /^"review.suggest" can't be %: you press it while you type/],
@@ -67,8 +68,15 @@ describe("the key map", () => {
 
   it("has Ctrl as a key of its own on a Mac alone", () => {
     expect(keysIn({ "window.palette": "Ctrl+K" }, true).keys["window.palette"]).toBe("Ctrl+K");
-    expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.size).toBe(1);
+    expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.get("window.palette")).toBe(
+      '"window.palette" can\'t be "Ctrl+K": only a Mac has Ctrl beside Mod, so write Mod for Ctrl',
+    );
     expect(keysIn({ "window.palette": "Mod+H" }, false).wrong.size).toBe(0);
+  });
+
+  it("names the keys that this system has", () => {
+    const { wrong } = keysIn({ "window.nextCardAnywhere": "Mod+Alt+Å" }, false);
+    expect(wrong.get("window.nextCardAnywhere")).toMatch(/be CtrlAltÅ: .+ a digit with Ctrl or Alt$/);
   });
 
   it("has a sign with Alt off a Mac, where Alt types nothing", () => {

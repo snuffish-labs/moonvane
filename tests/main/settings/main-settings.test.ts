@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorBannerQueue } from "../../../src/main/app/error-banner.js";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
@@ -84,6 +85,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   mkdirSync(logs, { recursive: true });
 
   const errors: { title: string; detail: string }[] = [];
+  const banners = new ErrorBannerQueue(() => {});
   const themeSources: string[] = [];
   const snapshots: SettingsSnapshot[] = [];
   const usageWarnings: (number | null)[] = [];
@@ -125,7 +127,11 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     isPackaged: true,
     linuxExecPath: "/usr/bin/moonvane",
     log: openLog(logs, "main", 100_000),
-    onError: (title, detail) => errors.push({ title, detail }),
+    onError: (title, detail) => {
+      errors.push({ title, detail });
+      banners.push(title, detail);
+    },
+    onErrorGone: (title) => banners.dismissAll(title),
     setThemeSource: (source) => themeSources.push(source),
     isDark: () => dark,
     holdJump: (key) => jumpAvailable && Boolean(held.add(key)),
@@ -186,6 +192,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     target,
     keysToPage,
     errors,
+    shown: () => banners.list().map((b) => b.detail),
     themeSources,
     snapshots,
     usageWarnings,
@@ -358,6 +365,7 @@ describe("MainSettings", () => {
     writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
     await h.store.loadKeyMap("launch");
     expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.errors[0]?.detail).toContain("A shortcut it can't use is on its own key.");
     expect(h.errors[0]?.detail).toContain(
       '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
     );
@@ -391,6 +399,24 @@ describe("MainSettings", () => {
     writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
     await h.store.loadKeyMap("save");
     expect(h.store.vimKeys().keys.leader).toBe(";");
+  });
+
+  it("shows only what is wrong with keys.json now, and nothing once you fixed it", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, '{ "leader": ",", ');
+    await h.store.loadKeyMap("launch");
+    expect(h.shown()).toEqual([expect.stringContaining("Every shortcut is on its own key.")]);
+    writeFileSync(keysPath, JSON.stringify({ "window.palete": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([
+      expect.stringMatching(
+        /In keys\.json, there is no shortcut "window\.palete"; "window\.palette" can't be ⌘J: .+\./,
+      ),
+    ]);
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([]);
   });
 
   it("moves the key for every app to the one keys.json binds, and leaves the old one to other apps", async () => {

@@ -43,6 +43,14 @@ export class ErrorBannerQueue {
     return true;
   }
 
+  /** Removes every banner titled `title`, once what they say is no longer so. */
+  dismissAll(title: string): void {
+    const left = this.items.filter((e) => e.title !== title);
+    if (left.length === this.items.length) return;
+    this.items = left;
+    this.onChange(this.list());
+  }
+
   /** Snapshot of active errors, oldest first, for initial hydration (`errors:get`) and pushes. */
   list(): AppError[] {
     return [...this.items];
