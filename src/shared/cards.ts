@@ -307,9 +307,14 @@ export function cloudSaid({ pushed, pull }: Pick<CloudSession, "pushed" | "pull"
   return inCommit && stands(inCommit) ? { ...inCommit, pull: null } : null;
 }
 
-/** That a cloud session's pull request was merged or closed, until the session commits again; null while it is open. */
+/**
+ * That a cloud session's pull request was merged or closed; null while it is open, and once there is more after that:
+ * a commit, whoever made it, is in no other branch, and a question still waits for you.
+ */
 export function cloudEnded({ pushed, pull }: Pick<CloudSession, "pushed" | "pull">): Ended | null {
-  return pushed && pull?.ended && pull.ended.at >= (pushed.ownAt ?? pushed.at) ? pull.ended : null;
+  if (!pushed || !pull?.ended) return null;
+  const { ended, said } = pull;
+  return pushed.at > ended.at || (said?.what === "asks" && said.at > ended.at) ? null : ended;
 }
 
 /** What Claude said, when, and the pull request it is a comment on; null for a commit's message. */

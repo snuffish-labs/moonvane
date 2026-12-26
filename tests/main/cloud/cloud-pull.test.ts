@@ -79,7 +79,7 @@ describe("readPull", () => {
     JSON.stringify({
       ...{ number: 482, url: "https://github.com/acme/shop-web/pull/482", isDraft: true },
       ...{ author: { login: "me" }, createdAt, comments },
-      ...{ state: "OPEN", mergedAt: null, closedAt: null, ...over },
+      ...{ state: "OPEN", mergedAt: null, closedAt: null, baseRefName: "release/2", ...over },
     });
   /** `gh` as a child process that fails with what it wrote to stderr. */
   const failing = (stderr: string, code?: string) => async () => {
@@ -97,7 +97,7 @@ describe("readPull", () => {
     });
     expect(run).toHaveBeenCalledExactlyOnceWith("gh", [
       ...["pr", "view", "claude/csv-export", "--repo", "acme/shop-web"],
-      ...["--json", "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt"],
+      ...["--json", "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt,baseRefName"],
     ]);
   });
 
@@ -133,10 +133,10 @@ describe("readPull", () => {
     const at = "2026-12-24T09:58:00Z";
     const read = (over: object) => readPull(session, async () => answer([], undefined, over));
     expect(await read({ state: "MERGED", mergedAt: at, closedAt: at })).toMatchObject({
-      pull: { ended: { how: "merged", at: Date.parse(at) } },
+      pull: { ended: { how: "merged", at: Date.parse(at), into: "release/2" } },
     });
     expect(await read({ state: "CLOSED", closedAt: at })).toMatchObject({
-      pull: { ended: { how: "closed", at: Date.parse(at) } },
+      pull: { ended: { how: "closed", at: Date.parse(at), into: "release/2" } },
     });
     expect(await read({ state: "MERGED" })).toMatchObject({ unread: { kind: "failed" } });
   });

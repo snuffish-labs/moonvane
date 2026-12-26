@@ -894,9 +894,9 @@ which commit. Only when that commit is new does it fetch the branch and the star
 the commits the start branch lacks. A branch pushed before its first commit has none, and counts as not pushed yet: its
 newest commit is the start branch's. It touches no branch of yours and no file. `CloudSessions` saves what the branch
 had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
-last answered and why the last read failed. A commit is yours when the clone's `user.email` committed it and it doesn't
-name a session on claude.ai. The row also saves when the session's own newest commit was made, when yours are newer, so
-a push from here isn't taken for its work. A branch that is gone from GitHub keeps what it had. The row says
+last answered and why the last read failed. A commit is yours when the clone's `user.email` committed it, or GitHub's
+own pages did, and it doesn't name a session on claude.ai (`newestOwn`). The row also saves when the session made its own
+newest commit, when yours are newer or you rebased it, so a push from here isn't taken for its work. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
 GitHub** while a read fails; the view then has git's own words.
 
@@ -912,16 +912,17 @@ after a question answers it. The row saves the pull request with what that comme
 `src/shared/cards.ts` tells how long it stands: **Done** until the session commits again, and **Asks you** until anyone
 does, since a commit of yours after a question answers it.
 
-Once the pull request is merged or closed, `cloudEnded` there says so in place of either, until the session commits
-again: the row says **Merged** or **Closed**, and leaves Needs you. A branch that was merged and deleted before MoonVane
-saw a push is read from the pull request's own commits, which GitHub keeps as `refs/pull/<number>/head`. That is why `gh`
-is asked before the first push too; what fails then is not shown, since the session may not have pushed. On Azure DevOps
-the pull request is asked for only once the branch was seen.
+Once the pull request is merged or closed, `cloudEnded` there says so in place of either: the row says **Merged** or
+**Closed**, and leaves Needs you. A commit or a question from after that shows as before it, whoever made the commit,
+since no other branch has it. A branch that was merged and deleted before MoonVane saw a push is read from the pull
+request's own commits, which GitHub keeps as `refs/pull/<number>/head`. That is why `gh` is asked before the first
+push too; what fails then is not shown, since the session may not have pushed. On Azure DevOps the pull request is
+asked for only once the branch was seen.
 
-Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
-had, stops at Pushed and says which, and the view has the CLI's words with Check again. A row that said Asks you or Done
-goes on saying it, and the view then says that this is what GitHub had. `saidIn` leaves out the signature that Claude
-Code puts under its comments.
+Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it had, stops at Pushed and says
+which, and the view has the CLI's words with Check again. A row that said Asks you or Done goes on saying it, and the
+view then says that this is what GitHub had. `saidIn` leaves out the signature that Claude Code puts under its
+comments.
 
 **A cloud session that asks you.** `cloudEntries` in `src/shared/cards.ts` picks the rows whose comment asks and
 still stands, and `Entries.onCloud` (`src/shared/entries.ts`) puts them in the one list of what waits on you,

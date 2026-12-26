@@ -51,16 +51,33 @@ export async function originBranches(folder: string): Promise<{ start: string | 
   };
 }
 
-type Commit = { at: number; by: string; message: string };
+type Commit = { at: number; authored: number; by: string; message: string };
 
-/** The commits git lists for `range`, newest first: when each was made, its committer's address and its message. */
+/** The commits git lists for `range`, newest first: when each was made and written, its committer's address and its message. */
 async function commitsIn(folder: string, range: string[]): Promise<Commit[]> {
-  const out = await git(folder, ["log", "--format=%ct%x1f%ce%x1f%B%x1e", ...range]);
+  const out = await git(folder, ["log", "--format=%ct%x1f%at%x1f%ce%x1f%B%x1e", ...range]);
   return out
     .split("\x1e")
     .map((c) => c.trimStart().split("\x1f"))
-    .filter((c) => c.length === 3)
-    .map(([seconds, by = "", message = ""]) => ({ at: Number(seconds) * 1000, by, message }));
+    .filter((c) => c.length === 4)
+    .map(([made, written, by = "", message = ""]) => ({
+      ...{ at: Number(made) * 1000, authored: Number(written) * 1000 },
+      ...{ by, message },
+    }));
+}
+
+/** Who commits what you do on GitHub's own pages, such as Update branch or a suggestion you take. */
+const GITHUB_WEB = "noreply@github.com";
+
+/**
+ * The newest of `commits`, newest first, that is the session's own, and when it made it; undefined where all are
+ * yours, whose address is `me`. Claude Code signs what it commits on claude.ai, so a signed one is the session's
+ * whoever committed it. Your rebase keeps the signature and when it was written.
+ */
+function newestOwn(commits: Commit[], me: string): { at: number; message: string } | undefined {
+  const yours = (c: Commit) => c.by === me || c.by === GITHUB_WEB;
+  const own = commits.find((c) => !yours(c) || pageInCommits(c.message) !== undefined);
+  return own && { at: yours(own) ? own.authored : own.at, message: own.message };
 }
 
 /**
@@ -97,8 +114,7 @@ export async function readPushed(
   if (ahead?.commits === 0) return pushed;
   const [seconds = "", subject = ""] = tip.trim().split("\n");
   const at = Number(seconds) * 1000;
-  // Claude Code signs what it commits on claude.ai, so one in your name there isn't taken for yours.
-  const own = commits.find((c) => c.by !== me.trim() || pageInCommits(c.message) !== undefined);
+  const own = newestOwn(commits, me.trim());
   const ownAt = own ? own.at : (pushed?.ownAt ?? pushed?.at ?? at);
   const said = own ? saidInCommit(own.message) : pushed?.said;
   // What is older than the session is another's that it builds on, and yours come after its own.

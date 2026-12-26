@@ -760,6 +760,17 @@ describe("a cloud session that asks you on its pull request", () => {
     expect(h.notices).toHaveLength(2);
   });
 
+  it("goes when the pull request is merged or closed, until Claude asks after that", () => {
+    const h = harness();
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    const ended = { how: "closed" as const, at: 970, into: "main" };
+    h.entries.onCloud([csv]);
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, ended } }]);
+    expect(h.badges.at(-1)).toBe(0);
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, ended, said: { ...SAID, at: 980 } } }]);
+    expect(h.badges.at(-1)).toBe(1);
+  });
+
   it("sends the list on when a question comes or goes, and not for each read of GitHub", () => {
     const changed = vi.fn();
     const entries = new Entries(changed, (id) => id, allCount);

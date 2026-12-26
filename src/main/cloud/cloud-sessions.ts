@@ -15,7 +15,7 @@ export type Pushed = {
   at: number;
   /** Its commits, and the lines they add and remove; null where the clone didn't know the branch it started from. */
   ahead: { commits: number; added: number; removed: number } | null;
-  /** When the session itself last committed, while a newer commit is yours. */
+  /** When the session itself last committed, while the newest commit is yours or your rebase of its. */
   ownAt?: number;
   /** What the message of the session's own newest commit tells MoonVane, when it does (plan CA2). */
   said?: Pick<Said, "what" | "text">;
@@ -193,10 +193,10 @@ function pushedOf(v: unknown): Pushed | null {
 
 function endedOf(v: unknown): Pick<Pull, "ended"> {
   if (v === undefined) return {};
-  const { how, at } = isObject(v) ? v : {};
-  if ((how !== "merged" && how !== "closed") || typeof at !== "number")
+  const { how, at, into } = isObject(v) ? v : {};
+  if ((how !== "merged" && how !== "closed") || typeof at !== "number" || typeof into !== "string")
     throw new Error("A saved row says how a pull request ended in a way MoonVane can't read");
-  return { ended: { how, at } };
+  return { ended: { how, at, into } };
 }
 
 function pullOf(v: unknown): Pull | null {

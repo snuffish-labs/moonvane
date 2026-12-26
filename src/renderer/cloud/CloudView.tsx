@@ -257,8 +257,8 @@ function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): str
   const on = onReview ? "that branch" : session.branch;
   if (onShowLocal && session.home)
     return `Brought home at ${clockTime(session.home.at, now)}: a worktree on ${on}, with a session in it.`;
-  if (cloudEnded(session)?.how === "merged")
-    return `The work is ${session.from ? `in ${session.from}` : "merged"}, so there is nothing left to bring home.`;
+  const ended = cloudEnded(session);
+  if (ended?.how === "merged") return `The work is in ${ended.into}, so there is nothing left to bring home.`;
   return `Bring home makes a worktree on ${on} and starts a session on this computer.`;
 }
 

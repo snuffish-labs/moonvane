@@ -161,13 +161,13 @@ describe("the saved cloud sessions", () => {
     const { sessions, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const pushed = { sha: "3f9c2a1", subject: "Yours", at: 990, ahead: null, ownAt: 900 };
-    const ended = { how: "merged" as const, at: 995 };
+    const ended = { how: "merged" as const, at: 995, into: "main" };
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: false, said: null, ended };
     await sessions.saw(one.id, { pushed, pull: { pull } });
     const next = store(file);
     await next.sessions.read();
     expect(next.sessions.get(one.id)).toMatchObject({ pushed, pull });
-    const bad = { ...one, pushed, pull: { ...pull, ended: { how: "lost", at: 995 } } };
+    const bad = { ...one, pushed, pull: { ...pull, ended: { how: "lost", at: 995, into: "main" } } };
     writeFileSync(file, JSON.stringify({ sessions: [bad] }));
     await expect(store(file).sessions.read()).rejects.toThrow("how a pull request ended");
   });

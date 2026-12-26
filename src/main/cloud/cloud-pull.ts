@@ -13,8 +13,8 @@ export const DONE_LINE = "MoonVane: done";
 /** What Claude's newest comment tells MoonVane, and the rest of the comment. */
 export type Said = { what: "asks" | "done"; text: string; at: number };
 
-/** That a pull request was merged, or closed without it, and when. */
-export type Ended = { how: "merged" | "closed"; at: number };
+/** That a pull request was merged into the branch `into`, or closed without it, and when. */
+export type Ended = { how: "merged" | "closed"; at: number; into: string };
 
 export type Pull = {
   number: number;
@@ -87,10 +87,11 @@ export const CLOCKS_APART_MS = 10 * 60_000;
 
 const timeOf = (v: unknown) => (typeof v === "string" ? Date.parse(v) : Number.NaN);
 
-function endedOf({ state, mergedAt, closedAt }: Record<string, unknown>): Ended | null {
+function endedOf({ state, mergedAt, closedAt, baseRefName: into }: Record<string, unknown>): Ended | null {
   if (state === "OPEN") return null;
+  if (typeof into !== "string") throw new Error("gh didn't say which branch the pull request is for");
   const ended: Ended =
-    state === "MERGED" ? { how: "merged", at: timeOf(mergedAt) } : { how: "closed", at: timeOf(closedAt) };
+    state === "MERGED" ? { how: "merged", at: timeOf(mergedAt), into } : { how: "closed", at: timeOf(closedAt), into };
   if ((state !== "MERGED" && state !== "CLOSED") || Number.isNaN(ended.at))
     throw new Error("gh didn't say whether the pull request is open, or when it was merged or closed");
   return ended;
@@ -142,7 +143,7 @@ export async function readPull(
   session: Pick<CloudSession, "repository" | "branch" | "openedAt">,
   runGh: Run = run,
 ): Promise<PullRead> {
-  const fields = "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt";
+  const fields = "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt,baseRefName";
   for (const gh of GH_PATHS) {
     let out: string;
     try {

@@ -214,9 +214,12 @@ describe("readPushed", () => {
     git(work, "fetch", "-q", "origin");
     git(work, "checkout", "-q", BRANCH);
     writeFileSync(join(work, "a.txt"), "mine\n");
-    const mine = (message: string, at: number) =>
+    const mine = (message: string, at: number, by = "me@example.com", authored = at) =>
       execFileSync("git", ["-C", work, "-c", "user.name=Me", "commit", "-q", "--allow-empty", "-am", message], {
-        env: { ...process.env, GIT_AUTHOR_DATE: `@${at} +0000`, GIT_COMMITTER_DATE: `@${at} +0000` },
+        env: {
+          ...{ ...process.env, GIT_COMMITTER_EMAIL: by },
+          ...{ GIT_AUTHOR_DATE: `@${authored} +0000`, GIT_COMMITTER_DATE: `@${at} +0000` },
+        },
       });
     mine("Name the file after the list", 400);
     git(work, "push", "-q", "origin", BRANCH);
@@ -225,12 +228,20 @@ describe("readPushed", () => {
     expect(await readPushed({ ...session, pushed: done })).toMatchObject(yours);
     // Also where only the newest commit can be read.
     expect(await readPushed({ ...session, from: null, pushed: done })).toMatchObject(yours);
+    // As does one made on GitHub's own pages, such as Update branch.
+    mine("Merge main", 450, "noreply@github.com");
+    git(work, "push", "-q", "origin", BRANCH);
+    expect(await readPushed({ ...session, pushed: done })).toMatchObject({ at: 450_000, ownAt: 300_000, said });
     // A session on claude.ai that commits in your name signs with its page.
     mine("Sort it\n\nClaude-Session: https://claude.ai/code/session_01AbCd", 500);
     git(work, "push", "-q", "origin", BRANCH);
     const went = await readPushed({ ...session, pushed: done });
     expect(went).not.toHaveProperty("ownAt");
     expect(went).not.toHaveProperty("said");
+    // Your rebase of it keeps when it was written.
+    mine("Sort it again\n\nClaude-Session: https://claude.ai/code/session_01AbCd", 700, undefined, 500);
+    git(work, "push", "-q", "origin", BRANCH);
+    expect(await readPushed({ ...session, pushed: went })).toMatchObject({ at: 700_000, ownAt: 500_000 });
   });
 
   it("still follows the branch once the one it started from is renamed on GitHub", async () => {
@@ -408,7 +419,7 @@ it("finds the work of a branch that was merged and deleted before MoonVane looke
   const row = { ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", pull: null };
   const pull = {
     ...{ number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: false, said: null },
-    ended: { how: "merged" as const, at: 400_000 },
+    ended: { how: "merged" as const, at: 400_000, into: "main" },
   };
   const seen = await readOrigin(
     row,

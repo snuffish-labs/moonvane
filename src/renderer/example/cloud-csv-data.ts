@@ -220,7 +220,7 @@ export const cloudEndedRows: BridgeData = {
       ...linterDone,
       pull: {
         ...saidDone(479, "ESLint 10 is in, and lint passes.", clockAt(7, 52)),
-        ...{ draft: false, ended: { how: "merged", at: clockAt(9, 58) } },
+        ...{ draft: false, ended: { how: "merged", at: clockAt(9, 58), into: "main" } },
       },
       readAt: clockAt(10, 10),
     },
@@ -228,7 +228,7 @@ export const cloudEndedRows: BridgeData = {
       pushed: pushedAt(clockAt(7, 10), 1, { added: 9, removed: 4 }),
       pull: {
         ...saidDone(476, "The total is rounded once.", clockAt(7, 12)),
-        ended: { how: "closed", at: clockAt(9, 12) },
+        ended: { how: "closed", at: clockAt(9, 12), into: "main" },
       },
     }),
   ],

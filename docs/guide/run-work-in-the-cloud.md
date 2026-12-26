@@ -80,7 +80,7 @@ has the rest.
 ## Bring it home
 
 A cloud session that is **Done** or **Closed** has **Bring home** beside Review. One that is **Merged** has none, since
-its work is in the branch it started from. Bring home takes the work to this computer, to go on with it
+its work is already in another branch. Bring home takes the work to this computer, to go on with it
 in a session here:
 
 1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has

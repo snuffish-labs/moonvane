@@ -11,7 +11,7 @@ const BRANCH = {
 };
 const pull = (pullRequestId: number, status: string, creationDate = "2026-12-24T09:30:00.123Z") => ({
   ...{ pullRequestId, isDraft: true, status, creationDate },
-  ...(status !== "active" && { closedDate: "2026-12-24T10:00:00.5Z" }),
+  ...(status !== "active" && { closedDate: "2026-12-24T10:00:00.5Z", targetRefName: "refs/heads/main" }),
 });
 
 /** Azure DevOps that answers every request with `value`, and the addresses it was asked at. */
@@ -37,10 +37,12 @@ it("is the open one, else the newest", async () => {
   const at = Date.parse("2026-12-24T10:00:00.5Z");
   expect(await pullFrom(BRANCH, "Basic good", over.get)).toEqual({
     ...{ id: 482, draft: true },
-    ended: { how: "merged", at },
+    ended: { how: "merged", at, into: "main" },
   });
   const dropped = answering([pull(483, "abandoned")]);
-  expect(await pullFrom(BRANCH, "Basic good", dropped.get)).toMatchObject({ ended: { how: "closed", at } });
+  expect(await pullFrom(BRANCH, "Basic good", dropped.get)).toMatchObject({
+    ended: { how: "closed", at, into: "main" },
+  });
 });
 
 it("is null for a branch without one, also when an earlier branch of that name had one", async () => {
