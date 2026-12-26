@@ -250,7 +250,20 @@ Compare checks only that each view opens without a page error. Matching the buil
 `tests/renderer/tour/features.test.ts` fails on a row of the `?` sheet, a command of the palette or the command line, a
 setting or a view that no feature claims, and names it. Add the claim to the feature it belongs to, or write a new
 feature. What isn't a feature, such as Esc in a text field, goes in `unclaimed.ts` with why. An `id` never changes, as
-what you tried is kept by it. Then bring [`reference/features.md`](reference/features.md) in line, which
+what you tried is kept by it.
+
+A new feature comes with these, in the pull request that builds it:
+
+- **A demonstration**, or `noDemonstration`: one sentence that says why the Tour can't show it. A feature with neither
+  doesn't compile.
+- **What counts as using it**, in `src/renderer/tour/uses.ts`, unless a command or a setting it claims says that already.
+  `tests/renderer/tour/uses.test.ts` names a feature that nothing can notice.
+
+To write a demonstration, name in each step what you do and what must then be on screen, and use the example data in
+`src/renderer/example/` or a new start in `src/renderer/example/starts/`. Build, then play it alone:
+`npx vitest run --config vitest.visual.config.ts tests/visual/demonstrations-<group> -t "<id>"`.
+
+Then bring [`reference/features.md`](reference/features.md) in line, which
 `tests/docs/features-reference.test.ts` compares with the list.
 
 ### Docs check

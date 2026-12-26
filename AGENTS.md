@@ -65,6 +65,7 @@ for the full life cycle of a change.
 | --- | --- |
 | A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* list); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
 | What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
+| What a user can do in MoonVane: a new feature, or a new way to one | Its row in the Tour's list (`src/renderer/tour/features/`), with a demonstration or a sentence that says why it has none, and what counts as using it (`src/renderer/tour/uses.ts`), all in the pull request that builds it: [*The list of features*](docs/development.md#the-list-of-features) |
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/shortcuts/shortcut-groups.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
