@@ -273,7 +273,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     it. The Tour and Settings can stand over each other, and Esc then goes one step back. Opened again, the Tour shows the
     feature you looked at last; the first time, the first one.
 
-- **Shortcuts.** Board: *Shortcuts sheet*. `?` opens the full keymap one scope at a time (Everywhere, Needs you, PRs, Session, Screen, PR review, DevOps, Space), on the tab for the view behind it, in one column that scrolls; Tab and ⇧Tab in the search step through the tabs, wrapping, with a ⇥ chip at the row's end as on the palette; the search finds keys in every scope, fuzzily as the palette does, best first; a link to rebind.
+- **Shortcuts.** Board: *Shortcuts sheet*. `?` opens the full keymap one scope at a time (Everywhere, Needs you, PRs, Session, Coordinator, Surface, Review with a PR only subgroup, DevOps, Space), on the tab for the view behind it, in one column that scrolls; Tab and ⇧Tab in the search step through the tabs, wrapping, with a ⇥ chip at the row's end as on the palette; the search finds keys in every scope, fuzzily as the palette does, best first; a link to rebind.
 
 - **Find.** Boards: `FN-diff`, `FN-chat`, `FN-two` and `FN-none`, for every view. ⌘F opens the find box at the top right of
   what you are in, and it finds in the text there: a review's diffs, a session's chat and stage (each under its own view
