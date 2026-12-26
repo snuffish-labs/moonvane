@@ -24,6 +24,8 @@ const drop = (where: string): Use => ({ drop: where });
 const inside = (where: string): Use => ({ click: "", in: where });
 
 const SIDEBAR = ".kd-sidebar";
+/** The menu at the sidebar's foot. */
+const MORE = '.kd-ctx[aria-label="More"]';
 const HOME = ".kd-home";
 const SESSION = ".kd-session-view";
 const COMPOSER = ".kd-composer";
@@ -200,7 +202,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "place-a-session": [...press("V · S · T", { at: SIDEBAR }), ...click("Beside… · Below… · As a tab…", ".kd-ctx")],
   "maximize-a-pane": [...press("{leader} W Z", { in: PANES }), ...click("Maximize · Restore", ".kd-workspace-tabs")],
-  "fold-the-sidebar": [...press("⇧⌘B · {leader} B"), ...click("Fold sidebar · Unfold sidebar")],
+  "fold-the-sidebar": [...press("⇧⌘B · {leader} B"), ...click("Fold sidebar · Unfold sidebar", MORE)],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Sort workspaces")],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
@@ -335,7 +337,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("↵", { in: `${PALETTE} [id^="kd-palette-setting-"][aria-selected="true"]` }),
   ],
   "find-in-view": [...press("⌘F")],
-  history: [...press("⌘Y · {leader} Y"), ...click("History", SIDEBAR)],
+  history: [...press("⌘Y · {leader} Y"), ...click("History", MORE)],
   "reopen-a-session": [
     inside(".kd-history-row"),
     ...press("⌘↵", { in: HISTORY }),
@@ -352,7 +354,7 @@ export const USES: Record<string, readonly Use[]> = {
   "earlier-messages": [...press("{leader} E"), inside('[aria-label="Earlier messages"]')],
   "pair-a-phone": [...click("Pair a phone")],
   "remove-a-phone": [...click("Remove…", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
-  settings: [...press("⌘,", { menu: true }), ...press("{leader} ,"), ...click("Settings", SIDEBAR)],
+  settings: [...press("⌘,", { menu: true }), ...press("{leader} ,"), ...click("Settings", MORE)],
   "light-or-dark": [...press("{leader} T"), ...click("Switch light or dark")],
   "subscription-token": [...click("Save token")],
   "what-claude-can-read": [...click("Add repo · Never read · Read again")],

@@ -134,6 +134,12 @@ describe("noticing what you use", () => {
     await vi.waitFor(() => expect(used).toHaveBeenCalledWith("history"));
   });
 
+  it("notices what you pick in More, the menu that has its keys beside each name", () => {
+    const item = '<div role="menuitem"><span>Settings</span><span class="kd-ctx-keys">⌘,</span></div>';
+    draw(`<div role="menu" class="kd-ctx" aria-label="More">${item}</div>`, '[role="menuitem"]').click();
+    expect(used).toHaveBeenCalledWith("settings");
+  });
+
   it("notices a setting picked with the arrows, which send no click", async () => {
     const row = '<div class="kd-settings-row"><span id="kd-row-undoWindow">Undo</span><select></select></div>';
     draw(row, "select").dispatchEvent(new Event("change", { bubbles: true }));
