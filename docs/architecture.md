@@ -321,7 +321,9 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
   you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
   `doneByClaude`), never under a standing rule; `Sessions.openAgain` then takes the mark off, and puts it back
-  when Claude never gets the message. The decision keeps `opened`. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
+  when Claude never gets the message ([decision 1814](decisions/1814-a-session-is-done-again-and-your-word-opens-one.md)). Until Claude has it, what follows needs a word as
+  new. When the process took the message with it, the session lists it as `unheard`: the decision loses `opened`, and the
+  coordinator's words don't end, so it can be sent again. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
   calls `Sessions.say`. Nothing in between waits. When the session isn't running the decision is taken out again and the
   tool gets an error.
 
@@ -663,7 +665,7 @@ don't count, nor for one that goes on in its worktree ([decision 0084](decisions
 A session a coordinator started keeps through that work, and across launches, that it was done (`wasDone`,
 `src/main/sessions/done-again.ts`), and `markFinished` marks it done again, with `doneAgain`, when a turn has ended by
 itself, nothing runs beside it and it asks nothing in its chat. A turn that failed or that you stopped (the host posts
-`interrupted`) and a `report` of something left don't count. Once it was told that you took a message back, it waits for
+`interrupted`) and a newest `report` of something left don't count. Once it was told that you took a message back, it waits for
 you.
 
 **Since you looked.** The page tells main which session it shows while it has the focus (`session:look`), and `Looked`
