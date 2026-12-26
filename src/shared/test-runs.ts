@@ -1,12 +1,17 @@
 // Which commands run tests, and how many tests passed and failed, read from what the runner printed. No Node import,
 // so the window can use it too.
 
+/** A package manager's options that take the next word, such as the folder in `--prefix web`. */
+const WITH_VALUE = "(?:--(?:prefix|dir|cwd|workspace|filter)|-[CFw]) ";
+const OPTIONS = String.raw`(?:${WITH_VALUE}\S+ |(?!${WITH_VALUE})-\S+ )*`;
+
 /**
  * What starts a run of tests: a package script named test or check, or a test runner by name. The rule is the
  * runner's own name, so a script with another name (`npm run verify`) isn't taken for one.
  */
-const TEST_RUN =
-  /^(?:(?:npm|pnpm|yarn|bun) (?:run )?(?:test|check)\b|(?:\S*\/)?(?:vitest|jest|pytest|rspec|phpunit)(?:@\S*)?(?= |$)|node --test\b|(?:\S*\/)?(?:go|cargo|dotnet|mvn|gradle|playwright) test\b)/;
+const TEST_RUN = new RegExp(
+  String.raw`^(?:(?:npm|pnpm|yarn|bun) ${OPTIONS}(?:run )?${OPTIONS}(?:test|check)\b|(?:\S*\/)?(?:vitest|jest|pytest|rspec|phpunit)(?:@\S*)?(?= |$)|node --test\b|(?:\S*\/)?(?:go|cargo|dotnet|mvn|gradle|playwright) test\b)`,
+);
 
 /**
  * A word that may stand before the runner: a variable, an option, a time or a count, the shell's own words, and what

@@ -47,7 +47,10 @@ what they need. MoonVane builds it itself, so it costs no tokens. Click a sessio
 
 Between turns the coordinator is asleep. When something happens in its sessions, such as a turn that ends or a card that
 opens, MoonVane wakes it a minute later and it says how they all stand. Press the text under **MoonVane woke it** to
-read all it was told. A wake doesn't notify you.
+read all it was told. A wake doesn't notify you, and a card you answer within that minute doesn't cause one.
+
+Ask "Where are we?" whenever you like. MoonVane gives it how its sessions stand with every message, and what happened
+since it last woke, such as branches you pushed.
 
 This still comes to you:
 

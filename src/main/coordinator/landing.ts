@@ -46,8 +46,8 @@ type LandingsDeps = {
   brief: (id: string) => Promise<string>;
   /** Whether a pull request of session `id` is open. */
   pullOpen: (id: string, open: boolean) => void;
-  /** The branch of session `id` was pushed, or `err` says why that or its pull request failed. */
-  pushed: (id: string, err?: unknown) => void;
+  /** The branch of session `id` was pushed for coordinator `by`, or `err` says why that or its pull request failed. */
+  pushed: (id: string, by: string, err?: unknown) => void;
 };
 
 /** What is known of the sessions coordinator `id` has in one of its folders. */
@@ -350,7 +350,7 @@ export class Landings {
       const note = (landed: Landed) => this.landed.note(link, its, landed, this.#links());
       const before = this.landed.of(link, its);
       if (left.push) {
-        this.#deps.pushed(session);
+        this.#deps.pushed(session, known.id);
         const open = before?.to === to && before.pull && !before.pull.ended;
         note({ tip, to, at: Date.now(), ...(open && { pull: before.pull }) });
         await followOrigin(cwd, branch);
@@ -366,7 +366,7 @@ export class Landings {
       }
       return true;
     } catch (err) {
-      this.#deps.pushed(session, err);
+      this.#deps.pushed(session, known.id, err);
       known.stopped = { session, tip, at, why: errorOf(err) };
       return false;
     } finally {
