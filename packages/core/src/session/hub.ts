@@ -727,6 +727,11 @@ export class SessionHub {
       this.bashRun.abort();
       return;
     }
+    this.stopTurn();
+  }
+
+  /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
+  private stopTurn(): void {
     this.coordinatorCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
@@ -787,9 +792,11 @@ export class SessionHub {
   }
 
   /** Takes message `id` out of what waits. Claude has it otherwise, and is told `instead` as soon as nothing runs. */
-  unsay({ id, instead }: Omit<UnsayMsg, "type">): void {
+  unsay({ id, instead, stop }: Omit<UnsayMsg, "type">): void {
     const waits = this.unsaid.some((m) => m.id === id);
     if (!waits) {
+      // First, or it would end the turn on `instead` where the other one is over already.
+      if (stop) this.stopTurn();
       this.say(instead);
       return;
     }
