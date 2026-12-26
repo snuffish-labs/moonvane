@@ -23,7 +23,7 @@ import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
 import { counted } from "../window/sessions.js";
 import "./cloud.css";
-import { HomeAsks } from "./HomeAsks.js";
+import { HomeAsks, RemoveAsks } from "./CloudAsks.js";
 
 const MINUTE = 60_000;
 
@@ -46,7 +46,8 @@ type CloudViewProps = {
   now: number;
   /** Opens claude.ai with the task filled in again. */
   onOpen: () => void;
-  onRemove: () => void;
+  /** Removes its row; false asks first, where the session may go on. */
+  onRemove: (sure: boolean) => void;
   /** Reads GitHub again now. */
   onCheck: () => void;
   /** The bridge's `moonvane.cloud.work`: what the session's branch holds. */
@@ -59,8 +60,8 @@ type CloudViewProps = {
   onReview: (() => void) | null;
   /** Brings the session home: a worktree on its branch, and a session in it on this computer. Null asks first. */
   onHome: (answer: HomeAnswer | null) => void;
-  /** What that asks you; null while it asks nothing. */
-  asks: HomeAsk | null;
+  /** What it asks first: that, or whether to remove the row. Null while it asks nothing. */
+  asks: HomeAsk | "remove" | null;
   /** Whether the keys of what it asks are the window's now. */
   keys: boolean;
   onNotNow: () => void;
@@ -266,9 +267,14 @@ function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): str
   return `Bring home makes a worktree on ${on} and starts a session on this computer.`;
 }
 
+const RemoveRowAsks = ({ session, keys, onRemove, onNotNow }: CloudViewProps) => (
+  <RemoveAsks session={session} keys={keys} onRemove={() => onRemove(true)} onKeep={onNotNow} />
+);
+
 /** Under the buttons: what Review compares, then Bring home, or what that asks first. */
 function UnderActions(props: CloudViewProps) {
   const { session, asks, onReview } = props;
+  if (asks === "remove") return <RemoveRowAsks {...props} />;
   // Claude may have said more since, or its work be over, which leaves nothing to ask, or something else.
   const how = cloudEnded(session)?.how;
   const stands = asks?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (asks.apart || !how);
@@ -314,7 +320,7 @@ function PushedActions(props: CloudViewProps) {
           </Button>
         )}
         {ended && (
-          <Button variant="quiet" onClick={onRemove}>
+          <Button variant="quiet" onClick={() => onRemove(false)}>
             Remove the row
           </Button>
         )}
@@ -384,10 +390,11 @@ function OnHost(props: CloudViewProps) {
         <Button variant="primary" onClick={onOpen}>
           Open on claude.ai
         </Button>
-        <Button variant="quiet" onClick={onRemove}>
+        <Button variant="quiet" onClick={() => onRemove(false)}>
           Remove the row
         </Button>
       </div>
+      {props.asks === "remove" && <RemoveRowAsks {...props} />}
     </div>
   );
 }
