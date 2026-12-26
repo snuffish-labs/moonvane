@@ -1,4 +1,4 @@
-// What every review has around its diffs (#1730's D3): the file list beside them, which ⌘B hides and a narrow review opens
+// What every review has around its diffs: the file list beside them, which ⌘B hides and a narrow review opens
 // over them, Unified or Split in the header, and the keys that go down the changes and to the list's filter.
 
 import {
