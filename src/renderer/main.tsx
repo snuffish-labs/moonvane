@@ -1902,6 +1902,10 @@ function App({ views }: { views: SessionViews }) {
     sendFirst(id, firstMessage, images);
   };
   const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
+  // One you went away from doesn't wait for you there, with ↵ as its key.
+  useEffect(() => {
+    if (cloudAsked && rowOf(behind) !== cloudAsked.id) setCloudAsked(null);
+  }, [behind, cloudAsked]);
   const askInCloud = (asked: CloudAsked) => {
     setCloudAsked(asked);
     go({ view: "cloud", id: asked.id });

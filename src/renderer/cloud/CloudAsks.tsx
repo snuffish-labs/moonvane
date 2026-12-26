@@ -52,12 +52,14 @@ function Notice({
   words: [strong, says],
   keys,
   acts,
+  listed,
   children,
 }: {
   name: string;
   words: Words;
   keys: boolean;
   acts: AskActs;
+  listed: boolean;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -65,12 +67,14 @@ function Notice({
   useEffect(() => {
     const before = document.activeElement;
     if (typing(before)) return;
-    box.current?.scrollIntoView({ block: "nearest" });
     box.current?.focus({ preventScroll: true });
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
+  // The lists of what the branch holds come over it once they are read, and push it down.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `listed` is when, not what.
+  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), [listed]);
   useAskKeys(keys, acts);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
@@ -88,6 +92,8 @@ export function HomeAsks(props: {
   asks: HomeAsk;
   /** Whether its keys are the window's now. */
   keys: boolean;
+  /** Whether the lists over it are read. */
+  listed: boolean;
   onAnswer: (answer: HomeAnswer) => void;
   onNotNow: () => void;
   /** Opens claude.ai, and leaves the question: once stopped there, the session can come home. */
@@ -98,7 +104,7 @@ export function HomeAsks(props: {
   const asItIs = () => onAnswer("as-is");
   const acts = { Enter: go, Escape: onNotNow, ...(asks.apart ? { i: asItIs } : { o: onOpen }) };
   return (
-    <Notice name="Bring home" words={wordsOf(props.session, asks)} keys={props.keys} acts={acts}>
+    <Notice name="Bring home" words={wordsOf(props.session, asks)} keys={props.keys} acts={acts} listed={props.listed}>
       <Button variant="primary" kbd="↵" onClick={go}>
         {asks.apart ? "Bring home and merge" : asks.said === "asks" ? "Bring home" : "Bring home anyway"}
       </Button>
@@ -118,14 +124,26 @@ export function HomeAsks(props: {
   );
 }
 
-export function RemoveAsks(props: { session: CloudRow; keys: boolean; onRemove: () => void; onKeep: () => void }) {
+export function RemoveAsks(props: {
+  session: CloudRow;
+  keys: boolean;
+  listed: boolean;
+  onRemove: () => void;
+  onKeep: () => void;
+}) {
   const { session, onRemove, onKeep } = props;
   const goesOn = session.pushed
     ? `It goes on at claude.ai, and its branch stays on ${cloudHost(session.repository)}.`
     : "If you sent the task, it goes on at claude.ai.";
   const words: Words = ["Stop following this session?", `${goesOn} MoonVane can’t follow it again.`];
   return (
-    <Notice name="Remove the row" words={words} keys={props.keys} acts={{ Enter: onRemove, Escape: onKeep }}>
+    <Notice
+      name="Remove the row"
+      words={words}
+      keys={props.keys}
+      acts={{ Enter: onRemove, Escape: onKeep }}
+      listed={props.listed}
+    >
       <Button variant="primary" kbd="↵" onClick={onRemove}>
         Remove the row
       </Button>

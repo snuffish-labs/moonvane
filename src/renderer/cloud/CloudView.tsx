@@ -267,18 +267,22 @@ function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): str
   return `Bring home makes a worktree on ${on} and starts a session on this computer.`;
 }
 
-const RemoveRowAsks = ({ session, keys, onRemove, onNotNow }: CloudViewProps) => (
-  <RemoveAsks session={session} keys={keys} onRemove={() => onRemove(true)} onKeep={onNotNow} />
+/** The view's props, and whether what the branch holds is read. */
+type ListedProps = CloudViewProps & { listed: boolean };
+
+const RemoveRowAsks = ({ session, keys, listed, onRemove, onNotNow }: ListedProps) => (
+  <RemoveAsks {...{ session, keys, listed }} onRemove={() => onRemove(true)} onKeep={onNotNow} />
 );
 
 /** Under the buttons: what Review compares, then Bring home, or what that asks first. */
-function UnderActions(props: CloudViewProps) {
+function UnderActions(props: ListedProps) {
   const { session, asks, onReview } = props;
-  if (asks === "remove") return <RemoveRowAsks {...props} />;
   // Claude may have said more since, or its work be over, which leaves nothing to ask, or something else.
   const how = cloudEnded(session)?.how;
-  const stands = asks?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (asks.apart || !how);
-  if (asks && stands) return <HomeAsks {...props} asks={asks} onAnswer={props.onHome} />;
+  if (asks === "remove" && !how) return <RemoveRowAsks {...props} />;
+  const home = asks === "remove" ? null : asks;
+  const stands = home?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (home.apart || !how);
+  if (home && stands) return <HomeAsks {...props} asks={home} onAnswer={props.onHome} />;
   return (
     <p className="kd-under-caption">
       {onReview && `Review compares ${session.branch} with ${session.from}. `}
@@ -288,7 +292,7 @@ function UnderActions(props: CloudViewProps) {
 }
 
 /** What there is to do with a branch that has commits, the likeliest first. */
-function PushedActions(props: CloudViewProps) {
+function PushedActions(props: ListedProps) {
   const { session, onOpen, onRemove, onReview, onShowLocal } = props;
   const { pull } = session;
   const ended = cloudEnded(session);
@@ -365,7 +369,7 @@ function OnHost(props: CloudViewProps) {
             Read from {host} at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
           </p>
         )}
-        <PushedActions {...props} />
+        <PushedActions {...props} listed={work !== null} />
       </div>
     );
   }
@@ -394,7 +398,7 @@ function OnHost(props: CloudViewProps) {
           Remove the row
         </Button>
       </div>
-      {props.asks === "remove" && <RemoveRowAsks {...props} />}
+      {props.asks === "remove" && <RemoveRowAsks {...props} listed={false} />}
     </div>
   );
 }

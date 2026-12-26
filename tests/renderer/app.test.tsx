@@ -2293,6 +2293,17 @@ describe("a cloud session", () => {
     expect(asks()).toBeUndefined();
     vi.mocked(Date.now).mockRestore();
 
+    // Going elsewhere is no answer, and it doesn't wait for you there.
+    await press("Backspace", { ctrlKey: true });
+    expect(asks()).toBeDefined();
+    await act(async () => void fireEvent.click(row("Upgrade the linter")));
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(asks()).toBeUndefined();
+    // Closed meanwhile, there is nothing left to follow.
+    await press("Backspace", { ctrlKey: true });
+    await act(async () => main.push([{ ...csv, pushed, pull: over.pull }, over]));
+    expect(asks()).toBeUndefined();
+
     await act(async () => void fireEvent.click(row("Upgrade the linter")));
     await press("Backspace", { ctrlKey: true });
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-over");
