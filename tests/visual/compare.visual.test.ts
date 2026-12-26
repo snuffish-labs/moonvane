@@ -1633,6 +1633,49 @@ const failHistory = async (p: Page) => {
   await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
 };
 
+const authorData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [yourPull],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  own: {
+    id: "own",
+    cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+    state: "running",
+    startedAt: now,
+    own: yourPull,
+  },
+  threads: yourThreads,
+  suggestions: [
+    {
+      thread: 1,
+      step: "fix",
+      why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
+      reply: "",
+    },
+    {
+      thread: 2,
+      step: "answer",
+      why: "Support needs the column.",
+      reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
+    },
+    {
+      thread: 3,
+      step: "push back",
+      why: "status matches the API field.",
+      reply: "status matches the API field; renaming means a migration. Keep?",
+    },
+    { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
+  ],
+};
+
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
     board: "New-session",
@@ -2957,48 +3000,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
       expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [yourPull],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      own: {
-        id: "own",
-        cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
-        state: "running",
-        startedAt: now,
-        own: yourPull,
-      },
-      threads: yourThreads,
-      suggestions: [
-        {
-          thread: 1,
-          step: "fix",
-          why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
-          reply: "",
-        },
-        {
-          thread: 2,
-          step: "answer",
-          why: "Support needs the column.",
-          reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
-        },
-        {
-          thread: 3,
-          step: "push back",
-          why: "status matches the API field.",
-          reply: "status matches the API field; renaming means a migration. Keep?",
-        },
-        { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
-      ],
+    data: authorData,
+  },
+  {
+    board: "F-Author-files",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Files/ }).click();
+      await p
+        .getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" })
+        .locator(".kd-code")
+        .first()
+        .waitFor();
+      await p.mouse.move(0, 0);
     },
+    data: { ...authorData, pullDiffs },
   },
   {
     board: "F-Empty-Start",

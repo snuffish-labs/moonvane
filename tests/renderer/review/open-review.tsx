@@ -24,6 +24,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
     const diff = () => Promise.resolve(diffs);
     render(
       <ReviewView
+        onChat={() => undefined}
         {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
         sessionId="mark"
         link="mark-link"

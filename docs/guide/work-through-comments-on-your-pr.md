@@ -40,8 +40,8 @@ Press ⌘L there to ask the pull request's session about it. It is the conversat
 session's name at the top opens; answer there what Claude waits on, and **Pull request** brings the review back as you
 left it.
 
-**Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
-Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the two tabs. To change code,
+**Files**, beside **Comments**, shows what the pull request changes, with the file list, the viewed marks,
+**Unified** and **Split** and the keys of [a session's review](review-changes.md#read-the-files). It opens on Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the two tabs. To change code,
 fix it in a session.
 
 ## Go through the comments
