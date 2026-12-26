@@ -6,7 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { ShortcutScope } from "../keys.js";
 import { stepTabs } from "../tabs.js";
-import { findShortcuts, type SessionKey, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
+import { findShortcuts, type Shortcut, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
 import "./shortcuts.css";
 
 /**
@@ -17,7 +17,7 @@ import "./shortcuts.css";
 export function ShortcutsSheet(props: {
   mac: boolean;
   /** The session view's own keys. */
-  session: readonly SessionKey[];
+  session: readonly Shortcut[];
   /** The key map, for the leader, hint and command line keys as bound. */
   keys: KeyMap;
   scope: ShortcutScope;

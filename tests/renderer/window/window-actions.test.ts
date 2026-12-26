@@ -285,11 +285,20 @@ describe("scopeOf", () => {
     ["DevOps", routeTo({ view: "devops" }), false, false, false, "DevOps"],
     ["a pull request's review", routeTo({ view: "pulls" }), true, false, false, "Review"],
     ["Pull requests", routeTo({ view: "pulls" }), false, false, false, "PRs"],
+    [
+      "your own pull request",
+      routeTo({ view: "pulls", open: { key: "contoso/1", asReviewer: false, thread: null } }),
+      false,
+      false,
+      false,
+      "Review",
+    ],
     ["home", routeTo({ view: "home" }), false, false, false, "Everywhere"],
     ["a session", onSession("1"), false, false, false, "Session"],
     ["a session with a surface stage", onSession("1"), false, false, true, "Surface"],
     ["a coordinator", onSession("1"), false, true, false, "Coordinator"],
     ["its Review tab", onSession("1", "review"), false, false, false, "Review"],
+    ["its own pull request", onSession("1", "pull"), false, false, false, "Review"],
     ["a review session", onSession("1"), true, false, false, "Review"],
   ])("puts the keys of %s first", (_, route, pull, coordinator, surface, scope) => {
     expect(scopeOf(route, pull, coordinator, surface)).toBe(scope);

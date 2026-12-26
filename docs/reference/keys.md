@@ -133,6 +133,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ↵ | Attach the note to the message |
 | ⌘↵ | Send the note now, by itself |
 | ⌘. | Stop Claude |
+| R | Start a session that stopped again |
 
 ## Coordinator
 
@@ -140,7 +141,6 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | E | Edit the briefs a coordinator proposes |
 | ⌘↵ | Start the sessions a coordinator proposes |
-| R | Start a session that stopped again |
 | ↵ | Reply to the session that asks, or open the one shown, under a coordinator's turn |
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
 | ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn |
@@ -175,8 +175,8 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) |
-| ⌘↵ | Approve the changes |
-| ⇧⌘↵ | Request changes |
+| ⌘↵ | Approve the changes, in a session's Review |
+| ⇧⌘↵ | Request changes, in a session's Review |
 
 ### PR only
 

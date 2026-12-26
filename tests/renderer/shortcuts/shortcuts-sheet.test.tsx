@@ -9,12 +9,10 @@ import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-/** Sample session keys in the shape `sessionShortcuts()` returns. */
+/** Sample surface keys in the shape `sessionShortcuts()` returns. */
 const session = [
-  { group: "Chat", name: "Focus the message box", keys: "⌘L" },
-  { group: "App", name: "Back to CLI", keys: "⇧⌘E" },
-  { group: "Screen", name: "Send the screen to Claude", keys: "⇧⌘↵" },
-  { group: "Pane", name: "Show or hide the Live pane", keys: "L" },
+  { name: "Send the surface to Claude", keys: "⇧⌘↵" },
+  { name: "Show or hide the Live pane", keys: "L" },
 ];
 
 function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onKeyboardSettings = vi.fn()) {
@@ -56,7 +54,9 @@ describe("the shortcuts sheet", () => {
     expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Everywhere"]);
     expect(rowsOf("Everywhere")).toContain("Start a session ⌘N");
     fireEvent.click(tab("Session"));
-    expect(rowsOf("Session")).toEqual(expect.arrayContaining(["Focus the message box ⌘L", "Back to CLI ⇧⌘E"]));
+    expect(rowsOf("Session")).toEqual(
+      expect.arrayContaining(["Focus the message box ⌘L", "Start a session that stopped again R"]),
+    );
     expect(rowsOf("Session").some((r) => r.includes("coordinator"))).toBe(false);
     fireEvent.click(tab("Coordinator"));
     expect(rowsOf("Coordinator")).toEqual(
@@ -82,8 +82,8 @@ describe("the shortcuts sheet", () => {
     const groups = shortcutGroups(
       true,
       [
-        { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
-        { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
+        { name: "Pick option 1–9", keys: "1–9" },
+        { name: "Accept recommended option", keys: "⇧R" },
       ],
       DEFAULT_KEY_MAP,
     );

@@ -19,22 +19,11 @@ export interface ShortcutGroup {
   sub?: { title: string; from: number };
 }
 
-/** A session key from the session view, as `sessionShortcuts()` gives it. */
-export interface SessionKey extends Shortcut {
-  group: string;
-}
-
-/** Session shortcut groups by tab: chat/layout/app keys act on the session, surface/screen/pane keys on surfaces. */
-const SESSION_GROUPS = ["Chat", "Layout", "App"];
-const SURFACE_GROUPS = ["Surface", "Screen", "Pane"];
-
 /**
  * Every key the window has, by where it works, with the session view's native surface keys and the leader, hint and
  * command line keys as the key map binds them.
  */
-export function shortcutGroups(mac: boolean, session: readonly SessionKey[], keys: KeyMap): ShortcutGroup[] {
-  const of = (groups: string[]) =>
-    session.filter((k) => groups.includes(k.group)).map(({ keys, name }) => ({ keys, name }));
+export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys: KeyMap): ShortcutGroup[] {
   const sharedReview: Shortcut[] = [
     { keys: "J / K", name: "Next or previous change, across the files, in Review and Cloud review" },
     { keys: "[ / ]", name: "Previous or next file, in Review and Cloud review" },
@@ -60,8 +49,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       keys: modKey(mac, "P"),
       name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
     },
-    { keys: modKey(mac, "↵"), name: "Approve the changes" },
-    { keys: modKey(mac, "↵", true), name: "Request changes" },
+    { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
+    { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },
   ];
   const prOnly: Shortcut[] = [
     { keys: "N", name: "Go to Claude's next suggestion" },
@@ -225,7 +214,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↵", name: "Attach the note to the message" },
         { keys: modKey(mac, "↵"), name: "Send the note now, by itself" },
         { keys: modKey(mac, "."), name: "Stop Claude" },
-        ...of(SESSION_GROUPS),
+        { keys: "R", name: "Start a session that stopped again" },
       ],
     },
     {
@@ -233,7 +222,6 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         { keys: "E", name: "Edit the briefs a coordinator proposes" },
         { keys: modKey(mac, "↵"), name: "Start the sessions a coordinator proposes" },
-        { keys: "R", name: "Start a session that stopped again" },
         { keys: "↵", name: "Reply to the session that asks, or open the one shown, under a coordinator's turn" },
         { keys: "⇧R", name: "Make a standing rule of a session's question, under a coordinator's turn" },
         { keys: "⇧L", name: "Raise the share of the 5-hour window for today, under a coordinator's turn" },
@@ -249,7 +237,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     },
     {
       title: "Surface",
-      rows: of(SURFACE_GROUPS),
+      rows: [...surface],
     },
     {
       title: "Review",

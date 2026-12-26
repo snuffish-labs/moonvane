@@ -125,7 +125,10 @@ export const REVIEWING: FeatureGroup = {
       does: "Sends all your drafts to Claude as one message, and starts Since my review anew.",
       wayIn: "The buttons on top of Review.",
       keys: "⌘↵ · ⇧⌘↵",
-      shortcuts: ["Review: Approve the changes", "Review: Request changes"],
+      shortcuts: [
+        "Review: Approve the changes, in a session's Review",
+        "Review: Request changes, in a session's Review",
+      ],
       place: "review",
     },
   ],

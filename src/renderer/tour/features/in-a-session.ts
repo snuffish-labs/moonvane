@@ -189,7 +189,7 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "A band says what happened and what you can do. A session that stopped can be started again.",
       wayIn: "On top of the turn that an error ended.",
       keys: "R starts it again",
-      shortcuts: ["Coordinator: Start a session that stopped again"],
+      shortcuts: ["Session: Start a session that stopped again"],
       place: "session",
     },
     {

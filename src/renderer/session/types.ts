@@ -108,7 +108,6 @@ export type SessionState = {
 
 /** One row in MoonVane's `?` shortcuts sheet. */
 export interface SessionShortcut {
-  group: string;
   name: string;
   keys: string;
 }
@@ -118,9 +117,9 @@ export function sessionShortcuts(
   mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
 ): SessionShortcut[] {
   return [
-    { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
-    { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
-    { group: "Surface", name: "Send surface reply", keys: modKey(mac, "↵") },
-    { group: "Surface", name: "Leave comment or edit mode", keys: "Esc" },
+    { name: "Pick option 1–9", keys: "1–9" },
+    { name: "Accept recommended option", keys: "⇧R" },
+    { name: "Send surface reply", keys: modKey(mac, "↵") },
+    { name: "Leave comment or edit mode", keys: "Esc" },
   ];
 }
