@@ -2,6 +2,7 @@
 // then each phase's session and the handoff it wrote, in order; the plan's preview with how full each phase's session
 // got, and a handoff's preview with its sections and what you can do from it.
 
+import { MessageSquare } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import type { PastPlan } from "../../main/plans/plans.js";
 import type { PastSession } from "../../shared/ipc.js";
@@ -10,6 +11,7 @@ import { fuzzyMatches } from "../fuzzy.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+import type { Line } from "./HistoryList.js";
 
 type Ran = PastPlan["ran"][number];
 
@@ -32,12 +34,14 @@ const phaseName = ({ number, name }: Ran) => `Phase ${number}${name ? ` · ${nam
  * The Plans filter's rows: each plan whose name, file, phases or handoffs' text hold `query`, the one whose sessions
  * ran last first, its header first and then each phase and the handoff it wrote, in order, each with its past session.
  * A phase whose transcript is gone has no row; the header reopens the newest phase that has one, a handoff the phase it
- * handed to (else the phase that wrote it), and a plan with none is left out.
+ * handed to when `all` still has it (else the phase that wrote it), and a plan with none is left out. `sessions` are
+ * the ones that show, `all` also the archived ones.
  */
 export function planRows(
   plans: readonly PastPlan[],
   sessions: readonly PastSession[],
   query: string,
+  all: readonly PastSession[],
 ): { session: PastSession; plan: PlanRow }[] {
   const q = query.trim().toLowerCase();
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
@@ -50,7 +54,8 @@ export function planRows(
     });
     const rows = phases.flatMap((row) => {
       if (!row.plan.phase.handoff) return [row];
-      const next = byId.get(nextPhase(plan, row.plan.phase)?.session ?? "");
+      const to = nextPhase(plan, row.plan.phase)?.session;
+      const next = all.find((s) => s.sessionId === to);
       return [row, { session: next ?? row.session, plan: { plan, phase: row.plan.phase, handoff: true as const } }];
     });
     const newest = phases.at(-1);
@@ -83,46 +88,36 @@ const LinkIcon = () => (
   </svg>
 );
 
-/** A plan row's text: the header's name and what it holds, or a phase and its session's tokens and age. */
-export function PlanRowText({ row, session, now }: { row: PlanRow; session: PastSession; now: number }) {
-  const { plan, phase } = row;
-  if (!phase) {
-    return (
-      <>
-        <span className="kd-history-name">
-          <LinkIcon />
-          {planName(plan)}
-        </span>
-        <span className="kd-history-meta kd-history-mono">
-          Plan · {plan.file} · {plan.ran.length} of {plan.phases} phases · {thousands(total(plan))} tokens
-        </span>
-      </>
-    );
-  }
-  if (row.handoff && phase.handoff) {
+/** The group a plan's rows stand in, named after the plan. */
+export const planGroup = ({ plan }: PlanRow) => ({ key: plan.path, title: planName(plan) });
+
+/** A plan row on the list's columns: the plan itself, a phase with its session's tokens and age, or a handoff. */
+export function planLine({ plan, phase, handoff }: PlanRow, session: PastSession, now: number): Line {
+  if (!phase)
+    return {
+      icon: <LinkIcon />,
+      title: "Plan",
+      number: plan.file,
+      cells: [`${plan.ran.length} of ${plan.phases} phases · ${thousands(total(plan))} tokens`],
+    };
+  if (handoff && phase.handoff) {
     const h = phase.handoff;
-    return (
-      <span className="kd-history-phase">
-        <span className="kd-history-name">
-          <LinkIcon />
-          Handoff {phase.number} → {"to" in h ? h.to : phase.number + 1}
-        </span>
-        <span className="kd-history-meta kd-history-mono">
-          {h.name.split("/").at(-1)}
-          {"tokens" in h ? ` · ${(h.tokens / 1000).toFixed(1)}k tokens` : " · can't be read"}
-        </span>
-      </span>
-    );
+    return {
+      icon: <LinkIcon />,
+      title: `Handoff ${phase.number} → ${"to" in h ? h.to : phase.number + 1}`,
+      number: h.name.split("/").at(-1) ?? h.name,
+      cells: ["tokens" in h ? `${(h.tokens / 1000).toFixed(1)}k tokens` : "Can't be read"],
+    };
   }
-  return (
-    <span className="kd-history-phase">
-      <span className="kd-history-name">{phaseName(phase)}</span>
-      <span className="kd-history-meta kd-history-mono">
-        Session{phase.tokens === null ? "" : ` · ${thousands(phase.tokens)} tokens`} ·{" "}
-        {ageOf(Math.max(0, now - session.lastModified))}
-      </span>
-    </span>
-  );
+  return {
+    icon: <MessageSquare />,
+    title: phaseName(phase),
+    number: "",
+    cells: [
+      phase.tokens === null ? undefined : `${thousands(phase.tokens)} tokens`,
+      ageOf(Math.max(0, now - session.lastModified)),
+    ],
+  };
 }
 
 /**
@@ -198,7 +193,8 @@ const PREVIEW_SECTIONS = [
 
 /**
  * A handoff's preview: who wrote it and who read it, its decisions, what didn't work and next steps, tokens by phase,
- * and Open phase N+1 (↵), Reopen phase N, Ask phase N and Start again from this handoff (⌘↵).
+ * and Open phase N+1 (↵), Reopen phase N (↵ while phase N+1 has no session to open), Ask phase N and Start again from
+ * this handoff (⌘↵).
  */
 export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: HandoffActions }) {
   const { plan, phase, act } = props;
@@ -225,7 +221,11 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
             Open phase {to}
           </Button>
         )}
-        <Button variant="secondary" disabled={act.busy} onClick={() => act.reopen(phase.session)}>
+        <Button
+          {...(next ? { variant: "secondary" } : { variant: "primary", kbd: "↵" })}
+          disabled={act.busy}
+          onClick={() => act.reopen(phase.session)}
+        >
           Reopen phase {phase.number}
         </Button>
         <Button variant="secondary" disabled={act.busy} onClick={() => setAsking(true)}>

@@ -970,6 +970,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
+        wrap={false}
         go={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}

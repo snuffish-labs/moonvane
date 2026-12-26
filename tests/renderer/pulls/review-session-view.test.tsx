@@ -1171,7 +1171,7 @@ describe("Ask Claude in a review session", () => {
     const view = render(own(null));
     openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
-    expect(document.querySelector(".kd-pull-keys")?.textContent).toContain("ask Claude");
+    expect(document.querySelector(".kd-keys-bar")?.textContent).toContain("ask Claude");
     // Files shows the pushed commit, and Claude reads its own.
     expect(await screen.findByText("Its session has 1 commit you haven't pushed.")).toBeTruthy();
     fireEvent.keyDown(await review(1), { key: "l", metaKey: true });

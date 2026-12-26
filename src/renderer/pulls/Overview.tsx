@@ -22,6 +22,7 @@ import { isCalm, OverviewSide, readOf, startOf, voteOf } from "./OverviewSide.js
 import { BiggestFiles, biggestFirst, DraftList, FinishedNote, NoReadNote, PushedNote } from "./OverviewStates.js";
 import type { Pushed } from "./pushed.js";
 import { type Stand, StepColumns, StepFoot, StepList, StepView } from "./Steps.js";
+import { endKey } from "./zen.js";
 
 /** What a chapter changes: its files' lines added and removed, as the review's diff counts them. */
 function linesOf(chapter: Chapter, files: FileDiff[]) {
@@ -156,9 +157,15 @@ function useWalked(step: number, onStep: (step: number) => void, drafts: boolean
   return [drafts && !stepping ? -1 : step, go];
 }
 
-/** J and K, which stop at both ends; neither without a place to go. */
-const moves = (at: number, last: number, goTo: (to: number) => void): Record<string, () => void> =>
-  last < 0 ? {} : { j: () => goTo(Math.min(at + 1, last)), k: () => goTo(Math.max(at - 1, 0)) };
+/** J/K/Arrow/Home/End/G motions, wrapping at ends when `wrap` is enabled. */
+const moves = (at: number, last: number, goTo: (to: number) => void, wrap: boolean): Record<string, () => void> => {
+  if (last < 0) return {};
+  const step = (by: 1 | -1) => () => {
+    const next = at + by;
+    goTo(wrap ? (next + last + 1) % (last + 1) : Math.min(last, Math.max(0, next)));
+  };
+  return { j: step(1), k: step(-1), arrowdown: step(1), arrowup: step(-1), home: () => goTo(0), end: () => goTo(last) };
+};
 
 /** Where ↵ goes in Files: the open step's lines, or the picked file. */
 function spotAt(steps: Step[] | null, biggest: FileDiff[], at: number): { path: string; line?: number } | undefined {
@@ -319,9 +326,11 @@ export function OverviewTab(props: {
   pushed: Pushed | null;
   onNew: (range: PushRange) => void;
   onFinish: () => void;
+  /** Settings › Vim's Wrap at the ends. */
+  wrap?: boolean;
 }) {
   const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
-  const { onShow, onJump, readAgain, pushed, onNew, onFinish } = props;
+  const { onShow, onJump, readAgain, pushed, onNew, onFinish, wrap = false } = props;
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
   const biggest = read ? [] : biggestFirst(files);
@@ -329,6 +338,7 @@ export function OverviewTab(props: {
   const finished = files.length > 0 && start === undefined;
   const last = (steps ?? biggest).length - 1;
   const root = useRef<HTMLElement>(null);
+  const pendingG = useRef(false);
   const side = useSidePanel(root, OVERVIEW);
   const columns = useColumns(root, steps !== null);
   const listsDrafts = finished && drafts.length > 0;
@@ -370,7 +380,21 @@ export function OverviewTab(props: {
     c: press(".kd-tour[data-current] .kd-tour-file button"),
     r: press("[data-read-again]"),
     n: press("[data-show-new]"),
-    ...moves(at, last, goTo),
+    ...moves(at, last, goTo, wrap),
+  };
+  const runKey = onKeys(keys);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (
+      last >= 0 &&
+      endKey(
+        e,
+        pendingG,
+        () => goTo(0),
+        () => goTo(last),
+      )
+    )
+      return;
+    runKey(e);
   };
   const draftList = listsDrafts && <DraftList drafts={drafts} onJump={onJump} />;
   return (
@@ -382,7 +406,7 @@ export function OverviewTab(props: {
       data-columns={columns || undefined}
       tabIndex={-1}
       data-view-focus=""
-      onKeyDown={onKeys(keys)}
+      onKeyDown={onKeyDown}
     >
       <div className="kd-overview-main">
         <Notes

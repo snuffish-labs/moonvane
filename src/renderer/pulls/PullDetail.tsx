@@ -2,11 +2,13 @@
 
 import type { InboxPull, Remark, Step, WorkItem } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { Check, ExternalLink, Users, X } from "lucide-react";
+import { Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
+import { useRestFocus } from "../list/rest-focus.js";
+import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import {
   branchLine,
@@ -36,7 +38,7 @@ function opens({ pull, group }: NextPull): string {
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
 
-type Acts = {
+export type Acts = {
   onReview: () => void;
   onWhole: () => void;
   onSelfReview: () => void;
@@ -342,23 +344,9 @@ export function PullPanel(
       <TaskAndBranch pull={pull} now={now} />
     </>
   );
+  const onMouseDown = useRestFocus(onRest);
   return (
-    <aside
-      className="kd-pull-panel"
-      aria-label={pull.title}
-      tabIndex={-1}
-      // A click on its text gives the focus back to the list once the press is over, wherever it ends: focus that moves
-      // as it starts would undo the marking of text.
-      onMouseDown={({ button, target }) => {
-        if (button !== 0 || !(target instanceof Element) || target.closest("a, button")) return;
-        const press = new AbortController();
-        const over = () => press.abort();
-        window.addEventListener("mouseup", onRest, { signal: press.signal });
-        window.addEventListener("mouseup", over, { signal: press.signal });
-        // Dragging marked text ends the press without a mouseup.
-        window.addEventListener("dragend", over, { signal: press.signal });
-      }}
-    >
+    <aside className="kd-pull-panel" aria-label={pull.title} tabIndex={-1} onMouseDown={onMouseDown}>
       <header>
         <span className="kd-pull-author" data-you={pull.group === "yours" || undefined}>
           <Avatar name={pull.author.name} avatar={pull.author.avatar} />
@@ -368,8 +356,7 @@ export function PullPanel(
           !{pull.id} · {pull.repository}
         </span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Azure DevOps
-          <ExternalLink aria-hidden="true" />
+          Azure DevOps ↗
         </a>
       </header>
       <div className="kd-pull-part">
@@ -384,6 +371,58 @@ export function PullPanel(
       ) : (
         parts
       )}
+    </aside>
+  );
+}
+
+/** The panel while no pull request is picked but a line that stands for several: what they are, and its button. */
+export function GroupPanel(props: {
+  /** The group's name on the list. */
+  over: string;
+  title: string;
+  note: string;
+  pulls: readonly InboxPull[];
+  now: number;
+  onRest: () => void;
+  /** Its primary button, which ↵ on the line does too. */
+  action: string;
+  onAction: () => void;
+}) {
+  const { over, title, note, pulls, now, onRest, action, onAction } = props;
+  const onMouseDown = useRestFocus(onRest);
+  const age = (created: string) => {
+    const span = ageOf(Math.max(0, now - Date.parse(created)));
+    return span === "now" ? "just opened" : `opened ${span} ago`;
+  };
+  return (
+    <aside className="kd-pull-panel" aria-label={title} tabIndex={-1} onMouseDown={onMouseDown}>
+      <header>
+        <h3 className="kd-pulls-caps">{over}</h3>
+      </header>
+      <div className="kd-pull-part">
+        <h2>{title}</h2>
+        <p className="kd-pulls-note">{note}</p>
+      </div>
+      <div className="kd-pull-part">
+        <Button variant="primary" kbd="↵" onClick={onAction}>
+          {action}
+        </Button>
+      </div>
+      <Part title={`Pull requests, ${pulls.length}`}>
+        <ul className="kd-pull-group-list">
+          {pulls.map((pull) => (
+            <li key={keyOf(pull)}>
+              <span className="kd-pull-group-row">
+                <span className="kd-pull-group-title">{pull.title}</span>
+                <span className="kd-list-number">!{pull.id}</span>
+              </span>
+              <span className="kd-pulls-note">
+                {shortName(pull.author.name)} · {pull.repository} · {age(pull.created)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Part>
     </aside>
   );
 }

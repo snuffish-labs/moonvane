@@ -3,6 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -17,6 +18,7 @@ import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { isOpen } from "./open-threads.js";
+import { endKey } from "./zen.js";
 
 /**
  * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
@@ -259,8 +261,24 @@ export function ThreadsTab(props: {
   onShow: (path: string, thread?: number) => void;
   /** Opens a file inside the repository's configured local checkout in Antigravity; undefined when unconfigured. */
   onOpenFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
+  /** Settings › Vim's Wrap at the ends. */
+  wrap?: boolean;
 }) {
-  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow, onOpenFile } = props;
+  const {
+    threads,
+    drafts,
+    files,
+    pushes,
+    now,
+    me,
+    thread,
+    onReply,
+    settles,
+    onSettle,
+    onShow,
+    onOpenFile,
+    wrap = false,
+  } = props;
   // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
   const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
@@ -269,6 +287,7 @@ export function ThreadsTab(props: {
   const [picked, setPicked] = useState<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
+  const pendingG = useRef(false);
   const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
 
@@ -292,18 +311,33 @@ export function ThreadsTab(props: {
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
   const move = (step: number) => {
+    if (order.length === 0) return;
     const i = current ? order.indexOf(current) : -1;
-    setPicked(order[Math.min(order.length - 1, Math.max(0, i + step))]?.id ?? null);
+    const next = wrap ? (i + step + order.length) % order.length : Math.min(order.length - 1, Math.max(0, i + step));
+    setPicked(order[next]?.id ?? null);
   };
   // What each key does to the picked thread; ↵ on a button is that button's.
   const keys: Record<string, (target: Element) => void> = {
     j: () => move(1),
     k: () => move(-1),
+    arrowdown: () => move(1),
+    arrowup: () => move(-1),
+    home: () => setPicked(order[0]?.id ?? null),
+    end: () => setPicked(order.at(-1)?.id ?? null),
     enter: (target) => current?.path && !target.closest("button") && show(current.path, current.id),
     r: () => current && onReply(current),
     x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (
+      endKey(
+        e,
+        pendingG,
+        () => setPicked(order[0]?.id ?? null),
+        () => setPicked(order.at(-1)?.id ?? null),
+      )
+    )
+      return;
     const target = e.target as Element;
     // [ and ] step the filter tabs, since ⇥ steps the review's tabs around them. ⌥ is let through: Swerty types [ and ]
     // with it.
@@ -411,6 +445,7 @@ export function ThreadsTab(props: {
       style={list.style}
       aria-label="Threads tab"
       tabIndex={-1}
+      data-view-focus=""
       onKeyDown={onKeyDown}
     >
       <nav className="kd-threads-list" aria-label="Threads">
@@ -464,7 +499,7 @@ export function ThreadsTab(props: {
             </ul>
           </section>
         )}
-        {shown.length === 0 && newThreads.length === 0 && <p className="kd-pulls-note">No threads here.</p>}
+        {shown.length === 0 && newThreads.length === 0 && <EmptyState scene="calm" line="No threads here." />}
         {!current && error}
       </nav>
       {list.divider}

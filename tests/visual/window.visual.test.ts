@@ -171,8 +171,16 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     name: "history-decision",
     keys: ["Meta+y"],
     open: async (p) => {
-      await p.getByText("Decisions", { exact: true }).click();
+      await p.getByText(/^Decisions · /).click();
       await p.getByRole("heading", { name: "Your note" }).waitFor();
+    },
+  },
+  {
+    name: "history-nothing-found",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByRole("searchbox").fill("nowhere to be found");
+      await p.getByRole("button", { name: /^Clear the search/ }).waitFor();
     },
   },
   { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
@@ -2357,7 +2365,7 @@ describe("a past decision picked in the palette", () => {
     await page.addInitScript(installBridge, data);
     await page.goto(url);
     await windowReady(page);
-    const focused = () => page.evaluate(() => document.activeElement?.querySelector(".kd-history-name")?.textContent);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
     const pick = async (query: string) => {
       await page.keyboard.press("Meta+k");
       await page.locator(".kd-palette-find").fill(query);
@@ -2369,18 +2377,18 @@ describe("a past decision picked in the palette", () => {
     await page.locator(".kd-palette-item", { hasText: "Search v2" }).click();
     await preview.getByText("About Search v2").waitFor();
     await expect.poll(focused).toBe("Search v2");
-    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
-    const row = await page.locator(".kd-history-item[data-picked]").boundingBox();
+    expect(await page.getByRole("radio", { name: /^Decisions/ }).isChecked()).toBe(true);
+    const row = await page.locator(".kd-history-list li[data-picked]").boundingBox();
     expect(row && row.y >= 0 && row.y + row.height <= 900).toBe(true);
     // The picked row is the one marked, not the one the click left the pointer over once that moves away.
     await page.mouse.move(0, 0);
     const marked = () =>
       page
-        .locator(".kd-history-row")
+        .locator(".kd-history-list .kd-list-row")
         .evaluateAll((rows) =>
           rows
             .filter((r) => getComputedStyle(r).backgroundColor !== "rgba(0, 0, 0, 0)")
-            .map((r) => r.querySelector(".kd-history-name")?.textContent),
+            .map((r) => r.querySelector(".kd-list-title")?.textContent),
         );
     expect(await marked()).toEqual(["Search v2"]);
     for (const mode of ["mocha", "latte"] as const) {
@@ -2399,7 +2407,7 @@ describe("a past decision picked in the palette", () => {
     await page.keyboard.press("Meta+y");
     await preview.getByText("About Uploads v2").waitFor();
     await expect.poll(focused).toBe("Uploads v2");
-    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
+    expect(await page.getByRole("radio", { name: /^Decisions/ }).isChecked()).toBe(true);
     await page.close();
     expect(errors).toEqual([]);
   });

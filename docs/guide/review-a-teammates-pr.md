@@ -36,8 +36,9 @@ there:
 - **Your drafts.**
 
 The sentence on top names the one to review next, how many of your own need you, and about how long the reviews take.
-When the list is long, the last three groups are folded under **Later** to a line each: click one or press L to open it,
-and H on a closed row to fold it again.
+When the list is long, the last three groups are folded under **Later** to a line each: picking one shows its pull
+requests in the panel beside the list with **Unfold group** (↵). Click one or press L or ↵ to open it, and H on a
+closed row to fold it again.
 
 At the end of a teammate's row stands about how many minutes a review takes. Three bars before it mean that Claude found
 something to look closer at: red for a likely bug, orange for something worth asking. Hover over it to see what, and how
@@ -65,10 +66,13 @@ A sync runs every five minutes, and R runs one now. When one fails you keep the 
 why, how old the list is and what to do: you are offline, your sign-in has expired, or Azure DevOps answered with an
 error. An organization that couldn't be read is named there too, so you know that its pull requests are missing.
 
-Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
-review with N. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
-review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a
-review brings you back to its row, where J and K go on.
+Tab and ⇧Tab step through **Everything**, **To review · n** and **Yours · n**, and an empty tab offers **Show all**.
+Move with J and K, or go to the next one to review with N. The key bar at the foot shows **S start with Claude** only
+when Claude can start on the picked pull request's next step. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
+for **Start review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request).
+Esc in a review brings you back to its row, where J and K go on. Inside a review, **Files · n** leaves out generated
+files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), definition peeks follow Settings ›
+*Wrap long lines*, and the Threads tab shows the **R** shortcut on **Reply**.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the panel says so, and you can start without it. If the read fails, the panel says why it stopped, and
