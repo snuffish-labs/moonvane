@@ -26,7 +26,6 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { typing } from "../keys.js";
-import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { QuestionCount } from "./Questions.js";
 import { Diagnostics, Loading } from "./States.js";
@@ -42,6 +41,7 @@ import {
   useSurfaceState,
   withCurrentFeeds,
 } from "./state.js";
+import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {

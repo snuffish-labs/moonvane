@@ -1,21 +1,21 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { SurfaceHost } from "../../../src/renderer/surface/host.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
-import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
+import { renderInApp } from "../../helpers/surface-host.js";
 
 const DARK = "(prefers-color-scheme: dark)";
 const queries = new Map<string, EventTarget & { matches: boolean }>();
 /** Main saying that a drawing ended. */
-let ends: Parameters<MoonVaneBridge["onDrawingEnded"]>[0] = () => {};
+let ends: Parameters<SurfaceHost["onDrawingEnded"]>[0] = () => {};
+const onDrawingEnded: SurfaceHost["onDrawingEnded"] = (fn) => {
+  ends = fn;
+  return () => {};
+};
+const render = (ui: ReactNode) => renderInApp(ui, { onDrawingEnded });
 beforeEach(() => {
-  const bridge: Pick<MoonVaneBridge, "onDrawingEnded"> = {
-    onDrawingEnded: (fn) => {
-      ends = fn;
-      return () => {};
-    },
-  };
-  vi.stubGlobal("moonvane", bridge);
   queries.clear();
   vi.stubGlobal("matchMedia", (query: string) => {
     const at = queries.get(query) ?? Object.assign(new EventTarget(), { matches: false });
@@ -37,6 +37,14 @@ const says = (data: unknown, source: Window | null = frame().contentWindow) =>
   act(() => window.dispatchEvent(new MessageEvent("message", { data, source })));
 
 describe("a drawing with code", () => {
+  it("fails where no app is there to say that it ended", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => void vi.restoreAllMocks());
+    expect(() => renderBare(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />)).toThrow(
+      "no SurfaceHostContext is above it",
+    );
+  });
+
   it("runs in a frame that may run scripts and nothing else, at an address of its own", () => {
     render(<SurfaceRenderer dsl={surface("<b>50 % & more</b>")} />);
     expect(screen.getByRole("figure", { name: "A simulation" }).contains(frame())).toBe(true);

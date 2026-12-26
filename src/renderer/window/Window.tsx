@@ -36,8 +36,8 @@ import {
 } from "../keys.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
-import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { partOfSettings } from "../settings/place.js";
+import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";

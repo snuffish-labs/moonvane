@@ -2060,6 +2060,22 @@ tracking issue, [#1730](https://github.com/snuffish-labs/moonvane/issues/1730)) 
 - ✓ **CS16.** What the other steps left: the rest of the rename, and keys the `?` sheet didn't name
   ([#1816](https://github.com/snuffish-labs/moonvane/issues/1816)).
 
+## BV · Boundaries between views
+
+Each view's code depends only on what is shared, so one can change without another. The files stay where they are:
+Snuffish picked *Untangle and enforce* over new packages on 2026-12-26, after
+[a trial](https://claude.ai/artifact/56vK3p1eALTWabZGpyeZKD). The tracking issue is
+[#1846](https://github.com/snuffish-labs/moonvane/issues/1846). In order.
+
+- ✓ **BV1.** A surface asks the app through a context
+  ([#1847](https://github.com/snuffish-labs/moonvane/issues/1847)).
+
+- [ ] **BV2.** Shared helpers get a shared home
+  ([#1848](https://github.com/snuffish-labs/moonvane/issues/1848)).
+
+- [ ] **BV3.** A boundary test and a decision record
+  ([#1849](https://github.com/snuffish-labs/moonvane/issues/1849)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

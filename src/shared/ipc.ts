@@ -77,7 +77,6 @@ import type {
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../main/cloud/cloud-watch.js";
@@ -108,6 +107,9 @@ import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner
 import type { Switch } from "./switches.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
+
+/** How a drawing with code came to its end without the user or Claude ending it. */
+export type DrawingEnd = "memory" | "busy" | "crashed";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
