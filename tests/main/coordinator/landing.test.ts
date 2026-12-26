@@ -994,6 +994,19 @@ describe("a push in that order", () => {
     expect(remote(s.origin)).toHaveLength(1);
   });
 
+  it("pushes one that is built on work that is pushed, though a file is left in that one's folder since", async () => {
+    const s = await ready("filter", "export");
+    git(s.at("filter"), "merge", "-q", "--no-edit", "export");
+    const leaves = [s.ids.filter ?? ""];
+    change(s.at("filter"), { "new.ts": "new\n" }, false);
+    await s.landings().push(s.coordinator, shownIn(await s.order(), leaves));
+    git(s.at("filter"), "add", ".");
+    git(s.at("filter"), "commit", "-qm", "New");
+    change(s.at("export"), { "scratch.ts": "x\n" }, false);
+    await s.landings().push(s.coordinator, shownIn(await s.order(), [s.ids.export ?? ""]));
+    expect(remote(s.origin)).toHaveLength(2);
+  });
+
   describe("is refused, with nothing pushed,", () => {
     type Ready = Awaited<ReturnType<typeof ready>>;
     const cases: [string, RegExp, (s: Ready) => unknown][] = [

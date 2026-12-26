@@ -162,6 +162,7 @@ function createHarness(
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
     makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
+    takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
     makeOn: vi.fn(
@@ -965,6 +966,18 @@ describe("what the page asks of main", () => {
     h.worktrees.makeAgain.mockRejectedValueOnce(new Error("Its branch is checked out in ~/code/other"));
     await expect(h.invoke("session:make-folder", session?.id)).rejects.toThrow("checked out in");
     expect(h.sessions.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks whether you put a session's folder back before it starts the session again", async () => {
+    const h = createHarness();
+    const [session] = h.sessions.list();
+    if (!session) throw new Error("no session");
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).not.toHaveBeenCalled();
+    h.sessions.list.mockReturnValueOnce([{ ...session, folderGone: {} }]);
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).toHaveBeenCalledExactlyOnceWith(session.cwd);
+    expect(h.sessions.restart).toHaveBeenCalledTimes(2);
   });
 
   it.each<[string, unknown[], (h: ReturnType<typeof createHarness>) => unknown, unknown[]]>([

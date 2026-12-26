@@ -360,7 +360,8 @@ export class Landings {
     if (why === null || why.is === "gone" || why.is === "unread") throw new Error(`${name} couldn't be read.`);
     if (why.is === "conflict") throw new Error(`${name} would conflict in ${why.files.join(", ")}.`);
     if (!isToSend(row, landing)) return;
-    const on = row.holds?.find(isLeft);
+    const isPushed = (id: string) => landing.rows.some((one) => one.session === id && one.pushed);
+    const on = row.holds?.find((id) => isLeft(id) && !isPushed(id));
     if (on !== undefined) throw new Error(`${name} is built on ${this.#deps.nameOf(on)}, which isn't pushed.`);
     if (branch === null) throw new Error(`${name} is on no branch.`);
     if (branch === onto)

@@ -165,9 +165,9 @@ export function linesOf(landing: Landing, sessions: readonly SessionSnapshot[]):
   );
 }
 
-/** The lines, where one whose branch holds work of a session that can't go yet waits for that. */
+/** The lines, where one whose branch holds work of a session that can't go yet waits for that, unless that work is pushed. */
 function waitingOnBase(lines: LandingLine[], rows: readonly LandingRow[], places: Places): LandingLine[] {
-  const left = new Set(lines.flatMap((l) => (l.held === "files" ? [l.session.info.id] : [])));
+  const left = new Set(lines.flatMap((l, i) => (l.held === "files" && !rows[i]?.pushed ? [l.session.info.id] : [])));
   return lines.map((line, i) => {
     const on = (rows[i]?.holds ?? []).filter((id) => left.has(id));
     if (line.held !== null || on.length === 0 || !(line.toPush || line.toOpen)) return line;

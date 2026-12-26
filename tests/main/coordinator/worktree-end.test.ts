@@ -170,6 +170,21 @@ describe("a worktree that was removed outside MoonVane", () => {
     await worktrees.makeAgain(tree, folders);
     expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
   });
+
+  it("is there again once you put it back yourself, after it couldn't be made again and its branch went", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    const other = join(top, "code", "other");
+    git(web, "worktree", "add", "-q", other, BRANCH);
+    await expect(worktrees.makeAgain(tree, folders)).rejects.toThrow("can't come back");
+    git(web, "worktree", "remove", "--force", other);
+    git(web, "branch", "-D", BRANCH);
+    await worktrees.takeBack(tree);
+    expect(worktrees.isGone(tree)).toBe(true);
+    git(web, "worktree", "add", "-q", "-b", "fix/zones", tree);
+    await worktrees.takeBack(tree);
+    expect(worktrees.isGone(tree)).toBe(false);
+    expect(git(tree, "branch", "--show-current")).toBe("fix/zones");
+  });
 });
 
 describe("removing an archived session's worktree", () => {

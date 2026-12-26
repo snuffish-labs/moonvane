@@ -358,6 +358,8 @@ type Entry = {
   ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
+  /** The folders were read since its last turn: by then main has also heard what that turn asks. */
+  settled: boolean;
   again: Again;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
@@ -545,8 +547,8 @@ export class Sessions {
     return [...this.entries.values()].map((e) => ({ ...e.info, ...(this.isHeldByFolder(e) && { finished: true }) }));
   }
 
-  private isHeldByFolder({ claimed, again, turning, info }: Entry): boolean {
-    if (again.opening !== null || again.background || turning || info.done || info.asked) return false;
+  private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
+    if (again.opening !== null || again.background || turning || !settled || info.done || info.asked) return false;
     return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
   }
 
@@ -833,6 +835,7 @@ export class Sessions {
       lostFiles: false,
       ready: Promise.resolve(),
       claimed: false,
+      settled: false,
       again: notAgain(wasDone),
       failed: null,
       brief,
@@ -1031,7 +1034,9 @@ export class Sessions {
 
   /** Whether something works in a folder now: a turn of a session there, or what one started and still runs beside it. */
   worksIn(cwd: string): boolean {
-    return [...this.entries.values()].some((e) => e.info.cwd === cwd && (e.turning || e.again.background));
+    return [...this.entries.values()].some(
+      (e) => e.info.cwd === cwd && e.child !== null && (e.turning || e.again.background),
+    );
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -1141,6 +1146,9 @@ export class Sessions {
     let changed = false;
     const theirs = new Set(this.list().flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
     for (const entry of this.entries.values()) {
+      const held = this.isHeldByFolder(entry);
+      entry.settled = !entry.turning;
+      if (this.isHeldByFolder(entry) !== held) changed = true;
       const { id, state, done, asked } = entry.info;
       const again = isFinished(entry.again) && !asked;
       if (
@@ -1148,6 +1156,8 @@ export class Sessions {
         entry.again.opening !== null ||
         entry.turning ||
         state !== "running" ||
+        // Before it is stopped for that: what was in it may be lost.
+        this.events.isGone?.(entry.info.cwd) ||
         !isPutAway(entry.info, theirs) ||
         waits(id)
       )
@@ -1200,6 +1210,8 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
+    // It reads as one with nothing left to commit.
+    if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
       const { info } = entry;
@@ -1247,6 +1259,7 @@ export class Sessions {
 
   /** Notes on the sessions in `cwd`, a worktree MoonVane made, which branch is checked out there. */
   noteBranch(cwd: string, branch: Branch | null): void {
+    if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
       const { branch: before, ...info } = entry.info;
@@ -1575,6 +1588,7 @@ export class Sessions {
   private onTurn(entry: Entry, turning: boolean): void {
     if (entry.turning === turning) return;
     entry.turning = turning;
+    if (turning) entry.settled = false;
     entry.info = { ...entry.info, activeAt: Date.now() };
     this.changed();
   }

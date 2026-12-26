@@ -306,7 +306,16 @@ export interface MainSessionsDeps<
   landings: Pick<Landings, "of" | "move" | "push" | "commit">;
   worktrees: Pick<
     Worktrees,
-    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn" | "makeAgain"
+    | "makeFor"
+    | "makeOn"
+    | "offer"
+    | "isOne"
+    | "remove"
+    | "bringBack"
+    | "removedOf"
+    | "startedIn"
+    | "makeAgain"
+    | "takeBack"
   >;
   /** The folders you work or worked in, for the repository of a worktree that is gone. */
   workedIn: () => Promise<string[]>;
@@ -577,7 +586,12 @@ export function serveSessions<
     return { folder, discussions: settings.readDiscussions() };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
-  handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RESTART, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (session?.folderGone) await worktrees.takeBack(session.cwd);
+    await sessions.restart(id);
+  });
   handle(SESSION_CONVERSATION, async (id) => {
     const claude = sessions.claudeSession(idOf(id));
     return claude === null ? [] : readPast(claude);

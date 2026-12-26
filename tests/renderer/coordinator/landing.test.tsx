@@ -443,6 +443,20 @@ describe("Push in this order", () => {
     expect(pushButton().disabled).toBe(true);
   });
 
+  it("doesn't wait for work that is pushed, though a file is left in its folder since", () => {
+    const on = order({ a: clean(), b: builtOnly("a") });
+    const [a, b] = on.rows;
+    if (!a || !b) throw new Error("no rows");
+    const rows = [
+      { ...a, pushed: { at: 1 } },
+      { ...b, holds: ["a"] },
+    ];
+    const { push } = show({ ...on, rows }, [left("a", 1), session("b")]);
+    expect(badges()).toEqual([["CommitC"], ["ready ok"]]);
+    fireEvent.click(button(/^Push the 1 ready/));
+    expect(push.mock.lastCall?.[1].leaves).toEqual(["a"]);
+  });
+
   it("goes by what Claude finished where only its folder keeps a session from being done, and waits for the rest", () => {
     const idle = { ring: "idle", status: "Idle" } as const;
     show(landing(), [session("a"), left("b", 3, { finished: true }, idle), session("c")]);

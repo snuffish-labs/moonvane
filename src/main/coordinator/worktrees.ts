@@ -431,6 +431,15 @@ export class Worktrees {
     });
   }
 
+  /** Counts the worktree `cwd` is in as there again when you put it back yourself after MoonVane couldn't. */
+  async takeBack(cwd: string): Promise<void> {
+    const dir = this.#treeAt(cwd);
+    if (dir === null || !existsSync(noteOf(dir))) return;
+    await this.#inTurn(async () => {
+      if (await this.#isWhole(dir)) await this.#bringBack(dir);
+    });
+  }
+
   /** What the worktree that is gone from `dir` was of, while its branch is still there. */
   async #lost(dir: string, { checkout, folders }: MadeFrom): Promise<Made | null> {
     const known = await removedFrom(dir);
