@@ -2259,15 +2259,21 @@ function App({ views }: { views: SessionViews }) {
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
   const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
-  // What follows a phase's end (HO4b), with the window as it is when main decides it.
+  // What follows a phase's end (HO4b, PL14), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
   phaseNext.current = (next) =>
     afterPhase(next, {
       views,
       handOff,
       started,
+      sendBackground: sendFirst,
       notice: setNotice,
-      viewing: (id) => session === id && !covered && overlay === null && document.hasFocus(),
+      viewing: (id) => {
+        if (session === null || covered || overlay !== null || !document.hasFocus()) return false;
+        if (session === id) return true;
+        const shownPath = plans.get(session)?.path;
+        return shownPath !== undefined && shownPath === plans.get(id)?.path;
+      },
     });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
