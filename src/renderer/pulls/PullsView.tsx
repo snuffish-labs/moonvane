@@ -27,13 +27,13 @@ import { typing } from "../keys.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
-import { leadOf } from "./lead.js";
+import { foldOf, leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
-import { PullList } from "./PullList.js";
+import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
+import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
@@ -52,7 +52,7 @@ const TEAMMATE_FOOT: readonly KeyHint[] = [
   [["N"], "next to review"],
   [["⇥"], "switch list"],
 ];
-/** With your own PR beside the list, S starts Claude on its next step. */
+/** The same where S starts Claude on the picked one's next step, which only your own can have. */
 const OWN_FOOT: readonly KeyHint[] = [
   [["J", "K"], "next, previous"],
   [["↵"], "review"],
@@ -227,7 +227,7 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
 }
 
 /** The keys that act now. */
-function footOf(inbox: Inbox, { viewing, find, listed, room, at }: PullLines): readonly KeyHint[] {
+function footOf(inbox: Inbox, { viewing, find, listed, room, at }: PullLines, step: NextStep): readonly KeyHint[] {
   if (inbox.state === "failed") return FAILED_FOOT;
   if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
@@ -240,7 +240,7 @@ function footOf(inbox: Inbox, { viewing, find, listed, room, at }: PullLines): r
       [["N"], "next to review"],
       [["⇥"], "switch list"],
     ];
-  return at?.pull?.group === "yours" ? OWN_FOOT : TEAMMATE_FOOT;
+  return step !== null && typeof step !== "string" && step.kbd === "S" ? OWN_FOOT : TEAMMATE_FOOT;
 }
 
 const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
@@ -283,30 +283,44 @@ type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">)
 function SidePanel(props: {
   lines: PullLines;
   now: number;
-  acts: (
-    e: NextPull,
-  ) => Parameters<typeof PullPanel>[0] extends infer P
-    ? Omit<P, "entry" | "picked" | "now" | "wide" | "onRest" | "diff" | "lines">
-    : never;
+  acts: (e: NextPull) => Acts;
   reads: ReadsPull;
   onTogether: (pulls: InboxPull[]) => void;
 }) {
   const { lines, now, acts, reads, onTogether } = props;
   const { at, listed, room } = lines;
   if (!room.beside || !at) return null;
-  if (!at.pull)
+  const { together } = at;
+  if (together)
     return (
       <GroupPanel
         key={at.key}
-        group={at.group}
-        entries={listed.filter((e) => e.group === at.group)}
-        {...(at.together ? { batch: at.together } : {})}
+        over="Dependency updates"
+        title={`${together.length} passed and can be reviewed in one go`}
+        note="Opens the first and steps to the next after each vote."
+        pulls={together}
         now={now}
         onRest={lines.refocus}
-        onUnfold={() => lines.fold(at.group, false)}
-        onTogether={onTogether}
+        action={`Review ${together.length} together`}
+        onAction={() => onTogether(together)}
       />
     );
+  if (folding(at.group)) {
+    const entries = listed.filter((e) => e.group === at.group);
+    if (!at.pull)
+      return (
+        <GroupPanel
+          key={at.key}
+          over="Later"
+          {...foldOf(at.group, entries, now)}
+          pulls={entries.map((e) => e.pull)}
+          now={now}
+          onRest={lines.refocus}
+          action="Unfold group"
+          onAction={() => lines.fold(at.group, false)}
+        />
+      );
+  }
   const shown = listed.find((e) => e.pull === at.pull);
   if (!shown) return null;
   return (
@@ -359,7 +373,6 @@ function InboxList(props: {
   } = props;
   const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
-  const foot = footOf(inbox, lines);
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
   const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
@@ -406,6 +419,9 @@ function InboxList(props: {
     step: nextStep(e),
   });
   const width = usePanelSize("pull-list", LIST);
+  const entry = listed.find((e) => isPicked(e.pull));
+  const step = entry ? nextStep(entry) : null;
+  const foot = footOf(inbox, lines, step);
   const hasPanel = room.beside && at !== undefined;
   return (
     <section
@@ -416,8 +432,6 @@ function InboxList(props: {
       style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
         if (all.length === 0) return;
-        const entry = listed.find((x) => isPicked(x.pull));
-        const step = entry ? nextStep(entry) : null;
         lines.onKeyDown(e, {
           review: onReview,
           whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,

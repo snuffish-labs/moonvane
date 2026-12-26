@@ -472,7 +472,8 @@ describe("the pull request inbox", () => {
       const foot = screen.getByText("all keys").closest("footer");
       expect(foot?.textContent).not.toContain("start with Claude");
       expect(foot?.textContent).toContain("unfold group");
-      fireEvent.click(within(panel).getByRole("button", { name: /^Unfold group/ }));
+      expect(within(panel).getByRole("button", { name: /^Unfold group/ })).toBeTruthy();
+      fireEvent.keyDown(fold, { key: "Enter" });
       const batchLine = screen.getByRole("button", { name: "2 passed and can be reviewed in one go" });
       fireEvent.focus(batchLine);
       const batchPanel = screen.getByRole("complementary", { name: "2 passed and can be reviewed in one go" });
@@ -483,7 +484,7 @@ describe("the pull request inbox", () => {
     }
   });
 
-  it("hides S in KeysFooter on teammates' PRs, shows it on yours, and normalizes Azure DevOps ↗ link", () => {
+  it("shows S in KeysFooter only where it starts Claude, and normalizes Azure DevOps ↗ link", () => {
     const prev = window.matchMedia;
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("min-width: 1040") || q.includes("min-width: 1280"),
@@ -491,7 +492,14 @@ describe("the pull request inbox", () => {
       removeEventListener: () => {},
     }));
     try {
-      view(synced([pull(1, "waiting"), pull(2, "yours", { author: { id: "me", name: "Sam K" } })]));
+      const me = { author: { id: "me", name: "Sam K" } };
+      view(
+        synced([
+          pull(1, "waiting"),
+          pull(2, "yours", { ...me, conflicts: true }),
+          pull(3, "yours", { ...me, draft: true }),
+        ]),
+      );
       const tabs = screen.getByRole("radiogroup", { name: "Show" }).parentElement;
       expect(tabs?.querySelector("kbd")?.textContent).toBe("⇥");
       const link = screen.getByRole("link", { name: "Azure DevOps ↗" });
@@ -500,6 +508,9 @@ describe("the pull request inbox", () => {
       expect(foot()).not.toContain("start with Claude");
       fireEvent.focus(screen.getByRole("button", { name: "Change 2" }));
       expect(foot()).toContain("start with Claude");
+      // Your own draft has no next step for Claude.
+      fireEvent.focus(screen.getByRole("button", { name: "Change 3" }));
+      expect(foot()).not.toContain("start with Claude");
     } finally {
       vi.stubGlobal("matchMedia", prev);
     }
