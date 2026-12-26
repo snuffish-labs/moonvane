@@ -233,7 +233,7 @@ export const WORK_ITEMS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: [
         "DevOps: Open the log of the failed build, in My work and on a work item's page",
-        "DevOps: Open a row in place, or close it, in My work and Sprint",
+        "DevOps: Open a row in place, or close it, in My work",
       ],
       place: "devops",
     },

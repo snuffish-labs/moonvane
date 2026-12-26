@@ -247,7 +247,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | H | Show or hide a work item's history, on its page |
 | U | Write your stand-up, in My work |
 | O | Open the log of the failed build, in My work and on a work item's page |
-| L / H | Open a row in place, or close it, in My work and Sprint |
+| L / H | Open a row in place, or close it, in My work |
 | Y | Keep the open item that nobody has touched for over a month, in My work |
 | B / X | Move that item to the backlog, or close it, on a sheet you send |
 | W | Open the waiting changes sheet (Outbox), when changes wait to go out |

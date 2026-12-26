@@ -278,7 +278,7 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
         { keys: "H", name: "Show or hide a work item's history, on its page" },
         { keys: "U", name: "Write your stand-up, in My work" },
         { keys: "O", name: "Open the log of the failed build, in My work and on a work item's page" },
-        { keys: "L / H", name: "Open a row in place, or close it, in My work and Sprint" },
+        { keys: "L / H", name: "Open a row in place, or close it, in My work" },
         { keys: "Y", name: "Keep the open item that nobody has touched for over a month, in My work" },
         { keys: "B / X", name: "Move that item to the backlog, or close it, on a sheet you send" },
         { keys: "W", name: "Open the waiting changes sheet (Outbox), when changes wait to go out" },
