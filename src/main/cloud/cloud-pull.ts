@@ -69,8 +69,17 @@ export function saidInCommit(message: string): Pick<Said, "what" | "text"> | nul
 
 const loginOf = (v: unknown) => (isObject(v) && typeof v.login === "string" ? v.login : null);
 
-/** How far this computer's clock, which says when a session was opened, may be ahead of GitHub's. */
-const CLOCKS_APART_MS = 10 * 60_000;
+/** The address of one session on claude.ai. */
+export const SESSION_PAGE = /^https:\/\/claude\.ai\/code\/session_\w+$/;
+
+/** The page of the session that made commits with these messages: on claude.ai Claude Code signs them with it. */
+export const pageInCommits = (messages: string): string | undefined =>
+  Array.from(messages.matchAll(/^Claude-Session: (\S+)\s*$/gm), ([, page = ""]) => page).find((p) =>
+    SESSION_PAGE.test(p),
+  );
+
+/** How far this computer's clock, which says when a session was opened, may be ahead of the server's. */
+export const CLOCKS_APART_MS = 10 * 60_000;
 
 function pullOf(v: unknown, openedAt: number): Pull | null {
   const { number, url, isDraft, author, createdAt: made, comments } = isObject(v) ? v : {};

@@ -33,7 +33,7 @@ import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { readCloudStart } from "../cloud/cloud-start.js";
-import { type CloudWatch, type originBranches, readDiff, readWork } from "../cloud/cloud-watch.js";
+import { type CloudWatch, type originBranches, readBefore, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -796,7 +796,7 @@ export function serveSessions<
     }));
     // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
     await cloudSessions.broughtHome(session.id, cwd);
-    return sessions.startWith(cwd, session.name, homeBrief(session, work));
+    return sessions.startWith(cwd, session.name, homeBrief(session, work, await readBefore(session)));
   };
   handle(CLOUD_HOME, (arg) => {
     const session = cloudSessions.get(idOf(arg));

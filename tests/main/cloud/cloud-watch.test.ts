@@ -9,7 +9,9 @@ import {
   CLOUD_WATCH_MS,
   CloudWatch,
   GITHUB_WAIT_MS,
+  NoAnswer,
   originBranches,
+  readBefore,
   readDiff,
   readOrigin,
   readPushed,
@@ -57,7 +59,7 @@ function repositories() {
   git(work, "remote", "add", "origin", origin);
   git(work, "fetch", "-q", "origin");
   git(root, "clone", "-q", origin, cloud);
-  const session = { folder: work, branch: BRANCH, from: "main", pushed: null };
+  const session = { folder: work, branch: BRANCH, from: "main", openedAt: 250_000, pushed: null, home: null };
   return { origin, work, cloud, session };
 }
 
@@ -179,6 +181,28 @@ describe("readPushed", () => {
     await expect(readPushed(session)).rejects.toThrow(`git ls-remote failed in ${work}: `);
   });
 
+  it("has the session's page on claude.ai, which Claude Code signs its commits with there", async () => {
+    const { cloud, session } = repositories();
+    const page = "https://claude.ai/code/session_01AbCd";
+    // It builds on what another session made before this one was opened.
+    const other = "Claude-Session: https://claude.ai/code/session_01Other";
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, `Add the writers\n\n${other}`, 200);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readPushed(session)).not.toHaveProperty("page");
+    expect(await readPushed({ ...session, from: null })).not.toHaveProperty("page");
+    commit(cloud, `Add the CSV writer\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: ${page}`, 300);
+    // Yours on top, after Bring home.
+    commit(cloud, "Name the file after the list", 400);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readPushed(session)).toMatchObject({ subject: "Name the file after the list", page });
+    // Without the start branch there is only the newest commit to go by.
+    expect(await readPushed({ ...session, from: null })).not.toHaveProperty("page");
+    commit(cloud, "Sort it\n\nClaude-Session: https://claude.ai.example.com/code/session_01AbCd", 500);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readPushed({ ...session, from: null })).not.toHaveProperty("page");
+  });
+
   it("still follows the branch once the one it started from is renamed on GitHub", async () => {
     const { origin, cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);
@@ -240,6 +264,31 @@ describe("readWork", () => {
     });
     // Without a start branch there is nothing to compare with.
     expect(await readWork({ ...session, from: null, pushed })).toBeNull();
+  });
+});
+
+describe("readBefore", () => {
+  it("has the commits of the first time it was brought home, without older ones that came in since", async () => {
+    const { cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    const sha = git(cloud, "rev-parse", "HEAD");
+    git(cloud, "checkout", "-q", "-b", "theirs", "main");
+    writeFileSync(join(cloud, "theirs.ts"), "a colleague's\n");
+    git(cloud, "add", ".");
+    execFileSync("git", ["-C", cloud, ...identity, "commit", "-q", "-m", "A colleague's"], {
+      env: { ...process.env, GIT_AUTHOR_DATE: "@200 +0000", GIT_COMMITTER_DATE: "@200 +0000" },
+    });
+    git(cloud, "checkout", "-q", BRANCH);
+    git(cloud, "merge", "-q", "--no-ff", "-m", "Merge theirs", "theirs");
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    const home = { cwd: "/worktrees/csv", at: 350, sha };
+    expect((await readBefore({ ...session, pushed, home }))?.map((c) => c.subject)).toEqual(["Add the CSV writer"]);
+    // Not brought home yet, by a MoonVane that didn't keep the commit, and one this clone doesn't have.
+    expect(await readBefore({ ...session, pushed })).toBeNull();
+    expect(await readBefore({ ...session, pushed, home: { cwd: "/worktrees/csv", at: 350 } })).toBeNull();
+    expect(await readBefore({ ...session, pushed, home: { ...home, sha: "0".repeat(40) } })).toBeNull();
   });
 });
 
@@ -352,6 +401,36 @@ describe("CloudWatch", () => {
     await watch.look();
     expect(failed).toHaveBeenCalledExactlyOnceWith("a", offline);
     expect(saw).toHaveBeenCalledExactlyOnceWith("b", news);
+  });
+
+  it("reads the clones side by side, and lets one that gives no answer hold up only its own rows, once", async () => {
+    const other = { ...session("c"), repository: "acme/shop-api", folder: "/work/shop-api" };
+    const { watch, read, saw, failed } = watching([session("a"), session("b"), other]);
+    const stalled = new NoAnswer("git ls-remote got no answer from origin in 30 seconds");
+    let giveUp: () => void = () => undefined;
+    read.mockImplementationOnce(() => new Promise((_, reject) => (giveUp = () => reject(stalled))));
+    const look = watch.look();
+    await vi.waitFor(() => expect(saw).toHaveBeenCalledExactlyOnceWith("c", news));
+    giveUp();
+    await look;
+    expect(failed.mock.calls).toEqual([
+      ["a", stalled],
+      ["b", stalled],
+    ]);
+    // b, of the same clone, wasn't asked for: it would have waited as long again.
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the rows of one clone one at a time, also when its repository has a new name", async () => {
+    const { watch, read, saw } = watching([session("a"), { ...session("b"), repository: "acme/web" }]);
+    let answer: (seen: Seen) => void = () => undefined;
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const look = watch.look();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(read).toHaveBeenCalledOnce();
+    answer(news);
+    await look;
+    expect(saw).toHaveBeenCalledTimes(2);
   });
 
   it("reads again after a look that couldn't even tell a row that its read failed", async () => {

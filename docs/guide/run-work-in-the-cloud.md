@@ -61,7 +61,7 @@ what Claude last said on the pull request, and under it the files and the commit
 ![A cloud session that is done: the task at the left with Done under it, Claude's last word large at the right, six changed files and three pushed commits, and the buttons Review, Bring home and Open pull request 482](images/cloud-done-latte.png#gh-light-mode-only)
 
 - **Open on claude.ai** opens the task again while nothing is pushed, in case you never sent it. From the first push on
-  it opens claude.ai's list of sessions.
+  it opens the session itself, or claude.ai's list of sessions when its commits don't say which one it is.
 - **Review** (⇧⌘R) shows what the branch changed. [Review a cloud session](review-changes.md#review-a-cloud-session) says
   what it can do.
 - **Open pull request** opens the pull request on GitHub.

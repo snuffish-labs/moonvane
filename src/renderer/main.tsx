@@ -1888,10 +1888,12 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
-  const bringHome = (id: string) =>
-    bridge()
+  const bringHome = (id: string) => {
+    setNotice(null);
+    return bridge()
       .cloud.home(id)
       .then(goToSession, (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`));
+  };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef({ place, notice });

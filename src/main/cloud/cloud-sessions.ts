@@ -4,7 +4,7 @@
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { azureUrls, cloudHost } from "../../shared/cloud-host.js";
-import { ASKS_LINE, DONE_LINE, type Pull, type PullRead, type Said, type Unread } from "./cloud-pull.js";
+import { ASKS_LINE, DONE_LINE, type Pull, type PullRead, type Said, SESSION_PAGE, type Unread } from "./cloud-pull.js";
 import { cloudLink } from "./cloud-start.js";
 
 /** What GitHub has of a session's branch: its newest commit, and what the start branch doesn't have. */
@@ -17,13 +17,18 @@ export type Pushed = {
   ahead: { commits: number; added: number; removed: number } | null;
   /** What its message tells MoonVane, when it does (plan CA2). */
   said?: Pick<Said, "what" | "text">;
+  /** The session's own page on claude.ai, when its commits say which it is. */
+  page?: string;
 };
 
 /** What reading GitHub for a session found: its branch, and its pull request or why that couldn't be read. */
 export type Seen = { pushed: Pushed | null; pull: PullRead };
 
-/** The worktree on this computer where a session went on with a cloud session's branch, and when it started. */
-export type Home = { cwd: string; at: number };
+/**
+ * The worktree on this computer where a session went on with a cloud session's branch, when it started, and what the
+ * branch's newest commit was the first time: the ones before it are the cloud session's own.
+ */
+export type Home = { cwd: string; at: number; sha?: string };
 
 /** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
@@ -129,11 +134,13 @@ function azureTask({ task, repository, branch, from }: CloudSession): string {
 
 /**
  * Where Open on claude.ai goes: the task and its brief filled in again for a session with nothing pushed, which may
- * never have been sent, and claude.ai's own list once it has pushed, since MoonVane doesn't know the session's address
- * there. Throws on a task too long for a link.
+ * never have been sent, and once it has pushed the page its commits name, or claude.ai's own list when they name none.
+ * Throws on a task too long for a link.
  */
 export const cloudSessionLink = (session: CloudSession) =>
-  session.pushed ? "https://claude.ai/code" : cloudLink(session.repository, cloudTask(session));
+  session.pushed
+    ? (session.pushed.page ?? "https://claude.ai/code")
+    : cloudLink(session.repository, cloudTask(session));
 
 /** The session's pull request, for the browser. Throws before there is one, and on an address elsewhere. */
 export function cloudPullLink({ name, repository, pull }: CloudSession): string {
@@ -146,10 +153,18 @@ export function cloudPullLink({ name, repository, pull }: CloudSession): string 
   return pull.url;
 }
 
+/** Opened in the browser, so nothing but a session's page on claude.ai gets in from the file. */
+function pageOf(page: unknown): Pick<Pushed, "page"> {
+  if (page === undefined) return {};
+  if (typeof page !== "string" || !SESSION_PAGE.test(page))
+    throw new Error("A cloud session's page needs an address on claude.ai");
+  return { page };
+}
+
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
   if (v === undefined || v === null) return null;
-  const { sha, subject, at, ahead, said } = isObject(v) ? v : {};
+  const { sha, subject, at, ahead, said, page } = isObject(v) ? v : {};
   const { what, text } = isObject(said) ? said : {};
   const says = (what === "asks" || what === "done") && typeof text === "string";
   const { commits, added, removed } = isObject(ahead) ? ahead : {};
@@ -163,6 +178,7 @@ function pushedOf(v: unknown): Pushed | null {
     at,
     ahead: counted ? { commits, added, removed } : null,
     ...(says && { said: { what, text } }),
+    ...pageOf(page),
   };
 }
 
@@ -182,10 +198,10 @@ function pullOf(v: unknown): Pull | null {
 function homeOf(v: unknown): Home | null {
   // A row that wasn't brought home, or saved by a MoonVane that couldn't.
   if (v === undefined || v === null) return null;
-  const { cwd, at } = isObject(v) ? v : {};
-  if (typeof cwd !== "string" || typeof at !== "number")
+  const { cwd, at, sha } = isObject(v) ? v : {};
+  if (typeof cwd !== "string" || typeof at !== "number" || (sha !== undefined && typeof sha !== "string"))
     throw new Error("A cloud session that was brought home needs its worktree and when");
-  return { cwd, at };
+  return { cwd, at, ...(sha !== undefined && { sha }) };
 }
 
 function sessionOf(v: unknown): CloudSession {
@@ -296,8 +312,9 @@ export class CloudSessions {
   /** A session starts in `cwd` on this computer to go on with a row's branch. Resolves once that is in the file. */
   broughtHome(id: string, cwd: string): Promise<void> {
     return this.change(async () => {
-      this.get(id);
-      const home = { cwd, at: this.deps.now() };
+      const { home: before, pushed } = this.get(id);
+      const sha = before ? before.sha : pushed?.sha;
+      const home = { cwd, at: this.deps.now(), ...(sha !== undefined && { sha }) };
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home } : s)));
     });
   }
