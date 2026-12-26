@@ -80,6 +80,9 @@ again** (R), or write a message: both start it again in the same conversation.
 - **The coordinator stopped.** Its request failed, or its process ended. Its sessions keep running and their cards still
   reach Needs you, but nothing watches them and nothing is decided until you start it again. MoonVane then tells it what
   happened meanwhile. If the band says you've reached your limit, start it after the limit resets.
+- **This session's folder is gone.** Its folder was moved or removed outside MoonVane. A worktree MoonVane made has **Make
+  the folder again** (R), which brings it back from its branch. What wasn't committed is lost. Put any other folder back
+  yourself, then press **Start it again** (R).
 - **A coordinator says one of its sessions stopped.** It can't start a session itself, so press **Start it again** (R) under
   its answer, or open the session (↵) and look first. [Work with a coordinator](work-with-a-coordinator.md) has the rest.
 

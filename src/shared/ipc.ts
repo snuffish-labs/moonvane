@@ -76,6 +76,7 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import type { UIMessage } from "@tanstack/ai";
 import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
@@ -572,6 +573,10 @@ export type MoonVaneBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
+  /** What was said in a session that can't start, as Claude Code kept it: its process, which would tell, never ran. */
+  conversationOf(id: string): Promise<UIMessage[]>;
+  /** Makes the folder of a session again that was removed outside MoonVane, from its branch, and starts the session there. */
+  makeFolder(id: string): Promise<void>;
   /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
   rename(id: string, title: string): Promise<void>;
   /**

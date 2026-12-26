@@ -275,6 +275,14 @@ work that isn't committed or pushed, ignored files that are only there, files gi
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
 
+**A session whose folder is gone.** `Sessions` asks `Worktrees.isGone` before each start, and `WorkLeft` has
+`Sessions.stopGone` stop the running ones before it reads their folders, once one has been gone for two seconds. `SessionInfo.folderGone` then says so, and
+`Worktrees.lostFrom` finds what can be put back: the repository of the checkout in `open-sessions.json`, or else the one among the folders you
+work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
+forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
+the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
+it with `session:conversation`.
+
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report

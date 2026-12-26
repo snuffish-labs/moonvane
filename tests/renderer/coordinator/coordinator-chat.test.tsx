@@ -147,6 +147,7 @@ function chat(
         },
         getSnapshot: () => sessions,
         startAgain,
+        makeFolder: vi.fn(),
         limits: more.limits ?? null,
       }}
       id="co"

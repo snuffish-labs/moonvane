@@ -31,6 +31,8 @@ export interface SessionActs {
   stopOwn: (id: string, edit: boolean) => void;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
   reopenSurface: (cwd: string, message: string) => Promise<void>;
+  /** Archives session `id`, as ⌘⌫ does. */
+  archive: (id: string) => void;
   go: Go;
   /** The view did what it was to do once it had drawn. */
   landed: () => void;
@@ -91,6 +93,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
     retry: () => bridge().restart(id),
+    onArchive: () => acts.current.archive(id),
   };
 }
 
@@ -137,7 +140,7 @@ export const WindowSession = memo(function WindowSession(props: {
         return info.coordinator ? (
           <CoordinatorChat {...chat} {...links.coordinator} views={views} id={id} drafts={views.ruleDrafts} />
         ) : (
-          <SessionChat {...chat} views={views} id={id} />
+          <SessionChat {...chat} views={views} id={id} onArchive={links.onArchive} />
         );
       }}
       stage={

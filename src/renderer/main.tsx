@@ -2080,6 +2080,7 @@ function App({ views }: { views: SessionViews }) {
     openHandoff: handOff.view,
     writeHandoff: handOff.start,
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    archive: rowActions.archive,
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
     landed,

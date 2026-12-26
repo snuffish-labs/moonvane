@@ -234,6 +234,8 @@ export function ChatLog(props: ChatLogProps) {
   // The newest turn once none runs.
   const settled = busy ? undefined : newest;
   const cut = cutShort(settled, props.ended) ? props.ended : undefined;
+  /** The turn whose files went with the folder of its session. */
+  const gone = cut?.state === undefined ? undefined : settled;
   /** The session stopped after an older turn, and you started it again before the next. */
   const againAfter = (t: Turn) => {
     const next = turns[turns.indexOf(t) + 1]?.user;
@@ -245,7 +247,7 @@ export function ChatLog(props: ChatLogProps) {
       {working && t === live && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
       {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
       {t === settled && cut ? (
-        <TurnState ring="error" title="Ended with an error" detail={cut.when} />
+        <TurnState ring="error" title={cut.state ?? "Ended with an error"} detail={cut.when} />
       ) : (
         t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />
       )}
@@ -289,6 +291,7 @@ export function ChatLog(props: ChatLogProps) {
               result={result?.key ?? null}
               info={t.info}
               listed={did !== null}
+              folderGone={t === gone}
             />
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}

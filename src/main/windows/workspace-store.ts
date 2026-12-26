@@ -330,6 +330,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt = null,
     passedOn = null,
     cut = false,
+    checkout,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -373,7 +374,15 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt: lookedAtOf(lookedAt, file),
     passedOn: passedOnOf(passedOn, file),
     cut,
+    ...checkoutIn(checkout, file),
   };
+}
+
+/** The checkout a session's worktree was made from; none for any other folder, and in files from before it was kept. */
+function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkout"> {
+  if (checkout === undefined) return {};
+  if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
+  return { checkout };
 }
 
 /** When a coordinator started a session, and what it ran and how often it was woken; files from before that have none. */

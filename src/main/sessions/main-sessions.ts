@@ -66,6 +66,8 @@ const SESSION_START = "session:start";
 const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+const SESSION_CONVERSATION = "session:conversation";
+const SESSION_MAKE_FOLDER = "session:make-folder";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
@@ -304,8 +306,10 @@ export interface MainSessionsDeps<
   landings: Pick<Landings, "of" | "move" | "push" | "commit">;
   worktrees: Pick<
     Worktrees,
-    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn"
+    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn" | "makeAgain"
   >;
+  /** The folders you work or worked in, for the repository of a worktree that is gone. */
+  workedIn: () => Promise<string[]>;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
@@ -415,6 +419,7 @@ export function serveSessions<
     words,
     landings,
     worktrees,
+    workedIn,
     first,
     workspaceStore,
     cloudSessions,
@@ -573,6 +578,17 @@ export function serveSessions<
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_CONVERSATION, async (id) => {
+    const claude = sessions.claudeSession(idOf(id));
+    return claude === null ? [] : readPast(claude);
+  });
+  handle(SESSION_MAKE_FOLDER, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id}`);
+    await worktrees.makeAgain(session.cwd, { checkout: sessions.checkoutOf(id), folders: workedIn });
+    await sessions.restart(id);
+  });
   handle(SESSION_RENAME, (arg) => {
     const { id, title } = parseRenameArg(arg);
     sessions.rename(id, title);

@@ -103,6 +103,8 @@ export type OpenSession = {
    * and a crash alike. False for a session that is no coordinator and that none started, since nobody is told of it.
    */
   cut: boolean;
+  /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
+  checkout?: string;
 };
 
 /**
@@ -126,6 +128,24 @@ export type Branch = { name: string; pushed: boolean };
 
 /** The checkout a worktree was made from, and the folder there that is the same place as the session's. */
 export type WorktreeOf = { checkout: string; folder: string };
+
+/** What is left of a worktree that is gone though MoonVane didn't remove it: enough to make it again. */
+export type LostTree = {
+  /** Where it was, from the profile's folder: `worktrees/shop-web-1a2b3c4d/lanes-42`. */
+  place: string;
+  /** How many commits its branch has that the checkout it was made from doesn't. */
+  commits: number;
+  branch: Branch;
+  worktreeOf: WorktreeOf;
+};
+
+/** A session's folder isn't there any more. */
+export type FolderGone = {
+  /** MoonVane found so as it opened. */
+  atLaunch?: true;
+  /** What Make the folder again starts from; null when it can't, absent until that is known. */
+  lost?: Pick<LostTree, "place" | "commits"> | null;
+};
 
 export type SessionInfo = {
   id: string;
@@ -161,6 +181,8 @@ export type SessionInfo = {
   stoppedAt?: number;
   /** Claude Code ended in it, so it needs a restart to go on, though its process may still run. */
   gone?: true;
+  /** It stopped because its folder is gone, and can't start until that is there again (CT5). */
+  folderGone?: FolderGone;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
@@ -290,6 +312,10 @@ export type SessionEvents = {
   changed(list: SessionInfo[]): void;
   /** What the worktree `cwd` is in is of, when MoonVane made it; null for any other folder. */
   worktreeOf?(cwd: string): WorktreeOf | null;
+  /** Whether no session can work in `cwd` any more. */
+  isGone?(cwd: string): boolean;
+  /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
+  lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
@@ -343,6 +369,10 @@ type Entry = {
   lastAsked: ChatQuestion | null;
   /** The question its coordinator passed on, kept apart from `info.asked`: that comes again only once the session runs. */
   passedOn: PassedOn | null;
+  /** The checkout its worktree was made from, where MoonVane made one: kept, since a worktree that is gone doesn't tell. */
+  checkout: string | undefined;
+  /** Its folder was gone since Claude last ran in it, so Claude is to hear that what wasn't committed is lost. */
+  lostFiles: boolean;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -398,6 +428,20 @@ const ranOf = ({ begunAt, turns = 0, tokens = 0, wakes = 0 }: SessionInfo) => ({
 });
 
 /** A session whose process has ended, since when it stopped if Claude Code had ended before it. */
+/** The error of a session whose process ended with `stderr`, unless it was stopped on purpose. */
+const whyEnded = ({ stopping, info }: Entry, stderr: string, code: number): { error?: string } =>
+  stopping || info.folderGone ? {} : { error: stderr.trim() || `The session ended unexpectedly (exit code ${code})` };
+
+/** Why a session stopped or couldn't start, when `folderGone` says the rest. */
+const FOLDER_GONE = "The session's folder is gone.";
+
+/** What Claude is told once it works again after that: its conversation still says that it made those edits. */
+const FOLDER_BACK =
+  "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
+
+/** How long a folder has to be gone before its session is stopped: git takes one away for a moment as it switches branches. */
+export const GONE_MS = 2_000;
+
 function ended(info: Entry["info"]): Entry["info"] {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
 }
@@ -446,9 +490,10 @@ const queuedOn = ({ state, branch }: SessionInfo): string | null => (state === "
 
 /**
  * Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file, and
- * a queued one has no folder yet.
+ * a queued one has no folder yet, and another's can be gone.
  */
-export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator && s.state !== "queued";
+export const hasWork = (s: SessionInfo): boolean =>
+  !s.readOnly && !s.coordinator && s.state !== "queued" && s.folderGone === undefined;
 
 /** Whether a session's row names its branch: a coordinator started it, or it is in a worktree MoonVane made. */
 export const namesBranch = (s: SessionInfo): boolean => s.startedBy !== undefined || s.worktreeOf !== undefined;
@@ -743,6 +788,7 @@ export class Sessions {
       lookedAt,
       passedOn,
       cut,
+      checkout,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -783,6 +829,8 @@ export class Sessions {
       turning: false,
       busy: false,
       cut,
+      checkout,
+      lostFiles: false,
       ready: Promise.resolve(),
       claimed: false,
       again: notAgain(wasDone),
@@ -932,6 +980,7 @@ export class Sessions {
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
       cut: cutNow(e),
+      ...(e.checkout !== undefined && { checkout: e.checkout }),
     }));
   }
 
@@ -968,6 +1017,11 @@ export class Sessions {
    */
   linkOf(id: string): string {
     return this.entry(id).info.link;
+  }
+
+  /** The checkout that MoonVane made the worktree of session `id` from; undefined in any other folder. */
+  checkoutOf(id: string): string | undefined {
+    return this.entries.get(id)?.checkout;
   }
 
   /** Whether Claude works in a session now: a turn of its runs. */
@@ -1154,6 +1208,41 @@ export class Sessions {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /**
+   * Stops each running session whose folder is gone: nothing Claude does there works, and its process would stay in the
+   * deleted folder also once that is back. A pull request's checkout is for its own start to put back.
+   */
+  stopGone(): void {
+    const isGone = ({ info, child, stopping }: Entry) =>
+      info.state === "running" && child && !stopping && !info.pull && !info.own && this.events.isGone?.(info.cwd);
+    for (const entry of this.entries.values()) {
+      const { child } = entry;
+      if (!isGone(entry)) continue;
+      setTimeout(() => {
+        if (entry.child !== child || !isGone(entry)) return;
+        this.noteGone(entry, false);
+        entry.info = { ...entry.info, error: FOLDER_GONE };
+        void this.stop(entry.info.id);
+      }, GONE_MS);
+    }
+  }
+
+  /** The folder of `entry` is gone. What it held is no longer known, and what can be made again of it is still to be read. */
+  private noteGone(entry: Entry, atLaunch: boolean): void {
+    const { workLeft: _left, sinceLooked: _since, wouldConflict: _clashes, ...info } = entry.info;
+    const folderGone: FolderGone = atLaunch ? { atLaunch: true } : {};
+    entry.info = { ...info, folderGone };
+    entry.lostFiles = true;
+    void (this.events.lostFrom?.({ ...entry.info }) ?? Promise.resolve(null)).then((found) => {
+      // Started again meanwhile.
+      if (entry.info.folderGone !== folderGone) return;
+      const { place, commits, ...its } = found ?? {};
+      const lost = place === undefined || commits === undefined ? null : { place, commits };
+      entry.info = { ...entry.info, ...its, folderGone: { ...folderGone, lost } };
+      this.changed();
+    });
   }
 
   /** Notes on the sessions in `cwd`, a worktree MoonVane made, which branch is checked out there. */
@@ -1357,8 +1446,28 @@ export class Sessions {
     return entry.ready;
   }
 
+  /** What a session hears first once it runs: that its files are gone, and a coordinator's brief after the notes. */
+  private tellStart(entry: Entry): void {
+    const { id } = entry.info;
+    if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
+    entry.lostFiles = false;
+    if (entry.brief === null) return;
+    const text = this.events.beforeBrief?.(id) ?? null;
+    const by: SaidBy = { who: "moonvane", label: "notes" };
+    if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
+    this.say(id, entry.brief, { who: "coordinator", label: "brief" });
+  }
+
+  /** What worktree `cwd` is in, and the way back to that once it is gone. */
+  private noteWorktree(entry: Entry): void {
+    const of = this.events.worktreeOf?.(entry.info.cwd);
+    if (!of) return;
+    entry.info.worktreeOf = of;
+    entry.checkout = of.checkout;
+  }
+
   private fresh(entry: Entry): Promise<void> {
-    const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...before } = entry.info;
+    const { exitCode: _code, error: _error, stoppedAt, gone: _gone, folderGone, ...before } = entry.info;
     const { readingPush: _reading, asked: _asked, worktreeOf: _of, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
@@ -1371,8 +1480,7 @@ export class Sessions {
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      const of = this.events.worktreeOf?.(cwd);
-      if (of) entry.info.worktreeOf = of;
+      this.noteWorktree(entry);
       // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
       if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
       this.refuse(cwd, entry.info.readOnly === true);
@@ -1383,6 +1491,13 @@ export class Sessions {
       if (pull && !existsSync(cwd)) {
         const again = info.pull ? "Start review checks" : "Opening it in Pull requests checks";
         throw new Error(`The branch of !${pull.id} isn't checked out any more. ${again} it out again.`);
+      }
+      if (this.events.isGone?.(cwd)) {
+        // Only a launch starts sessions in a batch.
+        this.noteGone(entry, this.batching || folderGone?.atLaunch === true);
+        // A start that failed on it once more is still the same stop.
+        entry.info = { ...entry.info, ...(folderGone && stoppedAt !== undefined && { stoppedAt }) };
+        throw new Error(FOLDER_GONE);
       }
       // Once it has a session of its own, a restart resumes that, not the one it started from.
       child = this.fork(
@@ -1433,12 +1548,7 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
-          if (entry.brief !== null) {
-            const text = this.events.beforeBrief?.(id) ?? null;
-            const by: SaidBy = { who: "moonvane", label: "notes" };
-            if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
-            this.say(id, entry.brief, { who: "coordinator", label: "brief" });
-          }
+          this.tellStart(entry);
           resolve();
         }),
       );
@@ -1449,8 +1559,10 @@ export class Sessions {
         entry.child = null;
         this.onTurn(entry, false);
         entry.info = { ...ended(entry.info), exitCode: code };
+        // MoonVane stopped it without you asking, so it stays open, and the next launch has it too.
+        if (entry.info.folderGone) entry.stopping = false;
+        entry.info = { ...entry.info, ...whyEnded(entry, err, code) };
         this.closeAgain(entry, entry.again.opening?.messages);
-        if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
         this.changed();
         this.events.exited?.(id);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));

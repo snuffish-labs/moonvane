@@ -47,6 +47,8 @@ export async function branchIn(cwd: string): Promise<Branch | null> {
 }
 
 type WorkLeftOptions = {
+  /** The folders are about to be read. */
+  before: () => void;
   sessions: () => readonly SessionInfo[];
   read: (cwd: string) => Promise<Unpushed>;
   /** Every session in `cwd` has `left`; null when it couldn't be read. */
@@ -80,6 +82,7 @@ export class WorkLeft {
     this.reading = true;
     do {
       this.again = false;
+      this.opts.before();
       const sessions = this.opts.sessions().filter(hasWork);
       const folders = new Set(sessions.map((s) => s.cwd));
       const named = new Set(sessions.filter(namesBranch).map((s) => s.cwd));

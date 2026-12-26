@@ -141,6 +141,8 @@ again · all committed**.
 
 - **A session stopped.** The coordinator says so, and no rule lets it start one again. Press **Start it again** (R)
   under its turn, or **Open #4215** (↵) to look first.
+- **A session's folder is gone.** Its worktree was removed outside MoonVane. Open the session and press **Make the folder
+  again** (R): it comes back from its branch, without what wasn't committed.
 - **The coordinator stopped.** Its sessions keep running and their cards still reach Needs you, but nothing watches them
   and nothing is decided without you. Press **Start it again** (R), or write to it.
 - **A queued session couldn't start.** Open it to read why, and press **Try again**.

@@ -4,6 +4,7 @@ import { asksYou } from "../../shared/cards.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
+import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
@@ -131,9 +132,20 @@ export class SessionViews {
         view.session.open();
       }
       view.snap = this.snapOf(view, info);
+      if (info.folderGone && !known?.snap.info.folderGone) void this.readPast(view, info.id);
     }
     this.sendFirsts();
     this.emit();
+  }
+
+  /** Has a session that can't start show its conversation, unless its process told it before. */
+  private async readPast({ session }: View, id: string): Promise<void> {
+    if (session.getSnapshot().state.threadId !== "") return;
+    try {
+      session.showPast(await bridge().conversationOf(id));
+    } catch (err) {
+      session.showPast([], `Couldn't read what was said here: ${errorText(err)}`);
+    }
   }
 
   /** Follows the limits main holds coordinators' sessions to. */
@@ -203,6 +215,12 @@ export class SessionViews {
   /** Starts session `id` again, which stopped, and sends it `first` once it runs. Rejects with why it couldn't. */
   async startAgain(id: string, first?: First): Promise<void> {
     await bridge().restart(id);
+    if (first) await this.sendFirst(id, first.text, first.images);
+  }
+
+  /** `startAgain` of a session whose folder is gone, with that made again first. */
+  async makeFolder(id: string, first?: First): Promise<void> {
+    await bridge().makeFolder(id);
     if (first) await this.sendFirst(id, first.text, first.images);
   }
 

@@ -704,6 +704,22 @@ export function sessionStopped(): BridgeData {
   };
 }
 
+/** #4215's worktree was removed outside MoonVane while that was closed, and its branch is still there (board CO-folder-gone). */
+export function folderGone(): BridgeData {
+  const before = sessionStopped();
+  const branch = { name: "lanes/4215-report-export", pushed: false };
+  const place = "worktrees/shop-web-1a2b3c4d/lanes-4215-report-export";
+  return {
+    ...before,
+    sessions: before.sessions.map((s) => {
+      const { workLeft, exitCode, ...info } = s;
+      if (s.id !== "4") return s;
+      const gone = { atLaunch: true, lost: { place, commits: 3 } } as const;
+      return { ...info, branch, state: "stopped", stoppedAt: clockAt(13, 44), folderGone: gone };
+    }),
+  };
+}
+
 const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more, sent: at });
 
 /**

@@ -20,6 +20,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     made.set(id, calls);
     const listeners = new Set<() => void>();
     let state = {
+      threadId: online.has(id) ? "t1" : "",
       connected: online.has(id),
       unreachable: false,
       busy: busy.has(id),
@@ -33,6 +34,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       id,
       open: () => calls.open++,
       close: () => calls.close++,
+      showPast: (messages: unknown[], error: string | null = null) => sent.push({ id, type: "past", messages, error }),
       sendChat: (text: string, _images: unknown[] = [], behind = false) =>
         sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
       send: (m: Record<string, unknown>) => {
@@ -118,6 +120,27 @@ describe("SessionViews", () => {
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("shows the conversation of a session that can't start because its folder is gone, once, and why not", async () => {
+    const said = [{ id: "u", role: "user", parts: [] }];
+    const conversationOf = vi.fn(async (_id: string) => said);
+    vi.stubGlobal("moonvane", { conversationOf });
+    const views = new SessionViews();
+    const gone = { ...info("1", "stopped"), folderGone: {} };
+    views.sync([gone]);
+    views.sync([{ ...gone, folderGone: { lost: null } }]);
+    await vi.waitFor(() => expect(sent).toEqual([{ id: "1", type: "past", messages: said, error: null }]));
+    expect(conversationOf).toHaveBeenCalledExactlyOnceWith("1");
+    // This one's process told it all before it was stopped.
+    online.add("2");
+    views.sync([gone, { ...info("2", "stopped"), folderGone: {} }]);
+    expect(conversationOf).toHaveBeenCalledTimes(1);
+    conversationOf.mockRejectedValueOnce(new Error("EACCES"));
+    views.sync([gone, { ...info("3", "stopped"), folderGone: {} }]);
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ id: "3", messages: [], error: "Couldn't read what was said here: EACCES" }),
+    );
   });
 
   it("starts a session that stopped again, and sends what you wrote to it once it runs", async () => {

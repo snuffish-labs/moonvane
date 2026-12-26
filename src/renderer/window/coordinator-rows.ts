@@ -134,8 +134,7 @@ function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info
   if (cannotStart(info)) return { ...rest, ring: "error", status: "Queued · can't start" };
   if (info.state === "queued") return { ...rest, status: `Queued${waits}` };
   if (ringIn(row, info) === "error") {
-    const why = info.state === "stopped" && info.exitCode === undefined ? "it didn't start" : "its process ended";
-    return { ...rest, ring: "error", status: `Stopped · ${why}` };
+    return { ...rest, ring: "error", status: `Stopped · ${whyStopped(info)}` };
   }
   if (row.status === "Done" && info.doneAgain) {
     const warns = checked?.tests === "failed" || checked?.tests === "none";
@@ -145,6 +144,11 @@ function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info
   if (checked?.tests === "passed") return { ...rest, status: `${row.status} · tests ran, ${checked.count} passed` };
   if (checked?.tests === "ran") return { ...rest, status: `${row.status} · tests ran` };
   return there;
+}
+
+function whyStopped({ folderGone, state, exitCode }: SessionSnapshot["info"]): string {
+  if (folderGone) return "its folder is gone";
+  return state === "stopped" && exitCode === undefined ? "it didn't start" : "its process ended";
 }
 
 /** A row's ring, an error on one that stopped by itself or couldn't start. */

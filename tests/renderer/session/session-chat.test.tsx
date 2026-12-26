@@ -38,6 +38,8 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
   list(info);
   let changed: () => void = () => undefined;
   const startAgain = vi.fn<StoppableViews["startAgain"]>(async () => undefined);
+  const makeFolder = vi.fn<StoppableViews["makeFolder"]>(async () => undefined);
+  const onArchive = vi.fn();
   const on = { setDraft: vi.fn(), send: vi.fn(), sendBeside: vi.fn(), removeAttachment: vi.fn() };
   render(
     <SessionChat
@@ -63,7 +65,9 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
         },
         getSnapshot: () => sessions,
         startAgain,
+        makeFolder,
       }}
+      onArchive={onArchive}
       empty={{ cwd: "/work/shop-web", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() }}
       handoff={undefined}
       onReview={vi.fn()}
@@ -83,7 +87,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       list(next);
       changed();
     });
-  return { ...on, startAgain, now };
+  return { ...on, startAgain, makeFolder, onArchive, now };
 }
 
 const band = () => [...document.querySelectorAll(".kd-ended-error :is(h4, p)")].map((el) => el.textContent);
@@ -123,6 +127,60 @@ describe("the chat of a session that stopped", () => {
   ])("says so when %s", (_, more, title) => {
     chat({ ...gone, ...more }, { startedAt: AT, endedAt: AT, end: "done" });
     expect(band()[0]).toBe(title);
+  });
+
+  describe("because its folder is gone", () => {
+    const place = "worktrees/shop-web-1a2b3c4d/lanes-4215";
+    const branch = { name: "lanes/4215", pushed: false };
+    const lost: Partial<SessionInfo> = {
+      ...{ state: "stopped", stoppedAt: AT, error: "The session's folder is gone.", branch },
+      folderGone: { atLaunch: true, lost: { place, commits: 3 } },
+    };
+
+    it("says what is left, and makes it again or archives the session", async () => {
+      const { makeFolder, startAgain, onArchive } = chat(lost, { startedAt: AT - 60_000 });
+      expect(band()).toEqual([
+        "This session's folder is gone.",
+        place,
+        "It was removed outside MoonVane. The branch lanes/4215 still has its 3 commits. What wasn't committed went with the folder.",
+      ]);
+      expect(state()).toBe(`Its folder is gonesince MoonVane opened at ${clockTime(AT, Date.now())}`);
+      fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
+      expect(onArchive).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: /^Make the folder again/ })).toBeTruthy();
+      fireEvent.keyDown(window, { key: "r" });
+      await waitFor(() => expect(makeFolder).toHaveBeenCalledExactlyOnceWith("1", undefined));
+      expect(startAgain).not.toHaveBeenCalled();
+    });
+
+    it("says why it couldn't be made again", async () => {
+      const { makeFolder } = chat(lost, { startedAt: AT - 60_000 });
+      makeFolder.mockRejectedValueOnce(new Error("Its branch is checked out in ~/code/other"));
+      fireEvent.keyDown(window, { key: "r" });
+      expect(await screen.findByText(/checked out in/)).toBeTruthy();
+    });
+
+    it("makes it again for a message, and gives that back with why when it can't", async () => {
+      const { makeFolder, send, setDraft } = chat(lost, { startedAt: AT - 60_000 });
+      makeFolder.mockRejectedValueOnce(new Error("Its branch is gone since"));
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(makeFolder).toHaveBeenCalledExactlyOnceWith("1", { text: "Go on", images: [] }));
+      expect(await screen.findByText(/branch is gone since/)).toBeTruthy();
+      expect(setDraft).toHaveBeenLastCalledWith("Go on");
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("asks you to put back one that MoonVane can't make, and then starts it", async () => {
+      const { makeFolder, startAgain } = chat({ ...lost, folderGone: { lost: null } }, { startedAt: AT - 60_000 });
+      expect(band().slice(1)).toEqual([
+        "/work/shop-web",
+        "It was moved or removed outside MoonVane. Put it back to go on here.",
+      ]);
+      expect(state()).toBe(`Its folder is gonesince ${clockTime(AT, Date.now())}`);
+      fireEvent.click(screen.getByRole("button", { name: /^Start it again/ }));
+      await waitFor(() => expect(startAgain).toHaveBeenCalledOnce());
+      expect(makeFolder).not.toHaveBeenCalled();
+    });
   });
 
   it("takes a message, which starts it again and stays yours when that fails", async () => {
