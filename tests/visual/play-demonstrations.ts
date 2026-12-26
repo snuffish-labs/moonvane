@@ -14,8 +14,12 @@ import { windowReady } from "./window-ready.js";
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots", "demonstrations");
 const COMPUTERS = {
-  Mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-  Linux: "Mozilla/5.0 (X11; Linux x86_64)",
+  Mac: {
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    viewport: { width: 1200, height: 760 },
+  },
+  // The least the Tour gives an example, as in a window of the size the app opens with.
+  Linux: { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", viewport: { width: 960, height: 560 } },
 };
 
 /**
@@ -52,13 +56,13 @@ export function playsAll(group: FeatureGroup): void {
     demonstration ? [{ id, steps: demonstration.steps.length }] : [],
   );
   // The keys are written and pressed in another way off a Mac.
-  const played = Object.entries(COMPUTERS).flatMap(([on, userAgent]) =>
-    demonstrated.map((one) => ({ ...one, on, userAgent })),
+  const played = Object.entries(COMPUTERS).flatMap(([on, computer]) =>
+    demonstrated.map((one) => ({ ...one, on, computer })),
   );
-  it.for(played)("$id, on $on", async ({ id, steps, on, userAgent }, { expect }) => {
+  it.for(played)("$id, on $on", async ({ id, steps, on, computer }, { expect }) => {
     const page = await browser.newPage({
-      ...{ viewport: { width: 1200, height: 760 }, colorScheme: "dark", reducedMotion: "reduce" },
-      userAgent,
+      ...computer,
+      ...{ colorScheme: "dark", reducedMotion: "reduce" },
     });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
