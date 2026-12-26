@@ -2216,11 +2216,11 @@ describe("a cloud session", () => {
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     expect(front()).toBe("Session a");
     expect(screen.queryByRole("region", { name: "Runs on" })).toBeNull();
-    // Its row offers nothing a session on this computer has.
+    // Its row offers claude.ai, Bring home, and Remove the row.
     fireEvent.contextMenu(row("Upgrade the linter"), { button: 2, clientX: 30, clientY: 40 });
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Remove the row"]);
-    await act(async () => void fireEvent.click(items[0] as HTMLElement));
+    expect(items.map((i) => i.textContent)).toEqual(["Open on claude.ai", "Bring home", "Remove the rowCtrl⌫"]);
+    await act(async () => void fireEvent.click(items[2] as HTMLElement));
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
   });

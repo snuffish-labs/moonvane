@@ -80,7 +80,13 @@ export interface LeaderGroup {
  * The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. `review`:
  * a teammate's pull request is open, for zen mode.
  */
-export function leaderGroups(mac: boolean, session: boolean, panes: boolean, review: boolean): LeaderGroup[] {
+export function leaderGroups(
+  mac: boolean,
+  session: boolean,
+  panes: boolean,
+  review: boolean,
+  message = session,
+): LeaderGroup[] {
   const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
   return [
     {
@@ -101,7 +107,7 @@ export function leaderGroups(mac: boolean, session: boolean, panes: boolean, rev
         row("s", "Start a session", modKey(mac, "N")),
         row("r", "Review or the session", modKey(mac, "R", true), !session),
         row("a", "Subagents", modKey(mac, "A", true), !session),
-        row("m", "Message box", modKey(mac, "L"), !session),
+        row("m", "Message box", modKey(mac, "L"), !message),
       ],
     },
     {

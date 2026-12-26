@@ -13,6 +13,7 @@ export const PULLS: FeatureGroup = {
       keys: "⇧⌘P · {leader} P",
       needs: DEVOPS,
       shortcuts: ["Everywhere: Show pull requests", "Space: Pull requests"],
+      commands: ["pulls"],
       line: ["pulls"],
       views: ["pulls"],
       place: "pulls",
