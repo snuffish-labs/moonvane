@@ -127,10 +127,11 @@ import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
-import { dispatchSurfaceCommand } from "./session/surface-commands.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
+import { SurfaceHostContext } from "./surface/host.js";
+import { dispatchSurfaceCommand } from "./surface/surface-commands.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import {
@@ -2620,12 +2621,16 @@ const root = document.getElementById("root");
 if (!root) throw new Error("MoonVane's page has no #root");
 const views = new SessionViews();
 bridge().sessions((list) => views.sync(list));
+const { saveTemplate, onDrawingEnded } = bridge();
+const surfaceHost = { saveTemplate, onDrawingEnded };
 createRoot(root).render(
   <StrictMode>
     {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
     <ErrorBoundary view="MoonVane" line="Your sessions still run.">
       <ReadImage value={bridge().pulls.image}>
-        <App views={views} />
+        <SurfaceHostContext value={surfaceHost}>
+          <App views={views} />
+        </SurfaceHostContext>
       </ReadImage>
     </ErrorBoundary>
   </StrictMode>,

@@ -771,6 +771,10 @@ surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfac
 History, the palette and the sheets. Inside each session `SessionView` (`src/renderer/session/SessionView.tsx`) draws
 the session view, with `ChatColumn` and `SurfaceStage`.
 
+A surface doesn't call the bridge itself. What it asks of the app, saving a template and hearing that a drawing ended,
+comes through `SurfaceHostContext` (`src/renderer/surface/host.ts`), which `main.tsx` fills in. Without it, a surface
+that needs the app fails instead of missing the answer.
+
 The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
 gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its
 session is shown and then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and

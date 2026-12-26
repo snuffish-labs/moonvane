@@ -15,8 +15,8 @@ import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
+import { onSurfaceCommand } from "../surface/surface-commands.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
-import { onSurfaceCommand } from "./surface-commands.js";
 import {
   STREAMING_TAB_ID,
   type StreamingSurfacePreview,

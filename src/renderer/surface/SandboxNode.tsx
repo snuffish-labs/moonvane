@@ -7,11 +7,11 @@ import mono400 from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-n
 import { DRAWING_COLOURS, type DslNode, type EvalScope, type JsonObject, type JsonValue } from "@moonvane/dsl";
 import { RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { DrawingEnd } from "../../main/app/drawing-guard.js";
+import type { DrawingEnd } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
-import { bridge } from "../bridge.js";
 import { REDUCED } from "./DrawingNode.js";
 import { bodyOf, strOf } from "./data-primitives.js";
+import { useSurfaceHost } from "./host.js";
 import { useTransientPending } from "./primitives.js";
 import { Problem } from "./States.js";
 
@@ -300,7 +300,8 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
 
   useEffect(() => post(frame.current, { data }), [data]);
 
-  useEffect(() => bridge().onDrawingEnded((host, why) => host === id && onEnd(why)), [id, onEnd]);
+  const { onDrawingEnded } = useSurfaceHost();
+  useEffect(() => onDrawingEnded((host, why) => host === id && onEnd(why)), [onDrawingEnded, id, onEnd]);
 
   useEffect(() => {
     const send = () => {

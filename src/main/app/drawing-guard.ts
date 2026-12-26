@@ -1,5 +1,4 @@
-/** How a drawing with code came to its end without the user or Claude ending it. */
-export type DrawingEnd = "memory" | "busy" | "crashed";
+import type { DrawingEnd } from "../../shared/ipc.js";
 
 /** A drawing that runs: the host of its address, which names it, and its process with what that uses. */
 export type RunningDrawing = { host: string; pid: number; cpuSeconds: number; megabytes: number };

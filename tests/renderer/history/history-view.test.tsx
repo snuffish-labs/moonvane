@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
+import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
 import { historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
@@ -168,7 +170,7 @@ describe("History", () => {
   it("lists past sessions newest first with folder, branch and age, and reopens one", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -193,7 +195,7 @@ describe("History", () => {
   it("searches the transcripts once typing pauses and shows where the words were", async () => {
     vi.useFakeTimers();
     const history = fakeHistory([{ sessionId: sessions[1]?.sessionId ?? "", snippet: "…brew install zsh…" }]);
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -226,7 +228,7 @@ describe("History", () => {
   it("continues a past session in a new one with its button or ⌘↵", async () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -251,7 +253,7 @@ describe("History", () => {
 
   it("acts on the picked row from the preview, which marks that row picked", async () => {
     const history = fakeHistory();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -283,7 +285,7 @@ describe("History", () => {
     );
     const history = fakeHistory();
     history.preview = vi.fn(async () => ({ first: "**Fix** the `export`", recent: [] }));
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -306,7 +308,7 @@ describe("History", () => {
       throw new Error("That session is no longer in Claude Code's history");
     });
     const onReopened = vi.fn();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -327,7 +329,7 @@ describe("History", () => {
 
   it("previews the first session, then the one clicked or focused, with why one can't be read", async () => {
     const history = fakeHistory();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -364,7 +366,7 @@ describe("History", () => {
       first: "Go",
       recent: [{ role: "user" as const, text: "Rebase first", by }],
     }));
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -382,7 +384,7 @@ describe("History", () => {
   });
 
   it("narrows to the project the window showed last with This project, and offers it only with one", async () => {
-    const { unmount } = render(
+    const { unmount } = renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory()}
@@ -400,7 +402,7 @@ describe("History", () => {
     await pickFilter("All");
     expect(names()).toHaveLength(2);
     unmount();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory()}
@@ -425,7 +427,7 @@ describe("History", () => {
       { sessionId: "gone", file: "lost.html", at: NOW },
     ];
     const history = fakeHistory([], [shop, ...sessions.slice(1)], shots);
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -463,7 +465,7 @@ describe("History", () => {
     const shop = stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 2);
     const records = [decided(shop, "Checkout", 6), decided(shop, "Cart", 144, { status: "superseded" })];
     const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -498,7 +500,7 @@ describe("History", () => {
     const [api, dots] = sessions as [PastSession, PastSession];
     const limiter = decided(api, "Rate limiter", 3, { comments: ["Mind the clock skew"], note: "Ship behind a flag" });
     const shell = decided(dots, "Shell", 4, { picked: ["zsh"], recommendation: null, options: [] });
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory(
@@ -554,7 +556,7 @@ describe("History", () => {
         read = done;
       }),
     );
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -592,7 +594,7 @@ describe("History", () => {
 
     it("goes on from the row you picked, also when only its transcript has the word", async () => {
       const history = fakeHistory([{ sessionId: tidy.sessionId, snippet: "the export button there" }]);
-      render(<InMain history={history} from={{ query: "export button", picked: rowKey({ session: tidy }) }} />);
+      renderInApp(<InMain history={history} from={{ query: "export button", picked: rowKey({ session: tidy }) }} />);
       expect(await screen.findByRole("button", { name: /^Fix the Safari/ })).toBeTruthy();
       expect(focused()).toBeUndefined();
       await waitFor(() => expect(focused()).toBe("Tidy the dotfiles"));
@@ -607,7 +609,7 @@ describe("History", () => {
           read = done;
         }),
       );
-      render(<InMain history={history} from={{ picked: rowKey({ session: gone }) }} />);
+      renderInApp(<InMain history={history} from={{ picked: rowKey({ session: gone }) }} />);
       // The rows are drawn, and none takes the focus while the one picked may still come.
       expect(await screen.findByRole("button", { name: /^Fix the Safari/ })).toBeTruthy();
       expect(focused()).toBeUndefined();
@@ -626,7 +628,7 @@ describe("History", () => {
         read = done;
       }),
     );
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -650,7 +652,7 @@ describe("History", () => {
 
   it("copies the shown decision as a decision record, and says when it couldn't", async () => {
     const [api] = sessions as [PastSession];
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
@@ -683,7 +685,7 @@ describe("History", () => {
 
   it("copies the shown surface's DSL", async () => {
     const [api] = sessions as [PastSession];
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
@@ -709,7 +711,7 @@ describe("History", () => {
     const start = vi.fn(async (_cwd: string) => "9");
     const onReopened = vi.fn();
     const openInLast = vi.fn(async (_message: string) => {});
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
@@ -741,7 +743,7 @@ describe("History", () => {
   it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
     const [main, dots] = sessions as [PastSession, PastSession];
     const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory([], [main, tree, dots], [], [decided(tree, "Rate limiter", 6), decided(dots, "Shell", 7)])}
@@ -761,7 +763,7 @@ describe("History", () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const history = fakeHistory();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -796,7 +798,7 @@ describe("History", () => {
 
   it("archives a session out of the list, shows it under Archived, and restores it", async () => {
     const history = fakeHistory();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -885,7 +887,7 @@ describe("History", () => {
     };
     const history = fakeHistory([], sessions, [], [], [older, plan]);
     const onReopened = vi.fn();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -970,7 +972,7 @@ describe("History", () => {
     const history = fakeHistory([], sessions, [], [], [plan]);
     const handoff = handoffFake();
     const onReopened = vi.fn();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoff}
         history={history}
@@ -1055,7 +1057,7 @@ describe("History", () => {
     };
     const history = fakeHistory([], sessions, [], [], [plan]);
     const handoff = handoffFake();
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoff}
         history={history}
@@ -1086,7 +1088,7 @@ describe("the list and its keys", () => {
   const show = async (history = fakeHistory(), more: Partial<ComponentProps<typeof HistoryView>> = {}) => {
     const onReopened = vi.fn();
     const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened };
-    render(<HistoryView {...{ history, ...rest, ...more }} mac now={NOW} />);
+    renderInApp(<HistoryView {...{ history, ...rest, ...more }} mac now={NOW} />);
     await screen.findByRole("heading", { name: "History" });
     return { history, onReopened };
   };
@@ -1203,7 +1205,7 @@ describe("the list and its keys", () => {
 
   it("leaves the keys alone while another view stands over it", async () => {
     const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
-    render(
+    renderInApp(
       <div style={{ display: "none" }}>
         <HistoryView history={withScreen()} {...rest} mac now={NOW} />
       </div>,
@@ -1233,7 +1235,7 @@ describe("a row's menu", () => {
   const rowOf = async (title: string) =>
     (await screen.findByRole("button", { name: new RegExp(title) })).closest("div");
   const show = (history = fakeHistory(), onReopened = vi.fn(), synced = true) => {
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={history}
@@ -1318,7 +1320,7 @@ describe("a row's menu", () => {
         onReopened={vi.fn()}
       />
     );
-    const { rerender } = render(view(false));
+    const { rerender } = renderInApp(view(false));
     expect((await rowOf("!7 Take cards"))?.textContent).toContain("hasn't synced yet");
     history.list = vi.fn(async () => [{ ...review, review: { where: "web @ feature/pay" } }]);
     rerender(view(true));
@@ -1381,7 +1383,7 @@ describe("the width of History's list", () => {
       vi.restoreAllMocks();
       localStorage.clear();
     });
-    render(
+    renderInApp(
       <HistoryView
         handoff={handoffFake()}
         history={fakeHistory()}
