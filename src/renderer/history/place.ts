@@ -1,4 +1,5 @@
 import type { PastDecision, PastSession } from "../../shared/ipc.js";
+import { shortPath } from "../window/sessions.js";
 import type { HistoryRow } from "./HistoryView.js";
 
 /**
@@ -33,3 +34,6 @@ export const atDecision = (decision: PastDecision, { asked }: HistoryAt): Histor
   picked: rowKey({ session: decision, decision }),
   asked: asked + 1,
 });
+
+/** The folder a past session ran in; a review's is a clone's worktree, so its pull request's branch instead. */
+export const placeOf = ({ review, cwd }: PastSession) => (review ? review.where : shortPath(cwd));

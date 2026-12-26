@@ -171,7 +171,7 @@ phase's session got. From there:
 ![History under Plans: the Checkout rewrite plan with its phases and handoffs in order, Handoff 2 → 3 picked, and on the right its decisions, what didn't work, the next steps and a bar of tokens per phase, with Open phase 3, Reopen phase 2, Ask phase 2 and Start again from this handoff](images/history-plans-latte.png#gh-light-mode-only)
 
 - **Open phase N+1** (↵) reopens the session that started from the handoff.
-- **Reopen phase N** reopens the session that wrote it.
+- **Reopen phase N** reopens the session that wrote it. ↵ does that while the next phase has no session to open.
 - **Ask phase N** asks that session one question in a copy of it. **Add to this chat** sends the answer to the phase
   after it.
 - **Start again from this handoff** (⌘↵) starts a fresh session from it. It doesn't join the plan's run, so the

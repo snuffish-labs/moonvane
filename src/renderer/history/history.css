@@ -1,50 +1,93 @@
-/* History (docs/design/README.md, "History"; board V-History): the search and one row per session on the left, as
-   wide as its divider says, and the picked session's preview filling the rest. */
+/* History (docs/design/README.md, "History"; board V-History): one bar across the view, then the list, as wide as its
+   divider says, with the picked row's preview filling the rest, and the keys at the foot. */
 .kd-history {
   display: grid;
   grid-template-columns: var(--history-list) minmax(0, 1fr);
   /* One row no taller than the stage, so the list and the preview each scroll inside it. */
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
+.kd-history-head {
+  display: flex;
+  grid-area: 1 / 1 / auto / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-history-title {
+  margin: 0;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-history-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-history-find {
+  display: flex;
+  flex: 0 1 var(--list-search);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-md);
+  margin-left: auto;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  box-sizing: border-box;
+  background: var(--surface-raised);
+}
+.kd-history-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-history-find > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
+}
+/* Esc empties it, as its key chip says. */
+.kd-history-find > input::-webkit-search-cancel-button {
+  display: none;
+}
+.kd-history-find > input::placeholder {
+  color: var(--fg-2);
+}
 .kd-history-main {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-4) var(--space-4) var(--space-2);
+  padding: var(--space-3) var(--space-4);
   box-sizing: border-box;
   border-right: var(--rule) solid var(--line);
   overflow-y: auto;
 }
+/* With no row there is nothing to preview. */
+.kd-history-main[data-alone] {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+.kd-history-main > .kd-empty {
+  margin: auto;
+}
+.kd-history-foot {
+  grid-area: 3 / 1 / auto / -1;
+}
 /* Over the list's edge, half of it on each side. */
 .kd-history-divider {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
   justify-self: end;
   margin-right: calc(-1 * var(--space-1));
-}
-.kd-history-title {
-  margin: 0;
-  font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
-}
-.kd-history-find {
-  flex: none;
-  height: var(--control-md);
-  padding: 0 var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-  background: var(--surface-raised);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.kd-history-find::placeholder {
-  color: var(--fg-3);
-}
-.kd-history-find:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
 }
 .kd-history-note {
   margin: 0;
@@ -56,89 +99,27 @@
   color: var(--error);
   font-size: var(--text-sm);
 }
-.kd-history-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* A list this narrow has no room for the groups' names at its edge, so they stand over their rows. */
+@container (max-width: 640px) {
+  .kd-history-list .kd-list-group {
+    display: block;
+  }
+  .kd-history-list .kd-list-group-name {
+    padding-bottom: var(--space-half);
+  }
 }
-/* The row is Reopen; the picked row's other actions are in the preview beside it. */
-.kd-history-item {
-  display: flex;
-}
-.kd-history-row {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-half);
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-1);
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.kd-history-row:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-.kd-history-row:disabled {
-  cursor: default;
-}
-.kd-history-row:hover,
-.kd-history-item[data-picked] .kd-history-row {
-  background: var(--surface-high);
-}
-/* The menu area is the row's width. A right-click outlines the row its menu is open on, in --pick. */
-.kd-history-menu {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-.kd-history-menu[data-open] > .kd-history-row {
-  outline: var(--focus-width) solid var(--pick);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-.kd-history-name {
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
-  font-weight: 600;
-}
-.kd-history-meta {
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-}
-/* The title, its folder and, at the far end, when it ran: one line, the title cut short first. */
-.kd-history-line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.kd-history-line > .kd-history-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.kd-history-line > .kd-history-meta {
-  flex: none;
-  font-family: var(--font-mono);
-}
-.kd-history-when {
-  margin-left: auto;
-}
-/* --fg-2, not --fg-3: the picked row's --surface-high is too light in Latte for --fg-3 to read. */
-.kd-history-path,
 .kd-history-snippet {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* The plan strip's link icon, before a plan and its handoffs. */
+.kd-history-plan-icon {
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-2);
+}
+.kd-history-list .kd-session-plan {
+  margin-right: 0;
 }
 /* The preview's text keeps the home composer's measure, however wide the window is. */
 .kd-history-preview {
@@ -193,10 +174,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.kd-history-scope {
-  flex: none;
-  align-self: flex-start;
-}
 .kd-history-actions {
   display: flex;
   flex-wrap: wrap;
@@ -205,27 +182,6 @@
 }
 .kd-history-actions-gap {
   flex: 1;
-}
-/* Plans (HO3b, board I · 4): the plan's header with the plan strip's link icon, its phases indented under it. */
-.kd-history-plan-icon {
-  margin-right: var(--space-2);
-  vertical-align: middle;
-  fill: none;
-  stroke: var(--fg-2);
-  stroke-width: var(--stroke-2);
-}
-.kd-history-mono {
-  font-family: var(--font-mono);
-}
-.kd-history-phase {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-half);
-  padding-left: var(--space-6);
-}
-.kd-history-phase > .kd-history-name {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
 }
 /* Tokens by phase: the phase, a bar as the context meter's, and the figure. */
 /* One grid for every row, so the bars start and end together whatever each phase is called. */
@@ -270,11 +226,18 @@
 @media (max-width: 959px) {
   .kd-history {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
   }
   .kd-history-main {
     border-right: 0;
     border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-history-main[data-alone] {
+    grid-row: 2 / 4;
+    border-bottom: 0;
+  }
+  .kd-history-foot {
+    grid-row: 4;
   }
   .kd-history-divider {
     display: none;

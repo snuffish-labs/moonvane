@@ -220,7 +220,7 @@ const modeNow = (): KeyMode => {
 /** The mode, from where focus is: INSERT in a text field or a drawing with code, VISUAL while code is selected in a review, NORMAL elsewhere. */
 export const useKeyMode = (): KeyMode => useCursor(modeNow);
 
-/** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-history-row"`). */
+/** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-list-title"`). */
 const LIST = "[data-nav-list]";
 
 /** How long after a first g a second one still means the top, as vc's own gg in the chat. */
