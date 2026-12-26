@@ -33,7 +33,7 @@ describe("the brief of a cloud session brought home", () => {
         "It pushed:\n\n- 3f9c2a1 Add the CSV writer\n- 9a40c57 Test the CSV export",
         "Its draft pull request 482: https://github.com/acme/shop-web/pull/482",
         "It said it was done:\n\nThe report list has a CSV export, with tests.",
-        "Read what the branch changed since main, and tell me in a few lines where the work stands. Change nothing yet.",
+        "Read what the branch changed since main, and tell me in a few lines where the work stands. Change nothing yet. Answer in the language the task is written in.",
       ].join("\n\n"),
     );
   });
@@ -62,7 +62,7 @@ describe("the brief of a cloud session brought home", () => {
         "This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.",
         "Its task was:\n\nAdd a CSV export to the report list.\nFollow the PDF export.",
         "Its pull request 482: https://github.com/acme/shop-web/pull/482",
-        "Read what the branch changed, and tell me in a few lines where the work stands. Change nothing yet.",
+        "Read what the branch changed, and tell me in a few lines where the work stands. Change nothing yet. Answer in the language the task is written in.",
       ].join("\n\n"),
     );
     const waits = { ...went, pull: went.pull && { ...went.pull, said: { ...asked, at: 350 } } };

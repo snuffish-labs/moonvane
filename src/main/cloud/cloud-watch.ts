@@ -104,7 +104,7 @@ async function startOf(folder: string, from: string, sha: string): Promise<strin
 async function aheadOf(folder: string, from: string, sha: string): Promise<NonNullable<Pushed["ahead"]>> {
   const [count, stat] = await Promise.all([
     git(folder, ["rev-list", "--count", `${from}..${sha}`]),
-    git(folder, ["diff", "--shortstat", `${from}...${sha}`]),
+    git(folder, ["diff", "--shortstat", "--no-renames", `${from}...${sha}`]),
   ]);
   const lines = (what: string) => Number(new RegExp(`(\\d+) ${what}`).exec(stat)?.[1] ?? 0);
   return { commits: Number(count.trim()), added: lines("insertion"), removed: lines("deletion") };

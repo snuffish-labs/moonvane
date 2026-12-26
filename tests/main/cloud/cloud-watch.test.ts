@@ -267,6 +267,20 @@ describe("readWork", () => {
   });
 });
 
+it("counts a renamed file the same way in the row as in its list of files", async () => {
+  const { cloud, session } = repositories();
+  git(cloud, "checkout", "-q", "-b", BRANCH);
+  git(cloud, "mv", "a.txt", "b.txt");
+  git(cloud, "commit", "-q", "-m", "Rename the list");
+  git(cloud, "push", "-q", "origin", BRANCH);
+  const pushed = await readPushed(session);
+  expect(pushed?.ahead).toEqual({ commits: 1, added: 1, removed: 1 });
+  expect((await readWork({ ...session, pushed }))?.files).toEqual([
+    { path: "a.txt", added: 0, removed: 1 },
+    { path: "b.txt", added: 1, removed: 0 },
+  ]);
+});
+
 describe("readBefore", () => {
   it("has the commits of the first time it was brought home, without older ones that came in since", async () => {
     const { cloud, session } = repositories();
