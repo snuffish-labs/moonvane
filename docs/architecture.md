@@ -894,20 +894,31 @@ which commit. Only when that commit is new does it fetch the branch and the star
 the commits the start branch lacks. A branch pushed before its first commit has none, and counts as not pushed yet: its
 newest commit is the start branch's. It touches no branch of yours and no file. `CloudSessions` saves what the branch
 had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
-last answered and why the last read failed. A branch that is gone from GitHub keeps what it had. The row says
+last answered and why the last read failed. A commit is yours when the clone's `user.email` committed it and it doesn't
+name a session on claude.ai. The row also saves when the session's own newest commit was made, when yours are newer, so
+a push from here isn't taken for its work. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
 GitHub** while a read fails; the view then has git's own words.
 
-**What a cloud session says.** Once the branch is pushed, the same read asks for its pull request: `readPull` in
+**What a cloud session says.** The same read asks for its pull request: `readPull` in
 `src/main/cloud/cloud-pull.ts` runs `gh pr view <branch> --repo <owner/name> --json …` with the sign-in the CLI has,
 as feedback does ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)); MoonVane keeps no token.
 `gh` answers with the newest pull request of that branch name, open or not, so one opened before the row is left out,
 with ten minutes for clocks that differ: it is an earlier branch's. The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
 that asks for them and `saidIn` that reads them can't drift apart. Only the newest comment of the pull request's
-author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. The
-row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
-comment is newer than the branch's newest commit (`cloudSaid` in `src/shared/cards.ts`), since a push
-after it means the work went on. Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
+author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. You
+often are that author too, so an ordinary comment after the one that says it is done leaves that one standing, while one
+after a question answers it. The row saves the pull request with what that comment says. `cloudSaid` in
+`src/shared/cards.ts` tells how long it stands: **Done** until the session commits again, and **Asks you** until anyone
+does, since a commit of yours after a question answers it.
+
+Once the pull request is merged or closed, `cloudEnded` there says so in place of either, until the session commits
+again: the row says **Merged** or **Closed**, and leaves Needs you. A branch that was merged and deleted before MoonVane
+saw a push is read from the pull request's own commits, which GitHub keeps as `refs/pull/<number>/head`. That is why `gh`
+is asked before the first push too; what fails then is not shown, since the session may not have pushed. On Azure DevOps
+the pull request is asked for only once the branch was seen.
+
+Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
 had, stops at Pushed and says which, and the view has the CLI's words with Check again. A row that said Asks you or Done
 goes on saying it, and the view then says that this is what GitHub had. `saidIn` leaves out the signature that Claude
 Code puts under its comments.
@@ -928,9 +939,9 @@ with the token of the claude.ai environment, and where the REST API is
 token. The branch is read as for GitHub, with git and the sign-in the folder's clone has, and `gh` isn't asked. The task
 has Claude end a commit's message with one of the brief's two lines: `readPushed` reads the newest commit's message,
 `saidInCommit` in `src/main/cloud/cloud-pull.ts` finds the line, and the row saves what stood before it. `cloudSaid` takes a comment
-newer than the newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
+newer than the session's newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
 asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
-in `packages/azure-devops/src/branch-pull.ts`). It reads no comments, since the commits have Claude's word.
+in `packages/azure-devops/src/branch-pull.ts`). Completed counts as merged and abandoned as closed. It reads no comments, since the commits have Claude's word.
 
 **Opening its pull request.** On Azure DevOps, `src/renderer/cloud/OpenPullSheet.tsx` opens the pull request of a
 session's branch. As it opens it asks `cloud:pull-draft`: `draftPull` in `src/main/cloud/cloud-pull-draft.ts` reads the

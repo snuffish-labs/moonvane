@@ -13,12 +13,16 @@ export const DONE_LINE = "MoonVane: done";
 /** What Claude's newest comment tells MoonVane, and the rest of the comment. */
 export type Said = { what: "asks" | "done"; text: string; at: number };
 
+/** That a pull request was merged, or closed without it, and when. */
+export type Ended = { how: "merged" | "closed"; at: number };
+
 export type Pull = {
   number: number;
   url: string;
   draft: boolean;
-  /** Null while the newest comment of the pull request's author is an ordinary one, or there is none. */
+  /** Its author's newest comment, or the one before ordinary ones that said it was done; null when neither says so. */
   said: Said | null;
+  ended?: Ended;
 };
 
 /** Why the pull request couldn't be read: whether the CLI is there and signed in, and its own words. */
@@ -81,8 +85,33 @@ export const pageInCommits = (messages: string): string | undefined =>
 /** How far this computer's clock, which says when a session was opened, may be ahead of the server's. */
 export const CLOCKS_APART_MS = 10 * 60_000;
 
+const timeOf = (v: unknown) => (typeof v === "string" ? Date.parse(v) : Number.NaN);
+
+function endedOf({ state, mergedAt, closedAt }: Record<string, unknown>): Ended | null {
+  if (state === "OPEN") return null;
+  const ended: Ended =
+    state === "MERGED" ? { how: "merged", at: timeOf(mergedAt) } : { how: "closed", at: timeOf(closedAt) };
+  if ((state !== "MERGED" && state !== "CLOSED") || Number.isNaN(ended.at))
+    throw new Error("gh didn't say whether the pull request is open, or when it was merged or closed");
+  return ended;
+}
+
+/**
+ * What an author's comments, oldest first, tell last. You comment as the same author as Claude: an ordinary comment
+ * answers a question, and leaves a session that is done as it is.
+ */
+function lastSaid(comments: Record<string, unknown>[]): Said | null {
+  const all = comments.map(({ body, createdAt }) => {
+    const said = typeof body === "string" && typeof createdAt === "string" ? saidIn(body) : null;
+    return said && { ...said, at: timeOf(createdAt) };
+  });
+  const last = all.findLast((said) => said !== null) ?? null;
+  return last?.what === "done" ? last : (all.at(-1) ?? null);
+}
+
 function pullOf(v: unknown, openedAt: number): Pull | null {
-  const { number, url, isDraft, author, createdAt: made, comments } = isObject(v) ? v : {};
+  const answer = isObject(v) ? v : {};
+  const { number, url, isDraft, author, createdAt: made, comments } = answer;
   const by = loginOf(author);
   if (typeof number !== "number" || typeof url !== "string" || typeof isDraft !== "boolean" || by === null)
     throw new Error("gh didn't say the pull request's number, address, author and whether it is a draft");
@@ -91,10 +120,9 @@ function pullOf(v: unknown, openedAt: number): Pull | null {
   if (Date.parse(made) < openedAt - CLOCKS_APART_MS) return null;
   if (!Array.isArray(comments)) throw new Error("gh didn't list the pull request's comments");
   // Only its author's: on a public repository anyone can comment, and Claude writes as whoever opened it.
-  const own = comments.filter((c) => isObject(c) && loginOf(c.author) === by).at(-1);
-  const { body, createdAt } = isObject(own) ? own : {};
-  const said = typeof body === "string" && typeof createdAt === "string" ? saidIn(body) : null;
-  return { number, url, draft: isDraft, said: said && { ...said, at: Date.parse(String(createdAt)) } };
+  const own = comments.filter((c) => isObject(c)).filter((c) => loginOf(c.author) === by);
+  const ended = endedOf(answer);
+  return { number, url, draft: isDraft, said: lastSaid(own), ...(ended && { ended }) };
 }
 
 /** What `gh` answered. The branch was read all the same, so an answer that can't be read is the pull request's trouble. */
@@ -114,7 +142,7 @@ export async function readPull(
   session: Pick<CloudSession, "repository" | "branch" | "openedAt">,
   runGh: Run = run,
 ): Promise<PullRead> {
-  const fields = "number,url,isDraft,author,createdAt,comments";
+  const fields = "number,url,isDraft,author,createdAt,comments,state,mergedAt,closedAt";
   for (const gh of GH_PATHS) {
     let out: string;
     try {

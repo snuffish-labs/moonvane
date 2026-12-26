@@ -13,7 +13,7 @@ import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
-import { type BranchOf, pullFrom } from "./branch-pull.js";
+import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
 import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 import {
   addedComments,
@@ -678,7 +678,7 @@ export class AzureDevOps {
   }
 
   /** The pull request of a branch, asked now: a cloud session's, which no sync may know yet (plan CA3). */
-  async pullFrom(branch: BranchOf): Promise<{ id: number; draft: boolean } | null> {
+  async pullFrom(branch: BranchOf): Promise<PullOf | null> {
     return pullFrom(branch, await this.auth(), this.deps.fetch);
   }
 

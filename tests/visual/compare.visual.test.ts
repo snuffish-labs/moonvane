@@ -23,6 +23,7 @@ import {
   CSV_COMMITS,
   CSV_DIFFS,
   CSV_FILES,
+  cloudEndedRows,
   cloudFolder,
   cloudRows,
   csvDone,
@@ -786,7 +787,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51), "CO-done-again": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
-  ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
+  ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42), "CL-ended": clockAt(10, 10) },
   ...{ "CO-back": REOPENED_AT },
   ...{
     "CO-done": clockAt(9, 11),
@@ -979,6 +980,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvDone,
+  },
+  {
+    board: "CL-ended",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "ESLint 10 is in, and lint passes." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 4 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: cloudEndedRows,
   },
   {
     board: "CL-azure-done",

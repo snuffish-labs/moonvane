@@ -15,7 +15,9 @@ export type Pushed = {
   at: number;
   /** Its commits, and the lines they add and remove; null where the clone didn't know the branch it started from. */
   ahead: { commits: number; added: number; removed: number } | null;
-  /** What its message tells MoonVane, when it does (plan CA2). */
+  /** When the session itself last committed, while a newer commit is yours. */
+  ownAt?: number;
+  /** What the message of the session's own newest commit tells MoonVane, when it does (plan CA2). */
   said?: Pick<Said, "what" | "text">;
   /** The session's own page on claude.ai, when its commits say which it is. */
   page?: string;
@@ -161,10 +163,16 @@ function pageOf(page: unknown): Pick<Pushed, "page"> {
   return { page };
 }
 
+function ownAtOf(ownAt: unknown): Pick<Pushed, "ownAt"> {
+  if (ownAt === undefined) return {};
+  if (typeof ownAt !== "number") throw new Error("When a cloud session last committed needs a time");
+  return { ownAt };
+}
+
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
   if (v === undefined || v === null) return null;
-  const { sha, subject, at, ahead, said, page } = isObject(v) ? v : {};
+  const { sha, subject, at, ahead, said, page, ownAt } = isObject(v) ? v : {};
   const { what, text } = isObject(said) ? said : {};
   const says = (what === "asks" || what === "done") && typeof text === "string";
   const { commits, added, removed } = isObject(ahead) ? ahead : {};
@@ -179,20 +187,29 @@ function pushedOf(v: unknown): Pushed | null {
     ahead: counted ? { commits, added, removed } : null,
     ...(says && { said: { what, text } }),
     ...pageOf(page),
+    ...ownAtOf(ownAt),
   };
+}
+
+function endedOf(v: unknown): Pick<Pull, "ended"> {
+  if (v === undefined) return {};
+  const { how, at } = isObject(v) ? v : {};
+  if ((how !== "merged" && how !== "closed") || typeof at !== "number")
+    throw new Error("A saved row says how a pull request ended in a way MoonVane can't read");
+  return { ended: { how, at } };
 }
 
 function pullOf(v: unknown): Pull | null {
   // A row saved before its pull request was opened, or by a MoonVane that didn't read it yet.
   if (v === undefined || v === null) return null;
-  const { number, url, draft, said } = isObject(v) ? v : {};
+  const { number, url, draft, said, ended } = isObject(v) ? v : {};
   const { what, text, at } = isObject(said) ? said : {};
   const says = (what === "asks" || what === "done") && typeof text === "string" && typeof at === "number";
   if (typeof number !== "number" || typeof url !== "string" || typeof draft !== "boolean" || (said !== null && !says))
     throw new Error(
       "A cloud session's pull request needs its number, its address, whether it is a draft and what it says",
     );
-  return { number, url, draft, said: says ? { what, text, at } : null };
+  return { number, url, draft, said: says ? { what, text, at } : null, ...endedOf(ended) };
 }
 
 function homeOf(v: unknown): Home | null {

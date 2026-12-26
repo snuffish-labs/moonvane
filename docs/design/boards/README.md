@@ -107,6 +107,9 @@ from the build.
 ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)): a line in the cloud row, and the local session a row
 of its own. It is taken from the build, where that row stands with the sessions on this computer; the drawing they
 picked from had it right under the cloud row.
+`CL-ended` is a session whose pull request was merged, with one that was closed under it, as Snuffish picked it from three
+drawings on 2026-12-26 ([#1829](https://github.com/snuffish-labs/moonvane/issues/1829),
+[#1831](https://github.com/snuffish-labs/moonvane/issues/1831)): the state says it, with no line for what you did since.
 `CL-azure`, `CL-azure-done` and `CL-azure-pull` are the same session on Azure DevOps
 ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)), taken from the build on 2026-12-24. Snuffish had three
 directions for what Claude may send and wanted no choice between them, so New session looks as it does for GitHub, and

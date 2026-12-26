@@ -13,6 +13,7 @@ import {
   type CloudEntry,
   type CommentsEntry,
   type Counted,
+  cloudEnded,
   cloudSaid,
   type DecidedAlone,
   type DecidedEntry,
@@ -62,7 +63,7 @@ export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
 export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
   sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
     const said = cloudSaid({ pushed, pull });
-    if (said?.what !== "asks") return [];
+    if (said?.what !== "asks" || cloudEnded({ pushed, pull })) return [];
     const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, said };
     return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];
   });

@@ -203,6 +203,36 @@ describe("readPushed", () => {
     expect(await readPushed({ ...session, from: null })).not.toHaveProperty("page");
   });
 
+  it("tells your own push from the session's, whose newest commit says how it stands", async () => {
+    const { cloud, work, session } = repositories();
+    git(work, "config", "user.email", "me@example.com");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "It exports.\n\nMoonVane: done", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const done = await readPushed(session);
+    expect(done).not.toHaveProperty("ownAt");
+    git(work, "fetch", "-q", "origin");
+    git(work, "checkout", "-q", BRANCH);
+    writeFileSync(join(work, "a.txt"), "mine\n");
+    const mine = (message: string, at: number) =>
+      execFileSync("git", ["-C", work, "-c", "user.name=Me", "commit", "-q", "--allow-empty", "-am", message], {
+        env: { ...process.env, GIT_AUTHOR_DATE: `@${at} +0000`, GIT_COMMITTER_DATE: `@${at} +0000` },
+      });
+    mine("Name the file after the list", 400);
+    git(work, "push", "-q", "origin", BRANCH);
+    const said = { what: "done", text: "It exports." };
+    const yours = { subject: "Name the file after the list", at: 400_000, ownAt: 300_000, said };
+    expect(await readPushed({ ...session, pushed: done })).toMatchObject(yours);
+    // Also where only the newest commit can be read.
+    expect(await readPushed({ ...session, from: null, pushed: done })).toMatchObject(yours);
+    // A session on claude.ai that commits in your name signs with its page.
+    mine("Sort it\n\nClaude-Session: https://claude.ai/code/session_01AbCd", 500);
+    git(work, "push", "-q", "origin", BRANCH);
+    const went = await readPushed({ ...session, pushed: done });
+    expect(went).not.toHaveProperty("ownAt");
+    expect(went).not.toHaveProperty("said");
+  });
+
   it("still follows the branch once the one it started from is renamed on GitHub", async () => {
     const { origin, cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);
@@ -332,7 +362,7 @@ describe("readDiff", () => {
 });
 
 describe("readOrigin", () => {
-  it("asks gh for the pull request only once the branch is pushed", async () => {
+  it("has no pull request before the branch is pushed", async () => {
     const { cloud, session } = repositories();
     const row = {
       ...{ ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 },
@@ -342,7 +372,12 @@ describe("readOrigin", () => {
     const readPull = vi.fn(async () => ({ pull }));
     const onAzure = vi.fn(async () => ({ pull: { ...pull, number: 31 } }));
     expect(await readOrigin({ ...row, pull: null }, onAzure, readPull)).toEqual({ pushed: null, pull: { pull: null } });
-    expect(readPull).not.toHaveBeenCalled();
+    // Without gh there is nothing to say of it yet either.
+    const missing = { unread: { kind: "missing" as const, why: "gh: command not found" } };
+    expect(await readOrigin({ ...row, pull: null }, onAzure, async () => missing)).toEqual({
+      ...{ pushed: null, pull: { pull: null } },
+    });
+    readPull.mockClear();
 
     git(cloud, "checkout", "-q", "-b", BRANCH);
     commit(cloud, "Add the CSV writer", 300);
@@ -362,6 +397,27 @@ describe("readOrigin", () => {
     });
     expect(readPull).toHaveBeenCalledOnce();
   });
+});
+
+it("finds the work of a branch that was merged and deleted before MoonVane looked", async () => {
+  const { cloud, session } = repositories();
+  git(cloud, "checkout", "-q", "-b", BRANCH);
+  commit(cloud, "Add the CSV writer", 300);
+  // GitHub keeps a pull request's commits.
+  git(cloud, "push", "-q", "origin", `${BRANCH}:refs/pull/482/head`);
+  const row = { ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", pull: null };
+  const pull = {
+    ...{ number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: false, said: null },
+    ended: { how: "merged" as const, at: 400_000 },
+  };
+  const seen = await readOrigin(
+    row,
+    async () => ({ pull: null }),
+    async () => ({ pull }),
+  );
+  expect(seen).toMatchObject({ pushed: { subject: "Add the CSV writer", ahead: { commits: 1 } }, pull: { pull } });
+  // It is read once: from then on it is a branch that is gone.
+  expect(await readPushed({ ...session, pushed: seen.pushed })).toBe(seen.pushed);
 });
 
 describe("CloudWatch", () => {

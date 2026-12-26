@@ -42,15 +42,17 @@ with `cloud`, then the repository and the branch Claude is asked to push to.
 | **Pushed · no news since** a time | The last push is more than an hour old. |
 | **Asks you**, with the waiting ring | Claude's newest comment on its pull request says it waits for you. |
 | **Done** and the pull request, with the done ring | Its comment says it is done. A line under it has the lines and commits it pushed. |
+| **Merged** or **Closed** and the pull request | The pull request is merged, or closed without that. The work is over. |
 | **Pushed · gh is missing**, or isn't signed in | MoonVane can't read the pull request, so the row stops at Pushed. [Fix it](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing). |
 | **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. |
 | **Brought home** and a time, on a line of its own | You [brought the work home](#bring-it-home) then. |
 
 MoonVane reads GitHub every minute, with git in the folder you started from and with `gh`, so it can't see whether the
-session is working now. Only comments by whoever opened the pull request count, and a push after the comment puts the
-row back at **Pushed**.
+session is working now. Only comments by whoever opened the pull request count. **Done** stays while you comment or push
+to the branch yourself, and goes back to **Pushed** when the session commits again. **Asks you** goes with any later
+comment or push.
 
-**Remove the row**, in the row's right-click menu, takes the row away and leaves the session and its branch alone.
+**Remove the row**, in the row's right-click menu and in the view of a session that is merged or closed, takes the row away and leaves the session and its branch alone.
 
 ## See what it did
 
@@ -77,7 +79,8 @@ has the rest.
 
 ## Bring it home
 
-A cloud session that is **Done** has **Bring home** beside Review. It takes the work to this computer, to go on with it
+A cloud session that is **Done** or **Closed** has **Bring home** beside Review. One that is **Merged** has none, since
+its work is in the branch it started from. Bring home takes the work to this computer, to go on with it
 in a session here:
 
 1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has

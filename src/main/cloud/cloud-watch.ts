@@ -51,41 +51,65 @@ export async function originBranches(folder: string): Promise<{ start: string | 
   };
 }
 
+type Commit = { at: number; by: string; message: string };
+
+/** The commits git lists for `range`, newest first: when each was made, its committer's address and its message. */
+async function commitsIn(folder: string, range: string[]): Promise<Commit[]> {
+  const out = await git(folder, ["log", "--format=%ct%x1f%ce%x1f%B%x1e", ...range]);
+  return out
+    .split("\x1e")
+    .map((c) => c.trimStart().split("\x1f"))
+    .filter((c) => c.length === 3)
+    .map(([seconds, by = "", message = ""]) => ({ at: Number(seconds) * 1000, by, message }));
+}
+
 /**
- * What origin has of a session's branch now; null before it has a commit of its own there. Rejects when git can't read
- * origin.
+ * What origin has of a session's branch now, or of `ref` where GitHub keeps it; null before it has a commit of its own
+ * there. Rejects when git can't read origin.
  */
 export async function readPushed(
   session: Pick<CloudSession, "folder" | "branch" | "from" | "openedAt" | "pushed">,
+  ref = `refs/heads/${session.branch}`,
 ): Promise<Pushed | null> {
   const { folder, branch, from, openedAt, pushed } = session;
-  const refOf = (b: string) => `refs/heads/${b}`;
-  const asked = [branch, ...(from ? [from] : [])].map(refOf);
+  // Each with where the clone keeps it.
+  const kept = new Map([[ref, branch], ...(from ? [[`refs/heads/${from}`, from] as const] : [])]);
+  const asked = [...kept.keys()];
   const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
-  const sha = listed.find(([, name]) => name === refOf(branch))?.[0];
+  const sha = listed.find(([, name]) => name === ref)?.[0];
   // A branch that is gone after its push, as when its pull request merged: what it had stays the row's last news.
   if (!sha || sha === pushed?.sha) return pushed;
   // The start branch too: the cloud started from GitHub's, which this clone may not have yet. Once it is renamed or
   // gone there, a fetch that names it fails, and the clone's copy is what the session left.
-  const there = asked.filter((ref) => listed.some(([, name]) => name === ref));
-  const refs = there.map((ref) => `+${ref}:${ref.replace("refs/heads/", "refs/remotes/origin/")}`);
+  const refs = [...kept]
+    .filter(([asks]) => listed.some(([, name]) => name === asks))
+    .map(([asks, name]) => `+${asks}:refs/remotes/origin/${name}`);
   await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
   const start = from && (await startOf(folder, from, sha));
-  const [tip, ahead, messages] = await Promise.all([
-    git(folder, ["log", "-1", "--format=%ct%n%s%n%B", sha]),
+  const [tip, ahead, commits, me] = await Promise.all([
+    git(folder, ["log", "-1", "--format=%ct%n%s", sha]),
     start ? aheadOf(folder, start, sha) : null,
-    // Oldest first, since yours come after its own. What is older than the session is another's that it builds on.
-    git(folder, [
-      ...["log", "--reverse", "--format=%B", `--since=@${Math.floor(openedAt / 1000)} +0000`],
-      ...(start ? [`${start}..${sha}`] : ["-1", sha]),
-    ]),
+    commitsIn(folder, start ? [`${start}..${sha}`] : ["-1", sha]),
+    // A clone where git has no address for you has no commit of yours to tell apart.
+    git(folder, ["config", "user.email"]).catch(() => ""),
   ]);
   // Pushed before its first commit, it has the start branch's newest one, which says nothing of the session.
   if (ahead?.commits === 0) return pushed;
-  const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
-  const said = saidInCommit(message.join("\n"));
-  const page = pageInCommits(messages) ?? pushed?.page;
-  return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }), ...(page && { page }) };
+  const [seconds = "", subject = ""] = tip.trim().split("\n");
+  const at = Number(seconds) * 1000;
+  // Claude Code signs what it commits on claude.ai, so one in your name there isn't taken for yours.
+  const own = commits.find((c) => c.by !== me.trim() || pageInCommits(c.message) !== undefined);
+  const ownAt = own ? own.at : (pushed?.ownAt ?? pushed?.at ?? at);
+  const said = own ? saidInCommit(own.message) : pushed?.said;
+  // What is older than the session is another's that it builds on, and yours come after its own.
+  const since = commits.filter((c) => c.at >= Math.floor(openedAt / 1000) * 1000).toReversed();
+  const page = pageInCommits(since.map((c) => c.message).join("\n")) ?? pushed?.page;
+  return {
+    ...{ sha, subject, at, ahead },
+    ...(ownAt !== at && { ownAt }),
+    ...(said && { said }),
+    ...(page && { page }),
+  };
 }
 
 /**
@@ -184,9 +208,14 @@ export async function readOrigin(
   onAzure: ReadPull,
   onGitHub: ReadPull = readPull,
 ): Promise<Seen> {
+  const gitHub = cloudHost(session.repository) === "GitHub";
   const pushed = await readPushed(session);
-  if (!pushed) return { pushed, pull: { pull: null } };
-  return { pushed, pull: await (cloudHost(session.repository) === "GitHub" ? onGitHub : onAzure)(session) };
+  if (pushed) return { pushed, pull: await (gitHub ? onGitHub : onAzure)(session) };
+  // The branch may have been merged and deleted before MoonVane looked: GitHub keeps its commits under the pull
+  // request. One that can't be read says nothing yet of a session that may not have pushed.
+  const read = gitHub ? await onGitHub(session) : null;
+  if (!read || !("pull" in read) || !read.pull?.ended) return { pushed, pull: { pull: null } };
+  return { pushed: await readPushed(session, `refs/pull/${read.pull.number}/head`), pull: read };
 }
 
 type CloudWatchDeps = {

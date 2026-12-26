@@ -1,4 +1,4 @@
-// The open cloud session (decision 1546, boards CL-rows, CL-open and CL-done): where it runs, your task, and what
+// The open cloud session (decision 1546, boards CL-rows, CL-open, CL-done and CL-ended): where it runs, your task, and what
 // GitHub shows of it. Its conversation is on claude.ai, so the chat's column holds no message box.
 
 import { useEffect, useState } from "react";
@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
-import { cloudSaid } from "../../shared/cards.js";
+import { cloudEnded, cloudSaid } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -230,7 +230,8 @@ function bandOf({ session, onCheck }: CloudViewProps) {
   const host = cloudHost(session.repository);
   if (session.failed !== null) return <NotRead why={session.failed} host={host} onCheck={onCheck} />;
   if (!session.unread) return null;
-  return <PullNotRead unread={session.unread} host={host} said={cloudSaid(session) !== null} onCheck={onCheck} />;
+  const said = cloudSaid(session) !== null || cloudEnded(session) !== null;
+  return <PullNotRead unread={session.unread} host={host} said={said} onCheck={onCheck} />;
 }
 
 /**
@@ -251,16 +252,67 @@ function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
   );
 }
 
-/** Under the buttons of a session that is done: what Review compares, and what Bring home does or did. */
-function DoneCaption({ session, now, onReview, onShowLocal }: CloudViewProps) {
+/** What Bring home does or did, or why a session whose work was merged has none. */
+function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): string {
   const on = onReview ? "that branch" : session.branch;
+  if (onShowLocal && session.home)
+    return `Brought home at ${clockTime(session.home.at, now)}: a worktree on ${on}, with a session in it.`;
+  if (cloudEnded(session)?.how === "merged")
+    return `The work is ${session.from ? `in ${session.from}` : "merged"}, so there is nothing left to bring home.`;
+  return `Bring home makes a worktree on ${on} and starts a session on this computer.`;
+}
+
+/** Under the buttons of a session that is done or whose work is over: what Review compares, then Bring home. */
+function DoneCaption(props: CloudViewProps) {
+  const { session, onReview } = props;
   return (
     <p className="kd-under-caption">
       {onReview && `Review compares ${session.branch} with ${session.from}. `}
-      {onShowLocal && session.home
-        ? `Brought home at ${clockTime(session.home.at, now)}: a worktree on ${on}, with a session in it.`
-        : `Bring home makes a worktree on ${on} and starts a session on this computer.`}
+      {homeWords(props)}
     </p>
+  );
+}
+
+/** What there is to do with a branch that has commits, the likeliest first. */
+function PushedActions(props: CloudViewProps) {
+  const { session, onOpen, onRemove, onReview, onShowLocal } = props;
+  const { pull, home } = session;
+  const ended = cloudEnded(session);
+  const said = cloudSaid(session)?.what;
+  const over = ended !== null || said === "done";
+  const merged = ended?.how === "merged";
+  return (
+    <>
+      <div className="kd-under-actions">
+        {!over && said === "asks" && (
+          <Button variant="primary" onClick={onOpen}>
+            Open on claude.ai
+          </Button>
+        )}
+        {onReview && (
+          <Button variant={over ? "primary" : "secondary"} kbd={modKey(isMac(), "R", true)} onClick={onReview}>
+            Review
+          </Button>
+        )}
+        {(onShowLocal || (!merged && (over || home))) && <HomeButton {...props} />}
+        {pull && (
+          <Button variant="secondary" onClick={props.onOpenPull}>
+            Open pull request {pull.number}
+          </Button>
+        )}
+        {lacksPull(session) && (
+          <Button variant="secondary" onClick={props.onNewPull}>
+            Open a pull request…
+          </Button>
+        )}
+        {ended && (
+          <Button variant="quiet" onClick={onRemove}>
+            Remove the row
+          </Button>
+        )}
+      </div>
+      {(over || home) && <DoneCaption {...props} />}
+    </>
   );
 }
 
@@ -276,13 +328,13 @@ const lacksPull = ({ repository, pushed, from, pull, readAt, failed, unread }: C
 /** Claude's side of the turn: what the repository has of the branch. */
 function OnHost(props: CloudViewProps) {
   const { session, now, onOpen, onRemove } = props;
-  const { pushed, pull, readAt } = session;
+  const { pushed, readAt } = session;
   const host = cloudHost(session.repository);
   const band = bandOf(props);
   const work = useWork(props);
   if (pushed) {
     const { title, from, more } = headlineOf({ ...session, pushed }, now);
-    const said = cloudSaid(session)?.what;
+    const over = cloudEnded(session) !== null || cloudSaid(session)?.what === "done";
     return (
       <div className="kd-turn-claude">
         <h3 className="kd-sr-only">{host}</h3>
@@ -293,40 +345,13 @@ function OnHost(props: CloudViewProps) {
         <p className="kd-under-caption">{from}</p>
         {band}
         <WorkRead work={work} />
-        {/* Done is its last word, so whether it works now is no question. */}
-        {readAt !== null && said !== "done" && (
+        {/* Done is its last word, and a merge or a close ends it, so whether it works now is no question. */}
+        {readAt !== null && !over && (
           <p className="kd-under-caption">
             Read from {host} at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
           </p>
         )}
-        <div className="kd-under-actions">
-          {said === "asks" && (
-            <Button variant="primary" onClick={onOpen}>
-              Open on claude.ai
-            </Button>
-          )}
-          {props.onReview && (
-            <Button
-              variant={said === "done" ? "primary" : "secondary"}
-              kbd={modKey(isMac(), "R", true)}
-              onClick={props.onReview}
-            >
-              Review
-            </Button>
-          )}
-          {(said === "done" || session.home) && <HomeButton {...props} />}
-          {pull && (
-            <Button variant="secondary" onClick={props.onOpenPull}>
-              Open pull request {pull.number}
-            </Button>
-          )}
-          {lacksPull(session) && (
-            <Button variant="secondary" onClick={props.onNewPull}>
-              Open a pull request…
-            </Button>
-          )}
-        </div>
-        {(said === "done" || session.home) && <DoneCaption {...props} />}
+        <PushedActions {...props} />
       </div>
     );
   }
@@ -363,6 +388,13 @@ function OnHost(props: CloudViewProps) {
 function stateOf(session: CloudRow, now: number): { ring: RingState; title: string; detail: string } {
   const { pushed } = session;
   if (!pushed) return { ring: "idle", title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
+  const ended = cloudEnded(session);
+  if (ended && session.pull) {
+    const detail = `pull request ${session.pull.number}, at ${clockTime(ended.at, now)}`;
+    return ended.how === "merged"
+      ? { ring: "done", title: "Merged", detail }
+      : { ring: "idle", title: "Closed", detail };
+  }
   const said = cloudSaid(session);
   if (said) {
     const detail = `its ${said.pull ? "comment" : "commit"} at ${clockTime(said.at, now)}`;

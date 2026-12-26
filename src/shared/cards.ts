@@ -10,7 +10,7 @@ import type {
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
-import type { Pull, Said } from "../main/cloud/cloud-pull.js";
+import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudSession } from "../main/cloud/cloud-sessions.js";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
@@ -293,15 +293,23 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
 
 /**
  * What Claude last said of a cloud session: its newest comment on the pull request, for as long as that is the last
- * news, else its newest commit's message, where that says something (plan CA2). A push after a comment means the work
- * went on. The push's time is its newest commit's, the only one the branch gives: when MoonVane first saw the commit
- * says nothing, since one read often sees the push and the comment together.
+ * news, else its newest commit's message, where that says something (plan CA2). A commit of its own after a comment
+ * means the work went on; one of yours answers a question, and leaves a session that is done as it is. A commit's time
+ * is the only one the branch gives: when MoonVane first saw it says nothing, since one read often sees the push and the
+ * comment together.
  */
 export function cloudSaid({ pushed, pull }: Pick<CloudSession, "pushed" | "pull">): CloudSaid | null {
   if (!pushed) return null;
-  const said = pull?.said;
-  if (said && said.at >= pushed.at) return { ...said, pull };
-  return pushed.said ? { ...pushed.said, at: pushed.at, pull: null } : null;
+  const ownAt = pushed.ownAt ?? pushed.at;
+  const stands = (said: Said) => said.at >= (said.what === "done" ? ownAt : pushed.at);
+  if (pull?.said && stands(pull.said)) return { ...pull.said, pull };
+  const inCommit = pushed.said && { ...pushed.said, at: ownAt };
+  return inCommit && stands(inCommit) ? { ...inCommit, pull: null } : null;
+}
+
+/** That a cloud session's pull request was merged or closed, until the session commits again; null while it is open. */
+export function cloudEnded({ pushed, pull }: Pick<CloudSession, "pushed" | "pull">): Ended | null {
+  return pushed && pull?.ended && pull.ended.at >= (pushed.ownAt ?? pushed.at) ? pull.ended : null;
 }
 
 /** What Claude said, when, and the pull request it is a comment on; null for a commit's message. */
