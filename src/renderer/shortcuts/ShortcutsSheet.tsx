@@ -6,7 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { ShortcutScope } from "../keys.js";
 import { stepTabs } from "../tabs.js";
-import { findShortcuts, type SessionKey, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
+import { findShortcuts, type Shortcut, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
 import "./shortcuts.css";
 
 /**
@@ -17,7 +17,7 @@ import "./shortcuts.css";
 export function ShortcutsSheet(props: {
   mac: boolean;
   /** The session view's own keys. */
-  session: readonly SessionKey[];
+  session: readonly Shortcut[];
   /** The key map, for the leader, hint and command line keys as bound. */
   keys: KeyMap;
   scope: ShortcutScope;
@@ -86,11 +86,13 @@ export function ShortcutsSheet(props: {
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list longer than the sheet scrolls, so the keyboard must reach it. */}
         <div className="kd-keys" tabIndex={0}>
           {shown.length === 0 && <p className="kd-keys-note">No shortcut matches “{query.trim()}”.</p>}
-          {shown.map((g) => (
-            <section key={g.title} className="kd-keys-group" aria-label={g.title}>
-              {searching && <h3 className="kd-keys-title">{g.title}</h3>}
+          {shown.map((g) => {
+            const split = !searching && g.sub ? g.sub : undefined;
+            const head = split ? g.rows.slice(0, split.from) : g.rows;
+            const tail = split ? g.rows.slice(split.from) : [];
+            const list = (rows: typeof g.rows) => (
               <dl className="kd-keys-rows">
-                {g.rows.map((r) => (
+                {rows.map((r) => (
                   <div key={`${r.keys} ${r.name}`} className="kd-keys-row">
                     <dt title={r.name}>{r.name}</dt>
                     <dd>
@@ -99,8 +101,20 @@ export function ShortcutsSheet(props: {
                   </div>
                 ))}
               </dl>
-            </section>
-          ))}
+            );
+            return (
+              <section key={g.title} className="kd-keys-group" aria-label={g.title}>
+                {searching && <h3 className="kd-keys-title">{g.title}</h3>}
+                {list(head)}
+                {split && (
+                  <>
+                    <h3 className="kd-keys-sub">{split.title}</h3>
+                    {list(tail)}
+                  </>
+                )}
+              </section>
+            );
+          })}
         </div>
         <p className="kd-keys-note kd-keys-foot">
           Single letters work only where they are shown, never while typing. Press ? anywhere to open this.

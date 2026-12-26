@@ -42,7 +42,7 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Pick one, or take the one Claude recommends, and send it. Nothing is picked for you.",
       wayIn: "On a surface that asks you to choose.",
       keys: "1–9 · ⇧R · ⌘↵ sends",
-      shortcuts: ["Screen: Pick option 1–9", "Screen: Accept recommended option", "Screen: Send surface reply"],
+      shortcuts: ["Surface: Pick option 1–9", "Surface: Accept recommended option", "Surface: Send surface reply"],
       commands: ["surface-accept"],
       line: ["surface-accept"],
       place: "session",
