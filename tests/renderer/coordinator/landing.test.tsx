@@ -34,6 +34,7 @@ const order = (whys: Record<string, Why | null>, more: Partial<Landing> = {}): L
   rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, why })),
   ...more,
 });
+const builtOnly = (on: string): Why => ({ is: "built-on", on: [on] });
 const clean = (...after: string[]): Why => ({ is: "clean", after });
 
 /** The page of a coordinator in shop-web, and in `folders` beside it. */
@@ -48,6 +49,7 @@ function show(first: Landing | Landing[] | Error | null, sessions: SessionSnapsh
     }),
     move: vi.fn<(id: string, session: string, by: 1 | -1) => Promise<void>>(async () => undefined),
     push: vi.fn<(id: string, shown: Shown) => Promise<void>>(async () => undefined),
+    commit: vi.fn<(id: string, session: string, files: number) => Promise<void>>(async () => undefined),
   };
   const onOpen = vi.fn();
   const coordinator: SessionInfo = { id: "co", cwd: WEB, state: "running", startedAt: 1, folders };
@@ -180,13 +182,13 @@ describe("a coordinator's Landing", () => {
     show(order(whys), [session("a"), session("b", { workLeft: { commits: 1, files: 1 } }), session("c"), works("d")]);
     expect(subs()).toEqual([
       "conflicts in list.ts",
-      "conflicts in list.ts and 1 more file",
+      "1 file not committed · conflicts in list.ts and 1 more file",
       "conflicts in a.ts and 2 more files with those before it taken together",
       "conflicts in list.ts",
     ]);
     expect(badges()).toEqual([
       ["would conflict with 2 danger"],
-      ["not committed warn", "would conflict with main and 1 danger"],
+      ["would conflict with main and 1 danger", "CommitC"],
       ["would conflict here danger"],
       ["not done warn", "would conflict with main danger"],
     ]);
@@ -214,7 +216,7 @@ describe("a coordinator's Landing", () => {
     expect(badges()).toEqual([
       ["not done warn"],
       ["stopped danger"],
-      ["not committed warn"],
+      ["CommitC"],
       ["no branch danger"],
       ["nothing to push"],
       ["no worktree danger"],
@@ -356,7 +358,7 @@ describe("Push in this order", () => {
     expect(screen.getByText(/the only thing here that sends anything, and it is yours to press/)).toBeTruthy();
     fireEvent.click(pushButton());
     const shown = {
-      ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", pulls: false, leaves: [] },
       rows: ["a", "b", "c"].map((id) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, opens: false })),
     };
     expect(push).toHaveBeenLastCalledWith("co", shown);
@@ -375,14 +377,107 @@ describe("Push in this order", () => {
     enter();
     expect(push).not.toHaveBeenCalled();
     cleanup();
-    show(landing(), [session("a"), session("b", { workLeft: { commits: 1, files: 2 } }), session("c")]);
-    expect(words()).toBe("Pushes 3 branches, in this order. It waits until nothing is in the way of any session.");
-    expect(pushButton().disabled).toBe(true);
-    cleanup();
     show(landingWith({ c: { strayed: true } }), three());
     expect(badges()[2]).toEqual(["not its branch danger"]);
     expect(pushButton().disabled).toBe(true);
     tell(landing());
+  });
+
+  const left = (id: string, files: number, more: Partial<SessionInfo> = {}, snapshot: Partial<SessionSnapshot> = {}) =>
+    session(id, { workLeft: { commits: 1, files }, ...more }, snapshot);
+
+  it("commits what a row has left, by its button or C, and says what git refused", async () => {
+    const { commit, tell } = show(landing(), [session("a"), left("b", 3), left("c", 1)]);
+    expect(subs().slice(1)).toEqual([
+      "3 files not committed · merges cleanly after 1",
+      "1 file not committed · merges cleanly after 1 and 2",
+    ]);
+    expect(badges()).toEqual([["ready ok"], ["CommitC"], ["Commit"]]);
+    press("c");
+    expect(commit).toHaveBeenLastCalledWith("co", "b", 3);
+    // One at a time.
+    press("c");
+    expect(commit).toHaveBeenCalledOnce();
+    await settled();
+    // C is the picked row's, where that has something to commit.
+    act(() => row("c").focus());
+    expect(badges()).toEqual([["ready ok"], ["Commit"], ["CommitC"]]);
+    commit.mockRejectedValueOnce(new Error("Author identity unknown"));
+    press("c");
+    expect(commit).toHaveBeenLastCalledWith("co", "c", 1);
+    await settled();
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't commit Session c. Author identity unknown");
+    tell(landing({ pushing: "a" }));
+    expect(screen.getAllByRole<HTMLButtonElement>("button", { name: /^Commit/ }).every((b) => b.disabled)).toBe(true);
+  });
+
+  it("pushes the others past work that isn't committed, and past what is built on it", async () => {
+    const whys = {
+      a: clean(),
+      b: clean("a"),
+      c: builtOnly("b"),
+      d: builtOnly("c"),
+    };
+    const holds: Record<string, string[]> = { c: ["b"], d: ["b", "c"] };
+    const on = order(whys);
+    const { push } = show(
+      { ...on, rows: on.rows.map((r) => ({ ...r, ...(holds[r.session] && { holds: holds[r.session] }) })) },
+      [...[session("a"), left("b", 3), session("c"), session("d")]],
+    );
+    expect(badges()).toEqual([["ready ok"], ["CommitC"], ["waits for 2 warn"], ["waits for 2 warn"]]);
+    const some = button(/^Push the 1 ready/);
+    expect(some.closest(".kd-surf-hstack")?.previousElementSibling?.textContent).toBe(
+      "1 of 4 has work that isn't committed. Commit it here, or push the 1 that is ready.",
+    );
+    fireEvent.click(some);
+    expect(push.mock.lastCall?.[1].leaves).toEqual(["b", "c", "d"]);
+    await settled();
+    cleanup();
+    show(landing({ pulls: true }), [session("a"), left("b", 3), session("c")]);
+    expect(button(/^Push the 2/).closest(".kd-surf-hstack")?.previousElementSibling?.textContent).toBe(
+      "1 of 3 has work that isn't committed. Commit it here, or push the 2 that are ready, which opens 2 pull requests in Azure DevOps.",
+    );
+    cleanup();
+    show(landing(), [left("a", 1), left("b", 1), left("c", 1)]);
+    expect(words()).toBe("All 3 have work that isn't committed. Commit it here to push it.");
+    expect(pushButton().disabled).toBe(true);
+  });
+
+  it("doesn't wait for work that is pushed, though a file is left in its folder since", () => {
+    const on = order({ a: clean(), b: builtOnly("a") });
+    const [a, b] = on.rows;
+    if (!a || !b) throw new Error("no rows");
+    const rows = [
+      { ...a, pushed: { at: 1 } },
+      { ...b, holds: ["a"] },
+    ];
+    const { push } = show({ ...on, rows }, [left("a", 1), session("b")]);
+    expect(badges()).toEqual([["CommitC"], ["ready ok"]]);
+    fireEvent.click(button(/^Push the 1 ready/));
+    expect(push.mock.lastCall?.[1].leaves).toEqual(["a"]);
+  });
+
+  it("goes by what Claude finished where only its folder keeps a session from being done, and waits for the rest", () => {
+    const idle = { ring: "idle", status: "Idle" } as const;
+    show(landing(), [session("a"), left("b", 3, { finished: true }, idle), session("c")]);
+    expect(badges()[1]).toEqual(["CommitC"]);
+    expect(button(/^Push the 2 ready/).disabled).toBe(false);
+    cleanup();
+    show(landing(), [session("a"), left("b", 3, {}, idle), session("c")]);
+    expect(badges()[1]).toEqual(["not done warn", "CommitC"]);
+    expect(pushButton().disabled).toBe(true);
+    cleanup();
+    // Finished with nothing left to commit, something else keeps it from being done.
+    show(landing(), [session("a"), left("b", 0, {}, idle), session("c")]);
+    expect(badges()[1]).toEqual(["not done warn"]);
+    cleanup();
+    // While it works its files are its own.
+    show(landing(), [session("a"), left("b", 3, {}, { ring: "working", status: "Working" }), session("c")]);
+    expect(badges()[1]).toEqual(["not done warn"]);
+    cleanup();
+    // Work that was never committed is something to push.
+    show(order({ a: { is: "nothing" } }), [left("a", 2)]);
+    expect(subs()).toEqual(["2 files not committed"]);
   });
 
   it("passes over a session with nothing to push, which it doesn't count", () => {

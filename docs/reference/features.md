@@ -48,7 +48,7 @@ claims.
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. | Shows by itself when Claude asks. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
 | Compact context | Has Claude Code sum up the conversation, so there is room to go on. | The session menu. | | |
-| Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
+| Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself. | The session menu's button at the status bar; in a plan's session also the strip on top. | | |
 | Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the panel lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
@@ -164,7 +164,7 @@ claims.
 | Rules | What it may settle without you: your standing rules, your words for this work, and what no rule can change. | The Rules tab over its conversation. | A adds a rule | A coordinator. |
 | Reply to a session that asks | Answer a question the coordinator left to you, or make a rule of it for the next time. | Under the coordinator's turn. | ↵ replies · ⇧R makes it a rule | A coordinator. |
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
-| Landing | The order to push its sessions in, worked out from git, with why each stands where it does. | The Landing tab over its conversation. | J K move a session | A coordinator. |
+| Landing | The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted. | The Landing tab over its conversation. | J K move a session, C commits | A coordinator. |
 | Push in this order | Pushes each branch after the other. In Azure DevOps it opens a draft pull request for each too. | The button on Landing. | ⌘↵ | A coordinator; Azure DevOps for the pull requests. |
 | Several repositories | One coordinator can work in more than one, such as an API and the site that calls it. | Add a folder, over its conversation. | ⇧A | A coordinator. |
 | Its own questions | When two of its sessions would collide and nothing you said settles it, it asks you which goes first. | Over its message box, and a card in Needs you. | | A coordinator. |

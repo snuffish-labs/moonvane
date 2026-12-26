@@ -2,7 +2,7 @@
 
 import type { SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { cloneElement } from "react";
+import { cloneElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Land } from "../../../src/renderer/window/route.js";
@@ -56,6 +56,8 @@ function column(
       onLanded: () => void;
       askPhase: (question: string) => Promise<string>;
       onItsOwn: boolean;
+      onKeep: () => void;
+      archiving: ReactNode;
       watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
       watchWaits: WatchWaits;
     }
@@ -330,6 +332,15 @@ describe("ChatColumn", () => {
     const busy = column({ busy: true });
     fireEvent.keyDown(box(), { key: "Escape" });
     expect(busy.stop).toHaveBeenCalled();
+    cleanup();
+    // While Archive asks, Esc is its Keep it, also from the message box.
+    const onKeep = vi.fn();
+    const asked = column({ busy: true, working: true, onKeep, archiving: <p>Archive it anyway?</p> });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(onKeep).toHaveBeenCalledOnce();
+    expect(asked.stop).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Stop" }).querySelector("kbd")).toBeNull();
+    expect(screen.getByText("Archive it anyway?")).toBeTruthy();
   });
 
   it("takes no input while the session isn't live", () => {

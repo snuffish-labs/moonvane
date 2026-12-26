@@ -277,6 +277,7 @@ What a coordinator sent its sessions under the user's word (boards `CO-decided`,
 - A row that was taken back has its summary struck through in `--fg-2`, and "Taken back 12:12" in place of the button, in the time's type.
 - The notice under the list, one per message taken back: `--waiting-surface` with a `--focus-width` `--waiting` edge at the left, `--space-3` `--space-4` inside, at most `--chat-text` wide. "Taken back." in bold, then what the session was told and what it did since, and `--space-2` under that Open #4220 (secondary; `↵` on the one taken back last).
 - While the session works on the message, Take back asks in the same notice before the row changes (board `CO-taking-back`): "#4215 is working on this now." in bold, then how long its turn has run and its commits, and in a row `--space-2` apart Stop it now (primary, `↵`), Let it end its turn (secondary, `E`) and Don't take back (quiet, `Esc`). While it stands, `↵` is its alone.
+- Archive asks in the same notice, `--space-4` under the turn that runs (board `CO-archive-asks`): Stop and archive (primary, `↵`), Archive when its turn ends (secondary, `E`) and Keep it (quiet, `Esc`). The turn's Stop has no key chip meanwhile. One that goes later says so there (board `CO-archive-later`), with Archive now (secondary, `⌘⌫`) and Don't archive (quiet).
 
 ### Under a coordinator's turn
 
@@ -330,9 +331,10 @@ The page in place of the conversation and the overview (board `CO-landing`), lai
 
 - One card, "Order", with a surface list's row per session, all of it a button. The 28px icon tile holds its number, mono `--text-sm` weight 600 `--fg-2`. Beside it the name in weight 600 over why it stands there in `--text-sm` `--fg-2`.
 - Badges at the row's right: `ready`, `pushed` and `pull request open` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch`, `not its branch`, `no worktree`, `not pushed` and `no pull request` in `danger`, `nothing to push`, `pushing` and `opening pull request` plain. A row has two when both hold.
+- A row whose work isn't committed has Commit (secondary) at its right in place of `ready`, after any badge, with the chip `C` on the one the key acts on (board `CO-uncommitted`). One built on it has `waits for 2` in `warn`.
 - Under a row whose push or pull request failed, the surfaces' failure block (`Problem`) with the words of git or Azure DevOps, each of its lines on one of its own.
 - The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--fg`. A click on a number picks its row.
-- Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
+- Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order or Push the 2 ready (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
 
 ### A view that couldn't be shown
 
@@ -505,7 +507,7 @@ The sizes, in pixels:
 | Review's file list and walkthrough | 300 | 220 | 480 | The diffs with their ruler, 600 |
 | Review's context rail | 256 | 220 | 480 | The diffs with their ruler, 600 |
 | Threads and Pushes lists | 364 | 340 | 560 | The open thread or push, 600 |
-| Side column on a PR's Overview | 260 | 260 | 480 | The overview, 600 |
+| Rail on a PR's Overview | 300 | 240 | 480 | The overview, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
 | History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
 | A work item's details | 300 | 240 | 480 | |
@@ -743,7 +745,7 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - A link or a button in the text on the user's side (Details, "2 more paragraphs") is `--fg` and underlined: `--accent` on `--pick-surface` is 4.01:1 in Latte.
 - A `! <cmd>` result stands under its command on the user's side: mono `--text-xs` / `--leading-base` in `--fg` on `--surface-raised`, 1px `--line-control` edge, `--radius-1`, inset `--space-2` `--space-3`; "(no output)" when empty. Past `--output-h` the output scrolls. A failure adds `✗` and its reason (exit code, stopped, did not finish) in `--error`, and the edge turns `--error`.
 - A reply from a surface: behind a two-rule `--primary` line, `--space-3` in and `--space-1` apart, what it is on ("Your note on Receipt, before and after", the surface's id where its title isn't known) in `--text-sm`, what the user picked or wrote as their message is, and Details, which opens all that Claude got in a box like a command's.
-- A turn that ended early says so on top of Claude's side in `--text-xl` weight 600, over the receipt and what Claude had written, which stays where it was cut. A stop: "Stopped before an answer", left out once the first paragraph of an answer was whole. An error: a band from edge to edge of that side on `--error-surface` behind a 2px `--error` edge, `--space-4` `--space-6` in (`--space-3` `--space-4` in a narrow chat), `--space-2` between its lines. It holds what happened ("Claude stopped halfway. The API was overloaded."), the error's own text in mono `--text-sm`, what the user can do in `--text-base`, and Rewind to here (secondary). All its text is `--fg`. A session that stopped has the same band (`StoppedBand`, boards `CO-stopped` and `CO-session-ended`) on top of the turn it was in, or in a row of its own when no turn was: "The session's process ended.", or "The coordinator stopped. The request failed three times."; the error; what it leaves or what goes on without it; and Start it again (secondary, `R`) in place of Rewind to here.
+- A turn that ended early says so on top of Claude's side in `--text-xl` weight 600, over the receipt and what Claude had written, which stays where it was cut. A stop: "Stopped before an answer", left out once the first paragraph of an answer was whole. An error: a band from edge to edge of that side on `--error-surface` behind a 2px `--error` edge, `--space-4` `--space-6` in (`--space-3` `--space-4` in a narrow chat), `--space-2` between its lines. It holds what happened ("Claude stopped halfway. The API was overloaded."), the error's own text in mono `--text-sm`, what the user can do in `--text-base`, and Rewind to here (secondary). All its text is `--fg`. A session that stopped has the same band (`StoppedBand`, boards `CO-stopped` and `CO-session-ended`) on top of the turn it was in, or in a row of its own when no turn was: "The session's process ended.", or "The coordinator stopped. The request failed three times."; the error; what it leaves or what goes on without it; and Start it again (secondary, `R`) in place of Rewind to here. One whose folder is gone (board `CO-folder-gone`) has where that was in the error's place, Make the folder again (primary, `R`) and Archive (secondary, `⌘⌫`) in a row `--space-2` apart, and no receipt under the band.
 - Notices (what the session itself says, such as why Claude Code stopped) are centred `--text-xs` in `--fg-2`.
 
 ### Chat log
@@ -798,28 +800,32 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 
 ### PR overview
 
-- A teammate PR's Overview tab (boards *PRD-Overview*) holds the author's description under Claude's first read, at
-  most `--chat-text` wide, in the comment Markdown. Its head is a caps label with a quiet Show all at the right when the
-  text is longer than its first lines. Details, in the right column, is a caps label, the tags as the inbox's tags, the
-  branches in mono, a link per work item and the age in `--fg-2` mono.
-- With a walkthrough in the first read, its lead is the tab's first line (`--text-lg`, 600, under a caps *Claude's
-  summary*), and the steps come under a hairline: a list `--option-min` wide and the open step beside it, one column in
-  a narrow review. A row has the step's number in a `--space-6` ring, its title, its file in `--fg-2` mono and what to
-  look at. The open row is `--surface-high` with a `--line-control` border, its ring filled `--primary`.
-- The right column is `--option-min` wide until it is [resized](#divider), on `--surface-raised`, in this order: files viewed (the count `--text-xl`, 600)
-  over the review's progress bar and the minutes left, the tab's one primary button with its file under it, Details,
-  Your review, Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
-  Reviewers. An empty section is left out. Finish review in the header is secondary here, and once every file is viewed it is the column's primary button.
-- From 2040px of its own width, room for three code columns, the tab opens every step at once in at most three columns
-  (each at least `--dialog` wide, `--space-8` apart) and puts the description beside the summary. The step the keys act
-  on has its ring filled and its top hairline in `--primary`, and only it shows the key chips.
+- A teammate PR's Overview tab (boards *PRD-Overview*) is laid out as a [work item's page](docs/design/README.md): the whole
+  title in `--text-lead` over the author's face and name, never cut, then parts under `--rule` `--line` hairlines with the
+  rail at the right. A part has its name in caps in a column twice `--space-16` wide, and what it holds beside it, its text at
+  most `--chat-text` wide. In a narrow review the name stands over the part.
+- The parts are *Claude's summary*, *Description* (who wrote it, the text in the comment Markdown, and a quiet Show all when
+  it is longer than its first lines), *Details* (a name and a value a line: the work items as links, the branches in mono,
+  the age and the tags), then one per step, *Step 1 of 6*. With a walkthrough the summary is its lead, `--text-lg` at 600.
+  Every step is open. The one the keys act on has its hairline in `--primary`, and only it shows the key chips.
+- A pull request read without steps has *Where to look* and *What changed* as tiles: rows on `--surface-raised`,
+  `--radius-3`, a `--rule` `--line` between them.
+- The rail is 300px wide until it is [resized](#divider), on `--surface-raised`, in this order: the tab's one primary button
+  with its file under it, Your review (the progress bar over files viewed, minutes left, comments and your vote, a line
+  each), Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
+  Reviewers. An empty section is left out. In a narrow review it is a band in columns between the title and the parts.
+  Finish review in the header is secondary here, and once every file is viewed it is the rail's primary button.
+- The review's head is one row, `--space-12` tall, on all four tabs: the way back, the number, the tabs, the progress (not on
+  Overview, whose rail has it) and Finish review. The title is in the window's bar, and whole at the top of Overview. Under
+  1040px of its own width the head leaves the progress out, and under 820px the tabs have a row of their own.
+- From 2040px of its own width, room for three code columns, the parts stand in at most three columns (each at least
+  `--dialog` wide, `--space-8` apart): the first three beside each other, then the steps.
 - Where the review stands is one note across the top of the tab, a 600 title over a line of text with its button at the
   right: `--surface-raised` while Claude reads, `--error-surface` when that failed, `--pick-surface` for a new push and
   `--done-surface` once every file is viewed. A step says *read* with the done ring, or *changed since you looked* with a
   dot in `--accent`. Files and drafts are rows under a hairline, the picked one `--surface-high`.
 - What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
-  in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
-  a box on `--error-surface` or `--waiting-surface`. In the pull request list three outlined bars in `--fg-2` stand before
+  in `--waiting`. A step has it in a box on `--error-surface` or `--waiting-surface`. In the pull request list three outlined bars in `--fg-2` stand before
   why Claude couldn't read a push.
 - The step's code is a box on `--surface-raised` under its path and Comment (C): the diff's own rows with one number a
   line, wrapped as in Files. Claude's notes sit under their line on `--pick-surface`, in the text font.

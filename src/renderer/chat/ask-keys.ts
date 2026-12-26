@@ -1,0 +1,28 @@
+import { useEffect, useRef, useState } from "react";
+import { layerOpen } from "../../ui/sheet-open.js";
+import { pressed, typing } from "../keys.js";
+import { UNREAD_MS } from "./answer-key.js";
+
+/**
+ * The keys of a question about a turn that runs, while `on`: before any other of the window's, as a card or a full pane may have the same
+ * one. A press before you can have read it does nothing.
+ */
+export function useAskKeys(on: boolean, acts: Record<"Enter" | "e" | "Escape", () => void>) {
+  const [shownAt] = useState(Date.now);
+  const latest = useRef(acts);
+  latest.current = acts;
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      const key = (["Enter", "e", "Escape"] as const).find((k) => pressed(e, k));
+      if (!key || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen()) return;
+      // On a button ↵ presses that one.
+      if (key === "Enter" && e.target instanceof Element && e.target.closest("button, a")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && Date.now() - shownAt >= UNREAD_MS) latest.current[key]();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [on, shownAt]);
+}

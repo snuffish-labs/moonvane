@@ -32,6 +32,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
@@ -292,6 +293,9 @@ export function installBridge(data: BridgeData): void {
     filePath: () => "",
     stop: refused,
     restart: refused,
+    conversationOf: async (id) =>
+      (data.said?.[id] ?? []).flatMap((msg) => (msg as { messages?: UIMessage[] }).messages ?? []),
+    makeFolder: refused,
     rename: refused,
     archive: async (id) => {
       (window as unknown as { archived: string[] }).archived.push(id);
@@ -326,6 +330,7 @@ export function installBridge(data: BridgeData): void {
       },
       move: refused,
       push: refused,
+      commit: refused,
     },
     notes: {
       on: (id, fn) => {
