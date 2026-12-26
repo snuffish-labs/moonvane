@@ -7,6 +7,7 @@ const show: Show = {
   type: "show",
   feature: "undo-answer",
   step: 0,
+  pace: "act",
   look: lookOf(DEFAULT_SETTINGS),
   keys: DEFAULT_KEY_MAP,
 };

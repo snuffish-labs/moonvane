@@ -253,7 +253,13 @@
   background: var(--info-surface);
   color: var(--info);
 }
+.kd-tour-state {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
 .kd-tour-room {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -266,6 +272,45 @@
 /* It shows once it is where it should be, not while it gets there. */
 .kd-tour-room > iframe:not([data-there]) {
   visibility: hidden;
+}
+/* Over all of the example, so a press never reaches it while it is shown. */
+.kd-tour-shown,
+.kd-tour-asks {
+  position: absolute;
+  inset: 0;
+  border: 0;
+}
+.kd-tour-shown {
+  width: 100%;
+  background: none;
+  cursor: default;
+}
+.kd-tour-shown:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-tour-asks {
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+}
+.kd-tour-asks > fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-tour-asks p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-align: center;
 }
 .kd-tour-nested {
   margin: auto;

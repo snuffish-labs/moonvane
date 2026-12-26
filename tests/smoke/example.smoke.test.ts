@@ -30,6 +30,7 @@ const show: Show = {
   type: "show",
   feature: "the-queue",
   step: 0,
+  pace: "skip",
   look,
   keys: { leader: ",", hints: "f", command: ":" },
 };

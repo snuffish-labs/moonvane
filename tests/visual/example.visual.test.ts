@@ -52,6 +52,7 @@ async function open(theme: "mocha" | "latte", more: Partial<Show> = {}, prepare?
     type: "show",
     feature: "a",
     step: 0,
+    pace: "skip",
     look: { ...lookOf(DEFAULT_SETTINGS), theme },
     keys: DEFAULT_KEY_MAP,
     ...more,
