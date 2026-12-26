@@ -67,7 +67,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
       connectHostPort(
         this.#hub,
         { postMessage: post, on: (_event: "message", fn: (e: { data: unknown }) => void) => void (this.#toHost = fn) },
-        { plan: () => undefined, context: () => undefined },
+        { plan: () => undefined, context: () => undefined, trusted: () => undefined },
       ),
     );
   }
@@ -220,7 +220,7 @@ function launch() {
     ...about,
     words,
     checked: async () => null,
-    lastTool: async () => null,
+    lastCalls: async () => [],
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
       throw err;
@@ -1279,7 +1279,7 @@ describe("passing a question on", () => {
     m.sessions.markDone(m.report, false);
     expect(await pass(m, m.by, m.report)).toHaveProperty("question");
     m.type(m.report, "Yes, add it.");
-    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now/);
+    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now.*ask them with ask_user/);
   });
 
   it("is refused for a question you answered meanwhile, when the session asks another by now", async () => {

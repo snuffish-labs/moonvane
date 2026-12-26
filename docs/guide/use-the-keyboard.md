@@ -28,7 +28,7 @@ type in its message box. New session (⌘N) starts in its box.
 
 Space W opens the pane keys, which shape a workspace: [Work in workspaces](work-in-workspaces.md) lists them. The next
 key works before the panel shows, so once you know a key you never wait for it. While a sheet is open, or
-focus is inside a screen, Space is theirs.
+focus is in a drawing Claude made with code, Space is theirs.
 
 ## Click with hints
 

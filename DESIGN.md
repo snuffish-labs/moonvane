@@ -1,22 +1,18 @@
 # Design: Mocka
 
-MoonVane's look is **Mocka**: the [Catppuccin](https://catppuccin.com) palettes worn by Visual Companion's app shell. **Mocha** is the dark theme and **Latte** the light one, so MoonVane matches a terminal and editor that already run Catppuccin. Mauve is the brand. Peach (Mocha) and amber (Latte) mean *a question is waiting*, blue means *working*, green means *done*. The theme words are *soft, cosy, pastel night*.
+MoonVane's look is **Mocka**: the [Catppuccin](https://catppuccin.com) palettes worn by a quiet app shell. **Mocha** is the dark theme and **Latte** the light one, so MoonVane matches a terminal and editor that already run Catppuccin. Mauve is the brand. Peach (Mocha) and amber (Latte) mean *a question is waiting*, blue means *working*, green means *done*. The theme words are *soft, cosy, pastel night*.
 
-Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [MoonVane visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the Spark (below). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, pane, spinner, diff and review parts). The tokens are in [`src/ui/tokens.css`](src/ui/tokens.css); the base components are in [`src/ui/components`](src/ui/components), styled by `src/ui/components.css`, and `npm run gallery` builds a page of them in both modes. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [MoonVane redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
+Chosen on 2026-12-15 from four directions (Kontaktark, Karta, Lykta, Mocka) on the [MoonVane visual directions canvas](https://claude.ai/artifact/VHtwGnJyob4KR7wgnivvqz). Its first icon concepts are replaced by the [Crescent Vane](#the-crescent-vane-and-its-spinners). This file is the input for `/ds-make`: it names every token and the base components (button, card, question card, status pill, spinner, diff and review parts). The tokens are in [`src/ui/tokens.css`](src/ui/tokens.css); the base components are in [`src/ui/components`](src/ui/components), styled by `src/ui/components.css`, and `npm run gallery` builds a page of them in both modes. The views built from them, and the rules across views, are in [`docs/design/README.md`](docs/design/README.md), drawn on the [MoonVane redesign canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC).
 
-## How it relates to vc
+## Modes and tokens
 
-MoonVane's window shows vc's own web app, and vc already styles everything through role tokens (`src/web/styles/app.css` in visual-companion, rules in its `DESIGN.md`). Mocka keeps vc's role **names**, its layout (rail strip, drawer, stage, pane toolbar, screen strip) and its rules, and replaces the role **values**:
-
-- vc's chrome is dark and its stage is light, always. Mocka has one mode at a time: in Mocha both chrome and stage are Mocha, in Latte both are Latte. The stage is told apart by surface step (below), not by flipping light and dark.
+- One mode at a time: in Mocha the chrome and the stage are both Mocha, in Latte both are Latte. The stage is told apart by surface step (below), not by flipping light and dark.
 - The mode follows the system appearance (`nativeTheme.shouldUseDarkColors`), with a manual override.
-- Screens that agents render inside the stage keep their own colours. Mocka styles only the frame around them.
+- Surfaces that Claude shows use these tokens too ([Surfaces](#surfaces)).
 
-vc's page gets the values by importing `src/ui/tokens.css` itself (plan step 3a), so one file holds them for both; vc's `DESIGN.md` says how its rules use them. In MoonVane's own pages, each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-scheme`, which Electron's `nativeTheme.themeSource` sets for the manual override. `data-theme="mocha"` or `"latte"` pins one subtree to a mode.
+Each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-scheme`, which Electron's `nativeTheme.themeSource` sets for the manual override. `data-theme="mocha"` or `"latte"` pins one subtree to a mode.
 
 ## Rules
-
-vc's rules carry over unchanged. In short:
 
 1. **Role tokens only.** Rules use `var(--fg-2)`, `var(--surface-raised)`. Catppuccin names (`--ctp-mauve`) and hex only define roles.
 2. **Elevation is tonal.** A raised surface is one step lighter in Mocha and one step whiter in Latte. No drop shadows. A popover gets a `--line-pop` hairline.
@@ -80,12 +76,12 @@ vc's rules carry over unchanged. In short:
 | `--done` / `-surface` | `#a6e3a1` green / `#343e40` | `#047600` ‡ / `#dae7dd` | The turn ended, unseen |
 | `--error` / `-surface` | `#f38ba8` red / `#402f42` | `#c3002d` ‡ / `#ecd6de` | Stopped, failed |
 | `--info` / `-surface` | `#94e2d5` teal / `#313d49` | `#006f76` ‡ / `#d5e6ea` | Neutral notices |
-| `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Spark's moon; decorative, never text |
+| `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Crescent Vane's vane; decorative, never text |
 | `--scrim` | crust at 60% | text at 40% | Behind dialogs |
 | `--traffic-close` / `-minimize` / `-maximize` (and `-edge`) | `#ff5f57` / `#febc2e` / `#28c840` (`#e0443e` / `#dea123` / `#1aab29`) | `#ff5f57` / `#febc2e` / `#28c840` (`#e0443e` / `#dea123` / `#1aab29`) | Mac-style traffic-light controls (`--ring-sm` circles, `--space-2` apart) in the title bar off macOS |
 | `--traffic-glyph` / `--traffic-idle` / `-edge` | `#11111b` / `#45475a` / `#585b70` | `#11111b` / `#ccd0da` / `#bcc0cc` | Hover glyphs and unfocused fill for the non-macOS traffic lights |
 
-Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--pick-surface` for one of `--accent-<pink|blue|teal|green|peach|red>` (with `--primary-<name>-hover`, `-active` and `--pick-surface-<name>`): Mocha as published, Latte darkened in OKLCH for 4.5:1 on mantle like mauve. Waiting, working, done, error and info keep their colours in every accent. ‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
+Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--pick-surface` for one of `--accent-<pink|blue|teal|green|peach|red>` (with `--primary-<name>-hover`, `-active` and `--pick-surface-<name>`): Mocha as published, Latte darkened in OKLCH for 4.5:1 on mantle like mauve. Waiting, working, done, error and info keep their colours in every accent. ‡ darkened for AA, see below. `--success` and `--warning` are other names for `--done` and `--waiting`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
 
 ### AA adjustments (Latte only)
 
@@ -134,7 +130,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 - **UI:** Figtree 400/600/700 (`--font-ui`; OFL, Google Fonts, bundle with `@fontsource`). Open and round, clear at 12px.
 - **Mono:** JetBrains Mono 400/600 and 400 italic (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, receipt rows, code, session paths. A command in the chat has no ligatures, so `--` reads as the two hyphens you would type.
 - **Fallbacks:** `system-ui, -apple-system, "Segoe UI", sans-serif` and `ui-monospace, SFMono-Regular, Menlo, monospace`.
-- **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
+- **Scale:** ratio 1.125 on 13px, in rem:
 
 | Token | px | Leading | Use |
 | --- | --- | --- | --- |
@@ -152,10 +148,10 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 
 ## Space, size and shape
 
-- **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only), as in vc: `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
+- **Unit:** 4px × `--density` (1.25 under a coarse pointer; `--density-compact` 0.75 when Settings' Density is Compact, fine pointers only): `--space-half` 2, `-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48, `-16` 64.
 - **Controls:** `--control-sm` 20px, `--control-md` 28px, `--bar-h` 40px (24/36/48 on touch).
-- **Layout:** vc's app shell unchanged: rail strip 44px, drawer 360px, stage fluid. MoonVane adds a **sidebar** of 240px, [resizable](#divider) (Needs you, Pull requests, DevOps, workspaces, More; a split's pane map 38px, `--pane-map`), which [folds](#divider) to a 52px rail of status rings (`--sidebar-rail`), and always is one below 960px. A review's panels are [resizable](#divider) too. Other fixed widths: the overview ruler beside the diffs 12px (`--ruler`), PR preview 420px (`--pr-preview`), the next step beside a comment on your own PR at most 330px (`--yours-side`), docked inspector 256px, home composer 680px, dialogs 560px, the palette 720px (`--palette`), so all its tabs stand on one row, the title bar's ⌘K search 320px (`--search`; under 1200px it gives way to the session's name, down to its icon and key), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), right-click menu 248px (`--menu`; a submenu sizes to its content), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`, [resizable](#divider)), a work item's text at most 720px (`--item-text`), the picked item beside its list 400px (`--item-panel`), and 480px (`--item-panel-wide`) from a 2200px window in DevOps and an 1800px one in Pull requests, a view's empty picture 144px wide (`--empty-picture`, 3:2) and the sidebar's 96px (`--empty-picture-sm`), Settings' section list the sidebar's own width, the menu-bar answer panel 400×480. In the chat: the user's side 31%, 168 to 320px (`--chat-mine`), Claude's text at most 680px (`--chat-text`), image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side). Beside the stage a session's chat is at least 280px (`--chat-min`) and the stage at least 300px (`--stage-min`), starting at 46% of the split ([resizable](#divider)). In a surface: the note field is 200px before its buttons wrap under it (`--field-min`), option columns at least 260px (`--option-min`), a code line's number 3ch (`--gutter-number`; a review's file with longer numbers widens it to fit) and its diff sign 1.2ch (`--gutter-sign`), a sparkline's and a chart line's stroke 1.75px (`--sparkline-stroke`), and a chart's plot 160px tall (`--chart-h`) with bars at most 24px wide (`--chart-bar`), 2px apart (`--chart-gap`). A surface narrower than a dialog (560px) stacks its columns.
-- **Radii** (the one place Mocka departs from vc, which is square):
+- **Layout:** a **sidebar** of 240px, [resizable](#divider) (Needs you, Pull requests, DevOps, workspaces, More; a split's pane map 38px, `--pane-map`), which [folds](#divider) to a 52px rail of status rings (`--sidebar-rail`), and always is one below 960px. A review's panels are [resizable](#divider) too. Other fixed widths: the overview ruler beside the diffs 12px (`--ruler`), PR preview 420px (`--pr-preview`), the next step beside a comment on your own PR at most 330px (`--yours-side`), docked inspector 256px, home composer 680px, dialogs 560px, the palette 720px (`--palette`), so all its tabs stand on one row, the title bar's ⌘K search 320px (`--search`; under 1200px it gives way to the session's name, down to its icon and key), usage popover 320px (`--usage`), session menu 320px (`--session-menu`), right-click menu 248px (`--menu`; a submenu sizes to its content), the context meter over the session view 180px (`--context-meter`), the handoff sheet 900px (`--handoff`) with its checks in a 300px column (`--handoff-checks`), the Plan pane beside a session's chat 640px (`--plan-pane`, [resizable](#divider)), a work item's text at most 720px (`--item-text`), the picked item beside its list 400px (`--item-panel`), and 480px (`--item-panel-wide`) from a 2200px window in DevOps and an 1800px one in Pull requests, a view's empty picture 144px wide (`--empty-picture`, 3:2) and the sidebar's 96px (`--empty-picture-sm`), Settings' section list the sidebar's own width, the menu-bar answer panel 400×480. In the chat: the user's side 31%, 168 to 320px (`--chat-mine`), Claude's text at most 680px (`--chat-text`), image thumbnails at most 160×120 (`--thumb-w`, `--thumb-h`), a `! <cmd>` output at most 240px tall (`--output-h`), the message box at most 160px (`--composer-h`), the slash command menu at most 260px (`--menu-h`) before they scroll, and a question option's preview 160px tall (`--preview-h`). An on/off switch is 32×18 (`--switch-w`, `--switch-h`). Settings' Dock icon picks are 48px tiles (`--dock-tile`) with the app icon's own corner (22.5% of its side). Beside the stage a session's chat is at least 280px (`--chat-min`) and the stage at least 300px (`--stage-min`), starting at 46% of the split ([resizable](#divider)). In a surface: the note field is 200px before its buttons wrap under it (`--field-min`), option columns at least 260px (`--option-min`), a code line's number 3ch (`--gutter-number`; a review's file with longer numbers widens it to fit) and its diff sign 1.2ch (`--gutter-sign`), a sparkline's and a chart line's stroke 1.75px (`--sparkline-stroke`), and a chart's plot 160px tall (`--chart-h`) with bars at most 24px wide (`--chart-bar`), 2px apart (`--chart-gap`). A surface narrower than a dialog (560px) stacks its columns.
+- **Radii:**
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
@@ -181,7 +177,7 @@ Errors elsewhere are not a ring: they are `✗` plus text. Waiting never animate
 
 ## The Crescent Vane and its spinners
 
-The **Crescent Vane** (a crescent moon cradling a directional northeast vane dart, with a central pivot jewel; [decision 0039](docs/decisions/0039-crescent-vane-and-moonlit-orbit.md)) is MoonVane's app icon, working mark and brand. On a 100 grid: crescent `M37.2 20.4 A34 34 0 1 0 79.6 62.8 A30 30 0 1 1 37.2 20.4 Z`, vane `M86 14 L54 30 L63 37 L70 46 Z`, pivot at (53, 47), r 4.5. Crescent and pivot in `--accent`, vane in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
+The **Crescent Vane** (a crescent moon cradling a directional northeast vane dart, with a central pivot jewel; [decision 0039](docs/decisions/0039-crescent-vane-and-moonlit-orbit.md)) is MoonVane's app icon, working mark and brand. On a 100 grid: crescent `M37.2 20.4 A34 34 0 1 0 79.6 62.8 A30 30 0 1 1 37.2 20.4 Z`, vane `M86 14 L54 30 L63 37 L70 46 Z`, pivot at (53, 47), r 4.5. Crescent and pivot in `--accent`, vane in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`. Where this page says *the Spark*, it means this mark, after its component.
 
 At 16px and below the Crescent Vane is drawn on a 16 grid instead, with a fuller crescent spine, a bolder vane dart and the sub-pixel pivot omitted so the silhouette stays sharp at 12–16px. Crescent `M6.6 3 A5.7 5.7 0 1 0 13 9.4 A4.6 4.6 0 1 1 6.6 3 Z`; vane `M14.2 1.8 L8 5 L9.6 6.4 L11 8 Z`.
 
@@ -206,7 +202,7 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - **Primary:** `--primary` fill, `--on-primary` text; hover and active step to `--primary-hover` / `-active`; disabled `--primary-disabled` with `--fg-disabled`. One primary per card or dialog.
 - **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`. Home's button for where a session runs has a `--pick` edge on `--surface-high` while it says Coordinate.
 - **Quiet:** no edge, `--fg-2` text; hover fills `--surface-high`. For toolbars.
-- A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child, per visual-companion's `CLAUDE.md`. Hidden under a coarse pointer.
+- A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child. Hidden under a coarse pointer.
 - The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
 
 ### Switch
@@ -356,15 +352,9 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 
 ### Status pill
 
-- Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.
+- Height 20px, `--radius-full`, padding 0 `--space-2` 0 `--space-1`, gap `--space-1`, mono `--text-xs` weight 600.
 - `--<state>-surface` fill, `--<state>` text and a 12px ring of that state at the left. Error: `✗` instead of the ring.
 - Labels: `waiting`, `working`, `done`, `✗ stopped`. The pill never holds more than a word and a count (`waiting 2`), except the stage's working pills, which say what runs (`Updating…`, `Running <action>…`).
-
-### Pane
-
-- `--surface-raised`, `--radius-0`, framed by `--surface` around it. The stage inside keeps vc's 16px dot grid in `--line-frame`.
-- Toolbar row: `--bar-h`, inset `--space-3`, steps and topic count in mono, title `--text-md` weight 600, mode buttons quiet, contract chip at the right.
-- Popovers over the pane: `--surface-raised`, 1px `--line-pop`, `--radius-2`.
 
 ### Plan strip
 
@@ -432,7 +422,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 
 ### Settings row
 
-- Label in `--text-sm` weight 600 over its note in `--text-xs` `--fg-2`, the control at the right. A row kept in Claude Code's own file (Settings › Sessions' Model and Permission mode) has a `~/.claude` chip after its label, as Visual Companion's rows have `vc`: mono `--text-xs` `--fg-3`, a `--rule` `--line-control` border, `--radius-1`, inline padding `--space-1`, `--space-2` from the label.
+- Label in `--text-base` weight 600 over its note in `--text-sm` `--fg-2`, the control at the right. A row kept in Claude Code's own file (Settings › Sessions' Model and Permission mode) has a `~/.claude` chip after its label: mono `--text-xs` `--fg-3`, a `--rule` `--line-control` border, `--radius-1`, inline padding `--space-1`, `--space-2` from the label.
 
 ### Session row
 
@@ -894,8 +884,8 @@ The page MoonVane serves to a paired iPhone (boards `PH-*`) uses the same role t
 
 ## App icon and Dock
 
-- **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark, with a dot at its lower right while something waits: the count is in its tooltip, since a number beside it makes it wider and macOS hides an item that no longer fits. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px in Mocha and in Latte (`-latte`, the Latte state colours), `trayTemplate.png` and `trayWaitingTemplate.png` at 16 and 32px), made by `npm run icons` from the Spark geometry; set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.
-- **Menu bar:** the Spark with the count of waiting items beside it (macOS; the tooltip elsewhere). A click opens the answer panel under it: the oldest waiting card, answered in place, then a row for each thing that waits and isn't a card (its kind and what it is about in mono `--text-xs`, over what it says), with how many more wait and Open MoonVane. Its menu (right-click on macOS, the only menu on Linux) lists every waiting card with its one-click answers; an approval whose command is cut there has none, and opens in the window.
+- **Icon:** the Crescent Vane, mauve crescent and sky vane on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve crescent on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Crescent Vane, with a dot at its lower right while something waits: the count is in its tooltip, since a number beside it makes it wider and macOS hides an item that no longer fits. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px in Mocha and in Latte (`-latte`, the Latte state colours), `trayTemplate.png` and `trayWaitingTemplate.png` at 16 and 32px), made by `npm run icons` from its geometry (`src/ui/spark-geometry.ts`); set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.
+- **Menu bar:** the Crescent Vane, with a dot while something waits and the count in its tooltip. A click opens the answer panel under it: the oldest waiting card, answered in place, then a row for each thing that waits and isn't a card (its kind and what it is about in mono `--text-xs`, over what it says), with how many more wait and Open MoonVane. Its menu (right-click on macOS, the only menu on Linux) lists every waiting card with its one-click answers; an approval whose command is cut there has none, and opens in the window.
 - **Dock state:** macOS draws the Dock badge itself (its red circle, text only), so the *kind* of state goes in the icon and only the *count* goes in the badge. The icon never animates.
 
 | State | Dock icon | Badge | Bounce |

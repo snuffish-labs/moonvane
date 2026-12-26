@@ -1615,22 +1615,22 @@ pick.
 - ✓ **CT8.** "Where are we?" is answered from how things are now
   ([#1779](https://github.com/snuffish-labs/moonvane/issues/1779)).
 
-- **CT9.** A brief says what is a guess
+- ✓ **CT9.** A brief says what is a guess
   ([#1780](https://github.com/snuffish-labs/moonvane/issues/1780)).
 
-- **CT10.** A crash while worktrees are made leaves nothing in the way
+- ✓ **CT10.** A crash while worktrees are made leaves nothing in the way
   ([#1781](https://github.com/snuffish-labs/moonvane/issues/1781)).
 
-- **CT11.** A question or proposal that a crash took is told
+- ✓ **CT11.** A question or proposal that a crash took is told
   ([#1782](https://github.com/snuffish-labs/moonvane/issues/1782)).
 
-- **CT12.** A session that is stuck reaches you
+- ✓ **CT12.** A session that is stuck reaches you
   ([#1783](https://github.com/snuffish-labs/moonvane/issues/1783)).
 
 - ✓ **CT13.** No wake for a card you already answered
   ([#1784](https://github.com/snuffish-labs/moonvane/issues/1784)).
 
-- **CT14.** Small things in the coordinator's words
+- ✓ **CT14.** Small things in the coordinator's words
   ([#1785](https://github.com/snuffish-labs/moonvane/issues/1785)).
 
 ## WL · The workspaces list

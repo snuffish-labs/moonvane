@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { StoredSession } from "@moonvane/core/protocol";
@@ -93,6 +93,10 @@ export const isMadeFor = (cwd: string, branch: string): boolean => basename(chec
  * has: a branch can't start with a dot.
  */
 const noteOf = (dir: string) => join(dirname(dir), `.${basename(dir)}.json`);
+
+/** Where a start that is under way is kept, beside its worktree, for the next launch when MoonVane is killed during it. */
+const startOf = (dir: string) => join(dirname(dir), `.${basename(dir)}${STARTING}`);
+const STARTING = ".starting.json";
 
 /**
  * Moves what a removal or a checkout that stopped halfway left in `dir` out of the way, deleting none of your files, and
@@ -249,8 +253,9 @@ export class Worktrees {
       await this.#orNothing(async (undo) => {
         const copies = { from: checkout, files: await includedIn(checkout) };
         const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
-        await makeOne(made, undo, this.#quitting.signal);
+        await makeOne({ ...made, repository }, undo, this.#quitting.signal);
       });
+      rmSync(startOf(dir));
       return join(dir, relative(checkout, onDisk(folder)));
     });
   }
@@ -405,6 +410,50 @@ export class Worktrees {
     return null;
   }
 
+  /**
+   * For a launch: takes back what starts had made that MoonVane was killed during, so that the same start can be tried
+   * again. No session ever ran in one. A branch that has moved since is somebody's work, and stays with its worktree.
+   */
+  clearUnfinished(): Promise<void> {
+    return this.#inTurn(async () => {
+      const failed: string[] = [];
+      const folders = existsSync(this.root) ? readdirSync(this.root) : [];
+      // One that can't go stays for the next launch, and the others go.
+      for (const folder of folders.map((name) => join(this.root, name)).filter((one) => statSync(one).isDirectory()))
+        for (const name of readdirSync(folder).filter((one) => one.startsWith(".") && one.endsWith(STARTING)))
+          await this.#clear(join(folder, name.slice(1, -STARTING.length))).catch((err: Error) =>
+            failed.push(err.message),
+          );
+      if (failed.length > 0) throw new Error(failed.join("\n"));
+    });
+  }
+
+  async #clear(dir: string): Promise<void> {
+    const start = await readJsonFile(startOf(dir));
+    const { repository, branch, tip } = isObject(start) ? start : {};
+    if (typeof repository !== "string" || typeof branch !== "string" || typeof tip !== "string")
+      throw new Error(`${startOf(dir)} doesn't say which branch ${dir} was made for.`);
+    // Such as on a drive that isn't there now: a later launch can still do it.
+    if (!existsSync(repository)) return;
+    const ref = `refs/heads/${branch}`;
+    const now = (await git(repository, ["for-each-ref", "--format=%(objectname)", ref])).trim();
+    const listed = (await git(repository, ["worktree", "list", "--porcelain"])).split("\n\n");
+    const isIts = (one: string) => one.startsWith(`worktree ${join(onDisk(dirname(dir)), basename(dir))}\n`);
+    // Checked out anywhere else, it is somebody's by now.
+    const isTaken = listed.some((one) => one.split("\n").includes(`branch ${ref}`) && !isIts(one));
+    if (now === tip && !isTaken) {
+      // Git locks a worktree while it writes it, and a git that was killed leaves it so.
+      if (listed.some((one) => isIts(one) && /^locked/m.test(one))) await git(repository, ["worktree", "unlock", dir]);
+      const isUntouched = (await this.#isWhole(dir)) && (await git(dir, ["status", "--porcelain"])) === "";
+      if (isUntouched) await git(repository, ["worktree", "remove", "--force", dir]);
+      // Half written, or with files that aren't the branch's: nothing tells yours from those of the start.
+      else await setAside(dir, repository);
+      // Only while it is where the start put it.
+      await git(repository, ["update-ref", "-d", ref, tip]);
+    }
+    rmSync(startOf(dir));
+  }
+
   /** For quitting: stops a start that is under way, and resolves once what it had made is gone. */
   stop(): Promise<unknown> {
     this.#quitting.abort();
@@ -420,6 +469,7 @@ export class Worktrees {
         await about(p, makeOne({ ...p, checkout: this.#checkoutFrom(p.folder) }, undo, this.#quitting.signal));
       stillWanted();
     });
+    for (const { dir } of planned) rmSync(startOf(dir));
     return planned.map(({ name, dir, branch }) => ({ name, folder: dir, branch }));
   }
 
@@ -585,8 +635,16 @@ type ToCheckOut = Pick<Planned, "folder" | "branch" | "dir"> &
   Pick<Made, "checkout"> & { copies?: { from: string; files: readonly string[] } };
 
 /** Makes one, noting in `undo` how to take back each thing it made. */
-async function makeOne(planned: ToCheckOut, undo: (() => Promise<unknown>)[], signal: AbortSignal): Promise<void> {
-  const { folder, branch } = planned;
+async function makeOne(
+  planned: ToCheckOut & { repository: string },
+  undo: (() => Promise<unknown>)[],
+  signal: AbortSignal,
+): Promise<void> {
+  const { folder, branch, dir, repository } = planned;
+  const tip = (await git(folder, ["rev-parse", "HEAD"])).trim();
+  mkdirSync(dirname(dir), { recursive: true });
+  await writeJsonAtomic(startOf(dir), { repository, branch, tip });
+  undo.push(async () => rmSync(startOf(dir), { force: true }));
   // The branch in a command of its own: when that fails the branch isn't MoonVane's, and taking it back would delete
   // yours. Without a branch to follow, whatever git's settings say, or a push could go to the one it started from.
   await git(folder, ["branch", "--no-track", branch, "HEAD"]);

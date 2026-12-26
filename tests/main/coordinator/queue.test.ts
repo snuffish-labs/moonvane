@@ -135,7 +135,7 @@ async function launch(broken = new Set<string>()) {
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft },
-    lastTool: async () => null,
+    lastCalls: async () => [],
   });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
