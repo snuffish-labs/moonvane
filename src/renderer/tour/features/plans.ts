@@ -212,7 +212,11 @@ export const PLANS: FeatureGroup = {
         steps: [
           {
             says: "Settings › Sessions says what happens at the end of a phase. From the start, the next one starts on its own.",
-            does: [{ click: "Settings" }, { click: "Sessions", in: "Settings sections" }],
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Sessions", in: "Settings sections" },
+            ],
             shows: { picked: "Start the next on its own" },
           },
           {
@@ -232,7 +236,7 @@ export const PLANS: FeatureGroup = {
           },
           {
             says: "With Ask, the handoff opens and waits for you to start. With Off, only the card shows.",
-            does: [{ click: "Settings" }, { click: "Ask", in: "At the end of a phase" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Ask", in: "At the end of a phase" }],
             shows: { picked: "Ask" },
           },
         ],
@@ -256,7 +260,8 @@ export const PLANS: FeatureGroup = {
           {
             says: "Settings › Sessions says from where a handoff is suggested. This plan can wait until 70%.",
             does: [
-              { click: "Settings" },
+              { click: "More" },
+              { click: "Settings", in: "More" },
               { click: "Sessions", in: "Settings sections" },
               { click: "70%", in: "Suggest a handoff at" },
             ],
