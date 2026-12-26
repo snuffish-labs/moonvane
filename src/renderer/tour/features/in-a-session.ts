@@ -9,8 +9,6 @@ export const IN_A_SESSION: FeatureGroup = {
       name: "The conversation in two sides",
       does: "Your words stand at the left and what Claude did at the right, one row per turn.",
       wayIn: "Any session in the sidebar.",
-      keys: "G G top · G E end",
-      shortcuts: ["Session: Scroll the chat to the top", "Session: Scroll the chat to the end"],
       views: ["session"],
       place: "session",
       demonstration: {
@@ -193,7 +191,12 @@ export const IN_A_SESSION: FeatureGroup = {
           },
           {
             says: "⌘↵ puts the drawn picture in the message, for Claude to see.",
-            does: [{ press: "⌘↵ ⌘L" }, { write: "This total is one öre too high." }],
+            does: [{ press: "⌘↵" }],
+            shows: { gone: "Pen" },
+          },
+          {
+            says: "Write what you mean by it, and both go to Claude.",
+            does: [{ press: "⌘L" }, { write: "This total is one öre too high." }],
             shows: "This total is one öre too high.",
           },
         ],

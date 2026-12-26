@@ -76,7 +76,7 @@
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
-  flex: 0 1 200px;
+  flex: 0 1 var(--field-min);
   min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-2) 0 var(--space-3);
@@ -333,8 +333,8 @@
 }
 .kd-post-radio {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--rule);
+  height: var(--rule);
   overflow: hidden;
   clip-path: inset(50%);
 }
@@ -366,7 +366,7 @@
   background: var(--error-surface);
 }
 .kd-pulls-banner-text {
-  flex: 1 1 240px;
+  flex: 1 1 var(--field-min);
   margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
@@ -389,7 +389,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(300px, 100%);
+  width: min(var(--review-files), 100%);
   margin: 0;
   padding: 0;
   font-size: var(--text-sm);
@@ -639,7 +639,7 @@
   white-space: nowrap;
 }
 .kd-pull-rail-use-line {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 .kd-pull-rail-thread {
   display: flex;
@@ -656,8 +656,12 @@
   gap: var(--space-2);
 }
 .kd-pull-rail-who > span {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pull-review:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 .kd-pull-rail-said {
   display: -webkit-box;
@@ -707,12 +711,6 @@
 .kd-pull-tally-yours {
   margin-left: auto;
   color: var(--fg-2);
-}
-/* The foot: the keys the review answers to. */
-.kd-pull-keys {
-  gap: var(--space-4);
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
 /* A teammate's thread (board V-PR): a card with each comment's avatar, name and age, the thread's state at the end. */
@@ -957,7 +955,7 @@
   tab-size: var(--tab-width);
   white-space: pre;
 }
-.kd-peek-line .kd-peek-text {
+.kd-peek-code[data-wrap] .kd-peek-line .kd-peek-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1014,12 +1012,18 @@
 }
 
 /* The review's tabs (board PRD-Threads): the picked one underlined in the accent. */
+.kd-pull-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
 .kd-pull-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  padding: 0 var(--space-4);
-  border-bottom: var(--rule) solid var(--line);
 }
 .kd-pull-tabs > button {
   padding: var(--space-2) var(--space-3);
@@ -1034,12 +1038,18 @@
   border-bottom-color: var(--accent);
   color: var(--fg);
 }
-.kd-pull-tabs > .kd-kbd {
+.kd-pull-tabs-bar > .kd-kbd {
   align-self: center;
 }
 .kd-pull-tabs > button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-pull-tabpanel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 /* The Threads tab: the list beside the open thread. */
 .kd-threads {
@@ -1148,7 +1158,7 @@
 }
 .kd-pulls-tag[data-draft] {
   background: var(--pick-surface);
-  color: var(--pick);
+  color: var(--fg);
 }
 .kd-threads-open {
   display: flex;
@@ -1218,7 +1228,7 @@
 .kd-pulls-tag[data-end] {
   align-self: flex-start;
   background: var(--pick-surface);
-  color: var(--pick);
+  color: var(--fg);
 }
 .kd-pulls-tag[data-end="from"] {
   background: none;
@@ -1840,6 +1850,10 @@
 }
 
 /* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */
+/* The page is --surface, so the cards and the reviewers stand out on it. */
+.kd-review.kd-yours {
+  background: var(--surface);
+}
 .kd-yours-devops {
   margin-left: auto;
 }
@@ -1891,7 +1905,7 @@
   padding: var(--space-3);
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-2);
-  background: var(--surface);
+  background: var(--surface-raised);
   cursor: default;
 }
 .kd-yours-card[aria-current="true"] {
@@ -1927,11 +1941,13 @@
   display: flex;
   flex: none;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-3);
   width: var(--panel-width);
   padding: var(--space-4);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
 }
 .kd-yours-side > .kd-pulls-caps,
 .kd-yours-none {
@@ -1943,6 +1959,7 @@
 .kd-yours-reviewers {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -1972,7 +1989,7 @@
 }
 .kd-yours-card .kd-pulls-avatar,
 .kd-yours-reviewers .kd-pulls-avatar {
-  background: var(--fg-3);
+  background: var(--fg-2);
 }
 .kd-yours-act {
   display: flex;
@@ -1983,7 +2000,7 @@
   max-width: var(--yours-side);
 }
 .kd-yours-note {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: var(--text-xs);
   text-align: right;
 }

@@ -99,9 +99,8 @@ export const REVIEWING: FeatureGroup = {
       wayIn: "Left of the diffs in Review.",
       keys: "⌘P filter · ↑ ↓ ← →",
       shortcuts: [
-        "Screen: Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
-        "Screen: Go to the file list's first or last row",
-        "Screen: Go to the file in the diffs, or open or fold the folder, in the file list",
+        "Review: Next or previous change, across the files, in Review and Cloud review",
+        "Review: Previous or next file, in Review and Cloud review",
       ],
       place: "review",
       demonstration: {
@@ -131,7 +130,6 @@ export const REVIEWING: FeatureGroup = {
       does: "A file or a whole folder folds once you have read it, and gets a dot when Claude changes it after that.",
       wayIn: "Viewed on a file's head, or the ring before its name.",
       keys: "V",
-      shortcuts: ["Screen: Mark the file viewed; in the file list, also all in a folder"],
       place: "review",
       demonstration: {
         from: "Claude changes a file again",
@@ -156,7 +154,7 @@ export const REVIEWING: FeatureGroup = {
       does: "Read a diff side by side or in one column, wrap long lines, and show the lines between changes.",
       wayIn: "Unified and Split over the diffs; Wrap on a file's head.",
       keys: "W wraps",
-      shortcuts: ["Screen: Wrap the file's diff lines, or unwrap them"],
+      shortcuts: ["Review: Wrap the file's diff lines, or unwrap them"],
       place: "review",
       demonstration: {
         from: "a long file",
@@ -186,10 +184,6 @@ export const REVIEWING: FeatureGroup = {
       does: "Move and select as in an editor. Every other use of the name under the cursor is marked.",
       wayIn: "Click in a diff's code.",
       keys: "↑ ↓ ← → · ⇧ selects",
-      shortcuts: [
-        "Screen: Move the cursor in the diff's code; with ⇧, select",
-        "Screen: Take the cursor to Split's new side, or back to its old one",
-      ],
       place: "review",
       demonstration: {
         from: "a dark mode switch",
@@ -219,7 +213,6 @@ export const REVIEWING: FeatureGroup = {
       does: "Write on a line, several lines or a few words. Comments wait as drafts until you send your review.",
       wayIn: "+ beside a line, its number, or Comment once code is selected.",
       keys: "C or ↵",
-      shortcuts: ["Screen: Comment on the code selected in the diff, or on the cursor's line"],
       place: "review",
       demonstration: {
         from: "a dark mode switch",
@@ -248,7 +241,6 @@ export const REVIEWING: FeatureGroup = {
       does: "Write the lines as they should be. Claude gets them before and after.",
       wayIn: "Suggestion, in a comment box on new lines.",
       keys: "⌘G",
-      shortcuts: ["Screen: Suggest a change to the new lines, in a comment box"],
       place: "review",
       demonstration: {
         from: "a dark mode switch",
@@ -403,7 +395,10 @@ export const REVIEWING: FeatureGroup = {
       does: "Sends all your drafts to Claude as one message, and starts Since my review anew.",
       wayIn: "The buttons on top of Review.",
       keys: "⌘↵ · ⇧⌘↵",
-      shortcuts: ["Screen: Approve the changes", "Screen: Request changes"],
+      shortcuts: [
+        "Review: Approve the changes, in a session's Review",
+        "Review: Request changes, in a session's Review",
+      ],
       place: "review",
       demonstration: {
         from: "Claude answers your review",

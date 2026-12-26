@@ -756,6 +756,7 @@ export const WORK_ITEMS: FeatureGroup = {
       wayIn: "The band over the list while you are offline.",
       keys: "W lists what waits",
       needs: DEVOPS,
+      shortcuts: ["DevOps: Open the waiting changes sheet (Outbox), when changes wait to go out"],
       place: "devops",
       demonstration: {
         from: "a network that goes",
