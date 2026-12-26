@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+// Asking Claude about code in a session's Review (AQ3 to AQ5), on a session's real client and hub.
+
+import type { FileDiff } from "@moonvane/core";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionReview } from "../../../src/renderer/ask/SessionReview.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { clickInLine, codeLine, commentOnLine, cursorLine, selectLines } from "../../helpers/code-lines.js";
+import { running } from "../../helpers/running-session.js";
+import { windowOf } from "../../helpers/setup-ui-sdk.js";
+
+beforeAll(keepFocus);
+beforeEach(() => void vi.stubGlobal("matchMedia", windowOf(false)));
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const CODE = ["export function orderVat(lines) {", "  const vat = sum(lines);", "  return vat;", "}"];
+/** `src/vat.ts`, new in the session, with `above` standing over its code. */
+const vat = (above: string[] = [], code = CODE): FileDiff => {
+  const text = [...above, ...code];
+  return {
+    path: "src/vat.ts",
+    status: "modified",
+    binary: false,
+    added: text.length,
+    removed: 1,
+    blob: `b${text.join("|")}`,
+    hunks: [
+      {
+        oldStart: 1,
+        oldLines: 1,
+        newStart: 1,
+        newLines: text.length,
+        section: "",
+        lines: [
+          { kind: "del", old: 1, text: "export const vat = 0;" },
+          ...text.map((t, i) => ({ kind: "add" as const, new: i + 1, text: t })),
+        ],
+      },
+    ],
+  };
+};
+const JUST_ASKING = "This is a question: answer it, and change nothing unless I ask you to.\n\n";
+const about = (which: string, ...code: string[]) =>
+  `About \`src/vat.ts\`, ${which}:\n\n\`\`\`\n${code.join("\n")}\n\`\`\`\n\n${JUST_ASKING}`;
+const LINES = about("lines 2–3, which read", "  const vat = sum(lines);", "  return vat;");
+
+type Props = ComponentProps<typeof SessionReview>;
+
+/** Opens Review on `files`, which another read may answer otherwise: `edit` changes them, as Claude does. */
+async function open(session: Pick<ReturnType<typeof running>, "claude">, over: Partial<Props> = {}) {
+  let files = [vat()];
+  const onChat = vi.fn();
+  const send = vi.fn();
+  const props: Props = {
+    claude: session.claude,
+    stopped: false,
+    sessionId: "s",
+    link: "link",
+    diff: async () => files,
+    newer: async () => 0,
+    reviewed: async () => undefined,
+    send,
+    lines: async () => files[0]?.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new ? [l.text] : []))) ?? [],
+    revert: () => Promise.reject(new Error("No revert")),
+    open: () => Promise.reject(new Error("No editor")),
+    onChat,
+    mac: true,
+    ...over,
+  };
+  const view = render(<SessionReview {...props} />);
+  await screen.findByRole("article", { name: "src/vat.ts" });
+  const again = (next: Partial<Props>) => view.rerender(<SessionReview {...props} {...next} />);
+  return {
+    onChat,
+    send,
+    again,
+    /** Claude changes the files, and the view reads them again, as when it is shown again. */
+    edit: (...now: FileDiff[]) => {
+      files = now;
+      again({ shown: false });
+      again({ shown: true });
+    },
+  };
+}
+
+const at = () => document.activeElement ?? document.body;
+const press = (key: string, over = {}) => act(() => void fireEvent.keyDown(at(), { key, ...over }));
+const cmdL = () => press("l", { metaKey: true });
+const under = (lines = "lines 2–3") => screen.getByRole("region", { name: `Ask Claude about ${lines}` });
+const noBox = () => expect(screen.queryByRole("region", { name: /^Ask Claude about/ })).toBeNull();
+const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Ask about/ });
+const ask = (question: string) => {
+  fireEvent.change(box(), { target: { value: question } });
+  press("Enter");
+};
+const drafts = () => screen.queryAllByText(/^You · draft/).map((el) => el.closest("article")?.textContent);
+/** The number of the line the box stands under. */
+const lineOver = () =>
+  document.querySelector(".kd-ask-under")?.closest(".kd-review-span")?.previousElementSibling?.getAttribute("data-at");
+const comment = (line: number, words: string) => {
+  commentOnLine(line);
+  const field = screen.getByRole("textbox", { name: /^Comment on/ });
+  fireEvent.change(field, { target: { value: words } });
+  fireEvent.keyDown(field, { key: "Enter", metaKey: true });
+};
+
+describe("⌘L in a session's Review", () => {
+  it("asks about the lines selected, in a box under the last, with their code", async () => {
+    const session = running();
+    const { onChat } = await open(session);
+    selectLines(2, 3);
+    cmdL();
+    expect(lineOver()).toBe("3");
+    expect(document.activeElement).toBe(box());
+    expect(codeLine(2)?.hasAttribute("data-range")).toBe(true);
+    expect(within(under()).getByText("a turn in this session's chat")).toBeTruthy();
+    ask("Why not round it?");
+    expect(session.agent.send.mock.calls.map(([text]) => text)).toEqual([`${LINES}Why not round it?`]);
+    session.starts();
+    expect(within(under()).getByText("Claude is reading the code.")).toBeTruthy();
+    session.writes("The lines are whole.");
+    session.ends();
+    expect(within(under()).getByText("Why not round it?")).toBeTruthy();
+    expect(within(under()).getByText("The lines are whole.")).toBeTruthy();
+    expect(onChat).not.toHaveBeenCalled();
+    cmdL();
+    ask("Since when?");
+    expect(session.agent.send.mock.calls.at(-1)?.[0]).toBe(`${LINES}Since when?`);
+    press("Escape");
+    noBox();
+    expect(cursorLine()).toBe("src/vat.ts 3");
+  });
+
+  it("asks about the cursor's line with nothing selected, and about a removed one", async () => {
+    const session = running();
+    await open(session);
+    clickInLine(3);
+    cmdL();
+    expect(box().placeholder).toBe("Ask about this line…");
+    ask("Why?");
+    expect(session.agent.send.mock.calls[0]?.[0]).toBe(`${about("line 3, which reads", "  return vat;")}Why?`);
+    session.starts();
+    session.ends();
+    press("Escape");
+    clickInLine(1, { removed: true });
+    cmdL();
+    expect(under("removed line 1")).toBeTruthy();
+    ask("Who used it?");
+    expect(session.agent.send.mock.calls[1]?.[0]).toBe(
+      `${about("removed line 1, which reads", "export const vat = 0;")}Who used it?`,
+    );
+  });
+
+  it("goes to the chat from outside the code and from an empty question, not from one with words", async () => {
+    const { onChat } = await open(running());
+    screen.getByRole("button", { name: "Whole session" }).focus();
+    cmdL();
+    expect(onChat).toHaveBeenCalledOnce();
+    noBox();
+    clickInLine(2);
+    cmdL();
+    cmdL();
+    expect(onChat).toHaveBeenCalledTimes(2);
+    fireEvent.change(box(), { target: { value: "Why" } });
+    cmdL();
+    expect(onChat).toHaveBeenCalledTimes(2);
+    expect(box().value).toBe("Why");
+  });
+
+  it("waits for the turn Claude is in, unless it is sent now", async () => {
+    const session = running();
+    await open(session);
+    act(() => session.claude.sendChat("Go on"));
+    session.starts();
+    clickInLine(3);
+    cmdL();
+    ask("Why?");
+    const shown = within(under("line 3"));
+    expect(shown.getByText("Goes in when Claude finishes")).toBeTruthy();
+    expect(shown.queryByRole("button", { name: /^Ask more/ })).toBeNull();
+    expect(session.agent.steer).not.toHaveBeenCalled();
+    act(() => fireEvent.click(shown.getByRole("button", { name: "Send now" })));
+    expect(session.agent.steer.mock.calls[0]?.[0]).toContain("Why?");
+  });
+
+  it("says why nothing can be asked while the session isn't running", async () => {
+    await open(running(), { stopped: true });
+    clickInLine(3);
+    cmdL();
+    expect(within(under("line 3")).getByText("Claude isn't running, so nothing can be asked.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /^Ask about/ })).toBeNull();
+  });
+});
+
+/** Asks about lines 2 and 3 and is answered. */
+async function answered(over: Partial<Props> = {}) {
+  const session = running();
+  const view = await open(session, over);
+  comment(4, "Why a brace?");
+  selectLines(2, 3);
+  cmdL();
+  ask("Why not round it?");
+  session.starts();
+  session.writes("The lines are whole.");
+  session.ends();
+  return { ...session, ...view };
+}
+
+describe("what was said of lines in a session's Review", () => {
+  it("leaves the draft comments and the viewed files alone", async () => {
+    const { send } = await answered();
+    const before = drafts();
+    expect(before).toHaveLength(1);
+    press("Escape");
+    expect(drafts()).toEqual(before);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole<HTMLInputElement>("checkbox", { checked: true })).toEqual([]);
+  });
+
+  it("becomes a draft comment with C, beside the others", async () => {
+    const { send } = await answered();
+    press("c");
+    noBox();
+    expect(drafts()).toHaveLength(2);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(send.mock.calls[0]?.[0]).toContain("`src/vat.ts:2–3`, on the code below: The lines are whole.");
+    expect(send.mock.calls[0]?.[0]).toContain("Why a brace?");
+  });
+
+  it("stays with its code when Claude has edited the file above it", async () => {
+    const { edit, agent } = await answered();
+    edit(vat(["// VAT", "// in öre"]));
+    await waitFor(() => expect(lineOver()).toBe("5"));
+    expect(within(under("lines 4–5")).getByText("The lines are whole.")).toBeTruthy();
+    expect(document.activeElement).toBe(under("lines 4–5"));
+    cmdL();
+    ask("Still so?");
+    expect(agent.send.mock.calls.at(-1)?.[0]).toContain("lines 4–5");
+    expect(within(under("lines 4–5")).getByText("Why not round it?")).toBeTruthy();
+  });
+
+  it("closes when its code is gone, and what was said stays in the chat", async () => {
+    const { edit, claude } = await answered();
+    edit(vat([], ["export const orderVat = sum;"]));
+    await waitFor(noBox);
+    expect(claude.getSnapshot().messages).toHaveLength(2);
+  });
+
+  it("comes back on the same lines after a restart, and isn't shown on the same code elsewhere", async () => {
+    const { kept } = await answered();
+    cleanup();
+    const { edit } = await open(running(kept()));
+    selectLines(2, 3);
+    cmdL();
+    expect(within(under()).getByText("The lines are whole.")).toBeTruthy();
+    press("Escape");
+    edit(vat([], [...CODE, ...CODE]));
+    await waitFor(() => expect(codeLine(8)).toBeTruthy());
+    selectLines(6, 7);
+    cmdL();
+    expect(within(under("lines 6–7")).queryByText("The lines are whole.")).toBeNull();
+  });
+
+  it("opens from the place in the chat, in a wider scope when this one hasn't the lines", async () => {
+    const { kept } = await answered();
+    cleanup();
+    const scopes: string[] = [];
+    const diff: Props["diff"] = async (_, scope) => {
+      scopes.push(scope);
+      return scope === "session" ? [vat(["// VAT"])] : [{ ...vat(), path: "src/other.ts" }];
+    };
+    const session = running(kept());
+    const asked = { asked: { path: "src/vat.ts", line: 2, end: 3, removed: false }, code: CODE.slice(1, 3).join("\n") };
+    const onAskShown = vi.fn();
+    render(
+      <SessionReview
+        claude={session.claude}
+        stopped={false}
+        sessionId="s"
+        link="link"
+        {...{ diff, ask: asked, onAskShown, onChat: vi.fn(), send: vi.fn(), mac: true }}
+        newer={async () => 0}
+        reviewed={async () => undefined}
+        lines={async () => []}
+        revert={async () => undefined}
+        open={async () => undefined}
+      />,
+    );
+    await waitFor(() => expect(within(under("lines 3–4")).getByText("The lines are whole.")).toBeTruthy());
+    expect(onAskShown).toHaveBeenCalled();
+    expect(scopes.at(-1)).toBe("session");
+    expect(document.activeElement).toBe(under("lines 3–4"));
+  });
+
+  it("says when the lines the chat asks for are in no scope", async () => {
+    const { again } = await open(running());
+    again({ ask: { asked: { path: "src/gone.ts", line: 7, removed: false }, code: "x" } });
+    await screen.findByText("The lines you asked about, src/gone.ts:7, aren't in these changes any more.");
+    noBox();
+  });
+});

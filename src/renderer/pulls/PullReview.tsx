@@ -1599,7 +1599,7 @@ function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: 
       ["X", "discard"],
       ["N", "next"],
     ],
-    selection: selectionKeys(mac),
+    selection: selectionKeys(mac, has.ask),
     line: [
       ["↵", "comment on the line"],
       ["⇧+arrows", "select"],

@@ -168,6 +168,7 @@ function chat(
       handoff={undefined}
       onReview={vi.fn()}
       onReviewPlan={vi.fn()}
+      onAsked={vi.fn()}
       onOpenHandoff={vi.fn()}
       askPhase={vi.fn()}
       onWriteHandoff={vi.fn()}

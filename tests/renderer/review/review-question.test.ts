@@ -11,6 +11,14 @@ describe("a question about lines", () => {
     expect(questionOf(text)).toEqual({ about, code: code.join("\n"), question: "Why?\n\n```\nx\n```" });
   });
 
+  it("says that it is only a question to a session that works on the code, which isn't among the words asked", () => {
+    const text = questionText("Why?", { path: "a.ts", line: 1, removed: false }, ["a"], true);
+    expect(text).toBe(
+      "About `a.ts`, line 1, which reads:\n\n```\na\n```\n\nThis is a question: answer it, and change nothing unless I ask you to.\n\nWhy?",
+    );
+    expect(questionOf(text).question).toBe("Why?");
+  });
+
   it("only names them without what they read, and takes a fence of yours for the question", () => {
     const text = questionText("```\nx\n```\n\nWhy?", { path: "a.ts", line: 1, removed: false });
     expect(text).toBe("About `a.ts`, line 1:\n\n```\nx\n```\n\nWhy?");

@@ -44,6 +44,7 @@ const chat: ChatSlot = (props) => (
     watchWaits={watchWaits}
     onWriteHandoff={() => undefined}
     onReviewPlan={() => undefined}
+    onAsked={() => undefined}
     onItsOwn={false}
     onStop={() => undefined}
   />

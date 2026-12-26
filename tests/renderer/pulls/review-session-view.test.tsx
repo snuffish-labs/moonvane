@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
-import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
+import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -17,6 +16,7 @@ import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
+import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // As the window does for every view.
@@ -109,70 +109,6 @@ const base = (id: number): Props => ({
   threads: async () => [],
   post: () => Promise.reject(new Error("No post")),
 });
-
-/** A review session's real client on a real hub, with what it said before; only its agent is a fake. */
-function running(before: UIMessage[] = []) {
-  const hub = new SessionHub({ context: { cwd: "/tmp/clone", sessionId: null, forkOf: null } });
-  if (before.length > 0) hub.reset({ cwd: "/tmp/clone", sessionId: "s", forkOf: null }, before);
-  const agent = {
-    isClosed: false,
-    sessionId: null,
-    send: vi.fn(),
-    steer: vi.fn(),
-    interrupt: vi.fn(async () => undefined),
-    stopTask: vi.fn(async () => undefined),
-    close: () => undefined,
-  };
-  hub.setAuth("subscription");
-  hub.attachAgent(agent);
-  const tab = new EventEmitter();
-  const socket: ReturnType<ConstructorParameters<typeof SessionClient>[0] & object> = {
-    readyState: 1,
-    send: (text) => void tab.emit("message", { data: text }),
-    close: () => undefined,
-    onopen: null,
-    onmessage: null,
-    onclose: null,
-    onerror: null,
-  };
-  const claude = new SessionClient(() => socket);
-  claude.open();
-  socket.onopen?.();
-  connectTab(hub, {
-    postMessage: (data) => socket.onmessage?.({ data }),
-    on: (event, fn) => tab.on(event, fn),
-    start: () => undefined,
-  });
-  const card = (kind: "approval") =>
-    act(() => hub.broadcast({ type: "card", card: { id: "c1", kind, tool: "Bash", detail: "npm test", rule: null } }));
-  const say = (...chunks: Record<string, unknown>[]) =>
-    act(() => {
-      for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);
-    });
-  let n = 0;
-  return {
-    claude,
-    agent,
-    say,
-    card,
-    /** Main tells the session of something, as of a push. */
-    told: (text: string) => act(() => hub.addContext({ append: vi.fn() }, text)),
-    /** What a restart would bring back. */
-    kept: () => [...claude.getSnapshot().messages],
-    starts: () => say({ type: "RUN_STARTED" }),
-    writes: (delta: string) => {
-      const messageId = `a${++n}`;
-      say(
-        { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
-        { type: "TEXT_MESSAGE_CONTENT", messageId, delta },
-      );
-    },
-    ends: () => {
-      say({ type: "TEXT_MESSAGE_END", messageId: `a${n}` }, { type: "RUN_FINISHED" });
-      act(() => hub.setBusy(false));
-    },
-  };
-}
 
 const review = (id: number) => screen.findByRole("region", { name: `Review !${id}` });
 

@@ -257,7 +257,7 @@ function AskedInReview({ about, code, question }: { about: Spot; code: string | 
   if (open) label = count === 1 ? "Hide the line" : "Hide the lines";
   return (
     <div className="kd-asked">
-      <AskedPlace about={about} />
+      <AskedPlace about={about} code={code} />
       <FoldedText text={question} />
       {code !== null && (
         <>

@@ -72,6 +72,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       handoff={undefined}
       onReview={vi.fn()}
       onReviewPlan={vi.fn()}
+      onAsked={vi.fn()}
       onOpenHandoff={vi.fn()}
       askPhase={vi.fn()}
       onWriteHandoff={vi.fn()}

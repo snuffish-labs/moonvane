@@ -16,7 +16,7 @@ import {
 import { groupTurns, type ToolCall, type Turn, toolInput, toolResults } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { type AskBoxProps, sameLines } from "../review/ask-lines.js";
+import type { AskBoxProps } from "../review/ask-lines.js";
 import { linesOf, type Spot } from "../review/comments.js";
 import { questionOf, questionText } from "../review/question.js";
 import type { SessionClient } from "../session/session-client.js";
@@ -28,7 +28,9 @@ type AskUnderProps = AskBoxProps & {
   /** The files the review shows, which a link can go to; null until they are read. */
   changed: ReadonlySet<string> | null;
   onGo: OpenFileHandler;
-  Suggested: AskedTurnProps["Suggested"];
+  Suggested?: AskedTurnProps["Suggested"];
+  /** In the review of a session that works on the code: goes to its chat, which the questions are turns of. */
+  onChat?: () => void;
 };
 
 /** The part of a turn that one question began: `cut` when another of yours came before Claude was done with it. */
@@ -59,6 +61,22 @@ function answerOf(asked: Asked | undefined, live: boolean): string | null {
   return last?.kind === "text" ? last.text.trim() : null;
 }
 
+/** What was asked about the box's lines and said to it, and what still waits. */
+function useAsked(claude: SessionClient, stopped: boolean | undefined, isAbout: AskBoxProps["isHere"]) {
+  const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
+  const isHere = (said: string) => {
+    const { about, code } = questionOf(said);
+    return about !== null && isAbout(about, code);
+  };
+  const all = groupTurns(messages);
+  const asked = askedIn(all, isHere);
+  const turns = asked.map((a) => a.turn);
+  const waiting = queue.filter((q) => isHere(q.text));
+  // Claude is at the last of them: the one its newest message belongs to.
+  const live = state.busy && !stopped && asked.at(-1)?.cut === false && isLast(all.at(-1), turns.at(-1));
+  return { state, turns, waiting, live, answer: waiting.length > 0 ? null : answerOf(asked.at(-1), live) };
+}
+
 /** Closed, or folded away with its file, the box would leave its focus on the page, where the review's keys don't work. */
 function useFocusBack(box: RefObject<HTMLElement | null>, refocus: () => void) {
   const leave = useRef(refocus);
@@ -75,25 +93,24 @@ function useFocusBack(box: RefObject<HTMLElement | null>, refocus: () => void) {
 const nameLines = (at: Spot) =>
   `${at.removed ? "Removed line" : "Line"}${at.end === undefined ? "" : "s"} ${linesOf(at)}`;
 
+/** What the box says of where it is: a pull request's review, or the review of a session that works on the code. */
+const WORDS = {
+  // The banner over a pull request's review says when its session has stopped.
+  pull: { place: "Files", note: "only you see it", reads: "branch", stopped: null },
+  session: {
+    place: "Review",
+    note: "a turn in this session's chat",
+    reads: "code",
+    stopped: "Claude isn't running, so nothing can be asked.",
+  },
+} as const;
+
 export function AskUnder(props: AskUnderProps) {
-  const { claude, stopped, at, code, onGo, text, onText, onWriting, takesFocus, asks, onDraft, onClose } = props;
-  const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
-  // Lines that read otherwise since, as after a push, are other lines, whatever their numbers. Until what they read is
-  // known, now or when they were asked about, the numbers say it.
+  const { claude, stopped, at, code, onGo, text, onText, onWriting, takesFocus, asks, onDraft, onClose, onChat } =
+    props;
+  const { state, turns, waiting, live, answer } = useAsked(claude, stopped, props.isHere);
   const now = code?.join("\n") ?? null;
-  const isHere = (said: string) => {
-    const { about, code: then } = questionOf(said);
-    return about !== null && sameLines(about, at) && (then === null || now === null || then === now);
-  };
-  const all = groupTurns(messages);
-  const asked = askedIn(all, isHere);
-  const turns = asked.map((a) => a.turn);
-  const waiting = queue.filter((q) => isHere(q.text));
-  const busy = state.busy && !stopped;
-  // Claude is at the last of them: the one its newest message belongs to.
-  const live = busy && asked.at(-1)?.cut === false && isLast(all.at(-1), turns.at(-1));
-  const answer = waiting.length > 0 ? null : answerOf(asked.at(-1), live);
-  // Nothing can be asked while Claude isn't running, which the banner over the review says.
+  // Nothing can be asked while Claude isn't running.
   const writing = props.writing && !stopped;
   const error = state.error ?? state.authError;
 
@@ -105,30 +122,32 @@ export function AskUnder(props: AskUnderProps) {
   }, [asks]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only what the lines read matters.
   useEffect(() => {
-    if (now !== null) props.onRead(now);
+    if (now !== null) props.onRead();
   }, [now]);
   useFocusBack(box, props.refocus);
 
   const send = () => {
     const question = text.trim();
     if (!question || stopped) return;
-    claude.sendChat(questionText(question, at, code));
+    claude.sendChat(questionText(question, at, code, onChat !== undefined));
     onText("");
     onWriting(false);
   };
+  // From an empty question ⌘L goes on to the session's chat.
+  const more = writing && text.trim() === "" && onChat ? onChat : () => onWriting(true);
   const onKeyDown = (e: KeyboardEvent) => {
-    const act = keyOf(e, { send, close: onClose, more: () => onWriting(true) });
+    const act = keyOf(e, { send, close: onClose, more });
     if (act) e.preventDefault();
     // The review's own letters (V, N, A) are typed in the question; its ⌘ keys still act.
     if (act || (typing(e.target) && !e.metaKey && !e.ctrlKey)) e.stopPropagation();
     act?.();
   };
 
-  const mac = isMac();
+  const words = WORDS[onChat ? "session" : "pull"];
   const lines = nameLines(at);
   return (
     <FileLinkContext.Provider value={onGo}>
-      <FilePlaceContext.Provider value="Files">
+      <FilePlaceContext.Provider value={words.place}>
         {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: the keys of the box, whatever in it has the focus. */}
         <section
           ref={box}
@@ -141,7 +160,7 @@ export function AskUnder(props: AskUnderProps) {
             <Spark size={12} />
             <b>Ask Claude</b>
             <span className="kd-ask-under-lines">{lines}</span>
-            <span className="kd-ask-note">only you see it</span>
+            <span className="kd-ask-note">{words.note}</span>
           </header>
           {turns.length > 0 && (
             <ol className="kd-ask-turns">
@@ -152,6 +171,7 @@ export function AskUnder(props: AskUnderProps) {
                   live={live && i === turns.length - 1}
                   changed={props.changed}
                   Suggested={props.Suggested}
+                  reads={words.reads}
                   here
                 />
               ))}
@@ -175,54 +195,72 @@ export function AskUnder(props: AskUnderProps) {
               {error}
             </p>
           )}
+          {stopped && words.stopped && <p className="kd-ask-note">{words.stopped}</p>}
           {writing && (
             <label className="kd-ask-box">
               <input
                 ref={input}
                 className="kd-ask-under-input"
                 aria-label={`Ask about ${at.path} ${lines.toLowerCase()}`}
-                placeholder="Ask about these lines…"
+                placeholder={at.end === undefined ? "Ask about this line…" : "Ask about these lines…"}
                 value={text}
                 onChange={(e) => onText(e.target.value)}
               />
               <Kbd keys="↵" />
             </label>
           )}
-          <span className="kd-ask-under-actions">
-            {answer !== null && (
-              // C is a letter of the question while one is written.
-              <Button
-                variant="secondary"
-                {...(writing ? {} : { kbd: "C" })}
-                data-ask-comment=""
-                onClick={() => onDraft(answer)}
-              >
-                Turn into comment
-              </Button>
-            )}
-            {!writing && (
-              <Button variant="secondary" kbd={modKey(mac, "L")} disabled={stopped} onClick={() => onWriting(true)}>
-                Ask more
-              </Button>
-            )}
-            {live && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  claude.send({ type: "interrupt" });
-                  box.current?.focus();
-                }}
-              >
-                Stop
-              </Button>
-            )}
-            <Button variant="quiet" kbd="Esc" onClick={onClose}>
-              Dismiss
-            </Button>
-          </span>
+          <Actions
+            onDraft={answer === null ? null : () => onDraft(answer)}
+            onMore={() => onWriting(true)}
+            waits={waiting.length > 0}
+            onStop={() => {
+              claude.send({ type: "interrupt" });
+              box.current?.focus();
+            }}
+            {...{ live, writing, stopped, onClose }}
+          />
         </section>
       </FilePlaceContext.Provider>
     </FileLinkContext.Provider>
+  );
+}
+
+/** What can be done with what was said. */
+function Actions(props: {
+  /** Null without an answer to make a comment of. */
+  onDraft: (() => void) | null;
+  onMore: () => void;
+  /** A question waits for its turn: board `AQ-waits` offers no other. */
+  waits: boolean;
+  onStop: () => void;
+  onClose: () => void;
+  live: boolean;
+  writing: boolean;
+  stopped: boolean | undefined;
+}) {
+  const { onDraft, onMore, waits, onStop, onClose, live, writing, stopped } = props;
+  return (
+    <span className="kd-ask-under-actions">
+      {onDraft && (
+        // C is a letter of the question while one is written.
+        <Button variant="secondary" {...(writing ? {} : { kbd: "C" })} data-ask-comment="" onClick={onDraft}>
+          Turn into comment
+        </Button>
+      )}
+      {!writing && !waits && (
+        <Button variant="secondary" kbd={modKey(isMac(), "L")} disabled={stopped} onClick={onMore}>
+          Ask more
+        </Button>
+      )}
+      {live && (
+        <Button variant="secondary" onClick={onStop}>
+          Stop
+        </Button>
+      )}
+      <Button variant="quiet" kbd="Esc" onClick={onClose}>
+        Dismiss
+      </Button>
+    </span>
   );
 }
 
@@ -265,7 +303,7 @@ function readsOf(turns: readonly Turn[], cwd: string | null): Map<string, Read> 
   return new Map(reads.map((r) => [`${r.path}:${r.line}`, r]));
 }
 
-/** What Claude read for these turns, as links to the lines in Files. */
+/** What Claude read for these turns, as links to the lines in the review. */
 function FilesRead(props: { turns: readonly Turn[]; cwd: string | null; changed: ReadonlySet<string> | null }) {
   const { turns, cwd, changed } = props;
   const read = readsOf(turns, cwd);
@@ -276,7 +314,7 @@ function FilesRead(props: { turns: readonly Turn[]; cwd: string | null; changed:
         <span>Read</span>
         {[...read].map(([key, { path, line }]) => {
           const name = `${nameOf(path)}${line === null ? "" : `:${line}`}`;
-          // Files shows only what the pull request changes, so there is no way to another file from here.
+          // The review shows only the files that changed, so there is no way to another one from here.
           if (!changed?.has(path))
             return (
               <span key={key} title={path}>

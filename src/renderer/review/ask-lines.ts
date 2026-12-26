@@ -8,23 +8,63 @@ import { type DraftComment, lastLine, type Spot } from "./comments.js";
 
 type LinesAt = (from: number, to: number) => string[] | null;
 
+/** The numbers and words of a file's lines on one side, as its hunks have them. */
+const sideOf = (file: FileDiff | undefined, removed: boolean): Map<number, string> =>
+  new Map(
+    (file?.hunks ?? [])
+      .flatMap((h) => h.lines)
+      .flatMap((l) => {
+        const no = removed ? l.old : l.new;
+        return no === undefined ? [] : [[no, l.text] as const];
+      }),
+  );
+
 /** What the lines read; null where the diff doesn't hold them all. */
 function codeAt(at: Spot, files: readonly FileDiff[], linesAt: LinesAt): string[] | null {
   if (!at.removed) return linesAt(at.line, lastLine(at));
-  const file = files.find((f) => f.path === at.path);
-  const old = (file?.hunks ?? [])
-    .flatMap((h) => h.lines)
-    .filter((l) => l.old !== undefined && l.old >= at.line && l.old <= lastLine(at));
-  return old.length === lastLine(at) - at.line + 1 ? old.map((l) => l.text) : null;
+  const side = sideOf(
+    files.find((f) => f.path === at.path),
+    true,
+  );
+  const old = Array.from({ length: lastLine(at) - at.line + 1 }, (_, i) => side.get(at.line + i));
+  return old.every((text) => text !== undefined) ? old : null;
 }
 
-export const sameLines = (a: Spot, b: Spot) =>
+/**
+ * `about` where its code, `then`, stands in the file now: the nearest place that reads so, as when Claude edited the
+ * file above it. `known` is one the diff may not hold; null when there is none.
+ */
+export function standsAt(file: FileDiff | undefined, about: Spot, then: string, known?: number): Spot | null {
+  const side = sideOf(file, about.removed);
+  const code = then.split("\n");
+  const places = [...side.keys()].filter((line) => code.every((text, i) => side.get(line + i) === text));
+  if (known !== undefined) places.unshift(known);
+  const [first, ...more] = places;
+  if (first === undefined) return null;
+  const away = (line: number) => Math.abs(line - about.line);
+  const line = more.reduce((best, at) => (away(at) < away(best) ? at : best), first);
+  return { ...about, line, ...(about.end !== undefined && { end: about.end + line - about.line }) };
+}
+
+/**
+ * Whether a question about `about`, whose lines read `then` when it was asked, is about the lines at `at`, which read
+ * `now`. Lines that read otherwise are other ones, whatever their numbers. Until both are known, the numbers say it.
+ */
+function isAbout(about: Spot, then: string | null, at: Spot, now: string | null, file: FileDiff | undefined): boolean {
+  if (sameLines(about, at)) return then === null || now === null || then === now;
+  if (about.path !== at.path || about.removed !== at.removed || then === null || then !== now) return false;
+  return standsAt(file, about, then, at.line)?.line === at.line;
+}
+
+const sameLines = (a: Spot, b: Spot) =>
   a.path === b.path && a.removed === b.removed && a.line === b.line && lastLine(a) === lastLine(b);
 
 /** What the box under the lines is given, and tells. */
 export type AskBoxProps = {
   at: Spot;
   code: string[] | null;
+  /** Whether a question about these lines, which read that when it was asked, is one about the box's. */
+  isHere: (about: Spot, then: string | null) => boolean;
   text: string;
   onText: (text: string) => void;
   /** Whether the question's box shows: when it opens, and for each one more. */
@@ -35,8 +75,8 @@ export type AskBoxProps = {
   /** Makes Claude's answer a draft comment on the lines. */
   onDraft: (answer: string) => void;
   onClose: () => void;
-  /** Told what the lines read, once the diff holds them. */
-  onRead: (code: string) => void;
+  /** Told once the diff holds the lines, and when they read otherwise. */
+  onRead: () => void;
   /** Gives the review the focus the box had as it goes. */
   refocus: () => void;
 };
@@ -57,18 +97,72 @@ export function useAskLines(props: {
   const [asks, setAsks] = useState(0);
   const focused = useRef(0);
   // What the lines read when the box opened; null until the diff holds them all.
-  const read = useRef<string | null>(null);
+  const read = useRef<string[] | null>(null);
   const write = (on: boolean) => {
     setWriting(on);
     setAsks((n) => n + 1);
   };
+  /** The box, under the last line it is about. */
+  const under = (spot: Spot, linesAt: LinesAt): ReactNode => {
+    if (!box || !at || !sameLines({ path: at.path, line: lastLine(at), removed: at.removed }, spot)) return null;
+    const code = codeAt(at, files, linesAt);
+    const now = code?.join("\n") ?? null;
+    return box({
+      at,
+      code,
+      isHere: (about, then) =>
+        isAbout(
+          about,
+          then,
+          at,
+          now,
+          files.find((f) => f.path === at.path),
+        ),
+      text,
+      onText: setText,
+      writing,
+      onWriting: write,
+      takesFocus: () => {
+        const due = focused.current !== asks;
+        focused.current = asks;
+        return due;
+      },
+      asks,
+      onDraft: (answer) => {
+        setAt(null);
+        onDraft({ ...at, text: answer, ...(code && { before: code }) });
+      },
+      onClose: () => setAt(null),
+      onRead: () => {
+        // A push or an edit put other code at these numbers, which nobody picked.
+        if (read.current !== null && read.current.join("\n") !== now) setAt(null);
+        read.current = code;
+      },
+      refocus,
+    });
+  };
   return {
     at,
+    /** The lines asked about and what they read, to find them again in another read of the file; null with none. */
+    asked: () => (at && read.current ? { ...at, before: read.current } : null),
+    isAt: (lines: Spot) => at !== null && sameLines(at, lines),
+    /** They stand elsewhere in the file now. */
+    moveTo: ({ path, line, end, removed }: Spot) => {
+      setAt({ path, line, removed, ...(end !== undefined && { end }) });
+      // Drawn anew under another line, it takes back the focus it had.
+      if (document.activeElement?.closest(".kd-ask-under")) setAsks((n) => n + 1);
+    },
     open: (lines: Spot) => {
       window.getSelection()?.removeAllRanges();
       read.current = null;
       setAt(lines);
       write(true);
+    },
+    /** Opens it on what was said of lines that read `code` then; it closes again when they turn out to read otherwise. */
+    openAgain: (lines: Spot, code: string | null) => {
+      read.current = code?.split("\n") ?? null;
+      setAt(lines);
+      write(false);
     },
     /** C in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
     onKey: (e: KeyboardEvent): boolean => {
@@ -79,34 +173,8 @@ export function useAskLines(props: {
       under.querySelector<HTMLElement>("[data-ask-comment]")?.click();
       return true;
     },
-    /** The box, under the last line it is about. */
-    under: (spot: Spot, linesAt: LinesAt): ReactNode => {
-      if (!box || !at || !sameLines({ path: at.path, line: lastLine(at), removed: at.removed }, spot)) return null;
-      return box({
-        at,
-        code: codeAt(at, files, linesAt),
-        text,
-        onText: setText,
-        writing,
-        onWriting: write,
-        takesFocus: () => {
-          const due = focused.current !== asks;
-          focused.current = asks;
-          return due;
-        },
-        asks,
-        onDraft: (answer) => {
-          setAt(null);
-          onDraft({ ...at, text: answer });
-        },
-        onClose: () => setAt(null),
-        onRead: (now) => {
-          // A push put other code at these numbers, which nobody picked.
-          if (read.current !== null && read.current !== now) setAt(null);
-          read.current = now;
-        },
-        refocus,
-      });
-    },
+    /** What a file's diff takes while it is asked about: the lines to mark, and the box under them. */
+    onFile: (path: string) => (at?.path === path ? { asked: at, notesAt: under, keepDrawn: true } : {}),
+    under,
   };
 }

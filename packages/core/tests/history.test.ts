@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
+import { JUST_ASKING } from "../src/asked-lines.js";
 import {
   findInTranscript,
   folderHistory,
@@ -268,6 +269,9 @@ describe("history.ts", () => {
       "Why did it go?",
     );
     expect(await sessionTitle(ID, "/a", about(`${whole.slice(0, 60)}…`))).toBe("A question about vat.ts 25–27");
+    const asking = `${whole.slice(0, -"Why round down?".length)}${JUST_ASKING}  `;
+    expect(await sessionTitle(ID, "/a", about(`${asking}Why round down?`))).toBe("Why round down?");
+    expect(await sessionTitle(ID, "/a", about(`${asking.slice(0, -20)}…`))).toBe("A question about vat.ts 25–27");
     expect(await sessionTitle(ID, "/a", about("About the VAT, line 3: why?"))).toBe("About the VAT, line 3: why?");
     const named = { sessionId: ID, customTitle: "About `vat.ts`, line 3: rounding", summary: "x", lastModified: 1 };
     expect(await sessionTitle(ID, "/a", async () => named)).toBe("About `vat.ts`, line 3: rounding");
