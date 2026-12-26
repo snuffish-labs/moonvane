@@ -323,21 +323,29 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
 }
 
 /**
- * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group; a
- * group left empty goes.
+ * The groups with only the rows whose name or keys fuzzy-match `query` (see fuzzyScore), best first in each group and
+ * under its `sub` heading; what is left empty goes.
  */
 export function findShortcuts(groups: readonly ShortcutGroup[], query: string): ShortcutGroup[] {
   if (!query.trim()) return [...groups];
+  const matches = (rows: Shortcut[]) =>
+    rows
+      .flatMap((r) => {
+        const score = fuzzyScore(query, [r.name, r.keys]);
+        return score === null ? [] : [{ r, score }];
+      })
+      .sort((a, b) => b.score - a.score)
+      .map(({ r }) => r);
   return groups
-    .map(({ sub: _, ...g }) => ({
-      ...g,
-      rows: g.rows
-        .flatMap((r) => {
-          const score = fuzzyScore(query, [r.name, r.keys]);
-          return score === null ? [] : [{ r, score }];
-        })
-        .sort((a, b) => b.score - a.score)
-        .map(({ r }) => r),
-    }))
+    .map(({ sub, ...g }) => {
+      if (!sub) return { ...g, rows: matches(g.rows) };
+      const own = matches(g.rows.slice(0, sub.from));
+      const rest = matches(g.rows.slice(sub.from));
+      return {
+        ...g,
+        rows: [...own, ...rest],
+        ...(rest.length > 0 && { sub: { title: sub.title, from: own.length } }),
+      };
+    })
     .filter((g) => g.rows.length > 0);
 }

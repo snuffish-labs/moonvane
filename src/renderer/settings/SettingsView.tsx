@@ -864,9 +864,19 @@ function ProjectRows({
 }
 
 function Shortcuts({ groups }: { groups: ShortcutGroup[] }) {
+  const sections = groups
+    .flatMap(({ title, rows, sub }) =>
+      sub
+        ? [
+            { title, rows: rows.slice(0, sub.from) },
+            { title: `${title}, ${sub.title}`, rows: rows.slice(sub.from) },
+          ]
+        : [{ title, rows }],
+    )
+    .filter((g) => g.rows.length > 0);
   return (
     <>
-      {groups.map((g) => (
+      {sections.map((g) => (
         <div key={g.title} className="kd-settings-group">
           <h2 className="kd-settings-caps">{g.title}</h2>
           <dl className="kd-settings-rows" aria-label={g.title}>
