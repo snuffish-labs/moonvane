@@ -2012,6 +2012,10 @@ function App({ views }: { views: SessionViews }) {
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
+  const needsSessionName = (id: string) => {
+    const p = plans.get(id);
+    return p ? (p.title ?? p.file) : sessionName(id);
+  };
   const outbox = useOutbox(
     {
       hold: (item, a) =>
@@ -2024,7 +2028,7 @@ function App({ views }: { views: SessionViews }) {
       undo: (cardId) => bridge().needsYou.undo(cardId),
     },
     queue.sending,
-    sessionName,
+    needsSessionName,
     setNotice,
   );
   const next = (outside?: { id: string | null }) => {
@@ -2210,7 +2214,8 @@ function App({ views }: { views: SessionViews }) {
   const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
   // What follows a phase's end (HO4b), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
-  phaseNext.current = (next) => afterPhase(next, { views, handOff, started, notice: setNotice });
+  phaseNext.current = (next) =>
+    afterPhase(next, { views, handOff, started, notice: setNotice, viewing: (id) => session === id });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
   const handoffAt = useHandoffAt(plan !== null, setNotice);
@@ -2296,6 +2301,10 @@ function App({ views }: { views: SessionViews }) {
         throw err;
       }
     },
+    acknowledgePlan: (id) =>
+      void bridge()
+        .look(id)
+        .catch((err: unknown) => setNotice(`Couldn't note which session you look at: ${errorText(err)}`)),
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
     archive: rowActions.archive,
     archiveNow: (id) => {
@@ -2608,7 +2617,7 @@ function App({ views }: { views: SessionViews }) {
                     .then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
                 }}
                 covered={overlay !== null}
-                sessionName={sessionName}
+                sessionName={needsSessionName}
                 inPlan={(id) => plans.has(id)}
                 onHandOff={(id) => handOff.start(id)}
                 onNewSession={() => openHome()}
