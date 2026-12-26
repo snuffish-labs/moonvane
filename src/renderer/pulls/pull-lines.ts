@@ -71,7 +71,7 @@ function listKey(
   // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
   const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
   if (e.key !== "Enter" || !onRow) return null;
-  return at?.together ? "together" : at?.pull ? "review" : null;
+  return at?.together ? "together" : at?.pull ? "review" : at ? "unfold" : null;
 }
 
 /** What L and H do on a line: open a row and close it, then fold its group. `opened`: null beside the list too. */

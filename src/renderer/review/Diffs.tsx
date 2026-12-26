@@ -123,8 +123,10 @@ export function Diffs(props: {
   narrowed?: boolean;
   /** Told the path of a file ⌘F goes into, where the review folds hunks of its own. */
   onReveal?: (path: string) => void;
+  /** Whether there are comments/threads/drafts outside the ruler marks (e.g. PR/file-level threads or replies). */
+  hasNotes?: boolean;
 }) {
-  const { of, writing, notes, file, above, narrowed = false, onReveal } = props;
+  const { of, writing, notes, file, above, narrowed = false, onReveal, hasNotes } = props;
   const { files, viewed, draw, inView, views } = of;
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
   const opened = (f: FileDiff) => {
@@ -158,7 +160,7 @@ export function Diffs(props: {
         ))}
         {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} />}
       </section>
-      <FindInDiffs of={of} noted={notes.length > 0} narrowed={narrowed} onReveal={onReveal} />
+      <FindInDiffs of={of} noted={hasNotes ?? notes.length > 0} narrowed={narrowed} onReveal={onReveal} />
     </WithRuler>
   );
 }

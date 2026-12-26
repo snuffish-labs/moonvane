@@ -24,6 +24,16 @@ and the others show one state each, at 1440×900 in both themes. Some also come 
 whole sidebar where the app folds it) and `-ultrawide`. `PL-find-none`, `PL-first`, `PL-empty`, `PL-failed` and `PL-out`
 show no list, so they are still those of
 [the canvas before it](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw).
+`PL-list`, `PL-own` and `PL-folds` were taken from the build on 2026-12-25, after the picks of
+[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the counts on the tabs with their key, the keys at the foot
+that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
+boards on those three.
+
+`F-Author` was taken from the build on 2026-12-25, after the picks of
+[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
+raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
+*Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
+boards, which are older.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and

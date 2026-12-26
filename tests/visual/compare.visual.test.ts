@@ -2444,7 +2444,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).click();
       await p.getByRole("button", { name: "5 dependency updates" }).click();
-      await p.getByRole("button", { name: /^Review 4 together/ }).waitFor();
+      await p
+        .locator(".kd-list")
+        .getByRole("button", { name: /^Review 4 together/ })
+        .waitFor();
     },
     data: listData,
   },
@@ -2846,6 +2849,14 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Work through comments" }).click();
       await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      // The cards and the reviewers stand out on the page (#1730's D10).
+      const ground = (of: string) =>
+        p
+          .locator(of)
+          .first()
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
+      expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
     data: {
       past,
