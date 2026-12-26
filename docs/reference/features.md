@@ -33,7 +33,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| The conversation in two sides | Your words stand at the left and what Claude did at the right, one row per turn. | Any session in the sidebar. | G G top · G E end | |
+| The conversation in two sides | Your words stand at the left and what Claude did at the right, one row per turn. | Any session in the sidebar. | | |
 | What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
 | Slash commands | Lists Claude Code's commands and your skills as you type. | / at the start of the message box. | / | |

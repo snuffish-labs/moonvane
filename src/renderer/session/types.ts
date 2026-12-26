@@ -3,6 +3,7 @@
 import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
+import { modKey } from "../keys.js";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
@@ -107,7 +108,6 @@ export type SessionState = {
 
 /** One row in MoonVane's `?` shortcuts sheet. */
 export interface SessionShortcut {
-  group: string;
   name: string;
   keys: string;
 }
@@ -116,14 +116,10 @@ export interface SessionShortcut {
 export function sessionShortcuts(
   mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
 ): SessionShortcut[] {
-  const mod = mac ? "⌘" : "Ctrl+";
   return [
-    { group: "Chat", name: "Scroll the chat to the top", keys: "G G" },
-    { group: "Chat", name: "Scroll the chat to the end", keys: "G E" },
-    { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
-    { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
-    { group: "Surface", name: "Send surface reply", keys: `${mod}↵` },
-    { group: "Surface", name: "Leave comment or edit mode", keys: "Esc" },
-    { group: "App", name: "Leave the text field (unfocus it)", keys: "Esc Esc" },
+    { name: "Pick option 1–9", keys: "1–9" },
+    { name: "Accept recommended option", keys: "⇧R" },
+    { name: "Send surface reply", keys: modKey(mac, "↵") },
+    { name: "Leave comment or edit mode", keys: "Esc" },
   ];
 }

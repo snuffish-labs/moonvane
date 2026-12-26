@@ -16,11 +16,11 @@ const NAMES: Record<keyof KeyMap, string> = { leader: "the leader", hints: "hint
 const HELD: Record<string, string> = {
   j: "J / K, which move through lists and cards",
   k: "J / K, which move through lists and cards",
-  g: "gg / G and vc's G G, G E and G S",
+  g: "gg / G (first or last row)",
   h: "h and l between panes",
-  l: "h and l between panes, and vc's L (the Live pane)",
+  l: "h and l between panes, and L (open a row or step in)",
   "?": "? (keyboard shortcuts)",
-  s: "Needs you's S (skip) and vc's S (the screen sheet)",
+  s: "Needs you's S (skip)",
   u: "Needs you's U (undo)",
   o: "Needs you's O (a failed build's log)",
   "/": "Needs you's / (the filters)",
@@ -28,8 +28,8 @@ const HELD: Record<string, string> = {
   v: "Review's V (viewed)",
   "[": "Review's [ ] (files)",
   "]": "Review's [ ] (files)",
-  z: "vc's Z (maximize the screen)",
-  i: "vc's I (the inbox list)",
+  z: "Review's zc / zo (fold or open a change) and ⇧Z (zen mode)",
+  i: "DevOps' I (edit a work item's text)",
   ...Object.fromEntries([..."123456789"].map((d) => [d, "1–9 (a question's option)"])),
 };
 
