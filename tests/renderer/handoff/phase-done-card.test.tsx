@@ -141,4 +141,24 @@ describe("the Phase done card", () => {
     expect(write.textContent).toBe("Write the handoffCtrl↵");
     expect(document.body.textContent).not.toContain("⌘");
   });
+
+  it("ignores wrong or shifted modifiers on Enter", () => {
+    const onWrite = vi.fn();
+    render(
+      <PhaseDoneCard
+        done={done}
+        now={NOW}
+        mac={true}
+        onWrite={onWrite}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    const keep = screen.getByRole("button", { name: "Keep going here" });
+    fireEvent.keyDown(keep, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(keep, { key: "Enter", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(keep, { key: "Enter", metaKey: true, altKey: true });
+    expect(onWrite).not.toHaveBeenCalled();
+  });
 });

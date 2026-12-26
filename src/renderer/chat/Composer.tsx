@@ -166,8 +166,15 @@ function Hint({ shell, bare, files }: { shell: boolean; bare: boolean; files: bo
 const carries = ({ attachments, notes, files }: ComposerProps) =>
   attachments.length > 0 || Boolean(notes?.notes.length) || Boolean(files?.files.length);
 
+/** True when a drop carries only folders, which belong to FolderDrop rather than file attachments. */
+function isDirectoryDrop(dt: DataTransfer): boolean {
+  const items = Array.from(dt.items ?? []).filter((item) => item.kind === "file");
+  return items.length > 0 && items.every((item) => item.webkitGetAsEntry?.()?.isDirectory === true);
+}
+
 /** Pasted, dropped or picked files: images wait as pictures, the rest by their paths, where the box takes files. */
 function attachAll(props: ComposerProps, list: FileList | readonly File[] | null | undefined): boolean {
+  if (props.disabled) return false;
   const all = Array.from(list ?? []);
   const images = all.filter(isImage);
   const others = props.files ? all.filter((f) => !isImage(f)) : [];
@@ -177,13 +184,27 @@ function attachAll(props: ComposerProps, list: FileList | readonly File[] | null
 }
 
 /** Attach files in the foot: the system's file picker, for one file or several. */
-function AttachButton(props: ComposerProps & { disabled: boolean }) {
+function AttachButton(props: ComposerProps & { disabled: boolean; iconOnly?: boolean }) {
   const picker = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button variant="quiet" disabled={props.disabled} onClick={() => picker.current?.click()}>
-        Attach files
-      </Button>
+      {props.iconOnly ? (
+        <Button
+          variant="quiet"
+          aria-label="Attach files"
+          title="Attach files"
+          disabled={props.disabled}
+          onClick={() => picker.current?.click()}
+        >
+          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-composer-attach-icon">
+            <path d="M13.5 7.2 7.6 13a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3L6 11.2a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" />
+          </svg>
+        </Button>
+      ) : (
+        <Button variant="quiet" disabled={props.disabled} onClick={() => picker.current?.click()}>
+          Attach files
+        </Button>
+      )}
       <input
         ref={picker}
         type="file"
@@ -263,15 +284,14 @@ function Foot(props: {
 }) {
   return (
     <div className="kd-composer-foot">
-      {props.tools ??
-        (props.attach ? (
-          <div className="kd-composer-lead">
-            {props.attach}
-            {props.hint}
-          </div>
-        ) : (
-          props.hint
-        ))}
+      {props.attach || props.tools ? (
+        <div className="kd-composer-lead">
+          {props.attach}
+          {props.tools ?? props.hint}
+        </div>
+      ) : (
+        props.hint
+      )}
       <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
@@ -400,6 +420,7 @@ export function Composer(props: ComposerProps) {
     if (attachAll(props, e.clipboardData.files) && !text) e.preventDefault();
   };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (disabled || isDirectoryDrop(e.dataTransfer)) return;
     if (attachAll(props, e.dataTransfer.files)) e.preventDefault();
   };
 
@@ -474,7 +495,7 @@ export function Composer(props: ComposerProps) {
         {!bare && <Attachments {...props} />}
         <Foot
           tools={props.tools}
-          attach={props.files && <AttachButton {...props} disabled={disabled} />}
+          attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
           hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} />}
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}

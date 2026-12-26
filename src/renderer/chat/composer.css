@@ -242,15 +242,24 @@
   line-height: var(--leading-base);
 }
 
-/* Attach files, then the hints. */
+/* Attach files, then the hints or Home's tools. */
 .kd-composer-lead {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
 .kd-composer-lead > .kd-button {
   flex: none;
+}
+.kd-composer-attach-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-3);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 /*
  * Beside the button the hints would keep a word to a line, and their height would push Send out of a short chat.

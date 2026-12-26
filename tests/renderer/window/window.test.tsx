@@ -570,6 +570,112 @@ describe("the window", () => {
     box.remove();
   });
 
+  it("suppresses window shortcuts, ?, ⇧⌘E, and ⌥⌘N while a dialog sheet is open, while allowing ⌘K only outside it", () => {
+    const onShortcuts = vi.fn();
+    const onPalette = vi.fn();
+    const onRename = vi.fn();
+    const onMarkDone = vi.fn();
+    const onArchive = vi.fn();
+    const go = vi.fn();
+    const actions = rowActions();
+    win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), onShortcuts, onPalette, onRename, onArchive, {
+      onMarkDone,
+      rowActions: actions,
+    });
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    const field = document.createElement("button");
+    sheet.append(field);
+    document.body.append(sheet);
+    fireEvent.keyDown(field, { key: "k", metaKey: true });
+    expect(onPalette).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "0", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "r", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "d", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "E", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true, altKey: true });
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(go).not.toHaveBeenCalled();
+    expect(onRename).not.toHaveBeenCalled();
+    expect(onMarkDone).not.toHaveBeenCalled();
+    expect(onArchive).not.toHaveBeenCalled();
+    expect(actions.backToCli).not.toHaveBeenCalled();
+    expect(actions.newIn).not.toHaveBeenCalled();
+    expect(onShortcuts).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+    sheet.remove();
+    expect(onPalette).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus on a Coordinator tab when route.session.page.tab changes from the tablist, and moves it otherwise", () => {
+    const base: Parameters<typeof Window>[0] = {
+      pullsCrumb: null,
+      zen: null,
+      mac: true,
+      rows: oneRowEach([entry("a", "kladler")]),
+      waiting: 0,
+      pulls: 0,
+      work: 0,
+      workStatus: "",
+      workCrumb: null,
+      pullsStatus: null,
+      go: vi.fn(),
+      onNext: vi.fn(),
+      onNew: vi.fn(),
+      onShortcuts: vi.fn(),
+      onPalette: vi.fn(),
+      onRename: vi.fn(),
+      onMarkDone: vi.fn(),
+      onArchive: vi.fn(),
+      onHandOff: vi.fn(),
+      onPanes: vi.fn(),
+      rowActions: rowActions(),
+      route: onSession("a"),
+      behind: onSession("a"),
+      meters: null,
+      setup: null,
+      banner: null,
+      onPick: vi.fn(),
+      onTheme: vi.fn(),
+      onSettings: vi.fn(),
+      onTour: vi.fn(),
+      tourCrumb: "",
+      onFeedback: vi.fn(),
+      onDropFolder: vi.fn(),
+      notice: null,
+      onNotice: vi.fn(),
+      vim: VIM,
+      messages: [],
+      children: (
+        <div>
+          <button type="button" role="tab" aria-selected="true">
+            Notes
+          </button>
+          <button type="button" data-view-focus="">
+            Target
+          </button>
+        </div>
+      ),
+    };
+    const withTab = (tab: "Notes" | "Rules") => ({
+      ...base,
+      route: {
+        ...onSession("a"),
+        session: { ...onSession("a").session, page: { ...onSession("a").session.page, tab } },
+      },
+    });
+    const { rerender } = render(<Window {...withTab("Rules")} />);
+    const tab = screen.getByRole("tab", { name: "Notes" });
+    tab.focus();
+    rerender(<Window {...withTab("Notes")} />);
+    expect(document.activeElement).toBe(tab);
+    tab.blur();
+    expect(document.activeElement).toBe(document.body);
+    rerender(<Window {...withTab("Rules")} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Target" }));
+  });
+
   it("selects a session by clicking its row", () => {
     const onPick = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.click(screen.getByText("dotfiles"));
@@ -1246,6 +1352,27 @@ describe("the Space leader", () => {
     expect(panel()).toBeNull();
   });
 
+  it("leaves Space to menus, menu items, and listboxes", () => {
+    leaderWin(
+      <>
+        <div role="menu">
+          <button type="button" role="menuitem">
+            Open
+          </button>
+        </div>
+        <div role="listbox" aria-label="Items">
+          <div role="option" tabIndex={0} aria-selected="false">
+            First
+          </div>
+        </div>
+      </>,
+    );
+    for (const at of [screen.getByRole("menuitem", { name: "Open" }), screen.getByRole("option", { name: "First" })]) {
+      expect(press(" ", at)).toBe(true);
+      expect(panel()).toBeNull();
+    }
+  });
+
   it("closes when the window loses focus, so the first key back isn't the leader's", () => {
     const props = leaderWin(null);
     press(" ", screen.getByRole("main"));
@@ -1465,6 +1592,30 @@ describe("hints", () => {
     );
     press("f", screen.getByRole("main"));
     expect(labels()).toEqual(["a"]);
+  });
+
+  it("skips aria-hidden controls and stays closed on defaultPrevented or when a menu is open", () => {
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <button type="button">visible</button>
+        <div aria-hidden="true">
+          <button type="button">ghost</button>
+        </div>
+      </div>,
+    );
+    const canceled = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true });
+    canceled.preventDefault();
+    screen.getByRole("main").dispatchEvent(canceled);
+    expect(labels()).toEqual([]);
+    press("f", screen.getByRole("main"));
+    expect(labels()).toEqual(["a"]);
+    press("Escape");
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    press("f", screen.getByRole("main"));
+    menu.remove();
+    expect(labels()).toEqual([]);
   });
 
   it("labels the whole window without a sheet, and a session row's label picks it", () => {
@@ -1700,6 +1851,37 @@ describe("the command line", () => {
     expect(rows()).toEqual([":session kladler-old"]);
     key("Enter");
     expect(props.onPick).toHaveBeenCalledWith("c");
+  });
+
+  it("stays closed on defaultPrevented or when a menu or dialog is open, and SortMenu stops non-modifier keys", async () => {
+    lineWin();
+    const canceled = new KeyboardEvent("keydown", { key: ":", bubbles: true, cancelable: true });
+    canceled.preventDefault();
+    screen.getByRole("main").dispatchEvent(canceled);
+    expect(line()).toBeNull();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    menu.remove();
+    expect(line()).toBeNull();
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    sheet.remove();
+    expect(line()).toBeNull();
+
+    // SortMenu stops non-modifier keys while letting modifier shortcuts bubble.
+    fireEvent.click(screen.getByRole("button", { name: "Sort workspaces" }));
+    const sortMenu = await screen.findByRole("menu", { name: "Sort workspaces" });
+    const seen = vi.fn();
+    const onSeen = (e: KeyboardEvent) => seen(e.key);
+    document.addEventListener("keydown", onSeen);
+    fireEvent.keyDown(sortMenu, { key: "j" });
+    fireEvent.keyDown(sortMenu, { key: "k", ctrlKey: true });
+    document.removeEventListener("keydown", onSeen);
+    expect(seen.mock.calls).toEqual([["k"]]);
   });
 
   it("says why on ↵ when nothing runs, and Esc closes without running", () => {
@@ -2760,12 +2942,27 @@ describe("the sidebar's workspaces", () => {
     it("draws a group's tabs with the shown one selected, and no outline or divider for its one pane", () => {
       stage("a");
       const tabs = screen.getAllByRole("tab");
-      expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
-        ["kladler", "true"],
-        ["dotfiles", "false"],
+      expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected"), t.getAttribute("tabindex")])).toEqual([
+        ["kladler", "true", "0"],
+        ["dotfiles", "false", "-1"],
       ]);
       expect(screen.getByRole("region").hasAttribute("data-focused")).toBe(false);
       expect(screen.queryByRole("separator")).toBeNull();
+    });
+
+    it("moves between pane tabs with ArrowRight, ArrowLeft, Home, and End", () => {
+      const { onSelect } = stage("a");
+      const tabs = screen.getAllByRole("tab");
+      tabs[0]?.focus();
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowRight" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
+      expect(document.activeElement).toBe(tabs[1]);
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "End" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "Home" });
+      expect(onSelect).toHaveBeenLastCalledWith("a");
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowLeft" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
     });
 
     it("moves a divider a twentieth with the arrow keys along its split, and only those", () => {
@@ -2891,7 +3088,7 @@ describe("the sidebar's workspaces", () => {
     it("shows the pane keys in the status bar while a workspace's panes show", () => {
       paneWin("c");
       expect(screen.getByRole("contentinfo").textContent).toContain(
-        "Spacewpane keysIn the list:vstplace beside, below, as a tab",
+        "SpaceWpane keysIn the list:VSTplace beside, below, as a tab",
       );
       cleanup();
       paneWin("e");

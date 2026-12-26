@@ -24,9 +24,8 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
-import { foldOf } from "./lead.js";
 import type { NextStep } from "./NextStep.js";
-import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, shortName } from "./next.js";
+import { keyOf, type NextPull, shortName } from "./next.js";
 import { hasNews, opensAuthorView } from "./place.js";
 import { StepStory } from "./Steps.js";
 
@@ -39,7 +38,7 @@ function opens({ pull, group }: NextPull): string {
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
 
-type Acts = {
+export type Acts = {
   onReview: () => void;
   onWhole: () => void;
   onSelfReview: () => void;
@@ -376,45 +375,42 @@ export function PullPanel(
   );
 }
 
-/** Side-panel summary when a folded `Later` group row or a `Review N together` batch row is picked (`D9: 1`). */
+/** The panel while no pull request is picked but a line that stands for several: what they are, and its button. */
 export function GroupPanel(props: {
-  group: NextGroup;
-  entries: readonly NextPull[];
-  batch?: readonly InboxPull[];
+  /** The group's name on the list. */
+  over: string;
+  title: string;
+  note: string;
+  pulls: readonly InboxPull[];
   now: number;
   onRest: () => void;
-  onUnfold: () => void;
-  onTogether: (pulls: InboxPull[]) => void;
+  /** Its primary button, which ↵ on the line does too. */
+  action: string;
+  onAction: () => void;
 }) {
-  const { group, entries, batch, now, onRest, onUnfold, onTogether } = props;
+  const { over, title, note, pulls, now, onRest, action, onAction } = props;
   const onMouseDown = useRestFocus(onRest);
-  const shown = batch ?? entries.map((e) => e.pull);
   const age = (created: string) => {
     const span = ageOf(Math.max(0, now - Date.parse(created)));
-    return span === "now" ? "just opened" : span;
+    return span === "now" ? "just opened" : `opened ${span} ago`;
   };
-  const groupTitle = NEXT_GROUPS.find((g) => g.group === group)?.title ?? group;
-  const summary =
-    !batch && (group === "others" || group === "deps" || group === "drafts") ? foldOf(group, [...entries], now) : null;
-  const heading = batch ? `${batch.length} passed and can be reviewed in one go` : (summary?.title ?? groupTitle);
-  const note = batch ? "Opens the first pull request and steps to the next after each vote." : summary?.note;
   return (
-    <aside className="kd-pull-panel" aria-label={heading} tabIndex={-1} onMouseDown={onMouseDown}>
+    <aside className="kd-pull-panel" aria-label={title} tabIndex={-1} onMouseDown={onMouseDown}>
       <header>
-        <h3 className="kd-pulls-caps">{batch ? "Dependency updates" : "Later"}</h3>
+        <h3 className="kd-pulls-caps">{over}</h3>
       </header>
       <div className="kd-pull-part">
-        <h2>{heading}</h2>
-        {note && <p className="kd-pulls-note">{note}</p>}
+        <h2>{title}</h2>
+        <p className="kd-pulls-note">{note}</p>
       </div>
       <div className="kd-pull-part">
-        <Button variant="primary" kbd="↵" onClick={() => (batch ? onTogether([...batch]) : onUnfold())}>
-          {batch ? `Review ${batch.length} together` : "Unfold group"}
+        <Button variant="primary" kbd="↵" onClick={onAction}>
+          {action}
         </Button>
       </div>
-      <Part title={`Pull requests, ${shown.length}`}>
+      <Part title={`Pull requests, ${pulls.length}`}>
         <ul className="kd-pull-group-list">
-          {shown.map((pull) => (
+          {pulls.map((pull) => (
             <li key={keyOf(pull)}>
               <span className="kd-pull-group-row">
                 <span className="kd-pull-group-title">{pull.title}</span>

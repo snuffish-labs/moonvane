@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { readdirSync, readFileSync } from "node:fs";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { Activity } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keysFor } from "../../../src/renderer/example/play.js";
+import { usePlay } from "../../../src/renderer/tour/play.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+
+const SAYS = ["One.", "Two.", "Three."];
+
+/** Says which example it is at, in a view another can stand over, as the window has it. */
+function Shown() {
+  const { run, onReached } = usePlay(SAYS);
+  return (
+    <button type="button" onClick={onReached}>
+      {run}
+    </button>
+  );
+}
+const Covered = ({ mode }: { mode: "hidden" | "visible" }) => (
+  <Activity mode={mode}>
+    <Shown />
+  </Activity>
+);
+
+/** A demonstration of three steps, whose example gets to each step at once when `arrive` says so. */
+function play(reduced = false) {
+  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
+  const { result } = renderHook(() => usePlay(SAYS));
+  const at = () => [result.current.step, result.current.run];
+  const does = (what: "again" | "back" | "next" | "onTaken") => act(() => result.current[what]());
+  const arrive = () => act(() => result.current.onReached());
+  const wait = () => act(() => void vi.advanceTimersByTime(60_000));
+  return { at, does, arrive, wait };
+}
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a demonstration", () => {
+  it("goes on to the next step once the example is at one, and stops on the last", () => {
+    const { at, arrive, wait } = play();
+    wait();
+    expect(at()).toEqual([1, 0]);
+    for (const step of [2, 3, 3]) {
+      arrive();
+      wait();
+      expect(at()).toEqual([step, 0]);
+    }
+  });
+
+  it("goes nowhere by itself with less motion, also when it is played again", () => {
+    const { at, does, arrive, wait } = play(true);
+    arrive();
+    wait();
+    expect(at()).toEqual([1, 0]);
+    does("next");
+    expect(at()).toEqual([2, 0]);
+    does("again");
+    arrive();
+    wait();
+    expect(at()).toEqual([1, 1]);
+  });
+
+  it("starts over to go back, and then waits for you", () => {
+    const { at, does, arrive, wait } = play();
+    does("back");
+    expect(at()).toEqual([1, 0]);
+    does("next");
+    does("next");
+    does("next");
+    expect(at()).toEqual([3, 0]);
+    does("back");
+    arrive();
+    wait();
+    expect(at()).toEqual([2, 1]);
+  });
+
+  it("stops when you go into the example, and takes a new one for the next step", () => {
+    const { at, does, arrive, wait } = play();
+    arrive();
+    does("onTaken");
+    wait();
+    expect(at()).toEqual([1, 0]);
+    does("next");
+    expect(at()).toEqual([2, 1]);
+  });
+
+  it("stops where it is once Reduce motion is turned on", () => {
+    const { at, arrive, wait } = play();
+    arrive();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    wait();
+    expect(at()).toEqual([1, 0]);
+  });
+
+  it("takes a new example for a step that another view covered before it was done", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const { rerender, getByRole } = render(<Covered mode="visible" />);
+    const run = () => getByRole("button", { hidden: true }).textContent;
+    const goAway = () => {
+      rerender(<Covered mode="hidden" />);
+      rerender(<Covered mode="visible" />);
+    };
+    goAway();
+    expect(run()).toBe("1");
+    act(() => getByRole("button").click());
+    goAway();
+    expect(run()).toBe("1");
+  });
+});
+
+describe("the keys a demonstration runs with", () => {
+  const steps = [{ says: "", does: [{ press: "⌘0" }, { press: "X" }], shows: "" }];
+  it("are yours, unless it needs one of them for something else", () => {
+    const yours = { leader: ",", hints: "f", command: ":" };
+    expect(keysFor(steps, yours)).toBe(yours);
+    expect(keysFor(steps, { ...yours, leader: "x" })).toEqual(DEFAULT_KEY_MAP);
+  });
+});
+
+it("has no class in its style sheet that a pull request's walkthrough has too", () => {
+  const classes = (path: string) => new Set(readFileSync(path, "utf8").match(/\.kd-tour-[a-z-]+/g));
+  const theirs = readdirSync("src/renderer/pulls").filter((name) => name.endsWith(".css"));
+  const both = theirs.flatMap((name) => [...classes(`src/renderer/pulls/${name}`)]);
+  expect([...classes("src/renderer/tour/tour.css")].filter((one) => both.includes(one))).toEqual([]);
+});

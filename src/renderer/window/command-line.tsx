@@ -2,6 +2,7 @@
 // the status bar, with the palette's commands and the sessions as completions.
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { ranked } from "../fuzzy.js";
 import { useActiveInView } from "../in-view.js";
 import { pressed, typing } from "../keys.js";
@@ -58,8 +59,10 @@ export function runLine(
  */
 const opensLine = (e: KeyboardEvent, key: string) =>
   pressed(e, key) &&
+  !e.defaultPrevented &&
   !(e.metaKey || e.ctrlKey || e.repeat) &&
   !typing(e.target) &&
+  !layerOpen() &&
   !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
 
 /**
@@ -199,7 +202,7 @@ export function CommandLine(props: {
         />
       </span>
       <span className="kd-cmd-hint" role={error ? "alert" : undefined}>
-        {error ?? "Tab complete · ↵ run · esc"}
+        {error ?? "Tab complete · ↵ run · Esc"}
       </span>
     </>
   );

@@ -68,7 +68,7 @@ error. An organization that couldn't be read is named there too, so you know tha
 
 Tab and ⇧Tab step through **Everything**, **To review · n** and **Yours · n**, and an empty tab offers **Show all**.
 Move with J and K, or go to the next one to review with N. The key bar at the foot shows **S start with Claude** only
-when one of your own pull requests is picked. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
+when Claude can start on the picked pull request's next step. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
 for **Start review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request).
 Esc in a review brings you back to its row, where J and K go on. Inside a review, **Files · n** leaves out generated
 files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), definition peeks follow Settings ›

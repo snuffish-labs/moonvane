@@ -1,0 +1,31 @@
+// How a demonstration is written down (plan TR7): plain data, which the Tour reads for its sentences and the example
+// plays (`src/renderer/example/play.ts`).
+
+/**
+ * One thing a person would do, with the real keys or a real control. Names and keys are written as the app shows them:
+ * a control by the start of its name, keys as on the Mac, one press after another with a space between ("Space N").
+ */
+export type Act =
+  | { press: string }
+  | { click: string; in?: string }
+  /** Writes in the field that has the focus. */
+  | { write: string }
+  /** Something from outside the window, by its name in the demonstration's start. */
+  | { happens: string };
+
+/** What must be on screen: words, or the control that is picked, by its name. */
+export type Shown = string | { picked: string };
+
+export type Step = {
+  /** The sentence under the example, with the Mac's keys as a feature's texts have them. */
+  says: string;
+  does: readonly Act[];
+  /** What is there after it, and wasn't before when the step does something. */
+  shows: Shown;
+};
+
+export type Demonstration = {
+  /** What it starts from, by its name in its group's `starts`; without, three sessions at work of which two ask something. */
+  from?: string;
+  steps: readonly [Step, ...Step[]];
+};

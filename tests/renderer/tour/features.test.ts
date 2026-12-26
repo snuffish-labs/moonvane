@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
 import { sessionShortcuts } from "../../../src/renderer/session/types.js";
@@ -99,5 +100,14 @@ describe("the Tour's list of features", () => {
     expect(written(text, false, { ...DEFAULT_KEY_MAP, leader: "," })).toBe(
       "Ctrl⇧P · CtrlAltN · Alt↵ · ⇧Z · , P · F · :",
     );
+  });
+
+  it("has a file that plays the demonstrations of each group with some", () => {
+    const files = readdirSync("src/renderer/tour/features").filter((name) =>
+      readFileSync(`src/renderer/tour/features/${name}`, "utf8").includes("    demonstration: "),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    const plays = files.map((name) => `demonstrations-${name.replace(".ts", ".visual.test.ts")}`);
+    expect(readdirSync("tests/visual")).toEqual(expect.arrayContaining(plays));
   });
 });

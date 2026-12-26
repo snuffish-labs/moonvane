@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { Findable } from "../find/Findable.js";
 import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { MaximizeIcon } from "../window/MaximizeIcon.js";
 import { useCoversChat } from "../window/maximize.js";
@@ -78,66 +79,72 @@ export function PlanPane(props: {
       style={{ "--plan-width": `${width.value}px` } as CSSProperties}
     >
       {!maximized && <Divider {...width} className="kd-plan-divider" what="plan" dir="row" side="after" step={16} />}
-      <header className="kd-plan-pane-head">
-        <h2 className="kd-plan-pane-title">Plan</h2>
-        <span className="kd-plan-pane-sub">
-          {done} of {plan.phases.length} done
-        </span>
-        <span className="kd-plan-pane-gap" />
-        <Button variant="quiet" onClick={props.onHide}>
-          Hide plan
-        </Button>
-        <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
-          <MaximizeIcon maximized={maximized} />
-          {maximized ? "Restore" : "Maximize"}
-        </Button>
-      </header>
-      <div className="kd-plan-pane-body">
-        <p className="kd-plan-pane-file">{plan.file}</p>
-        <ol className="kd-plan-rows">
-          {plan.phases.map((p) => {
-            const handoff = plan.handoffs.find((h) => h.number === p.number);
-            const body = (
-              <>
-                <StatusRing state={p.done ? "done" : "idle"} size={14} />
-                <span className="kd-plan-row-text">
-                  <span className="kd-plan-row-name">
-                    <span className="kd-plan-row-number">{p.number}</span>
-                    {p.name}
+      <Findable>
+        <header className="kd-plan-pane-head">
+          <h2 className="kd-plan-pane-title">Plan</h2>
+          <span className="kd-plan-pane-sub">
+            {done} of {plan.phases.length} done
+          </span>
+          <span className="kd-plan-pane-gap" />
+          <Button variant="quiet" onClick={props.onHide}>
+            Hide plan
+          </Button>
+          <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
+            <MaximizeIcon maximized={maximized} />
+            {maximized ? "Restore" : "Maximize"}
+          </Button>
+        </header>
+        <div className="kd-plan-pane-body">
+          <p className="kd-plan-pane-file">{plan.file}</p>
+          <ol className="kd-plan-rows">
+            {plan.phases.map((p) => {
+              const handoff = plan.handoffs.find((h) => h.number === p.number);
+              const body = (
+                <>
+                  <StatusRing state={p.done ? "done" : "idle"} size={14} />
+                  <span className="kd-plan-row-text">
+                    <span className="kd-plan-row-name">
+                      <span className="kd-plan-row-number">{p.number}</span>
+                      {p.name}
+                    </span>
+                    <span className="kd-plan-row-state">
+                      {stateOf(plan, p, tokens)}
+                      {handoff && (
+                        <button
+                          type="button"
+                          className="kd-plan-row-handoff"
+                          onClick={() => props.onOpenHandoff(handoff.file)}
+                        >
+                          Handoff {p.number} → {p.number + 1}
+                        </button>
+                      )}
+                    </span>
                   </span>
-                  <span className="kd-plan-row-state">
-                    {stateOf(plan, p, tokens)}
-                    {handoff && (
-                      <button
-                        type="button"
-                        className="kd-plan-row-handoff"
-                        onClick={() => props.onOpenHandoff(handoff.file)}
-                      >
-                        Handoff {p.number} → {p.number + 1}
-                      </button>
-                    )}
-                  </span>
-                </span>
-              </>
-            );
-            return (
-              <li key={p.number} className="kd-plan-row" aria-current={p.number === plan.current ? "step" : undefined}>
-                {handoff ? (
-                  <ContextMenu
-                    className="kd-plan-menu"
-                    top={{ kind: "none", label: `Handoff ${p.number} → ${p.number + 1}` }}
-                    groups={[[{ label: "Open handoff", onSelect: () => props.onOpenHandoff(handoff.file) }]]}
-                  >
-                    {body}
-                  </ContextMenu>
-                ) : (
-                  <div className="kd-plan-menu">{body}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+                </>
+              );
+              return (
+                <li
+                  key={p.number}
+                  className="kd-plan-row"
+                  aria-current={p.number === plan.current ? "step" : undefined}
+                >
+                  {handoff ? (
+                    <ContextMenu
+                      className="kd-plan-menu"
+                      top={{ kind: "none", label: `Handoff ${p.number} → ${p.number + 1}` }}
+                      groups={[[{ label: "Open handoff", onSelect: () => props.onOpenHandoff(handoff.file) }]]}
+                    >
+                      {body}
+                    </ContextMenu>
+                  ) : (
+                    <div className="kd-plan-menu">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </Findable>
     </section>
   );
 }

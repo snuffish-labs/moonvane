@@ -52,4 +52,25 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     await page.getByRole("button", { name: "Undo an answer" }).click();
     await compare(page, `TR-find-${mode}`);
   });
+
+  it("plays a demonstration to its last step, as TR-play has it", async () => {
+    const page = await open(mode, "mac", { ...start, waiting, settings });
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /^Tour/ }).click();
+    await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
+    await page
+      .getByRole("button", { name: /^Needs you/ })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Undo an answer" }).click();
+    const line = page.getByRole("region", { name: "Example" });
+    await line.getByText("1 of 3").waitFor();
+    // Nothing goes on by itself with less motion.
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await line.getByText("3 of 3").waitFor();
+    // By the Tour's own word: a look into the frame would count as the user going there.
+    await page.locator('.kd-tour-room[aria-busy="false"]').waitFor();
+    await compare(page, `TR-play-${mode}`);
+  });
 });
