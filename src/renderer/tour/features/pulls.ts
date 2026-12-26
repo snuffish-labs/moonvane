@@ -97,6 +97,26 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: ["PRs: Go back to the work item or session whose link led here"],
       place: "pulls",
+      demonstration: {
+        from: "one for a work item",
+        steps: [
+          {
+            says: "The pull request you pick says which work item it is for.",
+            does: [{ press: "⇧⌘P" }, { click: "Checkout: retry failed card payments" }],
+            shows: "#9012",
+          },
+          {
+            says: "Click it to read the work item.",
+            does: [{ click: "#9012" }],
+            shows: "The customer is never charged twice",
+          },
+          {
+            says: "Esc comes back to the pull request.",
+            does: [{ press: "Esc" }],
+            shows: "Cards declined for a temporary reason are tried again",
+          },
+        ],
+      },
     },
     {
       id: "find-and-view-pull-requests",

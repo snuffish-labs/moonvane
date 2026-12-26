@@ -7,7 +7,7 @@ import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
 import { hello, start } from "../demo-data.js";
 import { file, line } from "../diff-lines.js";
-import { FOLLOWS, HELLO, session } from "../item-data.js";
+import { FOLLOWS, HELLO, ITEMS, session } from "../item-data.js";
 import { orderDiffs, pullList } from "../pull-list-data.js";
 import { placed, reviewSession, yourNextSteps, yourPull, yourThreads } from "../pull-review-data.js";
 import {
@@ -122,6 +122,11 @@ const yours = (over: Partial<BridgeData>): BridgeData => ({
 
 export const starts: Record<string, () => Start> = {
   "the list": () => ({ data: list() }),
+  "one for a work item": () => {
+    const { item } = ITEMS;
+    const pulls = item.pulls.map((p) => ({ ...p, id: 1482, title: "Checkout: retry failed card payments" }));
+    return { data: { ...list(), items: { [item.id]: { ...item, organization: "contoso", pulls } } } };
+  },
   "a list from before": () => {
     const all = pullList(now);
     const [first, ...rest] = all;

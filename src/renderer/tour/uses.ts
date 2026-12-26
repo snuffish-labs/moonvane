@@ -261,6 +261,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pull-request-list": [...press("⇧⌘P · {leader} P"), ...click("Pull requests", SIDEBAR)],
   "claudes-first-read": [inside(".kd-list-row:has(.kd-pull-read)"), inside(".kd-pull-read")],
   "pull-request-beside-the-list": [...press("L · H", { in: PULLS }), inside(`${PULLS} [data-nav-list]`)],
+  "pull-request-to-its-work-item": [inside("button.kd-linked")],
   "find-and-view-pull-requests": [...press("/ · V", { in: PULLS }), inside(".kd-pulls-find"), ...click("View", PULLS)],
   "next-to-review": [...press("N · R", { in: PULLS }), inside(".kd-pulls-sync")],
   "stacked-pull-requests": [inside(".kd-list-row:has(.kd-pull-elbow)")],
