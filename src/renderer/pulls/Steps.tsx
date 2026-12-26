@@ -1,6 +1,6 @@
 import type { Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
-import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -10,8 +10,6 @@ import { Drafts, type FileComments } from "../review/Drafts.js";
 import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
 import { useColours } from "../review/highlight.js";
-
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** What to look at in a step, in words and as bars: three for a likely bug, two for a question. */
 function RemarkMark({ kind }: { kind: Remark["kind"] }) {
@@ -42,52 +40,13 @@ function StandMark({ stand }: { stand: Stand }) {
 }
 
 /** The files no step is about, so nobody takes the walkthrough for the whole change. */
-function Rest({ steps, files }: { steps: Step[]; files: FileDiff[] }) {
+export function Rest({ steps, files }: { steps: Step[]; files: FileDiff[] }) {
   const rest = files.filter((f) => !steps.some((s) => s.path === f.path)).length;
   if (rest === 0) return null;
   return (
     <p className="kd-threads-meta">
       {rest === 1 ? "1 more file isn't in these steps." : `${rest} more files aren't in these steps.`}
     </p>
-  );
-}
-
-/** The steps in order, each with its file and what to look at; the open one is current. */
-export function StepList(props: {
-  steps: Step[];
-  /** The open step, from 0; -1 while none is. */
-  at: number;
-  files: FileDiff[];
-  standOf: (step: Step) => Stand;
-  onAt: (at: number) => void;
-}) {
-  const { steps, at, files, standOf, onAt } = props;
-  return (
-    <nav className="kd-tour-steps" aria-label="Steps">
-      <h3 className="kd-pulls-caps">{steps.length === 1 ? "1 step" : `${steps.length} steps`}</h3>
-      <ol>
-        {steps.map((s, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
-          <li key={i}>
-            <button
-              type="button"
-              className="kd-tour-pick"
-              aria-current={i === at ? "step" : undefined}
-              onClick={() => onAt(i)}
-            >
-              <span className="kd-tour-no">{i + 1}</span>
-              <span className="kd-tour-name">
-                <b>{s.title}</b>
-                <code>{nameOf(s.path)}</code>
-                <StandMark stand={standOf(s)} />
-                {standOf(s) !== "read" && s.remark && <RemarkMark kind={s.remark.kind} />}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <Rest steps={steps} files={files} />
-    </nav>
   );
 }
 
@@ -98,53 +57,46 @@ const StepRemark = ({ remark }: { remark: Remark }) => (
   </div>
 );
 
-/** The open step: what happens, the real lines with Claude's notes under them, and what to look at. */
-export function StepView(props: {
+/** A step as a part of the page: what happens, the real lines with Claude's notes under them, and what to look at. */
+function StepView(props: {
   step: Step;
   no: number;
+  of: number;
+  /** Whether the keys act on this one. */
+  current: boolean;
+  stand: Stand;
   /** The step's file; undefined while the diff is read, and when the pushes compared leave it out. */
   file: FileDiff | undefined;
   /** The file's lines now, by blob id, for lines the diff leaves out. */
   lines: (blob: string) => Promise<string[]>;
   comments: FileComments;
   mac: boolean;
-  /** Beside the other steps on a wide screen: whether the keys act on this one, how to pick it, and its way to Files. */
-  among?: { current: boolean; stand: Stand; onPick: () => void; onOpen: () => void };
+  onPick: () => void;
+  onOpen: () => void;
 }) {
-  const { step, no, file, lines, comments, mac, among } = props;
-  const current = among?.current ?? true;
-  const article = useRef<HTMLElement>(null);
-  const inTurn = among?.current ?? false;
-  useEffect(() => {
-    if (inTurn) article.current?.scrollIntoView?.({ block: "nearest" });
-  }, [inTurn]);
-  const title = (
-    <>
-      <span className="kd-tour-no">{no}</span>
-      {step.title}
-    </>
-  );
+  const { step, no, of, current, stand, file, lines, comments, mac, onPick, onOpen } = props;
   return (
-    <article ref={article} className="kd-tour" aria-label={`Step ${no}`} data-current={current || undefined}>
-      <h3 className="kd-tour-title">
-        {among ? (
-          <button type="button" aria-current={current ? "step" : undefined} onClick={among.onPick}>
-            {title}
-          </button>
-        ) : (
-          title
-        )}
+    <article className="kd-overview-part" aria-label={`Step ${no}`} data-current={current || undefined}>
+      <h3 className="kd-pulls-caps">
+        Step {no} of {of}
       </h3>
-      {among && <StandMark stand={among.stand} />}
-      <p className="kd-tour-text">{step.text}</p>
-      {file && <StepCode step={step} file={file} lines={lines} comments={comments} mac={mac} among={among} />}
-      {step.remark && <StepRemark remark={step.remark} />}
+      <div className="kd-tour-part">
+        <h4 className="kd-tour-title">
+          <button type="button" aria-current={current ? "step" : undefined} onClick={onPick}>
+            {step.title}
+          </button>
+        </h4>
+        <StandMark stand={stand} />
+        <p className="kd-tour-text">{step.text}</p>
+        {file && <StepCode {...{ step, file, lines, comments, mac }} among={{ current, onPick, onOpen }} />}
+        {step.remark && <StepRemark remark={step.remark} />}
+      </div>
     </article>
   );
 }
 
-/** Every step open at once, in as many columns as fit, for a pane with room for three. The keys act on the current one. */
-export function StepColumns(props: {
+/** Every step, open, one under the other, or in columns where there is room. The keys act on the current one. */
+export function StepParts(props: {
   steps: Step[];
   at: number;
   files: FileDiff[];
@@ -157,27 +109,28 @@ export function StepColumns(props: {
 }) {
   const { steps, at, files, lines, commentsOn, mac, standOf, onAt, onOpen } = props;
   return (
-    <div>
-      <div className="kd-tour-columns">
-        {steps.map((s, i) => {
-          const comments = commentsOn(s.path);
-          return (
-            <StepView
-              // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
-              key={i}
-              step={s}
-              no={i + 1}
-              file={files.find((f) => f.path === s.path)}
-              lines={lines}
-              // Two steps can end on the same line: only the current one holds the box.
-              comments={i === at ? comments : { ...comments, writing: null }}
-              mac={mac}
-              among={{ current: i === at, stand: standOf(s), onPick: () => onAt(i), onOpen: () => onOpen(s) }}
-            />
-          );
-        })}
-      </div>
-      <Rest steps={steps} files={files} />
+    <div className="kd-tour-parts">
+      {steps.map((s, i) => {
+        const comments = commentsOn(s.path);
+        return (
+          <StepView
+            // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
+            key={i}
+            step={s}
+            no={i + 1}
+            of={steps.length}
+            current={i === at}
+            stand={standOf(s)}
+            file={files.find((f) => f.path === s.path)}
+            lines={lines}
+            // Two steps can end on the same line: only the current one holds the box.
+            comments={i === at ? comments : { ...comments, writing: null }}
+            mac={mac}
+            onPick={() => onAt(i)}
+            onOpen={() => onOpen(s)}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -207,7 +160,7 @@ export function StepStory(props: {
             // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
             <li key={i}>
               <span className="kd-tour-no">{i + 1}</span>
-              <div className="kd-tour">
+              <div className="kd-tour-part">
                 <b>{step.title}</b>
                 {file ? (
                   <StepCode {...{ step, file, lines, mac }} comments={null} among={undefined} />
@@ -222,29 +175,6 @@ export function StepStory(props: {
       </ol>
       {files && <Rest steps={steps} files={files} />}
     </>
-  );
-}
-
-/** Back and Next with their keys, Next saying where it goes, and the way to the step's lines in Files. */
-export function StepFoot(props: { steps: Step[]; at: number; onAt: (at: number) => void; onOpen: () => void }) {
-  const { steps, at, onAt, onOpen } = props;
-  const next = steps[at + 1];
-  return (
-    <div className="kd-tour-foot">
-      {at > 0 && (
-        <Button variant="secondary" kbd="K" onClick={() => onAt(at - 1)}>
-          Back
-        </Button>
-      )}
-      {next && (
-        <Button variant="secondary" kbd="J" onClick={() => onAt(at + 1)}>
-          Next: {next.title}
-        </Button>
-      )}
-      <Button variant="quiet" kbd="↵" onClick={onOpen}>
-        Open in Files
-      </Button>
-    </div>
   );
 }
 
@@ -268,7 +198,8 @@ function rowsOf(step: Step, file: FileDiff, whole: string[] | null): { rows: Lin
 function StepCode(
   props: Pick<Parameters<typeof StepView>[0], "step" | "lines" | "mac"> & {
     file: FileDiff;
-    among: Parameters<typeof StepView>[0]["among"];
+    /** On the Overview: whether the keys act on this step, how to pick it, and its way to Files. */
+    among: { current: boolean; onPick: () => void; onOpen: () => void } | undefined;
     /** Null where the lines are only read, beside the list. */
     comments: FileComments | null;
   },
@@ -308,6 +239,7 @@ function StepCode(
           <Button
             variant="quiet"
             {...key("C")}
+            data-comment=""
             onClick={() => {
               among?.onPick();
               comments.onWrite({ path: file.path, line: from, ...(to > from && { end: to }), removed: false });
