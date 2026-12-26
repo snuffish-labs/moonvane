@@ -133,6 +133,9 @@ body,
   width: calc(var(--sidebar-width) - var(--titlebar-inset) - var(--space-3));
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }
+.kd-window[data-zen="true"] .kd-titlebar-name {
+  width: auto;
+}
 /* The breadcrumb and the end take what is left in equal parts, so the search sits in the middle. */
 .kd-crumb,
 .kd-titlebar-end {
@@ -895,7 +898,7 @@ body,
 }
 /* A key for the shown session, while none is shown: listed, but it does nothing. */
 .kd-leader-row[aria-disabled="true"] > * {
-  color: var(--fg-3);
+  color: var(--fg-disabled);
 }
 
 .kd-window-footer {
@@ -975,6 +978,9 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-cmd-row > .kd-kbd {
+  justify-self: end;
 }
 
 .kd-window-status {
@@ -1108,6 +1114,9 @@ body,
 /* A quiet pane's overlays (vc's Connecting) stay in its pane; the shown one's dialogs still fill the window. */
 .kd-window-stage[data-split] > [data-quiet] {
   contain: layout;
+}
+.kd-window-stage[data-split] > [data-quiet] .kd-composer-row > .kd-kbd {
+  display: none;
 }
 .kd-workspace-panes {
   position: absolute;
@@ -1412,7 +1421,7 @@ body,
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     row-gap: var(--space-half);
-    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+    padding: calc(var(--space-1) + var(--space-half)) var(--space-1) var(--space-1);
   }
   /* A line down its left says that a coordinator and its sessions are one group. */
   .kd-workspace-led {
@@ -1428,7 +1437,7 @@ body,
     flex-direction: column;
     align-items: center;
     gap: var(--space-half);
-    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+    padding: calc(var(--space-1) + var(--space-half)) var(--space-1) var(--space-1);
   }
   .kd-workspace-main {
     position: absolute;

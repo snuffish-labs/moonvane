@@ -290,4 +290,13 @@ describe("an agent's menu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
     expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
   });
+
+  it("ignores ⇧⌘A while a dialog is open", () => {
+    render(<Subagents cards={[]} slot={slotOf()} calls={CALLS} />);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    dialog.remove();
+    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+  });
 });

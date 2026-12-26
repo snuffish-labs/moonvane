@@ -5,6 +5,7 @@ import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
@@ -36,43 +37,17 @@ afterAll(async () => {
 });
 
 const now = Date.now();
-const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-const review = { cwd: "/Users/me/pull-clones/shop/web", state: "running" as const, startedAt: now };
-const comment = { organization: "shop", repositoryId: "r1", pull: 1507, title: "Show why a refund failed", comment: 1 };
-const table = "src/refunds/RefundTable.tsx";
 /** What waits on the boards. */
 const data: BridgeData = {
   ...{ past: [], decisions: "[]", diffs: [], inbox: { state: "signed-out" } },
-  sessions: [
-    {
-      ...{ id: "1", ...review, title: "!1482 Retry failed card payments" },
-      push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: ago(12) },
-    },
-    {
-      ...{ id: "2", ...review, title: "!1490 Group the notification settings" },
-      push: { iteration: 2, answered: null, threads: 0, by: null, at: ago(20) },
-    },
-  ],
+  sessions: pushed,
   waiting: [
     {
       ...{ sessionId: "1", since: now - 60_000 },
       card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
     },
   ],
-  comments: [
-    {
-      ...{ ...comment, thread: 4, author: "Jonas B.", path: table, line: 48, published: ago(5) },
-      text: "Can this say which provider refused it? Support asks for that every time.",
-    },
-    {
-      ...{ ...comment, thread: 5, author: "Jonas B.", path: table, line: 72, published: ago(5) },
-      text: "This column is cut off when the window is 1280 wide.",
-    },
-    {
-      ...{ ...comment, thread: 6, author: "Mira K.", path: "src/refunds/refund-reasons.ts", line: 12 },
-      ...{ text: "Is “unknown” right when the provider gives no code?", published: ago(3) },
-    },
-  ],
+  comments: commented,
 };
 
 /** The boards draw Needs you's column alone. Its chips stand here on them, and lower in the window, under Undo's line. */
