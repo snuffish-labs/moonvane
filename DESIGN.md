@@ -352,7 +352,7 @@ In the Tour's list (board `TR-marks`, `src/renderer/tour/TourView.tsx`).
 - A `--dot` wide mark stands before each feature's name, `--space-2` from it: filled `--accent` for one you haven't tried,
   a `--rule` ring in `--fg-3` for one you have, and only its room where nothing tells.
 - NEW is a chip at the row's end, as the example's EXAMPLE is, in `--info` on `--info-surface`.
-- All, Not tried and New are a [segmented control](#settings) over the list, as wide as it.
+- All, Not tried and New are a [segmented control](#settings-row) over the list, as wide as it.
 
 ### The Tour's example
 

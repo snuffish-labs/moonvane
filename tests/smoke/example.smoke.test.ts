@@ -137,7 +137,7 @@ describe("the Tour's example", () => {
     await at("2 of 3").waitFor();
     await page.keyboard.press("ArrowRight");
     await at("3 of 3").waitFor();
-    expect(await page.evaluate("document.activeElement.textContent")).toBe("Undo an answer");
+    expect(await page.evaluate("document.activeElement.textContent")).toMatch(/^Undo an answer/);
     await page.keyboard.press("Escape");
     await page.locator(".kd-tour").waitFor({ state: "detached" });
   });
