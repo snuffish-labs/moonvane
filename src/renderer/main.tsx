@@ -704,7 +704,6 @@ function ShownCloud(props: {
   if (!session) return null;
   const { id, home } = session;
   const local = home && props.sessions.find((s) => s.info.cwd === home.cwd);
-  const asks = props.asks?.id === id ? { ...props.asks, keys: props.front } : null;
   return (
     <ErrorBoundary key={id} view="This cloud session">
       <Suspense fallback={null}>
@@ -714,7 +713,8 @@ function ShownCloud(props: {
           onOpen={() => openCloudWith(props.onError)(id)}
           onRemove={() => props.onRemove(id)}
           onHome={(answer) => props.onHome(id, answer)}
-          asks={asks}
+          asks={props.asks?.id === id ? props.asks : null}
+          keys={props.front}
           onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
           onError={props.onError}

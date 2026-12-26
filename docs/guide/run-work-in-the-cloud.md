@@ -95,7 +95,7 @@ Bring home while that session is open. Once you archive that session, **Bring ho
 worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so
 `git pull` there gets what the cloud session pushes later, and a push from here goes to the same pull request.
 
-Where the session isn't simply done, Bring home says so and asks once before it does anything:
+Where the session isn't done, or you both have new work, Bring home says so and asks once before it does anything:
 
 | It says | What you can do |
 | --- | --- |

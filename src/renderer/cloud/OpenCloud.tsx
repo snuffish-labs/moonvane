@@ -29,8 +29,10 @@ export function OpenCloud(props: {
   onRemove: () => void;
   /** Brings the session home, and settles when it is there, asks first or the window has said why not. */
   onHome: (answer: HomeAnswer | null) => Promise<void>;
-  /** What that asks you, and whether its keys are the window's now; null while it asks nothing. */
-  asks: (HomeAsk & { keys: boolean }) | null;
+  /** What that asks you; null while it asks nothing. */
+  asks: HomeAsk | null;
+  /** Whether its keys are the window's now. */
+  keys: boolean;
   onNotNow: () => void;
   /** Shows the session it was brought home to; null while none is open. */
   onShowLocal: (() => void) | null;
@@ -82,6 +84,7 @@ export function OpenCloud(props: {
           void props.onHome(answer).finally(() => setBringing(false));
         }}
         asks={asks}
+        keys={props.keys}
         onNotNow={props.onNotNow}
         bringing={bringing}
         onShowLocal={props.onShowLocal}

@@ -43,6 +43,7 @@ const view = (over: Partial<CloudRow> = {}) => (
     {...{ session: row(over), now: 4, onOpen: none, onRemove: none, onShowLocal: null, onError: none }}
     onHome={async () => undefined}
     asks={null}
+    keys={true}
     onNotNow={() => undefined}
   />
 );

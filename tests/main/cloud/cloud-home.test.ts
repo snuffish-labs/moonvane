@@ -86,6 +86,11 @@ describe("the brief of a cloud session brought home", () => {
       "It may still be at work in the cloud, so look at what GitHub has of the branch before you push.",
     );
     expect(homeBrief(session, null, null)).not.toContain("still be at work");
+    // Brought home once more, it is still open there.
+    const home = { cwd: "/worktrees/csv", at: 500, took: 400 };
+    expect(
+      homeBrief({ ...session, home, pull: session.pull && { ...session.pull, said: asked } }, null, null),
+    ).toContain("It asked me, and I want to answer here");
   });
 
   it("tells what this side and GitHub each have, and to merge it or to leave it", () => {

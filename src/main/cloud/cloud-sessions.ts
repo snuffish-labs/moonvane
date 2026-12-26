@@ -28,9 +28,10 @@ export type Seen = { pushed: Pushed | null; pull: PullRead };
 
 /**
  * The worktree on this computer where a session went on with a cloud session's branch, when it started, and what the
- * branch's newest commit was the first time: the ones before it are the cloud session's own.
+ * branch's newest commit was the first time: the ones before it are the cloud session's own. `took` is when Claude
+ * asked the question that the session here got.
  */
-export type Home = { cwd: string; at: number; sha?: string };
+export type Home = { cwd: string; at: number; sha?: string; took?: number };
 
 /** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
@@ -215,10 +216,11 @@ function pullOf(v: unknown): Pull | null {
 function homeOf(v: unknown): Home | null {
   // A row that wasn't brought home, or saved by a MoonVane that couldn't.
   if (v === undefined || v === null) return null;
-  const { cwd, at, sha } = isObject(v) ? v : {};
-  if (typeof cwd !== "string" || typeof at !== "number" || (sha !== undefined && typeof sha !== "string"))
+  const { cwd, at, sha, took } = isObject(v) ? v : {};
+  const more = (sha === undefined || typeof sha === "string") && (took === undefined || typeof took === "number");
+  if (typeof cwd !== "string" || typeof at !== "number" || !more)
     throw new Error("A cloud session that was brought home needs its worktree and when");
-  return { cwd, at, ...(sha !== undefined && { sha }) };
+  return { cwd, at, ...(sha !== undefined && { sha }), ...(took !== undefined && { took }) };
 }
 
 function sessionOf(v: unknown): CloudSession {
@@ -326,12 +328,15 @@ export class CloudSessions {
     });
   }
 
-  /** A session starts in `cwd` on this computer to go on with a row's branch. Resolves once that is in the file. */
-  broughtHome(id: string, cwd: string): Promise<void> {
+  /**
+   * A session starts in `cwd` on this computer to go on with a row's branch, and with the question asked at `took` when
+   * there is one. Resolves once that is in the file.
+   */
+  broughtHome(id: string, cwd: string, took: number | null): Promise<void> {
     return this.change(async () => {
       const { home: before, pushed } = this.get(id);
       const sha = before ? before.sha : pushed?.sha;
-      const home = { cwd, at: this.deps.now(), ...(sha !== undefined && { sha }) };
+      const home = { cwd, at: this.deps.now(), ...(sha !== undefined && { sha }), ...(took !== null && { took }) };
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home } : s)));
     });
   }

@@ -990,7 +990,7 @@ on: each has commits the other lacks, or a file you didn't commit is one that `o
 question for all of them. Neither side is moved then. The worktree opens as it is, and the brief tells its session to
 merge `origin`'s branch first, or to leave both, as you chose. `src/renderer/cloud/HomeAsks.tsx` asks in the session's
 view, also when you pressed Bring home in the row's menu. A question Claude had is answered in the session here from
-then on, so `cloudSaid` drops one that is older than the time the row came home.
+then on: the row saves when Claude asked it (`took`), and `cloudSaid` leaves that one out.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;

@@ -7,7 +7,7 @@ import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
-import { cloudEnded, cloudSaid } from "../../shared/cards.js";
+import { cloudEnded, cloudSaid, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -59,8 +59,10 @@ type CloudViewProps = {
   onReview: (() => void) | null;
   /** Brings the session home: a worktree on its branch, and a session in it on this computer. Null asks first. */
   onHome: (answer: HomeAnswer | null) => void;
-  /** What that asks you, and whether its keys are the window's now; null while it asks nothing. */
-  asks: (HomeAsk & { keys: boolean }) | null;
+  /** What that asks you; null while it asks nothing. */
+  asks: HomeAsk | null;
+  /** Whether the keys of what it asks are the window's now. */
+  keys: boolean;
   onNotNow: () => void;
   /** That is on its way, so it isn't asked for twice. */
   bringing: boolean;
@@ -267,9 +269,10 @@ function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): str
 /** Under the buttons: what Review compares, then Bring home, or what that asks first. */
 function UnderActions(props: CloudViewProps) {
   const { session, asks, onReview } = props;
-  // It may have said more since, which leaves nothing to ask, or something else.
-  if (asks && asks.said === (cloudSaid(session)?.what ?? null))
-    return <HomeAsks {...props} asks={asks} keys={asks.keys} onAnswer={props.onHome} />;
+  // Claude may have said more since, or its work be over, which leaves nothing to ask, or something else.
+  const how = cloudEnded(session)?.how;
+  const stands = asks?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (asks.apart || !how);
+  if (asks && stands) return <HomeAsks {...props} asks={asks} onAnswer={props.onHome} />;
   return (
     <p className="kd-under-caption">
       {onReview && `Review compares ${session.branch} with ${session.from}. `}

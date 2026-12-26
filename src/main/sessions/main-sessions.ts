@@ -28,7 +28,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { type HomeAnswer, type HomeAsk, homeAnswerOf, homeAsk, homeBrief } from "../cloud/cloud-home.js";
+import { type HomeAnswer, type HomeAsk, homeAnswerOf, homeAsk, homeBrief, questionOf } from "../cloud/cloud-home.js";
 import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
@@ -789,7 +789,7 @@ export function serveSessions<
     // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
     const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
     if (there) return { session: there.id };
-    const apart = await worktrees.apart(session.folder, session.branch);
+    const apart = await worktrees.apart(session.folder, session.branch, session.pushed?.sha);
     const asks = homeAsk(session, apart, answer);
     if (asks) return { asks };
     const sha = session.pushed?.sha;
@@ -800,7 +800,7 @@ export function serveSessions<
       failed: err instanceof Error ? err.message : String(err),
     }));
     // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
-    await cloudSessions.broughtHome(session.id, cwd);
+    await cloudSessions.broughtHome(session.id, cwd, questionOf(session));
     const brief = homeBrief(session, work, await readBefore(session), apart && { ...apart, merge: answer === "merge" });
     return { session: await sessions.startWith(cwd, session.name, brief) };
   };

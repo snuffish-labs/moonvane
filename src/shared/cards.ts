@@ -296,15 +296,21 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
  * news, else its newest commit's message, where that says something (plan CA2). A commit of its own after a comment
  * means the work went on; one of yours answers a question, and leaves a session that is done as it is. A commit's time
  * is the only one the branch gives: when MoonVane first saw it says nothing, since one read often sees the push and the
- * comment together. A question goes with the session when you bring it home, to be answered there.
+ * comment together.
  */
-export function cloudSaid({ pushed, pull, home }: Pick<CloudSession, "pushed" | "pull" | "home">): CloudSaid | null {
+export function saidOnBranch({ pushed, pull }: Pick<CloudSession, "pushed" | "pull">): CloudSaid | null {
   if (!pushed) return null;
   const ownAt = pushed.ownAt ?? pushed.at;
-  const stands = ({ what, at }: Said) => (what === "done" ? at >= ownAt : at >= pushed.at && at > (home?.at ?? 0));
+  const stands = (said: Said) => said.at >= (said.what === "done" ? ownAt : pushed.at);
   if (pull?.said && stands(pull.said)) return { ...pull.said, pull };
   const inCommit = pushed.said && { ...pushed.said, at: ownAt };
   return inCommit && stands(inCommit) ? { ...inCommit, pull: null } : null;
+}
+
+/** The same, without the question that the session you brought it home to has: that one is answered there. */
+export function cloudSaid(session: Pick<CloudSession, "pushed" | "pull" | "home">): CloudSaid | null {
+  const said = saidOnBranch(session);
+  return said?.what === "asks" && said.at <= (session.home?.took ?? 0) ? null : said;
 }
 
 /**

@@ -127,11 +127,14 @@ describe("the saved cloud sessions", () => {
   it("keeps the worktree a row was brought home to, and reads a row saved before rows could be", async () => {
     const { sessions, onChange, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
-    await sessions.broughtHome(one.id, "/profile/worktrees/shop-web/claude-csv");
-    const home = { cwd: "/profile/worktrees/shop-web/claude-csv", at: 1_001 };
+    await sessions.broughtHome(one.id, "/profile/worktrees/shop-web/claude-csv", 950);
+    const home = { cwd: "/profile/worktrees/shop-web/claude-csv", at: 1_001, took: 950 };
     expect(onChange).toHaveBeenLastCalledWith([unread({ ...one, home })]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, home }] });
-    await expect(sessions.broughtHome("cloud-9", "/tmp")).rejects.toThrow("No cloud session cloud-9");
+    const again = store(file);
+    await again.sessions.read();
+    expect(again.sessions.list()).toEqual([unread({ ...one, home })]);
+    await expect(sessions.broughtHome("cloud-9", "/tmp", null)).rejects.toThrow("No cloud session cloud-9");
 
     const { home: _, ...before } = one;
     writeFileSync(file, JSON.stringify({ sessions: [before] }));
@@ -149,9 +152,9 @@ describe("the saved cloud sessions", () => {
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const seen = (sha: string) => ({ pushed: { sha, subject: "Add it", at: 900, ahead: null }, pull: { pull: null } });
     await sessions.saw(one.id, seen("3f9c2a1"));
-    await sessions.broughtHome(one.id, "/tmp/csv");
+    await sessions.broughtHome(one.id, "/tmp/csv", null);
     await sessions.saw(one.id, seen("9a40c57"));
-    await sessions.broughtHome(one.id, "/tmp/csv");
+    await sessions.broughtHome(one.id, "/tmp/csv", null);
     const next = store(file);
     await next.sessions.read();
     expect(next.sessions.get(one.id).home).toEqual({ cwd: "/tmp/csv", at: 1_001, sha: "3f9c2a1" });

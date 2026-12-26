@@ -1,7 +1,7 @@
 // What the session on this computer is told when a cloud session's branch is brought home (decision 1546): the task,
 // what was pushed and Claude's last word, all from what MoonVane read from GitHub. No Electron import.
 
-import { cloudEnded, cloudSaid } from "../../shared/cards.js";
+import { cloudEnded, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { Apart } from "../coordinator/worktrees.js";
 import type { CloudSession, Home } from "./cloud-sessions.js";
@@ -23,7 +23,7 @@ export function homeAnswerOf(v: unknown): HomeAnswer | null {
 
 /** What to ask before `session` is brought home; null where it is simply done, or `answer` answers it. */
 export function homeAsk(session: CloudSession, apart: Apart | null, answer: HomeAnswer | null): HomeAsk | null {
-  const said = cloudSaid(session)?.what ?? null;
+  const said = saidOnBranch(session)?.what ?? null;
   const over = said === "done" || cloudEnded(session) !== null;
   const answered = apart ? answer === "merge" || answer === "as-is" : over || answer !== null;
   return answered ? null : { said, apart };
@@ -56,6 +56,12 @@ function pushedWords(work: Work, home: Home | null, before: Commits | null): str
   ];
 }
 
+/** When Claude asked the question that `session` waits with, which goes home with it; null without one. */
+export function questionOf(session: CloudSession): number | null {
+  const said = saidOnBranch(session);
+  return said?.what === "asks" ? said.at : null;
+}
+
 const commitsOf = (n: number) => `${n} commit${n === 1 ? "" : "s"}`;
 
 /** What to do with what this side and the repository each have. */
@@ -81,7 +87,7 @@ export function homeBrief(
   apart: (Apart & { merge: boolean }) | null = null,
 ): string {
   const { branch, from, pull, home } = session;
-  const said = cloudSaid(session);
+  const said = saidOnBranch(session);
   const host = cloudHost(session.repository);
   const asks = said?.what === "asks" ? " Ask me its question again, with what you found that bears on it." : "";
   const mayWork = !said && !cloudEnded(session);

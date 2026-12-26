@@ -2647,11 +2647,20 @@ describe("a cloud session", () => {
     expect(asks()?.textContent).toBe(
       "Answer it on this computer? The session here gets the question, and it leaves Needs you. The one in the cloud goes on waiting.Bring home↵Open on claude.aiONot nowEsc",
     );
+    // You can look at its Review first, whatever the window hears meanwhile.
+    await clickLate(/^Review/);
+    await act(async () => main.push([works, { ...asking, readAt: Date.now() }]));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+    await click(/^Back to the session/);
+    expect(asks()).not.toBeNull();
+    // Merged meanwhile, there is nothing left to bring home.
+    const ended = { how: "merged" as const, at: minutes(1), into: "main" };
+    await act(async () => main.push([works, { ...asking, pull: { ...asking.pull, ended } }]));
+    expect(asks()).toBeNull();
     // Brought home, the question is the session's there: the row waits no more.
     const homeAt = { cwd: "/profile/worktrees/shop-web/claude-csv-export", at: minutes(1) };
-    await act(async () => main.push([{ ...asking, home: homeAt }]));
+    await act(async () => main.push([{ ...asking, home: { ...homeAt, took: asking.pull.said.at } }]));
     expect(row("Asks").textContent).toMatch(/Pushed · 12mBrought home/);
-    expect(asks()).toBeNull();
   });
 
   it("asks what to do when your side and GitHub's both moved on (plan CF5)", async () => {

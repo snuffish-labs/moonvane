@@ -196,6 +196,13 @@ const hasRef = (folder: string, ref: string): Promise<boolean> =>
 /** How many commits a branch or worktree of yours has that origin's lacks, and the other way round. */
 export type Apart = { mine: number; theirs: number };
 
+/** What `folder`'s clone has of origin's `branch`: its ref, else the commit `sha` it was last seen at; null for neither. */
+async function theirsIn(folder: string, branch: string, sha: string | undefined): Promise<string | null> {
+  const ref = `refs/remotes/origin/${branch}`;
+  if (await hasRef(folder, ref)) return ref;
+  return sha !== undefined && (await hasRef(folder, `${sha}^{commit}`)) ? sha : null;
+}
+
 /** Whether what isn't committed in the worktree `dir` is in files that differ in `theirs`, so git can't move it there. */
 async function isInTheWay(dir: string, theirs: string): Promise<boolean> {
   const names = async (args: string[]) => (await git(dir, args)).split("\0").filter(Boolean);
@@ -204,7 +211,9 @@ async function isInTheWay(dir: string, theirs: string): Promise<boolean> {
     names(["ls-files", "--others", "--exclude-standard", "--full-name", "-z"]),
     names(["diff", "--name-only", "--no-renames", "-z", "HEAD", theirs]),
   ]);
-  return [...changed, ...made].some((path) => moved.includes(path));
+  // A file stands in the way of a folder by its name too.
+  const clashes = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  return [...changed, ...made].some((path) => moved.some((other) => clashes(path, other)));
 }
 
 /** Where `branch` is checked out among the worktrees `folder`'s repository has, `folder`'s own checkout included. */
@@ -327,36 +336,39 @@ export class Worktrees {
       const repository = await this.#repositoryFor(folder);
       const dir = join(this.root, folderOf(repository), treeOf(branch));
       const checkout = checkoutOf(onDisk(folder));
-      const theirs = `refs/remotes/origin/${branch}`;
-      if (!(await hasRef(folder, theirs))) {
-        if (!sha || !(await hasRef(folder, `${sha}^{commit}`)))
-          throw new Error(`${folder} doesn't have origin's ${branch} yet.`);
-        await git(folder, ["update-ref", theirs, sha]);
-      }
+      const theirs = await theirsIn(folder, branch, sha);
+      if (theirs === null) throw new Error(`${folder} doesn't have origin's ${branch} yet.`);
       const at = await checkedOutAt(folder, branch);
       if (at !== null && at !== onDisk(dir))
         throw new Error(`${branch} is checked out in ${at}. Switch to another branch there, then bring it home.`);
-      await this.#backOn(dir, folder, branch);
-      if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch, asItIs);
-      else
-        await this.#orNothing(async (undo) => {
+      await this.#orNothing(async (undo) => {
+        if (theirs === sha) {
+          const ref = `refs/remotes/origin/${branch}`;
+          await git(folder, ["update-ref", ref, sha]);
+          undo.push(() => git(folder, ["update-ref", "-d", ref]));
+        }
+        await this.#backOn(dir, folder, branch);
+        if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch, asItIs);
+        else {
           await branchFromOrigin(folder, branch, asItIs, undo);
           const copies = { from: checkout, files: await includedIn(checkout) };
           const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
           await checkOut(made, undo, this.#quitting.signal);
-        });
+        }
+      });
       return placeIn(dir, relative(checkout, onDisk(folder)));
     });
   }
 
   /**
    * What stops `makeOn` from moving your `branch` forward to origin's: each has commits the other lacks, or what isn't
-   * committed in its worktree is in the way, and then `mine` is 0. Null when nothing does.
+   * committed in its worktree is in the way, and then `mine` is 0. Null when nothing does. `sha` is as for `makeOn`.
    */
-  apart(folder: string, branch: string): Promise<Apart | null> {
+  apart(folder: string, branch: string, sha?: string): Promise<Apart | null> {
     return this.#inTurn(async () => {
-      const [ours, theirs] = [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`];
-      if (!(await hasRef(folder, ours)) || !(await hasRef(folder, theirs))) return null;
+      const ours = `refs/heads/${branch}`;
+      const theirs = await theirsIn(folder, branch, sha);
+      if (theirs === null || !(await hasRef(folder, ours))) return null;
       const counts = await git(folder, ["rev-list", "--left-right", "--count", `${ours}...${theirs}`]);
       const [mine = 0, lacks = 0] = counts.trim().split("\t").map(Number);
       if (lacks === 0) return null;

@@ -790,10 +790,11 @@ describe("a worktree on a branch that came from GitHub", () => {
     // Only behind: it moves forward, whatever else you changed in it.
     writeFileSync(join(tree, "README.md"), "mine\n");
     expect(await worktrees.apart(web, BRANCH)).toBeNull();
-    // A file you changed and one you made, which GitHub has now too.
-    for (const file of ["export.csv", "more.csv"]) {
+    // A file you changed, one you made, and one where GitHub has a folder now.
+    for (const file of ["export.csv", "more.csv", "data"]) {
       writeFileSync(join(tree, file), "mine\n");
-      writeFileSync(join(cloud, file), "theirs\n");
+      if (file === "data") mkdirSync(join(cloud, file));
+      writeFileSync(join(cloud, file === "data" ? "data/x.csv" : file), "theirs\n");
       push("other.csv");
       expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 0, theirs: expect.any(Number) });
       expect(await worktrees.makeOn(web, BRANCH, { asItIs: true })).toBe(tree);
@@ -809,6 +810,13 @@ describe("a worktree on a branch that came from GitHub", () => {
     const sha = git(web, "rev-parse", `origin/${BRANCH}`);
     git(web, "push", "-q", "origin", "--delete", BRANCH);
     git(web, "fetch", "-q", "--prune", "origin");
+    // Your own branch of that name went its own way: it asks as it does while GitHub has the branch, and leaves no trace.
+    const mine = git(web, "commit-tree", "-p", "main", "-m", "Mine", "main^{tree}");
+    git(web, "branch", BRANCH, mine);
+    expect(await worktrees.apart(web, BRANCH, sha)).toEqual({ mine: 1, theirs: 1 });
+    await expect(worktrees.makeOn(web, BRANCH, { sha })).rejects.toThrow("each have commits the other lacks");
+    expect(git(web, "branch", "-r", "--list", `origin/${BRANCH}`)).toBe("");
+    git(web, "branch", "-D", BRANCH);
     const tree = await worktrees.makeOn(web, BRANCH, { sha });
     expect(git(tree, "rev-parse", "HEAD")).toBe(sha);
     expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
