@@ -5,20 +5,26 @@ import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
-import { focused } from "./focus.js";
+import { written } from "../tour/features/feature.js";
+import { focused, pointAt } from "./focus.js";
 
 /** How long what a step needs, or says must show, is waited for. */
 const MOST_WAIT_MS = 4000;
 const LOOK_MS = 25;
 /** Between two things done, for the app to draw the first. */
 const BEAT_MS = 80;
+/** How long nothing is drawn before a step starts, and how long that is waited for. */
+const STILL_MS = 60;
+const MOST_STILL_MS = 1000;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 /** Drawn where it can be seen, which text for a screen reader alone isn't: that is in a box of one pixel. */
 function isShown(el: Element): boolean {
   const { width, height } = el.getBoundingClientRect();
-  return width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  // A dropdown may lie unseen over what draws it, where a click still reaches it.
+  const opacityProperty = !(el instanceof HTMLSelectElement);
+  return width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty });
 }
 
 /** An element's text without its key chips. */
@@ -55,11 +61,18 @@ function called(name: string, among: string, within: ParentNode = document): HTM
   return (all.find((c) => c.is === name) ?? all.find((c) => c.is.startsWith(name)))?.el;
 }
 
+/** `el`, or for one that leaves its layout to its children, the element that has a box around them. */
+const boxOf = (el: Element | null): Element | null =>
+  el && getComputedStyle(el).display === "contents" ? boxOf(el.parentElement) : el;
+
 /** The innermost shown element that has `text`, also when it is in several parts. */
 function withText(text: string, within: Element = document.body): Element | undefined {
   if (!plain(within.textContent).includes(text)) return undefined;
   const inside = [...within.children].filter((child) => plain(child.textContent).includes(text));
-  if (inside.length === 0) return isShown(within) ? within : undefined;
+  if (inside.length === 0) {
+    const box = boxOf(within);
+    return box && isShown(box) ? box : undefined;
+  }
   for (const child of inside) {
     const found = withText(text, child);
     if (found) return found;
@@ -71,6 +84,7 @@ const PICKED = '[aria-checked="true"], [aria-selected="true"], [aria-pressed="tr
 
 function find(shown: Shown): Element | undefined {
   if (typeof shown !== "string") {
+    if ("gone" in shown) return find(shown.gone) ? undefined : document.body;
     const picked = [...document.querySelectorAll(PICKED)];
     // A picked option may be hidden behind the label that draws it.
     return picked.find((el) =>
@@ -78,7 +92,13 @@ function find(shown: Shown): Element | undefined {
     );
   }
   const field = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
-  return withText(shown) ?? field.find((f) => plain(f.value || f.placeholder).includes(shown) && isShown(f));
+  // A button drawn as an icon alone has its words in its label.
+  const icons = [...document.querySelectorAll("button[aria-label]")];
+  return (
+    withText(shown) ??
+    field.find((f) => plain(f.value || f.placeholder).includes(shown) && isShown(f)) ??
+    icons.find((b) => nameOf(b).startsWith(shown) && isShown(b))
+  );
 }
 
 /** What `look` finds, once it does; throws `missing` when it never does. */
@@ -90,6 +110,18 @@ async function until<T>(look: () => T | undefined, missing: string): Promise<T> 
     if (performance.now() > last) throw new Error(missing);
     await wait(LOOK_MS);
   }
+}
+
+/** Ends once the page has stopped changing: code gets its colours late, and the cursor in it is then set back. */
+async function still(): Promise<void> {
+  const from = performance.now();
+  let changed = from;
+  const watch = new MutationObserver(() => {
+    changed = performance.now();
+  });
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  while (performance.now() - changed < STILL_MS && performance.now() - from < MOST_STILL_MS) await wait(LOOK_MS);
+  watch.disconnect();
 }
 
 const NAMED: Record<string, string> = {
@@ -111,44 +143,137 @@ function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
   };
 }
 
-/** Presses a key where the focus is, and does what the browser does with it there when the app leaves it to that. */
+const ARROWS: Record<string, [direction: "forward" | "backward", by: "character" | "line"]> = {
+  ...{ ArrowRight: ["forward", "character"], ArrowLeft: ["backward", "character"] },
+  ...{ ArrowDown: ["forward", "line"], ArrowUp: ["backward", "line"] },
+};
+
+/** Does what the browser does with a key that the app left to it. */
+function pressOn(on: HTMLElement, { key = "", shiftKey }: KeyboardEventInit): void {
+  const [direction, by] = ARROWS[key] ?? [];
+  if (on.isContentEditable && direction) getSelection()?.modify(shiftKey ? "extend" : "move", direction, by);
+  else if (on.matches("button, summary, a[href]")) {
+    if (key === "Enter" || (key === " " && !on.matches("a"))) on.click();
+  } else if (key === "Enter" && on instanceof HTMLInputElement) on.form?.requestSubmit();
+}
+
+/** Presses a key where the focus is. */
 function press(init: KeyboardEventInit): void {
   const on = focused();
-  const isLeft = on.dispatchEvent(new KeyboardEvent("keydown", init));
-  if (isLeft && on instanceof HTMLElement) {
-    const isButton = on.matches("button, summary, a[href]");
-    if (isButton && (init.key === "Enter" || (init.key === " " && !on.matches("a")))) on.click();
-    else if (init.key === "Enter" && on instanceof HTMLInputElement) on.form?.requestSubmit();
-  }
+  if (on.dispatchEvent(new KeyboardEvent("keydown", init)) && on instanceof HTMLElement) pressOn(on, init);
+  // The browser says it only later. Code that gets its colours before that would put the cursor back where it was.
+  document.dispatchEvent(new Event("selectionchange"));
   on.dispatchEvent(new KeyboardEvent("keyup", init));
 }
 
-function click(el: HTMLElement): void {
+/**
+ * Moves the pointer to the middle of `el`: the element drawn there, which is one in `el` when it has any, and what a
+ * mouse event there says of itself.
+ */
+function point(el: HTMLElement) {
   el.scrollIntoView({ block: "nearest" });
   const box = el.getBoundingClientRect();
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-  const init = { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, ...at };
+  const drawn = document.elementFromPoint(at.clientX, at.clientY);
+  const hit = drawn instanceof HTMLElement && el.contains(drawn) ? drawn : el;
+  // Lists tell by the place on the screen whether the pointer moved.
+  const screen = { screenX: window.screenX + at.clientX, screenY: window.screenY + at.clientY };
+  const init = { bubbles: true, cancelable: true, composed: true, view: window, ...at, ...screen };
   const pointer = { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true };
-  el.dispatchEvent(new PointerEvent("pointerover", pointer));
-  el.dispatchEvent(new MouseEvent("mouseover", init));
-  el.dispatchEvent(new PointerEvent("pointermove", pointer));
-  el.dispatchEvent(new MouseEvent("mousemove", init));
-  el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
-  if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
-    el.closest<HTMLElement>("button, a[href], input, textarea, select, summary, [tabindex]")?.focus();
-  el.dispatchEvent(new PointerEvent("pointerup", pointer));
-  el.dispatchEvent(new MouseEvent("mouseup", init));
-  el.dispatchEvent(new MouseEvent("click", init));
+  pointAt(hit);
+  hit.dispatchEvent(new PointerEvent("pointerover", pointer));
+  hit.dispatchEvent(new MouseEvent("mouseover", init));
+  hit.dispatchEvent(new PointerEvent("pointermove", pointer));
+  hit.dispatchEvent(new MouseEvent("mousemove", init));
+  return { hit, init, pointer };
 }
 
-function write(text: string): void {
-  const field = focused();
-  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
-    throw new Error("No field was open to write in.");
+const FOCUSABLE = "button, a[href], input, textarea, select, summary, [tabindex]";
+
+/** Presses the mouse on `el`, for the `nth` time in a row. */
+function click(el: HTMLElement, nth = 1): void {
+  const { hit, init, pointer } = point(el);
+  const mouse = { ...init, detail: nth };
+  hit.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  if (hit.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 })))
+    (hit.closest("label")?.control ?? hit.closest<HTMLElement>(FOCUSABLE))?.focus();
+  hit.dispatchEvent(new PointerEvent("pointerup", pointer));
+  hit.dispatchEvent(new MouseEvent("mouseup", mouse));
+  hit.dispatchEvent(new MouseEvent("click", mouse));
+}
+
+function clickTwice(el: HTMLElement): void {
+  click(el);
+  click(el, 2);
+  const { hit, init } = point(el);
+  hit.dispatchEvent(new MouseEvent("dblclick", { ...init, detail: 2 }));
+}
+
+function openMenu(el: HTMLElement): void {
+  const { hit, init, pointer } = point(el);
+  const right = { button: 2, buttons: 2 };
+  hit.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, ...right }));
+  if (hit.dispatchEvent(new MouseEvent("mousedown", { ...init, ...right })))
+    hit.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+  hit.dispatchEvent(new MouseEvent("contextmenu", { ...init, ...right }));
+  hit.dispatchEvent(new PointerEvent("pointerup", { ...pointer, button: 2 }));
+  hit.dispatchEvent(new MouseEvent("mouseup", { ...init, button: 2 }));
+}
+
+/** Selects `text` in `el` as a drag of the mouse over it does; the whole of `el` when it stands in several parts. */
+function select(text: string, el: Element): void {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const from = node.textContent?.indexOf(text) ?? -1;
+    if (from < 0) continue;
+    range.setStart(node, from);
+    range.setEnd(node, from + text.length);
+    break;
+  }
+  const { init, pointer } = point(el as HTMLElement);
+  el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
+    el.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+  const selection = getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  el.dispatchEvent(new PointerEvent("pointerup", pointer));
+  el.dispatchEvent(new MouseEvent("mouseup", init));
+}
+
+/** Picks the option that starts with `text` in a dropdown, as typing its first letters does. */
+function pickIn(field: HTMLSelectElement, text: string): void {
+  const option = [...field.options].find((o) => plain(o.textContent).startsWith(text));
+  if (!option) throw new Error(`“${text}” isn't one of the choices.`);
+  field.value = option.value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+const isField = (el: Element) =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+
+async function write(text: string): Promise<void> {
+  // A sheet or a palette that opened just now may still be loading.
+  const field = await until(() => {
+    const el = focused();
+    return isField(el) ? el : undefined;
+  }, "No field was open to write in.");
+  if (field instanceof HTMLSelectElement) {
+    pickIn(field, text);
+    return;
+  }
   // React keeps a field's value itself, and hears of a new one only when it is set past what it put on the element.
   const own = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  // It is told as an input method tells it: a menu that opens on what you type hears a lone input event as the app's.
+  field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
   Object.getOwnPropertyDescriptor(own, "value")?.set?.call(field, text);
-  field.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+  field.dispatchEvent(
+    new InputEvent("input", { bubbles: true, data: text, inputType: "insertText", isComposing: true }),
+  );
+  field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: text }));
 }
 
 /**
@@ -163,26 +288,39 @@ export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */
 export type Stage = { keys: KeyMap; happens: Record<string, () => void> };
 
-async function act(does: Act, { keys, happens }: Stage): Promise<void> {
-  if ("press" in does) {
-    for (const chip of does.press.split(" ")) {
-      // The app takes no answer to a card that has just come, as nobody has read it.
-      if (chip === "⌘↵") await wait(UNREAD_MS);
-      press(keyEvent(chip, keys));
-      await wait(BEAT_MS);
-    }
-    return;
+/** Does something with the mouse to the control `name`, once it is there. */
+async function on(name: string, region: string | undefined, mouse: (el: HTMLElement) => unknown): Promise<void> {
+  const control = () => {
+    const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
+    // What only the mouse uses, such as a mark on the overview ruler, is called what its tooltip says.
+    return within && (called(name, CONTROLS, within) ?? called(name, "[title]", within));
+  };
+  await mouse(await until(control, `“${name}” wasn't there to click.`));
+}
+
+async function pressAll(chips: string, keys: KeyMap): Promise<void> {
+  for (const chip of chips.split(" ")) {
+    // The app takes no answer to a card that has just come, as nobody has read it.
+    if (chip === "⌘↵") await wait(UNREAD_MS);
+    press(keyEvent(chip, keys));
+    await wait(BEAT_MS);
   }
-  if ("click" in does) {
-    const { click: name, in: region } = does;
-    const missing = `“${name}” wasn't there to click.`;
-    click(
-      await until(() => {
-        const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
-        return within && called(name, CONTROLS, within);
-      }, missing),
-    );
-  } else if ("write" in does) write(does.write);
+}
+
+async function act(does: Act, { keys, happens }: Stage): Promise<void> {
+  if ("press" in does) await pressAll(does.press, keys);
+  else if ("click" in does) {
+    await on(does.click, does.in, async (el) => {
+      // Nor does it take a click on one.
+      if (el.closest(".kd-band")) await wait(UNREAD_MS);
+      (does.twice ? clickTwice : click)(el);
+    });
+  } else if ("point" in does) await on(does.point, does.in, point);
+  else if ("menu" in does) await on(does.menu, does.in, openMenu);
+  else if ("select" in does) {
+    const { select: text } = does;
+    select(text, await until(() => withText(text), `“${text}” wasn't there to select.`));
+  } else if ("write" in does) await write(does.write);
   else {
     const happen = happens[does.happens];
     if (!happen) throw new Error(`Nothing is called “${does.happens}”.`);
@@ -191,14 +329,28 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   await wait(BEAT_MS);
 }
 
-const wordsFor = (shown: Shown) =>
-  typeof shown === "string" ? `“${shown}” didn't show.` : `“${shown.picked}” wasn't picked.`;
+function wordsFor(shown: Shown): string {
+  if (typeof shown === "string") return `“${shown}” didn't show.`;
+  return "gone" in shown ? `“${shown.gone}” didn't leave.` : `“${shown.picked}” wasn't picked.`;
+}
+
+/** What a step shows, with the keys as this computer writes them: "Cart totals⌘1" is "Cart totalsCtrl1" on Linux. */
+function shownHere(shown: Shown, keys: KeyMap): Shown {
+  const here = (text: string) => written(text, isMac(), keys);
+  if (typeof shown === "string") return here(shown);
+  return "gone" in shown ? { gone: here(shown.gone) } : { picked: here(shown.picked) };
+}
 
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */
-export async function play({ does, shows }: Step, stage: Stage): Promise<void> {
+export async function play({ does, shows: wanted }: Step, stage: Stage): Promise<void> {
+  const shows = shownHere(wanted, stage.keys);
   // Else the step would pass without having done anything.
   if (does.length > 0 && find(shows)) throw new Error(`What it should show was there before it.`);
+  if (does.length > 0) await still();
   for (const one of does) await act(one, stage);
   const there = await until(() => find(shows), wordsFor(shows));
   there.scrollIntoView({ block: "nearest" });
+  // It also scrolls a name that is cut off, which then shows without its start.
+  for (let on: Element | null = there; on; on = on.parentElement)
+    if (getComputedStyle(on).overflowX === "hidden") on.scrollLeft = 0;
 }

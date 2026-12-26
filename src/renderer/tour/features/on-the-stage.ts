@@ -2,6 +2,7 @@ import type { FeatureGroup } from "./feature.js";
 
 export const ON_THE_STAGE: FeatureGroup = {
   name: "Answers on the stage",
+  starts: async () => (await import("../../example/starts/on-the-stage.js")).starts,
   features: [
     {
       id: "surfaces",
@@ -9,6 +10,31 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Claude shows what can be shown, such as a list, a comparison, a flow or numbers, beside the conversation.",
       wayIn: "Claude opens them. Earlier ones stay in tabs.",
       place: "session",
+      demonstration: {
+        from: "Claude is about to answer",
+        steps: [
+          {
+            says: "You asked Claude two things about orders. It is working on the answer.",
+            does: [{ press: "⌘1" }],
+            shows: "How does an order ship",
+          },
+          {
+            says: "Claude shows the first beside the conversation, as a flow.",
+            does: [{ happens: "Claude shows a flow" }],
+            shows: "Ordered from the maker",
+          },
+          {
+            says: "Its next answer comes forward as a chart. The flow stays in a tab.",
+            does: [{ happens: "Claude shows a chart" }],
+            shows: "Wednesday stands out",
+          },
+          {
+            says: "Click a tab to go back to an earlier one.",
+            does: [{ click: "How an order ships", in: "Open surfaces" }],
+            shows: { picked: "How an order ships" },
+          },
+        ],
+      },
     },
     {
       id: "pick-an-option",
@@ -20,6 +46,31 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-accept"],
       line: ["surface-accept"],
       place: "session",
+      demonstration: {
+        from: "Claude asks where the switch goes",
+        steps: [
+          {
+            says: "Claude asks where a switch goes, and says which it would take. Nothing is picked.",
+            does: [{ press: "⌘1" }],
+            shows: "Claude recommends In Appearance",
+          },
+          {
+            says: "Click an option to pick it.",
+            does: [{ click: "In Appearance" }],
+            shows: { picked: "In Appearance" },
+          },
+          {
+            says: "In the surface, a number picks too. 2 takes the second one.",
+            does: [{ press: "2" }],
+            shows: { picked: "In the title bar" },
+          },
+          {
+            says: "⌘↵ sends it. The surface closes, and Claude goes on with your pick.",
+            does: [{ press: "⌘↵" }, { happens: "Claude gets it" }],
+            shows: "putting the switch in the title bar",
+          },
+        ],
+      },
     },
     {
       id: "mix-and-score",
@@ -27,6 +78,26 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Take parts of several options, or score each on what matters to you.",
       wayIn: "On a surface that offers it.",
       place: "session",
+      demonstration: {
+        from: "two headers",
+        steps: [
+          {
+            says: "Claude sketched two headers. Each has a menu and a search.",
+            does: [{ press: "⌘1" }],
+            shows: "Mix parts",
+          },
+          {
+            says: "Take the menu from the second one.",
+            does: [{ click: "Option for menu" }, { write: "One row" }, { click: "Show combined" }],
+            shows: "Combined preview",
+          },
+          {
+            says: "Score them on what matters to you. Claude’s own score stays beside yours.",
+            does: [{ click: "Score Two rows on Calm" }, { write: "4" }],
+            shows: "was 2",
+          },
+        ],
+      },
     },
     {
       id: "open-questions",
@@ -34,6 +105,26 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Each question on a surface takes its own answer: Answer, Do that, or Say something else.",
       wayIn: "On a surface with questions.",
       place: "session",
+      demonstration: {
+        from: "three questions",
+        steps: [
+          {
+            says: "Claude has three questions, each with a place for its answer.",
+            does: [{ press: "⌘1" }],
+            shows: "3 questions for you",
+          },
+          {
+            says: "Do that takes Claude’s own suggestion.",
+            does: [{ click: "Do that: Can someone pay" }],
+            shows: "2 questions for you",
+          },
+          {
+            says: "Say something else opens a field for your words.",
+            does: [{ click: "Say something else: How long" }, { write: "Three years" }, { press: "↵" }],
+            shows: "1 question for you",
+          },
+        ],
+      },
     },
     {
       id: "comment-on-a-surface",
@@ -43,6 +134,31 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-comment"],
       line: ["surface-comment"],
       place: "session",
+      demonstration: {
+        from: "a sketch",
+        steps: [
+          {
+            says: "Claude sketched what an empty cart says.",
+            does: [{ press: "⌘1" }],
+            shows: "Coffee you looked at is still here.",
+          },
+          {
+            says: "Comment puts a + on every part. Press one and write.",
+            does: [
+              { click: "Comment" },
+              { click: "Comment on line" },
+              { click: "Comment note for line" },
+              { write: "Show three of them here" },
+            ],
+            shows: "Comment (1)",
+          },
+          {
+            says: "Click the sketch itself to put a pin on that spot.",
+            does: [{ click: "Drop a pin on cart" }, { write: "Too much air here" }, { press: "↵" }],
+            shows: "Comment (2)",
+          },
+        ],
+      },
     },
     {
       id: "tables-charts-code",
@@ -50,6 +166,36 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Sort and filter a table, read a chart or a diagram, open a folder tree, and comment on a line of code.",
       wayIn: "On a surface that has one.",
       place: "session",
+      demonstration: {
+        from: "a table and code",
+        steps: [
+          {
+            says: "Claude shows how long each page takes, and the code behind the slowest.",
+            does: [{ press: "⌘1" }],
+            shows: "load ms",
+          },
+          {
+            says: "Click a column to sort by it. Here the page with the fewest visits comes first.",
+            does: [{ click: "visits" }],
+            shows: "310Cart",
+          },
+          {
+            says: "Write in the filter to keep only some rows.",
+            does: [{ click: "Filter pages" }, { write: "coffee" }],
+            shows: "visitsCoffee list",
+          },
+          {
+            says: "Press Comment, then a line’s number, to write about that line.",
+            does: [
+              { click: "Comment" },
+              { click: "Comment on line 3" },
+              { click: "Comment note for cause:3" },
+              { write: "Ask for both at once" },
+            ],
+            shows: "@cause:3",
+          },
+        ],
+      },
     },
     {
       id: "drawings",
@@ -57,6 +203,21 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Claude draws what you ask about, still or moving, with buttons to try.",
       wayIn: "Ask for a drawing in your own words.",
       place: "session",
+      demonstration: {
+        from: "a drawing",
+        steps: [
+          {
+            says: "You asked for a drawing of the storeroom, and Claude drew it.",
+            does: [{ press: "⌘1" }],
+            shows: "The coffee is on shelf 11",
+          },
+          {
+            says: "This one has buttons. Press a shelf, and the crate moves there.",
+            does: [{ click: "Shelf 13" }],
+            shows: "The coffee is on shelf 13",
+          },
+        ],
+      },
     },
     {
       id: "drawings-with-code",
@@ -66,6 +227,7 @@ export const ON_THE_STAGE: FeatureGroup = {
       needs: "Drawings with code on. It is off at first.",
       settings: ["codeDrawings"],
       place: "settings:sessions",
+      noDemonstration: "Such a drawing runs in a sealed frame of its own, and the example isn't allowed to hold one.",
     },
     {
       id: "live-feeds",
@@ -73,6 +235,26 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "A surface can follow git, a diff's totals, a pull request's checks or background tasks as they change.",
       wayIn: "On a surface with a feed; Refresh reads it at once.",
       place: "session",
+      demonstration: {
+        from: "a feed",
+        steps: [
+          {
+            says: "This surface follows git in the session’s folder. Two files are changed.",
+            does: [{ press: "⌘1" }],
+            shows: "src/mail/reasons.ts",
+          },
+          {
+            says: "Claude changes one more, and the surface shows it by itself.",
+            does: [{ happens: "a file changes" }],
+            shows: "src/mail/layout.tsx",
+          },
+          {
+            says: "Refresh reads it at once.",
+            does: [{ click: "Refresh" }, { happens: "MoonVane reads git" }],
+            shows: "tests/refund.test.ts",
+          },
+        ],
+      },
     },
     {
       id: "earlier-version",
@@ -83,6 +265,22 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-diff"],
       line: ["surface-diff"],
       place: "session",
+      demonstration: {
+        from: "a changed receipt",
+        steps: [
+          {
+            says: "Claude changed the receipt as you asked. This is how it is now.",
+            does: [{ press: "⌘1" }],
+            shows: "Of which VAT, 12%",
+          },
+          { says: "Previous shows it as it was.", does: [{ click: "Previous" }], shows: "Thank you and welcome back!" },
+          {
+            says: "Diff marks what is new and what changed, and names what is gone.",
+            does: [{ click: "Diff" }],
+            shows: "Removed: @thanks",
+          },
+        ],
+      },
     },
     {
       id: "pin-a-surface",
@@ -92,6 +290,21 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-pin", "surface-unpin"],
       line: ["surface-pin", "surface-unpin"],
       place: "session",
+      demonstration: {
+        from: "one answer, more to come",
+        steps: [
+          {
+            says: "Claude showed how an order ships, and you want it in sight from now on.",
+            does: [{ press: "⌘1" }],
+            shows: "Ordered from the maker",
+          },
+          {
+            says: "Press the pin in its header. Claude’s next surface comes in above it, and it stays.",
+            does: [{ click: "Pin" }, { happens: "Claude shows a chart" }],
+            shows: "Pinned · How an order ships",
+          },
+        ],
+      },
     },
     {
       id: "show-or-hide-the-stage",
@@ -101,6 +314,23 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-stage", "surface-next"],
       line: ["stage", "surface-next"],
       place: "session",
+      demonstration: {
+        from: "two answers",
+        steps: [
+          { says: "The stage stands beside the conversation.", does: [{ press: "⌘1" }], shows: "Wednesday stands out" },
+          {
+            says: "Hide stage gives the conversation the whole width.",
+            does: [{ click: "Hide stage" }],
+            shows: "Show stage",
+          },
+          { says: "Show stage brings it back.", does: [{ click: "Show stage" }], shows: "Wednesday stands out" },
+          {
+            says: "In ⌘K, “next open surface” goes to the other one.",
+            does: [{ press: "⌘K" }, { write: "next open surface" }, { press: "↵" }],
+            shows: { picked: "How an order ships" },
+          },
+        ],
+      },
     },
     {
       id: "save-as-template",
@@ -108,6 +338,21 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Keeps a surface with the project, where Claude finds it in new sessions.",
       wayIn: "Save as template, in the surface's toolbar.",
       place: "session",
+      demonstration: {
+        from: "an answer to keep",
+        steps: [
+          {
+            says: "You like how Claude shows late orders, and want it like that again.",
+            does: [{ press: "⌘1" }],
+            shows: "Save as template",
+          },
+          {
+            says: "Save as template puts it in the project, and says where. In this example no file is written.",
+            does: [{ click: "Save as template" }],
+            shows: "Saved as .moonvane/surfaces/late-orders-last-week.kdl",
+          },
+        ],
+      },
     },
     {
       id: "copy-the-reply",
@@ -117,6 +362,26 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["surface-copy"],
       line: ["surface-copy"],
       place: "session",
+      demonstration: {
+        from: "an answer to keep",
+        steps: [
+          {
+            says: "A surface has a source, which Claude can read in another session.",
+            does: [{ press: "⌘1" }],
+            shows: "Copy DSL",
+          },
+          {
+            says: "Copy DSL copies it. In this example nothing reaches your clipboard.",
+            does: [{ click: "Copy DSL" }],
+            shows: "Copied.",
+          },
+          {
+            says: "In ⌘K, “copy surface reply” copies what Send would send.",
+            does: [{ press: "⌘K" }, { write: "copy surface reply" }],
+            shows: "Copy surface reply DSL",
+          },
+        ],
+      },
     },
     {
       id: "maximize-the-stage",
@@ -128,6 +393,21 @@ export const ON_THE_STAGE: FeatureGroup = {
       commands: ["maximize-beside"],
       line: ["maximize-beside"],
       place: "session",
+      demonstration: {
+        from: "two answers",
+        steps: [
+          {
+            says: "The stage shares the room with the conversation.",
+            does: [{ press: "⌘1" }],
+            shows: "Wednesday stands out",
+          },
+          {
+            says: "{leader} W F gives it all of the room. The same keys, or Esc, put it back.",
+            does: [{ press: "Esc {leader} W F" }],
+            shows: "Restore",
+          },
+        ],
+      },
     },
   ],
 };

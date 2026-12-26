@@ -1977,16 +1977,16 @@ is last.
 - ✓ **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
   ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
 
-- **TR8.** Demonstrations of starting a session and working in one
+- ✓ **TR8.** Demonstrations of starting a session and working in one
   ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
 
-- **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
+- ✓ **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
   ([#1759](https://github.com/snuffish-labs/moonvane/issues/1759)).
 
-- **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
+- ✓ **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
   ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
 
-- **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
+- ✓ **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
   ([#1761](https://github.com/snuffish-labs/moonvane/issues/1761)).
 
 - **TR12.** Demonstrations of pull requests
@@ -2003,6 +2003,59 @@ is last.
 
 - **TR16.** Every feature demonstrated or explained, and the guide
   ([#1766](https://github.com/snuffish-labs/moonvane/issues/1766)).
+
+## CS · Consistency sweep
+
+The same thing looks, reads and answers to the same key in every view. Snuffish picked the directions (D1 to D13 in the
+tracking issue, [#1730](https://github.com/snuffish-labs/moonvane/issues/1730)) on 2026-12-25.
+
+- ✓ **CS1.** Open sessions on your iPhone, and the panel's and phone's accessibility
+  ([#1731](https://github.com/snuffish-labs/moonvane/issues/1731)).
+
+- ✓ **CS2.** Keep the window's keys and Vim's hints away from an open sheet or menu
+  ([#1732](https://github.com/snuffish-labs/moonvane/issues/1732)).
+
+- ✓ **CS3.** The same guards and menus in ⌘K, the command line and a cloud session's row
+  ([#1733](https://github.com/snuffish-labs/moonvane/issues/1733)).
+
+- ✓ **CS4.** The `?` sheet by scope, and *Surface* for *Screen*
+  ([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)).
+
+- ✓ **CS5.** Settings' keyboard, search and narrow window
+  ([#1734](https://github.com/snuffish-labs/moonvane/issues/1734)).
+
+- ✓ **CS6.** Files on home's message box, and fixes in the session, chat and handoff
+  ([#1735](https://github.com/snuffish-labs/moonvane/issues/1735)).
+
+- ✓ **CS7.** ⌘F and tabs in the coordinator, cloud sessions and the plan
+  ([#1736](https://github.com/snuffish-labs/moonvane/issues/1736)).
+
+- ✓ **CS8.** Needs you's keys, chips and empty states
+  ([#1738](https://github.com/snuffish-labs/moonvane/issues/1738)).
+
+- ✓ **CS9.** One keys bar and list group for every list, and DevOps' tabs and menus
+  ([#1737](https://github.com/snuffish-labs/moonvane/issues/1737)).
+
+- ✓ **CS10.** A summary beside a folded group of pull requests
+  ([#1740](https://github.com/snuffish-labs/moonvane/issues/1740)).
+
+- ✓ **CS11.** Bugs, focus and contrast in a pull request's review
+  ([#1741](https://github.com/snuffish-labs/moonvane/issues/1741)).
+
+- ✓ **CS12.** One review shell for a session, a cloud session and your own pull request
+  ([#1742](https://github.com/snuffish-labs/moonvane/issues/1742)).
+
+- ✓ **CS13.** History as a list and panel
+  ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).
+
+- ✓ **CS14.** The last of vc's words, and docs that had drifted
+  ([#1744](https://github.com/snuffish-labs/moonvane/issues/1744)).
+
+- ✓ **CS15.** The guide's pictures, and the design docs against the picks
+  ([#1745](https://github.com/snuffish-labs/moonvane/issues/1745)).
+
+- ✓ **CS16.** What the other steps left: the rest of the rename, and keys the `?` sheet didn't name
+  ([#1816](https://github.com/snuffish-labs/moonvane/issues/1816)).
 
 ## Docs
 

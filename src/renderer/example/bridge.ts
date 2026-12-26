@@ -239,6 +239,16 @@ export function installBridge(data: BridgeData): void {
   };
   // What waits from now on, for an example in which a session asks something meanwhile.
   (window as unknown as { queue: (now: Entry[]) => void }).queue = pushQueue;
+  // The sessions and the sidebar's workspaces from now on, for an example in which one starts or moves meanwhile.
+  (window as unknown as { list: (now: SessionInfo[]) => void }).list = (now) => {
+    sessions.splice(0, sessions.length, ...now.map(linked));
+    pushSessions([...sessions]);
+    if (!data.workspaces) pushWorkspaces(ownRows());
+  };
+  (window as unknown as { arrange: (now: Workspace[]) => void }).arrange = (now) => {
+    data.workspaces = now;
+    pushWorkspaces(now);
+  };
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,

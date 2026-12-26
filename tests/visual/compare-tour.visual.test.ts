@@ -54,24 +54,23 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     await compare(page, `TR-find-${mode}`);
   });
 
-  it("plays a demonstration to its last step, as TR-play has it", async () => {
+  it.each([
+    { board: "TR-play", group: /^Needs you/, feature: "Undo an answer", step: 3, of: 3 },
+    { board: "TR-coordinator", group: /^Coordinator/, feature: "Its proposal of sessions", step: 1, of: 4 },
+  ])("plays $feature, as $board has it", async ({ board, group, feature, step, of }) => {
     const page = await open(mode, "mac", { ...start, waiting, settings });
     await page.keyboard.press("Meta+1");
     await pickMore(page, "Tour");
     await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
-    await page
-      .getByRole("button", { name: /^Needs you/ })
-      .last()
-      .click();
-    await page.getByRole("button", { name: "Undo an answer" }).click();
+    await page.getByRole("button", { name: group }).last().click();
+    await page.getByRole("button", { name: feature }).click();
     const line = page.getByRole("region", { name: "Example" });
-    await line.getByText("1 of 3").waitFor();
+    await line.getByText(`1 of ${of}`).waitFor();
     // Nothing goes on by itself with less motion.
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await line.getByText("3 of 3").waitFor();
+    for (let at = 1; at < step; at++) await page.keyboard.press("ArrowRight");
+    await line.getByText(`${step} of ${of}`).waitFor();
     // By the Tour's own word: a look into the frame would count as the user going there.
     await page.locator('.kd-tour-room[aria-busy="false"]').waitFor();
-    await compare(page, `TR-play-${mode}`);
+    await compare(page, `${board}-${mode}`);
   });
 });

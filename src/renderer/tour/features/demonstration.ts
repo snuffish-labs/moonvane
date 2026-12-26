@@ -3,18 +3,25 @@
 
 /**
  * One thing a person would do, with the real keys or a real control. Names and keys are written as the app shows them:
- * a control by the start of its name, keys as on the Mac, one press after another with a space between ("Space N").
+ * a control by the start of its name, `in` a region by the start of its, keys as on the Mac, one press after another
+ * with a space between ("Space N").
  */
 export type Act =
   | { press: string }
-  | { click: string; in?: string }
-  /** Writes in the field that has the focus. */
+  | { click: string; in?: string; twice?: true }
+  /** Rests the pointer on a control, for what shows only then. */
+  | { point: string; in?: string }
+  /** Right-clicks a control. */
+  | { menu: string; in?: string }
+  /** Selects these words with the mouse. */
+  | { select: string }
+  /** Writes in the field that has the focus; in a dropdown, picks the option that starts so. */
   | { write: string }
   /** Something from outside the window, by its name in the demonstration's start. */
   | { happens: string };
 
-/** What must be on screen: words, or the control that is picked, by its name. */
-export type Shown = string | { picked: string };
+/** What must be on screen: words, the control that is picked, by its name, or that words that were there have left. */
+export type Shown = string | { picked: string } | { gone: string };
 
 export type Step = {
   /** The sentence under the example, with the Mac's keys as a feature's texts have them. */
