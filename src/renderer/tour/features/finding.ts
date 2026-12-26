@@ -98,7 +98,7 @@ export const FINDING: FeatureGroup = {
       keys: "⌘Y · {leader} Y",
       shortcuts: ["Everywhere: Show History", "Space: History"],
       commands: ["history"],
-      line: ["search"],
+      line: ["search", "history"],
       views: ["history"],
       place: "history",
       demonstration: {
