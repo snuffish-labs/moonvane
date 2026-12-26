@@ -867,7 +867,7 @@ describe("going from one view to another", () => {
     expect((await search()).value).toBe("cart");
     await run("Rate limiter");
     expect((await search()).value).toBe("");
-    screen.getByRole("radio", { name: "Decisions", checked: true });
+    screen.getByRole("radio", { name: /^Decisions/, checked: true });
     expect(front()).toBeUndefined();
   });
 

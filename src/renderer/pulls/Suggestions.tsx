@@ -135,39 +135,45 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
             onOpen={(e) => e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus()}
           />
         ) : (
-          <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
-            {where && (
-              <p className="kd-review-thread-where">
-                {c.path}, line {c.line}
-                {isOld(c) && " · suggested before the latest push"}
-              </p>
-            )}
-            {text === null ? (
-              <p className="kd-review-comment">{c.text}</p>
-            ) : (
-              <textarea
-                className="kd-review-input"
-                aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
-                // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
-                autoFocus
-                value={text}
-                onChange={(e) => setEditing({ key, text: e.target.value })}
-                onKeyDown={(e) => {
-                  // The review's own keys (A, E, X, N, V) are letters typed here.
-                  e.stopPropagation();
-                  if (e.key === "Escape") {
-                    // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
-                    e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
-                    setEditing(null);
-                  }
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    add(c);
-                  }
-                }}
-              />
-            )}
-          </DraftComment>
+          // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons while editing a suggestion.
+          <div
+            onKeyDown={(e) => {
+              if (text === null) return;
+              // The review's own keys (A, E, X, N, V) are letters typed here.
+              e.stopPropagation();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
+                e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
+                setEditing(null);
+              }
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                add(c);
+              }
+            }}
+          >
+            <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
+              {where && (
+                <p className="kd-review-thread-where">
+                  {c.path}, line {c.line}
+                  {isOld(c) && " · suggested before the latest push"}
+                </p>
+              )}
+              {text === null ? (
+                <p className="kd-review-comment">{c.text}</p>
+              ) : (
+                <textarea
+                  className="kd-review-input"
+                  aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
+                  // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
+                  autoFocus
+                  value={text}
+                  onChange={(e) => setEditing({ key, text: e.target.value })}
+                />
+              )}
+            </DraftComment>
+          </div>
         )}
       </section>
     );

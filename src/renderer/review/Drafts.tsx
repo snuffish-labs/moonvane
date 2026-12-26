@@ -208,7 +208,26 @@ function CommentBox({
     box.focus();
   };
   return (
-    <div className="kd-comment kd-review-draft kd-review-box">
+    // biome-ignore lint/a11y/noStaticElementInteractions: delegates Esc and Cmd+Enter for controls inside the draft box.
+    <div
+      className="kd-comment kd-review-draft kd-review-box"
+      onKeyDown={(e) => {
+        // The review's own ⌘↵ must not send while a comment is being written.
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          add();
+        }
+        if (windowKey(e.nativeEvent, mac) === "g" && !spot.removed) {
+          e.preventDefault();
+          suggest();
+        }
+      }}
+    >
       <DraftHead at={at} />
       <textarea
         className="kd-review-input"
@@ -219,19 +238,6 @@ function CommentBox({
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          // The review's own ⌘↵ must not send while a comment is being written.
-          e.stopPropagation();
-          if (e.key === "Escape") onCancel();
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            add();
-          }
-          if (windowKey(e.nativeEvent, mac) === "g" && !spot.removed) {
-            e.preventDefault();
-            suggest();
-          }
-        }}
       />
       {suggested && <SuggestedChange before={picked} after={suggested.after} note={note} />}
       <span className="kd-review-box-actions">

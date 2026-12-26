@@ -23,6 +23,39 @@ const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail, .kd-r
 /** Esc alone, which leaves zen before it leaves the review. */
 const isEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
 
+/** Handles `gg` and `G` end-of-list motions; returns true when the event was handled. */
+export function endKey(
+  e: KeyboardEvent,
+  pendingG: { current: boolean },
+  onFirst: () => void,
+  onLast: () => void,
+): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  if (e.key === "G" && e.shiftKey) {
+    pendingG.current = false;
+    onLast();
+  } else if (e.key === "g" && !e.shiftKey) {
+    const second = pendingG.current;
+    pendingG.current = !second;
+    if (second) onFirst();
+  } else {
+    pendingG.current = false;
+    return false;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
+/** Resolves ArrowLeft/ArrowRight/Home/End inside a horizontal tablist. */
+export function arrowTab<T extends string>(key: string, tabs: readonly T[], current: T): T | undefined {
+  const i = tabs.indexOf(current);
+  if (key === "ArrowRight") return tabs[(i + 1) % tabs.length];
+  if (key === "ArrowLeft") return tabs[(i - 1 + tabs.length) % tabs.length];
+  if (key === "Home") return tabs[0];
+  return key === "End" ? tabs.at(-1) : undefined;
+}
+
 /**
  * The review `key`'s zen mode: ⇧Z and Space z toggle it, Esc leaves it. In a window below 960px (`narrow`) the review
  * is one column already, so it does nothing. A narrow pane still has it: zen hides the sidebar, which widens the pane. `refocus` gives the review the focus when what had it hides; `active` is
@@ -54,7 +87,7 @@ export function useZen(key: string, narrow: boolean, active: boolean, refocus: (
   }, [active]);
   /** Takes ⇧Z, and Esc while in zen; whether it took the key. */
   const onKey = (e: KeyboardEvent): boolean => {
-    if (!isZenKey(e) && !(zen && isEsc(e))) return false;
+    if (!isZenKey(e) && !(zen && isEsc(e) && !typing(e.target))) return false;
     e.preventDefault();
     toggle();
     return true;
