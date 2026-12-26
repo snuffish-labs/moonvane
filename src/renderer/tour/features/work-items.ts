@@ -53,6 +53,7 @@ export const WORK_ITEMS: FeatureGroup = {
       keys: "⇧⌘D · {leader} D",
       needs: DEVOPS,
       shortcuts: ["Everywhere: Show your work in DevOps", "Space: DevOps"],
+      commands: ["devops"],
       line: ["devops"],
       views: ["devops"],
       place: "devops",

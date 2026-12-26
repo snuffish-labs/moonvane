@@ -63,6 +63,7 @@ function win(messages: readonly StatusMessage[] = said) {
       banner={null}
       onPick={vi.fn()}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
       tourCrumb=""
@@ -159,6 +160,7 @@ describe("the status bar's earlier messages", () => {
       startItem: vi.fn(),
       openPull: vi.fn(),
       session: null,
+      reviewable: false,
       sessionName: () => "",
       openCard: vi.fn(),
       go: vi.fn(),
@@ -169,9 +171,12 @@ describe("the status bar's earlier messages", () => {
       next: vi.fn(),
       review: vi.fn(),
       shortcuts: vi.fn(),
+      feedback: vi.fn(),
+      theme: vi.fn(),
       zoom: vi.fn(),
       settings: vi.fn(),
       tour: vi.fn(),
+      vimKeys: true,
       keyMap: DEFAULT_KEY_MAP,
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());

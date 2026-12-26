@@ -17,6 +17,10 @@ export interface RowActions {
   runPlan: (id: string) => void;
   backToCli: (id: string) => void;
   archive: (id: string) => void;
+  /** Opens claude.ai for a cloud session. */
+  openCloud: (id: string) => void;
+  /** Brings a cloud session home to a local session. */
+  bringHome: (id: string) => void;
   /** Pins the session's workspace, or takes its pin off. */
   pin: (id: string, on: boolean) => void;
 }
@@ -35,8 +39,14 @@ interface MenuContext {
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
   const { mac, vimKeys, actions } = c;
-  // Its work is on claude.ai and GitHub: the row is all there is here.
-  if (s.cloud) return [[{ label: "Remove the row", destructive: true, onSelect: () => actions.archive(s.id) }]];
+  if (s.cloud)
+    return [
+      [
+        { label: "Open on claude.ai", onSelect: () => actions.openCloud(s.id) },
+        { label: "Bring home", onSelect: () => actions.bringHome(s.id) },
+      ],
+      [{ label: "Remove the row", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
+    ];
   const place = (label: string, key: "v" | "s" | "t"): MenuAction => ({
     label,
     ...(vimKeys ? { keys: key.toUpperCase() } : {}),
@@ -73,7 +83,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       {
         label: "Hand off…",
         keys: modKey(mac, "H", true),
-        disabled: s.starting === true || s.coordinator === true,
+        disabled: s.starting === true || s.coordinator === true || s.queued === true,
         onSelect: () => actions.handOff(s.id),
       },
       {
@@ -84,7 +94,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       {
         label: "Back to CLI",
         keys: modKey(mac, "E", true),
-        disabled: s.stopped === true,
+        disabled: s.stopped === true || s.coordinator === true,
         onSelect: () => actions.backToCli(s.id),
       },
     ],
