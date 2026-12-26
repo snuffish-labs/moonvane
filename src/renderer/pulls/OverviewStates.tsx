@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { isGenerated } from "../review/generated.js";
+import { Part } from "./About.js";
 import type { PullDraft } from "./drafts.js";
 import type { Pushed } from "./pushed.js";
 
@@ -101,9 +102,8 @@ export function BiggestFiles(props: { files: FileDiff[]; at: number; onShow: (pa
   const { files, at, onShow } = props;
   if (files.length === 0) return null;
   return (
-    <section className="kd-overview-files" aria-label="Files, biggest first">
-      <h3 className="kd-pulls-caps">Files, biggest first</h3>
-      <ul>
+    <Part name="Files, biggest first">
+      <ul className="kd-overview-files">
         {files.map((f, i) => (
           <li key={f.path}>
             <button type="button" aria-current={i === at || undefined} title={f.path} onClick={() => onShow(f.path)}>
@@ -116,7 +116,7 @@ export function BiggestFiles(props: { files: FileDiff[]; at: number; onShow: (pa
           </li>
         ))}
       </ul>
-    </section>
+    </Part>
   );
 }
 
@@ -134,9 +134,8 @@ export function FinishedNote({ drafts, voted }: { drafts: number; voted: boolean
 /** Your drafts, to read through before Finish review posts them. */
 export function DraftList({ drafts, onJump }: { drafts: PullDraft[]; onJump: (draft: PullDraft) => void }) {
   return (
-    <section className="kd-overview-drafts" aria-label="Your comments">
-      <h3 className="kd-pulls-caps">{drafts.length === 1 ? "Your comment" : `Your ${drafts.length} comments`}</h3>
-      <ul>
+    <Part name={drafts.length === 1 ? "Your comment" : `Your ${drafts.length} comments`}>
+      <ul className="kd-overview-drafts">
         {drafts.map((d) => (
           <li key={`${d.path}:${d.line}:${d.removed}:${d.text}`}>
             <button type="button" title={d.path} onClick={() => onJump(d)}>
@@ -148,6 +147,6 @@ export function DraftList({ drafts, onJump }: { drafts: PullDraft[]; onJump: (dr
           </li>
         ))}
       </ul>
-    </section>
+    </Part>
   );
 }

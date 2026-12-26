@@ -1328,6 +1328,7 @@ function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean)
     maximized,
     setFailed,
     maximize: () => setOver(maximized ? null : session),
+    uncover: () => setOver(null),
     close: () => {
       setOver(null);
       setOpen(false);
@@ -2057,6 +2058,12 @@ function App({ views }: { views: SessionViews }) {
       if (info?.state === "running") void backToCli(info, views.toTakeAlong(id), setNotice);
     },
     archive: (id) => {
+      if (views.asksToArchive(id)) {
+        // Nothing may cover the question: its keys answer it.
+        uncoverChat();
+        planSide.uncover();
+        return go(chatOf(id));
+      }
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
@@ -2080,6 +2087,11 @@ function App({ views }: { views: SessionViews }) {
     openHandoff: handOff.view,
     writeHandoff: handOff.start,
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    archive: rowActions.archive,
+    archiveNow: (id) => {
+      const info = infoOf(id);
+      if (info) archive(info, setNotice);
+    },
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
     landed,
@@ -2410,6 +2422,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              onChat={() => answerInChat(kept.info.id)}
             />
           </ReadImage>
         </ReviewTab>

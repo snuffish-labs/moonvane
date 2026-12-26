@@ -9,7 +9,7 @@ export const FINDING: FeatureGroup = {
     {
       id: "palette",
       name: "Palette",
-      does: "One search over cards, sessions, screens, decisions, pull requests, work items, commands and settings.",
+      does: "One search over cards, sessions, surfaces, decisions, pull requests, work items, commands and settings.",
       wayIn: "The search in the title bar.",
       keys: "⌘K · ⇥ steps the tabs",
       shortcuts: ["Everywhere: Jump with the palette"],
@@ -93,7 +93,7 @@ export const FINDING: FeatureGroup = {
     {
       id: "history",
       name: "History",
-      does: "Search the titles and words of every past session, its handoffs and its screens.",
+      does: "Search the titles and words of every past session, its handoffs and its surfaces.",
       wayIn: "History in More, the menu at the foot of the sidebar.",
       keys: "⌘Y · {leader} Y",
       shortcuts: [
@@ -194,7 +194,7 @@ export const FINDING: FeatureGroup = {
       id: "show-a-surface-again",
       name: "Show a past surface again",
       does: "Has Claude open a surface from an earlier session in a new one, or in the one you were in last.",
-      wayIn: "Open in a new session, under a screen or a decision in History.",
+      wayIn: "Open in a new session, under a surface or a decision in History.",
       needs: "A session that showed a surface.",
       place: "history:decisions",
       demonstration: {

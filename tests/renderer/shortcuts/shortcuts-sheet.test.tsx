@@ -129,6 +129,16 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Needs you")).toContain("Go to the filters /");
   });
 
+  it("keeps a pull request's own keys under PR only in what a search finds", () => {
+    sheet();
+    const find = (value: string) => fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+    find("filter the files too");
+    expect(screen.queryByRole("heading", { level: 3, name: "PR only" })).toBeNull();
+    find("next suggestion");
+    expect(rowsOf("Review")).toContain("Go to Claude's next suggestion N");
+    expect(screen.getByRole("heading", { level: 3, name: "PR only" })).toBeTruthy();
+  });
+
   it("steps through the scopes with Tab and ⇧Tab in the search, wrapping, and shows the ⇥ chip", () => {
     const dialog = sheet(true, vi.fn(), "PRs");
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });

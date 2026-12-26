@@ -539,6 +539,15 @@ describe("Settings", () => {
     expect(screen.queryByText("Next waiting card from any app")).toBeNull();
   });
 
+  it("lists a pull request's own review keys apart from those every review has", () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggestion" } });
+    const own = within(screen.getByLabelText("Review, PR only"));
+    expect(own.getByText("Go to Claude's next suggestion")).toBeTruthy();
+    const every = screen.queryByLabelText("Review");
+    expect(every?.textContent ?? "").not.toContain("Go to Claude's next suggestion");
+  });
+
   it("focuses the search on ⌘F, as its key chip says", () => {
     vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
     try {

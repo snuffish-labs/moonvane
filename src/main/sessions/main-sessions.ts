@@ -66,6 +66,8 @@ const SESSION_START = "session:start";
 const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+const SESSION_CONVERSATION = "session:conversation";
+const SESSION_MAKE_FOLDER = "session:make-folder";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
@@ -85,6 +87,7 @@ const COORDINATOR_ADD_RULE = "coordinator:add-rule";
 const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
 /** The order a coordinator's sessions land in, and moving one in it (main.ts pushes the changes). */
 const COORDINATOR_PUSH = "coordinator:push";
+const COORDINATOR_COMMIT = "coordinator:commit";
 const COORDINATOR_LANDING = "coordinator:landing";
 const COORDINATOR_MOVE = "coordinator:move";
 /** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
@@ -208,15 +211,17 @@ function itsFolderOf(folder: unknown): string {
 
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { folder, onto, to, pulls, rows } = recordOf(arg);
+  const { folder, onto, to, pulls, leaves, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
     const { session, branch, tip, opens } = recordOf(row);
     return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
-  if (!isWhere || !Array.isArray(rows) || !rows.every(isRow)) throw new Error("A push takes the order the page had");
+  const isIds = (all: unknown): all is string[] => Array.isArray(all) && all.every((one) => typeof one === "string");
+  if (!isWhere || !isIds(leaves) || !Array.isArray(rows) || !rows.every(isRow))
+    throw new Error("A push takes the order the page had");
   return {
-    ...{ folder: itsFolderOf(folder), onto, to, pulls },
+    ...{ folder: itsFolderOf(folder), onto, to, pulls, leaves },
     rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
   };
 }
@@ -298,11 +303,22 @@ export interface MainSessionsDeps<
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
-  landings: Pick<Landings, "of" | "move" | "push">;
+  landings: Pick<Landings, "of" | "move" | "push" | "commit">;
   worktrees: Pick<
     Worktrees,
-    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn"
+    | "makeFor"
+    | "makeOn"
+    | "offer"
+    | "isOne"
+    | "remove"
+    | "bringBack"
+    | "removedOf"
+    | "startedIn"
+    | "makeAgain"
+    | "takeBack"
   >;
+  /** The folders you work or worked in, for the repository of a worktree that is gone. */
+  workedIn: () => Promise<string[]>;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
@@ -412,6 +428,7 @@ export function serveSessions<
     words,
     landings,
     worktrees,
+    workedIn,
     first,
     workspaceStore,
     cloudSessions,
@@ -569,7 +586,23 @@ export function serveSessions<
     return { folder, discussions: settings.readDiscussions() };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
-  handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RESTART, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (session?.folderGone) await worktrees.takeBack(session.cwd);
+    await sessions.restart(id);
+  });
+  handle(SESSION_CONVERSATION, async (id) => {
+    const claude = sessions.claudeSession(idOf(id));
+    return claude === null ? [] : readPast(claude);
+  });
+  handle(SESSION_MAKE_FOLDER, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id}`);
+    await worktrees.makeAgain(session.cwd, { checkout: sessions.checkoutOf(id), folders: workedIn });
+    await sessions.restart(id);
+  });
   handle(SESSION_RENAME, (arg) => {
     const { id, title } = parseRenameArg(arg);
     sessions.rename(id, title);
@@ -674,6 +707,11 @@ export function serveSessions<
   handle(COORDINATOR_PUSH, (arg) => {
     const { id, shown } = recordOf(arg);
     return landings.push(idOf(id), shownOf(shown));
+  });
+  handle(COORDINATOR_COMMIT, (arg) => {
+    const { id, session, files } = recordOf(arg);
+    if (typeof files !== "number") throw new Error("A commit takes how many files the page had");
+    return landings.commit(idOf(id), idOf(session), files);
   });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);

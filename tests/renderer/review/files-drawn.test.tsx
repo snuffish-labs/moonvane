@@ -4,6 +4,7 @@ import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gutterOf } from "../../helpers/code-lines.js";
+import { openFiles } from "../../helpers/open-files.js";
 import "../../helpers/setup-ui-sdk.js";
 import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { BinaryDiff } from "../../../src/renderer/review/ImageDiff.js";
@@ -28,6 +29,7 @@ const diff = () => Promise.resolve(FILES);
 const openSession = () =>
   render(
     <ReviewView
+      onChat={() => undefined}
       {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
       sessionId="drawn"
       link="drawn-link"
@@ -60,6 +62,7 @@ function openPull() {
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+  openFiles();
 }
 
 /** The files drawn since the last ask, each once, by name. */

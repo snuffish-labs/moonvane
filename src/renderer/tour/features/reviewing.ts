@@ -101,6 +101,7 @@ export const REVIEWING: FeatureGroup = {
       shortcuts: [
         "Review: Next or previous change, across the files, in Review and Cloud review",
         "Review: Previous or next file, in Review and Cloud review",
+        "Review: Filter the files too, in a session's Review, Cloud review and your own pull request",
       ],
       place: "review",
       demonstration: {
@@ -191,7 +192,7 @@ export const REVIEWING: FeatureGroup = {
           {
             says: "The code in Review takes a cursor, as in an editor.",
             does: [{ press: "⇧⌘R" }],
-            shows: "0 of 4 viewed",
+            shows: "export function Appearance()",
           },
           {
             says: "Click in the code to put it there, or press J and ↓. The status bar says where it is.",

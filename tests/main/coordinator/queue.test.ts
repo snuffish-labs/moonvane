@@ -402,7 +402,13 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
   const devOps = (): never => expect.unreachable("Azure DevOps was asked");
   const landings = new Landings({
     ...{ sessions: () => c.sessions, file: join(root, "landing.json"), landed: join(root, "landed.json") },
-    ...{ changed: () => undefined, failed: c.failed, pushed: () => undefined, pullOpen: () => undefined },
+    ...{
+      changed: () => undefined,
+      failed: c.failed,
+      pushed: () => undefined,
+      committed: () => undefined,
+      pullOpen: () => undefined,
+    },
     ...{ nameOf: (id) => id, cardWaits: () => false, pulls: landingPulls(devOps), brief: async () => "" },
   });
   expect((await landings.of(c.id))[0]?.rows.map((r) => r.session)).toEqual(

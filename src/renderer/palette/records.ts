@@ -74,7 +74,7 @@ export function usePastRecords(
     Promise.all([history.list(), history.screens(), history.decisions(), history.archived()]).then(
       ([sessions, screens, decisions, archived]) =>
         current && setRecords(pastRecords(sessions, screens, decisions, archived, folder)),
-      (err: unknown) => current && onError(`Couldn't read past screens and decisions: ${errorText(err)}`),
+      (err: unknown) => current && onError(`Couldn't read past surfaces and decisions: ${errorText(err)}`),
     );
     return () => {
       current = false;
