@@ -2082,6 +2082,31 @@ describe("panes side by side", () => {
     expect(covered()).toBe(false);
   });
 
+  it("asks in its chat before it archives one in the middle of a turn, with nothing over the question", async () => {
+    const archive = vi.fn(async () => null);
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const w = await open({ sessions: [info("a"), coordinator], plans: { a: plan } }, { archive });
+    for (const id of ["a", "b"]) {
+      await act(async () => void fireEvent.click(row(`Session ${id}`)));
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Maximize" })).toHaveLength(1));
+      await click("Maximize");
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
+      await w.say(id, { type: "busy", busy: true });
+      // From another session's row menu too.
+      if (id === "a") await act(async () => void fireEvent.click(row("Session b")));
+      await pickFromRow(`Session ${id}`, "Archive");
+      const asks = await screen.findByRole("group", { name: "Archive while Claude works" });
+      expect(front()).toBe(`Session ${id}`);
+      expect(asks.closest("[hidden]")).toBeNull();
+      expect(archive).not.toHaveBeenCalled();
+      await click(/^Stop and archive/, asks);
+      expect(archive).toHaveBeenCalledExactlyOnceWith(id);
+      expect(asks.isConnected).toBe(false);
+      archive.mockClear();
+    }
+  });
+
   it("gives the chat back when the maximized plan can't be drawn", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let fails = false;

@@ -22,6 +22,9 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
   else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
 }
 
+/** What a session at work does once you archive it. */
+export type Archiving = "asks" | "later";
+
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
   info: SessionInfo;
@@ -102,6 +105,8 @@ export class SessionViews {
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
   readonly ruleDrafts = new RuleDrafts();
+  /** The sessions at work that you archive: its chat asks you first, or it goes later, once its turn ends (CT15). */
+  private archiving = new Map<string, Archiving>();
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
@@ -249,6 +254,29 @@ export class SessionViews {
   toTakeAlong(id: string): { conversation: string | null; queued: string[] } {
     const snap = this.views.get(id)?.session.getSnapshot();
     return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.map((q) => q.id) ?? [] };
+  }
+
+  /**
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn. Not a review, which has no chat and
+   * changes nothing, nor one you archive a second time.
+   */
+  asksToArchive(id: string): boolean {
+    const view = this.views.get(id);
+    if (!view?.session.getSnapshot().state.busy || view.snap.info.pull || this.archivingOf(id) === "later")
+      return false;
+    this.setArchiving(id, "asks");
+    return true;
+  }
+
+  archivingOf(id: string): Archiving | undefined {
+    return this.archiving.get(id);
+  }
+
+  /** Undefined: it stays. */
+  setArchiving(id: string, to?: Archiving): void {
+    if (to) this.archiving.set(id, to);
+    else this.archiving.delete(id);
+    this.emit();
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */

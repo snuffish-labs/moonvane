@@ -130,13 +130,16 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "rename-done-archive",
       name: "Rename, mark done, archive",
-      does: "Give a session a name of your own, say that it is finished, or take it out of the sidebar. History can reopen it.",
+      does: "Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it.",
       wayIn: "The session menu, or a session row's right-click menu.",
       keys: "⌘R · ⌘D · ⌘⌫",
       shortcuts: [
         "Session: Rename the session",
         "Session: Mark the session done, or not done",
         "Session: Archive the session",
+        "Session: Stop the turn and archive, when Archive asks",
+        "Session: Archive once the turn ends, when Archive asks",
+        "Session: Keep the session, when Archive asks",
       ],
       place: "session",
     },

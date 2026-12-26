@@ -126,6 +126,9 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘↵ | Draft the plan or start phase 1, in the New plan sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
+| ↵ | Stop the turn and archive, when Archive asks |
+| E | Archive once the turn ends, when Archive asks |
+| Esc | Keep the session, when Archive asks |
 | ↵ | Send the message |
 | ↑ ↓ | Step through messages you sent |
 | ⌘L | Focus the message box |
