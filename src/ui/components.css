@@ -815,7 +815,7 @@ button.kd-session-clash:focus-visible {
 }
 
 /* A tab's name never breaks: a strip out of room moves whole tabs to its next row, or cuts a long name with an ellipsis. */
-:where([role="tab"], .kd-segment) {
+:where([role="tab"], .kd-segment, .kd-tab) {
   white-space: nowrap;
 }
 
@@ -849,6 +849,33 @@ button.kd-session-clash:focus-visible {
   font-weight: 600;
 }
 .kd-segment:is(:focus-visible, :has(:focus-visible)) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* DESIGN.md's underlined tabs: buttons or radios' labels in a view's head, as high as it, so the underline sits on its edge. */
+.kd-tab-strip {
+  display: flex;
+  flex-flow: row wrap;
+  gap: var(--space-1);
+  align-self: stretch;
+}
+.kd-tab {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: calc(var(--rule) * 2) solid transparent;
+  background: none;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-tab:is([aria-selected="true"], :has([data-checked])) {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+}
+.kd-tab:is(:focus-visible, :has(:focus-visible)) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }

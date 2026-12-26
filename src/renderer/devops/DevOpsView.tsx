@@ -667,12 +667,12 @@ function Tabs(props: {
   };
   return (
     <div className="kd-work-tabs">
-      <div ref={listRef} className="kd-segmented" role="tablist" aria-label="DevOps" onKeyDown={onKeyDown}>
+      <div ref={listRef} className="kd-tab-strip" role="tablist" aria-label="DevOps" onKeyDown={onKeyDown}>
         {TABS.map((t) => (
           <button
             key={t}
             type="button"
-            className="kd-segment"
+            className="kd-tab"
             role="tab"
             aria-selected={t === shown}
             tabIndex={t === shown ? 0 : -1}

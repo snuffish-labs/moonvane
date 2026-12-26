@@ -169,10 +169,11 @@ function YourTabBar(props: {
   const { shown, comments, files, commentsRef, filesRef, onTab, onKeyDown } = props;
   return (
     <div className="kd-pull-tabs-bar">
-      <div className="kd-pull-tabs" role="tablist" aria-label="Your PR" onKeyDown={onKeyDown}>
+      <div className="kd-tab-strip kd-pull-tabs" role="tablist" aria-label="Your PR" onKeyDown={onKeyDown}>
         <button
           ref={commentsRef}
           type="button"
+          className="kd-tab"
           role="tab"
           aria-selected={shown === "comments"}
           tabIndex={shown === "comments" ? 0 : -1}
@@ -183,6 +184,7 @@ function YourTabBar(props: {
         <button
           ref={filesRef}
           type="button"
+          className="kd-tab"
           role="tab"
           aria-selected={shown === "files"}
           tabIndex={shown === "files" ? 0 : -1}

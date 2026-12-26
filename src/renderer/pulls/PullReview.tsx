@@ -1491,11 +1491,12 @@ function ReviewTabs(props: {
   };
   return (
     <div className="kd-pull-tabs-bar">
-      <div ref={list} className="kd-pull-tabs" role="tablist" aria-label="Review" onKeyDown={onKeyDown}>
+      <div ref={list} className="kd-tab-strip kd-pull-tabs" role="tablist" aria-label="Review" onKeyDown={onKeyDown}>
         {REVIEW_TABS.map((t) => (
           <button
             key={t}
             type="button"
+            className="kd-tab"
             role="tab"
             aria-selected={tab === t}
             tabIndex={tab === t ? 0 : -1}
