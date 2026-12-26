@@ -84,7 +84,7 @@ function opens(entry: Entry): unknown {
       queue={[entry]}
       {...{ at: NEEDS_YOU_START, onAt: nothing, go: went, onOpenComment: went, mac: true, now: NOW }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, sessionName: (id) => id }}
-      {...{ answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
+      {...{ wrap: false, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
       {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing, onOpenCloud: went }}
     />,
   );

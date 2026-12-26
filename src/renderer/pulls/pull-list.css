@@ -20,11 +20,11 @@
   width: var(--empty-picture-sm);
 }
 .kd-pulls-main {
-  --pull-why: 172px;
+  --pull-why: calc(var(--thumb-w) + var(--ruler));
 }
 @media (min-width: 1800px) {
   .kd-pulls-main {
-    --pull-why: 200px;
+    --pull-why: var(--field-min);
   }
 }
 /* Yours stands out among the others', as in DevOps. */
@@ -49,6 +49,15 @@
 }
 .kd-pull-why[data-tone]:not([data-quiet]) {
   font-weight: 600;
+}
+/* On --surface-high the state tones fall under AA in Latte. */
+.kd-list-row:hover .kd-pull-why[data-tone]:not([data-quiet]),
+[data-picked] > .kd-list-row .kd-pull-why[data-tone]:not([data-quiet]),
+.kd-list-row:hover .kd-pull-why[data-tone="success"],
+[data-picked] > .kd-list-row .kd-pull-why[data-tone="success"],
+.kd-list-row:hover .kd-pull-bars[data-kind],
+[data-picked] > .kd-list-row .kd-pull-bars[data-kind] {
+  color: var(--fg);
 }
 .kd-pull-why > svg {
   width: var(--ring-sm);
@@ -248,14 +257,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-pulls-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-pulls > .kd-keys-bar {
+  grid-column: 1 / -1;
+}
 .kd-pull-panel > header > .kd-button {
   flex: none;
   margin-left: auto;
   text-decoration: none;
 }
-.kd-pull-panel > header > .kd-button > svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+.kd-pull-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-pull-group-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+.kd-pull-group-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.kd-pull-group-title {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
 }
 .kd-pull-panel h2 {
   margin: 0;

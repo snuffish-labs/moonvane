@@ -17,13 +17,14 @@ import { foldersOf, startedInOf } from "../../shared/folders.js";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Landing, shownIn } from "../../shared/landing.js";
 import { Button } from "../../ui/components/Button.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { Badge } from "../surface/Badge.js";
 import { RowWords } from "../surface/primitives.js";
-import { Empty, Problem } from "../surface/States.js";
+import { Problem } from "../surface/States.js";
 import { nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
 import { type LandingLine, linesOf, pushWords } from "./landing-words.js";
@@ -284,7 +285,7 @@ export function LandingPage(props: {
           <p className="kd-surf-meta">{subtitleOf(landings, folders)}</p>
         </header>
         {unread !== null && <Problem title="Couldn't read the order.">{unread}</Problem>}
-        {landing.length === 0 && <Empty icon="list">Nothing to land yet. No session has started.</Empty>}
+        {landing.length === 0 && <EmptyState scene="pulls" line="Nothing to land yet. No session has started." />}
         <PerFolder folders={landing}>
           {({ folder, name, keys }) => (
             <Repository

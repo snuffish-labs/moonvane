@@ -80,7 +80,8 @@ A question or proposal of its own that was open is put up again.
 ## See what it decided, and take it back
 
 The coordinator writes to a session it started without asking you only when something you typed to it, your answer to
-one of its questions or a standing rule covers the case. Each such message is listed under its turn in **Decided without
+one of its questions or a standing rule covers the case. It writes to a session you marked done (⌘D) only when you ask for
+it after that, and the message takes the mark off. Each such message is listed under its turn in **Decided without
 you**, with the words it went by.
 
 ![Decided without you, with two messages the coordinator sent, the words of yours each went by, and Take back](images/coordinator-decided.png#gh-dark-mode-only)
@@ -132,7 +133,9 @@ every coordinator.
 Sessions that run already go on past the last two. To let new ones start before the window resets, press **Raise for
 today** (⇧L) under the coordinator's turn. They then start until the window is at 90%, for the rest of the day.
 
-A session is done when Claude says so and its work is committed, or when you mark it done (⌘D).
+A session is done when Claude says so and its work is committed, or when you mark it done (⌘D). One that was done and got
+one more message is done again by itself once it has finished that and everything is committed. Its row then says **Done
+again · all committed**.
 
 ## When something stops
 

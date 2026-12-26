@@ -119,6 +119,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1792. The workspaces get the sidebar's room, and what you open now and then is in a menu](1792-the-workspaces-get-the-sidebar.md) | Accepted | 2026-12-26 |
 | [1791. A coordinator gets how its sessions stand with every message](1791-a-coordinator-gets-how-its-sessions-stand.md) | Accepted | 2026-12-26 |
 | [1804. Take back asks what happens to a turn that is running](1804-take-back-asks-about-a-running-turn.md) | Accepted | 2026-12-26 |
+| [1814. A finished session is done again by itself, and your word opens one you marked done](1814-a-session-is-done-again-and-your-word-opens-one.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

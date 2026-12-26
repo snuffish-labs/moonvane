@@ -20,19 +20,20 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
-import { leadOf } from "./lead.js";
+import { foldOf, leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
-import { PullList } from "./PullList.js";
+import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
+import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
@@ -44,8 +45,15 @@ import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
-/** The keys the list answers to, at its foot, with the picked one beside it. */
-const FOOT: readonly [keys: readonly string[], what: string][] = [
+/** The keys the list answers to, at its foot, with a teammate's PR beside it. */
+const TEAMMATE_FOOT: readonly KeyHint[] = [
+  [["J", "K"], "next, previous"],
+  [["↵"], "review"],
+  [["N"], "next to review"],
+  [["⇥"], "switch list"],
+];
+/** The same where S starts Claude on the picked one's next step, which only your own can have. */
+const OWN_FOOT: readonly KeyHint[] = [
   [["J", "K"], "next, previous"],
   [["↵"], "review"],
   [["S"], "start with Claude"],
@@ -53,26 +61,26 @@ const FOOT: readonly [keys: readonly string[], what: string][] = [
   [["⇥"], "switch list"],
 ];
 /** The same in a narrow view, where the picked one opens under its row. */
-const NARROW_FOOT: typeof FOOT = [
+const NARROW_FOOT: readonly KeyHint[] = [
   [["J", "K"], "next, previous"],
   [["L", "H"], "open, close here"],
   [["↵"], "review"],
 ];
 /** While the View menu is open, where the keys are its. */
-const VIEW_FOOT: typeof FOOT = [
+const VIEW_FOOT: readonly KeyHint[] = [
   [["↑", "↓"], "next, previous"],
   [["↵"], "pick"],
   [["Esc"], "close"],
 ];
 /** While you look for something, where the keys are the Find box's. */
-const FIND_FOOT: typeof FOOT = [
+const FIND_FOOT: readonly KeyHint[] = [
   [["Esc"], "clear"],
   [["↑", "↓"], "next, previous"],
   [["↵"], "go to it"],
 ];
 
 /** With no list to show, all there is to do is to try again. */
-const FAILED_FOOT: typeof FOOT = [[["R"], "try again"]];
+const FAILED_FOOT: readonly KeyHint[] = [[["R"], "try again"]];
 
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
@@ -141,7 +149,7 @@ function Find({ find }: { find: PullLines["find"] }) {
 }
 
 /** Where the list would be when it has none to show: nothing found, all left out by the view, or an empty tab. */
-function NoRows({ tab, find, viewing }: PullLines) {
+function NoRows({ tab, setTab, find, viewing }: PullLines) {
   if (find.of === 0 && viewing.hides > 0)
     return (
       <EmptyState scene="same" line={`The view leaves out every pull request here, ${viewing.hides} in all.`}>
@@ -150,7 +158,16 @@ function NoRows({ tab, find, viewing }: PullLines) {
         </Button>
       </EmptyState>
     );
-  if (find.words.length === 0 || find.of === 0) return <p className="kd-pulls-note">{tab.none}</p>;
+  if (find.words.length === 0 || find.of === 0)
+    return (
+      <EmptyState scene="calm" line={tab.none}>
+        {tab.value !== "everything" && (
+          <Button variant="secondary" onClick={() => setTab("everything")}>
+            Show all
+          </Button>
+        )}
+      </EmptyState>
+    );
   const under = tab.value === "everything" ? "No open pull request" : `No pull request under ${tab.label}`;
   const where = viewing.hides > 0 ? `${under} that the view shows` : under;
   return (
@@ -173,20 +190,23 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
     <header className="kd-pulls-head">
       <h1 className="kd-pulls-title">Pull requests</h1>
       {all.length > 0 && (
-        <RadioGroup
-          className="kd-segmented"
-          aria-label="Show"
-          value={lines.tab.value}
-          onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
-        >
-          {TABS.map((t) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={t.value} className="kd-segment">
-              <Radio value={t.value} className="kd-sr-only" />
-              {t.value === "everything" ? t.label : `${t.label}, ${entries.filter(t.fits).length}`}
-            </label>
-          ))}
-        </RadioGroup>
+        <div className="kd-pulls-tabs">
+          <RadioGroup
+            className="kd-segmented"
+            aria-label="Show"
+            value={lines.tab.value}
+            onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
+          >
+            {TABS.map((t) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+              <label key={t.value} className="kd-segment">
+                <Radio value={t.value} className="kd-sr-only" />
+                {t.value === "everything" ? t.label : `${t.label} · ${entries.filter(t.fits).length}`}
+              </label>
+            ))}
+          </RadioGroup>
+          <Kbd keys="⇥" />
+        </div>
       )}
       <SyncLine inbox={inbox} now={now} />
       {all.length > 0 && (
@@ -207,32 +227,23 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
 }
 
 /** The keys that act now. */
-function footOf(inbox: Inbox, { viewing, find, listed, room }: PullLines): typeof FOOT {
+function footOf(inbox: Inbox, { viewing, find, listed, room, at }: PullLines, step: NextStep): readonly KeyHint[] {
   if (inbox.state === "failed") return FAILED_FOOT;
   if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
-  if (find.words.length === 0) return room.beside ? FOOT : NARROW_FOOT;
-  return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
+  if (find.words.length > 0) return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
+  if (!room.beside) return NARROW_FOOT;
+  if (at && !at.pull)
+    return [
+      [["J", "K"], "next, previous"],
+      [["↵"], at.together ? "review together" : "unfold group"],
+      [["N"], "next to review"],
+      [["⇥"], "switch list"],
+    ];
+  return step !== null && typeof step !== "string" && step.kbd === "S" ? OWN_FOOT : TEAMMATE_FOOT;
 }
 
-function Foot({ keys: foot }: { keys: typeof FOOT }) {
-  return (
-    <footer className="kd-pulls-foot">
-      {foot.map(([keys, what]) => (
-        <span key={what}>
-          {keys.map((k) => (
-            <Kbd key={k} keys={k} />
-          ))}
-          {what}
-        </span>
-      ))}
-      <span>
-        <Kbd keys="?" />
-        all keys
-      </span>
-    </footer>
-  );
-}
+const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
 
 /** Whether the latest sync read all there is. */
 const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
@@ -267,6 +278,64 @@ type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask
 /** The list's share of a wide view beside the picked one, in percent. */
 const LIST = { usual: 58.5, min: 40, max: 65 };
 type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
+
+/** The picked PR or folded/batch group panel beside the list. */
+function SidePanel(props: {
+  lines: PullLines;
+  now: number;
+  acts: (e: NextPull) => Acts;
+  reads: ReadsPull;
+  onTogether: (pulls: InboxPull[]) => void;
+}) {
+  const { lines, now, acts, reads, onTogether } = props;
+  const { at, listed, room } = lines;
+  if (!room.beside || !at) return null;
+  const { together } = at;
+  if (together)
+    return (
+      <GroupPanel
+        key={at.key}
+        over="Dependency updates"
+        title={`${together.length} passed and can be reviewed in one go`}
+        note="Opens the first and steps to the next after each vote."
+        pulls={together}
+        now={now}
+        onRest={lines.refocus}
+        action={`Review ${together.length} together`}
+        onAction={() => onTogether(together)}
+      />
+    );
+  if (folding(at.group)) {
+    const entries = listed.filter((e) => e.group === at.group);
+    if (!at.pull)
+      return (
+        <GroupPanel
+          key={at.key}
+          over="Later"
+          {...foldOf(at.group, entries, now)}
+          pulls={entries.map((e) => e.pull)}
+          now={now}
+          onRest={lines.refocus}
+          action="Unfold group"
+          onAction={() => lines.fold(at.group, false)}
+        />
+      );
+  }
+  const shown = listed.find((e) => e.pull === at.pull);
+  if (!shown) return null;
+  return (
+    <PullPanel
+      key={keyOf(shown.pull)}
+      entry={shown}
+      picked
+      now={now}
+      wide={room.wide}
+      onRest={lines.refocus}
+      {...acts(shown)}
+      {...reads}
+    />
+  );
+}
 
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
@@ -304,7 +373,6 @@ function InboxList(props: {
   } = props;
   const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
-  const foot = footOf(inbox, lines);
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
   const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
@@ -351,7 +419,10 @@ function InboxList(props: {
     step: nextStep(e),
   });
   const width = usePanelSize("pull-list", LIST);
-  const shown = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
+  const entry = listed.find((e) => isPicked(e.pull));
+  const step = entry ? nextStep(entry) : null;
+  const foot = footOf(inbox, lines, step);
+  const hasPanel = room.beside && at !== undefined;
   return (
     <section
       ref={lines.region}
@@ -361,8 +432,6 @@ function InboxList(props: {
       style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
         if (all.length === 0) return;
-        const entry = listed.find((x) => isPicked(x.pull));
-        const step = entry ? nextStep(entry) : null;
         lines.onKeyDown(e, {
           review: onReview,
           whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
@@ -407,7 +476,7 @@ function InboxList(props: {
           </PullList>
         )}
       </div>
-      {room.beside && shown && (
+      {hasPanel && (
         <>
           {room.wide && (
             <Divider
@@ -419,16 +488,7 @@ function InboxList(props: {
               unit={shareOfParent}
             />
           )}
-          <PullPanel
-            key={keyOf(shown.pull)}
-            entry={shown}
-            picked={isPicked(shown.pull)}
-            now={now}
-            wide={room.wide}
-            onRest={lines.refocus}
-            {...acts(shown)}
-            {...props.reads}
-          />
+          <SidePanel lines={lines} now={now} acts={acts} reads={props.reads} onTogether={onTogether} />
         </>
       )}
       {foot.length > 0 && <Foot keys={foot} />}
@@ -547,6 +607,7 @@ export function PullsView({
         lines={lines}
         start={open.thread}
         onBack={onBack}
+        wrap={wrap}
       />
     );
   if (reviewed)

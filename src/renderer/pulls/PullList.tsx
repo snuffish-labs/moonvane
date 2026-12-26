@@ -25,7 +25,8 @@ const COLUMNS: readonly Column[] = [
 
 /** The groups that need nothing from you, so they may be folded. */
 type Folding = "others" | "deps" | "drafts";
-const folding = (group: NextGroup): group is Folding => group === "others" || group === "deps" || group === "drafts";
+export const folding = (group: NextGroup): group is Folding =>
+  group === "others" || group === "deps" || group === "drafts";
 
 /** What an update that passed says. */
 const PASSED: Reason = { why: "rest", text: "Build passed", tone: null };

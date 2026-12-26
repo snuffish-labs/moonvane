@@ -264,6 +264,7 @@ describe("the foot of the list", () => {
       <Walkthrough
         {...{ onFolders: vi.fn(), onTurn: vi.fn(), onFoldAll: vi.fn(), onHideViewed: vi.fn(), onAt: vi.fn() }}
         {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onSplit: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
+        openFile={undefined}
         pull={{ firstRead: null, url: "https://dev.azure.com" } as InboxPull}
         files={FILES}
         filter={{ text: "", setText: vi.fn(), query: "", matches: FILES }}
