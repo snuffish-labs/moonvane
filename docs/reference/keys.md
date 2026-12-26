@@ -64,12 +64,12 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ↵ | Play a demonstration again, in the Tour |
 | G | Open the place where the feature is, in the Tour |
 | ? | Show keyboard shortcuts |
-| ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, DevOps, the pull requests and a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests, DevOps |
 | gg / G | Go to the list's first or last row |
-| L / H | Step into a workspace's sessions in the sidebar, or back out |
+| L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one |
 | D | Show the diff since you looked, on a sidebar row that counts one |
 | W | Wrap the code block the focus is in |

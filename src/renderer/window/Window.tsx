@@ -1145,7 +1145,7 @@ export function Window(props: WindowProps) {
             <circle cx="7" cy="7" r="4.5" />
             <path d="M10.5 10.5 14 14" />
           </svg>
-          <span>Search sessions, screens, commands</span>
+          <span>Search sessions, surfaces, commands</span>
           <Kbd keys={modKey(mac, "K")} />
         </button>
         <div className="kd-titlebar-end">

@@ -10,14 +10,14 @@ History finds what ran before, and ⌘F finds text in what you are looking at.
    Start a session ([decision 0018](../decisions/0018-fuzzy-search.md)). The best match comes first.
 3. Press ↵ to open it.
 
-The palette searches the cards in Needs you, the sessions, the screens and decisions, your pull requests, your
+The palette searches the cards in Needs you, the sessions, the surfaces and decisions, your pull requests, your
 work items, the commands, every row in Settings and every feature. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. `#` does the same for
 your work items, and `#9012` finds item 9012 in Azure DevOps even when it isn't yours. ⌘↵ on a work item
 [starts a session from it](see-your-work-in-azure-devops.md#start-a-session-from-an-item). Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
-A past screen reopens its session. A past decision opens History with that decision picked, and the preview shows what
+A past surface reopens its session. A past decision opens History with that decision picked, and the preview shows what
 you picked and the surface as it was. Type a word from the options, the reason, the cost or your note to find it. The
 decisions of the repository you were last in come first. Archived sessions' decisions are not listed.
 
@@ -72,13 +72,13 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 
 ## Find a past session
 
-![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
-![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
+![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
+![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
 
 1. Press ⌘Y for History.
-2. Press / or ⌘F and type to search titles, transcripts, handoffs and screens. ↓ or ↵ goes to what it found. Esc empties
+2. Press / or ⌘F and type to search titles, transcripts, handoffs and surfaces. ↓ or ↵ goes to what it found. Esc empties
    the search, and a second Esc goes back to the list.
-3. Step through the filters with ⇥: **Sessions**, **Plans**, **Screens**, **Decisions**, **This project** (the repository
+3. Step through the filters with ⇥: **Sessions**, **Plans**, **Surfaces**, **Decisions**, **This project** (the repository
    you were last in, its worktrees included) and **Archived**. Each says how many it lists, and shows once there is
    something under it.
 4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
@@ -94,7 +94,7 @@ Search finds one by its topic, an option, the reason, the cost or the note you w
 as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
 the folder where your repository keeps its decisions. It has no number: give it the next one there.
 
-Under a decision's or a screen's surface, **Open in a new session** has Claude show it again in a new session, to go on
+Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
 refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
 to paste anywhere else. **Save as template** keeps the surface in the folder's `.moonvane/surfaces/`, where Claude finds
 it in new sessions.

@@ -81,6 +81,13 @@ describe("QuestionCard in the chat", () => {
     expect(onAnswer).toHaveBeenCalledWith(["Tokens first (recommended)"]);
   });
 
+  it("in Needs you, leaves the numbers to a menu that is open", () => {
+    render(<div role="menu" />);
+    question({ keys: true });
+    fireEvent.keyDown(window, { key: "2" });
+    expect(screen.getByLabelText(/Spark first/)).toHaveProperty("checked", false);
+  });
+
   it("answers on Ctrl+↵ inside the card too, as Linux and Windows press it", () => {
     const { onAnswer } = question({ keys: true });
     fireEvent.click(screen.getByLabelText(/Spark first/));

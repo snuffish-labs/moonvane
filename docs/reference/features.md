@@ -82,7 +82,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
-| Filter what waits | Show only questions, approvals, screens, or what comes from DevOps or the cloud. | The chips over the cards. | / | |
+| Filter what waits | Show only questions, approvals, surfaces, or what comes from DevOps or the cloud. | The chips over the cards. | / | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
@@ -252,14 +252,14 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Palette | One search over cards, sessions, screens, decisions, pull requests, work items, commands and settings. | The search in the title bar. | ⌘K · ⇥ steps the tabs | |
+| Palette | One search over cards, sessions, surfaces, decisions, pull requests, work items, commands and settings. | The search in the title bar. | ⌘K · ⇥ steps the tabs | |
 | Every setting in ⌘K | Type a setting's name, and Settings opens on its row. | A setting's name, in ⌘K. | ⌘K | |
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
-| History | Search the titles and words of every past session, its handoffs and its screens. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
+| History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |
 | Decisions | Every surface you answered, found by what you picked, the options, why or your note. | Decisions, over the list in History. | | A surface you have answered. |
 | Copy as decision record | Copies a decision as Markdown, for the folder where your repository keeps its own. | Beside a decision in History. | | A surface you have answered. |
-| Show a past surface again | Has Claude open a surface from an earlier session in a new one, or in the one you were in last. | Open in a new session, under a screen or a decision in History. | | A session that showed a surface. |
+| Show a past surface again | Has Claude open a surface from an earlier session in a new one, or in the one you were in last. | Open in a new session, under a surface or a decision in History. | | A session that showed a surface. |
 | Shortcuts sheet | Every key, by where it works, with a search over them all. | “shortcuts” in ⌘K, or the key outside a text field. | ? · Space ? | |
 | The Space panel | Press it and wait: a panel lists the keys that can follow, for every view and the shown session. | The key outside a text field. | Space | Vim keys on. They are at first. |
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
@@ -292,7 +292,7 @@ claims.
 | How code shows in reviews | One column or two, the code's size, wrapped lines and the width of a tab, with a diff that follows each pick. | Settings › Code and diffs. | | |
 | What opens at launch | New session, the last session or Needs you. MoonVane can also open when you log in. | Settings › General. | | |
 | What a session starts with | The model, the effort and the permission mode, shared with Claude Code in your terminal. | Settings › Sessions. | | |
-| What counts in Needs you | Whether screens, mentions, comments and failed builds join the queue, and how it sorts. | Settings › Needs you & alerts. | | |
+| What counts in Needs you | Whether surfaces, mentions, comments and failed builds join the queue, and how it sorts. | Settings › Needs you & alerts. | | |
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
 | Projects | The folders Claude Code worked in, each with a model and a mode of its own if you want. | Settings › Projects. | | |

@@ -25,7 +25,7 @@ import type { PastRecord } from "./records.js";
 export const PALETTE_GROUPS = [
   "Needs you",
   "Sessions",
-  "Screens and decisions",
+  "Surfaces and decisions",
   "Pull requests",
   "Work items",
   "Commands",
@@ -292,7 +292,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     const conf = s.confidence ? ` · ${s.confidence}` : "";
     return {
       id: `live-surface-${s.sessionId}-${s.surfaceId}`,
-      group: "Screens and decisions" as const,
+      group: "Surfaces and decisions" as const,
       label: s.title || s.surfaceId,
       detail: `${c.sessionName(s.sessionId)} · ${status}${conf}`,
       keywords: `surface ${s.slot} ${s.surfaceId} ${status}`,
@@ -301,7 +301,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   });
   const records = c.records.map((r) => ({
     id: r.id,
-    group: "Screens and decisions" as const,
+    group: "Surfaces and decisions" as const,
     label: r.label,
     detail: r.detail,
     ...(r.text ? { text: r.text } : {}),

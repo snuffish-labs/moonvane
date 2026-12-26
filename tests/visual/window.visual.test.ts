@@ -422,7 +422,7 @@ describe("the palette's tabs", () => {
       "All",
       "Needs you",
       "Sessions",
-      "Screens and decisions",
+      "Surfaces and decisions",
       "Pull requests",
       "Work items",
       "Commands",

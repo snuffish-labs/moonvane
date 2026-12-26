@@ -1,6 +1,6 @@
 # Answer from Needs you
 
-Needs you holds everything that waits on you, from every session: questions, approvals and screens to review. Open
+Needs you holds everything that waits on you, from every session: questions, approvals and surfaces to review. Open
 it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many of them wait.
 
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you.png#gh-dark-mode-only)
@@ -12,7 +12,7 @@ A card's way from Claude to you and back:
 
 ```mermaid
 flowchart LR
-  Ask["A session's Claude asks:<br/>a question, an approval<br/>or a screen"] --> Queue["Needs you<br/>least sure first, then oldest"]
+  Ask["A session's Claude asks:<br/>a question, an approval<br/>or a surface"] --> Queue["Needs you<br/>least sure first, then oldest"]
   Queue -.->|"window hidden"| Alert["Dock badge, menu-bar ring,<br/>notification"]
   Queue --> Answer["You answer:<br/>1–9, ⇧R or ⌘↵"]
   Answer --> Held["Held for the undo window<br/>8 s by default"]
@@ -28,7 +28,7 @@ flowchart LR
 3. For an approval, read the command or the change it asks for.
 4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
-6. For a screen, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
+6. For a surface, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
    session.
 
 Right-click a card, or focus it and press ⇧F10, for its menu. The open card offers **Open** (↵) and, with more than
@@ -44,7 +44,7 @@ waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 sec
 ## See what you answered before
 
 Below the cards, **Earlier** lists what left the queue, newest first: what it asked, how it left (answered, approved,
-denied, dismissed by its session, or expired when its session ended or a newer screen took its place) and your
+denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
 answer, with the session and when. The filter chips narrow it as they narrow the cards. Click a row, or Tab to the
 list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches.
 

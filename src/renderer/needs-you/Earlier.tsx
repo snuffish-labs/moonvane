@@ -18,7 +18,7 @@ const KIND: Record<PastAsk["kind"], string> = {
   trust: "Trust",
   compact: "Compact",
   proposal: "Proposal",
-  screen: "Screen",
+  screen: "Surface",
   surface: "Surface",
 };
 

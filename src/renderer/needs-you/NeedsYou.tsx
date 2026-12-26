@@ -590,7 +590,7 @@ export function NeedsYou(props: NeedsYouProps) {
         {nothing && decided.length === 0 && (
           <EmptyState
             scene="calm"
-            line="Nothing needs you. Questions, approvals and screens from your sessions land here."
+            line="Nothing needs you. Questions, approvals and surfaces from your sessions land here."
           >
             <Button variant="secondary" kbd={modKey(mac, "N")} onClick={onNewSession}>
               New session
