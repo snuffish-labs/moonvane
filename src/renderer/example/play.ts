@@ -84,6 +84,7 @@ const PICKED = '[aria-checked="true"], [aria-selected="true"], [aria-pressed="tr
 
 function find(shown: Shown): Element | undefined {
   if (typeof shown !== "string") {
+    if ("gone" in shown) return find(shown.gone) ? undefined : document.body;
     const picked = [...document.querySelectorAll(PICKED)];
     // A picked option may be hidden behind the label that draws it.
     return picked.find((el) =>
@@ -328,13 +329,16 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   await wait(BEAT_MS);
 }
 
-const wordsFor = (shown: Shown) =>
-  typeof shown === "string" ? `“${shown}” didn't show.` : `“${shown.picked}” wasn't picked.`;
+function wordsFor(shown: Shown): string {
+  if (typeof shown === "string") return `“${shown}” didn't show.`;
+  return "gone" in shown ? `“${shown.gone}” didn't leave.` : `“${shown.picked}” wasn't picked.`;
+}
 
 /** What a step shows, with the keys as this computer writes them: "Cart totals⌘1" is "Cart totalsCtrl1" on Linux. */
 function shownHere(shown: Shown, keys: KeyMap): Shown {
   const here = (text: string) => written(text, isMac(), keys);
-  return typeof shown === "string" ? here(shown) : { picked: here(shown.picked) };
+  if (typeof shown === "string") return here(shown);
+  return "gone" in shown ? { gone: here(shown.gone) } : { picked: here(shown.picked) };
 }
 
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */

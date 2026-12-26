@@ -175,7 +175,7 @@ export const STARTING: FeatureGroup = {
         steps: [
           {
             says: "Projects in Settings lists the folders Claude Code worked in.",
-            does: [{ click: "Settings" }, { click: "Projects" }],
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Projects" }],
             shows: "The folders Claude Code worked in.",
           },
           {
