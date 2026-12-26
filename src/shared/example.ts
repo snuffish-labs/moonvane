@@ -31,9 +31,14 @@ export type ExampleLook = {
   textSize: TextSize;
 };
 
+/** How the step that is asked for is done: so you can follow it, on hold where it is, at once, or at once with the
+ * pointer gone, since the example is the user's now. The steps before it are always done at once. */
+const PACES = ["act", "hold", "skip", "yours"] as const;
+export type Pace = (typeof PACES)[number];
+
 /** What the Tour says: which feature's demonstration to show and how far to play it (0: what it starts from). `keys`
  * are the leader, hint and command line keys as they are bound here, so those the page names work in the example. */
-export type Show = { type: "show"; feature: string; step: number; look: ExampleLook; keys: KeyMap };
+export type Show = { type: "show"; feature: string; step: number; pace: Pace; look: ExampleLook; keys: KeyMap };
 
 /** What the example answers: that it got there, or in words for the user why it didn't. */
 export type ExampleAnswer =
@@ -102,7 +107,8 @@ export function showIn(data: unknown): Show | null {
   const place = placeIn(said);
   const look = lookIn(said.look);
   const keys = keysIn(said.keys);
-  return said.type === "show" && place && look && keys ? { type: "show", ...place, look, keys } : null;
+  const pace = oneOf(PACES, said.pace);
+  return said.type === "show" && place && pace && look && keys ? { type: "show", ...place, pace, look, keys } : null;
 }
 
 /** What the example said to the window; null for anything but a whole answer. */

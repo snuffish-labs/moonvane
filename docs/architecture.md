@@ -849,11 +849,12 @@ The Tour's example is the app's own build in a frame, on made-up data, and gets 
 assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, which names only that scheme, lets only the
 window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
 for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
-storage starts empty; it empties that again as it goes. The window posts what to show and how it looks (`Show`), and the
+storage starts empty; it empties that again as it goes. The window posts what to show, at what pace and how it looks (`Show`), and the
 example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
 example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
 itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
-nothing. Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
+nothing. A demonstration is acted by a pointer in the example (`pointer.ts`, at the pace `pace.ts` keeps), and the
+page covers the frame until you ask to try it yourself ([decision 1813](decisions/1813-a-pointer-plays-each-demonstration.md)). Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
 an example: its policy frames nothing, and neither `EXAMPLE_CSP` nor `staysInSubframe` lets it.
 
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,

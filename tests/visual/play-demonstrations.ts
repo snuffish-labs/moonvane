@@ -120,7 +120,7 @@ export function playsAll(group: FeatureGroup): void {
     );
     await page.evaluate("loaded");
     for (let step = 1; step <= steps; step++) {
-      const show: Show = { type: "show", feature: id, step, look, keys: DEFAULT_KEY_MAP };
+      const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEY_MAP };
       await page.evaluate(
         ({ show, origin }) =>
           document.querySelector<HTMLIFrameElement>("#example")?.contentWindow?.postMessage(show, origin),

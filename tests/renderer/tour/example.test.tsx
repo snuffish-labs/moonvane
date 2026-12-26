@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../src/renderer/example/settings-data.js";
 import { Example } from "../../../src/renderer/tour/Example.js";
+import type { Play } from "../../../src/renderer/tour/play.js";
 import { lookOf } from "../../../src/shared/example.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
@@ -56,12 +57,22 @@ const say = (data: unknown, from: { source?: Window; origin?: string } = {}) =>
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ...from }));
   });
 
-const ignored = { onReached: () => undefined, onTaken: vi.fn() };
+const ignored = {
+  ...{ run: 0, state: "playing", pace: "act", asks: false, hasNext: true },
+  ...{ back: vi.fn(), next: vi.fn(), pause: vi.fn(), goOn: vi.fn(), onReached: () => undefined, onTaken: vi.fn() },
+} satisfies Partial<Play>;
 
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
     const told = show();
-    const said = { type: "show", feature: "undo-an-answer", step: 0, look: lookOf(settings), keys: DEFAULT_KEY_MAP };
+    const said = {
+      type: "show",
+      feature: "undo-an-answer",
+      step: 0,
+      pace: "skip",
+      look: lookOf(settings),
+      keys: DEFAULT_KEY_MAP,
+    };
     expect(told.mock.calls).toEqual([[said, originOf(frame())]]);
     act(() => tell({ ...settings, accent: "teal" }));
     expect(told).toHaveBeenLastCalledWith({ ...said, look: { ...said.look, accent: "teal" } }, originOf(frame()));
@@ -110,7 +121,7 @@ describe("the Tour's example", () => {
 
   it("says at which step a demonstration stopped, and what was missing", () => {
     const again = vi.fn();
-    const play = { step: 2, says: ["One.", "Two."], run: 0, again, back: vi.fn(), next: vi.fn(), ...ignored };
+    const play = { ...ignored, step: 2, says: ["One.", "Two."], again };
     render(
       <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={play} />,
     );
@@ -122,6 +133,30 @@ describe("the Tour's example", () => {
     expect(ignored.onTaken).toHaveBeenCalled();
     fireEvent.click(said.getByRole("button", { name: "Play again" }));
     expect(again).toHaveBeenCalledOnce();
+  });
+
+  it("takes a press on it while it is shown, and gives you the example only when you ask for it", () => {
+    const [pause, goOn, onTaken] = [vi.fn(), vi.fn(), vi.fn()];
+    const play = { ...ignored, step: 1, says: ["One.", "Two."], again: vi.fn(), pause, goOn, onTaken } satisfies Play;
+    const draw = (now: Play) => (
+      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={now} />
+    );
+    const { rerender } = render(draw(play));
+    act(() => void vi.advanceTimersByTime(200));
+    expect(frame().tabIndex).toBe(-1);
+    fireEvent.click(screen.getByRole("button", { name: "Pause the demonstration" }));
+    expect(pause).toHaveBeenCalledOnce();
+    rerender(draw({ ...play, state: "paused", pace: "hold", asks: true }));
+    // However long it is on hold, that isn't an example that never answers.
+    act(() => void vi.advanceTimersByTime(60_000));
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    expect(goOn).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Try it yourself" }));
+    expect(onTaken).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(frame());
+    rerender(draw({ ...play, state: "yours", pace: "yours" }));
+    expect(screen.queryByRole("button", { name: /Pause|Try/ })).toBeNull();
+    screen.getByText("Yours to try");
   });
 
   it("gives up on one that never answers", () => {

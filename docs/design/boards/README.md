@@ -167,7 +167,8 @@ The `TR-*` boards are the Tour ([#1748](https://github.com/snuffish-labs/moonvan
 2026-12-25 at 1440×900 in both themes. They show direction *1 · The real window, playing on example data*, which Snuffish
 picked from three, with the Tour in the sidebar's place as Settings is. `TR-play` is a demonstration playing,
 `TR-coordinator` one of something you may not have, `TR-listed` a feature with no demonstration, `TR-find` the find box
-with matches, `TR-marks` is `TR-play` with what you haven't tried and what is new marked, and `TR-entry` the sidebar's
+with matches, `TR-pointer` and `TR-paused` the pointer that plays a demonstration and what a press on it asks, drawn over
+the build on 2026-12-26 from the direction Snuffish picked ([decision 1813](../../decisions/1813-a-pointer-plays-each-demonstration.md)), `TR-marks` is `TR-play` with what you haven't tried and what is new marked, and `TR-entry` the sidebar's
 entry. The window inside the dashed frame is the app itself on example sessions, so it is filler: the boards are for the
 list, the head, the frame's bar and the line of steps under it. The counts are made up, and each open group shows the
 names its features had when the boards were drawn.

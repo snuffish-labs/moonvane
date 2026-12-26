@@ -118,6 +118,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1750. The Tour plays the app itself in a sealed frame](1750-the-tour-plays-the-app-in-a-sealed-frame.md) | Accepted | 2026-12-25 |
 | [1792. The workspaces get the sidebar's room, and what you open now and then is in a menu](1792-the-workspaces-get-the-sidebar.md) | Accepted | 2026-12-26 |
 | [1791. A coordinator gets how its sessions stand with every message](1791-a-coordinator-gets-how-its-sessions-stand.md) | Accepted | 2026-12-26 |
+| [1813. A pointer plays each demonstration](1813-a-pointer-plays-each-demonstration.md) | Accepted | 2026-12-26 |
 | [1815. A pull request's Overview is laid out as a work item's page](1815-the-overview-is-laid-out-as-a-work-items-page.md) | Accepted | 2026-12-26 |
 | [1804. Take back asks what happens to a turn that is running](1804-take-back-asks-about-a-running-turn.md) | Accepted | 2026-12-26 |
 | [1814. A finished session is done again by itself, and your word opens one you marked done](1814-a-session-is-done-again-and-your-word-opens-one.md) | Accepted | 2026-12-26 |

@@ -2001,6 +2001,9 @@ is last.
 - ✓ **TR15.** Mark what you haven't tried and what is new, board `TR-marks`
   ([#1765](https://github.com/snuffish-labs/moonvane/issues/1765)).
 
+- ✓ **TR17.** A pointer plays the demonstrations, boards `TR-pointer` and `TR-paused`
+  ([#1808](https://github.com/snuffish-labs/moonvane/issues/1808)).
+
 - **TR16.** Every feature demonstrated or explained, and the guide
   ([#1766](https://github.com/snuffish-labs/moonvane/issues/1766)).
 

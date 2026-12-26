@@ -286,6 +286,9 @@
   --stroke-4: 3px; /* the empty pictures' bars */
   --stroke-icon: 2px; /* a surface's icons, which Lucide draws on 24 units, and the folder in a coordinator's strip */
   --icon: 16px; /* a surface's icon */
+  --pointer: 34px; /* what plays a demonstration in the Tour, larger than your own */
+  --pointer-fill: #ffffff;
+  --pointer-edge: #11111b;
   --icon-sm: 14px; /* the same in a button */
 
   /* Shape */

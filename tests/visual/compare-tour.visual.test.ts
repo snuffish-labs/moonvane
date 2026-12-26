@@ -87,10 +87,43 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     const line = page.getByRole("region", { name: "Example" });
     await line.getByText(`1 of ${of}`).waitFor();
     // Nothing goes on by itself with less motion.
-    for (let at = 1; at < step; at++) await page.keyboard.press("ArrowRight");
+    for (let at = 1; at < step; at++) {
+      await page.keyboard.press("ArrowRight");
+      await page.locator('.kd-tour-room[aria-busy="false"]').waitFor();
+    }
     await line.getByText(`${step} of ${of}`).waitFor();
     // By the Tour's own word: a look into the frame would count as the user going there.
     await page.locator('.kd-tour-room[aria-busy="false"]').waitFor();
     await compare(page, `${board}-${mode}`);
   });
+
+  it.each(["TR-paused", "TR-pointer"])(
+    "has a pointer play it, and asks how to go on when you press on it, as %s has it",
+    async (board) => {
+      const page = await open(mode, "mac", { ...start, waiting, settings });
+      await page.keyboard.press("Meta+1");
+      await pickMore(page, "Tour");
+      await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
+      await page
+        .getByRole("button", { name: /^In a session/ })
+        .last()
+        .click();
+      await page.getByRole("button", { name: "Queue a message" }).click();
+      const line = page.getByRole("region", { name: "Example" });
+      const there = page.locator('.kd-tour-room[aria-busy="false"]');
+      await there.waitFor();
+      await page.keyboard.press("ArrowRight");
+      await page.frameLocator(".kd-tour-room > iframe").locator(".kd-played-keys > kbd").first().waitFor();
+      await line.getByRole("button", { name: "Pause the demonstration" }).click();
+      const goOn = line.getByRole("button", { name: "Go on" });
+      await goOn.waitFor();
+      if (board === "TR-paused") return compare(page, `${board}-${mode}`);
+      await goOn.click();
+      await there.waitFor();
+      // Playwright's looks into the frame let it take the keyboard, which the Tour's keys need.
+      await line.getByRole("button", { name: /^Next/ }).click();
+      await line.getByText("Played", { exact: true }).waitFor();
+      await compare(page, `${board}-${mode}`);
+    },
+  );
 });

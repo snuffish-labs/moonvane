@@ -242,7 +242,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Settings.** Board: `SE-settings`, `SE-entry`, `SE-code` ([`boards`](boards)), *Settings*, *Settings map*. A view of the main window ([decision 1666](../decisions/1666-the-main-window-changes-the-settings.md)), opened with ⌘, Settings in More at the sidebar's foot, Space then comma, `:settings`, ⌘K or the application menu. Its sections stand in the sidebar's place, at the sidebar's full width also when it was folded, under **Back to your sessions** (Esc), and the rows get the rest of the window. Going back shows the view you came from as you left it, and the status bar names it. Esc in the search or another field leaves the field first. Opened with nothing to look for, it shows the section you were in last. Text size is the zoom of the whole app: ⌘+ and ⌘−, the View menu and the palette step it by 10 points from any view, and Settings shows the new percent. Twelve sections and search: General, Appearance, Code and diffs, Sessions, Needs you & alerts, Permissions, Phone (*On your iPhone*, above), Accounts, Projects, Keyboard, Vim, Advanced. Every section is drawn on page F. **Accounts** (page E) holds the Claude subscription token (pasted from `claude setup-token`, verified live with Claude Code and encrypted with `safeStorage`, falling back to `~/.claude/settings.api-key.json`), the Azure DevOps sign-in (a personal access token or the Azure CLI), the team you follow, "ask before linking a PR and moving its tasks" (Ask me or Never) and what Claude can read per org. Saved as you change. Sessions and Permissions read and write Claude Code's own settings files, never copies; under Sessions those rows carry a `~/.claude` chip. Sessions › Effort, beside Model, is the default model's own: its note names the model, and it offers only the efforts that model takes. Needs you & alerts › What counts has a switch each for comments on your pull requests, mentions and failed builds, all on, and When something arrives has Tell me when a session finishes, off, which holds to quiet hours. **Code and diffs** (board `SE-code`) has a small diff on top, drawn as a review draws it, that follows each pick at once and takes no focus; its last line is long and indented with tabs, so every row shows in it. Under it: Layout (Unified or Split), Code size (12, 13, 14 or 16), Wrap long lines and Tab width (2, 4 or 8). They hold in every review and in a peek at a whole file, though a walkthrough's steps always wrap, and what you switch in an open one holds there until it closes. Dock icon and Bounce the Dock show on a Mac only, here and in ⌘K. Sessions › Handoffs between phases (plan HO4a): At the end of a phase (Start the next on its own, Ask, Off) and Suggest a handoff at (50, 60 or 70%), in MoonVane's own file; handoffs are always saved in the repository's `docs/handoffs/` ([decision 0017](../decisions/0017-handoffs-between-phases.md)). Sessions › Coordinator (plan CO10): Sessions at a time (1 to 6), Turns per session (20 to 100), Dollars per day (10 to 100) and No new sessions past this share of the 5-hour window (50% to 90%), which every coordinator and its sessions are held to.
 
-- **Tour.** Boards: `TR-entry`, `TR-listed`, `TR-find`, `TR-play`, `TR-coordinator` and `TR-marks` (in
+- **Tour.** Boards: `TR-entry`, `TR-listed`, `TR-find`, `TR-play`, `TR-pointer`, `TR-paused`, `TR-coordinator` and `TR-marks` (in
   [`boards`](boards)). Every feature MoonVane has, for finding those you don't know of. Planned as TR
   ([plan](plan.md#tr--tour)). Opened with F1, Tour
   in More at the sidebar's foot, `:tour`, *Open the Tour* in ⌘K or Help › Tour, which also works with the window closed.
@@ -275,15 +275,22 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     that says EXAMPLE and that nothing in it is yours, or what the feature would need. It has your theme, accent,
     density, code font and text size, and your leader, hint and command keys, and follows Settings. It can't reach your
     sessions, files, settings or the network
-    ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it when you
-    press in it or tab to it, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it can't
+    ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it once it
+    is yours to try, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it can't
     start, its place says why and offers to show it again.
 
   - *A demonstration* plays in the example when you pick its feature: one step after another with the real keys and
-    controls, each with a sentence under the frame, and it stops on the last. → and ← go a step on or back and ↵ plays it
-    from the start; after any of the first two, or once you go into the example, nothing advances by itself. With Reduce
-    motion on the first step shows and → goes on. A step that doesn't get where it should stops it, and the frame's place
-    says which step and what was missing.
+    controls, each with a sentence under the frame, and it stops on the last. A pointer larger than your own goes to each
+    control and presses it, keys show as keycaps while they are pressed, and text is typed letter by letter
+    ([decision 1813](../decisions/1813-a-pointer-plays-each-demonstration.md)). The bar says Playing, Paused, Played or
+    Yours to try. → does the rest of a step at once, or goes a step on when there is none; ← goes a step back and ↵ plays
+    it from the start; after any of the first two nothing advances by itself. With Reduce motion on the first step shows
+    and → goes on, and the pointer is in each place at once.
+
+  - *A press on it* while it is shown pauses it where it is, also in the middle of a step, and asks how to go on: **Go
+    on**, or at its end **Play again**, and **Try it yourself**, which takes the pointer away and gives you the example.
+
+  - *A step that doesn't get where it should* stops it, and the frame's place says which step and what was missing.
 
   - *Going back* shows the view you came from as you left it, with what you wrote on New session, and the status bar names
     it. The Tour and Settings can stand over each other, and Esc then goes one step back. Opened again, the Tour shows the

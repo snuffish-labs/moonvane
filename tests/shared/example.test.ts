@@ -7,6 +7,7 @@ const show: Show = {
   type: "show",
   feature: "undo-answer",
   step: 0,
+  pace: "act",
   look: lookOf(DEFAULT_SETTINGS),
   keys: DEFAULT_KEY_MAP,
 };
@@ -37,6 +38,7 @@ describe("what the Tour and the example say", () => {
   it("is read as it was sent", () => {
     expect(showIn(structuredClone(show))).toEqual(show);
     expect(showIn({ ...show, look: { ...show.look, textSize: 110 } })?.look.textSize).toBe(110);
+    expect(showIn({ ...show, pace: "fast" })).toBeNull();
     const there = { type: "there", feature: "a", step: 2 };
     expect(answerIn(there)).toEqual(there);
     const failed = { type: "failed", feature: "a", step: 0, why: "No." };

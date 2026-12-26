@@ -7,6 +7,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import { errorText } from "../error-text.js";
 import type { Step } from "../tour/features/demonstration.js";
 import { wear } from "./look.js";
+import { beginStep, holdTimers, keepPace } from "./pace.js";
 import type { Stage } from "./play.js";
 import type { Start } from "./start.js";
 
@@ -22,7 +23,7 @@ const whyNot = (err: unknown) =>
   /dynamically imported module|preload CSS/.test(errorText(err)) ? "A file of it couldn't be read." : errorText(err);
 
 /** A feature's demonstration with its steps left to play, or none. */
-type Playing = { steps: readonly Step[]; stage: Stage; at: number };
+type Playing = { steps: readonly Step[]; stage: Stage; at: number; entered: boolean };
 
 /** What `id`'s demonstration starts from, and its steps; the app at work and no steps for a feature without one. */
 async function demonstrationOf(id: string): Promise<{ start: Start; steps: readonly Step[] }> {
@@ -67,7 +68,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     return () => undefined;
   };
   start.answers?.(window.moonvane);
-  const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0 };
+  const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0, entered: false };
   if (start.page) {
     await start.page();
     return playing;
@@ -93,11 +94,13 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
   return playing;
 }
 
+holdTimers();
+
 let started: Promise<Playing> | null = null;
 /** The last thing asked for: a step waits for the one before it. */
 let asked: Promise<void> = Promise.resolve();
 
-async function show({ feature, step, keys }: Show): Promise<void> {
+async function show({ feature, step, pace, keys }: Show): Promise<void> {
   let playing: Playing;
   try {
     started ??= start(feature, keys);
@@ -111,8 +114,11 @@ async function show({ feature, step, keys }: Show): Promise<void> {
     answer({ type: "failed", feature, step, why: `This demonstration has no step ${step}.` });
     return;
   }
-  const { play } = await import("./play.js");
+  const [{ play }, { enter, leave }] = await Promise.all([import("./play.js"), import("./pointer.js")]);
+  if (steps.length > 0 && !playing.entered) enter();
+  playing.entered = true;
   for (const next of steps.slice(playing.at, step)) {
+    beginStep(playing.at + 1);
     try {
       await play(next, stage);
     } catch (err) {
@@ -121,6 +127,7 @@ async function show({ feature, step, keys }: Show): Promise<void> {
     }
     playing.at += 1;
   }
+  if (pace === "yours") leave();
   answer({ type: "there", feature, step });
 }
 
@@ -129,6 +136,8 @@ window.addEventListener("message", (e: MessageEvent<unknown>) => {
   const said = showIn(e.data);
   if (!said) return;
   wear(said.look);
+  // At once, also for a step that is under way.
+  keepPace(said.pace, said.step);
   asked = asked.then(() => show(said));
 });
 
