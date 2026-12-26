@@ -5,7 +5,7 @@ import "./pointer.css";
 import type { KeyMap } from "../../shared/key-map.js";
 import { isMac } from "../keys.js";
 import { written } from "../tour/features/feature.js";
-import { glide, isActed, rest } from "./pace.js";
+import { glide, isActed, rest, restOnHoldToo } from "./pace.js";
 
 const GLIDE_MS = 900;
 /** How long it stands on a control before it presses, so you see which one. */
@@ -98,12 +98,12 @@ export async function keyDown(chip: string, bound: KeyMap, isFirst: boolean): Pr
   );
   delete keys.dataset.down;
   if (isFirst) await fade(keys, 1);
-  await rest(isFirst ? KEY_MS : NEXT_KEY_MS);
+  await (isFirst ? rest(KEY_MS) : restOnHoldToo(NEXT_KEY_MS));
   keys.dataset.down = "";
 }
 
 export async function keyUp(isLast: boolean): Promise<void> {
-  await rest(DOWN_MS);
+  await (isLast ? rest : restOnHoldToo)(DOWN_MS);
   delete keys.dataset.down;
   if (!isLast) return;
   await rest(READ_KEY_MS);

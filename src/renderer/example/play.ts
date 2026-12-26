@@ -8,7 +8,7 @@ import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
 import { written } from "../tour/features/feature.js";
 import { focused, pointAt } from "./focus.js";
-import { rest } from "./pace.js";
+import { rest, time } from "./pace.js";
 import { aim, goTo, keyDown, keyUp, pressDown } from "./pointer.js";
 
 /** How long what a step needs, or says must show, is waited for. */
@@ -80,24 +80,24 @@ function find(shown: Shown): Element | undefined {
 
 /** What `look` finds, once it does; throws `missing` when it never does. */
 async function until<T>(look: () => T | undefined, missing: string): Promise<T> {
-  const last = performance.now() + MOST_WAIT_MS;
+  const last = time() + MOST_WAIT_MS;
   for (;;) {
     const found = look();
     if (found !== undefined) return found;
-    if (performance.now() > last) throw new Error(missing);
+    if (time() > last) throw new Error(missing);
     await wait(LOOK_MS);
   }
 }
 
 /** Ends once the page has stopped changing: code gets its colours late, and the cursor in it is then set back. */
 async function still(): Promise<void> {
-  const from = performance.now();
+  const from = time();
   let changed = from;
   const watch = new MutationObserver(() => {
-    changed = performance.now();
+    changed = time();
   });
   watch.observe(document.body, { subtree: true, childList: true, characterData: true });
-  while (performance.now() - changed < STILL_MS && performance.now() - from < MOST_STILL_MS) await wait(LOOK_MS);
+  while (time() - changed < STILL_MS && time() - from < MOST_STILL_MS) await wait(LOOK_MS);
   watch.disconnect();
 }
 
@@ -204,8 +204,8 @@ function middleOf(el: Element) {
   return { x: x + width / 2, y: y + height / 2 };
 }
 
-/** Selects `text` in `el` as a drag of the mouse over it does; the whole of `el` when it stands in several parts. */
-async function select(text: string, el: Element): Promise<void> {
+/** Where `text` is in `el`; the whole of `el` when it stands in several parts. */
+function rangeOf(text: string, el: Element): Range {
   const range = document.createRange();
   range.selectNodeContents(el);
   const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -216,21 +216,34 @@ async function select(text: string, el: Element): Promise<void> {
     range.setEnd(node, from + text.length);
     break;
   }
-  el.scrollIntoView({ block: "nearest" });
-  const [start] = range.getClientRects();
+  return range;
+}
+
+/** Selects `text` as a drag of the mouse over it does. Code that gets its colours meanwhile is drawn anew. */
+async function select(text: string): Promise<void> {
+  const first = await until(() => withText(text), `“${text}” wasn't there to select.`);
+  const drawn = () => withText(text) ?? first;
+  const take = () => {
+    const range = rangeOf(text, drawn());
+    const selection = getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return range;
+  };
+  first.scrollIntoView({ block: "nearest" });
+  const [start] = rangeOf(text, first).getClientRects();
   if (start) await goTo({ x: start.left, y: start.top + start.height / 2 });
   await aim();
+  const el = drawn();
   const { init, pointer } = point(el as HTMLElement);
   el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
   if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
     el.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-  const selection = getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
-  const end = [...range.getClientRects()].at(-1);
+  const end = [...take().getClientRects()].at(-1);
   if (end) await goTo({ x: end.right, y: end.top + end.height / 2 });
-  el.dispatchEvent(new PointerEvent("pointerup", pointer));
-  el.dispatchEvent(new MouseEvent("mouseup", init));
+  if (!el.isConnected) take();
+  drawn().dispatchEvent(new PointerEvent("pointerup", pointer));
+  drawn().dispatchEvent(new MouseEvent("mouseup", init));
 }
 
 /** Picks the option that starts with `text` in a dropdown, as typing its first letters does. */
@@ -302,13 +315,13 @@ async function control(name: string, region: string | undefined): Promise<() => 
   return () => look() ?? first;
 }
 
-/** Goes to the control `name` with the pointer, and does something to it there. */
-async function on(name: string, region: string | undefined, then: (el: HTMLElement) => unknown): Promise<void> {
+/** Goes to the control `name` with the pointer, and does something to it there, as it is drawn by then. */
+async function on(name: string, region: string | undefined, then: (el: () => HTMLElement) => unknown): Promise<void> {
   const el = await control(name, region);
   await goTo(middleOf(el()));
   point(el());
   await aim();
-  await then(el());
+  await then(el);
 }
 
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
@@ -339,21 +352,19 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   } else if ("click" in does) {
     await on(does.click, does.in, async (el) => {
       // Nor does it take a click on one.
-      if (el.closest(".kd-band")) await wait(UNREAD_MS);
+      if (el().closest(".kd-band")) await wait(UNREAD_MS);
       await pressDown();
-      (does.twice ? clickTwice : click)(el);
+      (does.twice ? clickTwice : click)(el());
     });
-  } else if ("point" in does) await on(does.point, does.in, point);
+  } else if ("point" in does) await on(does.point, does.in, (el) => point(el()));
   else if ("menu" in does) {
     await on(does.menu, does.in, async (el) => {
       await pressDown();
-      openMenu(el);
+      openMenu(el());
     });
   } else if ("hint" in does) await typeHint((await control(does.hint, does.in))(), keys);
-  else if ("select" in does) {
-    const { select: text } = does;
-    await select(text, await until(() => withText(text), `“${text}” wasn't there to select.`));
-  } else if ("write" in does) await write(does.write);
+  else if ("select" in does) await select(does.select);
+  else if ("write" in does) await write(does.write);
   else {
     const happen = happens[does.happens];
     if (!happen) throw new Error(`Nothing is called “${does.happens}”.`);

@@ -105,7 +105,7 @@ export function usePlay(says: readonly string[]): Play {
   const { step, run, asks } = at;
   const pace = paceOf(at);
   const state = stateOf(at, last);
-  const hasNext = step < last || (step > 1 && !at.reached && !at.skipped);
+  const hasNext = step < last || (step > 1 && !at.reached && !at.skipped && !at.taken);
   return useMemo(
     () => ({ step, says, run, state, pace, asks, hasNext, again, back, next, pause, goOn, onReached, onTaken }),
     [step, says, run, state, pace, asks, hasNext, again, back, next, pause, goOn, onReached, onTaken],

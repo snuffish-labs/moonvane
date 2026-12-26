@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beginStep, glide, keepPace, rest } from "../../../src/renderer/example/pace.js";
+import { beginStep, glide, keepPace, rest, restOnHoldToo } from "../../../src/renderer/example/pace.js";
 
 /** Whether `done` has come to its end by now. */
 function ended(done: Promise<void>) {
@@ -16,7 +16,7 @@ function ended(done: Promise<void>) {
 const reduced = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({ matches }));
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   reduced(false);
   beginStep(2);
 });
@@ -56,6 +56,51 @@ describe("the pace of a demonstration", () => {
     await passed(100);
     keepPace(pace, 2);
     expect(await passed(20)).toBe(true);
+  });
+
+  it("goes on between two keys that belong together, also on hold", async () => {
+    keepPace("hold", 2);
+    expect(await ended(restOnHoldToo(200))(240)).toBe(true);
+  });
+
+  it("holds the app's own timers and time for the step that is shown", async () => {
+    const real = { setTimeout: window.setTimeout, clearTimeout: window.clearTimeout };
+    // Of its own, since it keeps the timers it found.
+    vi.resetModules();
+    const { beginStep, holdTimers, keepPace, time } = await import("../../../src/renderer/example/pace.js");
+    beginStep(2);
+    try {
+      holdTimers();
+      keepPace("act", 2);
+      const left = vi.fn();
+      const cleared = vi.fn();
+      const set = vi.fn();
+      setTimeout(left, 8000, "sent");
+      const id = setTimeout(cleared, 8000);
+      await vi.advanceTimersByTimeAsync(5000);
+      keepPace("hold", 2);
+      const at = time();
+      setTimeout(set, 100);
+      clearTimeout(id);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(left).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
+      expect(time()).toBe(at);
+      keepPace("act", 2);
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(set).toHaveBeenCalled();
+      expect(left).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(left).toHaveBeenCalledWith("sent");
+      expect(cleared).not.toHaveBeenCalled();
+      // The steps before the one that is shown are done also when you paused.
+      keepPace("hold", 3);
+      setTimeout(cleared, 100);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(cleared).toHaveBeenCalled();
+    } finally {
+      Object.assign(window, real);
+    }
   });
 
   it("puts what moves where it goes at once with less motion", async () => {

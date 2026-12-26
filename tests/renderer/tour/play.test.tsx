@@ -139,6 +139,17 @@ describe("a demonstration", () => {
     expect(at()).toEqual([2, 1]);
   });
 
+  it("has nothing more to do on the last step once it failed there or the example is yours", () => {
+    const { does, arrive, result } = play();
+    arrive();
+    does("next");
+    arrive();
+    does("next");
+    expect(result.current.hasNext).toBe(true);
+    does("onTaken");
+    expect(result.current.hasNext).toBe(false);
+  });
+
   it("stops where it is once Reduce motion is turned on", () => {
     const { at, arrive, wait } = play();
     arrive();
