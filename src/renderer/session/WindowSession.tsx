@@ -40,7 +40,7 @@ const watchQueue = (fn: (waiting: readonly Waiting[]) => void) =>
   bridge().needsYou.onQueue((waiting) => fn(cardsOf(waiting)));
 const decided: Decisions = {
   watch: (fn, onError) => bridge().decided(fn, onError),
-  takeBack: (decision) => bridge().takeBack(decision),
+  takeBack: (decision, turn) => bridge().takeBack(decision, turn),
 };
 
 /** What session `id`'s view is handed, made once for its life: the chat subscribes to some of it, and links to others. */

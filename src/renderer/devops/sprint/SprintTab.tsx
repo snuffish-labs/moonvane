@@ -88,7 +88,7 @@ export function SprintPage(props: {
   onPlace: (change: (was: Place) => Place) => void;
   look: SprintLook;
   onLook: (look: SprintLook) => void;
-  onOpen: (item: OpenItem) => void;
+  onOpen: (...items: OpenItem[]) => void;
   onReadNow: () => void;
   /** What moves a task from the board. */
   sending: Omit<Sending, "onSent">;
@@ -198,7 +198,7 @@ export function SprintPage(props: {
             )}
           </div>
         }
-        onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
+        onOpen={(...items) => onOpen(...items.map(({ id, title }) => ({ organization: team.organization, id, title })))}
       >
         {error ? (
           <EmptyState scene="signed-out" line={why(`Couldn't read ${at.name}.`)}>

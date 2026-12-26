@@ -99,30 +99,32 @@
 .kd-split-who > .kd-pulls-avatar {
   background: var(--fg-3);
 }
-.kd-split-who > select {
+.kd-split-who > .kd-select {
   flex: 0 1 auto;
   min-width: 0;
+}
+.kd-split-who select {
+  min-width: 0;
   min-height: var(--control-md);
-  padding: 0 var(--space-1);
+  padding-left: var(--space-1);
   border: var(--rule) solid transparent;
   border-radius: var(--radius-1);
   background: transparent;
   color: var(--fg);
   font: inherit;
   text-overflow: ellipsis;
-  appearance: none;
   field-sizing: content;
 }
-.kd-split-who > select > option {
+.kd-split-who select > option {
   background: var(--surface-raised);
 }
-.kd-split-who > select:hover:enabled {
+.kd-split-who select:hover:enabled {
   border-color: var(--line-control);
 }
-.kd-split-who > select:focus-visible {
+.kd-split-who select:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-split-row[data-off] .kd-split-who > select {
+.kd-split-row[data-off] .kd-split-who select {
   color: var(--fg-2);
 }

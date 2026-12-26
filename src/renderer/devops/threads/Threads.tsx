@@ -20,6 +20,7 @@ import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { Folded } from "../../find/unfold.js";
 import { clicks } from "../../list/clicks.js";
+import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
@@ -209,18 +210,9 @@ function Picked(props: {
     // What you asked for starts at the top.
     if (!open) toStart();
   };
+  const onMouseDown = useRestFocus(onRest);
   return (
-    // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
-    <section
-      className="kd-thread"
-      aria-label={thread.title}
-      onMouseDown={(e) => {
-        // The field keeps its focus, and so does the sheet, which is drawn outside this section.
-        const { target, currentTarget } = e;
-        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(".kd-write")) return;
-        window.addEventListener("mouseup", onRest, { once: true });
-      }}
-    >
+    <section className="kd-thread" aria-label={thread.title} onMouseDown={onMouseDown}>
       <header className="kd-thread-head">
         <div>
           <TypeIcon type={thread.type} />
