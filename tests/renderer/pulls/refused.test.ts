@@ -27,7 +27,7 @@ const yours = { reply: no, push: no, askReReview: no } as unknown as YoursAction
 it.each<[what: string, send: (r: Refused) => Promise<unknown>]>([
   ["Your review of", (r) => r.post(no)(pull(1))],
   ["Your reply on", (r) => r.yours(yours).reply(pull(1), { thread: 1, text: "Fixed", resolve: false })],
-  ["Your push to", (r) => r.yours(yours).push(pull(1))],
+  ["Your push to", (r) => r.yours(yours).push(pull(1), "c1")],
   ["Your ask for a new look at", (r) => r.yours(yours).askReReview(pull(1), "Look again")],
 ])("says why once more when the inbox starts anew: %s", async (what, send) => {
   const { say, refused, inbox } = start();
@@ -51,7 +51,7 @@ it("says what a post left undone when the pull request was completed meanwhile",
 it("says it of each pull request, also when you sent something for another one since", async () => {
   const { say, refused, inbox } = start();
   await expect(refused().post(no)(pull(1))).rejects.toThrow(WHY);
-  await expect(refused().yours(yours).push(pull(2))).rejects.toThrow(WHY);
+  await expect(refused().yours(yours).push(pull(2), "c1")).rejects.toThrow(WHY);
   inbox(ANEW);
   expect(say.mock.calls).toEqual([[`Your review of !1: ${WHY}`], [`Your push to !2: ${WHY}`]]);
 });

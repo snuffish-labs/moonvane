@@ -191,7 +191,7 @@ const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
   reReview: () => d.reReview(key, "Another look?"),
   fixState: () => d.fixState(key),
-  push: () => d.push(key),
+  push: () => d.push(key, "a".repeat(40)),
   target: () => d.target(key),
   bringIn: () => d.bringIn(key),
   merge: () => d.merge(key, { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
@@ -403,7 +403,7 @@ describe("the Azure DevOps feature", () => {
       review: async () => next.d.review(keyOf(1)),
       own: async () => next.d.own(keyOf(1)),
       suggest: () => next.d.suggest(keyOf(1)),
-      push: () => next.d.push(keyOf(1)),
+      push: () => next.d.push(keyOf(1), "a".repeat(40)),
       merge: () =>
         next.d.merge(keyOf(1), { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
       reply: () => next.d.reply(keyOf(1), { thread: 1, text: "Done", resolve: false }),
@@ -1293,7 +1293,7 @@ describe("operations on one pull request", () => {
     expect(found?.cwd).toBe(tree);
     writeFileSync(join(tree, "a.txt"), "two\n");
     git(tree, "commit", "--quiet", "-am", "fix");
-    await d.push(keyOf(1));
+    await d.push(keyOf(1), git(tree, "rev-parse", "HEAD"));
     expect(git(dir, "log", "-1", "--format=%s", "feature")).toBe("fix");
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });

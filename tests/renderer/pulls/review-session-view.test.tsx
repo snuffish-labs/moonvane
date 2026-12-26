@@ -1139,11 +1139,50 @@ describe("Ask Claude in a review session", () => {
     expect(chat().getByText("A picture")).toBeTruthy();
   });
 
+  it("lists what its session committed once the turn ends, and pushes up to the commit it lists", async () => {
+    const { claude, starts, writes, ends } = running();
+    const { onStart, ...rest } = base(1);
+    const nope = () => Promise.reject(new Error("not part of this test"));
+    let fix = { head: "c1", ahead: ["Widen the column"], behind: 0 };
+    const push = vi.fn(async () => undefined);
+    render(
+      <OwnPull
+        {...rest}
+        unpushed={null}
+        times={1}
+        onArchive={vi.fn()}
+        inbox={synced([{ ...pull(1), group: "yours" }])}
+        claude={claude}
+        stopped={null}
+        onStart={onStart}
+        asReviewer={false}
+        thread={null}
+        yours={{
+          ...{ fix: nope, reply: nope, push, bringIn: nope, askReReview: nope, suggest: async () => [] },
+          fixState: async () => fix,
+          seen: async () => undefined,
+          read: async () => undefined,
+          ringOf: () => null,
+          onOpenSession: vi.fn(),
+        }}
+      />,
+    );
+    const side = within(await screen.findByRole("region", { name: "Push" }));
+    expect(await side.findByRole("button", { name: "Push 1 commit" })).toBeTruthy();
+    act(() => claude.sendChat("Fix the typo too"));
+    starts();
+    writes("It is fixed.");
+    fix = { head: "c2", ahead: ["Widen the column", "Fix the typo"], behind: 0 };
+    ends();
+    fireEvent.click(await side.findByRole("button", { name: "Push 2 commits" }));
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), "c2");
+  });
+
   it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
     const { claude, agent, starts, say, card } = running();
     const { onStart, ...rest } = base(1);
     const nope = () => Promise.reject(new Error("not part of this test"));
-    const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
+    const fixState = vi.fn(async () => ({ head: "c1", ahead: ["Widen the column"], behind: 0 }));
     const onArchive = vi.fn();
     const own = (stopped: string | null, over: Partial<ComponentProps<typeof OwnPull>> = {}) => (
       <OwnPull

@@ -76,7 +76,8 @@ export type YoursActions = {
   reply: (pull: Ref, reply: PostReply) => Promise<void>;
   /** The fix branch's commits to push and how many it lacks (YP4); null before a fix starts. */
   fixState: (pull: Ref) => Promise<FixState | null>;
-  push: (pull: Ref) => Promise<void>;
+  /** Sends the fix branch up to `head`, the commit its state was read at. */
+  push: (pull: Ref, head: string) => Promise<void>;
   bringIn: (pull: Ref) => Promise<void>;
   /** Claude's next step for each reviewer's open thread (YP5), read-only; rejects with why there is none. */
   suggest: (pull: Ref) => Promise<ThreadSuggestion[]>;
@@ -236,10 +237,12 @@ export function YourPull(props: {
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** Whether its session is working: when it stops, it may have made commits to push. */
+  busy?: boolean;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pull, threads, actions, start, onBack, wrap = false } = props;
+  const { pull, threads, actions, start, onBack, busy = false, wrap = false } = props;
   const [tab, setTab] = useState<"comments" | "files" | null>(null);
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
@@ -443,7 +446,7 @@ export function YourPull(props: {
               Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
               before you press.
             </p>
-            <PushFixes pull={pull} actions={actions} />
+            <PushFixes pull={pull} actions={actions} busy={busy} />
             <Button
               variant="secondary"
               kbd={modKey(isMac(), "R", true)}
@@ -898,8 +901,8 @@ type Pushing = { state: "reading" } | { state: "ready"; fix: FixState | null } |
  * The fix branch against Azure DevOps (YP4): the commits the fix sessions made, and Push, which sends them only when
  * pressed and never forced. When the PR's branch moved since, Push waits and Bring them in merges the new commits.
  */
-function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
-  const { pull, actions } = props;
+function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolean }) {
+  const { pull, actions, busy } = props;
   const [at, setAt] = useState<Pushing>({ state: "reading" });
   const [error, setError] = useState<string | null>(null);
   // Bumped after Push or Bring them in, so the branch is read again.
@@ -908,7 +911,7 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
   // The window makes `actions` afresh on each render, so the read follows the pull request, not the object.
   const fixState = useRef(actions.fixState);
   fixState.current = actions.fixState;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` and `done` are why it reads again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head`, `done` and `busy` are why it reads again.
   useEffect(() => {
     let current = true;
     fixState.current({ organization, repositoryId, id }).then(
@@ -922,7 +925,7 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
     return () => {
       current = false;
     };
-  }, [organization, repositoryId, id, head, done]);
+  }, [organization, repositoryId, id, head, done, busy]);
 
   const late = useLate();
   const run = (act: (pull: Ref) => Promise<void>) => {
@@ -970,7 +973,7 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
       )}
       {fix && n > 0 && fix.behind === 0 && (
         <span>
-          <Button variant="secondary" onClick={() => run(actions.push)}>
+          <Button variant="secondary" onClick={() => run((p) => actions.push(p, fix.head))}>
             {n === 1 ? "Push 1 commit" : `Push ${n} commits`}
           </Button>
         </span>

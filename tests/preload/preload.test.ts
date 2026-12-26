@@ -421,7 +421,6 @@ describe("preload pullKey unpacking", () => {
 
     const keyOnly: [string, () => unknown][] = [
       ["pulls:fix-state", () => env.bridge.pulls.fixState(fullPull as never)],
-      ["pulls:push", () => env.bridge.pulls.push(fullPull as never)],
       ["pulls:target", () => env.bridge.pulls.target(fullPull as never)],
       ["pulls:bring-in", () => env.bridge.pulls.bringIn(fullPull as never)],
       ["pulls:suggest", () => env.bridge.pulls.suggest(fullPull as never)],
@@ -544,6 +543,9 @@ describe("preload pullKey unpacking", () => {
     const reply = { threadId: 7, body: "Done", resolve: true };
     void env.bridge.pulls.reply(fullPull as never, reply as never);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:reply", args: [{ ...key, ...reply }] });
+
+    void env.bridge.pulls.push(fullPull as never, "abc");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:push", args: [{ ...key, head: "abc" }] });
 
     void env.bridge.pulls.pushRead(fullPull as never, range);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:push-read", args: [{ ...key, range }] });

@@ -1692,10 +1692,10 @@ export class AzureDevOps {
   }
 
   // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
-  async push(key: PullKey): Promise<void> {
+  async push(key: PullKey, head: string): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.yours(key));
-    await pushFix(this.clones, pull, auth);
+    await pushFix(this.clones, pull, auth, head);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void this.sync.sync("sync");
   }
