@@ -544,8 +544,8 @@ export const PULLS: FeatureGroup = {
         from: "one to review",
         steps: [
           {
-            says: "You read a pull request, and go to its second change with ] and C.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "] C ] C" }],
+            says: "You read a pull request. ] and C goes to the next change, and [ and C back to the one before.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "] C [ C" }],
             shows: "change 2 of",
           },
           {
@@ -587,7 +587,7 @@ export const PULLS: FeatureGroup = {
           },
           {
             says: "] and C go to the next change. The bar at the bottom says which it is.",
-            does: [{ press: "] C" }],
+            does: [{ press: "] C [ C" }],
             shows: "change 1 of",
           },
           {
