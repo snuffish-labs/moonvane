@@ -667,8 +667,9 @@ first.
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish-labs/moonvane/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
 
-  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
-    only ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
+  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) in the session menu (on the strip too, until
+    Snuffish had it taken off on 2026-12-26): review, edit, Save only
+    ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
 
   - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish-labs/moonvane/issues/297)).
 

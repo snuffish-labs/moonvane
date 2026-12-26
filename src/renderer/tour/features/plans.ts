@@ -159,7 +159,7 @@ export const PLANS: FeatureGroup = {
       id: "hand-off",
       name: "Hand off",
       does: "Claude writes what the next session needs to know. You edit it, and a fresh session starts from it.",
-      wayIn: "Hand off in the session menu or a plan's strip.",
+      wayIn: "Hand off in the session menu, or in the right-click menu of its row.",
       keys: "⇧⌘H · ⌘S saves · ⌘↵ starts",
       shortcuts: [
         "Session: Hand off to a new session",

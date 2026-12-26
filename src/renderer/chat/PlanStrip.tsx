@@ -1,29 +1,25 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
-// tick where Claude Code compacts on its own, and Hand off (⇧⌘H, HO1c); for a session that runs a plan's phase, where
-// it is in the plan (HO2b, board I-Plan).
+// tick where Claude Code compacts on its own; for a session that runs a plan's phase, where it is in the plan (HO2b,
+// board I-Plan).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
-import { Button } from "../../ui/components/Button.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey } from "../keys.js";
 
 /** "612k": tokens in thousands, as the board writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
 /**
- * The plan strip, named Plan as the board's is: where the session is in its plan when it runs one, the context
- * meter once the session has read it, and Hand off.
+ * The plan strip, named Plan as the board's is: where the session is in its plan when it runs one, and the
+ * context meter once the session has read it.
  */
 export function PlanStrip(props: {
-  mac: boolean;
   plan: PlanView | null;
   context: UsageInfo["context"] | undefined;
   /** In a plan session, Settings' Suggest a handoff at: past it the meter turns peach (HO4c); null outside a plan. */
   warnAt: number | null;
-  onHandOff: () => void;
   /** Whether the Plan pane shows, which the plan's button toggles. */
   pane: boolean;
   onPane: () => void;
@@ -34,9 +30,6 @@ export function PlanStrip(props: {
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && <Where plan={props.plan} pane={props.pane} onPane={props.onPane} />}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
-      <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
-        Hand off
-      </Button>
     </section>
   );
 }

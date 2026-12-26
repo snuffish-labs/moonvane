@@ -145,7 +145,7 @@ claims.
 | New plan | Claude splits your goal into phases. You edit them, ask for changes, or write the plan yourself. | New plan (N), in Run as phases. | ⌘↵ drafts · ⌥↵ adds a phase · ⌘S saves | |
 | Plan strip and Plan pane | Shows which phase the session is on and how the others went, with their tokens. | The top of a plan's session; click the strip for the pane. | | A plan run as phases. |
 | Phase done | Checks the plan's boxes, the tests, what isn't committed and the pull request before the next phase starts. | A card over the message box when a phase is done. | | A plan run as phases. |
-| Hand off | Claude writes what the next session needs to know. You edit it, and a fresh session starts from it. | Hand off in the session menu or a plan's strip. | ⇧⌘H · ⌘S saves · ⌘↵ starts | |
+| Hand off | Claude writes what the next session needs to know. You edit it, and a fresh session starts from it. | Hand off in the session menu, or in the right-click menu of its row. | ⇧⌘H · ⌘S saves · ⌘↵ starts | |
 | The next phase by itself | When a phase is done the next one starts on its own, asks you first, or waits. | Settings › Sessions › At the end of a phase. | | |
 | A handoff when context fills | The meter turns and a handoff is suggested once a plan's session is as full as you say here. | Settings › Sessions › Suggest a handoff at. | | |
 | Ask an earlier phase | Put one question to an earlier phase's session. Its answer goes to the session you are in. | Ask phase, on a handoff in History › Plans or opened from its session. | | A handoff. |

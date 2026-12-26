@@ -6,40 +6,18 @@ import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
 afterEach(cleanup);
 
 describe("PlanStrip", () => {
-  it("opens the handoff sheet from Hand off, which shows its key", () => {
-    const onHandOff = vi.fn();
-    render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac={false}
-        plan={null}
-        onHandOff={onHandOff}
-        context={null}
-        pane
-        onPane={vi.fn()}
-      />,
-    );
-    const button = screen.getByRole("button", { name: /^Hand off/ });
-    expect(button.textContent).toBe("Hand offCtrl⇧H");
-    fireEvent.click(button);
-    expect(onHandOff).toHaveBeenCalledTimes(1);
-  });
-
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
     render(
       <PlanStrip
         starting={false}
         warnAt={null}
-        mac
         plan={null}
-        onHandOff={vi.fn()}
         pane
         onPane={vi.fn()}
         context={{ tokens: 612_400, max: 1_000_000, percent: 61.2, autoCompact: 800_000 }}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context612k · 61%Hand off⇧⌘H");
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context612k · 61%");
     const meter = screen.getByRole("meter", { name: "Context used" });
     expect(meter.getAttribute("aria-valuenow")).toBe("61");
     expect(meter.getAttribute("aria-valuetext")).toBe("612k tokens, 61%; Claude Code compacts at 80%");
@@ -53,9 +31,7 @@ describe("PlanStrip", () => {
         <PlanStrip
           starting={false}
           warnAt={60}
-          mac
           plan={null}
-          onHandOff={vi.fn()}
           pane
           onPane={vi.fn()}
           context={{ tokens: percent * 10_000, max: 1_000_000, percent, autoCompact: null }}
@@ -75,33 +51,20 @@ describe("PlanStrip", () => {
       <PlanStrip
         starting={false}
         warnAt={null}
-        mac
         plan={null}
-        onHandOff={vi.fn()}
         pane
         onPane={vi.fn()}
         context={{ tokens: 41_000, max: 200_000, percent: 20.5, autoCompact: null }}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context41k · 21%Hand off⇧⌘H");
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context41k · 21%");
     const meter = screen.getByRole("meter", { name: "Context used" });
     expect(meter.getAttribute("aria-valuetext")).toBe("41k tokens, 21%");
     expect(meter.querySelector(".kd-context-tick")).toBeNull();
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={null}
-        onHandOff={vi.fn()}
-        context={null}
-        pane
-        onPane={vi.fn()}
-      />,
-    );
+    render(<PlanStrip starting={false} warnAt={null} plan={null} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
   });
@@ -121,16 +84,7 @@ describe("PlanStrip", () => {
       error: null,
     };
     const { container } = render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={plan}
-        onHandOff={vi.fn()}
-        context={null}
-        pane
-        onPane={vi.fn()}
-      />,
+      <PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
     );
     const button = screen.getByRole("button", { name: "Checkout rewrite Phase 2/3 · Payment service" });
     expect(button.getAttribute("aria-pressed")).toBe("true");
@@ -143,16 +97,7 @@ describe("PlanStrip", () => {
     const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `Part ${i + 1}`, done: i < 11 }));
     const plan = { file: "plan.md", path: "/plan.md", title: "Long", phases, current: 12, handoffs: [], error: null };
     const { container } = render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={plan}
-        onHandOff={vi.fn()}
-        context={null}
-        pane
-        onPane={vi.fn()}
-      />,
+      <PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
     );
     expect(screen.getByRole("button", { name: "Long Phase 12/13 · Part 12" })).toBeTruthy();
     expect(container.querySelector(".kd-ring")).toBeNull();
@@ -168,18 +113,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
-    render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={plan}
-        onHandOff={vi.fn()}
-        context={null}
-        pane
-        onPane={vi.fn()}
-      />,
-    );
+    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "plan.md Phase 1/1 · Map the cart" })).toBeTruthy();
   });
@@ -195,18 +129,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={plan}
-        onHandOff={vi.fn()}
-        context={null}
-        pane={false}
-        onPane={onPane}
-      />,
-    );
+    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane={false} onPane={onPane} />);
     const button = screen.getByRole("button", { name: "docs/plan.md Phase 1" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
@@ -227,18 +150,7 @@ describe("PlanStrip", () => {
       error: null,
       holdingHandoff: "queued" as const,
     };
-    render(
-      <PlanStrip
-        starting={false}
-        warnAt={null}
-        mac
-        plan={plan}
-        onHandOff={vi.fn()}
-        context={null}
-        pane={false}
-        onPane={vi.fn()}
-      />,
-    );
+    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane={false} onPane={vi.fn()} />);
     expect(screen.getByText("Handoff waits for queued message")).toBeTruthy();
   });
 });

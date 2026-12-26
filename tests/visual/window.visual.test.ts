@@ -4019,17 +4019,10 @@ describe("a session that is starting", () => {
       expect(Math.abs(over.x + over.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(over.y + over.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
       expect(await view.locator(".kd-session-split").evaluate((el: HTMLElement) => el.inert)).toBe(true);
-      // The plan strip above the view is outside it, so it has a scrim of its own: Hand off is under it and takes no
-      // click or focus until the session is ready.
+      // The plan strip above the view is outside it, so it has a scrim of its own, and takes no click or focus until
+      // the session is ready.
       const strip = page.getByRole("region", { name: "Plan", includeHidden: true });
-      const handOff = strip.locator("button", { hasText: "Hand off" });
-      const hit = () =>
-        handOff.evaluate((el: HTMLElement) => {
-          const r = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-        });
       expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(true);
-      expect(await hit()).toBe(false);
       const [stripScrim, viewScrim] = await Promise.all([
         strip.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
         view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -4040,7 +4033,6 @@ describe("a session that is starting", () => {
       await card.waitFor({ state: "detached" });
       expect(await page.evaluate("document.activeElement?.matches('main')")).toBe(true);
       expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(false);
-      expect(await hit()).toBe(true);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
