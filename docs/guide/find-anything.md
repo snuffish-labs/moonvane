@@ -76,11 +76,14 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 ![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
 
 1. Press ⌘Y for History.
-2. Type to search titles, transcripts, handoffs and screens. Filter with **Sessions**, **Plans**, **Screens**,
-   **Decisions** or **This project** (the repository you were last in, its worktrees included); a filter shows once
-   there is something under it.
-3. Pick a row with J and K. The preview shows how the session started and how it ended.
-4. Press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
+2. Press / or ⌘F and type to search titles, transcripts, handoffs and screens. ↓ or ↵ goes to what it found. Esc empties
+   the search, and a second Esc goes back to the list.
+3. Step through the filters with ⇥: **Sessions**, **Plans**, **Screens**, **Decisions**, **This project** (the repository
+   you were last in, its worktrees included) and **Archived**. Each says how many it lists, and shows once there is
+   something under it.
+4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
+   preview, where ⇥ steps through its buttons, and H goes back.
+5. Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
    from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
    session in a terminal instead.
 

@@ -160,3 +160,6 @@ with matches, `TR-marks` is `TR-play` with what you haven't tried and what is ne
 entry. The window inside the dashed frame is the app itself on example sessions, so it is filler: the boards are for the
 list, the head, the frame's bar and the line of steps under it. The counts are made up, and each open group shows the
 names its features had when the boards were drawn.
+
+`V-History` and `I-History` were drawn again from the build on 2026-12-26, at 1440×900 in both themes, after direction 1
+of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).

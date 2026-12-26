@@ -137,6 +137,11 @@ function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info
     const why = info.state === "stopped" && info.exitCode === undefined ? "it didn't start" : "its process ended";
     return { ...rest, ring: "error", status: `Stopped · ${why}` };
   }
+  if (row.status === "Done" && info.doneAgain) {
+    const warns = checked?.tests === "failed" || checked?.tests === "none";
+    const committed = info.workLeft?.files === 0 ? " · all committed" : "";
+    return warns ? { ...there, status: "Done again" } : { ...rest, status: `Done again${committed}` };
+  }
   if (checked?.tests === "passed") return { ...rest, status: `${row.status} · tests ran, ${checked.count} passed` };
   if (checked?.tests === "ran") return { ...rest, status: `${row.status} · tests ran` };
   return there;
@@ -158,13 +163,15 @@ export function coordinatorRows(
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
   const infos = sessions.map((s) => s.info);
-  /** The first a queued one waits for: how many run, the day's dollars or the window. */
+  /** The first a queued one waits for: how many run, or have a place while they rest, the day's dollars or the window. */
   const waitsOf = ({ id, startedBy: by = "" }: SessionSnapshot["info"]) => {
     const [wait] = limits ? waitsFor(infos, by, id, limits) : [];
     if (wait?.for === "day") return ` · ${spentWords(wait.spent)}`;
     if (wait?.for === "window") return ` · window at ${wait.window.used}%`;
-    const running = infos.filter((s) => s.startedBy === by && takesPlace(goesOnIn(s, infos))).length;
-    return running > 0 ? ` · ${running} running` : "";
+    const placed = infos.map((s) => (s.startedBy === by ? goesOnIn(s, infos) : null)).filter((s) => s && takesPlace(s));
+    // One that rests has its place until it is done, and "running" would hide that.
+    const resting = placed.some((s) => rows.find((r) => r.id === s?.id)?.ring === "idle");
+    return placed.length > 0 ? ` · ${placed.length} ${resting ? "not done" : "running"}` : "";
   };
   return rows.map((row) => {
     const { info, proposes = null, card } = byId.get(row.id) ?? {};

@@ -1,6 +1,7 @@
 # 0078. A coordinator acts without you only under a word of yours
 
-- **Status:** Accepted
+- **Status:** Accepted. A word given after the user marked a session done opens it again
+  ([1814](1814-a-session-is-done-again-and-your-word-opens-one.md)).
 - **Date:** 2026-12-23
 
 ## Context

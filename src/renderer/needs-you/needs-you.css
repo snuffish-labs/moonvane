@@ -1,6 +1,13 @@
 /* Needs you (docs/design/README.md, "Needs you"). Role tokens only. */
 
+/* The page scrolls over the keys at the view's foot. */
 .kd-needs {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+}
+.kd-needs-page {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -21,16 +28,9 @@
   margin: 0;
   font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
 }
-.kd-needs-order,
-.kd-needs-legend {
+.kd-needs-order {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-needs-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: var(--space-2) 0 0;
 }
 /* Board C-queue: the filters are pill chips, the picked one filled. */
 .kd-needs-chips {
@@ -157,6 +157,10 @@
 .kd-needs-row:hover {
   background: var(--surface-high);
 }
+/* --waiting falls under AA on --surface-high in Latte. What doesn't wait keeps its quiet tone. */
+button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
+  color: var(--fg);
+}
 .kd-needs-row:focus-visible,
 .kd-needs-open:focus-visible {
   outline: var(--focus-width) solid var(--focus);
@@ -197,11 +201,6 @@
 .kd-needs-count {
   color: var(--fg-2);
   font-variant-numeric: tabular-nums;
-}
-.kd-needs-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
 }
 /* Board C-queue: the open card is one card, so the card inside it drops its frame and its label reads as the ask. */
 .kd-needs-open .kd-card {

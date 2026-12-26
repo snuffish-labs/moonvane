@@ -26,7 +26,7 @@ flowchart LR
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer.
 3. For an approval, read the command or the change it asks for.
-4. Press ⌘↵ to answer: allow, send your pick, or trust and load.
+4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
 6. For a screen, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
    session.
@@ -50,13 +50,16 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 
 ## Move through the queue
 
+The foot of the view names the keys that act on the open card. Under a chip with nothing in it, **Show all** takes you back
+to every card.
+
 | Key | Does |
 | --- | --- |
-| J, K | Open the next or previous card |
+| J, K | Open the next or previous card; with Settings › Vim › **Wrap at the ends** on, they go round from the last to the first |
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps, Cloud |
+| / | Go to the filter chips: All, Questions, Approvals, Surfaces, DevOps, Cloud |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
@@ -88,7 +91,7 @@ It isn't in the count, and it never notifies you. To end such a decision, see
 ## Failed builds on your branches
 
 When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of
-the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log, or
+the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log (or for the build, when its log couldn't be read), or
 ⌘↵ (**Fix in a session**) to start a session on it, which gets the cause, the log and the branch. The build leaves the list
 once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
 from a repository you keep from it in Settings › Accounts.
