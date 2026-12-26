@@ -47,6 +47,6 @@ export function homeBrief(session: CloudSession, work: Work, before: Commits | n
     ...pushedWords(work, home, before),
     ...(pull ? [`Its ${pullName(pull)}: ${pull.url}`] : []),
     ...(said ? [`${said.what === "asks" ? "It asked me" : "It said it was done"}:\n\n${said.text}`] : []),
-    `Read what the branch changed${from ? ` since ${from}` : ""}, and tell me in a few lines where the work stands. Change nothing yet.`,
+    `Read what the branch changed${from ? ` since ${from}` : ""}, and tell me in a few lines where the work stands. Change nothing yet. Answer in the language the task is written in.`,
   ].join("\n\n");
 }
