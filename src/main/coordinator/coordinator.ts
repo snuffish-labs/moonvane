@@ -974,7 +974,9 @@ export class Coordinators {
       throw new Error(`You didn't start ${name}, so what it asks waits for the person already.`);
     if (session.done) throw new Error(`${name} is marked done, so nothing in it waits for an answer.`);
     if (!waitsForReply(session))
-      throw new Error(`${name} asks nothing in its chat now, so there is nothing to pass on.`);
+      throw new Error(
+        `${name} asks nothing in its chat now, so there is nothing to pass on. If it is stuck on something the person has to choose, ask them with ask_user, then send it their answer with message_session.`,
+      );
     // You may have answered since it was woken. It may quote the sentences before the question too.
     if (!saidIn(call.question).endsWith(saidIn(session.asked.question)))
       throw new Error(`${name} asks something else now: “${session.asked.question}”`);

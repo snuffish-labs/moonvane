@@ -31,8 +31,8 @@ npm ci
 npm start
 ```
 
-`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. The first time, MoonVane
-asks for a project folder. Press Cancel: this tutorial starts from home instead.
+`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. It opens on
+home, where this tutorial starts.
 
 ![Home in Mocha: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
 ![Home in Latte: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)

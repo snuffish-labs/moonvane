@@ -232,7 +232,6 @@
   --tab-h: 34px; /* a pane's tab strip */
   --tab-max: 200px; /* the widest a pane's tab grows */
   --sidebar-rail: 52px;
-  --drawer: 360px;
   --review-files: 300px;
   --ruler: 12px; /* the overview ruler beside the diffs */
   --pr-preview: 420px;
@@ -243,7 +242,6 @@
   --palette: 720px; /* all its tabs on one row */
   --peek: 600px; /* a name's definition over the diff */
   --find-box: 416px; /* the find box over a pane */
-  --settings-nav: 232px;
   --usage: 320px; /* the usage popover */
   --search: 320px; /* the title bar's ⌘K search */
   --session-menu: 320px; /* the session menu */

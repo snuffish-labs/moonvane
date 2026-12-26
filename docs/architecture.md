@@ -196,7 +196,9 @@ again with the problem. When it worked, `started` closes the card and the tool r
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
-the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
+the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts.
+While it makes one, a `.<branch>.starting.json` beside it says so. After a crash the next launch finds that and takes
+back the branch and worktree before any session starts (`clearUnfinished`). A branch that moved since stays. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
 `open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
 one whose host failed gets its brief when it is restarted, or on the next launch.
@@ -517,7 +519,10 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
   time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
 - `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
-  `Sessions.wasCut`, and core's `lastTool` for the tool called last in the stored conversation.
+  `Sessions.wasCut`, and core's `lastCalls` for the tool called last in the stored conversation.
+
+- A coordinator has `cut` too. Its own `ask_user` or `start_sessions` that the last turn left `open` was a card that
+  closed with MoonVane (`#lostCards`): after a crash it has no result, and after a quit an error. Its wake says what the card asked, and the coordinator puts it up again. It gets this wake without a session too.
 
 - A session that couldn't start again is in the wake too, with its error.
 
@@ -1128,6 +1133,9 @@ A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
+
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`).
+A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in

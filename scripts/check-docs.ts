@@ -71,7 +71,7 @@ function linkProblems(root: string, file: string, markdown: string, idsOf: (file
 }
 
 function scriptProblems(file: string, markdown: string, scripts: Set<string>): string[] {
-  // An image's alt text may describe a command run in another project, as vc's skill pictures do.
+  // An image's alt text may describe a command run in another project.
   const named = markdown.replace(/!\[[^\]]*\]/g, "").matchAll(/\bnpm run ([\w:.-]*\w)/g);
   return [...named]
     .map(([, name = ""]) => name)
@@ -163,8 +163,7 @@ export function docProblems(root: string, files: readonly string[], packageFiles
     return [
       ...linkProblems(root, file, markdown, idsOf),
       ...scriptProblems(file, markdown, scripts),
-      // vc's docs follow vc's own style until its code moves into MoonVane's core, as in .markdownlint-cli2.jsonc.
-      ...(file.startsWith("packages/vc/") ? [] : proseProblems(file, markdown)),
+      ...proseProblems(file, markdown),
       ...(SHARED_LISTS.has(file) ? listProblems(file, markdown) : []),
     ];
   });
@@ -174,8 +173,7 @@ export function docProblems(root: string, files: readonly string[], packageFiles
 if (import.meta.main) {
   const tracked = (pattern: string) =>
     execFileSync("git", ["ls-files", pattern], { encoding: "utf8" }).split("\n").filter(Boolean);
-  // Test fixtures are other projects' docs, Markdown under a package's src is prompts that ship, and vc's plans were
-  // written for projects vc was tried on (plan D7 sorts them).
+  // Test fixtures are other projects' docs, and Markdown under a package's src is prompts that ship.
   const files = tracked("*.md").filter((file) => !/(^|\/)(tests\/fixtures|src|docs\/plans)\//.test(file));
   const problems = docProblems(
     process.cwd(),
