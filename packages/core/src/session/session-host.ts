@@ -19,7 +19,15 @@ import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
-import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages, toUIMessages } from "../history.js";
+import {
+  historyMessages,
+  lastModel,
+  promptText,
+  rewindPoint,
+  sessionTitle,
+  storedMessages,
+  toUIMessages,
+} from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
@@ -220,6 +228,29 @@ function buildCombinedFeature(
   };
 }
 
+/** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
+function trustedAlready(
+  cwd: string,
+  worktreeOf: string | null,
+  remembered: ReadonlyMap<string, string>,
+  fp: string,
+): string | null {
+  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
+  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+    return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
+  return null;
+}
+
+/** Answers the open trust card once the user had the same settings remembered from another session's card. */
+function trustedMeanwhile(hub: SessionHub, cwd: string, worktreeOf: string | null, remembered: Map<string, string>) {
+  const card = hub.cards.cards().find((c) => c.kind === "trust");
+  const said = card && trustedAlready(cwd, worktreeOf, remembered, trustFingerprint(cwd));
+  if (!said) return;
+  hub.cards.answer(card.id, { trusted: true });
+  hub.notice(said);
+}
+
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
@@ -230,13 +261,9 @@ async function askFolderTrust(
   const settings = folderSettings(cwd);
   if (settings.files.length === 0) return false;
   const fp = trustFingerprint(cwd);
-  if (remembered.get(cwd) === fp) {
-    hub.notice("Trusted this folder's project settings, as you asked to remember.");
-    return true;
-  }
-  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
-  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf))) {
-    hub.notice(`Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`);
+  const said = trustedAlready(cwd, worktreeOf, remembered, fp);
+  if (said) {
+    hub.notice(said);
     return true;
   }
   return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
@@ -285,8 +312,10 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   const fromId = args.fork ?? args.resume;
   if (!fromId) return;
   hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
-  const history = await historyMessages(fromId).catch(() => []);
+  const stored = await storedMessages(fromId).catch(() => []);
+  const history = await historyMessages(fromId, async () => stored).catch(() => []);
   if (history.length === 0) return;
+  hub.goesOnWith(lastModel(stored));
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
 }
 
@@ -602,6 +631,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: (msg) => {
       if (agent && !agent.isClosed) tell(agent, msg);
       else untold.push(msg);
+    },
+    trusted: (msg) => {
+      for (const [folder, fp] of Object.entries(msg.folders)) remembered.set(folder, fp);
+      trustedMeanwhile(hub, cwd, worktreeOf, remembered);
     },
   });
   out(`MoonVane session host ready in ${cwd}\n`);

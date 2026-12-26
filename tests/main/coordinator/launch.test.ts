@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { lastTool } from "@moonvane/core/history";
+import { lastCalls } from "@moonvane/core/history";
 import type { CoordinateCall, HostMsg, MainMsg, SaidBy } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
@@ -42,11 +42,13 @@ const CLAUDE: Record<string, string> = {
   "Fix build 1223.4": "33333333-3333-4333-8333-333333333333",
 };
 
-type Stored = Awaited<ReturnType<NonNullable<Parameters<typeof lastTool>[1]>>>;
+type Stored = Awaited<ReturnType<NonNullable<Parameters<typeof lastCalls>[1]>>>;
 const entry = (type: "user" | "assistant", content: object[]) =>
   ({ type, uuid: "u", session_id: "s", message: { content }, parent_tool_use_id: null }) as unknown as Stored[number];
 const ASKED = entry("user", [{ type: "text", text: "Add a PDF export." }]);
 const EDITS = entry("assistant", [{ type: "tool_use", id: "t1", name: "Edit", input: {} }]);
+
+const COORDINATOR = "44444444-4444-4444-8444-444444444444";
 
 let root: string;
 /** What Claude Code stored of each session. */
@@ -112,7 +114,7 @@ async function launch() {
   });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft: async () => ({ commits: 0, files: 0 }) },
-    lastTool: (claude) => lastTool(claude, async () => stored[claude] ?? []),
+    lastCalls: (claude) => lastCalls(claude, async () => stored[claude] ?? []),
   });
   const { failures, quitAt } = await store.restore(sessions, { dir: null, baseDir: root });
   const opened = failures.then(() => wakes.opened(quitAt));
@@ -157,8 +159,8 @@ async function launch() {
     return starting;
   };
   /** The coordinator `by` starts a session, and Claude Code has a conversation for it. */
-  const start = async (by: string, title: string) => {
-    const starting = sessions.startFor(by, join(root, "shop-web"), title, `Do ${title}.`);
+  const start = async (by: string, title: string, folder = "shop-web") => {
+    const starting = sessions.startFor(by, join(root, folder), title, `Do ${title}.`);
     await ready(title);
     await starting;
     process(title).say({ type: "work" }, { type: "turn" }, { type: "session", id: CLAUDE[title] ?? "" });
@@ -233,6 +235,68 @@ describe("the wake at a launch", () => {
     });
     // MoonVane itself sends no session on.
     expect([after.said(EXPORT), after.said(BUILD)]).toEqual([[], []]);
+  });
+
+  it("says that a question or a proposal of the coordinator's own lost its card, unless it had its answer", async () => {
+    const SERVER = "mcp__moonvane-coordinator__";
+    const calls = (name: string, input: object) =>
+      entry("assistant", [{ type: "tool_use", id: "t1", name: `${SERVER}${name}`, input }]);
+    const question = calls("ask_user", {
+      question: "Which gives way?",
+      options: [{ label: "#4215 rebases" }, { label: "Leave both" }],
+    });
+    const lines = async (...last: Stored) => {
+      stored = { [COORDINATOR]: [ASKED, ...last] };
+      const m = await launch();
+      await m.back();
+      const text = m.said(WEB)[0]?.text;
+      await m.crash();
+      return text?.split("\n").slice(1) ?? null;
+    };
+    const first = await launch();
+    const by = await first.coordinate("shop-web");
+    first.process(WEB).say({ type: "session", id: COORDINATOR }, { type: "work" }, { type: "turn" });
+    await first.crash();
+    // It has no session yet, and is told all the same.
+    expect(await lines(question)).toEqual([
+      "17:00 Your question “Which gives way?” was open when MoonVane closed. The person hasn't answered it, and its card is gone. Its options: “#4215 rebases”, “Leave both”.",
+    ]);
+    const proposal = calls("start_sessions", {
+      sessions: [
+        { name: FILTER, branch: "lanes/4211" },
+        { name: EXPORT, branch: "lanes/4215" },
+      ],
+    });
+    expect(await lines(proposal)).toEqual([
+      `17:00 Your proposal of “${FILTER}”, “${EXPORT}” was open when MoonVane closed. Nothing of it started, and its card is gone.`,
+    ]);
+    const answer = entry("user", [{ type: "tool_result", tool_use_id: "t1", content: "{}" }]);
+    expect(await lines(question, answer)).toBeNull();
+    // What Claude Code stores of a card that a quit closed.
+    const stopped = entry("user", [{ type: "tool_result", tool_use_id: "t1", content: "Rejected", is_error: true }]);
+    expect(await lines(question, stopped)).toHaveLength(1);
+    expect(await lines(calls("list_sessions", {}))).toBeNull();
+
+    const again = await launch();
+    await again.back();
+    // One of the same name on another branch isn't of this proposal.
+    await again.start(again.idOf(WEB) || by, EXPORT, "lanes-4100");
+    await again.start(again.idOf(WEB) || by, FILTER, "lanes-4211");
+    for (const title of [EXPORT, FILTER]) again.ends(title);
+    await again.crash();
+    expect(await lines(proposal)).toEqual([
+      `17:00 MoonVane closed as it started what you proposed. These started: “${FILTER}”. These didn't: “${EXPORT}”.`,
+    ]);
+
+    // You wrote to it before the others were back, so it had that with your message.
+    stored = { [COORDINATOR]: [ASKED, question] };
+    const last = await launch();
+    await last.ready(WEB);
+    last.process(WEB).say({ type: "work" }, { type: "turn" });
+    await last.back();
+    last.process(WEB).say({ type: "idle" });
+    await vi.advanceTimersByTimeAsync(WAKE_MS);
+    expect(last.said(WEB).filter((m) => m.text.includes("Your question"))).toEqual([]);
   });
 
   it("waits until the coordinator and its sessions are back, and then for no more", async () => {

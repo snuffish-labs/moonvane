@@ -92,7 +92,8 @@ The mode decides which tools ask you first. You can change it later from the ses
 The first session in a folder that has its own hooks, MCP servers or project settings shows what trusting it would
 load, with each hook's command. Press **Trust and load** (⌘↵) to load them, or **User settings only** to start
 without them. Tick **Remember for this folder** to skip the card next time; it asks again once the folder's
-settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Settings › Permissions lists the folders
+settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Do that in the repository's own
+folder, and a card for the same settings that is up in a worktree MoonVane made of it closes too. Settings › Permissions lists the folders
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
