@@ -41,9 +41,11 @@ import {
   coordinatorStopped,
   decidedAlone,
   decidedQuietly,
+  doneAgain,
   endDate,
   itsNotes,
   itsRules,
+  openedAgain,
   passesOn,
   proposesSessions,
   REOPENED_AT,
@@ -1414,9 +1416,10 @@ const OPENED_AT: Record<string, number> = {
     "CO-decided": clockAt(12, 8),
     "CO-taken-back": clockAt(12, 8),
     "CO-taking-back": clockAt(12, 8),
+    "CO-opened-again": clockAt(12, 16),
     "CO-session-taken-back": clockAt(12, 8),
   },
-  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
+  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51), "CO-done-again": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
@@ -2039,6 +2042,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: takenBack(),
   },
   {
+    board: "CO-opened-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Told under your word · 1" }).waitFor();
+      await p.clock.fastForward("04:00");
+      await p.evaluate(() => {
+        const { say } = window as unknown as { say: (msg: unknown, id: string) => void };
+        for (const id of ["4", "5"]) say({ type: "busy", busy: true }, id);
+      });
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("02:00");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: openedAgain(),
+  },
+  {
     board: "CO-taking-back",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -2073,6 +2092,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 20m").first().waitFor();
     },
     data: windowFull(false),
+  },
+  {
+    board: "CO-done-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Both committed what was left and are done again." }).waitFor();
+      await p.clock.fastForward("19:00");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "6");
+      });
+      await p.getByText("4 sessions · 2 working · 2 done").first().waitFor();
+      await p.clock.fastForward("01:02");
+      await p.getByText("Working · 20m").first().waitFor();
+    },
+    data: doneAgain(),
   },
   {
     board: "CO-limit-raised",

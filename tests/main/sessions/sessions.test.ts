@@ -565,7 +565,9 @@ describe("Sessions", () => {
         title: null,
         handoff: null,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -712,7 +714,9 @@ describe("Sessions", () => {
         title: "Payments",
         handoff: null,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -935,6 +939,190 @@ describe("Sessions", () => {
       expect(marks()).toEqual(yes);
     });
 
+    describe("again, after one more thing it was told", () => {
+      /** A coordinator's session that said its work is done, with `files` left to commit. */
+      async function doneOnce(files = 0) {
+        const { sessions, last } = setup();
+        const co = sessions.start("/work", null, null, null, null, null, null, { mode: null, model: null });
+        last().ready();
+        const started = sessions.startFor(await co, "/work/a", "#4211 Date filter", "Fix it.");
+        last().ready();
+        const id = await started;
+        const child = last();
+        const say = (...types: ("work" | "turn" | "idle" | "work-done" | "interrupted")[]) => {
+          for (const type of types) child.emit("message", { type });
+        };
+        const settle = (left = 0) => {
+          sessions.noteWorkLeft("/work/a", { files: left, commits: 2 });
+          sessions.markFinished(none);
+          return sessions.list().find((s) => s.id === id);
+        };
+        say("work", "turn", "work-done", "idle");
+        settle(files);
+        return { sessions, id, child, say, settle };
+      }
+
+      it("is done again once that turn ends with all committed", async () => {
+        const { say, settle } = await doneOnce();
+        say("work", "turn");
+        expect(settle()?.done).toBeUndefined();
+        say("idle");
+        expect(settle(1)?.done).toBeUndefined();
+        expect(settle()).toMatchObject({ done: true, doneAgain: true, doneByClaude: expect.any(Number) });
+        // Said once more, it is done as the first time.
+        say("work", "turn", "work-done", "idle");
+        expect(settle()).not.toHaveProperty("doneAgain");
+      });
+
+      it("counts also when it was told to commit what held its mark back", async () => {
+        const { say, settle } = await doneOnce(2);
+        say("work", "turn", "idle");
+        expect(settle()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("isn't while it asks something, nor after a turn that was stopped", async () => {
+        const { child, say, settle } = await doneOnce();
+        say("work", "turn");
+        child.emit("message", { type: "asked", asked: { question: "Both?", at: 1 } });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn", "interrupted", "idle");
+        child.emit("message", { type: "asked", asked: null });
+        expect(settle()?.done).toBeUndefined();
+      });
+
+      it("isn't when you took back what it was told", async () => {
+        const { sessions, id, say, settle } = await doneOnce();
+        say("work", "turn", "idle");
+        // The turn in which it is told so.
+        say("work", "turn");
+        sessions.waitsForWord(id);
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+      });
+
+      it("goes on after a stopped turn, and is done again once that turn ends well", async () => {
+        const { say, settle } = await doneOnce();
+        say("work", "turn", "interrupted", "idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn", "idle");
+        expect(settle()).toMatchObject({ doneAgain: true });
+      });
+
+      it("isn't while it reported something left, or something it started still runs", async () => {
+        const { child, say, settle } = await doneOnce();
+        say("work", "turn");
+        child.emit("message", { type: "report", done: "Tried.", left: "The conflict in the lockfile", learned: "" });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        // Its newest report counts, also with "nothing" as a word.
+        say("work", "turn");
+        child.emit("message", { type: "report", done: "Tried.", left: "The lockfile", learned: "" });
+        child.emit("message", { type: "report", done: "Fixed it.", left: "Nothing.", learned: "" });
+        say("idle");
+        expect(settle()).toMatchObject({ doneAgain: true });
+        say("work", "turn");
+        child.emit("message", { type: "background", running: true });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        child.emit("message", { type: "background", running: false });
+        expect(settle()).toMatchObject({ doneAgain: true });
+      });
+
+      it("is done again after a relaunch in the middle of that turn, once it has gone on", async () => {
+        const { sessions, say } = await doneOnce();
+        say("work", "turn");
+        const saved = sessions.open();
+        expect(saved[1]).toMatchObject({ done: false, wasDone: true });
+        const next = setup();
+        const back = next.sessions.bringBack(saved);
+        for (const child of next.forked) child.ready();
+        await Promise.all(back.map((b) => b.ready));
+        const its = () => next.sessions.list()[1];
+        const settle = () => {
+          next.sessions.noteWorkLeft("/work/a", { files: 0, commits: 2 });
+          next.sessions.markFinished(none);
+        };
+        settle();
+        expect(its()?.done).toBeUndefined();
+        for (const type of ["work", "turn", "idle"]) next.last().emit("message", { type });
+        settle();
+        expect(its()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("counts for one you marked done, from when Claude gets the message that opened it", async () => {
+        const { sessions, id, child, say, settle } = await doneOnce();
+        sessions.markDone(id, true);
+        say("work", "turn");
+        sessions.openAgain(id, "d1");
+        expect(sessions.list().find((s) => s.id === id)?.done).toBeUndefined();
+        // The turn before it was stopped, and the message waits for its own.
+        say("interrupted", "idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn");
+        child.emit("message", { type: "said", id: "d1" });
+        say("idle");
+        expect(settle()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("has your mark back when Claude never gets that message", async () => {
+        const { sessions, id, child } = await doneOnce();
+        sessions.markDone(id, true);
+        const its = () => sessions.list().find((s) => s.id === id);
+        const { doneAt } = its() ?? {};
+        sessions.openAgain(id, "d1");
+        expect(sessions.open()[1]).toMatchObject({ done: true, doneAt });
+        child.emit("message", { type: "withdrawn", id: "d1" });
+        expect(its()).toMatchObject({ done: true, doneAt });
+        sessions.openAgain(id, "d2");
+        expect(sessions.openedFrom(id)).toBe(doneAt);
+        child.emit("message", { type: "failed", error: "Gone", tries: 1, gone: true });
+        expect(its()).toMatchObject({ done: true, doneAt, unheard: ["d2"] });
+        expect(sessions.openedFrom(id)).toBeUndefined();
+      });
+
+      it("has your mark back only once none of the messages it was sent is on its way", async () => {
+        const { sessions, id, child } = await doneOnce();
+        sessions.markDone(id, true);
+        const its = () => sessions.list().find((s) => s.id === id);
+        sessions.openAgain(id, "d1");
+        sessions.openAgain(id, "d2");
+        child.emit("message", { type: "withdrawn", id: "d1" });
+        expect(its()).not.toHaveProperty("done");
+        child.emit("message", { type: "withdrawn", id: "d2" });
+        expect(its()?.done).toBe(true);
+        expect(its()).not.toHaveProperty("unheard");
+      });
+
+      it("has your mark back when its process ends with that message in it", async () => {
+        const { sessions, id } = await doneOnce();
+        sessions.markDone(id, true);
+        sessions.openAgain(id, "d1");
+        await sessions.stop(id);
+        expect(sessions.list().find((s) => s.id === id)).toMatchObject({ done: true, unheard: ["d1"] });
+      });
+
+      it("takes a mark of yours from before MoonVane kept its time as made now", async () => {
+        const { sessions, id } = await doneOnce();
+        sessions.markDone(id, true);
+        const saved = sessions.open().map((s) => ({ ...s, doneAt: null }));
+        const next = setup();
+        next.sessions.bringBack(saved);
+        expect(next.sessions.list()[1]).toMatchObject({ done: true, doneAt: expect.any(Number) });
+      });
+
+      it("isn't in a session of your own", async () => {
+        const { sessions, say, marks } = await finished();
+        say("idle");
+        sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+        sessions.markFinished(none);
+        expect(marks()).toEqual(yes);
+        for (const type of ["work", "turn", "idle"] as const) say(type);
+        sessions.markFinished(none);
+        expect(marks()).toEqual(no);
+      });
+    });
+
     it("doesn't wait for the push of a session a coordinator started, which is yours, but for all to be committed", async () => {
       const { sessions, last, forked } = setup();
       const both = (left: Parameters<typeof sessions.noteWorkLeft>[1]) => {
@@ -1130,7 +1318,9 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneAt: null,
       doneByClaude: null,
+      wasDone: false,
       readOnly: false,
       pull: null,
       own: null,
@@ -1201,7 +1391,9 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneAt: null,
       doneByClaude: null,
+      wasDone: false,
       readOnly: false,
       pull: null,
       own: null,

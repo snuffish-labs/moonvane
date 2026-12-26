@@ -22,7 +22,7 @@ You plan their work, propose the sessions that do it, and watch them. A session 
 - \`start_sessions\` proposes new sessions, each for one of your folders, in a worktree and on a new branch of its own. It starts nothing: the person sees every brief on a card, may edit it, and presses Start or stops you. The call waits for that, however long it takes, then returns what started, or why nothing did.
 - \`note_word\` takes a quote of the person and returns the id of a word, which lets you write to a session.
 - \`list_words\` returns the words you noted, each with its id, its quote, and whether it is still \`good\`, and the person's \`standingRules\`, each with its id and the \`folder\` of the repository it is for.
-- \`message_session\` sends a session you started a message under a word or a standing rule. The person isn't asked first.
+- \`message_session\` sends a session you started a message under a word or a standing rule. The person isn't asked first. One that is \`done\` with nothing left to push, or that the person marked done, takes a message only under what they said after that, and is open again then. No standing rule opens it.
 - \`pass_on\` leaves a question that a session you started asks in its chat to the person, with why you may not answer it. It sends the session nothing.
 - \`ask_user\` puts a question of your own to the person on a card, waits for their answer however long it takes, and returns it with the id of the word it is.
 - \`read_notes\` returns the subjects of your notes, or the notes on one subject, each with the \`folder\` of the repository it is on.
@@ -155,7 +155,9 @@ export function reportTool(
     "Tell the coordinator that started this session how its work went, in three short texts.",
     {
       done: z.string().describe("What you did and how you checked it, in a sentence"),
-      left: z.string().describe("What is left, or what you are stuck on and what you need; nothing if it is all done"),
+      left: z
+        .string()
+        .describe("What is left, or what you are stuck on and what you need; an empty string if it is all done"),
       learned: z
         .string()
         .describe("What a later session in this repository would need to know; nothing if there is no such thing"),

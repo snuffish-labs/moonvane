@@ -127,6 +127,8 @@ export type HostMsg =
    * itself: nothing runs in the session until it is started again.
    */
   | { type: "failed"; error: string; tries: number; gone: boolean }
+  /** The user stopped the turn, or had it stopped for a message they took back: its `idle` ends no work. */
+  | { type: "interrupted" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
@@ -539,11 +541,12 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
-type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done";
+type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "phase-done" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
   "idle",
+  "interrupted",
   "phase-done",
   "work",
   "work-done",
