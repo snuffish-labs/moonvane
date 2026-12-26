@@ -1,14 +1,15 @@
 // What is said of the picked pull request (plan PV): in a panel beside the list, or under its row in a narrow view.
 
-import type { InboxPull, Remark, Step, WorkItem } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { Check, Users, X } from "lucide-react";
+import { Book, Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
 import { useRestFocus } from "../list/rest-focus.js";
 import { ageOf } from "../window/sessions.js";
+import { WorkItemLink } from "./About.js";
 import { Avatar } from "./Avatar.js";
 import {
   branchLine,
@@ -180,14 +181,21 @@ const News = ({ what, more }: { what: string; more: string | null }) => (
   </>
 );
 
-/** A linked work item in Azure DevOps; its number alone when its title couldn't be read. */
-function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
-  const project = `https://dev.azure.com/${encodeURIComponent(pull.organization)}/${encodeURIComponent(pull.project)}`;
-  const words = `#${item.id}${item.title ? ` ${item.title}` : ""}`;
+/** The work items it is for, a line each. */
+function Tasks({ pull }: { pull: InboxPull }) {
+  const items = "error" in pull.about ? [] : pull.about.workItems;
+  if (items.length === 0) return null;
   return (
-    <a href={`${project}/_workitems/edit/${item.id}`} target="_blank" rel="noreferrer" title={words}>
-      {words}
-    </a>
+    <ul className="kd-pull-lines" aria-label="Work items">
+      {items.map((item) => (
+        <li key={item.id}>
+          <Book aria-hidden="true" />
+          <span>
+            <WorkItemLink pull={pull} item={item} />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -199,6 +207,7 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
   return (
     <div className="kd-pull-body">
       <Does pull={pull} />
+      <Tasks pull={pull} />
       <Stands entry={entry}>
         {/* The row says why it is yours already, but not what Claude's read or a push brings. */}
         {isToReview(entry) && news.more && (
@@ -294,13 +303,10 @@ function Reading({ pull, wide, diff, lines }: { pull: InboxPull; wide: boolean }
   );
 }
 
-function TaskAndBranch({ pull, now }: { pull: InboxPull; now: number }) {
+function Branch({ pull, now }: { pull: InboxPull; now: number }) {
   const items = "error" in pull.about ? [] : pull.about.workItems;
   return (
-    <Part title="Task and branch">
-      {items.map((item) => (
-        <WorkItemLink key={item.id} pull={pull} item={item} />
-      ))}
+    <Part title="Branch">
       {/* Said only when there is little else to go by. */}
       {items.length === 0 && pull.firstRead?.state === "failed" && !("error" in pull.about) && (
         <span className="kd-pulls-note">No linked task</span>
@@ -341,7 +347,7 @@ export function PullPanel(
       </Part>
       <Do entry={entry} picked={picked} {...acts} />
       {!wide && reading}
-      <TaskAndBranch pull={pull} now={now} />
+      <Branch pull={pull} now={now} />
     </>
   );
   const onMouseDown = useRestFocus(onRest);
@@ -363,6 +369,7 @@ export function PullPanel(
         <h2>{pull.title}</h2>
         <Does pull={pull} />
       </div>
+      <Tasks pull={pull} />
       {wide ? (
         <div className="kd-pull-columns">
           <div>{parts}</div>

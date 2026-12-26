@@ -1,0 +1,71 @@
+// Links between pull requests and work items (issue 1805): one MoonVane can show opens here, and Esc there comes back.
+// Any other opens in Azure DevOps, and says so with ↗.
+
+import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
+import { createContext, type ReactNode, type Ref, useContext } from "react";
+import type { OpenItem } from "./devops/item/WorkItemPage.js";
+import type { PullKey } from "./window/came-from.js";
+import type { To } from "./window/route.js";
+import "./linked.css";
+
+export type Links = {
+  /** `pull`: the pull request the link stands on, if it stands on one. */
+  onItem: (item: OpenItem, pull?: PullKey) => void;
+  /** Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. */
+  toPull: (pull: PullKey) => (() => void) | null;
+  onBack: (to: To) => void;
+  /** The work item you came back from, whose link the window gives the focus. */
+  backFrom?: number | null;
+};
+
+/** Null outside the window, as in the gallery, where every link goes to Azure DevOps. */
+export const Linked = createContext<Links | null>(null);
+
+function Way(props: {
+  open: (() => void) | null;
+  url: string;
+  focus?: Ref<HTMLButtonElement>;
+  /** You came back to it, so the view it is in opens with the focus on it. */
+  back?: boolean;
+  children: ReactNode;
+}) {
+  const { open, url, focus, back, children } = props;
+  if (open)
+    return (
+      <button ref={focus} type="button" className="kd-linked" data-view-focus={back || undefined} onClick={open}>
+        {children}
+      </button>
+    );
+  return (
+    <a className="kd-linked" href={url} target="_blank" rel="noreferrer noopener">
+      {children} ↗
+    </a>
+  );
+}
+
+/** A linked work item. `on`: the pull request it stands on. */
+export function ItemLink(props: {
+  item: WorkItemKey & { title: string | null };
+  url: string;
+  on?: PullKey;
+  children: ReactNode;
+}) {
+  const { item, url, on, children } = props;
+  const links = useContext(Linked);
+  const { organization, id, title } = item;
+  return (
+    <Way
+      url={url}
+      back={links?.backFrom === id}
+      open={links && (() => links.onItem({ organization, id, title: title ?? "" }, on))}
+    >
+      {children}
+    </Way>
+  );
+}
+
+/** A linked pull request. `focus`: gets its button, where it opens here. */
+export function PullLink(props: { pull: PullKey; url: string; focus?: Ref<HTMLButtonElement>; children: ReactNode }) {
+  const { pull, ...rest } = props;
+  return <Way open={useContext(Linked)?.toPull(pull) ?? null} {...rest} />;
+}

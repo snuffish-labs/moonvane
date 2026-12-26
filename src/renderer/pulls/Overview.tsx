@@ -10,6 +10,7 @@ import { isViewed, type Viewed } from "../review/viewed.js";
 import { Description, Details, Part } from "./About.js";
 import { Avatar } from "./Avatar.js";
 import type { PullDraft } from "./drafts.js";
+import { useFocusBack } from "./left.js";
 import { isCalm, OverviewSide, readOf, startOf, voteOf } from "./OverviewSide.js";
 import { BiggestFiles, biggestFirst, DraftList, FinishedNote, NoReadNote, PushedNote } from "./OverviewStates.js";
 import type { Pushed } from "./pushed.js";
@@ -227,6 +228,8 @@ export function OverviewTab(props: {
     // What was pushed is said on top, so the page stays there.
     if (steps && at > 0 && !pushed) showStep(at);
   }, []);
+  // After that, since it takes the focus from the text.
+  const viewFocus = useFocusBack(root);
   // The review's keys go on from the step, not from the row or button that opened it.
   const goTo = (to: number) => {
     // A comment being written on this step would go with it, so its box takes the focus instead.
@@ -303,7 +306,7 @@ export function OverviewTab(props: {
             {pull.author.name}
           </p>
         </header>
-        <div ref={text} className="kd-overview-text" tabIndex={-1} data-view-focus="">
+        <div ref={text} className="kd-overview-text" tabIndex={-1} data-view-focus={viewFocus}>
           <div className="kd-overview-top">
             {read && <Summary read={read} />}
             <Description pull={pull} />
