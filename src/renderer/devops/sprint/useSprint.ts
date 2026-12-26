@@ -40,7 +40,7 @@ export function useSprint(props: {
   const [team, setTeam] = useState<Team | null | undefined>(undefined);
   const [state, setState] = useState<SprintState>(START);
   useEffect(
-    () => bridge.onTeam(setTeam, (err) => onError(`Couldn't read which team you follow: ${err.message}`)),
+    () => bridge.onTeam(setTeam, (err) => onError(`Couldn't read which team you follow: ${errorText(err)}`)),
     [bridge, onError],
   );
   // Only the latest read counts: one for the team or the account before may answer after it.

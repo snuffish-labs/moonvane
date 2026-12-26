@@ -37,6 +37,8 @@ class HubProcess extends EventEmitter implements SessionProcess {
   said: { text: string; by: SaidBy }[] = [];
   /** What Claude got, as it reads it. */
   got: string[] = [];
+  /** How often its turn was stopped. */
+  stopped = 0;
   #toHost: (e: { data: unknown }) => void = () => undefined;
   #fromWindow: (e: { data: unknown }) => void = () => undefined;
   #hub: SessionHub;
@@ -49,7 +51,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
     this.#hub = new SessionHub({ context: { cwd, forkOf: null, sessionId: null }, onHostMsg: post });
     this.#hub.attachAgent({
       ...{ sessionId: null, send: (text) => void this.got.push(text), steer: () => undefined, append: () => undefined },
-      ...{ interrupt: async () => undefined, stopTask: async () => undefined, close: () => undefined },
+      ...{ interrupt: async () => void this.stopped++, stopTask: async () => undefined, close: () => undefined },
       control: {
         ...{ setModel: async () => undefined, setMode: async (m) => m, setEffort: async () => undefined },
         models: async () => [],
@@ -681,6 +683,43 @@ describe("taking back a message", () => {
     expect((await note(by, ORDER)).error).toMatch(/^The person took/);
   });
 
+  it("asks first while the session works on it, with what it committed so far", async () => {
+    const { report, coordinators, process, sessions, decision } = await sent();
+    const cwd = sessions.list().find((s) => s.id === report)?.cwd ?? "";
+    commit(cwd, "Move export to the new filter", 5);
+    const since = sessions.list().find((s) => s.id === report)?.activeAt;
+    expect(await coordinators.atWork(decision)).toEqual({ since, first: true, commits: 1 });
+    expect(back()).toBeUndefined();
+    process(report).answers("Built on it.");
+    expect(await coordinators.atWork(decision)).toBeNull();
+    await expect(coordinators.atWork("0badf00d")).rejects.toThrow("MoonVane has no such decision.");
+  });
+
+  it("doesn't ask when Claude hasn't got it, though it works on something else", async () => {
+    const { report, coordinators, process, decision } = await sent({ waits: true });
+    process(report).tell({ type: "turn" });
+    expect(await coordinators.atWork(decision)).toBeNull();
+  });
+
+  it.each(["stop", "finish"] as const)("has its turn %s", async (turn) => {
+    const { report, coordinators, process, pushed, decision } = await sent();
+    coordinators.takeBack(decision, turn === "stop");
+    expect(back()?.stopped).toBe(turn === "stop" ? true : undefined);
+    process(report).answers("Built on it.");
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told" }));
+    expect(process(report).stopped).toBe(turn === "stop" ? 1 : 0);
+    // As the window gets it.
+    const [shown] = Object.values(pushed.at(-1) ?? {}).flat();
+    expect(shown?.back?.stopped).toBe(turn === "stop" ? true : undefined);
+  });
+
+  it("stops nothing when its turn is over by then", async () => {
+    const { report, coordinators, process, decision } = await sent();
+    process(report).answers("Built on it.");
+    coordinators.takeBack(decision, true);
+    expect(back()).not.toHaveProperty("stopped");
+  });
+
   it("ends the other words from what the user said there, and leaves the rest", async () => {
     const { by, report, coordinators, note, tell, decision } = await sent();
     const { word: within } = await note(by, "goes first if two");
@@ -993,6 +1032,47 @@ describe("a standing rule", () => {
     m.coordinators.takeBack(String(decision));
     await vi.advanceTimersByTimeAsync(61_000);
     expect(m.said(m.by)[0]?.text).toContain(`“${BUILD}”, so their standing rule “${GO_ON}” covers nothing more there.`);
+  });
+
+  it.each([
+    ["stop", "They stopped the turn it was in."],
+    [
+      "finish",
+      "They let the turn it was in go on to its end, so until then it still works on it, and may commit more.",
+    ],
+  ] as const)("says in the next wake what became of its turn: %s", async (turn, said) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = await ruled();
+    m.process(m.report).answers("Ready.");
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.process(m.report).tell({ type: "turn" });
+    m.process(m.by).answers("Told it.");
+    m.coordinators.takeBack(String(decision), turn === "stop");
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(
+      m
+        .said(m.by)
+        .map(({ text }) => text)
+        .join("\n"),
+    ).toContain(said);
+  });
+
+  it("says no more that it still works on it once that turn is over", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = await ruled();
+    m.process(m.report).answers("Ready.");
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.coordinators.takeBack(String(decision));
+    m.process(m.report).answers("Built on it.");
+    await vi.waitFor(() => expect(decisions()[0]).toMatchObject({ back: { told: "told" } }));
+    m.process(m.by).answers("Told it.");
+    await vi.advanceTimersByTimeAsync(61_000);
+    const heard = m
+      .said(m.by)
+      .map(({ text }) => text)
+      .join("\n");
+    expect(heard).toContain("The person took back what you told it");
+    expect(heard).not.toContain("still works on it");
   });
 
   it("is one line of words, kept as you typed it", async () => {

@@ -22,8 +22,9 @@ import { Folded } from "../../find/unfold.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { ItemPanel, useBeside } from "../ItemPanel.js";
 import { type Found, TasksSheet } from "../item/Tasks.js";
-import type { Sending } from "../moves.js";
+import { type Sending, useMoves } from "../moves.js";
 import type { Place } from "../place.js";
+import { useRowMenu } from "../row-menu.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
@@ -73,7 +74,7 @@ type At = {
   readAt: string;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
-  onOpen: (work: Pick<SprintItem, "id" | "title">) => void;
+  onOpen: (...work: Pick<SprintItem, "id" | "title">[]) => void;
 };
 
 /** One piece for each task, the finished ones first. */
@@ -179,9 +180,15 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
     [splitId],
   );
   const startKey = useStartKey();
+  const rowMenu = useRowMenu(sending.onLate);
   const { picked, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
+  const toPicked = useCallback(
+    () => list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
+    [],
+  );
+  const moves = useMoves(sending, toPicked);
   const few = useFew(list);
   const columns = few ? COLUMNS.few : COLUMNS.all;
   const { lead, groups, folded: done, still } = outlook;
@@ -212,11 +219,12 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       setPicked(String(i.id));
       setSplitting(i);
     });
+    const key = { organization, id: i.id };
     return (
       <ListRow
         key={i.id}
         icon={
-          <ItemMark item={{ organization, id: i.id }}>
+          <ItemMark item={key}>
             <TypeIcon type={i.type} />
           </ItemMark>
         }
@@ -226,9 +234,18 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
         onPick={room ? () => setPicked(String(i.id)) : undefined}
         picked={String(i.id) === shown}
         onFocus={() => setPicked(String(i.id))}
-        onKeyDown={startKey({ organization, id: i.id })}
+        onKeyDown={startKey(key)}
         columns={columns}
         cells={few ? cells.filter((_, at) => at !== 1) : cells}
+        menu={rowMenu({
+          item: { ...key, state: i.state, url: i.url },
+          onOpen: () => onOpen(i),
+          onMove: () => {
+            const anchor = document.querySelector(".kd-list-row[data-open]");
+            setPicked(String(i.id));
+            moves.moveNow(key, anchor);
+          },
+        })}
       />
     );
   };
@@ -278,6 +295,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
           <p className="kd-item-note">What is done shows when you open this line.</p>
         </div>
       )}
+      {moves.sheet}
       {splitting && (
         <TasksSheet
           item={{ organization, id: splitting.id, title: splitting.title }}

@@ -728,4 +728,23 @@ describe("what of it waits for you", () => {
     expect(headings().filter((h) => /build|waits/i.test(h ?? ""))).toEqual([]);
     expect(screen.queryByRole("button", { name: /Not now|Fix the build|Sign in/ })).toBeNull();
   });
+
+  it("shows [?] all keys in the footer and ignores Cmd+R while a sheet is open", async () => {
+    const read = vi.fn(async () => thin);
+    show(read);
+    await screen.findByRole("heading", { name: "Details" });
+    const foot = screen.getByText("all keys").closest("footer");
+    expect(foot?.className).toContain("kd-keys-bar");
+    expect(foot?.textContent).toContain("?all keys");
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    try {
+      const before = read.mock.calls.length;
+      fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+      expect(read.mock.calls.length).toBe(before);
+    } finally {
+      sheet.remove();
+    }
+  });
 });

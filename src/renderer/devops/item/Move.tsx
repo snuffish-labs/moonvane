@@ -82,10 +82,12 @@ const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog
 /** The button that M opens to where an item can go (boards item-move, sprint-board-move). */
 export function MoveMenu(props: {
   /** What the button says. */
-  children: ReactNode;
+  children?: ReactNode;
   items: Pick<ItemsBridge, "states" | "sprints">;
-  button: RefObject<HTMLButtonElement | null>;
+  button?: RefObject<HTMLButtonElement | null>;
   disabled?: boolean;
+  /** Opens immediately anchored to this element without rendering a trigger button (for row context menus). */
+  controlled?: { anchor: Element | null; onClose: () => void };
   /** The item as it is now, asked for each time the menu opens. */
   load: () => Promise<WorkItemDetails>;
   /** Another state or sprint than its own was picked: `useChangeSheet` asks before it is sent. */
@@ -93,8 +95,8 @@ export function MoveMenu(props: {
   /** The menu is gone with nothing picked. */
   onClosed: () => void;
 }) {
-  const { children, items, button, disabled, load, onPick, onClosed } = props;
-  const [open, setOpen] = useState(false);
+  const { children, items, button, disabled, controlled, load, onPick, onClosed } = props;
+  const [open, setOpen] = useState(controlled !== undefined);
   const [choices, setChoices] = useState<Choices | null>(null);
   // Only what the menu that is open now asked for counts.
   const turn = useRef(0);
@@ -117,13 +119,20 @@ export function MoveMenu(props: {
     const show = (found: Choices) => mine === turn.current && setChoices(found);
     read(show).catch((err: unknown) => show({ error: `Couldn't read where it can go. ${errorText(err)}` }));
   };
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: controlled menus load once on mount for the row they opened on.
+  useEffect(() => {
+    if (!controlled || started.current) return;
+    started.current = true;
+    openIt();
+  }, [controlled]);
   const picked = useRef(false);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !open && !picked.current) onClosed();
+    if (!controlled && wasOpen.current && !open && !picked.current) onClosed();
     wasOpen.current = open;
     picked.current = false;
-  }, [open, onClosed]);
+  }, [open, onClosed, controlled]);
   // It opens before there is an item in it to take the focus.
   const menu = useRef<HTMLDivElement>(null);
   const ready = choices !== null;
@@ -133,11 +142,15 @@ export function MoveMenu(props: {
   const found = choices && "states" in choices ? choices : null;
   const listed = found?.states ?? [];
   const sprints = Array.isArray(found?.sprints) ? found.sprints : [];
-  const pick = (to: Omit<Target, "from">) => {
+  const close = () => {
     setOpen(false);
+    controlled?.onClose();
+  };
+  const pick = (to: Omit<Target, "from">) => {
+    picked.current = true;
+    close();
     const from = found?.item[to.what];
     if (!found || from === undefined || to.to === from) return;
-    picked.current = true;
     onPick({ item: found.item, to: { ...to, from } });
   };
   const toState = ({ name, category }: StateChoice) =>
@@ -154,16 +167,19 @@ export function MoveMenu(props: {
     else if (sprint) toSprint(sprint);
   };
   return (
-    <Menu open={open} onOpenChange={(next) => (next ? openIt() : setOpen(false))}>
-      <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
-        {children}
-        <Kbd keys="M" />
-      </MenuTrigger>
+    <Menu open={open} onOpenChange={(next) => (next ? openIt() : close())}>
+      {button && (
+        <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
+          {children}
+          <Kbd keys="M" />
+        </MenuTrigger>
+      )}
       <MenuContent
         className="kd-ctx"
         aria-label="Move to"
-        align="end"
+        align={controlled ? "start" : "end"}
         sideOffset={4}
+        {...(controlled?.anchor ? { anchor: controlled.anchor } : {})}
         finalFocus="none"
         ref={menu}
         onKeyDown={onKeyDown}

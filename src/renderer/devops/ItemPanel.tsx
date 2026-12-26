@@ -8,15 +8,25 @@ import type {
   WorkItemDetails,
   WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Chevron } from "../list/ListGroup.js";
-import { sprintOf } from "./groups.js";
+import { useRestFocus } from "../list/rest-focus.js";
+import { keyOf, sprintOf } from "./groups.js";
 import { type Drafting, Reply } from "./item/Reply.js";
-import { listOf, RichText } from "./item/RichText.js";
+import { listOf, ReadPicture, RichText } from "./item/RichText.js";
 import { Asked, useAsked } from "./item/WaitsHere.js";
-import { CriterionRing, Near, type OpenItem, Person, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
+import { CriterionRing, Near, type OpenItem, Person, ReadOnly, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
 import { isOurs } from "./ours.js";
 import { threadKey } from "./place.js";
 import { ItemMark, StartButton } from "./with-claude.js";
@@ -31,7 +41,7 @@ export type Beside = {
   /** The view, whose keys the panel answers to. */
   root: RefObject<HTMLElement | null>;
   /** What moves an item. Its sheet is the view's, so a read that takes the row away leaves the sheet as it is. */
-  move: (item: WorkItemKey) => ReactNode;
+  move: (item: WorkItemKey, disabled?: boolean) => ReactNode;
   /** Your part in an item's discussion, when you have one. */
   threadOf: (item: WorkItemKey) => Discussion | null;
   draftingTo: (key: string) => Drafting;
@@ -39,6 +49,8 @@ export type Beside = {
   onSetAside: (thread: Discussion) => void;
   /** Gives the focus back to the picked row. */
   onRest: () => void;
+  /** Opens Settings › Accounts when the token lacks write rights. */
+  onSettings: () => void;
 };
 
 export const BesideContext = createContext<Beside | null>(null);
@@ -189,68 +201,66 @@ export function ItemPanel(props: {
   who?: ReactNode;
   /** When the list was read, so the item is as new as its row. */
   readAt: string;
-  onOpen: (item: OpenItem) => void;
+  onOpen: (...items: OpenItem[]) => void;
 }) {
   const { item, mark, who, readAt, onOpen } = props;
   const beside = useContext(BesideContext);
   if (!beside) throw new Error("The panel of an item stands in the DevOps view");
-  const { items, now, root, onRest } = beside;
+  const { items, now, root, onRest, onSettings } = beside;
   const key = { organization: item.organization, id: item.id };
+  const readPicture = useCallback((src: string) => items.picture(item.organization, src), [items, item.organization]);
   const { item: read, error, again } = useItem(key, items, SETTLE_MS, readAt);
   const drafting = beside.draftingTo(threadKey(key));
   const { waits, asked, answers, notNow, drafted } = useAsked(beside.threadOf(key), drafting.draft, beside.onSetAside);
   const panel = useRef<HTMLElement>(null);
+  const onMouseDown = useRestFocus(onRest);
   useKeys(root, panel, notNow);
+  const openRelated = (next: OpenItem) => (keyOf(next) === keyOf(item) ? onOpen(next) : onOpen(item, next));
   return (
-    <aside
-      ref={panel}
-      className="kd-item-panel"
-      aria-label={`#${item.id}`}
-      tabIndex={-1}
-      // A click in it gives the focus back to the list, once the press is over, wherever it ends: focus that moves as
-      // it starts would undo the marking of text.
-      onMouseDown={({ target, currentTarget }) => {
-        // The field keeps its focus, and so does a sheet, which is drawn outside the panel.
-        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(".kd-write")) return;
-        window.addEventListener("mouseup", onRest, { once: true });
-      }}
-    >
-      <header>
-        <ItemMark item={key}>{mark}</ItemMark>
-        <span className="kd-list-number">
-          #{item.id}
-          {read && ` · ${read.type} · ${read.state}`}
-        </span>
-        <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
-          Open
-        </Button>
-      </header>
-      <h2>{read?.title ?? item.title}</h2>
-      <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
-      <div className="kd-item-panel-does">
-        <StartButton item={key} />
-        {beside.move(key)}
-      </div>
-      {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
-      {asked && (
-        <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
-          {answers && (
-            <Reply
-              {...drafting}
-              id={item.id}
-              item={read}
-              comments={asked.comments}
-              items={items}
-              root={root}
-              draftKey
-              {...(waits && drafted && notNow && { notNow })}
-              onChanged={again}
-              onLeave={onRest}
-            />
-          )}
-        </Asked>
-      )}
-      {read ? <Said item={read} onOpen={onOpen} /> : !error && <p className="kd-item-note">Reading what it says…</p>}
-    </aside>
+    <ReadPicture value={readPicture}>
+      <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
+        <header>
+          <ItemMark item={key}>{mark}</ItemMark>
+          <span className="kd-list-number">
+            #{item.id}
+            {read && ` · ${read.type} · ${read.state}`}
+          </span>
+          <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
+            Open
+          </Button>
+        </header>
+        <h2>{read?.title ?? item.title}</h2>
+        <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
+        <div className="kd-item-panel-does">
+          <StartButton item={key} />
+          {beside.move(key, read?.readOnly === "any")}
+        </div>
+        {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
+        {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
+        {asked && (
+          <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
+            {answers && (
+              <Reply
+                {...drafting}
+                id={item.id}
+                item={read}
+                comments={asked.comments}
+                items={items}
+                root={root}
+                draftKey
+                {...(waits && drafted && notNow && { notNow })}
+                onChanged={again}
+                onLeave={onRest}
+              />
+            )}
+          </Asked>
+        )}
+        {read ? (
+          <Said item={read} onOpen={openRelated} />
+        ) : (
+          !error && <p className="kd-item-note">Reading what it says…</p>
+        )}
+      </aside>
+    </ReadPicture>
   );
 }

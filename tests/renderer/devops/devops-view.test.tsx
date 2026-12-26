@@ -199,7 +199,7 @@ function show(
       onSignIn={onSignIn}
     />,
   );
-  return { onReadNow, onSignIn, onWords, onFix, ...claude };
+  return { onReadNow, onSignIn, onWords, onFix, items, ...claude };
 }
 
 // Outside the view, where the focus is when it has no row.
@@ -803,6 +803,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
         onUnfold={vi.fn()}
         onFix={vi.fn()}
         onLate={vi.fn()}
+        onMove={vi.fn()}
         mine={[item(1, 1), item(2, 2)]}
         readAt=""
         items={ITEMS}
@@ -1132,10 +1133,13 @@ it("lists a failed build that is for none of your items by its branch, also when
   expect(onFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 5 }), expect.anything(), null);
 });
 
-it("opens an item on one click in the widest window while a build for none of your items has nothing beside it", () => {
+it("keeps the split open in the widest window on an orphan build, so one click picks an item", () => {
   vi.stubGlobal("matchMedia", windowAt(2560));
   showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));
+  expect(screen.getByText("This build is for none of your items.")).toBeTruthy();
   clickOnce(screen.getByRole("button", { name: "Item 1" }));
+  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  fireEvent.doubleClick(screen.getByRole("button", { name: "Item 1" }));
   expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
 });
 
@@ -1207,4 +1211,135 @@ it("gives My work from 30 to 70% beside an item with its divider, and has none w
   wide(false);
   show(read([item(1, 1)]));
   expect(screen.queryByRole("separator")).toBeNull();
+});
+
+it("uses bordered segmented tabs with middot counts, roving tabIndex, and Arrow/Home/End keys", () => {
+  show(read([item(1, 1), item(2, 2)]));
+  const tablist = screen.getByRole("tablist", { name: "DevOps" });
+  expect(tablist.className).toContain("kd-segmented");
+  const workTab = screen.getByRole("tab", { name: "My work · 2" });
+  const sprintTab = screen.getByRole("tab", { name: "Sprint" });
+  const allTab = screen.getByRole("tab", { name: "All items" });
+  expect(workTab.tabIndex).toBe(0);
+  expect(sprintTab.tabIndex).toBe(-1);
+  workTab.focus();
+  fireEvent.keyDown(tablist, { key: "ArrowRight" });
+  expect(sprintTab.getAttribute("aria-selected")).toBe("true");
+  expect(sprintTab.tabIndex).toBe(0);
+  expect(document.activeElement).toBe(sprintTab);
+  fireEvent.keyDown(tablist, { key: "End" });
+  expect(allTab.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(allTab);
+  fireEvent.keyDown(tablist, { key: "Home" });
+  expect(workTab.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(workTab);
+  fireEvent.keyDown(tablist, { key: "ArrowLeft" });
+  expect(allTab.getAttribute("aria-selected")).toBe("true");
+});
+
+it("opens the session when opening a With Claude row", () => {
+  const { onSession } = show(read([item(1, 1), item(2, 2)]), never, never, allSessions([session("d")]));
+  fireEvent.click(screen.getByRole("button", { name: "Item 2" }));
+  expect(onSession).toHaveBeenCalledExactlyOnceWith("d");
+  expect(screen.queryByRole("heading", { name: "Item 2" })).toBeNull();
+});
+
+it("keeps the ultrawide split open when an orphan failed build is picked", () => {
+  wide(true);
+  const alone = failed({ id: 9, items: [] });
+  showFailed([alone], []);
+  expect(document.querySelector(".kd-work-split")?.getAttribute("data-wide")).toBe("true");
+  expect(screen.getByText("This build is for none of your items.")).toBeTruthy();
+  expect(screen.getByRole("separator", { name: /Resize my work/ })).toBeTruthy();
+});
+
+it("provides ReadPicture, shows ReadOnly, and disables Move in ItemPanel", async () => {
+  vi.stubGlobal("matchMedia", windowAt(1440));
+  const { items } = show(read([item(1, 1)]), async ({ id }) =>
+    details(id, {
+      readOnly: "any",
+      description: { format: "html", text: '<p><img src="https://dev.azure.com/shop/panel.png" alt="Panel pic"></p>' },
+    }),
+  );
+  items.picture.mockResolvedValue("data:image/png;base64,BB==");
+  const panel = screen.getByRole("complementary", { name: "#1" });
+  const img = await within(panel).findByRole<HTMLImageElement>("img", { name: "Panel pic" });
+  expect(items.picture).toHaveBeenCalledWith("shop", "https://dev.azure.com/shop/panel.png");
+  expect(img.src).toBe("data:image/png;base64,BB==");
+  expect(within(panel).getByText("You can read, not change.")).toBeTruthy();
+  expect(within(panel).getByRole<HTMLButtonElement>("button", { name: /^Move/ }).disabled).toBe(true);
+});
+
+it("ignores Cmd+R while a sheet is open in DevOpsView", () => {
+  const { onReadNow } = show(read([item(1, 1)]));
+  fireEvent.click(screen.getByRole("button", { name: /^Stand-up/ }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+  expect(onReadNow).not.toHaveBeenCalled();
+});
+
+it("opens a right-click context menu on My work rows with Open, Start with Claude, Move, and Copy link", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { onStart, items } = show(read([item(1, 1)]), async ({ id }) => details(id));
+  items.states.mockResolvedValue([{ name: "Active", category: "inProgress" }]);
+  items.sprints.mockResolvedValue([]);
+  const row = screen.getByRole("button", { name: "Item 1" });
+  fireEvent.contextMenu(row);
+  const menu = await screen.findByRole("menu", { name: /#1/ });
+  expect(within(menu).getByRole("menuitem", { name: /Open/ })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: /Start with Claude/ })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: /Move/ })).toBeTruthy();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
+  expect(writeText).toHaveBeenCalledWith(item(1, 1).url);
+
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Start with Claude/ }));
+  expect(onStart).toHaveBeenCalledWith({ organization: "shop", id: 1 });
+
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
+  expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
+});
+
+it("formats non-Error failures from onLooks and onKept with errorText", () => {
+  const onError = vi.fn();
+  render(
+    <DevOpsView
+      work={{ state: "syncing" }}
+      discussions={discussed([])}
+      onSetAside={vi.fn()}
+      now={NOW}
+      onStandUp={never}
+      keeping={{
+        onKept: (_, onErr) => {
+          onErr("kept failed" as unknown as Error);
+          return () => {};
+        },
+        keep: vi.fn(),
+      }}
+      builds={[]}
+      onFix={vi.fn()}
+      sprint={{
+        ...{ onTeam: () => () => {}, read: never, known: never, sizes: never, teams: never, follow: never },
+        onLooks: (_, onErr) => {
+          onErr("looks failed" as unknown as Error);
+          return () => {};
+        },
+        look: never,
+      }}
+      search={{ find: never, more: never }}
+      outbox={{ onChange: () => () => {}, drop: vi.fn(), send: vi.fn() }}
+      onWords={() => {}}
+      onError={onError}
+      items={ITEMS}
+      claude={OTHERS.claude}
+      at={DEVOPS_START}
+      onAt={vi.fn()}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+    />,
+  );
+  expect(onError).toHaveBeenCalledWith("Couldn't read how your sprints show: looks failed");
+  expect(onError).toHaveBeenCalledWith("Couldn't read which old items you kept: kept failed");
 });

@@ -1171,6 +1171,18 @@ export function takenBack(): BridgeData {
   return { ...before, said: { ...before.said, "5": [restingHello("5", 44, messages)] } };
 }
 
+/** You want to take back what #4215 was told while it works on that, with two commits so far (board CO-taking-back). */
+export function takingBack(): BridgeData {
+  const before = decidedAlone();
+  // When the page has #4215 start to work.
+  const since = clockAt(12, 12);
+  return {
+    ...before,
+    sessions: changed(before, { "4": { activeAt: since } }),
+    atWork: { since, first: true, commits: 2 },
+  };
+}
+
 /** What each of the coordinator's sessions did once all are done, in the order they started. */
 const FINISHED: Record<string, Partial<SessionInfo>> = {
   "3": finished(321, [96, 31], 3, 9),
