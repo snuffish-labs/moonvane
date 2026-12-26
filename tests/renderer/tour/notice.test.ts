@@ -66,6 +66,14 @@ describe("noticing what you use", () => {
     expect(await press("z")).toEqual(["maximize-a-pane"]);
   });
 
+  it("notices them also once the leader's panel has come up over what they are for", async () => {
+    takes = [" ", "w", "z"];
+    draw('<div class="kd-workspace-panes"></div><div class="kd-leader" role="dialog"></div>', "div");
+    for (const key of [" ", "w"]) await press(key);
+    used.mockClear();
+    expect(await press("z")).toEqual(["maximize-a-pane"]);
+  });
+
   it("notices a click on a feature's control, by the name it has", () => {
     draw('<div class="kd-needs"><button>Undo <kbd>U</kbd></button></div>', "button").click();
     draw("<button>Undo</button>", "button").click();
