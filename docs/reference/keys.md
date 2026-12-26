@@ -48,6 +48,9 @@ for you.
   and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key. On a Mac, also ⌥
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
+- **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
+  shortcut works outside one. You press `handoff.save` and `plan.save` while you type, so they can't have such a key.
+
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit
   with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
 
@@ -56,9 +59,9 @@ for you.
   message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
-more than one press. The keys of Session, Coordinator, Surface, Review and DevOps can't be changed yet
+more than one press. The keys of Review and DevOps can't be changed yet
 ([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)), and neither can a key that one of them shares with
-another tab, such as ⇧R.
+another tab, such as ⌘L.
 
 ## Everywhere
 
@@ -112,9 +115,9 @@ another tab, such as ⇧R.
 | J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
 | S | Skip to the next card | `queue.skip` |
 | O | Open the log of the open failed build | `queue.log` |
-| E | Edit the briefs a coordinator proposes, or show all of a long change | |
+| E | Edit the briefs a coordinator proposes, or show all of a long change | `briefs.edit` |
 | 1–9 | Pick a question's option | |
-| ⇧R | Pick the recommended option | |
+| ⇧R | Pick the recommended option | `question.recommended` |
 | U | Undo the last answer while it waits to send | `queue.undo` |
 | X | Not now, to a mention | `queue.notNow` |
 | / | Go to the filters | `queue.filters` |
@@ -138,53 +141,53 @@ another tab, such as ⇧R.
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ⇧⌘R | Show the Review tab, or the session | |
-| ⌘R | Rename the session | |
-| ⌘D | Mark the session done, or not done | |
-| ⇧⌘A | Show the subagents | |
-| ⇧⌘H | Hand off to a new session | |
-| ⇧⌘E | Go on with the session in a terminal | |
-| ⌘S | Save the handoff, in the handoff sheet | |
+| ⇧⌘R | Show the Review tab, or the session | `session.review` |
+| ⌘R | Rename the session | `session.rename` |
+| ⌘D | Mark the session done, or not done | `session.done` |
+| ⇧⌘A | Show the subagents | `session.subagents` |
+| ⇧⌘H | Hand off to a new session | `session.handoff` |
+| ⇧⌘E | Go on with the session in a terminal | `session.terminal` |
+| ⌘S | Save the handoff, in the handoff sheet | `handoff.save` |
 | ⌘↵ | Start the next session, in the handoff sheet | |
 | ⌥↵ | Add a phase, in the New plan sheet | |
 | ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet | |
-| ⌘S | Save the plan, in the New plan sheet | |
+| ⌘S | Save the plan, in the New plan sheet | `plan.save` |
 | ⌘↵ | Draft the plan or start phase 1, in the New plan sheet | |
-| ⌘. | Stop every running subagent, in the subagents panel | |
-| ⌘⌫ | Archive the session | |
+| ⌘. | Stop every running subagent, in the subagents panel | `subagents.stop` |
+| ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
-| E | Archive once the turn ends, when Archive asks | |
+| E | Archive once the turn ends, when Archive asks | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
 | ↑ ↓ | Step through messages you sent | |
 | ⌘L | Focus the message box | |
-| Q | Write a note on the text selected in the chat | |
+| Q | Write a note on the text selected in the chat | `session.note` |
 | ↵ | Attach the note to the message | |
 | ⌘↵ | Send the note now, by itself | |
-| ⌘. | Stop Claude | |
-| R | Start a session that stopped again | |
+| ⌘. | Stop Claude | `session.stop` |
+| R | Start a session that stopped again | `session.restart` |
 
 ## Coordinator
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| E | Edit the briefs a coordinator proposes | |
+| E | Edit the briefs a coordinator proposes | `briefs.edit` |
 | ⌘↵ | Start the sessions a coordinator proposes | |
 | ↵ | Reply to the session that asks, or open the one shown, under a coordinator's turn | |
-| ⇧R | Make a standing rule of a session's question, under a coordinator's turn | |
-| ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn | |
-| U | Take back what a coordinator decided last without you | |
+| ⇧R | Make a standing rule of a session's question, under a coordinator's turn | `coordinator.makeRule` |
+| ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn | `coordinator.raiseShare` |
+| U | Take back what a coordinator decided last without you | `coordinator.takeBack` |
 | ↵ | Stop the session that works on it, when Take back asks | |
-| E | Let that session end its turn first, when Take back asks | |
+| E | Let that session end its turn first, when Take back asks | `coordinator.takeBackLater` |
 | Esc | Don't take it back, when Take back asks | |
-| ⇧A | Add a folder a coordinator works in | |
-| A | Add a standing rule, on a coordinator's Rules | |
+| ⇧A | Add a folder a coordinator works in | `coordinator.addFolder` |
+| A | Add a standing rule, on a coordinator's Rules | `rules.add` |
 | ⌘↵ | Open Landing, once all of a coordinator's sessions are done | |
 | ⌘↵ | Push a coordinator's sessions in this order, on its Landing | |
 | J / K | Move the picked session down or up the order, on a coordinator's Landing | |
-| C | Commit what a session left uncommitted, on a coordinator's Landing | |
-| E | Edit the note you are on, on a coordinator's Notes | |
-| N | Write a note, on a coordinator's Notes | |
+| C | Commit what a session left uncommitted, on a coordinator's Landing | `landing.commit` |
+| E | Edit the note you are on, on a coordinator's Notes | `notes.edit` |
+| N | Write a note, on a coordinator's Notes | `notes.add` |
 
 ## Surface
 
@@ -193,7 +196,7 @@ A [DSL surface](dsl-surfaces.md) in a session.
 | Keys | Does | Id |
 | --- | --- | --- |
 | 1–9 | Pick option 1–9 | |
-| ⇧R | Accept recommended option | |
+| ⇧R | Accept recommended option | `question.recommended` |
 | ⌘↵ | Send surface reply | |
 | Esc | Leave comment or edit mode | |
 

@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/r
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 import type { SessionSettings, SettingMsg } from "../session/types.js";
 
 const MODE_NAMES: Record<string, string> = {
@@ -181,6 +181,7 @@ export function SessionMenu(props: {
   onRunPlan: () => void;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
+  const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
   // Hand off, Run as phases, Rename, Mark done, Back to CLI and Archive open a sheet or another session, or take this one
   // away from under the menu, so it closes first.
@@ -241,7 +242,7 @@ export function SessionMenu(props: {
           <div className="kd-session-menu-actions">
             <Button
               variant="quiet"
-              kbd={modKey(mac, "H", true)}
+              kbd={chips("session.handoff")}
               disabled={props.starting || reads}
               onClick={closing(props.onHandOff)}
             >
@@ -254,24 +255,24 @@ export function SessionMenu(props: {
         )}
         <div className="kd-session-menu-actions">
           {!props.review && (
-            <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
+            <Button variant="quiet" kbd={chips("session.rename")} onClick={closing(props.onRename)}>
               Rename
             </Button>
           )}
-          <Button variant="quiet" kbd={modKey(mac, "D")} onClick={closing(props.onMarkDone)}>
+          <Button variant="quiet" kbd={chips("session.done")} onClick={closing(props.onMarkDone)}>
             {props.done ? "Mark not done" : "Mark done"}
           </Button>
           {!props.review && (
             <Button
               variant="quiet"
-              kbd={modKey(mac, "E", true)}
+              kbd={chips("session.terminal")}
               disabled={!canBackToCli}
               onClick={closing(props.onBackToCli)}
             >
               Back to CLI
             </Button>
           )}
-          <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
+          <Button variant="quiet" kbd={chips("session.archive")} onClick={closing(props.onArchive)}>
             Archive
           </Button>
         </div>

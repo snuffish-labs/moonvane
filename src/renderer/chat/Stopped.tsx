@@ -1,6 +1,6 @@
 import { Button } from "../../ui/components/Button.js";
-import { isMac, modKey } from "../keys.js";
-import { useSingleKey } from "./answer-key.js";
+import { useKeys } from "../bound-keys.js";
+import { useShortcut } from "./answer-key.js";
 import { knownError } from "./known-errors.js";
 
 /** A session that stopped, and stays so until you start it again. */
@@ -17,9 +17,9 @@ export interface Stopped {
   onStart: () => void;
   /** What `onStart` does when that isn't only to start it, as the way on that is suggested. */
   start?: string | undefined;
-  /** Archives it (⌘⌫); undefined where that isn't offered. */
+  /** Archives it; undefined where that isn't offered. */
   onArchive?: (() => void) | undefined;
-  /** Its view is the shown one, so R starts it. */
+  /** Its view is the shown one, so its key starts it. */
   keys: boolean;
 }
 
@@ -36,18 +36,19 @@ export function coordinatorStopped(why: { error?: string | undefined; tries?: nu
 
 /** Why a session stopped, what it leaves, and Start it again: in the band an error of a turn has. */
 export function StoppedBand({ title, error, next, onStart, start, onArchive, keys }: Stopped) {
-  useSingleKey(keys, "r", onStart);
+  const chips = useKeys();
+  useShortcut(keys, "session.restart", onStart);
   return (
     <div className="kd-ended-error">
       <h4 className="kd-ended-title">{title}</h4>
       {error && <p className="kd-ended-text">{error}</p>}
       {next && <p>{next}</p>}
       <div className="kd-ended-actions">
-        <Button variant={start ? "primary" : "secondary"} kbd="R" onClick={onStart}>
+        <Button variant={start ? "primary" : "secondary"} kbd={chips("session.restart")} onClick={onStart}>
           {start ?? "Start it again"}
         </Button>
         {onArchive && (
-          <Button variant="secondary" kbd={modKey(isMac(), "⌫")} onClick={onArchive}>
+          <Button variant="secondary" kbd={chips("session.archive")} onClick={onArchive}>
             Archive
           </Button>
         )}

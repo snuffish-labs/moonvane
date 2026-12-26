@@ -8,7 +8,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 
 /** "612k": tokens in thousands, as the board writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
@@ -30,11 +30,12 @@ export function PlanStrip(props: {
   /** While the session starts, the strip lies under the starting state's scrim and takes no clicks or focus. */
   starting: boolean;
 }) {
+  const chips = useKeys(props.mac);
   return (
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && <Where plan={props.plan} pane={props.pane} onPane={props.onPane} />}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
-      <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
+      <Button variant="secondary" kbd={chips("session.handoff")} onClick={props.onHandOff}>
         Hand off
       </Button>
     </section>

@@ -21,8 +21,9 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac } from "../keys.js";
 import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, isImage } from "./images.js";
@@ -347,6 +348,7 @@ export function Composer(props: ComposerProps) {
     history,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const box = useRef<HTMLTextAreaElement>(null);
   // The slash menu lines up with the frame, so it needs the element in state, not in a ref.
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -473,7 +475,7 @@ export function Composer(props: ComposerProps) {
               onKeyDown={onKey}
               onPaste={onPaste}
             />
-            {!value && <Kbd keys={modKey(mac, "L")} />}
+            {!value && <Kbd keys={chips("session.message")} />}
           </div>
           <div className="kd-sr-only">
             <TriggerMenuStatus />

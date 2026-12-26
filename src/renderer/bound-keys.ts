@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { ShortcutId } from "../shared/default-keys.js";
-import { fitsMenu, isBare, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
+import { editsText, fitsMenu, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
 import { isMac, typing } from "./keys.js";
 
 declare global {
@@ -43,10 +43,10 @@ function subscribe(tell: () => void): () => void {
   return () => listeners.delete(tell);
 }
 
-/** Whether a press is the shortcut's key. One that types a letter or a sign never is, in a text field. */
+/** Whether a press is the shortcut's key. One that types or deletes never is, in a text field. */
 export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean {
   const key = now().keys[id];
-  return keyOf(e, mac) === key && !(isBare(key) && typing(e.target));
+  return keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
 }
 
 /** What a press does, of a view's `acts` by their shortcuts, as `isKey` says. */

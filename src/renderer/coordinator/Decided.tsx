@@ -7,7 +7,8 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { AtWork, Decided as Decision, ItsTurn, Since, TakenBack } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useKeys } from "../bound-keys.js";
+import { useShortcut, useSingleKey } from "../chat/answer-key.js";
 import { useAskKeys } from "../chat/ask-keys.js";
 import { answerLine, wordLine } from "../chat/said.js";
 import { decisionsIn } from "../chat/turn-steps.js";
@@ -100,6 +101,7 @@ function Ask(props: {
   onKeep: () => void;
 }) {
   const { asked, session, keys, onTurn, onKeep } = props;
+  const chips = useKeys();
   const ran = useWaited(asked.since);
   const box = useRef<HTMLDivElement>(null);
   // Off Take back, where ↵ would only ask again. On no button either: a held ↵ would press it.
@@ -108,7 +110,11 @@ function Ask(props: {
     // It comes once main has looked, and you may write by then.
     if (!typing(document.activeElement)) box.current?.focus({ preventScroll: true });
   }, []);
-  useAskKeys(keys, { Enter: () => onTurn("stop"), e: () => onTurn("finish"), Escape: onKeep });
+  useAskKeys(keys, {
+    Enter: () => onTurn("stop"),
+    "coordinator.takeBackLater": () => onTurn("finish"),
+    Escape: onKeep,
+  });
   const it = shortName(nameOf(session));
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
@@ -127,7 +133,7 @@ function Ask(props: {
         <Button variant="primary" kbd="↵" onClick={() => onTurn("stop")}>
           Stop it now
         </Button>
-        <Button variant="secondary" kbd="E" onClick={() => onTurn("finish")}>
+        <Button variant="secondary" kbd={chips("coordinator.takeBackLater")} onClick={() => onTurn("finish")}>
           Let it end its turn
         </Button>
         <Button variant="quiet" kbd="Esc" onClick={onKeep}>
@@ -139,6 +145,7 @@ function Ask(props: {
 }
 
 function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTakeBack: () => void }) {
+  const chips = useKeys();
   const now = Date.now();
   const summary = one.opened ? `${one.summary} That took off its done mark.` : one.summary;
   return (
@@ -153,7 +160,7 @@ function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTake
       {one.back ? (
         <span className="kd-decided-at">Taken back {clockTime(one.back.at, now)}</span>
       ) : (
-        <Button variant="quiet" {...(keyed ? { kbd: "U" } : {})} onClick={onTakeBack}>
+        <Button variant="quiet" {...(keyed ? { kbd: chips("coordinator.takeBack") } : {})} onClick={onTakeBack}>
           Take back
         </Button>
       )}
@@ -174,7 +181,7 @@ export function Decided(props: {
   sessions: readonly SessionInfo[];
   /** All of it went under what you wrote in the message the turn answers, so it didn't decide without you. */
   told: boolean;
-  /** U takes back the newest that still stands, and ↵ opens the session of the one taken back last. */
+  /** The key of Take back is for the newest that still stands, and ↵ opens the session of the one taken back last. */
   keys: { takeBack: boolean; open: boolean };
   /** The one of these you want to take back while its session works on. */
   asked: Asked | null;
@@ -201,7 +208,7 @@ export function Decided(props: {
   useEffect(() => {
     if (taken.length > before.current) notice.current?.scrollIntoView({ block: "nearest" });
   }, [taken.length, isCounted]);
-  useSingleKey(keys.takeBack && newest !== undefined, "u", () => newest && onTakeBack(newest.id));
+  useShortcut(keys.takeBack && newest !== undefined, "coordinator.takeBack", () => newest && onTakeBack(newest.id));
   return (
     <section className="kd-decided" aria-label={title} data-decided="">
       <h4 className="kd-decided-head">

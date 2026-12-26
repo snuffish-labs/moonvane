@@ -5,7 +5,7 @@
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
-import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useShortcut, useSingleKey } from "../chat/answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";
@@ -26,15 +26,16 @@ type AskingOne = { name: string; onReply: () => void; onRule: (() => void) | nul
 
 /** Reply to it yourself, and make what it asks a rule for the next time. */
 function QuestionActions({ one, first, keys }: { one: AskingOne; first: boolean; keys: boolean }) {
+  const chips = useKeys();
   useSingleKey(keys, "Enter", one.onReply);
-  useSingleKey(keys && one.onRule !== null, "⇧r", () => one.onRule?.());
+  useShortcut(keys && one.onRule !== null, "coordinator.makeRule", () => one.onRule?.());
   return (
     <>
       <Button variant={first ? "primary" : "secondary"} kbd="↵" onClick={one.onReply}>
         Reply to {one.name}
       </Button>
       {one.onRule && (
-        <Button variant="secondary" kbd="⇧R" onClick={one.onRule}>
+        <Button variant="secondary" kbd={chips("coordinator.makeRule")} onClick={one.onRule}>
           Make it a rule
         </Button>
       )}
@@ -48,11 +49,12 @@ function QuestionActions({ one, first, keys }: { one: AskingOne; first: boolean;
  */
 function StoppedActions(props: { one: StoppedOne; first: boolean; keys: boolean; enter: boolean }) {
   const { one, first, keys, enter } = props;
-  useSingleKey(keys, "r", one.onStart);
+  const chips = useKeys();
+  useShortcut(keys, "session.restart", one.onStart);
   useSingleKey(keys && enter, "Enter", one.onOpen);
   return (
     <>
-      <Button variant={first ? "primary" : "secondary"} kbd="R" onClick={one.onStart}>
+      <Button variant={first ? "primary" : "secondary"} kbd={chips("session.restart")} onClick={one.onStart}>
         Start it again
       </Button>
       <Button variant="secondary" {...(enter ? { kbd: "↵" } : {})} onClick={one.onOpen}>
@@ -82,14 +84,15 @@ function ruleWords(drafted: boolean, question: AskingOne | undefined): string | 
 
 /** What the 5-hour window holds back, with Raise for today where that helps (board CO-limit), or that you raised it. */
 function Limit({ notice, keys, onRaise }: { notice: LimitNotice; keys: boolean; onRaise: () => void }) {
-  useSingleKey(keys && notice.raise, "⇧l", onRaise);
+  const chips = useKeys();
+  useShortcut(keys && notice.raise, "coordinator.raiseShare", onRaise);
   return (
     <div className="kd-under-notice" role="status">
       <p>
         <strong>{notice.title}</strong> {notice.text}
       </p>
       {notice.raise && (
-        <Button variant="secondary" kbd="⇧L" onClick={onRaise}>
+        <Button variant="secondary" kbd={chips("coordinator.raiseShare")} onClick={onRaise}>
           Raise for today
         </Button>
       )}

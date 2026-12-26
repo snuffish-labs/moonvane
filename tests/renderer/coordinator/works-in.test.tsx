@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import "../../helpers/setup-ui-sdk.js";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoordinatorTab } from "../../../src/renderer/coordinator/place.js";
 import { WorksIn } from "../../../src/renderer/coordinator/WorksIn.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
@@ -11,9 +14,10 @@ afterEach(() => {
 });
 
 function show(tab: CoordinatorTab = "Conversation", starting = false) {
+  const addFolder = vi.fn(async () => undefined);
   vi.stubGlobal("moonvane", {
     worksIn: vi.fn(async () => [{ folder: "/work/shop-web", branch: "main", remote: "origin" }]),
-    addFolder: vi.fn(async () => undefined),
+    addFolder,
   });
   const onTab = vi.fn();
   render(
@@ -25,7 +29,7 @@ function show(tab: CoordinatorTab = "Conversation", starting = false) {
       onTab={onTab}
     />,
   );
-  return { onTab };
+  return { onTab, addFolder };
 }
 
 describe("WorksIn underline tabs (D1: 2)", () => {
@@ -54,6 +58,16 @@ describe("WorksIn underline tabs (D1: 2)", () => {
     expect(onTab).toHaveBeenLastCalledWith("Landing");
     fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
     expect(onTab).toHaveBeenLastCalledWith("Rules");
+  });
+
+  it.each(NEW_KEYS)("adds a folder on its changed key alone, %s, which the button shows", async (key) => {
+    bindKeys({ "coordinator.addFolder": key });
+    const { addFolder } = show();
+    expect(screen.getByRole("button", { name: /^Add a folder/ }).textContent).toContain(keyText(key, false));
+    pressKey("Shift+A", document.body, { mac: false });
+    expect(addFolder).not.toHaveBeenCalled();
+    await act(async () => pressKey(key, document.body, { mac: false }));
+    expect(addFolder).toHaveBeenCalledExactlyOnceWith("c1");
   });
 
   it("ignores Tab stepping while typing or when a dialog is open", () => {

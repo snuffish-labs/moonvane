@@ -6,6 +6,8 @@ import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../../src/main/cloud/cloud-watch.js";
 import { CloudView } from "../../../src/renderer/cloud/CloudView.js";
 import { OpenCloud } from "../../../src/renderer/cloud/OpenCloud.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
@@ -72,6 +74,22 @@ describe("OpenCloud and CloudView (CS7)", () => {
 
     fireEvent.keyDown(window, { key: "R", ctrlKey: true, shiftKey: true });
     expect(document.querySelector(".kd-window-review")).not.toBeNull();
+  });
+
+  it.each(NEW_KEYS)("opens Review on its changed key alone, %s, and shows it on both buttons", async (key) => {
+    bindKeys({ "session.review": key });
+    vi.stubGlobal("moonvane", {
+      cloud: { work: async () => ({ files: [], commits: [] }), diff: async () => [] },
+    });
+    const props = { onOpen: vi.fn(), onRemove: vi.fn(), onNotNow: vi.fn(), onError: vi.fn(), onShowLocal: null };
+    render(<OpenCloud session={row} now={2_000} onHome={async () => undefined} asked={null} keys {...props} />);
+    const chip = key === "%" ? "%" : "Ctrl⇧U";
+    expect(screen.getByRole("button", { name: /^Review/ }).textContent).toBe(`Review${chip}`);
+    pressKey("Mod+Shift+R", window, { mac: false });
+    expect(document.querySelector(".kd-window-review")).toBeNull();
+    pressKey(key, window, { mac: false });
+    expect(document.querySelector(".kd-window-review")).not.toBeNull();
+    expect((await screen.findByRole("button", { name: /^Back to/ })).textContent).toContain(chip);
   });
 
   it("formats work-read failures through errorText (strips IPC wrapper)", async () => {

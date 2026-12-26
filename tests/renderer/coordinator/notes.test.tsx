@@ -7,6 +7,9 @@ import type { NoteDrafts } from "../../../src/renderer/coordinator/coordinator-t
 import { NotesPage } from "../../../src/renderer/coordinator/Notes.js";
 import type { FolderNotes, Note, RepositoryNotes } from "../../../src/shared/notes.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 const NOW = new Date(2026, 11, 23, 14).getTime();
 const ELEVEN = new Date(2026, 11, 23, 11, 5).getTime();
@@ -171,6 +174,22 @@ describe("a note of yours", () => {
     expect(document.activeElement).toBe(button(/^New note/));
     key("e");
     expect(field("Note")?.value).toBe(LOCKFILE.text);
+  });
+
+  it.each(NEW_KEYS)("is typed or edited on its changed keys alone, such as %s, which the buttons show", (changed) => {
+    for (const [id, was, name] of [
+      ["notes.add", "N", "New note"],
+      ["notes.edit", "E", "Edit"],
+    ] as const) {
+      bindKeys({ [id]: changed });
+      show(some);
+      expect(button(new RegExp(`^${name}`)).textContent).toBe(`${name}${keyText(changed, false)}`);
+      pressKey(was, document.body, { mac: false });
+      expect(field("Note")).toBeNull();
+      pressKey(changed, document.body, { mac: false });
+      expect(field("Note")).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("stays with why when main refuses it, and goes with Discard", async () => {

@@ -2,6 +2,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_KEYS, type ShortcutId } from "../../src/shared/default-keys.js";
+import { keyText } from "../../src/shared/key-map.js";
 import { isLater } from "../../src/shared/shortcut-list.js";
 
 const read = (glob: string) => globSync(glob).map((path) => ({ path, text: readFileSync(path, "utf8") }));
@@ -20,11 +21,14 @@ describe("each shortcut that can change", () => {
   it("never has its key written in a chip by hand", () => {
     // The example answers to no key and the gallery shows components, so both draw what they like.
     const views = read("src/{renderer,ui}/**/*.{ts,tsx}").filter(({ path }) => !/\/(tour|gallery)\//.test(path));
-    const keys = new Map<string, ShortcutId>(changeable.map((id) => [DEFAULT_KEYS[id], id]));
+    // A key that a tab not moved yet has too may be that one's.
+    const later = new Set((Object.keys(DEFAULT_KEYS) as ShortcutId[]).filter(isLater).map((id) => DEFAULT_KEYS[id]));
+    const ids = changeable.filter((id) => !later.has(DEFAULT_KEYS[id]));
+    const keys = new Map<string, ShortcutId>(ids.map((id) => [keyText(DEFAULT_KEYS[id], true), id]));
     const byHand = views.flatMap(({ path, text }) =>
       [...text.matchAll(/\bmodKey\([\w.()]+, "(.)"(, true)?\)|\b(?:kbd|keys)="(F\d+)"/g)].flatMap((chip) => {
         const [, last, shift, bare] = chip;
-        const id = keys.get(bare ?? `Mod+${shift ? "Shift+" : ""}${last}`);
+        const id = keys.get(bare ?? `${shift ? "⇧" : ""}⌘${last}`);
         return id ? [`${path}: ${chip[0]} is ${id}`] : [];
       }),
     );

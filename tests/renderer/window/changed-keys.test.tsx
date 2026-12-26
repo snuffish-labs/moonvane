@@ -43,8 +43,9 @@ function Shown() {
       onTour={hears("tour")}
       onFeedback={hears("feedback")}
       onShortcuts={hears("shortcuts")}
-      rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff") })}
-      {...{ onPick: vi.fn(), onRename: vi.fn(), onMarkDone: vi.fn(), onArchive: vi.fn(), onHandOff: vi.fn() }}
+      rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff"), backToCli: hears("terminal") })}
+      {...{ onPick: vi.fn(), onRename: hears("rename"), onHandOff: hears("hand off") }}
+      {...{ onMarkDone: hears("done"), onArchive: hears("archive") }}
       {...{ onPanes: vi.fn(), onZoom: vi.fn(), onDropFolder: vi.fn(), onNotice: vi.fn() }}
     >
       <textarea className="kd-composer-box" aria-label="Message Claude" />
@@ -79,6 +80,12 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.nextCard": "next",
   "window.sidebar": "rail",
   "window.shortcuts": "shortcuts",
+  "session.review": "go session",
+  "session.rename": "rename",
+  "session.done": "done",
+  "session.archive": "archive",
+  "session.handoff": "hand off",
+  "session.terminal": "terminal",
 };
 /** Those the application menu has, but for a key it can't. */
 const MENU: Partial<Record<ShortcutId, string>> = {
@@ -205,6 +212,17 @@ describe("a changed shortcut", () => {
     pressKey(key, row);
     expect(heard).toEqual(["diff"]);
     expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toContain(chip);
+  });
+
+  it("deletes text in a text field, where ⌫ is part of its key", () => {
+    bindKeys({ "session.done": "Mod+Backspace", "session.archive": "Mod+Shift+U" });
+    render(<Shown />);
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    pressKey("Mod+Backspace", box);
+    expect(heard).toEqual([]);
+    pressKey("Mod+Shift+U", box);
+    pressKey("Mod+Backspace", document.body);
+    expect(heard).toEqual(["archive", "done"]);
   });
 
   it("shows on its chips and in Space's panel", () => {

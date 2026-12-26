@@ -468,7 +468,7 @@ export const TABS: readonly { title: Tab; rows: readonly Row[]; sub?: { title: s
 ];
 
 /** The tabs whose views don't read the key map yet (decision 1997): their keys are fixed until then. */
-const LATER: readonly Tab[] = ["Session", "Coordinator", "Surface", "Review", "DevOps"];
+const LATER: readonly Tab[] = ["Review", "DevOps"];
 
 /** Whether a shortcut stands in a tab that can't be changed yet. */
 export const isLater = (id: ShortcutId): boolean =>

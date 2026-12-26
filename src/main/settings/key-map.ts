@@ -5,7 +5,7 @@ import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
-import { fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
+import { editsText, fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
 import { holderOf, isLater } from "../../shared/shortcut-list.js";
 
 /** What `keys.json` says, each value as it stands there. */
@@ -22,6 +22,9 @@ const isId = (id: string): id is ShortcutId => Object.hasOwn(DEFAULT_KEYS, id);
  */
 const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
 const VIM: readonly string[] = ["leader", "hints", "command"] satisfies ShortcutId[];
+
+/** The sheets these save are all text fields, so their keys come from inside one. */
+const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save"];
 
 /** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
 const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;
@@ -76,6 +79,8 @@ function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
   if (mac && /(^|\+)Alt\+(Shift\+)?[^A-Z\d]$/u.test(key)) return "⌥ makes another sign or letter of it";
   const item = MENU[key] ?? (mac ? MAC_MENU : OTHER_MENU)[key];
   if (item) return `it is ${item} in the menu`;
+  if (WHILE_TYPING.includes(id) && editsText(key))
+    return `you press it while you type, and ${keyText(key, mac)} changes the text`;
   if (id === "window.nextCardAnywhere" && !fitsMenu(key))
     return "it works in every app, so it must be an F key, or a letter or a digit with ⌘, Ctrl or ⌥";
   return null;
