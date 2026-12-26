@@ -59,6 +59,7 @@ export const SIDEBAR: FeatureGroup = {
       needs: "A workspace with several panes.",
       shortcuts: ["Space: Maximize the pane, or restore it"],
       commands: ["maximize-pane"],
+      line: ["maximize-pane"],
       place: "session",
     },
     {
