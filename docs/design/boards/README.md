@@ -29,6 +29,10 @@ show no list, so they are still those of
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
 boards on those three.
 
+`PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
+[#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
+the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and

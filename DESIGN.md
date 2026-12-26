@@ -505,7 +505,7 @@ The sizes, in pixels:
 | Review's file list and walkthrough | 300 | 220 | 480 | The diffs with their ruler, 600 |
 | Review's context rail | 256 | 220 | 480 | The diffs with their ruler, 600 |
 | Threads and Pushes lists | 364 | 340 | 560 | The open thread or push, 600 |
-| Side column on a PR's Overview | 260 | 260 | 480 | The overview, 600 |
+| Rail on a PR's Overview | 300 | 240 | 480 | The overview, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
 | History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
 | A work item's details | 300 | 240 | 480 | |
@@ -798,28 +798,32 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 
 ### PR overview
 
-- A teammate PR's Overview tab (boards *PRD-Overview*) holds the author's description under Claude's first read, at
-  most `--chat-text` wide, in the comment Markdown. Its head is a caps label with a quiet Show all at the right when the
-  text is longer than its first lines. Details, in the right column, is a caps label, the tags as the inbox's tags, the
-  branches in mono, a link per work item and the age in `--fg-2` mono.
-- With a walkthrough in the first read, its lead is the tab's first line (`--text-lg`, 600, under a caps *Claude's
-  summary*), and the steps come under a hairline: a list `--option-min` wide and the open step beside it, one column in
-  a narrow review. A row has the step's number in a `--space-6` ring, its title, its file in `--fg-2` mono and what to
-  look at. The open row is `--surface-high` with a `--line-control` border, its ring filled `--primary`.
-- The right column is `--option-min` wide until it is [resized](#divider), on `--surface-raised`, in this order: files viewed (the count `--text-xl`, 600)
-  over the review's progress bar and the minutes left, the tab's one primary button with its file under it, Details,
-  Your review, Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
-  Reviewers. An empty section is left out. Finish review in the header is secondary here, and once every file is viewed it is the column's primary button.
-- From 2040px of its own width, room for three code columns, the tab opens every step at once in at most three columns
-  (each at least `--dialog` wide, `--space-8` apart) and puts the description beside the summary. The step the keys act
-  on has its ring filled and its top hairline in `--primary`, and only it shows the key chips.
+- A teammate PR's Overview tab (boards *PRD-Overview*) is laid out as a [work item's page](docs/design/README.md): the whole
+  title in `--text-lead` over the author's face and name, never cut, then parts under `--rule` `--line` hairlines with the
+  rail at the right. A part has its name in caps in a column twice `--space-16` wide, and what it holds beside it, its text at
+  most `--chat-text` wide. In a narrow review the name stands over the part.
+- The parts are *Claude's summary*, *Description* (who wrote it, the text in the comment Markdown, and a quiet Show all when
+  it is longer than its first lines), *Details* (a name and a value a line: the work items as links, the branches in mono,
+  the age and the tags), then one per step, *Step 1 of 6*. With a walkthrough the summary is its lead, `--text-lg` at 600.
+  Every step is open. The one the keys act on has its hairline in `--primary`, and only it shows the key chips.
+- A pull request read without steps has *Where to look* and *What changed* as tiles: rows on `--surface-raised`,
+  `--radius-3`, a `--rule` `--line` between them.
+- The rail is 300px wide until it is [resized](#divider), on `--surface-raised`, in this order: the tab's one primary button
+  with its file under it, Your review (the progress bar over files viewed, minutes left, comments and your vote, a line
+  each), Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
+  Reviewers. An empty section is left out. In a narrow review it is a band in columns between the title and the parts.
+  Finish review in the header is secondary here, and once every file is viewed it is the rail's primary button.
+- The review's head is one row, `--space-12` tall, on all four tabs: the way back, the number, the tabs, the progress (not on
+  Overview, whose rail has it) and Finish review. The title is in the window's bar, and whole at the top of Overview. Under
+  1040px of its own width the head leaves the progress out, and under 820px the tabs have a row of their own.
+- From 2040px of its own width, room for three code columns, the parts stand in at most three columns (each at least
+  `--dialog` wide, `--space-8` apart): the first three beside each other, then the steps.
 - Where the review stands is one note across the top of the tab, a 600 title over a line of text with its button at the
   right: `--surface-raised` while Claude reads, `--error-surface` when that failed, `--pick-surface` for a new push and
   `--done-surface` once every file is viewed. A step says *read* with the done ring, or *changed since you looked* with a
   dot in `--accent`. Files and drafts are rows under a hairline, the picked one `--surface-high`.
 - What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
-  in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
-  a box on `--error-surface` or `--waiting-surface`. In the pull request list three outlined bars in `--fg-2` stand before
+  in `--waiting`. A step has it in a box on `--error-surface` or `--waiting-surface`. In the pull request list three outlined bars in `--fg-2` stand before
   why Claude couldn't read a push.
 - The step's code is a box on `--surface-raised` under its path and Comment (C): the diff's own rows with one number a
   line, wrapped as in Files. Claude's notes sit under their line on `--pick-surface`, in the text font.
