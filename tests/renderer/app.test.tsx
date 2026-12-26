@@ -160,6 +160,12 @@ const pressInMenu = async (key: string) => {
   await act(async () => void fireEvent.keyDown(menu, { key }));
 };
 const sidebar = () => screen.getByRole("navigation", { name: "Sessions" });
+/** Picks an item of More, the menu at the sidebar's foot. */
+async function pickMore(name: string) {
+  await click("More", sidebar());
+  const item = await screen.findByRole("menuitem", { name: new RegExp(`^${name}`) });
+  await act(async () => void fireEvent.click(item));
+}
 const row = (name: string) => within(sidebar()).getByRole("button", { name: new RegExp(`^${name}`) });
 /** The session the sidebar shows as the one in front. */
 const front = () => sidebar().querySelector('[aria-current="true"] .kd-session-name')?.textContent;
@@ -908,7 +914,7 @@ describe("the Tour", () => {
   const heading = () => screen.findByRole("heading", { level: 1 });
   /** Asks for the Tour in each way the window has. */
   const ways: [string, (menu: () => void) => Promise<unknown>][] = [
-    ["the sidebar", () => click(/^Tour/, sidebar())],
+    ["the sidebar", () => pickMore("Tour")],
     ["the menu, which F1 is the key of", (menu) => act(async () => menu())],
     [
       "the command line",
@@ -957,13 +963,13 @@ describe("the Tour", () => {
     fireEvent.change(await box(), { target: { value: "Fix the totals" } });
     act(() => (document.activeElement as HTMLElement | null)?.blur());
     const said = heard.length;
-    await click(/^Tour/, sidebar());
+    await pickMore("Tour");
     await heading();
     await press("Escape");
     expect((await box()).value).toBe("Fix the totals");
     act(() => (document.activeElement as HTMLElement | null)?.blur());
 
-    await click(/^Tour/, sidebar());
+    await pickMore("Tour");
     await click(/^Coordinator/, await screen.findByRole("navigation", { name: "Features" }));
     await click("Coordinate");
     await press("g");
@@ -973,13 +979,13 @@ describe("the Tour", () => {
     expect(heard).toHaveLength(said);
 
     // The feature you looked at last.
-    await click(/^Tour/, sidebar());
+    await pickMore("Tour");
     expect((await heading()).textContent).toBe("Coordinate");
   });
 
   it("opens on the feature picked in ⌘K, over what you searched for there", async () => {
     await open({ sessions: two });
-    await click(/^Tour/, sidebar());
+    await pickMore("Tour");
     await heading();
     fireEvent.change(await screen.findByRole("searchbox", { name: "Find a feature" }), { target: { value: "undo" } });
     await press("k", { ctrlKey: true });
@@ -1001,7 +1007,7 @@ describe("the Tour", () => {
     };
     await open({ sessions: two }, { settings: { onChange } });
     await press("y", { ctrlKey: true });
-    await click(/^Settings/, sidebar());
+    await pickMore("Settings");
     await clickLate("Vim");
     await press(":");
     const line = await screen.findByRole("combobox", { name: "Command" });
@@ -1507,7 +1513,7 @@ describe("a view that can't be drawn", () => {
     const { main, changes } = broken();
     const w = await open({ sessions: [] }, changes);
     await w.list(two);
-    await click(/^History/, sidebar());
+    await pickMore("History");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("History couldn't be shown");
     // The error waits behind What went wrong.
@@ -1522,7 +1528,7 @@ describe("a view that can't be drawn", () => {
     await waitFor(() => expect(front()).toBe("Session b"));
     expect(screen.queryByText("History couldn't be shown")).toBeNull();
 
-    await click(/^History/, sidebar());
+    await pickMore("History");
     main.fails = false;
     await click("Show it again");
     expect(await screen.findByRole("searchbox")).toBeTruthy();
@@ -1535,7 +1541,7 @@ describe("a view that can't be drawn", () => {
     main.told.mockRejectedValue(new Error("disk full"));
     const w = await open({ sessions: [] }, changes);
     await w.list(two);
-    await click(/^History/, sidebar());
+    await pickMore("History");
     await screen.findByRole("alert");
     await click(/What went wrong/);
     expect((await screen.findByText(/couldn't be written to MoonVane's log/)).textContent).toContain("disk full");

@@ -3,6 +3,7 @@ import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { projects, settings, teams } from "../../src/renderer/example/settings-data.js";
 import type { PhoneState } from "../../src/shared/phone.js";
+import { pickMore } from "./more.js";
 import { windowReady } from "./window-ready.js";
 
 /** Main's side of `window.moonvane.settings`, over the window's own: these answers, and nothing changes. */
@@ -74,7 +75,7 @@ export async function showSettings(
   // From a session, whose name the status bar then says.
   await page.keyboard.press("Meta+3");
   await page.locator('.kd-session[aria-current="true"]').waitFor();
-  await page.locator(".kd-sidebar-settings").click();
+  await pickMore(page, "Settings");
   await page.getByRole("button", { name: section, exact: true }).click();
   await page.getByRole("heading", { level: 1, name: section }).waitFor();
   await page.evaluate("document.fonts.ready");
