@@ -102,7 +102,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
     async (board) => {
       const page = await open(mode, "mac", { ...start, waiting, settings });
       await page.keyboard.press("Meta+1");
-      await page.getByRole("button", { name: /^Tour/ }).click();
+      await pickMore(page, "Tour");
       await page.getByRole("searchbox", { name: "Find a feature" }).waitFor();
       await page
         .getByRole("button", { name: /^In a session/ })
