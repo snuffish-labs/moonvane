@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { useAskKeys } from "../chat/ask-keys.js";
 import { useWaited } from "../chat/WaitingBand.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { typing } from "../keys.js";
 import { counted } from "../window/sessions.js";
 import type { Archiving } from "./session-views.js";
 import "./archive-ask.css";
@@ -46,6 +47,7 @@ function stopWords({ workLeft }: SessionInfo, queued: number, ran: string | null
 }
 
 function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskProps) {
+  const chips = useKeys();
   const ran = useWaited(info.activeAt);
   const box = useRef<HTMLDivElement>(null);
   const stay = () => onTo();
@@ -69,7 +71,7 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
       if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
-  useAskKeys(keys, { Enter: now, e: later, Escape: stay });
+  useAskKeys(keys, { Enter: now, "session.archiveLater": later, Escape: stay });
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
     <div className="kd-archive-ask" role="group" aria-label="Archive while Claude works" tabIndex={-1} ref={box}>
@@ -82,7 +84,7 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
           {works ? "Stop and archive" : "Archive"}
         </Button>
         {works && (
-          <Button variant="secondary" kbd="E" onClick={later}>
+          <Button variant="secondary" kbd={chips("session.archiveLater")} onClick={later}>
             Archive when {busy ? "its turn ends" : agents === 1 ? "it is done" : "they are done"}
           </Button>
         )}
@@ -96,6 +98,7 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
 
 /** Archives it once its turn is over and its subagents are done, unless that ended with something for you. */
 function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveAskProps) {
+  const chips = useKeys();
   const { asked, state, stoppedAt } = info;
   const latest = useRef({ onArchive, onTo });
   latest.current = { onArchive, onTo };
@@ -129,7 +132,7 @@ function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveA
         Claude goes on until then. If it asks you something, the session stays open.
       </p>
       <div className="kd-archive-ask-actions">
-        <Button variant="secondary" kbd={modKey(isMac(), "⌫")} onClick={onArchive}>
+        <Button variant="secondary" kbd={chips("session.archive")} onClick={onArchive}>
           Archive now
         </Button>
         <Button variant="quiet" onClick={() => onTo()}>

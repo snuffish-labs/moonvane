@@ -6,10 +6,10 @@ import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { Apart } from "../../main/coordinator/worktrees.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
+import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
-import { isMac, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { ReadImage } from "../review/read-image.js";
 import { CloudView } from "./CloudView.js";
@@ -57,9 +57,9 @@ export function OpenCloud(props: {
   }, [asked]);
   useEffect(() => {
     if (!reviewable) return setReviewing(false);
-    // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
+    // Review's key, as on a session: the window's own handler leaves it alone where no session shows.
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || sheetOpen() || windowKey(e, isMac()) !== "⇧r") return;
+      if (e.defaultPrevented || e.repeat || sheetOpen() || !isKey(e, "session.review")) return;
       e.preventDefault();
       setReviewing((was) => !was);
     };

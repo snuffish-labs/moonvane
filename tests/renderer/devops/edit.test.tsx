@@ -7,6 +7,7 @@ import "../../helpers/setup-ui-sdk.js";
 import type { Editing } from "../../../src/renderer/devops/item/Edit.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { ONLINE } from "./no-outbox.js";
 import { html, details as itemOf } from "./work-item-details.js";
 
@@ -329,6 +330,19 @@ describe("a text that changed while you wrote", () => {
     const { card } = await conflict({ ...THEIRS, description: html("<table><tr><td>Bank</td></tr></table>") });
     expect(card.textContent).toContain("Bank");
     expect(screen.queryByRole("button", { name: /^Edit both/ })).toBeNull();
+  });
+
+  it("is edited with the changed key, and so is a text in Azure DevOps", async () => {
+    await conflict();
+    bindKeys({ "devops.edit": "%" });
+    expect(screen.getByRole("button", { name: /^Edit both/ }).textContent).toBe("Edit both together%");
+    key("i");
+    expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "%", shiftKey: true });
+    expect(document.activeElement).toBe(field(DESCRIPTION));
+    cleanup();
+    await open({ ...STORY, description: html("<table><tr><td>Bank</td></tr></table>") });
+    expect(screen.getByRole("link", { name: /^Edit in Azure DevOps/ }).textContent).toBe("Edit in Azure DevOps ↗%");
   });
 });
 

@@ -1,7 +1,9 @@
 import type { Chapter, FirstRead, InboxPull, PushRange, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
+import { actOf, useKeys } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { Avatar } from "../parts/Avatar.js";
 import type { FileComments } from "../review/Drafts.js";
@@ -100,16 +102,18 @@ function ReadBody(props: { read: FirstRead; files: FileDiff[]; onShow: (path: st
 type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
 
 /** Runs the tab's single keys, but never while you write or for a button's own Enter. */
-const onKeys = (keys: Record<string, () => void>) => (e: KeyboardEvent) => {
-  const target = e.target as Element;
-  const act = keys[e.key.toLowerCase()];
-  if (!act || target.closest("input, textarea")) return;
-  if (e.key === "Enter" && target.closest("button, a, summary")) return;
-  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-  e.preventDefault();
-  e.stopPropagation();
-  act();
-};
+const onKeys =
+  (acts: Partial<Record<ShortcutId, () => void>>, keys: Record<string, () => void>, mac: boolean) =>
+  (e: KeyboardEvent) => {
+    const target = e.target as Element;
+    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    const act = actOf(e.nativeEvent, acts, mac) ?? (plain ? keys[e.key.toLowerCase()] : undefined);
+    if (!act || target.closest("input, textarea")) return;
+    if (e.key === "Enter" && target.closest("button, a, summary")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  };
 
 /** J/K/Arrow/Home/End/G motions, wrapping at ends when `wrap` is enabled. */
 const moves = (at: number, last: number, goTo: (to: number) => void, wrap: boolean): Record<string, () => void> => {
@@ -204,6 +208,7 @@ export function OverviewTab(props: {
 }) {
   const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
   const { onShow, onJump, readAgain, pushed, onNew, onFinish, wrap = false } = props;
+  const chips = useKeys(mac);
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
   const biggest = read ? [] : biggestFirst(files);
@@ -256,16 +261,14 @@ export function OverviewTab(props: {
     else begin();
   };
   const press = (button: string) => () => root.current?.querySelector<HTMLButtonElement>(button)?.click();
-  const keys: Record<string, () => void> = {
-    enter: openAt,
-    s: begin,
+  const acts = {
+    "pull.start": begin,
     // The buttons that know the lines the step shows, and how a read asked for again went.
-    c: press("[data-current] [data-comment]"),
-    r: press("[data-read-again]"),
-    n: press("[data-show-new]"),
-    ...moves(at, last, walkTo, wrap),
+    "review.comment": press("[data-current] [data-comment]"),
+    "pull.reply": press("[data-read-again]"),
+    "pull.onlyNew": press("[data-show-new]"),
   };
-  const runKey = onKeys(keys);
+  const runKey = onKeys(acts, { enter: openAt, ...moves(at, last, walkTo, wrap) }, mac);
   const onKeyDown = (e: KeyboardEvent) => {
     if (
       last >= 0 &&
@@ -343,7 +346,7 @@ export function OverviewTab(props: {
         viewed={viewed}
         drafts={drafts.length}
         older={older}
-        startKey={read && !steps ? "↵" : "S"}
+        startKey={read && !steps ? "↵" : chips("pull.start")}
         mac={mac}
         pushed={unread}
         onNew={showNew}

@@ -2127,16 +2127,16 @@ is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, lan
 - ✓ **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
   ([#1989](https://github.com/snuffish-labs/moonvane/issues/1989)).
 
-- **KB4.** Needs you and PRs read the map
+- ✓ **KB4.** Needs you and PRs read the map
   ([#1990](https://github.com/snuffish-labs/moonvane/issues/1990)).
 
-- **KB5.** Session, Coordinator and Surface read the map
+- ✓ **KB5.** Session, Coordinator and Surface read the map
   ([#1991](https://github.com/snuffish-labs/moonvane/issues/1991)).
 
-- **KB6.** Review reads the map
+- ✓ **KB6.** Review reads the map
   ([#1992](https://github.com/snuffish-labs/moonvane/issues/1992)).
 
-- **KB7.** DevOps reads the map
+- ✓ **KB7.** DevOps reads the map
   ([#1993](https://github.com/snuffish-labs/moonvane/issues/1993)).
 
 - **KB8.** Change a key in Settings › Keyboard

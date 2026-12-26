@@ -7,6 +7,9 @@ import { ChatColumn, type ChatColumnProps } from "../../../src/renderer/chat/Cha
 import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 beforeEach(() => {
   withHighlights();
@@ -91,6 +94,17 @@ const STRIPE = "Stripe amounts are untouched.";
 const LINES = "The lines add up.";
 
 describe("a note on what you select in the chat", () => {
+  it.each(NEW_KEYS)("is written on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.note": key });
+    chat();
+    select(STRIPE);
+    expect(screen.getByRole("button", { name: /^Note/ }).textContent).toBe(`Note${keyText(key, false)}`);
+    pressKey("Q", document.body, { mac: false });
+    expect(screen.queryByRole("textbox", { name: "Your note" })).toBeNull();
+    pressKey(key, document.body, { mac: false });
+    expect(document.activeElement).toBe(field());
+  });
+
   it("is attached to the message, which you go on writing, and goes with it", () => {
     const { send } = chat();
     add(STRIPE, "Good.");

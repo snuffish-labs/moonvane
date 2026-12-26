@@ -9,7 +9,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -24,6 +24,9 @@ import { LEFT_QUEUE } from "../../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../../src/shared/forecast.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 const NOW = new Date(2026, 11, 23, 9, 32).getTime();
 const MINUTE = 60_000;
@@ -478,6 +481,17 @@ describe("a coordinator that stopped", () => {
     expect(startAgain).toHaveBeenCalledTimes(2);
   });
 
+  it.each(NEW_KEYS)("starts again on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.restart": key });
+    const { startAgain } = chat([woken(0, broke), claude("a", text(ERROR))], { self: failed });
+    const start = within(band() as HTMLElement).getByRole("button", { name: /^Start it again/ });
+    expect(start.textContent).toBe(`Start it again${keyText(key, false)}`);
+    pressKey("R", document.body, { mac: false });
+    expect(startAgain).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(startAgain).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [1, "Your session keeps running, and nothing is watching it. Cards still reach Needs you. "],
     [0, ""],
@@ -532,6 +546,17 @@ describe("a coordinator whose session stopped", () => {
     move([filter(), upgrade]);
     expect(state()).toContain("Asleep");
     expect(screen.queryByRole("button", { name: /^Start it again/ })).toBeNull();
+  });
+
+  it.each(NEW_KEYS)("starts that one again on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.restart": key });
+    const { startAgain } = chat([woken(0), claude("a", text("Fine."))], { sessions: both });
+    const start = screen.getByRole("button", { name: /^Start it again/ });
+    expect(start.textContent).toBe(`Start it again${keyText(key, false)}`);
+    pressKey("R", document.body, { mac: false });
+    expect(startAgain).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(startAgain).toHaveBeenCalledOnce();
   });
 
   it("puts a card that waits first", () => {
@@ -607,6 +632,16 @@ describe("a coordinator whose session asks in its chat", () => {
     fireEvent.click(button(/^Make it a rule/) as HTMLElement);
     expect(onDraft).toHaveBeenCalledTimes(3);
     expect(drafts.of("co").drafts.map((d) => d.text)).toEqual(["Add a small dependency"]);
+  });
+
+  it.each(NEW_KEYS)("makes it a rule on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "coordinator.makeRule": key });
+    const { onDraft } = chat(said, { sessions: [report()] });
+    expect(button(/^Make it a rule/)?.textContent).toBe(`Make it a rule${keyText(key, false)}`);
+    pressKey("Shift+R", document.body, { mac: false });
+    expect(onDraft).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(onDraft).toHaveBeenCalledOnce();
   });
 
   it("begins that draft empty where it suggested nothing", () => {
@@ -721,6 +756,17 @@ describe("a coordinator whose sessions the 5-hour window holds back", () => {
     expect(onRaise).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "L", shiftKey: true });
     expect(onRaise).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(NEW_KEYS)("raises it on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "coordinator.raiseShare": key });
+    const onRaise = vi.fn(async () => undefined);
+    chat(messages, { sessions: [filter(), queued], limits: paused, onRaise });
+    expect(raiseButton()?.textContent).toBe(`Raise for today${keyText(key, false)}`);
+    pressKey("Shift+L", document.body, { mac: false });
+    expect(onRaise).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(onRaise).toHaveBeenCalledOnce();
   });
 
   it("says why it couldn't be raised", async () => {
@@ -978,6 +1024,34 @@ describe("what a coordinator decided without you", () => {
     expect(takeBack).toHaveBeenCalledTimes(3);
   });
 
+  it.each(NEW_KEYS)("is taken back on its changed key alone, %s, which the newest one's button shows", (key) => {
+    bindKeys({ "coordinator.takeBack": key });
+    const { takeBack } = chat(deciding("a", "d1", "d2"), { decided: [one, two] });
+    expect(within(lines()[1] as HTMLElement).getByRole("button", { name: /^Take back/ }).textContent).toBe(
+      `Take back${keyText(key, false)}`,
+    );
+    pressKey("U", document.body, { mac: false });
+    expect(takeBack).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a key that moves in the sidebar to a row there", () => {
+    const { takeBack } = chat(deciding("a", "d1"), { decided: [one] });
+    const list = document.body.appendChild(document.createElement("nav"));
+    onTestFinished(() => list.remove());
+    list.dataset.navList = "button";
+    const row = list.appendChild(document.createElement("button"));
+    for (const key of ["J", "Shift+G"]) {
+      bindKeys({ "coordinator.takeBack": key });
+      pressKey(key, row, { mac: false });
+      expect(takeBack, key).not.toHaveBeenCalled();
+    }
+    bindKeys({ "coordinator.takeBack": "Mod+J" });
+    pressKey("Mod+J", row, { mac: false });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
   describe("while its session works on it", () => {
     const at = NOW - 2 * MINUTE;
     const works = snap("2", { ...upgrade.info, activeAt: at }, { ring: "working", status: "Working" });
@@ -1015,6 +1089,17 @@ describe("what a coordinator decided without you", () => {
       press(key);
       expect(takeBack.mock.calls).toEqual([["d1", { since: at, end }]]);
       expect(box()).toBeNull();
+    });
+
+    it.each(NEW_KEYS)("lets its turn end on its changed key alone, %s, which the button shows", async (key) => {
+      bindKeys({ "coordinator.takeBackLater": key });
+      const { takeBack } = await asking();
+      const later = screen.getByRole("button", { name: /^Let it end its turn/ });
+      expect(later.textContent).toBe(`Let it end its turn${keyText(key, false)}`);
+      press("e");
+      expect(takeBack).not.toHaveBeenCalled();
+      pressKey(key, document.body, { mac: false });
+      expect(takeBack.mock.calls).toEqual([["d1", { since: at, end: "finish" }]]);
     });
 
     it("takes nothing back on Esc", async () => {

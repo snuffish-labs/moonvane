@@ -25,7 +25,7 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { modKey, pressed, typing, windowKey } from "../keys.js";
+import { modKey, pressed, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
@@ -253,10 +253,9 @@ interface WindowProps {
 const inDialog = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="dialog"]') !== null;
 const underDialog = (target: EventTarget | null) => inDialog(target) || sheetOpen();
-const skipsBackspace = (e: KeyboardEvent) => e.repeat || typing(e.target);
 // The palette's key still opens it once focus has left an open sheet; other shortcuts wait for it to close.
-const skipsKey = (e: KeyboardEvent, key: string | null, mac: boolean) =>
-  inDialog(e.target) || (sheetOpen() && !isKey(e, "window.palette", mac)) || (key === "backspace" && skipsBackspace(e));
+const skipsKey = (e: KeyboardEvent, mac: boolean) =>
+  inDialog(e.target) || (sheetOpen() && !isKey(e, "window.palette", mac));
 const onMainTab = (main: HTMLElement | null) => {
   const active = document.activeElement;
   return active instanceof Element && main?.contains(active) === true && active.closest('[role="tab"]') !== null;
@@ -307,22 +306,34 @@ type KeyProps = OnShown &
     onSidebar: () => void;
   };
 
-const blockedSessionKey = (key: string, p: KeyProps) =>
-  (p.pull && key !== "d" && key !== "backspace") ||
-  (p.coordinator && (key === "⇧r" || key === "⇧h")) ||
-  (p.queued && key === "d");
+/** The shortcuts that act on the selected session. */
+const SESSION_KEYS = [
+  "session.review",
+  "session.rename",
+  "session.done",
+  "session.archive",
+  "session.handoff",
+] as const satisfies readonly ShortcutId[];
+type SessionKey = (typeof SESSION_KEYS)[number];
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
-function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
-  if (p.session === null) return key === "backspace" && p.onRemoveCloud ? p.onRemoveCloud : undefined;
-  if (blockedSessionKey(key, p)) return undefined;
-  // There it asks for re-review.
-  if (key === "⇧r") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
-  if (key === "r") return p.onRename;
-  if (key === "d") return p.onMarkDone;
-  if (key === "backspace") return p.onArchive;
-  if (key === "⇧h") return p.onHandOff;
-  return undefined;
+const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
+  (p.pull && id !== "session.done" && id !== "session.archive") ||
+  (p.coordinator && (id === "session.review" || id === "session.handoff")) ||
+  (p.queued && id === "session.done");
+
+/** What one of them does; undefined when it can't act on what is selected. */
+function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
+  if (p.session === null) return id === "session.archive" && p.onRemoveCloud ? p.onRemoveCloud : undefined;
+  if (blockedSessionKey(id, p)) return undefined;
+  // There the key asks for re-review.
+  if (id === "session.review") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
+  const acts = {
+    "session.rename": p.onRename,
+    "session.done": p.onMarkDone,
+    "session.archive": p.onArchive,
+    "session.handoff": p.onHandOff,
+  };
+  return acts[id];
 }
 
 /** What each of the window's own shortcuts does. */
@@ -356,11 +367,14 @@ function workspaceAct(digit: string | null, p: KeyProps): (() => void) | undefin
   return row && (() => p.onPick(row.focus.id));
 }
 
-/** What a press does in the window; `key` is what `windowKey` makes of it. */
-function keyAction(e: KeyboardEvent, key: string | null, mac: boolean, p: KeyProps): (() => void) | undefined {
+/** What a press does in the window. */
+function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | undefined {
   const id = windowShortcut(e, mac);
   if (id) return () => WINDOW_ACTS[id](p);
-  return workspaceAct(key, p) ?? (key === null ? undefined : sessionKey(key, p));
+  const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
+  if (!own) return workspaceAct(windowKey(e, mac), p);
+  // Held down, it would go on to archive the session shown next.
+  return own === "session.archive" && e.repeat ? undefined : sessionAct(own, p);
 }
 
 type LeaderProps = KeyProps &
@@ -378,7 +392,7 @@ const SPACE_ACTS = {
   "space.history": WINDOW_ACTS["window.history"],
   "space.home": WINDOW_ACTS["window.home"],
   "space.newSession": WINDOW_ACTS["window.newSession"],
-  "space.review": (p) => sessionKey("⇧r", p)?.(),
+  "space.review": (p) => sessionAct("session.review", p)?.(),
   "space.subagents": (p) => {
     if (p.session !== null && !p.pull && !p.coordinator) window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   },
@@ -1106,10 +1120,8 @@ export function Window(props: WindowProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, keys.current, vim)) return;
-      const key = windowKey(e, mac);
-      // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and once while held.
-      if (skipsKey(e, key, mac)) return;
-      const act = keyAction(e, key, mac, {
+      if (skipsKey(e, mac)) return;
+      const act = keyAction(e, mac, {
         pull,
         coordinator,
         queued,
@@ -1160,13 +1172,13 @@ export function Window(props: WindowProps) {
     onSidebar,
     vim,
   ]);
-  // The row menu's keys for the shown session: ⌥⌘N, a session in its folder, and ⇧⌘E Back to CLI, which ends it here, so
-  // never from under a sheet or on a coordinator.
+  // The row menu's keys for the shown session: a session in its folder, and Back to CLI, which ends it here, so never from
+  // under a sheet or on a coordinator.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (underDialog(e.target)) return;
       // Held down, it would go on to end the session shown next.
-      const back = windowKey(e, mac) === "⇧e" && !e.repeat && !coordinator;
+      const back = isKey(e, "session.terminal", mac) && !e.repeat && !coordinator;
       if (!(back || isKey(e, "window.sessionHere", mac)) || !ordinary || session === null) return;
       e.preventDefault();
       if (back) rowActions.backToCli(session);

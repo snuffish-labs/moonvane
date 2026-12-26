@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import type { ShortcutId } from "../shared/default-keys.js";
 import { layerOpen } from "../ui/sheet-open.js";
-import { pressed, typing, windowKey } from "./keys.js";
+import { isKey } from "./bound-keys.js";
+import { isMac, pressed, typing, windowKey } from "./keys.js";
 
 /** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
 export const UNREAD_MS = 500;
@@ -8,32 +10,44 @@ export const UNREAD_MS = 500;
 /** On these ↵ is theirs: it presses, picks or types. */
 const TAKES_ENTER = "button, a, input, label, summary";
 
-/** In a list j and k walk its rows (`focus.ts`). */
+/** In a list j and k walk its rows, and gg and G go to its ends (`focus.ts`). */
 const walks = (key: string, target: EventTarget | null) =>
-  (key === "j" || key === "k") && target instanceof Element && target.closest("[data-nav-list]") !== null;
+  ["j", "k", "g", "G"].includes(key) && target instanceof Element && target.closest("[data-nav-list]") !== null;
 
-/** A single key, such as R or ↵, anywhere in the window but in a text field or under a sheet, while `on`. */
 /** Whether a press is `key`, `⇧R` with Shift, and no other modifier. */
 function isSingle(e: KeyboardEvent, key: string): boolean {
   const shift = key.startsWith("⇧");
   return pressed(e, shift ? key.slice(1) : key) && e.shiftKey === shift && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
-/** A single key, such as R, ⇧R or ↵, anywhere in the window but in a text field or under a sheet or menu, while `on`. */
-export function useSingleKey(on: boolean, key: string, onPress: () => void) {
+/** Hears a press that `is` says is its own, anywhere in the window but in a text field or under a sheet or menu. */
+function usePress(on: boolean, is: (e: KeyboardEvent) => boolean, onPress: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isSingle(e, key)) return;
-      if (e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
-      if (walks(key, e.target)) return;
-      if (key === "Enter" && e.target instanceof Element && e.target.closest(TAKES_ENTER)) return;
+      if (!is(e) || e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
       e.preventDefault();
       onPress();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [on, key, onPress]);
+  }, [on, is, onPress]);
+}
+
+/** A single key, such as R, ⇧R or ↵, while `on`. */
+export function useSingleKey(on: boolean, key: string, onPress: () => void) {
+  const is = (e: KeyboardEvent) =>
+    isSingle(e, key) &&
+    !walks(key, e.target) &&
+    !(key === "Enter" && e.target instanceof Element && e.target.closest(TAKES_ENTER));
+  usePress(on, is, onPress);
+}
+
+/** A shortcut that can change, on the key it is bound to, while `on`. */
+export function useShortcut(on: boolean, id: ShortcutId, onPress: () => void, mac = isMac()) {
+  // A list the focus is in comes first.
+  const moves = (e: KeyboardEvent) => walks(e.key, e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
+  usePress(on, (e) => isKey(e, id, mac) && !moves(e), onPress);
 }
 
 /**

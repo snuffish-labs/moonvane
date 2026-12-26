@@ -12,11 +12,11 @@ import { cloudEnded, cloudSaid, pushedSince, saidOnBranch } from "../../shared/c
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey } from "../keys.js";
 import "../chat/ended.css";
 import "../chat/receipt.css";
 import { cloudHeadline } from "./headline.js";
@@ -360,6 +360,7 @@ function PushedActions(props: ListedProps) {
   const over = ended !== null || said === "done";
   const merged = ended?.how === "merged";
   const gets = getsOf(props);
+  const chips = useKeys();
   return (
     <>
       <div className="kd-under-actions">
@@ -369,7 +370,7 @@ function PushedActions(props: ListedProps) {
           </Button>
         )}
         {onReview && (
-          <Button variant={over ? "primary" : "secondary"} kbd={modKey(isMac(), "R", true)} onClick={onReview}>
+          <Button variant={over ? "primary" : "secondary"} kbd={chips("session.review")} onClick={onReview}>
             Review
           </Button>
         )}

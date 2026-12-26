@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { modKey, windowKey } from "../keys.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { modKey } from "../keys.js";
 import { useMarked } from "./commented.js";
 import {
   type DraftComment,
@@ -171,7 +172,7 @@ function CommentText({ text, before, note }: { text: string; before: string[] | 
   );
 }
 
-/** Writing one comment: ⌘↵ adds it as a draft, ⌘G puts the picked lines in a suggested change, Escape drops it. */
+/** Writing one comment: ⌘↵ adds it as a draft, `review.suggest` puts the picked lines in a suggested change, Escape drops it. */
 function CommentBox({
   spot,
   picked,
@@ -187,6 +188,7 @@ function CommentBox({
   onAdd: (d: DraftComment) => void;
   onCancel: () => void;
 }) {
+  const chips = useKeys(mac);
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const suggested = suggestionOf(text);
@@ -222,7 +224,7 @@ function CommentBox({
           e.preventDefault();
           add();
         }
-        if (windowKey(e.nativeEvent, mac) === "g" && !spot.removed) {
+        if (isKey(e.nativeEvent, "review.suggest", mac) && !spot.removed) {
           e.preventDefault();
           suggest();
         }
@@ -245,7 +247,7 @@ function CommentBox({
           Add to my review
         </Button>
         {!spot.removed && (
-          <Button variant="secondary" kbd={modKey(mac, "G")} disabled={!picked} onClick={suggest}>
+          <Button variant="secondary" kbd={chips("review.suggest")} disabled={!picked} onClick={suggest}>
             Suggestion
           </Button>
         )}

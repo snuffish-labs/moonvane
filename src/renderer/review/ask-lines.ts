@@ -3,6 +3,7 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { type DraftComment, lastLine, type Spot } from "./comments.js";
 
@@ -70,9 +71,9 @@ export function useAskLines(props: {
       setAt(lines);
       write(true);
     },
-    /** C in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
+    /** Its key in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
     onKey: (e: KeyboardEvent): boolean => {
-      if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+      if (!isKey(e.nativeEvent, "pull.commentAnswer") || typing(e.target)) return false;
       const under = (e.target as Element).closest(".kd-ask-under");
       if (!under) return false;
       e.preventDefault();

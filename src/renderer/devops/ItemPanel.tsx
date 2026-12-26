@@ -20,6 +20,7 @@ import {
 } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { isKey } from "../bound-keys.js";
 import { Chevron } from "../list/ListGroup.js";
 import { useRestFocus } from "../list/rest-focus.js";
 import { keyOf, sprintOf } from "./groups.js";
@@ -27,7 +28,7 @@ import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, ReadPicture, RichText } from "./item/RichText.js";
 import { Asked, useAsked } from "./item/WaitsHere.js";
 import { CriterionRing, Near, type OpenItem, Person, ReadOnly, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
-import { isOurs } from "./ours.js";
+import { pressedIn } from "./ours.js";
 import { threadKey } from "./place.js";
 import { ItemMark, StartButton } from "./with-claude.js";
 import "./item-panel.css";
@@ -173,17 +174,17 @@ function Who({ item }: { item: WorkItemDetails }) {
 }
 
 /** Whether a key is for the item beside the list: one of the view's own, pressed on its row or with the focus nowhere. */
-const forPicked = (e: KeyboardEvent, view: HTMLElement | null) => !e.repeat && isOurs(e, view);
+const forPicked = (e: KeyboardEvent, view: HTMLElement | null) => !e.repeat && pressedIn(e, view);
 
-/** M opens the panel's own Move, and X says Not now to the comment that waits. The list's own keys come first. */
-function useKeys(root: Beside["root"], panel: RefObject<HTMLElement | null>, notNow: (() => void) | null) {
-  const x = useRef(notNow);
-  x.current = notNow;
+/** Opens the panel's own Move, and says Not now to the comment that waits. The list's own keys come first. */
+function usePanelKeys(root: Beside["root"], panel: RefObject<HTMLElement | null>, notNow: (() => void) | null) {
+  const aside = useRef(notNow);
+  aside.current = notNow;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!forPicked(e, root.current)) return;
-      if (e.key === "m") panel.current?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
-      else if (e.key === "x" && x.current) x.current();
+      if (isKey(e, "devops.move")) panel.current?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
+      else if (isKey(e, "devops.notNow") && aside.current) aside.current();
       else return;
       e.preventDefault();
     };
@@ -214,7 +215,7 @@ export function ItemPanel(props: {
   const { waits, asked, answers, notNow, drafted } = useAsked(beside.threadOf(key), drafting.draft, beside.onSetAside);
   const panel = useRef<HTMLElement>(null);
   const onMouseDown = useRestFocus(onRest);
-  useKeys(root, panel, notNow);
+  usePanelKeys(root, panel, notNow);
   const openRelated = (next: OpenItem) => (keyOf(next) === keyOf(item) ? onOpen(next) : onOpen(item, next));
   return (
     <ReadPicture value={readPicture}>

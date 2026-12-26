@@ -1,5 +1,6 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { isKey, useKeys } from "../../renderer/bound-keys.js";
 import { layerOpen } from "../sheet-open.js";
 import { Button } from "./Button.js";
 import { type Band, BandHead } from "./Card.js";
@@ -30,8 +31,8 @@ interface QuestionCardProps {
   /** Needs you opens the card's session (↵); without it there is no Open. */
   onOpen?: () => void;
   /**
-   * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), ⇧R the recommended one,
-   * ⌘↵ answers. Off in the chat, where the message box takes the keys.
+   * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), a key of the key map the
+   * recommended one, ⌘↵ answers. Off in the chat, where the message box takes the keys.
    */
   keys?: boolean;
   band?: Band | undefined;
@@ -46,19 +47,20 @@ const typing = (target: EventTarget | null) =>
     ? !/^(radio|checkbox)$/.test(target.type)
     : target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName));
 
-/** What a key does to the card in Needs you: pick an option (alone for ⇧R), answer, or nothing. */
+/** What a key does to the card in Needs you: pick an option (alone for the recommended one), answer, or nothing. */
 function keyAction(
   e: globalThis.KeyboardEvent,
   options: Option[],
   answer: string[],
+  mac: boolean | undefined,
 ): { label: string; alone: boolean } | "answer" | null {
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === "Enter" && mod) return answer.length > 0 ? "answer" : null;
-  if (mod || e.altKey) return null;
-  if (e.key === "R" && e.shiftKey) {
+  if (isKey(e, "question.recommended", mac)) {
     const best = recommended(options);
     return best ? { label: best.label, alone: true } : null;
   }
+  if (mod || e.altKey) return null;
   const digit = /^[1-9]$/.test(e.key) ? options[Number(e.key) - 1] : undefined;
   return digit ? { label: digit.label, alone: false } : null;
 }
@@ -93,6 +95,7 @@ export function QuestionCard({
   const [own, setOwn] = useState("");
   const name = useId();
   const box = useRef<HTMLFieldSetElement>(null);
+  const chips = useKeys(mac);
   // The window's keys read the latest picks without listening again on each one.
   const latest = useRef({ options, multiSelect, onAnswer, answer: [] as string[] });
 
@@ -103,7 +106,7 @@ export function QuestionCard({
       // ⌘↵ answers.
       if (e.repeat || e.defaultPrevented || typing(e.target) || layerOpen()) return;
       const { options: opts, multiSelect: many, onAnswer: send, answer: now } = latest.current;
-      const act = keyAction(e, opts, now);
+      const act = keyAction(e, opts, now, mac);
       const inside = e.target instanceof Node && box.current?.contains(e.target);
       if (!act || (act === "answer" && inside)) return;
       e.preventDefault();
@@ -112,7 +115,7 @@ export function QuestionCard({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keys, answered]);
+  }, [keys, answered, mac]);
 
   if (answered !== undefined) {
     return (
@@ -200,7 +203,7 @@ export function QuestionCard({
           </Button>
         )}
         {onSkip && (
-          <Button variant="secondary" {...(keys ? { kbd: "S" } : {})} onClick={onSkip}>
+          <Button variant="secondary" {...(keys ? { kbd: chips("queue.skip") } : {})} onClick={onSkip}>
             Skip
           </Button>
         )}

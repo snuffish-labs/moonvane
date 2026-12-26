@@ -3,10 +3,11 @@ import type { FileDiff } from "@moonvane/core";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { fuzzyMatch } from "../fuzzy.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
-import { isMac, modKey, typing, windowKey } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 import type { Place } from "../review/Diffs.js";
 import { gapsOf } from "../review/gaps.js";
 import { isGenerated } from "../review/generated.js";
@@ -207,7 +208,7 @@ function useSymbols(on: boolean, files: readonly FileDiff[], lines: (blob: strin
 }
 
 /**
- * The review's go-to palette: ⌘P (Ctrl+P off the Mac) opens it from anywhere in the window but a text field or a sheet.
+ * The review's go-to palette: its key opens it from anywhere in the window but a text field or a sheet.
  * `show` brings a place's diffs up; once Files draws them, `go` brings the place into view.
  */
 export function useGoTo(props: {
@@ -224,7 +225,7 @@ export function useGoTo(props: {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (windowKey(e, isMac()) !== "p" || typing(e.target)) return;
+      if (!isKey(e, "pull.goTo") || typing(e.target)) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
       e.preventDefault();
       setOpen(true);
@@ -304,6 +305,7 @@ export function GoTo(props: {
   useActiveInView(picked && idOf(picked), rows.map((r) => r.id).join("\n"));
   const moved = usePointerMoved();
   const mac = isMac();
+  const chips = useKeys(mac);
   const enter = (keep: boolean) => {
     if (picked) go(picked.place, keep);
     else if (found.reading) setEarly({ keep });
@@ -350,7 +352,7 @@ export function GoTo(props: {
             onKeyDown={onKeyDown}
           />
           <span className="kd-palette-hint">
-            <Kbd keys={modKey(mac, "P")} />
+            <Kbd keys={chips("pull.goTo")} />
           </span>
         </div>
         {forSymbols &&

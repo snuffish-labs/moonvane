@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import type { Spot } from "./comments.js";
 import { selectedRange } from "./range.js";
 
@@ -23,7 +24,7 @@ function placeOf(diffs: HTMLElement, button: { width: number; height: number }):
   return { left, top: y - pane.top + diffs.scrollTop };
 }
 
-/** Comment (C) beside the code selected in the diffs it stands in, once the mouse lets the selection go (RX20). */
+/** Comment beside the code selected in the diffs it stands in, once the mouse lets the selection go (RX20). */
 export function SelectionComment({ onWrite }: { onWrite: (spot: Spot) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
@@ -77,7 +78,12 @@ export function SelectionComment({ onWrite }: { onWrite: (spot: Spot) => void })
   return (
     // Laid out unseen while nothing is selected, so its size is known when it is placed.
     <div ref={host} className="kd-review-selection" style={place ?? { top: 0, left: 0, visibility: "hidden" }}>
-      <Button variant="secondary" kbd="C" onMouseDown={(e) => e.preventDefault()} onClick={write}>
+      <Button
+        variant="secondary"
+        kbd={useKeys()("review.comment")}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={write}
+      >
         Comment
       </Button>
     </div>

@@ -5,6 +5,7 @@ import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { createContext, type KeyboardEvent, type ReactNode, useContext } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionEntry } from "../window/Window.js";
 import { sessionFor } from "./groups.js";
 
@@ -34,22 +35,22 @@ export function useStart() {
   };
 }
 
-/** S on a row. */
+/** The key that starts a session, on a row. */
 export function useStartKey() {
   const start = useStart();
   return (item: WorkItemKey) => (e: KeyboardEvent) => {
-    if (e.key !== "s" || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.repeat || e.defaultPrevented || !isKey(e.nativeEvent, "devops.start")) return;
     e.preventDefault();
     start(item);
   };
 }
 
-/** The item page's first button, which does what S does. */
+/** The item page's first button, which does what the key does. */
 export function StartButton({ item }: { item: WorkItemKey }) {
   const start = useStart();
   const open = sessionFor(item, useClaude().sessions);
   return (
-    <Button variant="primary" kbd="S" onClick={() => start(item)}>
+    <Button variant="primary" kbd={useKeys()("devops.start")} onClick={() => start(item)}>
       {open ? "Go to the session" : "Start with Claude"}
     </Button>
   );

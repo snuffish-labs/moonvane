@@ -2,6 +2,7 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type RefObject, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useKeys } from "../bound-keys.js";
 import { kept } from "./filter.js";
 import { isGenerated } from "./generated.js";
 import "./file-filter.css";
@@ -26,13 +27,11 @@ const inList = (el: Element, selector: string) =>
 export function FileFilter(props: {
   filter: Filter;
   files: FileDiff[];
-  /** The key that brings the focus here, on its chip. */
-  kbd: string;
   /** ↵: go to the first file shown. */
   onEnter: () => void;
   box?: RefObject<HTMLInputElement | null>;
 }) {
-  const { filter, files, kbd, onEnter, box } = props;
+  const { filter, files, onEnter, box } = props;
   // As over the list, the generated files aren't in the count.
   const count = (list: FileDiff[]) => list.filter((f) => !isGenerated(f)).length;
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -67,7 +66,7 @@ export function FileFilter(props: {
       <span className="kd-tree-count" aria-live="polite">
         {filter.query !== "" && `${count(filter.matches)} of ${count(files)}`}
       </span>
-      <Kbd keys={kbd} />
+      <Kbd keys={useKeys()("review.filter")} />
     </label>
   );
 }

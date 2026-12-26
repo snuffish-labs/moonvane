@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { layerOpen } from "../../ui/sheet-open.js";
 import { UNREAD_MS } from "../answer-key.js";
+import { isKey } from "../bound-keys.js";
 import { pressed, typing } from "../keys.js";
 
-/** What each key of a question does. */
-export type AskActs = Partial<Record<"Enter" | "e" | "i" | "o" | "Escape", () => void>>;
+const FIXED = ["Enter", "i", "o", "Escape"] as const;
+const SHORTCUTS = ["session.archiveLater", "coordinator.takeBackLater"] as const;
+
+/** What each key of a question does, by the key itself or by the shortcut that can change. */
+export type AskActs = Partial<Record<(typeof FIXED)[number] | (typeof SHORTCUTS)[number], () => void>>;
+
+const isPlain = (e: KeyboardEvent) => !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+
+const askedBy = (e: KeyboardEvent, acts: AskActs) =>
+  SHORTCUTS.find((id) => acts[id] && isKey(e, id)) ??
+  (isPlain(e) ? FIXED.find((key) => acts[key] && pressed(e, key)) : undefined);
 
 /**
  * The keys of a question in the chat's column, while `on`: before any other of the window's, as a card or a full pane may have the same
@@ -17,8 +27,8 @@ export function useAskKeys(on: boolean, acts: AskActs) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      const key = (["Enter", "e", "i", "o", "Escape"] as const).find((k) => latest.current[k] && pressed(e, k));
-      if (!key || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen()) return;
+      const key = askedBy(e, latest.current);
+      if (!key || typing(e.target) || layerOpen()) return;
       // On a button ↵ presses that one.
       if (key === "Enter" && e.target instanceof Element && e.target.closest("button, a")) return;
       e.preventDefault();

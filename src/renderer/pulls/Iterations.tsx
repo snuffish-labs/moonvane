@@ -3,6 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
@@ -79,7 +80,7 @@ const whatOf = (p: PullIteration) =>
 /**
  * The Iterations tab of a pull request's review (board PRD-Iterations, plan M3 IT2): its pushes newest first with the
  * two compared, FROM and TO, beside the picked push: its commits, and for TO the files changed since FROM and the
- * threads on them. J and K move, F and T set FROM and TO, ↵ opens FROM → TO in Files, A all the changes.
+ * threads on them. J and K move, F and T set FROM and TO, ↵ opens FROM → TO in Files, and `pull.everyChange` all the changes.
  */
 export function IterationsTab(props: {
   pushes: PullIteration[];
@@ -96,6 +97,7 @@ export function IterationsTab(props: {
   wrap?: boolean;
 }) {
   const { pushes, target, now, threads, changes, onOpen, pushRead, wrap = false } = props;
+  const chips = useKeys();
   const [range, setRange] = useState(() => startRange(pushes));
   const reading = usePushRead(pushRead, upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
@@ -142,7 +144,6 @@ export function IterationsTab(props: {
     f: () => range && picked < range.to && setRange({ ...range, from: picked }),
     t: () => range && picked > range.from && setRange({ ...range, to: picked }),
     enter: () => onOpen(range),
-    a: () => onOpen(null),
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (
@@ -156,19 +157,12 @@ export function IterationsTab(props: {
       return;
     const target = e.target as Element;
     const key = e.key.toLowerCase();
-    const act = keys[key];
+    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    const every = isKey(e.nativeEvent, "pull.everyChange");
+    const act = every ? () => onOpen(null) : plain ? keys[key] : undefined;
     // Push rows are buttons, so clicking one focuses it: only skip shortcuts while typing, and keep Enter for action
     // buttons and links outside the push list.
-    if (
-      !act ||
-      typing(e.target) ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.altKey ||
-      e.shiftKey ||
-      (key === "enter" && target.closest("a, button:not(.kd-pushes-row)"))
-    )
-      return;
+    if (!act || typing(e.target) || (key === "enter" && target.closest("a, button:not(.kd-pushes-row)"))) return;
     act();
     e.preventDefault();
     e.stopPropagation();
@@ -255,7 +249,7 @@ export function IterationsTab(props: {
               <Button variant="primary" kbd="↵" onClick={() => onOpen(range)}>
                 Open in Files
               </Button>
-              <Button variant="quiet" kbd="A" onClick={() => onOpen(null)}>
+              <Button variant="quiet" kbd={chips("pull.everyChange")} onClick={() => onOpen(null)}>
                 All changes
               </Button>
             </span>
