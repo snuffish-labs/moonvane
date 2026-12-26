@@ -25,10 +25,14 @@ export function PlanStrip(props: {
   onPane: () => void;
   /** While the session starts, the strip lies under the starting state's scrim and takes no clicks or focus. */
   starting: boolean;
+  /** True while Claude is paused in PreCompact waiting for Hand off or Compact (PL12). */
+  pausedCompact?: boolean;
 }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
-      {props.plan && <Where plan={props.plan} pane={props.pane} onPane={props.onPane} />}
+      {props.plan && (
+        <Where plan={props.plan} pane={props.pane} onPane={props.onPane} pausedCompact={props.pausedCompact === true} />
+      )}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
     </section>
   );
@@ -41,7 +45,17 @@ const MOST_RINGS = 12;
  * Where the session is in its plan, in one button that shows or hides the Plan pane, which lists the phases: the plan's
  * name, a ring per phase with this session's outlined, and `Phase 2/5 · Payment service`.
  */
-function Where({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: () => void }) {
+function Where({
+  plan,
+  pane,
+  onPane,
+  pausedCompact,
+}: {
+  plan: PlanView;
+  pane: boolean;
+  onPane: () => void;
+  pausedCompact: boolean;
+}) {
   const { phases, current } = plan;
   const name = phases.find((p) => p.number === current)?.name;
   const at = `Phase ${current}${phases.length > 0 ? `/${phases.length}` : ""}${name ? ` · ${name}` : ""}`;
@@ -68,7 +82,12 @@ function Where({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: 
         )}
         <span className="kd-plan-at">{at}</span>
       </button>
-      {plan.holdingHandoff === "queued" && (
+      {pausedCompact && (
+        <span className="kd-plan-holding" role="status" title="Paused before compact">
+          Paused before compact
+        </span>
+      )}
+      {!pausedCompact && plan.holdingHandoff === "queued" && (
         <span className="kd-plan-holding" role="status" title="Handoff waits for queued message">
           Handoff waits for queued message
         </span>
