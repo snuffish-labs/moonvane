@@ -428,7 +428,14 @@ describe("the file tree beside its boards", () => {
         return names;
       });
     const named = () => over.getByRole("button").allInnerTexts();
-    expect((await named()).length).toBeGreaterThan(1);
+    // Where half the list falls depends on the height of what is over it, so go on to a row with holders of its own.
+    await expect
+      .poll(async () => {
+        const names = await named();
+        if (names.length < 2) await list.evaluate((el) => el.scrollBy(0, 22));
+        return names.length;
+      })
+      .toBeGreaterThan(1);
     expect(await named()).toEqual(await holders());
     // In a short window the chapter gives way, and five rows stay.
     await page.setViewportSize({ width: 900, height: 600 });
