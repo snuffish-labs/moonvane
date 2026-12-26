@@ -140,6 +140,14 @@ describe("noticing what you use", () => {
     expect(used).toHaveBeenCalledWith("settings");
   });
 
+  it("notices a row of History once it is opened, not while it is only picked", () => {
+    const row = draw('<div class="kd-history-list"><button>Fix sheet height</button></div>', "button");
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(used).not.toHaveBeenCalled();
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    expect(used).toHaveBeenCalledWith("reopen-a-session");
+  });
+
   it("notices a setting picked with the arrows, which send no click", async () => {
     const row = '<div class="kd-settings-row"><span id="kd-row-undoWindow">Undo</span><select></select></div>';
     draw(row, "select").dispatchEvent(new Event("change", { bubbles: true }));
