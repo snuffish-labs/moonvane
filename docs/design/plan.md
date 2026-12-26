@@ -1589,7 +1589,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 
 The coordinator was used for real on 2026-12-26, with real Claude sessions, and these are the gaps the tests don't cover.
 Tracked in [#1771](https://github.com/snuffish-labs/moonvane/issues/1771). Snuffish picked
-the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
+the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 
 - ✓ **CT1.** Take back and a session that is already working on the message
   ([#1772](https://github.com/snuffish-labs/moonvane/issues/1772)).
@@ -1632,6 +1632,9 @@ the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
 
 - ✓ **CT14.** Small things in the coordinator's words
   ([#1785](https://github.com/snuffish-labs/moonvane/issues/1785)).
+
+- ✓ **CT15.** Archiving a session in the middle of a turn asks first
+  ([#1798](https://github.com/snuffish-labs/moonvane/issues/1798)).
 
 ## WL · The workspaces list
 

@@ -221,7 +221,8 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const did = (turn: Turn, newest: boolean) => {
     const made = decidedIn(turn.rest, own);
     if (made.length === 0) return newest ? forecast(turn) : null;
-    const keys = chat.visible && newest;
+    // What Archive asks has the keys before what stands here.
+    const keys = chat.visible && newest && !chat.onKeep;
     return (
       <Decided
         decided={made}
@@ -230,7 +231,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
         // ↵ replies to a session that asks, and else opens the one that stopped, where there is one.
         keys={{ takeBack: keys, open: keys && !asked && !question && (stopped.ended !== undefined || !again) }}
         asked={made.some((d) => d.id === asked?.decision) ? asked : null}
-        visible={chat.visible}
+        visible={chat.visible && !chat.onKeep}
         onTakeBack={takeBack}
         onKeep={keep}
         onOpen={onOpen}

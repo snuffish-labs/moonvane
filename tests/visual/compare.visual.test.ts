@@ -1099,6 +1099,34 @@ async function askedByDateFilter(p: Page) {
   await p.clock.fastForward("02:00");
 }
 
+/** Opens #4211 Date filter, 17 minutes into its brief. */
+async function openDateFilter(p: Page) {
+  // A coordinator's sessions have no number of their own: the row under the coordinator's opens it.
+  await p
+    .locator(".kd-sidebar")
+    .getByRole("button", { name: /^#4211 Date filter/ })
+    .click();
+  await p.mouse.move(0, 0);
+  await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+  // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+  await p.clock.fastForward("17:02");
+  await p.getByText("Working · 17m").first().waitFor();
+}
+
+/** ⌘⌫ on that session. */
+async function archiveDateFilter(p: Page) {
+  await openDateFilter(p);
+  await p.keyboard.press("Meta+Backspace");
+  await p.getByText("Claude is working on this.").waitFor();
+}
+
+/** Its files so far aren't committed. */
+function dateFilterAtWork(): BridgeData {
+  const data = briefedSessions();
+  const left = { activeAt: clockAt(8, 41), workLeft: { files: 3, commits: 0 } };
+  return { ...data, sessions: data.sessions.map((s) => (s.link === "9f2c41d7" ? { ...s, ...left } : s)) };
+}
+
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
@@ -1423,19 +1451,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CO-session",
     keys: [],
-    open: async (p) => {
-      // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4211 Date filter/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
-      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
-      await p.clock.fastForward("17:02");
-      await p.getByText("Working · 17m").first().waitFor();
-    },
+    open: openDateFilter,
     data: briefedSessions(),
+  },
+  {
+    board: "CO-archive-asks",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByText("Its turn has run for 17 min").waitFor();
+    },
+    data: dateFilterAtWork(),
+  },
+  {
+    board: "CO-archive-later",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByRole("button", { name: "Archive when its turn ends" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Archived when this turn ends.").waitFor();
+    },
+    data: dateFilterAtWork(),
   },
   {
     board: "CO-stopped",
