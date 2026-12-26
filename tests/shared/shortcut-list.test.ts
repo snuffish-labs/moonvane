@@ -28,8 +28,25 @@ describe("the list of shortcuts", () => {
       ["home.worktree", "Mod+L", "Session", "Focus the message box"],
       ["pull.zen", "Z", "Review", "Fold or open the change the focus is in"],
       ["pull.zen", "]", "Review", "Open the next or previous chapter in the file tree"],
-      ["pull.zen", "Shift+G", "Review", "Top or bottom of the file the focus is in"],
+      ["pull.nextSuggestion", "Shift+G", "Review", "Top or bottom of the file the focus is in"],
       ["space.zen", "W", "Space", "Pane keys"],
+      // Your own pull request stands over its session, whose keys go on.
+      ["ownPull.askAgain", "Mod+D", "Session", "Mark the session done, or not done"],
+      ["ownPull.reply", "Mod+Shift+H", "Session", "Hand off to a new session"],
+      ["ownPull.reply", "Mod+Shift+E", "Session", "Go on with the session in a terminal"],
+      // gg and G go to the ends of every list of a review.
+      ["pull.reply", "G", "Everywhere", "Go to the list's first or last row"],
+      ["pull.start", "Shift+G", "Everywhere", "Go to the list's first or last row"],
+      ["pull.everyChange", "G", "Everywhere", "Go to the list's first or last row"],
+      ["ownPull.reply", "Shift+G", "Everywhere", "Go to the list's first or last row"],
+      ["pull.commentAnswer", "]", "Review", "Open the next or previous chapter in the file tree"],
+      // The panel beside a list of DevOps answers a discussion too.
+      ["devops.draft", "U", "DevOps", "Write your stand-up, in My work"],
+      ["devops.reply", "T", "DevOps", "Have Claude suggest the tasks of an item that has none, in Sprint"],
+      ["devops.editDraft", "O", "DevOps", /^Open the log of the failed build/],
+      ["devops.notNow", "/", "DevOps", /^Go to the find field/],
+      ["devops.move", "/", "DevOps", /^Go to the find field/],
+      ["devops.start", "B", "DevOps", /^Move that item to the backlog/],
     ] as const) {
       expect(holderOf(id, key, DEFAULT_KEYS), `${id} on ${key}`).toEqual({
         tab,
@@ -42,6 +59,8 @@ describe("the list of shortcuts", () => {
     expect(holderOf("review.viewed", "S", DEFAULT_KEYS)).toBeNull();
     expect(holderOf("space.zen", "V", DEFAULT_KEYS)).toBeNull();
     expect(holderOf("window.palette", "Mod+Shift+K", DEFAULT_KEYS)).toBeNull();
+    // An item that waits for an answer is never one that nobody has touched for a month.
+    expect(holderOf("devops.reply", "Y", DEFAULT_KEYS)).toBeNull();
     // Both E and ⇧R stand in two tabs, as one shortcut.
     expect(holderOf("briefs.edit", "E", DEFAULT_KEYS)).toBeNull();
   });

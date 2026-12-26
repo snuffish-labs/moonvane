@@ -555,9 +555,9 @@ describe("Ask Claude about picked lines", () => {
     await within(await review(1)).findByRole("article", { name: "package.json" });
   };
   /** Asks and is answered, with the file Claude read. */
-  const answered = async () => {
+  const answered = async (over: Partial<InboxPull> = {}) => {
     const session = running();
-    await open({ claude: session.claude });
+    await open({ claude: session.claude, inbox: synced([{ ...pull(1), ...over }]) });
     askLines();
     ask("Why this name?");
     session.starts();
@@ -660,6 +660,18 @@ describe("Ask Claude about picked lines", () => {
       press(key);
       expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
     });
+  });
+
+  it("takes its changed key before Claude's suggestions, which have it in the review around it", async () => {
+    bindKeys({ "pull.commentAnswer": "A" });
+    const comment = { path: "package.json", line: 2, text: "Is this name free?" };
+    const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, walk: null };
+    await answered({ firstRead: { state: "read", read } });
+    const offered = () => screen.queryAllByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(offered()).toHaveLength(1);
+    act(() => pressKey("A", undefined, { mac: false }));
+    expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+    expect(offered()).toHaveLength(1);
   });
 
   it("lets a shortcut's key through from its box, and none that types", async () => {

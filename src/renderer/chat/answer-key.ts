@@ -10,9 +10,9 @@ export const UNREAD_MS = 500;
 /** On these ↵ is theirs: it presses, picks or types. */
 const TAKES_ENTER = "button, a, input, label, summary";
 
-/** In a list j and k walk its rows (`focus.ts`). */
+/** In a list j and k walk its rows, and gg and G go to its ends (`focus.ts`). */
 const walks = (key: string, target: EventTarget | null) =>
-  (key === "j" || key === "k") && target instanceof Element && target.closest("[data-nav-list]") !== null;
+  ["j", "k", "g", "G"].includes(key) && target instanceof Element && target.closest("[data-nav-list]") !== null;
 
 /** Whether a press is `key`, `⇧R` with Shift, and no other modifier. */
 function isSingle(e: KeyboardEvent, key: string): boolean {
@@ -45,7 +45,9 @@ export function useSingleKey(on: boolean, key: string, onPress: () => void) {
 
 /** A shortcut that can change, on the key it is bound to, while `on`. */
 export function useShortcut(on: boolean, id: ShortcutId, onPress: () => void, mac = isMac()) {
-  usePress(on, (e) => isKey(e, id, mac), onPress);
+  // A list the focus is in comes first.
+  const moves = (e: KeyboardEvent) => walks(e.key, e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
+  usePress(on, (e) => isKey(e, id, mac) && !moves(e), onPress);
 }
 
 /**

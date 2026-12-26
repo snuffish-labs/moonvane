@@ -905,9 +905,9 @@ export function PullReview({
       )}
     </>
   );
-  const onZenKey = zen.keys(
-    (e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e),
-  );
+  const onZenKey = zen.keys((e) => commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e));
+  // Esc lets a selection go before it leaves zen.
+  const onSuggestionKey = suggestions.keys((e) => letGo(e) || onZenKey(e));
   const chapterBlock = (
     <ChapterBlock
       {...{ chapters, files, reading: reading.reading, ticked: checks.ticked, onTick: checks.toggle }}
@@ -966,10 +966,8 @@ export function PullReview({
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(
-          suggestions.keys(
-            // Esc lets a selection go before it leaves zen.
-            (e) => letGo(e) || onZenKey(e),
-          ),
+          // The box under a line has the focus, so its key comes before those of the review around it.
+          (e) => askLines.onKey(e) || onSuggestionKey(e),
         ),
       )}
       onFocus={(e) => {

@@ -9,7 +9,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { UNREAD_MS } from "../../../src/renderer/chat/answer-key.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -1033,6 +1033,22 @@ describe("what a coordinator decided without you", () => {
     pressKey("U", document.body, { mac: false });
     expect(takeBack).not.toHaveBeenCalled();
     pressKey(key, document.body, { mac: false });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a key that moves in the sidebar to a row there", () => {
+    const { takeBack } = chat(deciding("a", "d1"), { decided: [one] });
+    const list = document.body.appendChild(document.createElement("nav"));
+    onTestFinished(() => list.remove());
+    list.dataset.navList = "button";
+    const row = list.appendChild(document.createElement("button"));
+    for (const key of ["J", "Shift+G"]) {
+      bindKeys({ "coordinator.takeBack": key });
+      pressKey(key, row, { mac: false });
+      expect(takeBack, key).not.toHaveBeenCalled();
+    }
+    bindKeys({ "coordinator.takeBack": "Mod+J" });
+    pressKey("Mod+J", row, { mac: false });
     expect(takeBack).toHaveBeenCalledOnce();
   });
 
