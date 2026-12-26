@@ -15,7 +15,7 @@ export const STARTING: FeatureGroup = {
         "Space: Start a session",
         "Space: Home",
       ],
-      commands: ["new"],
+      commands: ["new", "home"],
       line: ["new", "home"],
       views: ["home"],
       place: "home",

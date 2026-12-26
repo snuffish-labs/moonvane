@@ -17,7 +17,7 @@ import { modKey } from "../keys.js";
 import type { SessionSettings, SettingMsg } from "../session/types.js";
 
 const MODE_NAMES: Record<string, string> = {
-  default: "Ask",
+  default: "Ask first",
   acceptEdits: "Accept edits",
   plan: "Plan",
   auto: "Auto",
@@ -56,7 +56,7 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
 }
 
 /** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
-const OWN_MODE = "Your default mode";
+const OWN_MODE = "Default mode";
 
 /** The mode in words, unless there is none to say: Ask is the ordinary one, and a coordinator has none. */
 function modeWords({ mode, coordinator }: SessionSettings): string | null {
@@ -134,6 +134,18 @@ function Choice(props: {
   );
 }
 
+/** The model and effort choices for a session, keeping an effort the new model doesn't take visible. */
+function menuChoices(settings: SessionSettings, current: string | null) {
+  const models = [
+    { value: DEFAULT, label: "Default" },
+    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
+  ];
+  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
+  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
+    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
+  return { models, efforts };
+}
+
 export function SessionMenu(props: {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
@@ -176,16 +188,10 @@ export function SessionMenu(props: {
     setOpen(false);
     fn();
   };
-  const models = [
-    { value: DEFAULT, label: "Default" },
-    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
-  ];
-  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
-  // A model switch keeps the effort; one the new model doesn't take still shows, so the row says what is set.
-  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
-    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
-  // A coordinator changes no file, so it has no work to hand off and can't run a phase.
+  const { models, efforts } = menuChoices(settings, current);
+  // A coordinator changes no file, so it has no work to hand off and can't run a phase or go back to the CLI.
   const reads = settings.readOnly || settings.coordinator === true;
+  const canBackToCli = live && !settings.coordinator;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
@@ -256,7 +262,12 @@ export function SessionMenu(props: {
             {props.done ? "Mark not done" : "Mark done"}
           </Button>
           {!props.review && (
-            <Button variant="quiet" kbd={modKey(mac, "E", true)} disabled={!live} onClick={closing(props.onBackToCli)}>
+            <Button
+              variant="quiet"
+              kbd={modKey(mac, "E", true)}
+              disabled={!canBackToCli}
+              onClick={closing(props.onBackToCli)}
+            >
               Back to CLI
             </Button>
           )}
