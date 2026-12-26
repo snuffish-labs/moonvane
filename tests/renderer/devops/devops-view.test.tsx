@@ -800,6 +800,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
         kept={{}}
         onKeep={vi.fn()}
         unfolded={null}
+        linked={null}
         onUnfold={vi.fn()}
         onFix={vi.fn()}
         onLate={vi.fn()}

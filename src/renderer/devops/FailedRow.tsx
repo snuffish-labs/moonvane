@@ -6,6 +6,7 @@ import { CircleX } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { PullLink } from "../linked.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
 import { BuildLog, fixable, logUrl, whyOf } from "../needs-you/Build.js";
 import type { Failed } from "./groups.js";
@@ -56,9 +57,9 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
           {pipeline} in {repository}
         </p>
         {pull !== null && (
-          <a href={`https://dev.azure.com/${at.join("/")}`} target="_blank" rel="noreferrer">
-            Pull request !{pull} ↗
-          </a>
+          <PullLink pull={{ organization, id: pull }} url={`https://dev.azure.com/${at.join("/")}`}>
+            Pull request !{pull}
+          </PullLink>
         )}
       </div>
     </div>

@@ -89,14 +89,15 @@ export function standing(entries: NextPull[]): NextPull[] {
 }
 
 /** The entries that the view doesn't leave out. */
-export function inView(entries: NextPull[], view: View): NextPull[] {
+export function inView(entries: NextPull[], view: View, ledTo: string | null = null): NextPull[] {
   return standing(
     entries.filter(
       ({ pull, group }) =>
-        (view.updates || group !== "deps") &&
-        (view.drafts || !pull.draft) &&
-        (!view.repository || view.repository.id === repositoryOf(pull).id) &&
-        (!view.person || view.person.id === personOf(pull).id),
+        keyOf(pull) === ledTo ||
+        ((view.updates || group !== "deps") &&
+          (view.drafts || !pull.draft) &&
+          (!view.repository || view.repository.id === repositoryOf(pull).id) &&
+          (!view.person || view.person.id === personOf(pull).id)),
     ),
   );
 }

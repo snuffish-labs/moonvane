@@ -45,12 +45,14 @@ something to look closer at: red for a likely bug, orange for something worth as
 much changed. Both come from Claude's first read, and neither changes the order. One you have started says how far you
 are, such as *6 of 21 read*.
 
-The picked pull request stands beside the list: what it does, what is new or in the way, how the votes and the checks
-stand, what to read in which order, and its task and branch. Hover over the votes to see each one. When its author has
+The picked pull request stands beside the list: what it does and for which work item, what is new or in the way, how the
+votes and the checks stand, what to read in which order, and its branch. Hover over the votes to see each one. When its author has
 pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) all of it,
 and your oldest comment without an answer is quoted. Click a row to look at another; a double click, or ↵, opens its
 review. In a wide window (from 2000 pixels) the steps show their lines too, and you can drag the edge between the two to
 give either more room; a double click on it puts it back.
+
+Click the work item to open its page in DevOps. **Esc** there comes back to the pull request.
 
 In a narrow window the first one is open under its row instead. Click another row, or press L on it, to open that one,
 and H to close it.

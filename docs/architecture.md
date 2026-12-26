@@ -787,6 +787,10 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
 
+A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
+back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
+way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
+
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
 them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
 `behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain
