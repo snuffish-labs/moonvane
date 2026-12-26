@@ -505,7 +505,7 @@ describe("a message to a session", () => {
     expect((await tell(report, filter, word)).error).toBe("Only a coordinator has these tools.");
 
     sessions.markDone(report, true);
-    expect(await refused(report)).toBe("#4215 Report export is marked done, so nothing more goes to it.");
+    expect(await refused(report)).toMatch(/^#4215 Report export was marked done after that, so only something/);
     sessions.markDone(report, false);
     await sessions.stop(report);
     expect(await refused(report)).toBe("#4215 Report export isn't running, so it didn't get the message.");
@@ -515,6 +515,72 @@ describe("a message to a session", () => {
     for (const id of [yours, theirs, filter]) expect(process(id).said.filter((s) => s.by.word)).toEqual([]);
     expect(said(filter)).toEqual([]);
     expect(decisions()).toEqual([]);
+  });
+
+  it("keeps your word when the process of the session it opened ends before Claude got the message", async () => {
+    const { by, filter, report, coordinators, sessions, note, tell, type } = await atWork();
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    // Its first turn runs on, so what it is sent waits.
+    for (const id of [filter, report]) sessions.markDone(id, true);
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "Have #4215 fix the conflict with main.");
+    const { word } = await note(by, "have #4215 fix the conflict");
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    expect(decisions()).toMatchObject([{ opened: true }]);
+    // What goes after it needs as good a word, since the mark may come back.
+    expect((await tell(by, report, before)).error).toMatch(/was marked done after that|ended with the work/);
+    coordinators.addRule(by, repo("shop-web"), "Fix a conflict with main");
+    const [{ id: rule = "" } = {}] = coordinators.rules(by).standing;
+    expect((await tell(by, report, rule)).error).toMatch(/was marked done after that/);
+
+    await sessions.stop(report);
+    coordinators.follow(sessions.list());
+    expect(sessions.list().find((s) => s.id === report)?.done).toBe(true);
+    expect(decisions()[0]).not.toHaveProperty("opened");
+    await sessions.restart(report);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+  });
+
+  it("opens a session you marked done, under what you said since", async () => {
+    const { by, report, coordinators, sessions, process, note, tell, said, pushed } = await atWork();
+    process(report).answers("Ready.");
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    sessions.markDone(report, true);
+    vi.setSystemTime(Date.now() + 1000);
+    const its = () => sessions.list().find((s) => s.id === report);
+    expect((await tell(by, report, before)).error).toMatch(/was marked done after that/);
+    // A standing rule is for any session at work, and you put this one away.
+    coordinators.addRule(by, repo("shop-web"), "Fix a conflict with main");
+    const [{ id: rule = "" } = {}] = coordinators.rules(by).standing;
+    expect((await tell(by, report, rule)).error).toMatch(/was marked done after that/);
+    expect(its()?.done).toBe(true);
+
+    process(by).fromWindow({ type: "send", text: "Have #4215 fix the conflict with main." });
+    const { word } = await vi.waitFor(async () => {
+      const noted = await note(by, "have #4215 fix the conflict");
+      expect(noted).toHaveProperty("word");
+      return noted;
+    });
+    process(report).emit("message", { type: "failed", error: "Gone", tries: 1, gone: true });
+    expect((await tell(by, report, word)).error).toBe(
+      "#4215 Report export isn't running, so it didn't get the message.",
+    );
+    expect(its()?.done).toBe(true);
+    process(report).emit("message", { type: "work" });
+    process(report).emit("message", { type: "idle" });
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    expect(said(report)).toHaveLength(1);
+    expect(its()).not.toHaveProperty("done");
+    expect(Object.values(pushed.at(-1) ?? {}).flat()).toMatchObject([{ opened: true }]);
+    // It is done again by itself once it did that.
+    await vi.waitFor(() => expect(sessions.working(report)).toBe(true));
+    process(report).answers("Merged.");
+    sessions.noteWorkLeft(its()?.cwd ?? "", { commits: 1, files: 0 });
+    await vi.waitFor(() => expect(sessions.working(report)).toBe(false));
+    sessions.markFinished(() => false);
+    expect(its()).toMatchObject({ done: true, doneAgain: true });
   });
 
   it("is refused empty, too long or without a summary", async () => {
@@ -562,7 +628,7 @@ describe("the end of a word", () => {
     expect(await list(by)).toMatchObject({ words: [{ good: true }] });
     expect((await tell(by, report, word)).error).toBeUndefined();
     // Your own mark is your word that it is over.
-    expect((await tell(by, filter, word)).error).toMatch(/is marked done, so nothing more goes to it/);
+    expect((await tell(by, filter, word)).error).toMatch(/was marked done after that/);
     sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
     expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
   });

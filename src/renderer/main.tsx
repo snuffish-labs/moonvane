@@ -2332,6 +2332,7 @@ function App({ views }: { views: SessionViews }) {
                 last={last.running}
                 start={(cwd) => bridge().start(cwd)}
                 onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
+                onNew={() => openHome()}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2366,6 +2367,7 @@ function App({ views }: { views: SessionViews }) {
                 onHandOff={(id) => handOff.start(id)}
                 onNewSession={() => openHome()}
                 mac={mac}
+                wrap={vim.listWrap}
                 now={now}
               />
             </Findable>
@@ -2450,7 +2452,12 @@ function App({ views }: { views: SessionViews }) {
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(route, openReview !== null)}
+        scope={scopeOf(
+          route,
+          openReview !== null,
+          shown?.info.coordinator !== undefined,
+          session !== null && stageShows(session),
+        )}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         folder={last.project}

@@ -977,7 +977,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    expect(screen.getByText("Scroll the chat to the top")).toBeTruthy();
+    expect(screen.getByText("Accept recommended option")).toBeTruthy();
     expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
   });
 });
