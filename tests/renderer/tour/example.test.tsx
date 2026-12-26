@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../src/renderer/example/settings-data.js";
 import { Example } from "../../../src/renderer/tour/Example.js";
@@ -44,7 +44,7 @@ const originOf = (of: HTMLIFrameElement) => new URL(of.src).origin;
 
 /** Shows the example with its page loaded, and what it was told. */
 function show(needs?: string) {
-  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} />);
+  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} play={null} />);
   act(() => void vi.advanceTimersByTime(200));
   const told = vi.spyOn(windowIn(frame()), "postMessage").mockImplementation(() => undefined);
   fireEvent.load(frame());
@@ -55,6 +55,8 @@ const say = (data: unknown, from: { source?: Window; origin?: string } = {}) =>
     const [source, origin] = [windowIn(frame()), originOf(frame())];
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ...from }));
   });
+
+const ignored = { onReached: () => undefined, onTaken: vi.fn() };
 
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
@@ -91,7 +93,7 @@ describe("the Tour's example", () => {
   });
 
   it("starts nothing for a feature that is only passed by", () => {
-    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} />);
+    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} play={null} />);
     act(() => void vi.advanceTimersByTime(199));
     expect(document.querySelector("iframe")).toBeNull();
   });
@@ -106,9 +108,25 @@ describe("the Tour's example", () => {
     expect(frame().src).not.toBe(src);
   });
 
+  it("says at which step a demonstration stopped, and what was missing", () => {
+    const again = vi.fn();
+    const play = { step: 2, says: ["One.", "Two."], run: 0, again, back: vi.fn(), next: vi.fn(), ...ignored };
+    render(
+      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={play} />,
+    );
+    act(() => void vi.advanceTimersByTime(200));
+    say({ type: "failed", feature: "undo-an-answer", step: 2, why: "“Undo” didn't show." });
+    const said = within(screen.getByRole("alert"));
+    said.getByRole("heading", { name: "The demonstration stopped at step 2" });
+    said.getByText("“Undo” didn't show.");
+    expect(ignored.onTaken).toHaveBeenCalled();
+    fireEvent.click(said.getByRole("button", { name: "Play again" }));
+    expect(again).toHaveBeenCalledOnce();
+  });
+
   it("gives up on one that never answers", () => {
     show();
-    act(() => void vi.advanceTimersByTime(20_000));
+    act(() => void vi.advanceTimersByTime(40_000));
     expect(screen.getByRole("alert").textContent).toContain("It didn't answer.");
   });
 

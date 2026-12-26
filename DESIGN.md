@@ -334,7 +334,7 @@ The page in place of the conversation and the overview (board `CO-landing`), lai
 - One card, "Order", with a surface list's row per session, all of it a button. The 28px icon tile holds its number, mono `--text-sm` weight 600 `--fg-2`. Beside it the name in weight 600 over why it stands there in `--text-sm` `--fg-2`.
 - Badges at the row's right: `ready`, `pushed` and `pull request open` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch`, `not its branch`, `no worktree`, `not pushed` and `no pull request` in `danger`, `nothing to push`, `pushing` and `opening pull request` plain. A row has two when both hold.
 - Under a row whose push or pull request failed, the surfaces' failure block (`Problem`) with the words of git or Azure DevOps, each of its lines on one of its own.
-- The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--pick`. A click on a number picks its row.
+- The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--fg`. A click on a number picks its row.
 - Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
 
 ### A view that couldn't be shown
@@ -352,6 +352,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - A `--rule` dashed `--line-frame` edge, `--radius-1`, around all of it, and the same dashed line under its bar.
 - The bar, `--text-xs` `--fg-2`, inset `--space-1` `--space-2`: `EXAMPLE` in mono small caps, weight 600, `--waiting` on `--waiting-surface`, `--radius-1`, then the sentence.
 - The frame takes the page's rest. When it can't start, the empty state of [a view that couldn't be shown](#a-view-that-couldnt-be-shown) stands in its place.
+- The line under it when the feature plays: a solid `--rule` `--line` edge at its top, `--surface-raised`, inset `--space-2` `--space-3`, `--space-3` between its parts. *3 of 3* in mono `--text-xs` `--fg-2`, the step's sentence in `--text-sm`, a tick per step (`--space-4` by `--space-half`, `--accent` up to the one shown and `--line-control` after it), then a quiet **Back** (←) and a secondary **Next** (→). Back is disabled on the first step and Next on the last. The head then has a primary **Play again** (↵) before the button to the place.
 
 ### Status pill
 

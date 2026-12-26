@@ -57,6 +57,9 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: `${modKey(mac, "+")} / ${modKey(mac, "−")}`, name: "Zoom the whole app in or out" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "F1", name: "Open the Tour" },
+        { keys: "← / →", name: "Go to a demonstration's step before or the next one, in the Tour" },
+        { keys: "↵", name: "Play a demonstration again, in the Tour" },
+        { keys: "G", name: "Open the place where the feature is, in the Tour" },
         { keys: "?", name: "Show keyboard shortcuts" },
         {
           keys: "⇥ / ⇧⇥",

@@ -275,9 +275,11 @@ describe("pasted images", () => {
     };
     drag([10, 10], [50, 10]);
     expect(dialog.querySelectorAll("polyline")).toHaveLength(1);
-    // jsdom isn't a Mac, so ⌘ is Ctrl here.
+    // jsdom isn't a Mac, so ⌘ is Ctrl here, and Meta+A must not switch to Arrow.
     fireEvent.keyDown(img, { key: "z", ctrlKey: true });
     expect(dialog.querySelectorAll("polyline")).toHaveLength(0);
+    fireEvent.keyDown(img, { key: "a", metaKey: true });
+    expect(screen.getByRole("radio", { name: /Arrow/ }).getAttribute("aria-checked")).toBe("false");
     fireEvent.keyDown(img, { key: "a" });
     expect(screen.getByRole("radio", { name: /Arrow/ }).getAttribute("aria-checked")).toBe("true");
     drag([100, 100], [150, 100]);

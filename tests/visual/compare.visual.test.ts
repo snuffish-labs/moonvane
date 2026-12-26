@@ -7,7 +7,6 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan } from "../../src/main/plans/plans.js";
@@ -22,6 +21,14 @@ import {
   scrolledHello,
   yoursHello,
 } from "../../src/renderer/example/cart.js";
+import {
+  cloudAsks,
+  cloudPull,
+  cloudRow,
+  csvPushed,
+  linterDone,
+  pushedAt,
+} from "../../src/renderer/example/cloud-data.js";
 import {
   allFourDone,
   allFourLanded,
@@ -1432,29 +1439,6 @@ async function askedYou(p: Page): Promise<void> {
 }
 
 /** The folder home reads on the CL boards, before what it says of the cloud. */
-/** A cloud session's row on the boards CL-*: opened from shop-web, on the branch `claude/<slug>`. */
-function cloudRow(slug: string, name: string, openedAt: number, rest: Partial<CloudRow> = {}): CloudRow {
-  return {
-    ...{ id: `cloud-${slug}`, name, repository: "acme/shop-web", folder: "/Users/me/code/shop-web" },
-    task: slug === "csv" ? "Add a CSV export to the report list. Follow the PDF export and add tests." : `${name}.`,
-    ...{ branch: `claude/${slug === "csv" ? "csv-export" : slug}`, from: "main", openedAt },
-    ...{ pushed: null, pull: null, home: null, readAt: clockAt(9, 2), failed: null, unread: null },
-    ...rest,
-  };
-}
-const pushedAt = (at: number, commits: number, lines = { added: 40, removed: 6 }) => ({
-  ...{ sha: "3f9c2a1", subject: "Its newest commit", at },
-  ahead: { commits, ...lines },
-});
-const cloudPull = (number: number) => ({
-  ...{ number, url: `https://github.com/acme/shop-web/pull/${number}`, draft: true, said: null },
-});
-const csvPushed = { ...pushedAt(clockAt(9, 14), 2), subject: "Export the report list as CSV" };
-const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7, 5), {
-  pushed: pushedAt(clockAt(7, 50), 4, { added: 212, removed: 20 }),
-  pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
-});
-
 /** What the CSV session's branch holds once it is done (board CL-done); CL-open has its first three files and two commits. */
 const CSV_FILES = [
   { path: "export.ts", added: 58, removed: 4 },
@@ -1836,23 +1820,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Should the export include archived reports?" }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-          pushed: { ...csvPushed, at: clockAt(9, 10) },
-          pull: {
-            ...cloudPull(482),
-            said: {
-              what: "asks",
-              text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
-              at: clockAt(9, 14),
-            },
-          },
-        }),
-        linterDone,
-      ],
-    },
+    data: cloudAsks,
   },
   {
     board: "CO-proposes",

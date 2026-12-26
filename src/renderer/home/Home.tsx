@@ -9,9 +9,13 @@ import type { OpenPlan } from "../../main/plans/plans.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isAside } from "../../ui/sheet-open.js";
+import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
+import { useFiles } from "../chat/use-files.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
@@ -45,6 +49,8 @@ const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).Wo
 // Only a message for a coordinator that is there needs it.
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
 
+const pathOnDisk = (file: File) => bridge().filePath(file);
+
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {
   const [folder, setFolder] = useState<string | null>(null);
@@ -59,9 +65,11 @@ export function useHomeDraft() {
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
   const [from, setFrom] = useState<ItemDraft | null>(null);
   const images = useAttachments(setError);
+  const files = useFiles({ draft: message, setDraft: setMessage }, pathOnDisk);
   const [focusSignal, setFocusSignal] = useState(0);
   const focus = useCallback(() => setFocusSignal((n) => n + 1), []);
   const { restore } = images;
+  const { take: takeFiles } = files;
   /** Once a session has started from it: the next one starts blank, in the folder shown last. */
   const clear = useCallback(() => {
     setFolder(null);
@@ -71,9 +79,11 @@ export function useHomeDraft() {
     setWhere(null);
     setFrom(null);
     restore([]);
-  }, [restore]);
+    takeFiles();
+  }, [restore, takeFiles]);
   /** Nothing the user wrote is in it: what a work item filled in is no loss. */
-  const blank = images.attachments.length === 0 && ["", from?.words].includes(message.trim());
+  const blank =
+    images.attachments.length === 0 && files.files.length === 0 && ["", from?.words].includes(message.trim());
   /** Forgets a folder picked for a message that was never written, and a work item with it. */
   const forget = () => {
     if (!blank) return;
@@ -97,6 +107,7 @@ export function useHomeDraft() {
       starting,
       setStarting,
       images,
+      files,
       focusSignal,
       focus,
       clear,
@@ -301,12 +312,14 @@ const cloudPlace = ({ repository, from }: CloudRepository) =>
 const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
 
 /** Why what is written can't go to a cloud session as it is; null when it can. */
-const cloudRefusal = (command: string | null, images: number) =>
+const cloudRefusal = (command: string | null, images: number, files: number) =>
   command !== null
     ? "A cloud session takes a task, not a command. Pick This folder to run this here."
     : // The link to claude.ai carries text alone.
-      images > 0
-      ? "A cloud session starts from text alone. Remove the images, or pick This folder."
+      images > 0 || files > 0
+      ? `A cloud session starts from text alone. Remove the ${
+          images > 0 && files > 0 ? "images and files" : images > 0 ? "images" : "attached files"
+        }, or pick This folder.`
       : null;
 
 /**
@@ -375,7 +388,7 @@ function Said(props: {
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder } = props;
-  const { images, setError, setStarting } = draft;
+  const { images, files, setError, setStarting } = draft;
   // A work item's project says where its code is, so an unknown one asks instead of guessing.
   const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
   const read = useCallback(
@@ -403,8 +416,8 @@ export function Home(props: HomeProps) {
       (picked) => picked && pick(picked),
       (err: unknown) => setError(errorText(err)),
     );
-  // A `!` with no command after it runs nothing, as in a session; with an image it is a message.
-  const command = images.attachments.length === 0 ? bashCommand(draft.message) : null;
+  // A `!` with no command after it runs nothing, as in a session; with an image or file it is a message.
+  const command = images.attachments.length === 0 && files.files.length === 0 ? bashCommand(draft.message) : null;
   const nothing = command === "";
   const run = async (how: (at: StartIn) => Promise<void>) => {
     if (folder === null || draft.starting) return;
@@ -421,9 +434,10 @@ export function Home(props: HomeProps) {
   };
   const parts = draft.from?.parts ?? [];
   const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
+  const filePaths = () => files.files.map((f) => f.path);
   const first = (): FirstMessage => ({
     // A `!` line runs in the user's shell, so what others wrote in Azure DevOps never goes with one.
-    text: messageWith(draft.message.trim(), command === null ? parts : []),
+    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : []), filePaths()),
     images: pictures(),
   });
   const send = () => {
@@ -439,7 +453,7 @@ export function Home(props: HomeProps) {
       if (where === "coordinate")
         return props.onStart({ ...at, ...picksOf(draft, (state ?? (await read())).coordinator) }, first(), where);
       if (!cloud) return props.onStart(at, first(), where);
-      const refusal = cloudRefusal(command, images.attachments.length);
+      const refusal = cloudRefusal(command, images.attachments.length, files.files.length);
       if (refusal) throw new Error(refusal);
       await props.onOpenCloud(at.cwd, first().text);
     });
@@ -448,7 +462,7 @@ export function Home(props: HomeProps) {
     props.onNewPlan(
       { cwd, ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
-      { text: messageWith("", parts).trim(), images: pictures() },
+      { text: withFiles(messageWith("", parts).trim(), filePaths()), images: pictures() },
       draft.message.trim(),
     );
 
@@ -464,7 +478,10 @@ export function Home(props: HomeProps) {
           setError(`No new worktree here: ${place.noWorktree}`);
         },
       }[pressed(e, mac)];
-      if (covered || !act) return;
+      const openLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
+        (el) => !isAside(el) && !el.hasAttribute("data-closed"),
+      );
+      if (covered || e.defaultPrevented || openLayer || !act) return;
       e.preventDefault();
       act();
     };
@@ -495,16 +512,17 @@ export function Home(props: HomeProps) {
           disabled={draft.starting}
           placeholder={folder === null ? "Describe a task" : undefined}
           held={folder === null || nothing}
-          errors={draft.error ? [draft.error] : []}
+          errors={[...(draft.error ? [draft.error] : []), ...files.problems]}
           queued={[]}
           onSendNow={() => undefined}
           onDelete={() => undefined}
           commands={[]}
           history={[]}
           attachments={images.attachments}
-          onAttach={(files) => !draft.starting && void images.attach(files)}
+          onAttach={(picked) => !draft.starting && void images.attach(picked)}
           onRemoveAttachment={images.remove}
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
+          files={files}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={place.cloud?.send}

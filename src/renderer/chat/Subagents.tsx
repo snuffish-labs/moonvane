@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { modKey, windowKey } from "../keys.js";
 import { AGENT_STATUS } from "../session/agent-status.js";
 import type { SubagentSlot } from "../session/types.js";
@@ -300,7 +301,7 @@ export function Subagents(props: {
     // A pane beside the shown session (WS3) is quiet, not hidden: its keys are the shown session's.
     const shown = () => root.current?.closest("[hidden], [data-quiet]") === null;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) !== "⇧a" || !shown()) return;
+      if (e.defaultPrevented || windowKey(e, mac) !== "⇧a" || !shown() || sheetOpen()) return;
       e.preventDefault();
       setOpen({ id: null });
     };

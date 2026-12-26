@@ -8,7 +8,6 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
@@ -184,8 +183,9 @@ export function HandoffSheet(props: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [next, setNext] = useState<Next>({ model: null, mode: null });
-  // A second ⌘↵ while the first starts would start a second session.
+  // A second ⌘↵ or ⌘S while the first runs would start a second session or save twice.
   const [starting, setStarting] = useState(false);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     let gone = false;
     setError(null);
@@ -195,24 +195,31 @@ export function HandoffSheet(props: {
         setHandoff(h);
         setDraft(draftOf(h.outline));
       },
-      (err: unknown) => !gone && setError(`Claude couldn't write the handoff: ${errorText(err)}`),
+      (err: unknown) =>
+        !gone &&
+        setError(`${readOnly ? "Couldn't read the handoff" : "Claude couldn't write the handoff"}: ${errorText(err)}`),
     );
     return () => {
       gone = true;
     };
-  }, [pending]);
+  }, [pending, readOnly]);
   const saveOnly = () => {
-    if (!handoff || !draft || readOnly) return;
+    if (!handoff || !draft || saving || starting || readOnly) return;
+    setSaving(true);
+    setError(null);
     save(handoff.file, outlineOfDraft(draft)).then(
       (saved) => {
         onSaved(`Saved the handoff to ${inRepo(saved.file)}`);
         onClose();
       },
-      (err: unknown) => setError(`Couldn't save the handoff: ${errorText(err)}`),
+      (err: unknown) => {
+        setSaving(false);
+        setError(`Couldn't save the handoff: ${errorText(err)}`);
+      },
     );
   };
   const startNext = () => {
-    if (!handoff || !draft || starting || readOnly) return;
+    if (!handoff || !draft || saving || starting || readOnly) return;
     setStarting(true);
     save(handoff.file, outlineOfDraft(draft))
       .then(() => start(handoff.file, next.mode, next.model))
@@ -256,9 +263,9 @@ export function HandoffSheet(props: {
                 : "Claude wrote this from this session. Edit anything; the new session reads it as its first message."}
             </p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={onClose}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" onClick={onClose}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" tabIndex={-1}>
@@ -283,7 +290,7 @@ export function HandoffSheet(props: {
                 </div>
               </>
             ) : (
-              !error && <Writing />
+              !error && (readOnly ? <p className="kd-sheet-note">Reading the handoff…</p> : <Writing />)
             )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
@@ -311,7 +318,7 @@ export function HandoffSheet(props: {
           mac={mac}
           readOnly={readOnly}
           failed={error !== null && !handoff}
-          ready={draft !== null && !starting}
+          ready={draft !== null && !saving && !starting}
           retry={retry}
           saveOnly={saveOnly}
           startNext={startNext}

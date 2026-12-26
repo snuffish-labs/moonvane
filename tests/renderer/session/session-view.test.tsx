@@ -862,4 +862,27 @@ describe("a session view's stage", () => {
     const inline = screen.getByText("Inline body");
     expect(message.compareDocumentPosition(inline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("guards Mod+L and Mod+. against open sheets and wrong platform modifiers", async () => {
+    const { hub, sent } = await mount();
+    const interrupts = () =>
+      sent.filter((s) => typeof s === "object" && s !== null && "type" in s && s.type === "interrupt");
+    act(() => hub.setBusy(true));
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    dialog.remove();
+    expect(document.activeElement).not.toBe(box());
+    expect(interrupts()).toHaveLength(0);
+
+    // jsdom isn't macOS, so Meta+. must not interrupt.
+    fireEvent.keyDown(window, { key: ".", metaKey: true });
+    expect(interrupts()).toHaveLength(0);
+
+    fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    expect(document.activeElement).toBe(box());
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    expect(interrupts()).toHaveLength(1);
+  });
 });
