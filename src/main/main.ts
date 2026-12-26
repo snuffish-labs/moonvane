@@ -73,7 +73,8 @@ import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { DrawingGuard, type RunningDrawing } from "./app/drawing-guard.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
-import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
+import { HostRegistry, QuitSequence } from "./app/quit.js";
+import { QuitAsk, READS_MS } from "./app/quit-ask.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -147,6 +148,7 @@ import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
+import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
@@ -196,6 +198,7 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
+const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 
 const errorBanners = new ErrorBannerQueue((list) => {
@@ -319,8 +322,6 @@ const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
-/** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
-const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
 
@@ -552,6 +553,7 @@ function tellAlerts(id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "background") alerts.onBackground(id, msg.running);
   keepAwake.look();
+  quitAsk.look(msg.type === "background" && !msg.running ? READS_MS : undefined);
 }
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
@@ -759,6 +761,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        quitAsk.look();
         entries.onSessions(list);
         coordinators.follow(list);
         doneChecks.look();
@@ -841,19 +844,11 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     main: join(root, "dist", "preload", "preload.cjs"),
     panel: join(root, "dist", "preload", "preload-panel.cjs"),
   },
-  jumpKey: JUMP_KEY,
+  keys: () => settingsStore.vimKeys().keys,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
-  quitFromTray: () =>
-    void quitFromTray({
-      busySessions: () => alerts.busySessions,
-      ask: (question) => {
-        // Another app is in front when the Spark's menu is used, and a hidden window can't hold the question.
-        app.focus({ steal: true });
-        return win?.isVisible() ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question);
-      },
-      quit: () => app.quit(),
-    }).catch(showFailure("MoonVane couldn't ask before quitting", "asking to quit")),
+  mayQuit: () => quitAsk.mayQuit(),
+  quit: () => app.quit(),
   setInDock: (shown) => {
     if (!app.dock || app.dock.isVisible() === shown) return;
     if (!shown) app.dock.hide();
@@ -909,6 +904,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
         tourMarks.tried("next-card-from-any-app");
         callback();
       }),
+    unregister: (accelerator) => globalShortcut.unregister(accelerator),
   },
   alerts: {
     onMainWindowFocused: () => alerts.onMainWindowFocused(),
@@ -945,7 +941,6 @@ const showTray = (count: number, entries: readonly TrayEntry[]): void => windows
 const applyStatusRing = (): void => windows.applyStatusRing();
 const createPanel = (): BrowserWindow => windows.createPanel();
 const fromPanel = (e: IpcMainInvokeEvent): boolean => windows.fromPanel(e);
-const holdJump = (): boolean => windows.holdJump();
 const applyJump = (): void => windows.applyJump();
 
 /** Nobody at the computer for this long isn't looking at the window in front there. */
@@ -999,6 +994,7 @@ const entries = new Entries(
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     phoneLink.listChanged();
     keepAwake.look();
+    quitAsk.look();
   },
   (id) => sessionMeta(id).sessionName,
   () => {
@@ -1345,7 +1341,38 @@ const QUIT_DRAIN_MS = 3_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
 
+/** macOS and Linux say that they shut down right before they quit each app; one that was called off is over by then. */
+const SHUTDOWN_MS = 60_000;
+let shutdownAt: number | null = null;
+void app.whenReady().then(() => powerMonitor.on("shutdown", () => (shutdownAt = Date.now())));
+
+/** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
+const startingWithMessage = () =>
+  (sessions?.list() ?? [])
+    .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
+    .map(({ id }) => id);
+
+const quitAsk = new QuitAsk({
+  busy: () =>
+    [...new Set([...alerts.atWork, ...startingWithMessage()])].map((id) => {
+      const allowed = needsYou.allowed(id);
+      return { id, ...(allowed && { allowed }), ...(needsYou.waitsIn(id) && { asks: true as const }) };
+    }),
+  canAsk: () => !!win && !win.isDestroyed() && !(shutdownAt !== null && Date.now() - shutdownAt < SHUTDOWN_MS),
+  show: () => {
+    // Another app is in front when the Spark's menu is used.
+    app.focus({ steal: true });
+    showWindow();
+  },
+  changed: (quitting) => {
+    if (win && !win.isDestroyed()) win.webContents.send(QUIT_CHANGED, quitting);
+  },
+  goes: () => needsYou.takeBackAllowed(),
+  quit: () => app.quit(),
+});
+
 const quitSequence = new QuitSequence({
+  mayQuit: () => quitAsk.mayQuit(),
   hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
   // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
   // Quits anyway once it has said so: a failed send must not keep the app from quitting.
@@ -1359,6 +1386,7 @@ const quitSequence = new QuitSequence({
     quitting = true;
     looked.quit();
     workspaceStore.freezeForQuit();
+    waitingMessages.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
     devOps.stop();
@@ -1371,7 +1399,12 @@ const quitSequence = new QuitSequence({
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>
-    Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed(), phoneLink.quit()]).then(() => undefined),
+    Promise.allSettled([
+      workspaceStore.flushed(),
+      waitingMessages.flushed(),
+      settingsStore.flushed(),
+      phoneLink.quit(),
+    ]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
@@ -1444,8 +1477,9 @@ const settingsStore = new MainSettings({
     nativeTheme.themeSource = source;
   },
   isDark: () => nativeTheme.shouldUseDarkColors,
-  holdJump,
-  unregisterJump: () => globalShortcut.unregister(JUMP_KEY),
+  holdJump: (key) => windows.holdJump(key),
+  releaseJump: (key) => windows.releaseJump(key),
+  onKeysChanged: () => windows.setMenu(),
   applyStatusRing,
   windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
   sendSettingsChanged: (snapshot) => win?.webContents.send("settings:changed", snapshot),
@@ -1521,6 +1555,10 @@ const phonePushes = new PhonePushes(join(app.getPath("userData"), "phone-push.js
   log.error("sending a notification to your phone", err),
 );
 const phoneFollows = new PhoneFollows(sendTo, () => phoneLink.listChanged());
+const waitingMessages = new WaitingMessages(
+  join(app.getPath("userData"), "waiting-messages.json"),
+  showFailure("MoonVane can't keep the messages that wait", "writing waiting-messages.json"),
+);
 const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-messages.json"), {
   send: sendTo,
   changed: () => phoneLink.listChanged(),
@@ -1758,6 +1796,13 @@ app.whenReady().then(async () => {
           withErrorId(`Claude won't get it. ${err instanceof Error ? err.message : String(err)}`, id),
         );
       }),
+      waitingMessages.load().catch((err: unknown) => {
+        const id = log.error("reading waiting-messages.json", err);
+        reportError(
+          "MoonVane can't read the messages that waited",
+          withErrorId(`They don't come back. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
       claudeAccount.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
@@ -1885,6 +1930,8 @@ app.whenReady().then(async () => {
       },
       reviews,
       looked,
+      waitingMessages,
+      quitAsk,
       plans,
       savedPlans,
       drafts,

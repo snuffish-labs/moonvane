@@ -4,7 +4,9 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { WindowControlAction } from "../../shared/ipc.js";
+import { fitsMenu, KEYS_ARGUMENT, type KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
@@ -82,6 +84,7 @@ export interface WindowCreationOptions {
     nodeIntegration: false;
     backgroundThrottling?: boolean;
     enableBlinkFeatures?: string;
+    additionalArguments?: string[];
   };
 }
 
@@ -181,11 +184,14 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
     main: string;
     panel: string;
   };
-  jumpKey: string;
+  /** The keys as they are bound, for a new window. */
+  keys: () => KeyMap;
   jumpChannel: string;
   isQuitting: () => boolean;
+  /** Whether closing the last window may quit the app; asks in the window when it may not. */
+  mayQuit: () => boolean;
   /** Quits from the Spark's menu, or asks first when that would stop a session's work. */
-  quitFromTray: () => void;
+  quit: () => void;
   /** Shows MoonVane in the macOS Dock, or takes it out while only the Spark is left. */
   setInDock: (shown: boolean) => void;
   statusRingEnabled: () => boolean;
@@ -223,6 +229,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   globalShortcut: {
     isRegistered: (accelerator: string) => boolean;
     register: (accelerator: string, callback: () => void) => boolean;
+    unregister: (accelerator: string) => void;
   };
   alerts: {
     onMainWindowFocused: () => void;
@@ -408,6 +415,10 @@ export function trafficLightsAt(zoom: number): { x: number; y: number } {
   return { x: 16, y: Math.round(20 * zoom - 8) };
 }
 
+/** A key of the key map that `fitsMenu`, as Electron writes one. */
+export const acceleratorOf = (key: string): string =>
+  key.replace(/^Mod\+/, "CommandOrControl+").replace(/(^|\+)Ctrl\+/, "$1Control+");
+
 /** Builds MoonVane's application menu template. */
 export function appMenuTemplate(options: {
   platform: NodeJS.Platform;
@@ -418,10 +429,14 @@ export function appMenuTemplate(options: {
   copyDiagnostics: () => void;
   openFeedback: () => void;
   zoom: (zoom: Zoom) => void;
+  keys: KeyMap;
 }): MenuItemSpec[] {
+  // The page answers to a key that the menu can't have.
+  const keyFor = (id: ShortcutId) =>
+    fitsMenu(options.keys[id]) ? { accelerator: acceleratorOf(options.keys[id]) } : {};
   const settingsItem: MenuItemSpec = {
     label: "Settings…",
-    accelerator: "CommandOrControl+,",
+    ...keyFor("window.settings"),
     click: () => options.openSettings(),
   };
   return [
@@ -467,12 +482,12 @@ export function appMenuTemplate(options: {
     {
       role: "help",
       submenu: [
-        { label: "Tour", accelerator: "F1", click: () => options.openTour() },
+        { label: "Tour", ...keyFor("window.tour"), click: () => options.openTour() },
         { type: "separator" },
         { label: "Reveal logs", click: () => options.revealLogs() },
         { label: "Copy diagnostics", click: () => options.copyDiagnostics() },
         { type: "separator" },
-        { label: "Send feedback…", accelerator: "CommandOrControl+Shift+F", click: () => options.openFeedback() },
+        { label: "Send feedback…", ...keyFor("window.feedback"), click: () => options.openFeedback() },
       ],
     },
   ];
@@ -697,6 +712,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         // Chromium has the rules that keep a drawing from taking the keyboard and from scrolling the stage, but not yet
         // switched on. The second is one of its `ExperimentalPolicies`.
         enableBlinkFeatures: "BlockingFocusWithoutUserActivation,ExperimentalPolicies",
+        additionalArguments: [KEYS_ARGUMENT + encodeURIComponent(JSON.stringify(this.deps.keys()))],
       },
     });
     w.once("ready-to-show", () => w.show());
@@ -716,6 +732,9 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           w.once("leave-full-screen", hide);
           w.setFullScreen(false);
         } else hide();
+      } else if (!this.deps.isQuitting() && !this.deps.mayQuit()) {
+        // Closed first, there would be no window left to ask in.
+        e.preventDefault();
       }
     });
     w.on("closed", () => {
@@ -785,7 +804,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         answerFromOutside: (sessionId, cardId, index) => this.deps.alerts.answerFromOutside(sessionId, cardId, index),
         showPanel: () => this.showPanel(),
         showWindow: () => this.showWindow(),
-        quit: () => this.deps.quitFromTray(),
+        quit: () => this.deps.quit(),
       }),
     );
     // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
@@ -866,20 +885,25 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
   }
 
-  /** Holds ⌥⌘J for the whole system; false when another app holds it already. */
-  holdJump(): boolean {
+  /** Holds `key`, ⌥⌘J or what is bound to it, for the whole system; false when another app holds it already. */
+  holdJump(key: string): boolean {
+    const accelerator = acceleratorOf(key);
     return (
-      this.deps.globalShortcut.isRegistered(this.deps.jumpKey) ||
-      this.deps.globalShortcut.register(this.deps.jumpKey, () => this.jumpTo(null))
+      this.deps.globalShortcut.isRegistered(accelerator) ||
+      this.deps.globalShortcut.register(accelerator, () => this.jumpTo(null))
     );
+  }
+
+  /** Leaves `key` to other apps again. */
+  releaseJump(key: string): void {
+    this.deps.globalShortcut.unregister(acceleratorOf(key));
   }
 
   /** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
   applyJump(): void {
-    if (this.deps.systemJumpEnabled() && !this.holdJump()) {
-      this.deps.log.warn(
-        `${this.deps.jumpKey} is taken by another app, so it won't bring MoonVane forward on the next waiting card`,
-      );
+    const key = this.deps.keys()["window.nextCardAnywhere"];
+    if (this.deps.systemJumpEnabled() && !this.holdJump(key)) {
+      this.deps.log.warn(`${key} is taken by another app, so it won't bring MoonVane forward on the next waiting card`);
     }
   }
 
@@ -917,7 +941,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
   }
 
-  /** Installs MoonVane's application menu. */
+  /** Installs MoonVane's application menu, with the keys as they are bound. */
   setMenu(): void {
     this.deps.menu.setApplication(
       this.deps.menu.build(
@@ -930,6 +954,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           copyDiagnostics: this.deps.copyDiagnostics,
           openFeedback: this.deps.openFeedback,
           zoom: this.deps.zoom,
+          keys: this.deps.keys(),
         }),
       ),
     );

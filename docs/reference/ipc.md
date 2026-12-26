@@ -20,6 +20,8 @@ sending to the page, which listens with `on`.
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it; empty for one without a conversation. |
+| `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
+| `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
 | `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
 | `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, why it stays, or that something else had removed it; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
@@ -90,7 +92,7 @@ sending to the page, which listens with `on`.
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
 | `look:code` | ask | `onCodeLook(fn, onError)` | Settings › Code and diffs, once. |
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
-| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key map (`keys.json`), once. |
+| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
@@ -278,6 +280,9 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
+| `quit:get` | ask | `quit.onChange(fn)` | What ⌘Q asks while sessions are busy, once, as `fn` subscribes; null while it asks nothing. |
+| `quit:changed` | push | `quit.onChange(fn)` | The same after each change: the busy sessions, what you allowed there that hasn't left yet, and whether MoonVane asks or waits for them. |
+| `quit:answer` | ask | `quit.answer(to)` | Your answer: `stay`, `now`, or `later`, once they are done. |
 | `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
@@ -289,7 +294,7 @@ sending to the page, which listens with `on`.
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
-| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
+| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the leader, hints and command line keys first when there is no file. |
 | `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |
 | `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |

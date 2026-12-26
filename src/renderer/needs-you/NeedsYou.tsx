@@ -19,6 +19,7 @@ import {
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { isLong } from "../../ui/components/Change.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
@@ -26,6 +27,7 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { recommended } from "../../ui/components/QuestionCard.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { CardView } from "../chat/Cards.js";
 import { ageOf } from "../clock.js";
 import { useActiveInView } from "../in-view.js";
@@ -241,7 +243,8 @@ function OpenBody(props: {
 /** The keys that answer a card in place. */
 function answerHints({ card }: Waiting, mac: boolean): KeyHint[] {
   const main = [modKey(mac, "↵")];
-  if (card.kind === "approval") return [[main, "allow"]];
+  if (card.kind === "approval")
+    return [...(card.change && isLong(card.change) ? [[["E"], "show all"] satisfies KeyHint] : []), [main, "allow"]];
   if (card.kind === "trust") return [[main, "trust and load"]];
   if (card.kind === "compact") return [[main, "hand off"]];
   if (card.kind === "proposal")
@@ -370,6 +373,7 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
+  const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
   const about = (item: Counted) => aboutOf(item, sessionName);
   const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
@@ -605,7 +609,7 @@ export function NeedsYou(props: NeedsYouProps) {
             scene="calm"
             line="Nothing needs you. Questions, approvals and surfaces from your sessions land here."
           >
-            <Button variant="secondary" kbd={modKey(mac, "N")} onClick={onNewSession}>
+            <Button variant="secondary" kbd={chips("window.newSession")} onClick={onNewSession}>
               New session
             </Button>
           </EmptyState>

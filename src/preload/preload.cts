@@ -101,6 +101,8 @@ const bridge: MoonVaneBridge = {
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
+  unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
+  keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
   makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
@@ -415,6 +417,10 @@ const bridge: MoonVaneBridge = {
       return () => ipcRenderer.off("phase:next", listener);
     },
   },
+  quit: {
+    onChange: (fn) => subscribe("quit:changed", "quit:get", fn),
+    answer: (to) => ipcRenderer.invoke("quit:answer", to),
+  },
   errors: {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),
     dismiss: (id) => ipcRenderer.invoke("errors:dismiss", id),
@@ -516,6 +522,15 @@ ipcRenderer.on("tour:open", () => {
 });
 
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
+
+// The keys as they are bound, so the first paint has them: `KEYS_ARGUMENT` in src/shared/key-map.ts.
+const KEYS_ARGUMENT = "--moonvane-keys=";
+const keys = process.argv.find((arg) => arg.startsWith(KEYS_ARGUMENT));
+if (!keys) throw new Error("MoonVane's window was made without its keys");
+electron.contextBridge.exposeInMainWorld(
+  "moonvaneKeys",
+  JSON.parse(decodeURIComponent(keys.slice(KEYS_ARGUMENT.length))),
+);
 
 // No port means main refused; the page then counts a failed connect and tries again.
 ipcRenderer.on("session:port", (e, meta: unknown) => {

@@ -27,7 +27,7 @@ import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
-import { type SettingMsg, sessionShortcuts } from "./session/types.js";
+import type { SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
 import "@ui-sdk/core/web.css";
@@ -84,11 +84,13 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
-import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
+import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
+import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -131,6 +133,7 @@ import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
+import { keepUnsent } from "./session/unsent.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
@@ -211,6 +214,7 @@ const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js"))
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
 const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
+const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
@@ -353,11 +357,18 @@ function useLimits(views: SessionViews, onError: (message: string) => void): voi
   );
 }
 
-/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+/** Settings › Vim's settings and the keys, which main pushes again whenever one changes. */
 function useVimKeys(onError: (message: string) => void): VimKeys {
-  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }));
+  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: boundKeys() }));
   useEffect(
-    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    () =>
+      bridge().onVimKeys(
+        (next) => {
+          setKeys(next.keys);
+          setVim(next);
+        },
+        (err) => onError(`Couldn't read the Vim settings: ${err.message}`),
+      ),
     [onError],
   );
   return vim;
@@ -1021,7 +1032,6 @@ function Overlays(props: {
       <Suspense fallback={null}>
         <ShortcutsSheet
           mac={mac}
-          session={sessionShortcuts()}
           keys={props.keys}
           scope={scope}
           onKeyboardSettings={() => {
@@ -1952,6 +1962,8 @@ function App({ views }: { views: SessionViews }) {
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [quitting, setQuitting] = useState<Quitting | null>(null);
+  useEffect(() => bridge().quit.onChange(setQuitting), []);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
@@ -2403,6 +2415,13 @@ function App({ views }: { views: SessionViews }) {
               <ErrorBanner errors={appErrors} />
             </Suspense>
           </ErrorBoundary>
+          {quitting && (
+            <ErrorBoundary view="The quit question">
+              <Suspense fallback={null}>
+                <QuitView quitting={quitting} views={views} sessions={sessions} notice={setNotice} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
         </div>
       }
@@ -2721,7 +2740,6 @@ function App({ views }: { views: SessionViews }) {
           settings: openSettings,
           tour: openTour,
           vimKeys: vim.vimKeys,
-          keyMap: vim.keys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}
@@ -2845,6 +2863,11 @@ async function draw(at: HTMLElement): Promise<void> {
   onDrafts(draftsKept);
   const views = new SessionViews();
   bridge().sessions((list) => views.sync(list));
+  keepUnsent(views, {
+    read: (id) => bridge().unsentOf(id),
+    keep: (id, messages) => bridge().keepUnsent(id, messages),
+    onFailure: (what, err) => void bridge().viewFailed(what, errorText(err)),
+  });
   const { saveTemplate, onDrawingEnded, settings } = bridge();
   const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings };
   createRoot(at).render(

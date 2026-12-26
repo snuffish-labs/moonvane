@@ -86,13 +86,15 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
 
+- **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
+
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -145,8 +147,8 @@ Code's turn, but only while one runs, then ends the CLI: a CLI still starting ne
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
-opens it again. Quit in the Spark's menu asks first when a session is in a turn, has background work or a card waits for
-an answer ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits.
+opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
+quit asks first while a session is busy (*Quitting while sessions are busy*, below).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -328,8 +330,9 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
-  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
+  question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
@@ -546,11 +549,14 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
 
-- `open-sessions.json` has `cut` on each session a coordinator started that Claude is in a turn in. `Sessions` has it saved
-  as a turn starts and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
+- `open-sessions.json` has `cut` on each session that Claude is in a turn in, or that no coordinator has a part in and
+  still runs something beside its turns (`cutBeside` when only that was cut off). `Sessions` has it saved as either starts
+  and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
   time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
-- `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
+- `cut` stays until Claude has work in the session again or you rewind it. `SessionInfo` has it as `quit` or `crash`, by
+  whether the file had a `quitAt`. The window says so in the row, and `withCut` (`src/renderer/session/cut-turn.ts`) in the
+  turn, since Claude Code stores that one as stopped by you, or as done after a crash. `Wakes` asks
   `Sessions.wasCut`, and core's `lastCalls` for the tool called last in the stored conversation.
 
 - A coordinator has `cut` too. Its own `ask_user` or `start_sessions` that the last turn left `open` was a card that
@@ -562,6 +568,20 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
   "yesterday" is right on the day it is read.
 
 - Main sends no session on. The coordinator does so with `message_session`, which `Words.good` checks as it does any other.
+
+**Quitting while sessions are busy.** `QuitAsk` (`src/main/app/quit-ask.ts`) decides on each `before-quit` whether
+`QuitSequence` may go on. While `Alerts.atWork` has sessions it asks in the window (`quit:changed`, `QuitView.tsx`), and a
+second quit while it asks goes ahead, so a window that doesn't answer can't keep the app open. When you let them finish, it
+quits once none is busy, and none still starts that a first message waits for, and that has held for a moment. Where
+closing the window quits, its `close` asks `mayQuit` first, since a closed window can't ask. `NeedsYou.takeBackAllowed` then takes back the held answers that
+would start work, and the others are sent as before.
+
+**Messages that wait.** Only the window has the messages that wait for a turn to end, so `src/renderer/session/unsent.ts` has
+main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
+message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
+wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
+starting is kept too. The file is frozen as MoonVane quits: stopping a
+session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
 turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
@@ -1109,7 +1129,8 @@ from main:
   Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/shared/settings.ts`) only the badge changes.
 
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
-  on the next card.
+  on the next card. When `window.nextCardAnywhere` has another key, main holds the new one before it lets go of the old,
+  so a key that another app has costs nothing.
 
 ## Review
 
@@ -1252,8 +1273,12 @@ Main sends the trusted folders to every running session when you add one, and to
 drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
-The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
-and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
+The key map lives in `keys.json`, by each shortcut's id
+([decision 1997](decisions/1997-any-shortcut-can-change.md)), checked against the list of every shortcut; what is wrong
+with it is shown in an inline error banner. Main gives a new window its keys as an argument, which the preload exposes as
+`window.moonvaneKeys`, and pushes them again when one changes. Settings, Tour and Send feedback are in the application
+menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
+it, and the window answers to that one itself. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
