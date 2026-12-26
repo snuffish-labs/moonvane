@@ -519,6 +519,19 @@ describe("Ask Claude about picked lines", () => {
     expect(chat.getByText("Why this name?")).toBeTruthy();
   });
 
+  it("opens with the mouse too: Ask at a selection, and a line's menu", async () => {
+    Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
+    await open({ claude: running().claude });
+    selectTwo(file());
+    fireEvent.mouseUp(document);
+    fireEvent.click(screen.getByRole("button", { name: /^Ask ?Ctrl.?L$/ }));
+    expect(under()).toBeTruthy();
+    press("Escape");
+    fireEvent.contextMenu(codeLine(3)?.querySelector(".kd-diff-code") as Element, { button: 2 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Ask Claude about this line/ }));
+    expect(screen.getByRole("region", { name: "Ask Claude about line 3" })).toBeTruthy();
+  });
+
   it("says that Claude waits for you, as in the conversation", async () => {
     const { claude, starts, card } = running();
     await open({ claude });

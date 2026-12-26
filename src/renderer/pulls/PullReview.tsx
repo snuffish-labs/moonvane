@@ -1127,7 +1127,12 @@ export function PullReview({
             )}
             <Diffs
               of={diffs}
-              acts={{ onToggle: toggle, ...commentActs, lines: (f) => lines(f.blob ?? "") }}
+              acts={{
+                onToggle: toggle,
+                ...commentActs,
+                onAsk: askLines.onAsk,
+                lines: (f) => lines(f.blob ?? ""),
+              }}
               writing={writing}
               notes={rulerNotes}
               hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}

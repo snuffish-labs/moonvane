@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import type { Spot } from "./comments.js";
+import { isMac, modKey } from "../keys.js";
+import { type Spot, wholeLines } from "./comments.js";
 import { selectedRange } from "./range.js";
 
 type Place = { left: number; top: number };
@@ -23,8 +24,15 @@ function placeOf(diffs: HTMLElement, button: { width: number; height: number }):
   return { left, top: y - pane.top + diffs.scrollTop };
 }
 
-/** Comment (C) beside the code selected in the diffs it stands in, once the mouse lets the selection go (RX20). */
-export function SelectionComment({ onWrite }: { onWrite: (spot: Spot) => void }) {
+/**
+ * Comment (C), and Ask (⌘L) where there is a session to ask, beside the code selected in the diffs they stand in, once
+ * the mouse lets the selection go (RX20, AQ4).
+ */
+export function SelectionComment(props: {
+  onWrite: (spot: Spot) => void;
+  onAsk?: ((lines: Spot) => void) | undefined;
+}) {
+  const { onWrite, onAsk } = props;
   const host = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const shown = place !== null;
@@ -66,20 +74,31 @@ export function SelectionComment({ onWrite }: { onWrite: (spot: Spot) => void })
     for (const el of [diffs, ...diffs.children]) if (el !== host.current) sizes.observe(el);
     return () => sizes.disconnect();
   }, [shown]);
-  const write = () => {
+  const take = (act: (spot: Spot) => void) => () => {
     const diffs = host.current?.closest<HTMLElement>(".kd-review-diffs");
     const selected = diffs && selectedRange(diffs);
     if (!selected) return;
     window.getSelection()?.removeAllRanges();
     setPlace(null);
-    onWrite(selected);
+    act(selected);
   };
   return (
     // Laid out unseen while nothing is selected, so its size is known when it is placed.
     <div ref={host} className="kd-review-selection" style={place ?? { top: 0, left: 0, visibility: "hidden" }}>
-      <Button variant="secondary" kbd="C" onMouseDown={(e) => e.preventDefault()} onClick={write}>
+      <Button variant="secondary" kbd="C" onMouseDown={(e) => e.preventDefault()} onClick={take(onWrite)}>
         Comment
       </Button>
+      {onAsk && (
+        <Button
+          variant="secondary"
+          kbd={modKey(isMac(), "L")}
+          onMouseDown={(e) => e.preventDefault()}
+          // A question is about lines, which Claude is given whole.
+          onClick={take((spot) => onAsk(wholeLines(spot)))}
+        >
+          Ask
+        </Button>
+      )}
     </div>
   );
 }

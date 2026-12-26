@@ -198,6 +198,42 @@ describe("⌘L in a session's Review", () => {
   });
 });
 
+describe("asking with the mouse", () => {
+  // Range has no layout in jsdom: what is selected is where the pane is.
+  beforeEach(() => {
+    Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
+  });
+  const rightClick = (line: number) =>
+    fireEvent.contextMenu(codeLine(line)?.querySelector(".kd-diff-code") as Element, { button: 2 });
+
+  it("offers Ask beside Comment at a selection, and asks about its lines whole", async () => {
+    await open(running());
+    const button = () => screen.queryByRole("button", { name: /^Ask ?Ctrl.?L$/ });
+    expect(button()).toBeNull();
+    selectLines(2, 3);
+    fireEvent.mouseUp(document);
+    expect(button()?.previousElementSibling?.textContent).toBe("CommentC");
+    fireEvent.click(button() as HTMLElement);
+    expect(under()).toBeTruthy();
+    expect(document.activeElement).toBe(box());
+    expect(button()).toBeNull();
+  });
+
+  it("asks about a line from its menu, under Comment on this line", async () => {
+    await open(running());
+    rightClick(4);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "Comment on this line",
+      "Ask Claude about this line⌘L",
+      "Open in editor at this line",
+      "Copy line",
+      "Revert this change…",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Ask Claude about this line/ }));
+    expect(under("line 4")).toBeTruthy();
+  });
+});
+
 /** Asks about lines 2 and 3 and is answered. */
 async function answered(over: Partial<Props> = {}) {
   const session = running();

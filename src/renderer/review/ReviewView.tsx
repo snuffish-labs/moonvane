@@ -425,7 +425,7 @@ export function ReviewView(props: ReviewProps) {
     e.preventDefault();
     finishWithKey(e, verdict);
   };
-  useAskKey({ shown, mac, root, onAsk: askBox && asking.open, onChat });
+  useAskKey({ shown, mac, root, onAsk: asking.onAsk, onChat });
 
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
@@ -536,6 +536,7 @@ export function ReviewView(props: ReviewProps) {
                 acts={{
                   onToggle: toggle,
                   onWrite: write,
+                  onAsk: asking.onAsk,
                   onAdd: (d) => {
                     setDrafts([...drafts, d]);
                     write(null);
@@ -561,7 +562,7 @@ export function ReviewView(props: ReviewProps) {
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={hintsFor(mac, askBox !== undefined, selecting, inLines)} />
+          <KeysFooter hints={hintsFor(mac, asking.onAsk !== undefined, selecting, inLines)} />
         </>
       )}
     </section>

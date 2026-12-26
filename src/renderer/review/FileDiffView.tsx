@@ -23,7 +23,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { goToTop, useCodeField } from "../code/code-field.js";
 import { type EnclosingLine, languageOf, useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
-import { isMac, typing } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
@@ -74,6 +74,8 @@ type FileDiffProps = {
   shut?: ReadonlySet<number> | undefined;
   /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
+  /** Asks Claude about lines; none without a session to ask. */
+  onAsk?: (lines: Spot) => void;
   /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -83,6 +85,8 @@ type FileDiffProps = {
 /** What a file's diff tells the review it is in. */
 /** A review that only reads has none of the three that write comments. */
 export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDiscard">> & {
+  /** Asks Claude about lines; none without a session to ask. */
+  onAsk?: ((lines: Spot) => void) | undefined;
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
@@ -139,6 +143,7 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
           ...(suggestedNote !== undefined && { suggestedNote }),
         },
       })}
+      {...(acts.current.onAsk && { onAsk: (lines: Spot) => acts.current.onAsk?.(lines) })}
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
       onGaps={(opened) => acts.current.onGaps(file, opened)}
@@ -440,6 +445,7 @@ export function FileDiffView(props: FileDiffProps) {
     split,
     shut,
     viewed,
+    onAsk,
     onOpen,
     mac = isMac(),
   } = props;
@@ -697,6 +703,7 @@ export function FileDiffView(props: FileDiffProps) {
           spotOf={spotOf}
           actions={{
             comment: comments?.onWrite,
+            ask: onAsk && { act: onAsk, keys: modKey(mac, "L") },
             open: openAt,
             copy: (text) => void copy(text, "the line"),
             revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,

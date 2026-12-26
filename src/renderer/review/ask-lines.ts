@@ -102,6 +102,12 @@ export function useAskLines(props: {
     setWriting(on);
     setAsks((n) => n + 1);
   };
+  const open = (lines: Spot) => {
+    window.getSelection()?.removeAllRanges();
+    read.current = null;
+    setAt(lines);
+    write(true);
+  };
   /** The box, under the last line it is about. */
   const under = (spot: Spot, linesAt: LinesAt): ReactNode => {
     if (!box || !at || !sameLines({ path: at.path, line: lastLine(at), removed: at.removed }, spot)) return null;
@@ -152,12 +158,9 @@ export function useAskLines(props: {
       // Drawn anew under another line, it takes back the focus it had.
       if (document.activeElement?.closest(".kd-ask-under")) setAsks((n) => n + 1);
     },
-    open: (lines: Spot) => {
-      window.getSelection()?.removeAllRanges();
-      read.current = null;
-      setAt(lines);
-      write(true);
-    },
+    open,
+    /** `open`, where there is a session to ask. */
+    onAsk: box && open,
     /** Opens it on what was said of lines that read `code` then; it closes again when they turn out to read otherwise. */
     openAgain: (lines: Spot, code: string | null) => {
       read.current = code?.split("\n") ?? null;
