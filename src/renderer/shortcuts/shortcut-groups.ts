@@ -38,6 +38,10 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     { keys: "Home / End", name: "Go to the file list's first or last row" },
     { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
     { keys: "/", name: "Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears" },
+    {
+      keys: modKey(mac, "P"),
+      name: "Filter the files too, in a session's Review, Cloud review and your own pull request",
+    },
     { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
     {
       keys: "C",
@@ -47,15 +51,15 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
     { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
     { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
-    {
-      keys: modKey(mac, "P"),
-      name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
-    },
     { keys: modKey(mac, "L"), name: "Go to the chat's message box, in a session's Review" },
     { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
     { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },
   ];
   const prOnly: Shortcut[] = [
+    {
+      keys: modKey(mac, "P"),
+      name: "Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
+    },
     { keys: "N", name: "Go to Claude's next suggestion" },
     { keys: "A", name: "Add the suggestion to your review" },
     { keys: "E", name: "Edit the suggestion before you add it" },

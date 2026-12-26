@@ -173,13 +173,13 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | Home / End | Go to the file list's first or last row |
 | ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list |
 | / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears |
+| ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request |
 | ⌘B | Hide or show the file tree |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
-| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) |
 | ⌘L | Go to the chat's message box, in a session's Review |
 | ⌘↵ | Approve the changes, in a session's Review |
 | ⇧⌘↵ | Request changes, in a session's Review |
@@ -190,6 +190,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 
 | Keys | Does |
 | --- | --- |
+| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) |
 | N | Go to Claude's next suggestion |
 | A | Add the suggestion to your review |
 | E | Edit the suggestion before you add it |

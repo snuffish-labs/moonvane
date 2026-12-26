@@ -4,7 +4,7 @@
 import { asShown } from "./query.js";
 
 /** Not the pane's words: its buttons, key chips, what only a screen reader gets, and what is being written. */
-const SKIPPED = `.kd-find, .kd-button, .kd-kbd, .kd-sr-only, .kd-steps-toggle, .kd-keys-bar, .kd-said-more, .kd-review-gap, .kd-composer,
+const SKIPPED = `.kd-find, .kd-button, .kd-kbd, .kd-sr-only, .kd-steps-toggle, .kd-keys-bar, .kd-said-more, .kd-composer,
   [aria-hidden="true"], textarea, select, script, style`;
 
 /** What a row says of a fold's own text. It is marked, but only the text itself is counted. */
