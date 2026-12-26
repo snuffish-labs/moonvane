@@ -96,7 +96,7 @@ import { readAzurePull } from "./cloud/cloud-azure.js";
 import { draftPull } from "./cloud/cloud-pull-draft.js";
 import { openAzurePull } from "./cloud/cloud-pull-open.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
-import { CloudWatch, claudeBranches, readOrigin } from "./cloud/cloud-watch.js";
+import { CloudWatch, originBranches, readOrigin } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -1769,7 +1769,7 @@ app.whenReady().then(async () => {
       workspaceStore,
       cloudSessions,
       cloudWatch,
-      claudeBranches,
+      originBranches,
       cloudPulls: {
         draft: (its, change) =>
           draftPull(its, (request, parse) => askHost(planHostOf("Claude's pull request"), request, parse), change),

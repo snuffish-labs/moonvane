@@ -9,7 +9,7 @@ Home lists three checks at the foot of the sidebar (`src/main/sessions/setup-che
 
 | Check says | Do |
 | --- | --- |
-| Claude Code not found | Install Claude Code, so `claude` is in `~/.local/bin` or on your `PATH`, or set `MOONVANE_CLAUDE` to it. |
+| Claude Code not found | Install Claude Code, so `claude` is in `~/.local/bin`, on your `PATH` or in Homebrew's folder, or set `MOONVANE_CLAUDE` to it. |
 | Claude Code found, not signed in | Click the check to open Settings › Accounts and paste a token from `claude setup-token`, or fix `~/.claude/settings.api-key.json` as [below](#the-token-file-is-refused). |
 | Session host isn't built | Run `npm run core:build` in MoonVane's folder, then start MoonVane again. `npm start` builds it for you. |
 | Alerts: Dock badge (unsigned build) | Nothing to fix. macOS shows no notifications from an unsigned build; the Dock badge and a bounce stand in. |

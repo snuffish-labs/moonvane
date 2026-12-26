@@ -1,4 +1,5 @@
-import { delimiter, join, sep } from "node:path";
+import { sep } from "node:path";
+import { claudePath, isOnPath } from "@moonvane/core/env";
 
 /** One line of home's setup checks (board *First run*): whether a session can start, and how alerts arrive. */
 export type SetupCheck = {
@@ -26,13 +27,10 @@ export type SetupFacts = {
   dockBadge: boolean;
 };
 
-/** The Claude Code that sessions run: MOONVANE_CLAUDE, VC_CLAUDE, ~/.local/bin/claude, then PATH. */
-function claudeFound({ env, home, exists }: SetupFacts): boolean {
-  const onPath = (name: string) =>
-    (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, name)));
-  const override = env.MOONVANE_CLAUDE ?? env.VC_CLAUDE;
-  if (override) return override.includes(sep) ? exists(override) : onPath(override);
-  return exists(join(home, ".local", "bin", "claude")) || onPath("claude");
+/** Whether the Claude Code that sessions run is there. */
+function claudeFound(facts: SetupFacts): boolean {
+  const path = claudePath(facts);
+  return path.includes(sep) ? facts.exists(path) : isOnPath(path, facts);
 }
 
 function claudeCheck(facts: SetupFacts): SetupCheck {

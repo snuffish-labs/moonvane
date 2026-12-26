@@ -30,19 +30,26 @@ async function gitOnline(folder: string, args: string[]): Promise<string> {
 }
 
 /**
- * The branches under `claude/` on origin now, which this clone may not have fetched, and those in the clone, where one
- * that is gone on origin still has its work. Where origin can't be asked, only the clone's: the row that follows then
- * says itself that it can't be read.
+ * What a new cloud session needs to know of origin: its default branch, where the session starts, and the branches under
+ * `claude/` that are taken. Those are origin's own, which this clone may not have fetched, and the clone's, where one that
+ * is gone on origin still has its work. Where origin can't be asked, `start` is null and only the clone's are there: the
+ * row that follows then says itself that it can't be read.
  */
-export async function claudeBranches(folder: string): Promise<string[]> {
+export async function originBranches(folder: string): Promise<{ start: string | null; claude: string[] }> {
   const [there, here] = await Promise.all([
-    gitOnline(folder, ["ls-remote", "origin", "refs/heads/claude/*"]).catch(() => ""),
+    gitOnline(folder, ["ls-remote", "--symref", "origin", "HEAD", "refs/heads/claude/*"]).catch(() => ""),
     git(folder, ["for-each-ref", "--format=%(refname)", "refs/heads/claude", "refs/remotes/origin/claude"]),
   ]);
-  return [...new Set(`${there}\n${here}`.match(/claude\/.+$/gm))];
+  return {
+    start: /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(there)?.[1] ?? null,
+    claude: [...new Set(`${there}\n${here}`.match(/(?<=refs\/(?:heads|remotes\/origin)\/)claude\/.+$/gm))],
+  };
 }
 
-/** What origin has of a session's branch now; null before its first push. Rejects when git can't read origin. */
+/**
+ * What origin has of a session's branch now; null before it has a commit of its own there. Rejects when git can't read
+ * origin.
+ */
 export async function readPushed(
   session: Pick<CloudSession, "folder" | "branch" | "from" | "pushed">,
 ): Promise<Pushed | null> {
@@ -60,12 +67,25 @@ export async function readPushed(
   await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
   const [tip, ahead] = await Promise.all([
     git(folder, ["log", "-1", "--format=%ct%n%s%n%B", sha]),
-    from ? aheadOf(folder, `origin/${from}`, sha) : null,
+    from ? aheadOf(folder, await startOf(folder, from, sha), sha) : null,
   ]);
+  // Pushed before its first commit, it has the start branch's newest one, which says nothing of the session.
+  if (ahead?.commits === 0) return pushed;
   const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
-  // A branch pushed before its first commit has the start branch's newest one, which may be another session's last word.
-  const said = ahead?.commits === 0 ? null : saidInCommit(message.join("\n"));
+  const said = saidInCommit(message.join("\n"));
   return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }) };
+}
+
+/**
+ * What to compare `sha` with to see the session's own work: the start branch, or where that has the work since a merge
+ * commit, the commit it was at before. That is `sha` itself for a branch with no commit of its own.
+ */
+async function startOf(folder: string, from: string, sha: string): Promise<string> {
+  const start = `origin/${from}`;
+  if ((await git(folder, ["rev-list", "--count", `${start}..${sha}`])).trim() !== "0") return start;
+  // The start branch's own line of commits, newest first, down to the last one that `sha` doesn't have.
+  const parents = (await git(folder, ["log", "--first-parent", "--format=%P", start, `^${sha}`])).trim();
+  return parents.split("\n").at(-1)?.split(" ")[0] || sha;
 }
 
 /** The commits of `sha` that `from` lacks, and the lines they add and remove since the two parted. */
@@ -92,10 +112,11 @@ export type CloudWork = {
 export async function readWork(session: Pick<CloudSession, "folder" | "from" | "pushed">): Promise<CloudWork | null> {
   const { folder, from, pushed } = session;
   if (!pushed || !from) return null;
+  const start = await startOf(folder, from, pushed.sha);
   const [stat, log] = await Promise.all([
     // A rename is a file gone and a file new, so every row is one path.
-    git(folder, ["diff", "--numstat", "--no-renames", `origin/${from}...${pushed.sha}`]),
-    git(folder, ["log", "--reverse", "--format=%h%x09%s", `origin/${from}..${pushed.sha}`]),
+    git(folder, ["diff", "--numstat", "--no-renames", `${start}...${pushed.sha}`]),
+    git(folder, ["log", "--reverse", "--format=%h%x09%s", `${start}..${pushed.sha}`]),
   ]);
   const rows = (out: string) =>
     out
@@ -122,7 +143,7 @@ export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "
   if (!pushed) throw new Error("Nothing is pushed yet, so there is nothing to review");
   if (!from)
     throw new Error("This clone didn't know the branch the session started from, so there is nothing to compare with");
-  const base = (await git(folder, ["merge-base", `origin/${from}`, pushed.sha])).trim();
+  const base = (await git(folder, ["merge-base", await startOf(folder, from, pushed.sha), pushed.sha])).trim();
   return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 

@@ -193,7 +193,9 @@ function createHarness(
     onChange: () => undefined,
   });
   const cloudWatch = { look: vi.fn(async () => undefined) };
-  const claudeBranches = vi.fn(async (): Promise<string[]> => []);
+  const originBranches = vi.fn(
+    async (): Promise<{ start: string | null; claude: string[] }> => ({ start: null, claude: [] }),
+  );
   const cloudPulls = {
     draft: vi.fn(async () => ({ title: "Export the list", description: "It exports." })),
     open: vi.fn(async () => ({
@@ -322,7 +324,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
-    claudeBranches,
+    originBranches,
     cloudPulls,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
@@ -392,7 +394,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
-    claudeBranches,
+    originBranches,
     cloudPulls,
     knownFolders,
     reviews,
@@ -722,9 +724,9 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("cloud:list")).toEqual([]);
     h.openExternal.mockClear();
     // The removed row's session pushed its branch: the next one gets a name of its own.
-    h.claudeBranches.mockResolvedValueOnce(["claude/add-a-csv-export-tests"]);
+    h.originBranches.mockResolvedValueOnce({ start: "main", claude: ["claude/add-a-csv-export-tests"] });
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
-    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2" }]);
+    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2", from: "main" }]);
 
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
     await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(
@@ -817,8 +819,7 @@ describe("serveSessions IPC handlers", () => {
     const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
     await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
     await h.invoke("cloud:home", lost.id);
-    // Two git commands read it at once, and either may be the first to fail.
-    const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git (diff|log) failed/);
+    const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git rev-list failed/);
     expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Translate the error texts", told);
   });
 

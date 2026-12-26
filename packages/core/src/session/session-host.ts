@@ -1,9 +1,6 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import {
   createSdkMcpServer,
   forkSession,
@@ -16,7 +13,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
-import { buildSdkEnv, loadToken } from "../env.js";
+import { buildSdkEnv, claudePath, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
 import {
@@ -113,13 +110,6 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     applyHostFlag(flag, taken.value, out);
   }
   return out;
-}
-
-function claudePath(env = process.env): string {
-  if (env.MOONVANE_CLAUDE) return env.MOONVANE_CLAUDE;
-  if (env.VC_CLAUDE) return env.VC_CLAUDE;
-  const local = join(homedir(), ".local", "bin", "claude");
-  return existsSync(local) ? local : "claude";
 }
 
 function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
