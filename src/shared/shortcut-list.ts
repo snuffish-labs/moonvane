@@ -226,7 +226,7 @@ const session: Row[] = [
   fixed("go", "↵", "Attach the note to the message", ["session"]),
   fixed("go", "⌘↵", "Send the note now, by itself", ["session"]),
   change("session.stop", "Stop Claude", SESSION),
-  change("session.restart", "Start a session that stopped again", SESSION),
+  change("session.restart", "Start a session that stopped again", ["session", "sidebar", ...COORDINATOR]),
 ];
 
 const coordinator: Row[] = [
@@ -296,6 +296,7 @@ const review: Row[] = [
   fixed("app", "⇥ / ⇧⇥", "Take the cursor to Split's new side, or back to its old one", DIFFS),
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),
   change("review.wrap", "Wrap the file's diff lines, or unwrap them", DIFFS),
+  change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
   change("session.message", "Go to the chat's message box, in a session's Review", ["review"]),
   fixed("go", "⌘↵", "Approve the changes, in a session's Review", ["review"]),
   fixed("go", "⇧⌘↵", "Request changes, in a session's Review", ["review"]),

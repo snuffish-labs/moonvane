@@ -3,7 +3,7 @@
 
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { type KeyMap, keyText } from "../../shared/key-map.js";
-import { UNREAD_MS } from "../chat/answer-key.js";
+import { UNREAD_MS } from "../answer-key.js";
 import { isMac } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";

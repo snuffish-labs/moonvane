@@ -95,6 +95,8 @@ export type ChatColumnProps = ChatSlotProps &
     "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
   > & {
     onReview: () => void;
+    /** What stands over the message box. */
+    above?: ReactNode;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
     /** The empty message box's words, where they aren't Claude's. */
@@ -289,6 +291,7 @@ export function ChatColumn(props: ChatColumnProps) {
           last.card
         )}
       </WaitingBand>
+      {props.above}
       <HoldNotice phase={holdingPhase} />
       <Composer
         oneLine={isOneLine(oldest, after, missed)}

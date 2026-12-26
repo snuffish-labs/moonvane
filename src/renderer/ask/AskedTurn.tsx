@@ -7,6 +7,7 @@ import { type ComponentType, type KeyboardEvent, memo, useContext } from "react"
 import { Button } from "../../ui/components/Button.js";
 import { AskedPlace } from "../chat/AskedPlace.js";
 import { ReplyMarkdown } from "../chat/Markdown.js";
+import { stoppedWords } from "../chat/stopped-words.js";
 import { type Turn, toolInput, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { parseSurfaceChatMessage, SessionNote, SurfaceTitles } from "../chat/UserMessage.js";
@@ -100,7 +101,7 @@ export const AskedTurn = memo(function AskedTurn(props: AskedTurnProps) {
       })}
       {Suggested && <Suggested rest={turn.rest} changed={changed} />}
       {live && last?.type !== "text" && <p className="kd-ask-note">{doingNow(turn)}</p>}
-      {turn.info?.end === "stopped" && <p className="kd-ask-note">You stopped it.</p>}
+      {turn.info?.end === "stopped" && <p className="kd-ask-note">{stoppedWords(turn.info)}.</p>}
       {turn.info?.error !== undefined && (
         <p className="kd-ask-error" role="alert">
           Claude couldn't answer: {turn.info.error}
