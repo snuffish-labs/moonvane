@@ -139,6 +139,19 @@ afterEach(() => {
 });
 
 describe("SessionClient outbound queue and reconnect", () => {
+  it("shows what was said before in a session without a process, until its process tells it", () => {
+    const sock = makeSocket(0);
+    const client = new SessionClient(() => sock);
+    client.showPast([{ id: "u", role: "user", parts: [] }]);
+    expect(client.getSnapshot()).toMatchObject({ messages: [{ id: "u" }], state: { started: true, stopped: true } });
+    client.open();
+    sock.openNow();
+    sock.receive({ ...hello("t1"), messages: [], stopped: false });
+    expect(client.getSnapshot()).toMatchObject({ messages: [], state: { threadId: "t1", stopped: false } });
+    client.showPast([{ id: "late", role: "user", parts: [] }]);
+    expect(client.getSnapshot().messages).toEqual([]);
+  });
+
   it("queues prompts sent before the port opens or hello arrives, then flushes them in order on hello", () => {
     const sock = makeSocket(0);
     const client = new SessionClient(() => sock);

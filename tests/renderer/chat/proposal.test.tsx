@@ -78,12 +78,27 @@ describe("a coordinator's proposal", () => {
     const band = screen.getByRole("region", { name: "Start 2 sessions?" });
     expect(band.textContent).toContain("The coordinator is waiting for you");
     expect(band.textContent).toContain("Each gets its own worktree of ");
-    expect(band.textContent).toContain("in Accept edits mode on your default model, as you picked.");
+    expect(band.textContent).toContain(
+      "in Accept edits mode on your default model, as you picked. Each commits its work on its own branch. Nothing is pushed.",
+    );
     expect(band.textContent).not.toContain("queue");
     expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Edit a briefE",
       "Start 2 sessions⌘↵",
     ]);
+  });
+
+  it("says which ones don't commit, where you said so", () => {
+    const [filter, report] = proposal().sessions;
+    if (!filter || !report) throw new Error("no sessions");
+    const terms = () => document.querySelector(".kd-proposal-terms")?.textContent;
+    chat(proposal({ sessions: [filter, { ...report, uncommitted: true }] }));
+    expect(terms()).toContain(
+      "Each commits its work on its own branch, but not #4215, as you said. Nothing is pushed.",
+    );
+    cleanup();
+    chat(proposal({ sessions: [{ ...filter, uncommitted: true }] }));
+    expect(terms()).toContain("as you picked. It leaves its work uncommitted, as you said.");
   });
 
   it("names each folder its sessions go to, and on each row which, once there are two", () => {

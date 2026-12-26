@@ -1597,13 +1597,13 @@ the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
 - ✓ **CT2.** A session that gets one more message can be done again
   ([#1773](https://github.com/snuffish-labs/moonvane/issues/1773)).
 
-- **CT3.** What a session does about commits when you didn't say
+- ✓ **CT3.** What a session does about commits when you didn't say
   ([#1774](https://github.com/snuffish-labs/moonvane/issues/1774)).
 
 - ✓ **CT4.** The coordinator hears what you pushed from Landing
   ([#1775](https://github.com/snuffish-labs/moonvane/issues/1775)).
 
-- **CT5.** A session whose folder is gone says so
+- ✓ **CT5.** A session whose folder is gone says so
   ([#1776](https://github.com/snuffish-labs/moonvane/issues/1776)).
 
 - ✓ **CT6.** A test run with options, or sent with the edit, counts

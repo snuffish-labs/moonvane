@@ -52,6 +52,8 @@ function setup() {
   const badMessages: [string, unknown][] = [];
   /** The folders MoonVane made as a worktree, each with the one it is of. */
   const trees = new Map<string, WorktreeOf>();
+  /** The folders that are gone. */
+  const gone = new Set<string>();
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -67,6 +69,7 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
+      isGone: (cwd) => gone.has(cwd),
     },
     {
       isTeammates: () => false,
@@ -77,6 +80,7 @@ function setup() {
     },
   );
   return {
+    gone,
     sessions,
     forked,
     starts,
@@ -942,7 +946,7 @@ describe("Sessions", () => {
     describe("again, after one more thing it was told", () => {
       /** A coordinator's session that said its work is done, with `files` left to commit. */
       async function doneOnce(files = 0) {
-        const { sessions, last } = setup();
+        const { sessions, last, gone } = setup();
         const co = sessions.start("/work", null, null, null, null, null, null, { mode: null, model: null });
         last().ready();
         const started = sessions.startFor(await co, "/work/a", "#4211 Date filter", "Fix it.");
@@ -959,7 +963,7 @@ describe("Sessions", () => {
         };
         say("work", "turn", "work-done", "idle");
         settle(files);
-        return { sessions, id, child, say, settle };
+        return { sessions, id, child, say, settle, gone };
       }
 
       it("is done again once that turn ends with all committed", async () => {
@@ -972,6 +976,48 @@ describe("Sessions", () => {
         // Said once more, it is done as the first time.
         say("work", "turn", "work-done", "idle");
         expect(settle()).not.toHaveProperty("doneAgain");
+      });
+
+      it("says that only its files keep it from being done, once its work is finished", async () => {
+        const { child, say, settle } = await doneOnce(2);
+        expect(settle(2)).toMatchObject({ finished: true });
+        child.emit("message", { type: "background", running: true });
+        expect(settle(2)).not.toHaveProperty("finished");
+        child.emit("message", { type: "background", running: false });
+        say("work", "turn");
+        expect(settle(2)).not.toHaveProperty("finished");
+        say("idle");
+        expect(settle(2)).toMatchObject({ finished: true });
+        expect(settle()).not.toHaveProperty("finished");
+      });
+
+      it("doesn't say so at the turn's end, before what that turn asks was heard", async () => {
+        const { sessions, id, child, say, settle } = await doneOnce(2);
+        const its = () => sessions.list().find((s) => s.id === id);
+        say("work", "turn", "idle");
+        expect(its()).not.toHaveProperty("finished");
+        child.emit("message", { type: "asked", asked: { question: "Both?", at: 1 } });
+        expect(settle(2)).not.toHaveProperty("finished");
+      });
+
+      it("isn't done once its folder is gone with what wasn't committed", async () => {
+        const { sessions, id, settle, gone } = await doneOnce(2);
+        sessions.noteBranch("/work/a", { name: "lanes/a", pushed: false });
+        gone.add("/work/a");
+        // A folder that isn't there reads as one with nothing left, on no branch.
+        sessions.noteBranch("/work/a", null);
+        expect(settle()?.done).toBeUndefined();
+        expect(sessions.list().find((s) => s.id === id)).toMatchObject({
+          ...{ workLeft: { files: 2 }, branch: { name: "lanes/a" } },
+        });
+      });
+
+      it("works in its folder while something it started runs there, until its process ends", async () => {
+        const { sessions, child } = await doneOnce(2);
+        child.emit("message", { type: "background", running: true });
+        expect(sessions.worksIn("/work/a")).toBe(true);
+        child.emit("exit", 1);
+        expect(sessions.worksIn("/work/a")).toBe(false);
       });
 
       it("counts also when it was told to commit what held its mark back", async () => {

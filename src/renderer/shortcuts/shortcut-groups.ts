@@ -234,6 +234,7 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
         { keys: modKey(mac, "↵"), name: "Open Landing, once all of a coordinator's sessions are done" },
         { keys: modKey(mac, "↵"), name: "Push a coordinator's sessions in this order, on its Landing" },
         { keys: "J / K", name: "Move the picked session down or up the order, on a coordinator's Landing" },
+        { keys: "C", name: "Commit what a session left uncommitted, on a coordinator's Landing" },
         { keys: "E", name: "Edit the note you are on, on a coordinator's Notes" },
         { keys: "N", name: "Write a note, on a coordinator's Notes" },
       ],

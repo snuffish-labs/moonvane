@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { StoredSession } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
@@ -80,6 +81,7 @@ function createHarness(
     readDefaultModel?: () => Promise<string | null>;
     pickedFolder?: string | null;
     reviews?: Reviews;
+    historyMessages?: () => Promise<UIMessage[]>;
   } = {},
 ) {
   const root = tempDir("kladler-main-sessions-");
@@ -125,6 +127,8 @@ function createHarness(
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
     open: vi.fn(() => [{ resume: OPEN }]),
+    checkoutOf: vi.fn(() => "/work/web"),
+    claudeSession: vi.fn((_id: string): string | null => OPEN),
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
@@ -148,6 +152,7 @@ function createHarness(
     ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
+    commit: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
@@ -156,6 +161,8 @@ function createHarness(
       return { branch: "lanes/4211" };
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
+    makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
+    takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
     makeOn: vi.fn(
@@ -309,6 +316,7 @@ function createHarness(
     words: { decided: () => decided },
     landings,
     worktrees,
+    workedIn: async () => [repoA],
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     cloudSessions,
@@ -342,7 +350,7 @@ function createHarness(
     listHistory: async () => historyList,
     folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
-    historyMessages: async () => [],
+    historyMessages: overrides.historyMessages ?? (async () => []),
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -949,6 +957,29 @@ describe("serveSessions IPC handlers", () => {
 });
 
 describe("what the page asks of main", () => {
+  it("makes a session's folder again before it starts the session there, and doesn't start it when that fails", async () => {
+    const h = createHarness();
+    const [session] = h.sessions.list();
+    await h.invoke("session:make-folder", session?.id);
+    expect(h.worktrees.makeAgain.mock.calls[0]).toMatchObject([session?.cwd, { checkout: "/work/web" }]);
+    expect(h.sessions.restart).toHaveBeenCalledExactlyOnceWith(session?.id);
+    h.worktrees.makeAgain.mockRejectedValueOnce(new Error("Its branch is checked out in ~/code/other"));
+    await expect(h.invoke("session:make-folder", session?.id)).rejects.toThrow("checked out in");
+    expect(h.sessions.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks whether you put a session's folder back before it starts the session again", async () => {
+    const h = createHarness();
+    const [session] = h.sessions.list();
+    if (!session) throw new Error("no session");
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).not.toHaveBeenCalled();
+    h.sessions.list.mockReturnValueOnce([{ ...session, folderGone: {} }]);
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).toHaveBeenCalledExactlyOnceWith(session.cwd);
+    expect(h.sessions.restart).toHaveBeenCalledTimes(2);
+  });
+
   it.each<[string, unknown[], (h: ReturnType<typeof createHarness>) => unknown, unknown[]]>([
     ["session:stop", ["1"], (h) => h.sessions.stop, ["1"]],
     ["session:restart", ["1"], (h) => h.sessions.restart, ["1"]],
@@ -968,6 +999,15 @@ describe("what the page asks of main", () => {
     const h = createHarness();
     await h.invoke(channel, ...args);
     expect(does(h)).toHaveBeenCalledExactlyOnceWith(...told);
+  });
+
+  it("reads what was said in a session from Claude Code's own store, and nothing of one without a conversation", async () => {
+    const historyMessages = vi.fn(async () => [{ id: "u", role: "user" as const, parts: [] }]);
+    const h = createHarness({ historyMessages });
+    expect(await h.invoke("session:conversation", "1")).toHaveLength(1);
+    expect(historyMessages).toHaveBeenCalledExactlyOnceWith(OPEN);
+    h.sessions.claudeSession.mockReturnValueOnce(null);
+    expect(await h.invoke("session:conversation", "1")).toEqual([]);
   });
 
   it("refuses an id that isn't one before anything is asked", () => {
@@ -1042,7 +1082,7 @@ describe("what coordinators decided", () => {
   it("pushes the order the page had, as the page's button asks", async () => {
     const h = createHarness();
     const shown = {
-      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, leaves: ["3"] },
       rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee", opens: false }],
     };
     await h.invoke("coordinator:push", { id: "1", shown });
@@ -1051,12 +1091,20 @@ describe("what coordinators decided", () => {
       undefined,
       { ...shown, to: 1 },
       { ...shown, pulls: 1 },
+      { ...shown, leaves: undefined },
       { ...shown, rows: [{ session: "2", branch: "lanes/a" }] },
     ])
       expect(() => h.invoke("coordinator:push", { id: "1", shown: not })).toThrow("takes the order the page had");
     expect(() => h.invoke("coordinator:push", { id: "1", shown: { ...shown, folder: null } })).toThrow(
       "folder must be a string",
     );
+  });
+
+  it("commits what a session has left, as its row's button asks", async () => {
+    const h = createHarness();
+    await h.invoke("coordinator:commit", { id: "1", session: "2", files: 3 });
+    expect(h.landings.commit).toHaveBeenCalledExactlyOnceWith("1", "2", 3);
+    expect(() => h.invoke("coordinator:commit", { id: "1", session: "2" })).toThrow("how many files");
   });
 });
 

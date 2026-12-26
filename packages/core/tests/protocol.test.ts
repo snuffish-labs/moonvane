@@ -174,6 +174,8 @@ describe("protocol edge parsers", () => {
     const session = { name: "#4211 Date filter", brief: "Fix it.", folder: "/shop-web", branch: "4211", owns: "a" };
     const ask = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [session] } };
     expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions: [{ ...session, extra: 1 }] } })).toEqual(ask);
+    const kept = { ...ask.call, sessions: [{ ...session, uncommitted: true }] };
+    expect(hostMsgOf({ ...ask, call: kept })).toEqual({ ...ask, call: kept });
     for (const sessions of [undefined, "all", [null], [session, { ...session, brief: 1 }]]) {
       expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions } })).toBeNull();
     }
