@@ -1,3 +1,4 @@
+import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 // MoonVane's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
@@ -48,8 +49,12 @@ export type OpenSession = {
   handoff: HandoffLink | null;
   /** The user marked its work finished (Mark done). */
   done: boolean;
+  /** When the user made that mark; null when they didn't, and for one from before MoonVane kept this. */
+  doneAt: number | null;
   /** When MoonVane made that mark because Claude said so; Claude's next work takes it off. Null when it didn't. */
   doneByClaude: number | null;
+  /** It was done before the work it has now, so it can be done again without Claude saying so once more (CT2). */
+  wasDone: boolean;
   /** It runs with `--read-only` on every start, since it may have ended before core could mark it. */
   readOnly: boolean;
   /** The pull request it reviews; null for any other session. */
@@ -160,8 +165,20 @@ export type SessionInfo = {
   handoff?: HandoffLink;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
   done?: true;
+  /** When the user made that mark: what they say after it opens the session again (CT7). */
+  doneAt?: number;
   /** MoonVane made that mark because Claude said the work is finished (decision 0063), and when: Claude's next work takes it off. */
   doneByClaude?: number;
+  /**
+   * It was done before, and is so again after one more thing it was told (CT2), without Claude saying so once more. Not
+   * kept across launches.
+   */
+  doneAgain?: true;
+  /**
+   * The messages under your word that went with its process before Claude got them, so its done mark is back. Your word
+   * for them stands, though all else is done. Not kept across launches.
+   */
+  unheard?: readonly string[];
   /** It can only read (decision 0050), on every start; absent for any other session. */
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
@@ -313,6 +330,7 @@ type Entry = {
   ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
+  again: Again;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
@@ -337,6 +355,24 @@ function titled(title: string | null): { title?: string } {
 /** A session's `done` field: none while it isn't. */
 function marked(done: boolean): { done?: true } {
   return done ? { done } : {};
+}
+
+/** The done mark a session comes back with. When the user made one from before MoonVane kept that, it is as of now. */
+function marksOf({ done, doneAt, doneByClaude }: OpenSession): Pick<SessionInfo, "done" | "doneAt" | "doneByClaude"> {
+  if (!done) return {};
+  return doneByClaude === null ? { done, doneAt: doneAt ?? Date.now() } : { done, doneByClaude };
+}
+
+/** The done mark to save: a message on its way to Claude that took it off goes when MoonVane ends. */
+function savedMarks({ info, again }: Entry): Pick<OpenSession, "done" | "doneAt" | "doneByClaude" | "wasDone"> {
+  const { done, doneAt = null, doneByClaude = null } = again.opening?.mark ?? info;
+  return { done: done === true, doneAt, doneByClaude, wasDone: again.wasDone };
+}
+
+/** A session's info without its done mark, and what goes with that. */
+function notDone(from: Entry["info"]): Entry["info"] {
+  const { done: _, doneAt: _at, doneByClaude: _by, doneAgain: _again, unheard: _lost, checked: _how, ...info } = from;
+  return info;
 }
 
 /** The state a session is listed in, and what a queued one waits with. */
@@ -377,7 +413,9 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   title: null,
   handoff: null,
   done: false,
+  doneAt: null,
   doneByClaude: null,
+  wasDone: false,
   readOnly: false,
   pull: null,
   own: null,
@@ -677,8 +715,7 @@ export class Sessions {
       model,
       title,
       handoff,
-      done,
-      doneByClaude,
+      wasDone,
       readOnly,
       pull,
       own,
@@ -709,8 +746,7 @@ export class Sessions {
         ...activeSince(activeAt),
         ...titled(title),
         ...(handoff ? { handoff } : {}),
-        ...marked(done),
-        ...(done && doneByClaude !== null ? { doneByClaude } : {}),
+        ...marksOf(start),
         ...(readOnly ? { readOnly } : {}),
         ...(pull ? { pull } : {}),
         ...(own ? { own } : {}),
@@ -742,6 +778,7 @@ export class Sessions {
       cut,
       ready: Promise.resolve(),
       claimed: false,
+      again: notAgain(wasDone),
       failed: null,
       brief,
       lookedAt,
@@ -869,8 +906,7 @@ export class Sessions {
       model: e.model,
       title: e.info.title ?? null,
       handoff: e.info.handoff ?? null,
-      done: e.info.done === true,
-      doneByClaude: e.info.doneByClaude ?? null,
+      ...savedMarks(e),
       readOnly: e.info.readOnly === true,
       pull: e.info.pull ?? null,
       own: e.info.own ?? null,
@@ -944,9 +980,54 @@ export class Sessions {
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
     if (entry.info.state === "queued") throw new Error("It hasn't started. Archive it to take it out of the queue.");
-    const { done: _old, doneByClaude: _by, checked: _how, push: _seen, ...info } = entry.info;
+    const { push: _seen, ...info } = notDone(entry.info);
     entry.claimed = false;
-    entry.info = { ...info, ...marked(done) };
+    entry.again = { ...notAgain(), background: entry.again.background };
+    entry.info = { ...info, ...marked(done), ...(done ? { doneAt: Date.now() } : {}) };
+    this.changed();
+  }
+
+  /** When session `id` was marked done, while what opened it since still waits for Claude; undefined when none does. */
+  openedFrom(id: string): number | undefined {
+    const mark = this.entry(id).again.opening?.mark;
+    return mark?.doneAt ?? mark?.doneByClaude;
+  }
+
+  /** A session marked done was sent `message` under the user's word, so it is open until it did that (CT7). */
+  openAgain(id: string, message: string): void {
+    const entry = this.entry(id);
+    const { done, doneAt, doneByClaude } = entry.info;
+    const { opening } = entry.again;
+    if (opening) entry.again = { ...entry.again, opening: { ...opening, messages: [...opening.messages, message] } };
+    if (!done) return;
+    const mark = { done, ...(doneAt === undefined ? {} : { doneAt }), ...(doneByClaude ? { doneByClaude } : {}) };
+    entry.again = { ...entry.again, opening: { messages: [message], mark } };
+    entry.info = notDone(entry.info);
+    this.changed();
+  }
+
+  /** Puts back the done mark that messages took off which Claude never gets: `unheard` went with its process. */
+  private closeAgain(entry: Entry, unheard: readonly string[] = []): void {
+    const { opening } = entry.again;
+    if (!opening) return;
+    entry.again = { ...entry.again, opening: null };
+    entry.info = { ...entry.info, ...opening.mark, ...(unheard.length > 0 ? { unheard } : {}) };
+    this.changed();
+  }
+
+  /** Message `id` was withdrawn. The mark comes back once no other message is on its way. */
+  private onWithdrawn(entry: Entry, id: string): void {
+    const { opening } = entry.again;
+    if (!opening?.messages.includes(id)) return;
+    const messages = opening.messages.filter((m) => m !== id);
+    if (messages.length === 0) this.closeAgain(entry);
+    else entry.again = { ...entry.again, opening: { ...opening, messages } };
+  }
+
+  /** A session was told that a message no longer stands and to wait for the user, so it isn't done again by itself. */
+  waitsForWord(id: string): void {
+    const entry = this.entry(id);
+    entry.again = { ...entry.again, wasDone: false };
     this.changed();
   }
 
@@ -987,18 +1068,30 @@ export class Sessions {
   /**
    * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
    * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
-   * again.
+   * again. A session a coordinator started keeps it also then: it is done again once that is over in the same way, and it
+   * asks nothing in its chat (CT2).
    */
   markFinished(waits: (id: string) => boolean): void {
     let changed = false;
     const theirs = new Set(this.list().flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
     for (const entry of this.entries.values()) {
-      const { id, state, done } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || !isPutAway(entry.info, theirs) || waits(id))
+      const { id, state, done, asked } = entry.info;
+      const again = isFinished(entry.again) && !asked;
+      if (
+        !(entry.claimed || again) ||
+        entry.again.opening !== null ||
+        entry.turning ||
+        state !== "running" ||
+        !isPutAway(entry.info, theirs) ||
+        waits(id)
+      )
         continue;
+      const { doneAgain: _, ...info } = entry.info;
+      const said = entry.claimed;
       entry.claimed = false;
+      entry.again = { ...entry.again, wasDone: false };
       if (done) continue;
-      entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
+      entry.info = { ...info, done: true, doneByClaude: Date.now(), ...(said ? {} : { doneAgain: true }) };
       changed = true;
     }
     if (changed) this.changed();
@@ -1021,12 +1114,13 @@ export class Sessions {
 
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
+    if (entry.info.startedBy !== undefined && (entry.claimed || entry.info.doneByClaude !== undefined))
+      entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
     entry.busy = true;
     entry.cut = false;
     this.goesOn(entry);
-    const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
-    if (doneByClaude !== undefined) entry.info = info;
+    if (entry.info.doneByClaude !== undefined) entry.info = notDone(entry.info);
     // Also with the list as it was: main saves that Claude is in a turn, which a crash can't tell it.
     this.changed();
   }
@@ -1261,6 +1355,7 @@ export class Sessions {
     entry.turning = false;
     entry.busy = false;
     entry.claimed = false;
+    entry.again = notAgain(entry.again.wasDone);
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
@@ -1342,6 +1437,7 @@ export class Sessions {
         entry.child = null;
         this.onTurn(entry, false);
         entry.info = { ...ended(entry.info), exitCode: code };
+        this.closeAgain(entry, entry.again.opening?.messages);
         if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
         this.changed();
         this.events.exited?.(id);
@@ -1379,9 +1475,16 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "failed") this.onFailed(entry, msg);
+    this.onAgain(entry, msg);
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type === "asked") this.onAsked(entry, msg.asked);
+  }
+
+  private onAgain(entry: Entry, msg: HostMsg): void {
+    if (msg.type === "withdrawn") this.onWithdrawn(entry, msg.id);
+    if (msg.type === "failed" && msg.gone) this.closeAgain(entry, entry.again.opening?.messages);
+    entry.again = heardOf(entry.again, msg);
   }
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {

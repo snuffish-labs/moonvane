@@ -164,11 +164,12 @@ function Ask(props: {
 
 function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTakeBack: () => void }) {
   const now = Date.now();
+  const summary = one.opened ? `${one.summary} That took off its done mark.` : one.summary;
   return (
     <li data-taken-back={one.back ? "" : undefined}>
       <span className="kd-decided-at">{clockTime(one.at, now)}</span>
       <div>
-        <p>{one.back ? <del>{one.summary}</del> : one.summary}</p>
+        <p>{one.back ? <del>{summary}</del> : summary}</p>
         <p className="kd-lines-meta">
           {one.answered === undefined ? wordLine(one.word, one.rule === true) : answerLine(one.word, one.answered, now)}
         </p>
@@ -195,6 +196,8 @@ export function Decided(props: {
   decided: readonly Decision[];
   /** Every open session, to find each one told by its link. */
   sessions: readonly SessionInfo[];
+  /** All of it went under what you wrote in the message the turn answers, so it didn't decide without you. */
+  told: boolean;
   /** U takes back the newest that still stands, and ↵ opens the session of the one taken back last. */
   keys: { takeBack: boolean; open: boolean };
   /** The one of these you want to take back while its session works on. */
@@ -206,10 +209,11 @@ export function Decided(props: {
   onKeep: () => void;
   onOpen: (session: string) => void;
 }) {
-  const { decided, sessions, keys, asked, visible, onTakeBack, onKeep, onOpen } = props;
+  const { decided, sessions, told, keys, asked, visible, onTakeBack, onKeep, onOpen } = props;
   const sessionOf = (id: string | undefined) =>
     sessions.find((s) => s.link === decided.find((d) => d.id === id)?.session);
   const asking = sessionOf(asked?.decision);
+  const title = told ? "Told under your word" : "Decided without you";
   const newest = decided.findLast((d) => !d.back);
   const taken = decided.flatMap((d): Taken[] => (d.back ? [{ ...d, back: d.back }] : []));
   const last = taken.toSorted((a, b) => a.back.at - b.back.at).at(-1);
@@ -223,8 +227,10 @@ export function Decided(props: {
   }, [taken.length, isCounted]);
   useSingleKey(keys.takeBack && newest !== undefined, "u", () => newest && onTakeBack(newest.id));
   return (
-    <section className="kd-decided" aria-label="Decided without you" data-decided="">
-      <h4 className="kd-decided-head">Decided without you · {decided.length}</h4>
+    <section className="kd-decided" aria-label={title} data-decided="">
+      <h4 className="kd-decided-head">
+        {title} · {decided.length}
+      </h4>
       <ul className="kd-lines">
         {decided.map((one) => (
           <Row key={one.id} one={one} keyed={keys.takeBack && one === newest} onTakeBack={() => onTakeBack(one.id)} />

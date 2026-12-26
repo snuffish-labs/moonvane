@@ -270,10 +270,10 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 
 ### Decided without you
 
-What a coordinator sent its sessions under the user's word (boards `CO-decided` and `CO-taken-back`), as the last part of the turn that sent it, `--space-4` under its reply.
+What a coordinator sent its sessions under the user's word (boards `CO-decided`, `CO-taken-back` and `CO-opened-again`), as the last part of the turn that sent it, `--space-4` under its reply.
 
-- The head, "DECIDED WITHOUT YOU · 2": mono `--text-xs` weight 600, caps, `--fg-2`, `--space-4` more over it.
-- A row per message in the [list of rows](#rows-of-a-coordinator): in place of the ring when, mono `--text-xs` `--fg-2`, then the coordinator's summary in `--text-base` with the mono line `Your word: “a new lockfile is fine”`, or `Standing rule: go on after a restart`, under it, and Take back (quiet) at the right. Only the newest that still stands has the chip, `U`.
+- The head, "DECIDED WITHOUT YOU · 2": mono `--text-xs` weight 600, caps, `--fg-2`, `--space-4` more over it. Under a turn the user asked for it is "TOLD UNDER YOUR WORD · 1".
+- A row per message in the [list of rows](#rows-of-a-coordinator): in place of the ring when, mono `--text-xs` `--fg-2`, then the coordinator's summary in `--text-base` with the mono line `Your word: “a new lockfile is fine”`, or `Standing rule: go on after a restart`, under it, and Take back (quiet) at the right. Only the newest that still stands has the chip, `U`. One that opened a session marked done ends its summary with "That took off its done mark."
 - A row that was taken back has its summary struck through in `--fg-2`, and "Taken back 12:12" in place of the button, in the time's type.
 - The notice under the list, one per message taken back: `--waiting-surface` with a `--focus-width` `--waiting` edge at the left, `--space-3` `--space-4` inside, at most `--chat-text` wide. "Taken back." in bold, then what the session was told and what it did since, and `--space-2` under that Open #4220 (secondary; `↵` on the one taken back last).
 - While the session works on the message, Take back asks in the same notice before the row changes (board `CO-taking-back`): "#4215 is working on this now." in bold, then how long its turn has run and its commits, and in a row `--space-2` apart Stop it now (primary, `↵`), Let it end its turn (secondary, `E`) and Don't take back (quiet, `Esc`). While it stands, `↵` is its alone.
