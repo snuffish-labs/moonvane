@@ -110,6 +110,10 @@ picked from had it right under the cloud row.
 `CL-ended` is a session whose pull request was merged, with one that was closed under it, as Snuffish picked it from three
 drawings on 2026-12-26 ([#1829](https://github.com/snuffish-labs/moonvane/issues/1829),
 [#1831](https://github.com/snuffish-labs/moonvane/issues/1831)): the state says it, with no line for what you did since.
+`CL-home-working`, `CL-home-asks` and `CL-home-apart` are what Bring home asks first, as Snuffish picked it the same day
+([#1828](https://github.com/snuffish-labs/moonvane/issues/1828),
+[#1830](https://github.com/snuffish-labs/moonvane/issues/1830)). `CL-home-asks` was taken again from the build, since the
+drawing left the question out of Needs you's count, and so was `CL-open`, which has Bring home now.
 `CL-azure`, `CL-azure-done` and `CL-azure-pull` are the same session on Azure DevOps
 ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)), taken from the build on 2026-12-24. Snuffish had three
 directions for what Claude may send and wanted no choice between them, so New session looks as it does for GitHub, and

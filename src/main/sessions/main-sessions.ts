@@ -28,7 +28,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { homeBrief } from "../cloud/cloud-home.js";
+import { type HomeAnswer, type HomeAsk, homeAnswerOf, homeAsk, homeBrief } from "../cloud/cloud-home.js";
 import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
@@ -301,6 +301,7 @@ export interface MainSessionsDeps<
     Worktrees,
     | "makeFor"
     | "makeOn"
+    | "apart"
     | "offer"
     | "isOne"
     | "remove"
@@ -783,12 +784,16 @@ export function serveSessions<
     if (typeof blob !== "string") throw new Error("MoonVane got an image request it can't read.");
     return blobBase64(cloudSessions.get(idOf(id)).folder, blob);
   });
-  const comingHome = new Map<string, Promise<string>>();
-  const bringHome = async (session: CloudSession): Promise<string> => {
+  const comingHome = new Map<string, Promise<{ session: string } | { asks: HomeAsk }>>();
+  const bringHome = async (session: CloudSession, answer: HomeAnswer | null) => {
     // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
     const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
-    if (there) return there.id;
-    const cwd = await worktrees.makeOn(session.folder, session.branch);
+    if (there) return { session: there.id };
+    const apart = await worktrees.apart(session.folder, session.branch);
+    const asks = homeAsk(session, apart, answer);
+    if (asks) return { asks };
+    const sha = session.pushed?.sha;
+    const cwd = await worktrees.makeOn(session.folder, session.branch, { ...(sha && { sha }), asItIs: apart !== null });
     // Before the session starts, so nothing that fails leaves one that was never told. The commits are only part of
     // the brief: where they can't be listed, it says so.
     const work = await readWork(session).catch((err: unknown) => ({
@@ -796,12 +801,15 @@ export function serveSessions<
     }));
     // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
     await cloudSessions.broughtHome(session.id, cwd);
-    return sessions.startWith(cwd, session.name, homeBrief(session, work, await readBefore(session)));
+    const brief = homeBrief(session, work, await readBefore(session), apart && { ...apart, merge: answer === "merge" });
+    return { session: await sessions.startWith(cwd, session.name, brief) };
   };
-  handle(CLOUD_HOME, (arg) => {
+  handle(CLOUD_HOME, (arg, said) => {
+    const answer = homeAnswerOf(said);
     const session = cloudSessions.get(idOf(arg));
     // Pressed again while it is on its way: both get the one session.
-    const coming = comingHome.get(session.id) ?? bringHome(session).finally(() => comingHome.delete(session.id));
+    const coming =
+      comingHome.get(session.id) ?? bringHome(session, answer).finally(() => comingHome.delete(session.id));
     comingHome.set(session.id, coming);
     return coming;
   });

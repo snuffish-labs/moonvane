@@ -64,6 +64,7 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
+import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
@@ -691,7 +692,11 @@ function ShownCloud(props: {
   /** The open sessions, one of which a cloud session may have been brought home to. */
   sessions: readonly SessionSnapshot[];
   onRemove: (id: string) => void;
-  onHome: (id: string) => Promise<void>;
+  onHome: (id: string, answer: HomeAnswer | null) => Promise<void>;
+  /** What bringing this one home asks first, and whether its view is in front. */
+  asks: (HomeAsk & { id: string }) | null;
+  front: boolean;
+  onNotNow: () => void;
   onShowSession: (id: string) => void;
   onError: (message: string) => void;
 }) {
@@ -699,6 +704,7 @@ function ShownCloud(props: {
   if (!session) return null;
   const { id, home } = session;
   const local = home && props.sessions.find((s) => s.info.cwd === home.cwd);
+  const asks = props.asks?.id === id ? { ...props.asks, keys: props.front } : null;
   return (
     <ErrorBoundary key={id} view="This cloud session">
       <Suspense fallback={null}>
@@ -707,7 +713,9 @@ function ShownCloud(props: {
           now={props.now}
           onOpen={() => openCloudWith(props.onError)(id)}
           onRemove={() => props.onRemove(id)}
-          onHome={() => props.onHome(id)}
+          onHome={(answer) => props.onHome(id, answer)}
+          asks={asks}
+          onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
           onError={props.onError}
         />
@@ -1888,11 +1896,20 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
-  const bringHome = (id: string) => {
+  const [homeAsk, setHomeAsk] = useState<(HomeAsk & { id: string }) | null>(null);
+  const bringHome = (id: string, answer: HomeAnswer | null) => {
     setNotice(null);
+    setHomeAsk(null);
     return bridge()
-      .cloud.home(id)
-      .then(goToSession, (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`));
+      .cloud.home(id, answer)
+      .then(
+        (got) => {
+          if ("session" in got) return goToSession(got.session);
+          setHomeAsk({ ...got.asks, id });
+          go({ view: "cloud", id });
+        },
+        (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
+      );
   };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
@@ -2069,7 +2086,7 @@ function App({ views }: { views: SessionViews }) {
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
     openCloud: openCloudWith(setNotice),
-    bringHome: (id) => void bringHome(id),
+    bringHome: (id) => void bringHome(id, null),
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2296,6 +2313,9 @@ function App({ views }: { views: SessionViews }) {
           sessions={sessions}
           onRemove={removeCloud}
           onHome={bringHome}
+          asks={homeAsk}
+          front={rowOf(route) === rowOf(behind)}
+          onNotNow={() => setHomeAsk(null)}
           onShowSession={goToSession}
           onError={setNotice}
         />

@@ -2,6 +2,7 @@
 // first picked, so the window's first paint carries none of it.
 
 import { Suspense, useEffect, useState } from "react";
+import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
@@ -26,13 +27,16 @@ export function OpenCloud(props: {
   /** Opens claude.ai for the session. */
   onOpen: () => void;
   onRemove: () => void;
-  /** Brings the session home, and settles when it is there or the window has said why not. */
-  onHome: () => Promise<void>;
+  /** Brings the session home, and settles when it is there, asks first or the window has said why not. */
+  onHome: (answer: HomeAnswer | null) => Promise<void>;
+  /** What that asks you, and whether its keys are the window's now; null while it asks nothing. */
+  asks: (HomeAsk & { keys: boolean }) | null;
+  onNotNow: () => void;
   /** Shows the session it was brought home to; null while none is open. */
   onShowLocal: (() => void) | null;
   onError: (message: string) => void;
 }) {
-  const { session, onError } = props;
+  const { session, asks, onError } = props;
   const { id } = session;
   const [reviewing, setReviewing] = useState(false);
   // The newest commit as Open a pull request… was pressed; null while its sheet is closed.
@@ -40,6 +44,10 @@ export function OpenCloud(props: {
   const [bringing, setBringing] = useState(false);
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
+  // Asked from the row's menu too, and Review would cover it.
+  useEffect(() => {
+    if (asks) setReviewing(false);
+  }, [asks]);
   useEffect(() => {
     if (!reviewable) return setReviewing(false);
     // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
@@ -69,10 +77,12 @@ export function OpenCloud(props: {
         onReview={reviewable ? () => setReviewing(true) : null}
         onOpen={props.onOpen}
         onRemove={props.onRemove}
-        onHome={() => {
+        onHome={(answer) => {
           setBringing(true);
-          void props.onHome().finally(() => setBringing(false));
+          void props.onHome(answer).finally(() => setBringing(false));
         }}
+        asks={asks}
+        onNotNow={props.onNotNow}
         bringing={bringing}
         onShowLocal={props.onShowLocal}
         readWork={cloudWork}

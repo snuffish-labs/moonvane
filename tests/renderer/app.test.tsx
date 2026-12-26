@@ -7,6 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
 import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { PhaseNext } from "../../src/main/plans/handoffs.js";
@@ -2247,11 +2248,11 @@ describe("a cloud session", () => {
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     expect(front()).toBe("Session a");
     expect(screen.queryByRole("region", { name: "Runs on" })).toBeNull();
-    // Its row offers claude.ai, Bring home, and Remove the row.
+    // Its row offers claude.ai and Remove the row, and Bring home once it pushed.
     fireEvent.contextMenu(row("Upgrade the linter"), { button: 2, clientX: 30, clientY: 40 });
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Open on claude.ai", "Bring home", "Remove the rowCtrl⌫"]);
-    await act(async () => void fireEvent.click(items[2] as HTMLElement));
+    expect(items.map((i) => i.textContent)).toEqual(["Open on claude.ai", "Remove the rowCtrl⌫"]);
+    await act(async () => void fireEvent.click(items[1] as HTMLElement));
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
   });
@@ -2511,16 +2512,13 @@ describe("a cloud session", () => {
     const said = { what: "done" as const, text: "The list exports as CSV.", at: minutes(3) };
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
     const done = { ...csv, pushed, pull, readAt: minutes(1) };
-    const main = cloud([done, { ...done, id: "cloud-on", name: "Still at it", pull: { ...pull, said: null } }]);
+    const main = cloud([done]);
     const worktree = "/profile/worktrees/shop-web/claude-csv-export";
     let arrive: (session: string) => void = () => undefined;
-    const home = vi.fn(() => new Promise<string>((resolve) => void (arrive = resolve)));
+    const home = vi.fn(
+      () => new Promise<{ session: string }>((resolve) => void (arrive = (session) => resolve({ session }))),
+    );
     const w = await open({ sessions: two }, { cloud: { ...main, home } });
-    // Only work that is done comes home.
-    await act(async () => void fireEvent.click(row("Still at it")));
-    await screen.findByRole("region", { name: "Runs on" });
-    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
-
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     const caption = "Review compares claude/csv-export with main. ";
     expect(
@@ -2531,7 +2529,7 @@ describe("a cloud session", () => {
     await click("Bring home");
     // On its way: not asked for twice.
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bringing home…" }).disabled).toBe(true);
-    expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv", null);
     await w.list([...two, info("c", { cwd: worktree, title: "CSV export for reports" })]);
     await act(async () => arrive("c"));
     // The session there is in front. Main tells it what the cloud session did.
@@ -2596,6 +2594,117 @@ describe("a cloud session", () => {
     home.mockImplementationOnce(() => new Promise(() => undefined));
     await click("Bring home");
     expect(document.body.textContent).not.toContain("Couldn't bring the cloud session home");
+  });
+
+  it("asks before it brings home what isn't simply done, once (plan CF5, CF7)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const said = (what: "asks" | "done") => ({ ...pull, said: { what, text: "Archived ones too?", at: minutes(3) } });
+    const works = { ...csv, pushed, pull, readAt: minutes(1) };
+    const asking = { ...works, id: "cloud-asks", name: "Asks", pull: said("asks") };
+    const main = cloud([works, asking, { ...csv, id: "cloud-new", name: "Just opened" }]);
+    type Got = { session: string } | { asks: HomeAsk };
+    const home = vi.fn(async (): Promise<Got> => ({ asks: { said: null, apart: null } }));
+    await open({ sessions: two }, { cloud: { ...main, home } });
+    // Before its first push there is nothing to bring home, in the view or in its row's menu.
+    await act(async () => void fireEvent.click(row("Just opened")));
+    await screen.findByRole("heading", { name: "Nothing on GitHub yet." });
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByText(/Bring home makes a worktree on that branch/)).toBeTruthy();
+    await click("Bring home");
+    const asks = () => screen.queryByRole("group", { name: "Bring home" });
+    expect(asks()?.textContent).toBe(
+      "Claude may still be at work in the cloud. Two sessions on one branch get in each other’s way, so stop it on claude.ai first.Bring home anyway↵Open on claude.aiONot nowEsc",
+    );
+    expect(document.activeElement).toBe(asks());
+    // The question stands where the words on Bring home did.
+    expect(screen.queryByText(/Bring home makes a worktree on that branch/)).toBeNull();
+    await click("Open on claude.aiO");
+    expect(main.show).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    await click("Not nowEsc");
+    expect(asks()).toBeNull();
+    // Once Claude says it is done meanwhile, there is nothing left to ask.
+    await click("Bring home");
+    expect(asks()).not.toBeNull();
+    await act(async () => main.push([{ ...works, pull: said("done") }, asking]));
+    expect(asks()).toBeNull();
+    await act(async () => main.push([works, asking]));
+    home.mockResolvedValueOnce({ session: "b" });
+    await click("Bring home anyway↵");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "go");
+    expect(front()).toBe("Session b");
+
+    // From the row's menu too, over its Review.
+    await act(async () => void fireEvent.click(row("Asks")));
+    await clickLate(/^Review/);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+    home.mockResolvedValueOnce({ asks: { said: "asks", apart: null } });
+    fireEvent.contextMenu(row("Asks"));
+    await act(async () => void fireEvent.click(screen.getByRole("menuitem", { name: "Bring home" })));
+    expect(asks()?.textContent).toBe(
+      "Answer it on this computer? The session here gets the question, and it leaves Needs you. The one in the cloud goes on waiting.Bring home↵Open on claude.aiONot nowEsc",
+    );
+    // Brought home, the question is the session's there: the row waits no more.
+    const homeAt = { cwd: "/profile/worktrees/shop-web/claude-csv-export", at: minutes(1) };
+    await act(async () => main.push([{ ...asking, home: homeAt }]));
+    expect(row("Asks").textContent).toMatch(/Pushed · 12mBrought home/);
+    expect(asks()).toBeNull();
+  });
+
+  it("asks what to do when your side and GitHub's both moved on (plan CF5)", async () => {
+    const at = Date.now() - 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at, ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.", at };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const done = { ...csv, pushed, pull, home: { cwd: "/profile/worktrees/shop-web/claude-csv-export", at } };
+    type Got = { session: string } | { asks: HomeAsk };
+    const home = vi.fn(async (): Promise<Got> => ({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } }));
+    const main = cloud([done]);
+    const settings: SettingsSnapshot = {
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEY_MAP },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    };
+    const onChange = (fn: (now: SettingsSnapshot) => void) => {
+      fn(settings);
+      return () => undefined;
+    };
+    await open({ sessions: two }, { cloud: { ...main, home }, settings: { onChange } });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    await clickLate("Bring home");
+    const asks = () => screen.queryByRole("group", { name: "Bring home" })?.textContent;
+    expect(asks()).toBe(
+      "Your worktree and GitHub have both moved on. The worktree has 1 commit that GitHub lacks, and GitHub has 2 that it lacks. Both are kept.Bring home and merge↵Bring home as it isINot nowEsc",
+    );
+    await click("Bring home and merge↵");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "merge");
+    // By its keys once you can have read it, and not while Settings covers it.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    await pickMore("Settings");
+    await screen.findByRole("button", { name: "Vim" });
+    await press("i");
+    expect(home).toHaveBeenCalledTimes(2);
+    await press("Escape");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Vim" })).toBeNull());
+    await press("i");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "as-is");
+    vi.mocked(Date.now).mockRestore();
+
+    // Not brought home before, it is your own branch of that name. It says too what else there is to know.
+    await act(async () => main.push([{ ...done, home: null, pull: { ...pull, said: null } }]));
+    home.mockResolvedValue({ asks: { said: null, apart: { mine: 2, theirs: 1 } } });
+    await click("Bring home");
+    expect(asks()).toContain(
+      "Your branch and GitHub have both moved on. The branch has 2 commits that GitHub lacks, and GitHub has 1 that it lacks. Both are kept. Claude may still be at work in the cloud, so stop it on claude.ai first.",
+    );
+    await act(async () => main.push([{ ...done, pull: { ...pull, said: { ...said, what: "asks", at: Date.now() } } }]));
+    home.mockResolvedValue({ asks: { said: "asks", apart: { mine: 0, theirs: 1 } } });
+    await click("Bring home");
+    expect(asks()).toContain(
+      "The worktree has changes you haven’t committed, in files that GitHub has changed in 1 newer commit. Both are kept. The session here gets Claude’s question, and it leaves Needs you.",
+    );
   });
 
   it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {

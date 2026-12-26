@@ -79,9 +79,8 @@ has the rest.
 
 ## Bring it home
 
-A cloud session that is **Done** or **Closed** has **Bring home** beside Review. One that is **Merged** has none, since
-its work is already in another branch. Bring home takes the work to this computer, to go on with it
-in a session here:
+**Bring home** takes the work to this computer, to go on with it in a session here. It is beside Review and in the row's
+right-click menu, from the session's first push until its work is **Merged**:
 
 1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
    it, and starts a session in it with the cloud session's name.
@@ -96,8 +95,17 @@ Bring home while that session is open. Once you archive that session, **Bring ho
 worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so
 `git pull` there gets what the cloud session pushes later, and a push from here goes to the same pull request.
 
-If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
-and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
+Where the session isn't simply done, Bring home says so and asks once before it does anything:
+
+| It says | What you can do |
+| --- | --- |
+| **Claude may still be at work in the cloud** | Two sessions on one branch get in each other's way. **Open on claude.ai** (O) and stop it there, then press **Bring home anyway** (↵). |
+| **Answer it on this computer?** | Claude asks you something. **Bring home** (↵) has the session here ask you instead, and the question leaves Needs you. The session in the cloud goes on waiting. |
+| **Your worktree and GitHub have both moved on** | You and the cloud session both have new commits, or you changed a file without committing it that GitHub has changed too. **Bring home and merge** (↵) has the session here merge GitHub's first. **Bring home as it is** (I) leaves both until you say what to do. |
+
+**Not now** (Esc) leaves everything as it was. If you already have a branch of that name, MoonVane moves it forward to
+GitHub's, and asks the same when both have new commits. When that branch is checked out in a folder of yours, Bring home
+says where: switch to another branch there first.
 
 ## Set up Azure DevOps
 

@@ -91,7 +91,7 @@ export const starts: Record<string, () => Start> = {
       bridge.cloud.home = async () => {
         list(csvHome.sessions);
         cloud.are(rowsOf(csvHome));
-        return atHome.id;
+        return { session: atHome.id };
       };
     };
     return {

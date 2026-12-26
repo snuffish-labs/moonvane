@@ -111,8 +111,8 @@ export interface SessionEntry {
   own?: true;
   /** A cloud session (decision 1546): claude.ai runs it, so it is in no pane and has only its row to remove. */
   cloud?: true;
-  /** A cloud session whose work was merged: there is nothing left to bring home. */
-  merged?: true;
+  /** A cloud session with work to bring home: it pushed, and that wasn't merged. */
+  bringsHome?: true;
   /** What a cloud session that is done pushed, for a line under its status. */
   pushed?: Ahead;
   /** When a cloud session was brought home, for a line under that. */

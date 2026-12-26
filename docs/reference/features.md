@@ -180,7 +180,7 @@ claims.
 | Cloud rows | Each cloud session says where it stands: Opened, Pushed, Asks you or Done. | First under WORKSPACES in the sidebar. | | A cloud session, and gh for its pull request. |
 | The open cloud session | Your task, the commits and files Claude pushed, and what it last said on the pull request. | Its row in the sidebar. | | A cloud session. |
 | Review its branch | Read what the branch changed, as in any review. You write to it on claude.ai. | Review, in the open cloud session. | ⇧⌘R | A cloud session that has pushed. |
-| Bring home | Makes a worktree on its branch and starts a session there, to go on with the work on this computer. | Bring home, in a cloud session that is Done. | | A cloud session that is Done. |
+| Bring home | Makes a worktree on its branch and starts a session there, to go on with the work on this computer. | Bring home, in a cloud session that has pushed. | | A cloud session that has pushed. |
 | On Azure DevOps | A cloud session there says how it goes in its commits, so its row works the same. | Run in cloud, in a folder whose origin is on Azure DevOps. | | A token for Azure DevOps in your claude.ai environment. |
 | Open a pull request… | Claude drafts the title and the description. Nothing is sent before you press Open pull request. | In a cloud session with a pushed Azure DevOps branch. | ⌘↵ opens it | A cloud session and an Azure DevOps sign-in. |
 

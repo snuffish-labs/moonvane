@@ -42,6 +42,8 @@ const view = (over: Partial<CloudRow> = {}) => (
   <OpenCloud
     {...{ session: row(over), now: 4, onOpen: none, onRemove: none, onShowLocal: null, onError: none }}
     onHome={async () => undefined}
+    asks={null}
+    onNotNow={() => undefined}
   />
 );
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
