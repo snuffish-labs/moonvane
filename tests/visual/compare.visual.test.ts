@@ -47,6 +47,7 @@ import {
   decidedQuietly,
   doneAgain,
   endDate,
+  folderGone,
   itsNotes,
   itsRules,
   openedAgain,
@@ -60,6 +61,7 @@ import {
   takingBack,
   toldUnderWord,
   twoRepositories,
+  twoUncommitted,
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
@@ -245,10 +247,11 @@ const menuHello = {
   usage: { ...phaseHello.usage, context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 } },
 };
 
-/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+/** Opens the review of !1482 on Files, which the review boards show; another one is first in the list. */
 async function startReview(page: Page) {
   await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
   await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("tab", { name: /^Files/ }).click();
 }
 
 const pulls: InboxPull[] = [
@@ -738,13 +741,41 @@ async function askedByDateFilter(p: Page) {
   await p.clock.fastForward("02:00");
 }
 
+/** Opens #4211 Date filter, 17 minutes into its brief. */
+async function openDateFilter(p: Page) {
+  // A coordinator's sessions have no number of their own: the row under the coordinator's opens it.
+  await p
+    .locator(".kd-sidebar")
+    .getByRole("button", { name: /^#4211 Date filter/ })
+    .click();
+  await p.mouse.move(0, 0);
+  await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+  // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+  await p.clock.fastForward("17:02");
+  await p.getByText("Working · 17m").first().waitFor();
+}
+
+/** ⌘⌫ on that session. */
+async function archiveDateFilter(p: Page) {
+  await openDateFilter(p);
+  await p.keyboard.press("Meta+Backspace");
+  await p.getByText("Claude is working on this.").waitFor();
+}
+
+/** Its files so far aren't committed. */
+function dateFilterAtWork(): BridgeData {
+  const data = briefedSessions();
+  const left = { activeAt: clockAt(8, 41), workLeft: { files: 3, commits: 0 } };
+  return { ...data, sessions: data.sessions.map((s) => (s.link === "9f2c41d7" ? { ...s, ...left } : s)) };
+}
+
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
-  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
+  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46), "CO-folder-gone": clockAt(13, 46) },
   ...{
     "CO-decided": clockAt(12, 8),
     "CO-taken-back": clockAt(12, 8),
@@ -757,7 +788,12 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
   ...{ "CO-back": REOPENED_AT },
-  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
+  ...{
+    "CO-done": clockAt(9, 11),
+    "CO-landing": clockAt(9, 11),
+    "CO-uncommitted": clockAt(9, 11),
+    "CO-landed": clockAt(9, 15),
+  },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -788,6 +824,29 @@ const failHistory = async (p: Page) => {
   }`);
   await p.keyboard.press("Meta+y");
   await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
+};
+
+const authorData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [yourPull],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  own: {
+    id: "own",
+    cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+    state: "running",
+    startedAt: now,
+    own: yourPull,
+  },
+  threads: yourThreads,
+  suggestions: yourNextSteps,
 };
 
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1057,19 +1116,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CO-session",
     keys: [],
-    open: async (p) => {
-      // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4211 Date filter/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
-      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
-      await p.clock.fastForward("17:02");
-      await p.getByText("Working · 17m").first().waitFor();
-    },
+    open: openDateFilter,
     data: briefedSessions(),
+  },
+  {
+    board: "CO-archive-asks",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByText("Its turn has run for 17 min").waitFor();
+    },
+    data: dateFilterAtWork(),
+  },
+  {
+    board: "CO-archive-later",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByRole("button", { name: "Archive when its turn ends" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Archived when this turn ends.").waitFor();
+    },
+    data: dateFilterAtWork(),
   },
   {
     board: "CO-stopped",
@@ -1138,6 +1206,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("the last one at 11:05").waitFor();
     },
     data: decidedQuietly(),
+  },
+  {
+    board: "CO-folder-gone",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Make the folder again" }).waitFor();
+    },
+    data: folderGone(),
   },
   {
     board: "CO-session-ended",
@@ -1277,6 +1358,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-uncommitted",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Push the 2 ready" }).waitFor();
+    },
+    data: twoUncommitted(),
   },
   {
     board: "CO-landed",
@@ -1682,6 +1773,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-SessionSplit",
     keys: ["Meta+4"],
     open: async (p) => {
+      await p.getByRole("tab", { name: /^Files/ }).click();
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: {
@@ -1792,7 +1884,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
-      for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();
     },
     data: {
@@ -1968,28 +2059,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
       expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [yourPull],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      own: {
-        id: "own",
-        cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
-        state: "running",
-        startedAt: now,
-        own: yourPull,
-      },
-      threads: yourThreads,
-      suggestions: yourNextSteps,
+    data: authorData,
+  },
+  {
+    board: "F-Author-files",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Files/ }).click();
+      await p
+        .getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" })
+        .locator(".kd-code")
+        .first()
+        .waitFor();
+      await p.mouse.move(0, 0);
     },
+    data: { ...authorData, pullDiffs },
   },
   {
     board: "F-Empty-Start",
@@ -2358,11 +2443,56 @@ describe("the Overview on an ultrawide screen", () => {
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
-        .locator(".kd-tour")
+        .locator(".kd-tour-part")
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
       expect(boxes).toHaveLength(6);
       expect(new Set(boxes).size).toBe(3);
       await page.screenshot({ path: resolve(out, "build", `PRD-Overview-ultrawide-${colorScheme}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
+describe("the Overview's structure", () => {
+  it.each([
+    { width: 1440, beside: true, tabRows: 1 },
+    { width: 900, beside: false, tabRows: 2 },
+  ])(
+    "shows a long title whole, and each part's name where there is room, at $width",
+    async ({ width, beside, tabRows }) => {
+      const overview = BOARDS.find((b) => b.board === "PRD-Overview");
+      if (overview?.data.inbox?.state !== "synced") throw new Error("No PRD-Overview board to take the data from");
+      const title =
+        "Checkout: retry failed card payments when the bank says no for a reason that passes, and tell the customer what happens next";
+      const [first, ...rest] = overview.data.inbox.pulls;
+      if (!first) throw new Error("The PRD-Overview board has no pull request");
+      const inbox = { ...overview.data.inbox, pulls: [{ ...first, title }, ...rest] };
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await page.addInitScript(installBridge, { ...overview.data, inbox });
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Control+Shift+p");
+      await overview.open(page);
+      const heading = page.locator(".kd-overview-title h2");
+      expect(await heading.textContent()).toBe(title);
+      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight)).toBe(
+        true,
+      );
+      const parts = await page.locator(".kd-overview-part").evaluateAll((all) =>
+        all.map((part) => {
+          const [name, held] = [...part.children].map((c) => c.getBoundingClientRect());
+          return name !== undefined && held !== undefined && held.left >= name.right;
+        }),
+      );
+      expect(parts).toEqual(Array(9).fill(beside));
+      // The way back and the tabs share a row until there is no room for both.
+      const tops = await page
+        .locator(".kd-pull-head")
+        .evaluate((head) => ["button", "[role=tab]"].map((s) => head.querySelector(s)?.getBoundingClientRect()));
+      const [back, tab] = tops;
+      if (!back || !tab) throw new Error("No way back or tabs in the head");
+      expect(tab.top >= back.bottom ? 2 : 1).toBe(tabRows);
       await page.close();
     },
     60_000,

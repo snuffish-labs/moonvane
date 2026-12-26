@@ -4,6 +4,7 @@ import { asksYou } from "../../shared/cards.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
+import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
@@ -20,6 +21,9 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
   else if (behind) session.sendChat(text, images, true);
   else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
 }
+
+/** What a session at work does once you archive it. */
+export type Archiving = "asks" | "later";
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
@@ -101,6 +105,8 @@ export class SessionViews {
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
   readonly ruleDrafts = new RuleDrafts();
+  /** The sessions at work that you archive: its chat asks you first, or it goes later, once its turn ends (CT15). */
+  private archiving = new Map<string, Archiving>();
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
@@ -131,9 +137,20 @@ export class SessionViews {
         view.session.open();
       }
       view.snap = this.snapOf(view, info);
+      if (info.folderGone && !known?.snap.info.folderGone) void this.readPast(view, info.id);
     }
     this.sendFirsts();
     this.emit();
+  }
+
+  /** Has a session that can't start show its conversation, unless its process told it before. */
+  private async readPast({ session }: View, id: string): Promise<void> {
+    if (session.getSnapshot().state.threadId !== "") return;
+    try {
+      session.showPast(await bridge().conversationOf(id));
+    } catch (err) {
+      session.showPast([], `Couldn't read what was said here: ${errorText(err)}`);
+    }
   }
 
   /** Follows the limits main holds coordinators' sessions to. */
@@ -206,6 +223,12 @@ export class SessionViews {
     if (first) await this.sendFirst(id, first.text, first.images);
   }
 
+  /** `startAgain` of a session whose folder is gone, with that made again first. */
+  async makeFolder(id: string, first?: First): Promise<void> {
+    await bridge().makeFolder(id);
+    if (first) await this.sendFirst(id, first.text, first.images);
+  }
+
   private sendFirsts(): void {
     // The session says its turn runs only later, so a second message is told to wait for it.
     const begun = new Set<string>();
@@ -231,6 +254,29 @@ export class SessionViews {
   toTakeAlong(id: string): { conversation: string | null; queued: string[] } {
     const snap = this.views.get(id)?.session.getSnapshot();
     return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.map((q) => q.id) ?? [] };
+  }
+
+  /**
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn. Not a review, which has no chat and
+   * changes nothing, nor one you archive a second time.
+   */
+  asksToArchive(id: string): boolean {
+    const view = this.views.get(id);
+    if (!view?.session.getSnapshot().state.busy || view.snap.info.pull || this.archivingOf(id) === "later")
+      return false;
+    this.setArchiving(id, "asks");
+    return true;
+  }
+
+  archivingOf(id: string): Archiving | undefined {
+    return this.archiving.get(id);
+  }
+
+  /** Undefined: it stays. */
+  setArchiving(id: string, to?: Archiving): void {
+    if (to) this.archiving.set(id, to);
+    else this.archiving.delete(id);
+    this.emit();
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */

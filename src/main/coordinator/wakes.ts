@@ -165,6 +165,9 @@ function askOf(msg: HostMsg): Ask | null {
 
 const wakes = (fact: Fact): boolean => !fact.aside && !fact.told;
 
+/** What a session left whose folder is gone. */
+const WENT = "what wasn't committed went with its folder";
+
 /** `14 turns in`, for how far a session was. */
 const ranFor = (turns = 0): string => `${counted(turns, "turn")} in`;
 
@@ -324,7 +327,7 @@ export class Wakes {
    * The sessions of coordinators that stopped: when, and how far each was, in the window's words. One that `rested` was
    * between two turns when MoonVane closed, and couldn't start at the launch.
    */
-  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean; rested?: boolean }>();
+  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean; rested?: boolean; gone?: boolean }>();
 
   constructor(deps: WakesDeps) {
     this.#deps = deps;
@@ -604,6 +607,7 @@ export class Wakes {
    */
   async #foundFact(session: SessionInfo, at: number, closedAt: number): Promise<Fact | null> {
     const { id, state, error } = session;
+    const gone = session.folderGone !== undefined;
     const sessions = this.#sessions();
     const claude = sessions?.claudeSession(id) ?? null;
     const wasCut = () => sessions?.wasCut(id) === true;
@@ -619,7 +623,7 @@ export class Wakes {
       const text = `${link} couldn't start again: ${quote(error)}. Only the person can start it again.${before}`;
       const found = () => this.#session(id)?.state === "stopped";
       // Started again by you, it goes on as one that stopped while MoonVane ran does, unless it was between two turns.
-      this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: wasCut(), rested: !wasCut() });
+      this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: wasCut(), rested: !wasCut(), gone });
       return { at, headline: `${name} couldn't start again`, text, session: id, found };
     }
     // Without a conversation it starts with its brief, by itself.
@@ -703,6 +707,7 @@ export class Wakes {
   /** A session's process ended, or Claude Code in it: only the user starts it again, so its coordinator has to say so. */
   async #sessionStopped(session: SessionInfo, by: string): Promise<void> {
     const { id, cwd, turns, branch, error } = session;
+    const gone = session.folderGone !== undefined;
     // One that never ran has nothing to tell: whoever started it heard why. One whose Claude Code had ended told that.
     const seen = this.#seen.get(id);
     if (!seen) return;
@@ -712,18 +717,19 @@ export class Wakes {
     const link = this.#linkTo(id, name);
     const fact: Fact = { at, headline: `${shortName(name)}'s process ended`, text: null, session: id };
     this.#hold(by, fact);
-    this.#stopped.set(id, { at, left: this.#leftIn(session), cut: seen.worked });
+    this.#stopped.set(id, { at, left: this.#leftIn(session), cut: seen.worked, gone });
     const work = await this.#read(id, this.#deps.workLeft(cwd));
     fact.text = [
       `${link} ${STOPPED}.`,
       error === undefined ? "The person stopped it." : quote(error),
-      `It was ${ranFor(turns)};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
+      `It was ${ranFor(turns)};${branch ? ` its work is in ${branch.name};` : ""} ${gone ? WENT : work ? leftWords(work) : "what it left couldn't be read"}.`,
     ].join(" ");
     this.#wake(by);
   }
 
   /** How far a session was when it stopped, for the line the window says under that it was started again. */
-  async #leftIn({ id, cwd, turns }: SessionInfo): Promise<string> {
+  async #leftIn({ id, cwd, turns, folderGone }: SessionInfo): Promise<string> {
+    if (folderGone) return `${ranFor(turns)} · its folder was gone`;
     const work = await this.#read(id, this.#deps.workLeft(cwd));
     return work?.files ? `${ranFor(turns)} · ${counted(work.files, "file")} not committed` : ranFor(turns);
   }
@@ -745,7 +751,7 @@ export class Wakes {
     if (stop.rested || this.#sessions()?.claudeSession(id) == null) return;
     // It is told right now to do nothing more on a message you took back, and this would have it go on.
     if (this.#deps.words.tookBack((d) => d.session === session?.link && d.back.told === "waits").length > 0) return;
-    const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;
+    const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}.${stop.gone ? "" : " Check what was left uncommitted before you go on."}`;
     const left = await stop.left;
     const how = { at: again, left, ...(stop.cut ? { cut: true as const } : {}) };
     this.#sessions()?.say(id, text, { who: "moonvane", label: "restart", again: how });

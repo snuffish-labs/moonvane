@@ -386,7 +386,7 @@ const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "all", label: "All" },
   { value: "sessions", label: "Sessions" },
   { value: "plans", label: "Plans", title: "Plans run as phases" },
-  { value: "screens", label: "Screens", title: "Sessions that showed screens" },
+  { value: "screens", label: "Surfaces", title: "Sessions that showed surfaces" },
   { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
   { value: "project", label: "This project" },
   { value: "archived", label: "Archived" },
@@ -514,7 +514,7 @@ function useRecords(
   useEffect(() => {
     void Promise.all([
       history.plans().then(setPlans, (err: unknown) => onError(`Couldn't read the plans: ${errorText(err)}`)),
-      history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`)),
+      history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the surfaces: ${errorText(err)}`)),
       history
         .decisions()
         .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`)),
@@ -528,7 +528,7 @@ const NOUN: Record<Scope, string> = {
   all: "session",
   sessions: "session",
   plans: "plan",
-  screens: "screen",
+  screens: "surface",
   decisions: "decision",
   project: "session",
   archived: "session",

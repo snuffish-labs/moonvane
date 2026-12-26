@@ -97,6 +97,8 @@ const lands = (): Pick<Start, "data" | "at" | "answers"> => {
   const change = (by: (order: Landing) => Landing) => orders.becomes(orders.now().map(by));
   const answers = (bridge: MoonVaneBridge) => {
     bridge.landing = {
+      // Nothing is left to commit in the example, so Commit isn't there to press.
+      ...bridge.landing,
       on: (_, fn) => orders.hears(fn),
       move: async (_, session, by) =>
         change((order) => {

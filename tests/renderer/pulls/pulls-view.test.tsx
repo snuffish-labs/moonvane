@@ -32,6 +32,7 @@ import {
   selectLines,
 } from "../../helpers/code-lines.js";
 import { findWord } from "../../helpers/find.js";
+import { openFiles } from "../../helpers/open-files.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 
@@ -297,7 +298,14 @@ describe("the pull request inbox", () => {
     asked(2);
   });
 
-  it("shows only the pushes since your review in Files, or every change", async () => {
+  it("opens a review on Overview, with the focus there so its keys work at once", async () => {
+    view(synced([pull(1, "waiting")]));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Overview");
+    expect(screen.getByRole("region", { name: "Overview tab" }).contains(document.activeElement)).toBe(true);
+  });
+
+  it("shows only the pushes since your review in Files, or the whole pull request on Overview", async () => {
     const push = (id: number, reviewed: boolean) => ({
       id,
       author: "Anna L.",
@@ -313,11 +321,15 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(1, "updated")]);
     render(<PullsView {...props()} inbox={inbox} diff={diff} iterations={iterations} />);
     fireEvent.click(screen.getByRole("button", { name: /^Review what's new/ }));
+    // Files from the start, not Overview until the pushes are read.
+    expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(/^Files/);
     const walk = () => screen.findByRole("navigation", { name: "Changed files" });
     await waitFor(async () => expect((await walk()).textContent).toContain("Iteration 2 → 4"));
     expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 2, to: 4 });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Escape" });
     fireEvent.click(await screen.findByRole("button", { name: /^Whole pull request/ }));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Overview");
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 1" }));
     expect((await walk()).textContent).not.toContain("Iteration");
     await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
   });
@@ -1558,6 +1570,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
 
     const review = screen.getByRole("region", { name: "Review !2" });
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
@@ -1617,8 +1630,8 @@ describe("the pull request inbox", () => {
     );
     expect(diff).toHaveBeenCalledTimes(2);
 
-    // The review takes the focus, so its Esc works without a click into it first.
-    expect(document.activeElement).toBe(review);
+    // The focus is in the review, so its Esc works without a click into it first.
+    expect(review.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
     // Back on the row it came from, so J/K move through the list again.
@@ -1738,6 +1751,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     // A row per file in Claude's order, under its folder: its status, name and lines; the path and why on hover.
     expect(
@@ -1786,6 +1800,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     const boxes = () => within(walk).getAllByRole("checkbox", { name: /^Viewed / });
     expect(boxes().map((c) => c.getAttribute("aria-label"))).toEqual(["Viewed src/pay.ts", "Viewed b.ts"]);
@@ -1801,7 +1816,7 @@ describe("the pull request inbox", () => {
     const yours = within(screen.getByRole("region", { name: "Overview tab" })).getByRole("complementary", {
       name: "Your review",
     });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
@@ -1854,6 +1869,7 @@ describe("the pull request inbox", () => {
     );
     const { unmount } = render(view(41, firstRead));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
     // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
     expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
@@ -1866,6 +1882,7 @@ describe("the pull request inbox", () => {
     // Without a first read there are no chapters to time: the count alone.
     render(view(42, null));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const bare = (await screen.findByRole("region", { name: "Review !42" })).querySelector("header") as HTMLElement;
     expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
   });
@@ -1905,6 +1922,7 @@ describe("the pull request inbox", () => {
       );
       const { rerender } = render(view());
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const review = await screen.findByRole("region", { name: "Review !43" });
       const walk = within(await within(review).findByRole("navigation", { name: "Changed files" }));
       expect(await walk.findByText("1 of 2 viewed")).toBeTruthy();
@@ -1921,6 +1939,7 @@ describe("the pull request inbox", () => {
       // Another pull request with the same files, opened from the palette over this one.
       rerender(view({ open: { key: "contoso/44", asReviewer: true, thread: null } }));
       const other = await screen.findByRole("region", { name: "Review !44" });
+      openFiles(other);
       expect(await within(other).findAllByText("0 of 2 viewed")).toHaveLength(2);
       expect(within(other).queryByText(/changed since/i)).toBeNull();
     } finally {
@@ -1979,6 +1998,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     const head = (await screen.findByRole("region", { name: "Review !43" })).querySelector("header") as HTMLElement;
     expect(await within(head).findByText("0 of 2 viewed · ~8 min left")).toBeTruthy();
     const openRange = async () => {
@@ -2043,6 +2063,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !7" });
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     const rows = () =>
@@ -2128,6 +2149,7 @@ describe("the pull request inbox", () => {
     const open = async (firstRead: InboxPull["firstRead"]) => {
       render(view(firstRead));
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       return within(await screen.findByRole("navigation", { name: "Changed files" }));
     };
     const diffs = () =>
@@ -2136,7 +2158,7 @@ describe("the pull request inbox", () => {
         .map((a) => a.getAttribute("aria-label"));
     const walk = await open({ state: "read", read });
     const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
-    expect(pressed()).toEqual(["Suggested⇧C", "Unified"]);
+    expect(pressed()).toEqual(["Suggested⇧C"]);
     expect(diffs()).toEqual([
       "src/web/pay.ts",
       "src/api/pay.ts",
@@ -2146,7 +2168,7 @@ describe("the pull request inbox", () => {
     ]);
 
     fireEvent.click(walk.getByRole("button", { name: "Folders" }));
-    expect(pressed()).toEqual(["Folders", "Unified"]);
+    expect(pressed()).toEqual(["Folders"]);
     expect(walk.queryByRole("button", { name: /Paying/ })).toBeNull();
     // The generated file stays last, under its own row.
     fireEvent.click(walk.getByRole("button", { name: /^Generated/ }));
@@ -2261,6 +2283,7 @@ describe("the pull request inbox", () => {
     });
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !7" });
     await screen.findByRole("article", { name: "src/Program.cs" });
     let rail = screen.getByRole("complementary", { name: "Context" });
@@ -2318,6 +2341,7 @@ describe("the pull request inbox", () => {
     unmount();
     render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/Program.cs" });
     rail = screen.getByRole("complementary", { name: "Context" });
     expect(
@@ -2353,6 +2377,7 @@ describe("the pull request inbox", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const review = await screen.findByRole("region", { name: "Review !7" });
       await screen.findByRole("article", { name: "src/pay.ts" });
       expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
@@ -2415,6 +2440,7 @@ describe("the pull request inbox", () => {
     });
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     let review = await screen.findByRole("region", { name: "Review !759" });
     await screen.findByRole("article", { name: "src/card.ts" });
     const panels = () =>
@@ -2459,6 +2485,8 @@ describe("the pull request inbox", () => {
     render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     review = await screen.findByRole("region", { name: "Review !759" });
+    // On Overview; zen hides the tabs, but ⇥ still steps to Files.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
     await screen.findByRole("article", { name: "src/card.ts" });
     expect([panels(), zen()]).toEqual([[false, false, false], true]);
     fireEvent.click(screen.getByRole("button", { name: /^Leave zen/ }));
@@ -2493,6 +2521,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !760" });
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
@@ -2533,6 +2562,7 @@ describe("the pull request inbox", () => {
     );
     const { rerender } = render(view(two));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1" });
     await screen.findByRole("article", { name: "a.ts" });
     fireEvent.keyDown(review, { key: "]" });
@@ -2581,6 +2611,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
     const list = screen.getByRole("navigation", { name: "Threads" });
@@ -2651,6 +2682,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     await screen.findByRole("tab", { name: "Threads · 2" });
     const picked = () => screen.getByRole("tab", { selected: true }).textContent;
@@ -2724,6 +2756,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     expect((await within(walk).findByTitle("2 comments")).closest("[role=treeitem]")?.textContent).toBe("pay.ts2+1−1");
   });
@@ -2762,6 +2795,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 1" }));
     const tab = screen.getByRole("region", { name: "Threads tab" });
@@ -2816,6 +2850,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
     const tab = screen.getByRole("region", { name: "Threads tab" });
@@ -2899,6 +2934,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
@@ -2987,6 +3023,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
@@ -3062,6 +3099,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
@@ -3073,8 +3111,8 @@ describe("the pull request inbox", () => {
       "What changedPayments retry1 file+1−1",
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("0 of 1 files viewed~5 of 5 min left");
-    expect(yours.textContent).toContain("Your reviewNo vote yet");
+    expect(yours.textContent).toContain("Files0 of 1 viewedTime~5 min left");
+    expect(yours.textContent).toContain("VoteNo vote yet");
     // ↵ on a fold in the description opens the fold.
     const fold = within(overview).getByText("How to test");
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
@@ -3121,6 +3159,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     const tally = () => screen.getByText(/^Your review:/).parentElement?.textContent;
     expect(tally()).toBe("Claude has 2 suggestions in this PR · N next suggestionYour review: 0 comments drafted");
@@ -3191,6 +3230,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !99" });
     await screen.findByRole("article", { name: "src/pay.ts" });
     // Mark Chapter 1's file viewed.
@@ -3206,7 +3246,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("says why Show in Files can't show a file the diff doesn't have, keeps the chapter you read, and leaves it for another chapter's", async () => {
@@ -3242,6 +3282,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/other.ts" });
     readChapter();
     const showInFiles = async (name: string) => {
@@ -3297,6 +3338,7 @@ describe("the pull request inbox", () => {
     );
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // The report goes out in an effect, which can run just after the file is on screen.
     await waitFor(() =>
@@ -3365,6 +3407,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // One button where Post and the four votes were.
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
@@ -3457,6 +3500,7 @@ describe("the pull request inbox", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const file = await screen.findByRole("article", { name: "src/pay.ts" });
       const review = screen.getByRole("region", { name: "Review !1" });
       expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
@@ -3590,6 +3634,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect(threads).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1 });
 
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
@@ -3631,6 +3676,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByText("This pull request changes no files.");
     expect(
       within(screen.getByRole("region", { name: "Conversation" })).getByRole("region", { name: "Thread 1" }),
@@ -3682,6 +3728,7 @@ describe("the pull request inbox", () => {
     };
     render(<PullsView onReviewing={() => undefined} inbox={synced([pull(1, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // Old line 3 is the unchanged "pay(card)", new line 4.
     expect((await within(file).findByRole("region", { name: "Thread 1" })).textContent).toContain("Left side of pay");
@@ -3733,6 +3780,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const said = await screen.findByRole("region", { name: "Thread 1" });
     const diff = within(said).getByRole("figure", { name: "Suggested change" });
     expect([...diff.querySelectorAll(".kd-suggested-line")].map((l) => l.textContent)).toEqual([
@@ -3768,6 +3816,7 @@ describe("the pull request inbox", () => {
     );
     const { rerender } = render(view("2026-12-16T11:58:00Z"));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect(await screen.findByText("First")).toBeTruthy();
     threads.mockImplementation(() =>
       Promise.resolve([thread(1, null, null, "First"), thread(2, null, null, "Second")]),
@@ -3800,6 +3849,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the comments: Azure DevOps refused the sign-in",
     );
@@ -3828,6 +3878,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/drafts.ts" });
     commentOnLine(3, { removed: true, within: file });
     const box = within(file).getByRole("textbox", { name: "Comment on src/drafts.ts line 3" });
@@ -3841,6 +3892,7 @@ describe("the pull request inbox", () => {
     // Back in the inbox and in again: the draft is still there.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const again = await screen.findByRole("article", { name: "src/drafts.ts" });
     expect(within(again).getByText("Why not retry here?")).toBeTruthy();
 
@@ -3865,6 +3917,7 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
     const open = async () => {
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       return screen.findByRole("article", { name: "src/pay.ts" });
     };
     render(
@@ -3963,6 +4016,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // As the browser does: a key goes to what has the focus, and to the page when nothing has it.
     const press = (key: string, more = {}) =>
@@ -4041,6 +4095,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     const folded = () => within(file).queryAllByRole("button", { name: /^Suggested comment/ });
     const opened = () =>
@@ -4118,6 +4173,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // E on the folded suggestion opens it to edit.
     fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
@@ -4132,6 +4188,7 @@ describe("the pull request inbox", () => {
   it("closes a line's right-click menu on Escape, and stays in the review", async () => {
     view(synced([pull(5, "waiting")]), undefined, undefined, () => Promise.resolve([changed]));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     const code = [...file.querySelectorAll("code.kd-diff-code")].find(
       (c) => c.textContent === "retry(() => pay(card))",
@@ -4164,6 +4221,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     commentOnLine(3, { within: file });
     fireEvent.keyDown(within(file).getByRole("textbox", BOX), { key: "Escape" });
@@ -4192,6 +4250,7 @@ describe("the pull request inbox", () => {
     };
     const first = render(<PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     commentOnLine(3, { within: file });
     fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "Log the retry" } });
@@ -4203,6 +4262,7 @@ describe("the pull request inbox", () => {
       <PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
     expect(others.textContent).toContain("Log the retry");
@@ -4247,6 +4307,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
     expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
@@ -4322,6 +4383,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
     return screen.findByRole("dialog", { name: "Finish review of !1" });
@@ -4463,6 +4525,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const talk = await screen.findByRole("region", { name: "Thread 41" });
     fireEvent.click(within(talk).getByRole("button", { name: "Reply" }));
     const box = within(talk).getByRole("textbox", { name: "Reply in thread 41" });
@@ -4520,6 +4583,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("Reply in a thread that isn't shown");
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
@@ -4591,6 +4655,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // From another tab: Jump goes back to Files.
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
@@ -4698,6 +4763,7 @@ describe("a pull request row's menu", () => {
       // Unconfigured repo: no Open in Antigravity buttons or comment links.
       renderPr({});
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       await screen.findByRole("article", { name: "src/pay.ts" });
       expect(screen.queryByRole("button", { name: /Open in Antigravity/ })).toBeNull();
       expect(screen.queryByRole("button", { name: /Open src\/other\.ts line 22/ })).toBeNull();
@@ -4706,6 +4772,7 @@ describe("a pull request row's menu", () => {
       cleanup();
       renderPr({ "contoso/r-web-shop": "/Users/me/web-shop" });
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       await screen.findByRole("article", { name: "src/pay.ts" });
 
       fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: src/pay.ts" }));
@@ -4779,6 +4846,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     return screen.getByRole("region", { name: "Review !801" });
   };
@@ -4929,6 +4997,7 @@ describe("moving through a review by motions (RX13)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1301" });
     await screen.findByRole("region", { name: "Thread 7" });
     const keys = (...typed: string[]) => {
@@ -5103,6 +5172,7 @@ describe("peeking at a definition (RX18)", () => {
       </CodeLooks>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1801" });
     const [name] = await within(review).findAllByText("retry");
     if (!name) throw new Error("No name");
@@ -5588,6 +5658,7 @@ describe("the review's keys, menus and counts (#1741)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     return screen.getByRole("region", { name: "Review !1741" });
   };
@@ -5626,6 +5697,7 @@ describe("the review's keys, menus and counts (#1741)", () => {
         openFile={openFile}
       />,
     );
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     const walk = within(screen.getByRole("navigation", { name: "Changed files" }));
     fireEvent.contextMenu(walk.getByRole("button", { name: /pay\.ts/ }));
@@ -5664,10 +5736,14 @@ describe("the review's keys, menus and counts (#1741)", () => {
     const review = await open({ threads: () => Promise.resolve(THREADS) });
     const target = () => document.querySelector("[data-view-focus]");
     expect(target()).toBe(review);
-    for (const name of ["Threads", "Iterations", "Overview"]) {
+    for (const name of ["Threads", "Iterations"]) {
       fireEvent.click(tabOf(new RegExp(`^${name}`)));
       expect(target()).toBe(screen.getByRole("region", { name: `${name} tab` }));
     }
+    // Overview's text, which is what scrolls there, so Space and Page Down scroll it.
+    fireEvent.click(tabOf(/^Overview/));
+    expect(target()?.className).toBe("kd-overview-text");
+    expect(document.activeElement).toBe(target());
   });
 
   it("walks the threads with J, K, the arrows, gg and G, round the ends only with Wrap at the ends", async () => {

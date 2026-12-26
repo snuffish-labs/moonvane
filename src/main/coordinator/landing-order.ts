@@ -16,7 +16,8 @@ export type Member = { id: string; cwd: string; dirty: boolean };
 type Work = { id: string; cwd: string; branch: string | null; head: string; commit: string };
 
 /** The same with what it did: the commits the branch it lands on lacks, the files it changed, and the works its own are on. */
-type Changed = Work & { own: Set<string>; files: string[]; bases: string[] };
+/** `bases` go before it; `holds` also has one at the same commits, whose work goes with its branch too. */
+type Changed = Work & { own: Set<string>; files: string[]; bases: string[]; holds: string[] };
 
 /** What was read of the folders at one moment. `works` has no session whose worktree is gone or unread. */
 export type Read = {
@@ -173,7 +174,7 @@ class Order {
 
   /** The works that hold something the branch they land on lacks, in the order they started. */
   async #changed(): Promise<Changed[]> {
-    const changed: Omit<Changed, "bases">[] = [];
+    const changed: Omit<Changed, "bases" | "holds">[] = [];
     for (const work of this.#read.works) {
       try {
         const did = await this.#did(work);
@@ -189,7 +190,10 @@ class Order {
       on.set(work.id, bases);
     }
     // Two that merged each other's work are on neither.
-    return changed.map((w) => ({ ...w, bases: (on.get(w.id) ?? []).filter((id) => !on.get(id)?.includes(w.id)) }));
+    return changed.map((w) => {
+      const holds = on.get(w.id) ?? [];
+      return { ...w, holds, bases: holds.filter((id) => !on.get(id)?.includes(w.id)) };
+    });
   }
 
   /** The commits of `work`'s own and the files it changed; null when the branch it lands on needs nothing of it. */
@@ -291,7 +295,13 @@ class Order {
       const row = { session: id, branch, tip, why: whys.get(id) ?? null };
       const strayed = work?.branch != null && !isMadeFor(work.cwd, work.branch);
       const pushed = work !== undefined && (await this.#isPushed(work));
-      rows.push({ ...row, ...(strayed && { strayed }), ...(pushed && { pushed: { at: null } }) });
+      const { holds = [] } = changed.find((w) => w.id === id) ?? {};
+      rows.push({
+        ...row,
+        ...(holds.length > 0 && { holds }),
+        ...(strayed && { strayed }),
+        ...(pushed && { pushed: { at: null } }),
+      });
     }
     return { own, rows };
   }
@@ -311,7 +321,7 @@ function free(left: readonly Changed[]): readonly Changed[] {
 }
 
 /** Whether `work`'s branch is built on `other`'s: it holds all of it, or commits that were made there before it went on. */
-async function isOn(work: Omit<Changed, "bases">, other: Omit<Changed, "bases">): Promise<boolean> {
+async function isOn(work: Omit<Changed, "bases" | "holds">, other: Omit<Changed, "bases" | "holds">): Promise<boolean> {
   if (other.own.has(work.head)) return false;
   const shared = [...other.own].filter((commit) => work.own.has(commit));
   if (shared.length === 0) return false;

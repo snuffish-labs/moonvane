@@ -5,7 +5,7 @@ import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
@@ -14,8 +14,9 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
-import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
+import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // As the window does for every view.
@@ -175,6 +176,17 @@ function running(before: UIMessage[] = []) {
 
 const review = (id: number) => screen.findByRole("region", { name: `Review !${id}` });
 
+/** The window over a review and a chat, which moves the focus into the one shown. */
+function Page({ shown }: { shown: string }) {
+  const main = useRef<HTMLElement>(null);
+  useViewFocus(main, shown);
+  return (
+    <main ref={main} tabIndex={-1}>
+      <ReviewSession {...base(1)} shown={shown === "review"} />
+    </main>
+  );
+}
+
 describe("a review session's view", () => {
   it("goes to a file and to Ask Claude in its own review, not in another one in the page", async () => {
     render(
@@ -184,6 +196,8 @@ describe("a review session's view", () => {
       </>,
     );
     const mine = await review(2);
+    openFiles(await review(1));
+    openFiles(mine);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const file = await within(mine).findByRole("article", { name: "package.json" });
     fireEvent.click(within(mine).getByTitle("package.json"));
@@ -242,6 +256,7 @@ describe("a review session's view", () => {
     it("waits until the comment you are writing is done, so its text stays", async () => {
       const { diff, props } = setup();
       const view = render(<ReviewSession {...props} />);
+      openFiles();
       await waitFor(() => expect(codeLine(1)).toBeTruthy());
       commentOnLine(1);
       const box = await screen.findByRole("textbox", { name: /^Comment on/ });
@@ -290,6 +305,7 @@ describe("a review session's view", () => {
       expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
       view.rerender(<ReviewSession {...props} asked={{ part: "whole" }} />);
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      openFiles();
       await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
       commentOnLine(1, { removed: true });
       expect(await screen.findByRole("textbox", { name: /^Comment on/ })).toBeTruthy();
@@ -331,6 +347,8 @@ describe("a review session's view", () => {
         expect(marks()).toEqual([]);
 
         whole();
+        await screen.findByRole("region", { name: "Overview tab" });
+        openFiles();
         const inFile = () => within(screen.getByRole("article", { name: "package.json" }));
         expect(await inFile().findByRole("region", { name: "Thread 5" })).toBeTruthy();
         expect(inFile().getByText("Keep it")).toBeTruthy();
@@ -372,6 +390,7 @@ describe("a review session's view", () => {
 
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {
     const view = render(<ReviewSession {...base(1)} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const box = screen.getByPlaceholderText(/^Ask Claude about this PR/);
     fireEvent.change(box, { target: { value: "Why this?" } });
@@ -458,10 +477,10 @@ describe("a review session's view", () => {
   });
 
   it("takes the focus as it opens, but not from what you type in meanwhile", async () => {
-    const page = (inbox: Inbox) => (
+    const page = (inbox: Inbox, shown = true) => (
       <>
         <input aria-label="Palette" />
-        <ReviewSession {...base(1)} inbox={inbox} />
+        <ReviewSession {...base(1)} inbox={inbox} shown={shown} />
       </>
     );
     const view = render(page({ state: "syncing" }));
@@ -469,12 +488,29 @@ describe("a review session's view", () => {
     const typed = screen.getByRole("textbox", { name: "Palette" });
     typed.focus();
     view.rerender(page(synced([pull(1)])));
-    await screen.findByRole("article", { name: "package.json" });
+    await screen.findByRole("region", { name: "Overview tab" });
     expect(document.activeElement).toBe(typed);
+    // Nor does one in a pane you aren't in, wherever the focus is.
+    cleanup();
+    render(page(synced([pull(1)]), false));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives Overview the focus when you come back to it, so its keys work, and the review on the other tabs", async () => {
+    const view = render(<Page shown="chat" />);
+    const overview = await screen.findByRole("region", { name: "Overview tab" });
+    act(() => (document.activeElement as HTMLElement).blur());
+    view.rerender(<Page shown="review" />);
+    expect(overview.contains(document.activeElement)).toBe(true);
+    openFiles();
+    view.rerender(<Page shown="chat" />);
+    view.rerender(<Page shown="review" />);
+    expect(document.activeElement).toBe(await review(1));
   });
 
   it("puts Finish review away while another view is shown", async () => {
     const view = render(<ReviewSession {...base(1)} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
     const sheet = () => screen.queryByRole("dialog", { name: /^Finish review/ });
@@ -512,6 +548,7 @@ describe("Ask Claude about picked lines", () => {
   };
   const open = async (over: Partial<Props>) => {
     render(<ReviewSession {...base(1)} {...over} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
   };
   /** Asks and is answered, with the file Claude read. */
@@ -692,6 +729,7 @@ describe("Ask Claude about picked lines", () => {
   it("closes when a push changes what the lines read", async () => {
     const { claude } = running();
     const view = render(<ReviewSession {...base(1)} claude={claude} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     askLines();
     expect(under()).toBeTruthy();
@@ -763,6 +801,7 @@ describe("Ask Claude in a review session", () => {
   };
   const open = async (over: Partial<Props>) => {
     const view = render(<ReviewSession {...base(1)} {...over} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     return view;
   };
@@ -1130,6 +1169,7 @@ describe("Ask Claude in a review session", () => {
       />
     );
     const view = render(own(null));
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     expect(document.querySelector(".kd-keys-bar")?.textContent).toContain("ask Claude");
     // Files shows the pushed commit, and Claude reads its own.

@@ -27,7 +27,7 @@ import { RowWords } from "../surface/primitives.js";
 import { Problem } from "../surface/States.js";
 import { nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
-import { type LandingLine, linesOf, pushWords } from "./landing-words.js";
+import { type LandingLine, linesOf, pushWords, readyIn } from "./landing-words.js";
 import { startedBy } from "./overview-words.js";
 import { PerFolder } from "./PerFolder.js";
 import "./rules.css";
@@ -52,10 +52,15 @@ function Row(props: {
   line: LandingLine;
   place: number;
   picked: boolean;
+  /** `C` commits what this one has left. */
+  keyed: boolean;
+  /** It is being committed, or the order is being pushed. */
+  busy: boolean;
   onPick: (id: string) => void;
   onOpen: (id: string) => void;
+  onCommit: () => void;
 }) {
-  const { line, place, picked, onPick, onOpen } = props;
+  const { line, place, picked, keyed, busy, onPick, onOpen, onCommit } = props;
   const { id } = line.session.info;
   const click = (e: MouseEvent) => {
     if (e.target instanceof Element && e.target.closest(".kd-landing-place")) onPick(id);
@@ -87,6 +92,11 @@ function Row(props: {
             {text}
           </Badge>
         ))}
+        {line.files > 0 && (
+          <Button variant="secondary" {...(keyed ? { kbd: "C" } : {})} disabled={busy} onClick={onCommit}>
+            Commit
+          </Button>
+        )}
       </span>
     </div>
   );
@@ -98,24 +108,27 @@ function Push(props: {
   lines: readonly LandingLine[];
   /** `⌘↵` presses it. */
   keys: boolean;
-  onPush: (landing: Landing) => Promise<void>;
+  onPush: (landing: Landing, leaves: readonly string[]) => Promise<void>;
   children: ReactNode;
 }) {
   const { landing, lines, keys, onPush, children } = props;
   const [problem, setProblem] = useState<string | null>(null);
   /** From your press until main is done with it. */
   const [pressed, setPressed] = useState(false);
+  const now = readyIn(lines);
+  const some = now !== null && now.leaves.length > 0 && now.ready > 0;
   const can =
     !pressed &&
     landing.to !== null &&
     landing.pushing === undefined &&
     lines.length === landing.rows.length &&
-    lines.every((l) => !l.held) &&
-    lines.some((l) => l.toPush || l.toOpen);
+    now !== null &&
+    now.ready > 0;
   const push = () => {
+    if (!now) return;
     setProblem(null);
     setPressed(true);
-    onPush(landing)
+    onPush(landing, now.leaves)
       .catch((err: unknown) => setProblem(errorText(err)))
       .finally(() => setPressed(false));
   };
@@ -128,7 +141,7 @@ function Push(props: {
       </p>
       <div className="kd-surf-hstack">
         <Button variant="primary" {...(keys ? { kbd: modKey(isMac(), "↵") } : {})} disabled={!can} onClick={push}>
-          Push in this order
+          {some ? `Push the ${now.ready} ready` : "Push in this order"}
         </Button>
         {children}
       </div>
@@ -142,13 +155,14 @@ function Order(props: {
   note?: string;
   landing: Landing;
   lines: readonly LandingLine[];
-  /** `J`, `K` and `⌘↵` act here. */
+  /** `J`, `K`, `C` and `⌘↵` act here. */
   keys: boolean;
-  onPush: (landing: Landing) => Promise<void>;
+  onPush: (landing: Landing, leaves: readonly string[]) => Promise<void>;
+  onCommit: (session: string, files: number) => Promise<void>;
   onMove: (session: string, by: 1 | -1) => Promise<void>;
   onOpen: (session: string) => void;
 }) {
-  const { title, note, landing, lines, keys, onPush, onMove, onOpen } = props;
+  const { title, note, landing, lines, keys, onPush, onCommit, onMove, onOpen } = props;
   const card = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   /** The session you moved last, until its row stands in its new place. */
@@ -188,6 +202,21 @@ function Order(props: {
   const up = useCallback(() => act.current(-1), []);
   useSingleKey(keys, "j", down);
   useSingleKey(keys, "k", up);
+  const [committing, setCommitting] = useState<string | null>(null);
+  const [uncommitted, setUncommitted] = useState<{ name: string; why: string } | null>(null);
+  /** The one `C` commits: the picked one, else the first that has something to. */
+  const next = lines[at]?.files ? lines[at] : lines.find((l) => l.files > 0);
+  const busy = committing !== null || landing.pushing !== undefined;
+  const commit = ({ session, files }: LandingLine) => {
+    if (busy) return;
+    const { id } = session.info;
+    setUncommitted(null);
+    setCommitting(id);
+    onCommit(id, files)
+      .catch((err: unknown) => setUncommitted({ name: nameOf(session.info), why: errorText(err) }))
+      .finally(() => setCommitting(null));
+  };
+  useSingleKey(keys && next !== undefined && !busy, "c", () => next && commit(next));
   return (
     <>
       <div ref={card}>
@@ -196,7 +225,14 @@ function Order(props: {
             const { id } = line.session.info;
             return (
               <Fragment key={id}>
-                <Row line={line} place={i + 1} picked={id === picked} onPick={setPicked} onOpen={onOpen} />
+                <Row
+                  {...{ line, onOpen, busy }}
+                  place={i + 1}
+                  picked={id === picked}
+                  keyed={keys && line === next}
+                  onPick={setPicked}
+                  onCommit={() => commit(line)}
+                />
                 {line.failed !== undefined && (
                   <Problem title={failedWords(line)}>
                     <div className="kd-landing-said">{line.failed}</div>
@@ -208,6 +244,11 @@ function Order(props: {
         </Card>
       </div>
       {problem && <Problem title="Couldn't move a session.">{problem}</Problem>}
+      {uncommitted && (
+        <Problem title={`Couldn't commit ${uncommitted.name}.`}>
+          <div className="kd-landing-said">{uncommitted.why}</div>
+        </Problem>
+      )}
       <Push {...{ landing, lines, keys, onPush }}>
         <Button variant="secondary" {...(keys ? { kbd: "J" } : {})} disabled={!can(1)} onClick={down}>
           Move down
@@ -246,7 +287,8 @@ function Repository(props: {
         <Order
           {...{ title, landing, lines, keys, onOpen }}
           {...(name === null ? {} : { note: landing.yours ? "your order" : "from the merge forecast" })}
-          onPush={(shown) => source.push(coordinator.id, shownIn(shown))}
+          onPush={(shown, leaves) => source.push(coordinator.id, shownIn(shown, leaves))}
+          onCommit={(session, files) => source.commit(coordinator.id, session, files)}
           onMove={(session, by) => source.move(coordinator.id, session, by)}
         />
       ) : (

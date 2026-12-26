@@ -317,14 +317,14 @@ export const PULLS: FeatureGroup = {
         from: "one to review",
         steps: [
           {
-            says: "A review has an Overview, where Claude explains the change.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Overview" }],
+            says: "A review opens on its Overview, where Claude explains the change.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
             shows: "A declined card no longer fails the order.",
           },
           {
             says: "J goes to the next step, with the lines it is about.",
             does: [{ press: "J" }],
-            shows: "Some declines are temporary.",
+            shows: { picked: "A decline can now wait" },
           },
           {
             says: "C writes a comment on the step's lines.",
@@ -351,7 +351,7 @@ export const PULLS: FeatureGroup = {
         "Review: Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
         "Review: Go to the file list's first or last row",
         "Review: Go to the file in the diffs, or open or fold the folder or chapter, in the file list",
-        "Review: Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears",
+        "Review: Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears",
       ],
       place: "pulls",
       demonstration: {
@@ -359,7 +359,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "The files stand in Claude's chapters, in the order to read them.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "The card is tried again",
           },
           {
@@ -400,7 +400,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "You review a pull request of seven files.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "0 of 7 viewed",
           },
           {
@@ -440,7 +440,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "Claude has drafted comments on some of the lines.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "Claude has 2 suggestions in this PR",
           },
           {
@@ -473,7 +473,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "You review a pull request of seven files.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "0 of 7 viewed",
           },
           {
@@ -544,8 +544,8 @@ export const PULLS: FeatureGroup = {
         from: "one to review",
         steps: [
           {
-            says: "You read a pull request. ] and C goes to the next change, and [ and C back to the one before.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "] C [ C" }],
+            says: "You read a pull request. G G goes to the top of it, and ] and C to the next change.",
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }, { press: "G G ] C" }],
             shows: "change 2 of",
           },
           {
@@ -582,7 +582,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "You review a pull request of seven files.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "0 of 7 viewed",
           },
           {
@@ -625,7 +625,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "Claude split the change into three chapters.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "What people see",
           },
           {
@@ -655,7 +655,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "The files stand at the left of the diffs.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "0 of 7 viewed",
           },
           {
@@ -688,7 +688,7 @@ export const PULLS: FeatureGroup = {
         steps: [
           {
             says: "A review has a sidebar, a list of files and a rail around the code.",
-            does: [{ press: "⇧⌘P" }, { click: "Start review" }],
+            does: [{ press: "⇧⌘P" }, { click: "Start review" }, { click: "Files" }],
             shows: "0 of 7 viewed",
           },
           {

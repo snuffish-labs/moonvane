@@ -556,9 +556,9 @@ export function ThreadsTab(props: {
 /** The review's tabs (boards PRD-Threads and PRD-Iterations). */
 export type ReviewTab = "overview" | "files" | "threads" | "iterations";
 
-/** The review's tab, and the way from any of them to Ask Claude. */
-export function useTabs(root: RefObject<HTMLElement | null>) {
-  const [tab, setTab] = useState<ReviewTab>("files");
+/** The review's tab, `first` as it opens, and the way from any of them to Ask Claude. */
+export function useTabs(root: RefObject<HTMLElement | null>, first: ReviewTab) {
+  const [tab, setTab] = useState(first);
   // ⌘L: Files, with the focus in Ask Claude's box at the walkthrough's foot once it is drawn.
   const [asking, setAsking] = useState(false);
   useEffect(() => {

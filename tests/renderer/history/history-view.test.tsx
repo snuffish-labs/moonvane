@@ -416,7 +416,7 @@ describe("History", () => {
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
   });
 
-  it("counts each session's screens, and lists each screen under Screens to reopen its session", async () => {
+  it("counts each session's screens, and lists each screen under Surfaces to reopen its session", async () => {
     const shop = stored(1, "Pick the onboarding layout", "/w/shop", 1, 2);
     const shots = [
       { sessionId: shop.sessionId, file: "checkout-v2.html", at: NOW - 3 * 3_600_000 },
@@ -443,9 +443,9 @@ describe("History", () => {
     );
     await pickFilter("Sessions");
     expect(names()).toEqual(["Pick the onboarding layout", "Tidy the dotfiles"]);
-    expect(lineOf(/^Pick the onboarding/)).toBe("Pick the onboarding layoutshop2 screens1h");
-    expect(lineOf(/^Tidy the dotfiles/)).not.toContain("screen");
-    await pickFilter("Screens");
+    expect(lineOf(/^Pick the onboarding/)).toBe("Pick the onboarding layoutshop2 surfaces1h");
+    expect(lineOf(/^Tidy the dotfiles/)).not.toContain("surface");
+    await pickFilter("Surfaces");
     await waitFor(() => expect(names()).toEqual(["checkout-v2", "checkout-v1"]));
     expect(lineOf(/checkout-v2/)).toBe("checkout-v2shopPick the onboarding layout3h");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "V1" } });
@@ -456,7 +456,7 @@ describe("History", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(names()).toEqual(["Tidy the dotfiles"]));
-    expect(screen.queryByRole("radio", { name: filter("Screens") })).toBeNull();
+    expect(screen.queryByRole("radio", { name: filter("Surfaces") })).toBeNull();
   });
 
   it("counts each session's decisions, and lists each record under Decisions to reopen its session", async () => {
@@ -483,7 +483,7 @@ describe("History", () => {
         "Cart (superseded)",
       ]),
     );
-    expect(lineOf(/^Settle the checkout layout/)).toContain("2 screens · 2 decisions5h");
+    expect(lineOf(/^Settle the checkout layout/)).toContain("2 surfaces · 2 decisions5h");
     await pickFilter("Decisions");
     await waitFor(() => expect(names()).toEqual(["Checkout", "Cart (superseded)"]));
     expect(lineOf(/^Checkout/)).toBe("CheckoutshopPicked Token bucket6h");
@@ -1140,7 +1140,7 @@ describe("the list and its keys", () => {
     // The focus is on a row of what it lists now.
     expect(document.activeElement?.className).toBe("kd-list-title");
     act(() => void key("Tab"));
-    expect(on()).toBe("Screens · 1");
+    expect(on()).toBe("Surfaces · 1");
     act(() => void key("Tab", { shiftKey: true }));
     expect(on()).toBe("Sessions · 2");
     act(() => void key("l"));

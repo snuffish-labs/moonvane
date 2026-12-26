@@ -134,8 +134,7 @@ function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info
   if (cannotStart(info)) return { ...rest, ring: "error", status: "Queued · can't start" };
   if (info.state === "queued") return { ...rest, status: `Queued${waits}` };
   if (ringIn(row, info) === "error") {
-    const why = info.state === "stopped" && info.exitCode === undefined ? "it didn't start" : "its process ended";
-    return { ...rest, ring: "error", status: `Stopped · ${why}` };
+    return { ...rest, ring: "error", status: `Stopped · ${whyStopped(info)}` };
   }
   if (row.status === "Done" && info.doneAgain) {
     const warns = checked?.tests === "failed" || checked?.tests === "none";
@@ -147,13 +146,18 @@ function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info
   return there;
 }
 
+function whyStopped({ folderGone, state, exitCode }: SessionSnapshot["info"]): string {
+  if (folderGone) return "its folder is gone";
+  return state === "stopped" && exitCode === undefined ? "it didn't start" : "its process ended";
+}
+
 /** A row's ring, an error on one that stopped by itself or couldn't start. */
 const ringIn = (row: SessionEntry, info: SessionSnapshot["info"]): SessionEntry["ring"] =>
   (row.status === "Stopped" && stoppedAlone(info)) || cannotStart(info) ? "error" : row.ring;
 
 /** Whether a session takes one of its coordinator's places and runs. */
-const takesPlace = ({ state, stoppedAt, done }: SessionSnapshot["info"]) =>
-  (state === "running" || state === "starting") && stoppedAt === undefined && !done;
+const takesPlace = ({ state, stoppedAt, done, finished }: SessionSnapshot["info"]) =>
+  (state === "running" || state === "starting") && stoppedAt === undefined && !done && !finished;
 
 /** The rows with each coordinator's saying how its sessions do, and each session it started saying where it works. */
 export function coordinatorRows(

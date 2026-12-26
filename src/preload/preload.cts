@@ -101,6 +101,8 @@ const bridge: MoonVaneBridge = {
   filePath: (file) => webUtils.getPathForFile(file),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
+  conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
+  makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
@@ -134,6 +136,7 @@ const bridge: MoonVaneBridge = {
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
     push: (id, shown) => ipcRenderer.invoke("coordinator:push", { id, shown }),
+    commit: (id, session, files) => ipcRenderer.invoke("coordinator:commit", { id, session, files }),
   },
   notes: {
     on: (id, fn, onError) =>

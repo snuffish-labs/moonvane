@@ -87,7 +87,7 @@ export function ShortcutsSheet(props: {
         <div className="kd-keys" tabIndex={0}>
           {shown.length === 0 && <p className="kd-keys-note">No shortcut matches “{query.trim()}”.</p>}
           {shown.map((g) => {
-            const split = !searching && g.sub ? g.sub : undefined;
+            const split = g.sub;
             const head = split ? g.rows.slice(0, split.from) : g.rows;
             const tail = split ? g.rows.slice(split.from) : [];
             const list = (rows: typeof g.rows) => (
@@ -105,7 +105,7 @@ export function ShortcutsSheet(props: {
             return (
               <section key={g.title} className="kd-keys-group" aria-label={g.title}>
                 {searching && <h3 className="kd-keys-title">{g.title}</h3>}
-                {list(head)}
+                {head.length > 0 && list(head)}
                 {split && (
                   <>
                     <h3 className="kd-keys-sub">{split.title}</h3>
