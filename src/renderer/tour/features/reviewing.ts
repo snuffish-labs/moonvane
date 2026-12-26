@@ -237,6 +237,37 @@ export const REVIEWING: FeatureGroup = {
       },
     },
     {
+      id: "ask-about-code",
+      name: "Ask Claude about code",
+      does: "Ask about a line or the code you selected. Claude answers under it, in the same conversation.",
+      wayIn: "Ask once code is selected, or a line's right-click menu, in Review.",
+      keys: "⌘L",
+      shortcuts: [
+        "Review: Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more",
+      ],
+      place: "review",
+      demonstration: {
+        from: "a question about a line",
+        steps: [
+          {
+            says: "Select the code you wonder about. Ask comes up beside Comment, and ⌘L does the same.",
+            does: [{ press: "⇧⌘R" }, { select: "document.documentElement.dataset.theme = theme;" }, { press: "⌘L" }],
+            shows: "a turn in this session's chat",
+          },
+          {
+            says: "Ask in your own words. Claude gets the code along with the question, and is told to change nothing.",
+            does: [{ write: "What does system give here?" }, { press: "↵" }, { happens: "Claude answers" }],
+            shows: "stays light",
+          },
+          {
+            says: "C makes the answer a comment, which waits as a draft like your others. Esc only closes the box.",
+            does: [{ press: "C" }],
+            shows: "Request changes · 1",
+          },
+        ],
+      },
+    },
+    {
       id: "suggest-a-change",
       name: "Suggest a change",
       does: "Write the lines as they should be. Claude gets them before and after.",

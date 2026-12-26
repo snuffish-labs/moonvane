@@ -1,0 +1,231 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { FileDiff, DiffLine as Line } from "@moonvane/core";
+import axe from "axe-core";
+import type { Locator, Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { questionText } from "../../src/renderer/review/question.js";
+import { builtPages, cursorOn } from "./diff-page.js";
+import { sideBySide } from "./side-by-side.js";
+
+/** Asking Claude in a session's Review beside its boards (AQ3, AQ4), part of `npm run compare`. */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+const open = builtPages(4196);
+
+const PATH = "src/cart/vat.ts";
+const ROWS: [Line["kind"], string][] = [
+  ["context", 'import type { Line, Ore } from "./types";'],
+  ["context", ""],
+  ["context", "/** The order's VAT, and each line's share of it. */"],
+  ["context", "export function orderVat(lines: Line[]) {"],
+  ["del", "  const each = lines.map((l) => round(vatOf(l)));"],
+  ["del", "  return { vat: sum(each), lines: each };"],
+  ["add", "  const vat = round(sum(lines.map(vatOf)));"],
+  ["add", "  return { vat, lines: splitVat(vat, lines) };"],
+  ["context", "}"],
+  ["context", ""],
+  ["add", "/** Shares the order's VAT between its lines, so they add up to it. */"],
+  ["add", "export function splitVat(vat: Ore, lines: Line[]) {"],
+  ["add", "  const exact = lines.map(vatOf);"],
+  ["add", "  const out = exact.map(Math.floor);"],
+  ["add", "  const left = vat - sum(out);"],
+  ["add", "  const first = byRemainder(exact).slice(0, left);"],
+  ["add", "  for (const i of first) out[i] += 1;"],
+  ["add", "  return out;"],
+  ["add", "}"],
+  ["add", ""],
+  ["context", "function vatOf(line: Line): number {"],
+  ["context", "  return line.price * line.count * line.rate;"],
+  ["context", "}"],
+];
+let [old, now] = [14, 14];
+const lines: Line[] = ROWS.map(([kind, text]) => ({
+  kind,
+  text,
+  ...(kind !== "add" && { old: old++ }),
+  ...(kind !== "del" && { new: now++ }),
+}));
+const vat: FileDiff = {
+  path: PATH,
+  status: "modified",
+  binary: false,
+  added: 12,
+  removed: 2,
+  blob: "vat",
+  hunks: [{ oldStart: 14, oldLines: old - 14, newStart: 14, newLines: now - 14, section: "", lines }],
+};
+const cwd = "/Users/me/work/shop-web";
+const said = (content: string) => ({ type: "text" as const, content });
+const ABOUT = { path: PATH, line: 25, end: 27, removed: false };
+const CODE = lines.flatMap((l) => (l.new && l.new >= 25 && l.new <= 27 ? [l.text] : []));
+const question = (id: string, words: string) => ({
+  id,
+  role: "user" as const,
+  parts: [said(questionText(words, ABOUT, CODE, true))],
+});
+const read = (id: string, file: string, offset?: number) => [
+  {
+    type: "tool-call" as const,
+    id,
+    name: "Read",
+    arguments: "",
+    input: { file_path: `${cwd}/src/cart/${file}`, ...(offset && { offset }) },
+    state: "input-complete" as const,
+  },
+  { type: "tool-result" as const, toolCallId: id, content: "…", state: "complete" as const },
+];
+const ANSWERED = [
+  question("q1", "Why round down first and not to the nearest?"),
+  {
+    id: "a1",
+    role: "assistant" as const,
+    parts: [
+      ...read("r1", "remainder.ts", 4),
+      said(
+        "Rounded to the nearest, the lines can add up to **more** than the order's VAT as well as less, and then a line would have to give an öre back. Rounded down they can only fall short, by less than one öre each, so `left` is at most `lines.length - 1` and no line gets more than one.",
+      ),
+    ],
+  },
+  question("q2", "Is that tested for a refund, where the amounts are negative?"),
+  {
+    id: "a2",
+    role: "assistant" as const,
+    parts: [
+      ...read("r2", "vat.test.ts"),
+      said(
+        "No. `vat.test.ts:18` has only sales. With negative amounts `Math.floor` rounds away from zero, so I would add a test before trusting it.",
+      ),
+    ],
+  },
+];
+/** The window over a session whose Review shows vat.ts; `busy`: Claude is in a turn. */
+const session = (busy: boolean): BridgeData => ({
+  past: [],
+  inbox: { state: "signed-out" },
+  diffs: [vat],
+  waiting: [],
+  sessions: [{ id: "1", title: "Cart total rounding", cwd, state: "running", startedAt: Date.now() }],
+  said: {
+    "1": [
+      {
+        type: "hello",
+        auth: "subscription",
+        messages: busy ? [{ id: "u", role: "user", parts: [said("Share the VAT between the lines")] }] : ANSWERED,
+        cards: [],
+        openScreens: [],
+        busy,
+        handover: null,
+        stopped: false,
+      },
+    ],
+  },
+});
+
+async function review(mode: "mocha" | "latte", busy = false) {
+  const page = await open(mode, "mac", session(busy));
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.locator(".kd-session", { hasText: "Cart total rounding" }).click();
+  await page.keyboard.press("Shift+Meta+r");
+  const article = page.getByRole("article", { name: PATH });
+  await article.locator(".kd-code").first().waitFor();
+  return { page, article };
+}
+
+/** Selects the lines from `from` to `to` with the keys, as a reader does. */
+async function select(page: Page, article: Locator, from: number, to: number) {
+  await cursorOn(article, from);
+  for (let n = from; n < to; n++) await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+End");
+}
+
+/** The board and the file's top in the build, cut as the board is. */
+async function compare(page: Page, article: Locator, name: string, mode: string) {
+  mkdirSync(resolve(out, "build"), { recursive: true });
+  const board = readFileSync(resolve(boards, `${name}-${mode}.png`));
+  // Drawn at two pixels to one: a PNG says its size at byte 16.
+  const [width, height] = [board.readUInt32BE(16) / 2, board.readUInt32BE(20) / 2];
+  await page.mouse.move(5, 5);
+  const at = await article.boundingBox();
+  if (!at) throw new Error("The file isn't shown");
+  const build = await page.screenshot({
+    path: resolve(out, "build", `${name}-${mode}.png`),
+    clip: { x: at.x - 12, y: at.y - 12, width, height },
+  });
+  await sideBySide(page, `${name}, ${mode}`, board, build, resolve(out, `${name}-${mode}.png`), width, height);
+  await page.close();
+}
+
+async function accessible(page: Page) {
+  await page.addScriptTag({ content: axe.source });
+  // A link to a line is named "Open src/b.ts line 1", in every chat, where it reads b.ts:1.
+  const rules = { rules: { "label-content-name-mismatch": { enabled: false } } };
+  const found = (await page.evaluate(`axe.run(".kd-ask-under", ${JSON.stringify(rules)})`)) as axe.AxeResults;
+  expect(found.violations.map((v) => v.id)).toEqual([]);
+}
+
+describe.each(["mocha", "latte"] as const)("asking Claude in Review beside its boards in %s", (mode) => {
+  it("offers Ask beside Comment as AQ-select", async () => {
+    const { page, article } = await review(mode);
+    await select(page, article, 25, 27);
+    const button = (name: RegExp) => page.locator(".kd-review-selection").getByRole("button", { name }).boundingBox();
+    const [comment, ask] = [await button(/^Comment/), await button(/^Ask/)];
+    if (!comment || !ask) throw new Error("The buttons aren't shown");
+    expect(ask.y).toBe(comment.y);
+    expect(ask.x - comment.x - comment.width).toBe(8);
+    await compare(page, article, "AQ-select", mode);
+  });
+
+  it("asks from a line's menu as AQ-menu", async () => {
+    const { page, article } = await review(mode);
+    const line = article.locator('.kd-review-row[data-at="18"][data-side="new"] .kd-diff-code');
+    await line.click({ button: "right", position: { x: 150, y: 10 } });
+    await page.getByRole("menuitem", { name: /^Ask Claude about this line/ }).waitFor();
+    await compare(page, article, "AQ-menu", mode);
+  });
+
+  it("asks about the cursor's line as AQ-line", async () => {
+    const { page, article } = await review(mode);
+    await cursorOn(article, 18);
+    await page.keyboard.press("Meta+l");
+    const box = article.getByRole("region", { name: "Ask Claude about line 18" });
+    await box.waitFor();
+    await page.keyboard.type("Which rounding is round here?");
+    await accessible(page);
+    const top = async (at: Locator) => (await at.boundingBox())?.y ?? 0;
+    const row = (n: number) => article.locator(`.kd-review-row[data-at="${n}"][data-side="new"]`);
+    expect(await top(box)).toBeGreaterThan(await top(row(18)));
+    expect(await top(box)).toBeLessThan(await top(row(19)));
+    await compare(page, article, "AQ-line", mode);
+  });
+
+  it("shows what was said of the lines as AQ-answer", async () => {
+    const { page, article } = await review(mode);
+    await select(page, article, 25, 27);
+    await page.keyboard.press("Meta+l");
+    const box = article.getByRole("region", { name: "Ask Claude about lines 25–27" });
+    await box.getByText("Is that tested for a refund").waitFor();
+    await accessible(page);
+    // From an empty question on to the chat, and by the place over a question back to what was said, as the board has it.
+    await page.keyboard.press("Meta+l");
+    await page
+      .getByRole("button", { name: /^Open src\/cart\/vat\.ts line 25 in Review/ })
+      .first()
+      .click({ timeout: 5_000 });
+    await box.getByRole("button", { name: /^Turn into comment/ }).waitFor();
+    await compare(page, article, "AQ-answer", mode);
+  });
+
+  it("waits for the turn Claude is in as AQ-waits", async () => {
+    const { page, article } = await review(mode, true);
+    await cursorOn(article, 18);
+    await page.keyboard.press("Meta+l");
+    await page.keyboard.type("Where else is orderVat called?");
+    await page.keyboard.press("Enter");
+    await article.getByText("Goes in when Claude finishes").waitFor();
+    await accessible(page);
+    await compare(page, article, "AQ-waits", mode);
+  });
+});

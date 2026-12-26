@@ -297,7 +297,18 @@ const review: Row[] = [
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),
   change("review.wrap", "Wrap the file's diff lines, or unwrap them", DIFFS),
   change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
-  change("session.message", "Go to the chat's message box, in a session's Review", ["review"]),
+  // One shortcut, so both rows change together: over code it asks there, elsewhere it goes to the chat.
+  change(
+    "session.message",
+    "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more",
+    ["review"],
+  ),
+  change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", ["answer"]),
+  change(
+    "session.message",
+    "Go to the chat's message box, in a session's Review, from outside the code or from an empty question",
+    ["review"],
+  ),
   fixed("go", "⌘↵", "Approve the changes, in a session's Review", ["review"]),
   fixed("go", "⇧⌘↵", "Request changes, in a session's Review", ["review"]),
 ];
@@ -318,7 +329,6 @@ const pull: Row[] = [
     "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
     [...PULL, "answer"],
   ),
-  change("pull.commentAnswer", "Turn Claude's answer in that box into your comment on the lines", ["answer"]),
   change("pull.rail", "Hide or show the context rail", PULL),
   fixed("go", "⇧⌘↵", "Finish review: your drafts, your vote and Post (⌘↵ too)", PULL),
   fixed("app", "Esc", "Back to the pull requests; in zen mode, out of it first", PULL),

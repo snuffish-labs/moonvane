@@ -9,7 +9,8 @@ so the folder must be a git repository.
 ## Open it
 
 Press ⇧⌘R in a session, or **Review this turn** on an approval card in the chat, which opens it on This turn. Press
-⇧⌘R again to go back to the chat, or ⌘L to go back and write a message.
+⇧⌘R again to go back to the chat, or ⌘L to go back and write a message. With the cursor in the code ⌘L
+[asks about it](#ask-claude-about-the-code) instead.
 
 ## Pick what to compare
 
@@ -22,12 +23,12 @@ flowchart LR
   Start(["The session started"]) -->|"Whole session"| Now
   Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
   Looked(["The row's count began"]) -->|"Since I looked"| Now
-  Turn(["The latest turn started"]) -->|"This turn"| Now
+  Turn(["The latest turn that<br/>changed something started"]) -->|"This turn"| Now
 ```
 
 | Scope | Shows changes since |
 | --- | --- |
-| This turn | The latest turn started |
+| This turn | The latest turn that changed something started. One that only answered a question doesn't count |
 | Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes, or until you send a review. **Diff since I looked** on the row opens this one |
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
@@ -77,8 +78,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 5. Press **Show _n_ unchanged lines** between hunks for more context.
 6. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
 7. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
-   viewed** (V). Right-click a diff line for **Comment on this line**, **Open in editor at this line**, **Copy line**
-   and, where its hunk can be reverted, **Revert this change…**, which asks as **Revert hunk** does. With text selected
+   viewed** (V). Right-click a diff line for **Comment on this line**, **Ask Claude about this line**,
+   **Open in editor at this line**, **Copy line** and, where its hunk can be reverted, **Revert this change…**, which asks
+   as **Revert hunk** does. With text selected
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.
 8. Drag over the code to select it, and copy it with ⌘C. You get the code alone, without line numbers, signs or the
    comments between lines, so it can be pasted straight into a file.
@@ -101,6 +103,25 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
 Review shows the files as they were when it read them, and nothing moves while you read. When some have changed since, a
 line over the diffs says how many. Press R, or **Show the newest**, to read them again. A draft goes along to where its
 lines are now. While you write a comment, add or cancel it first.
+
+## Ask Claude about the code
+
+1. Select the code you wonder about and press **Ask** (⌘L). For one line, put the cursor on it and press ⌘L, or
+   right-click it for **Ask Claude about this line**. A box opens under the lines, which stay marked.
+2. Write your question and press ↵. Claude gets the code along with it, and is told to change nothing unless you ask for
+   it. While Claude works on something else the question waits, and **Send now** hands it over at once.
+3. Read the answer in the box, with the files Claude read for it. **Ask more** (⌘L) asks another question about the same
+   lines, and **Stop** ends an answer that is on its way.
+4. Press **Dismiss** (Esc) to close the box. Your drafts, your viewed marks and your place in the diff are as they were.
+   To keep the answer, press **Turn into comment** (C): it becomes a draft on those lines, which you can change before
+   you send your review.
+
+Your questions are part of the session's chat, so Claude remembers them. There each one stands under its place, such as
+`vat.ts:25–27`: press the place to go to those lines in Review, with the answers under them. Asking about the same lines
+again brings the answers back too, also after a restart, for as long as the code is in the changes.
+
+To write to the chat instead, press ⌘L with nothing in the question, or outside the code. A session that has stopped
+can't be asked anything until it runs again.
 
 ## Comment and send
 
@@ -133,6 +154,6 @@ too. It shows what the session's branch changed since it left the branch it star
 MoonVane last read it. The file list, the viewed marks, **Unified** and **Split**, and J, K, [, ], V, / and ⌘B work as
 above.
 
-This review only reads. It takes no comments, because you write to a cloud session on claude.ai, and it has no
+This review only reads. It takes no comments and no questions, because you write to a cloud session on claude.ai, and it has no
 **Revert hunk** and no **Open in editor**, because the files aren't in a folder on this computer. Press ⇧⌘R again, or
 **Back to the session**, to go back.
