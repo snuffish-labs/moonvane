@@ -147,6 +147,26 @@ describe("Azure DevOps HTTP helpers", () => {
     ]);
   });
 
+  it("keeps a deleted file, which has only its original path, and one entry for a renamed one", async () => {
+    const fetcher = (async () =>
+      json({
+        changeEntries: [
+          { changeType: "delete", originalPath: "/src/old.ts", item: { path: null, originalObjectId: "111" } },
+          { changeType: "delete, sourceRename", originalPath: "/a.ts", item: { path: null, originalObjectId: "222" } },
+          {
+            changeType: "rename",
+            originalPath: "/a.ts",
+            item: { path: "/b.ts", objectId: "222", originalObjectId: "222" },
+          },
+        ],
+      })) as typeof fetch;
+    const changes = await iterationChanges(REF, 1, 0, "Bearer t", fetcher);
+    expect(changes.map((c) => [c.changeType, c.path, c.originalPath, c.originalObjectId])).toEqual([
+      ["delete", "/src/old.ts", "/src/old.ts", "111"],
+      ["rename", "/b.ts", "/a.ts", "222"],
+    ]);
+  });
+
   it("throws when a pull request has no iterations yet", async () => {
     const empty = (async () => json({ value: [] })) as typeof fetch;
     await expect(latestIteration(REF, "Bearer t", empty)).rejects.toThrow("Pull request 42 has no iterations yet");
