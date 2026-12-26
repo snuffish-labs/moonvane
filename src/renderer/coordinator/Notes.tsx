@@ -323,7 +323,7 @@ export function NotesPage(props: {
   if (!notes && unread === null) return null;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a tab's page takes focus, so the keys scroll it.
-    <div className="kd-coordinator-page" role="tabpanel" aria-label="Notes" tabIndex={0}>
+    <div className="kd-coordinator-page" role="tabpanel" aria-label="Notes" tabIndex={0} data-view-focus>
       <div className="kd-surf">
         <header>
           <h2 className="kd-surf-title">Notes</h2>

@@ -649,7 +649,7 @@ describe("a push in that order", () => {
     await s.push();
     const names = ["filter", "build", "export"];
     expect(remote(s.origin).toSorted()).toEqual(names.map((n) => `refs/heads/${n} ${tip(s.at(n))}`).toSorted());
-    expect(s.pushed.mock.calls).toEqual(names.map((n) => [s.ids[n]]));
+    expect(s.pushed.mock.calls).toEqual(names.map((n) => [s.ids[n], s.coordinator]));
     const { rows, pushing } = await s.order();
     const times = rows.map((row) => row.pushed?.at ?? 0);
     expect(times).toEqual(times.toSorted((a, b) => a - b));
@@ -680,7 +680,7 @@ describe("a push in that order", () => {
     git(s.at("filter"), "push", "-q", "origin", "filter");
     expect((await s.order()).rows.map((row) => row.pushed)).toEqual([{ at: null }, undefined]);
     await s.push();
-    expect(s.pushed.mock.calls).toEqual([[s.ids.export]]);
+    expect(s.pushed.mock.calls).toEqual([[s.ids.export, s.coordinator]]);
   });
 
   it("stops at the one the remote refuses, says there what it said, and goes on from it on the next press", async () => {
@@ -694,11 +694,14 @@ describe("a push in that order", () => {
       [false, expect.stringContaining("Exports are frozen")],
       [false, ""],
     ]);
-    expect(s.pushed).toHaveBeenLastCalledWith(s.ids.export, expect.any(Error));
+    expect(s.pushed).toHaveBeenLastCalledWith(s.ids.export, s.coordinator, expect.any(Error));
     rmSync(join(s.origin, "hooks", "pre-receive"));
     s.pushed.mockClear();
     await s.push();
-    expect(s.pushed.mock.calls).toEqual([[s.ids.export], [s.ids.build]]);
+    expect(s.pushed.mock.calls).toEqual([
+      [s.ids.export, s.coordinator],
+      [s.ids.build, s.coordinator],
+    ]);
     expect(remote(s.origin)).toHaveLength(3);
     expect((await s.order()).rows.every((row) => row.pushed && row.failed === undefined)).toBe(true);
   });
@@ -895,7 +898,7 @@ describe("a push in that order", () => {
       expect(remote(s.origin)).toHaveLength(1);
       s.pushed.mockClear();
       await s.push();
-      expect(s.pushed.mock.calls).toEqual([[s.ids.export]]);
+      expect(s.pushed.mock.calls).toEqual([[s.ids.export, s.coordinator]]);
       expect((await s.pullsOf()).map((pull) => pull?.open)).toEqual([true, true]);
     });
 

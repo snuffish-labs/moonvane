@@ -254,4 +254,33 @@ describe("a phase's menu", () => {
     rightClick(rows()[2]?.firstElementChild as Element);
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it("wraps its header and body in Findable both beside the chat and when maximized", () => {
+    const { rerender } = render(
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
+        plan={handedOff}
+        tokens={null}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
+    expect(document.querySelector(".kd-plan-pane > .kd-findable > .kd-plan-pane-body")).not.toBeNull();
+    rerender(
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={true}
+        onMaximize={vi.fn()}
+        plan={handedOff}
+        tokens={null}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
+    expect(document.querySelector(".kd-plan-pane[data-maximized] > .kd-findable > .kd-plan-pane-body")).not.toBeNull();
+  });
 });
