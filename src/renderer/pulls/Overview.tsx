@@ -62,9 +62,9 @@ function ReadBody(props: { read: FirstRead; files: FileDiff[]; onShow: (path: st
             {read.comments.map((c) => (
               <li key={`${c.path}:${c.line}`}>
                 <div>
-                  <span className="kd-post-where">
+                  <code className="kd-post-where">
                     {c.path.slice(c.path.lastIndexOf("/") + 1)}:{c.line}
-                  </span>
+                  </code>
                   <CommentMarkdown source={c.text} />
                 </div>
                 <Button variant="quiet" kbd="↵" aria-label={`Show ${c.path} in Files`} onClick={() => onShow(c.path)} />

@@ -42,7 +42,7 @@ import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
-import type { DecidedBy } from "../../shared/decided.js";
+import type { AtWork, DecidedBy } from "../../shared/decided.js";
 import type { MoonVaneBridge, PastSession, SettingsSnapshot } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
@@ -124,6 +124,8 @@ export type BridgeData = {
   worksIn?: Pick<WorksIn, "branch" | "remote">[];
   /** What coordinators decided without you, by their links; none without it. */
   decided?: DecidedBy;
+  /** What the session does with a decision you take back, so Take back asks first; refused without it. */
+  atWork?: AtWork;
   /** What each coordinator may decide without you, by its session's id; nothing without it. */
   rules?: Record<string, Rules>;
   /** The order each coordinator's sessions land in, by its session's id; an empty one without it. */
@@ -291,7 +293,7 @@ export function installBridge(data: BridgeData): void {
       fn(data.decided ?? {});
       return () => undefined;
     },
-    takeBack: refused,
+    takeBack: async () => data.atWork ?? refused(),
     rules: {
       on: (id, fn) => {
         fn(data.rules?.[id] ?? { words: [], standing: [] });
