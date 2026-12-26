@@ -292,8 +292,10 @@ describe("MainSettings", () => {
     const archived = await h.store.archivePastSession(id, true);
     expect(archived).toEqual([id]);
 
-    h.store.rememberTrust("/tmp/repo", "fp-123");
+    const saved = vi.fn();
+    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
     await h.store.flushed();
+    expect(saved).toHaveBeenCalledOnce();
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
   });
 
@@ -616,11 +618,13 @@ describe("MainSettings Claude Code defaults and trust", () => {
     const blocker = join(tempDir("kladler-blocked-"), "file");
     writeFileSync(blocker, "");
     const h = harness({ settingsFile: join(blocker, "settings.json") });
-    h.store.rememberTrust("/tmp/repo", "fp-123");
+    const saved = vi.fn();
+    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
     await vi.waitFor(() => expect(h.errors).toHaveLength(1));
     expect(h.errors[0]?.title).toBe("MoonVane could not remember this folder");
     expect(h.errors[0]?.detail).toMatch(/asks again next time.*Error id [0-9a-f]{6}/s);
     expect(h.store.current.trustedFolders).toEqual({});
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("reads the mode a session in a folder starts with, the project's own over the user's", async () => {
