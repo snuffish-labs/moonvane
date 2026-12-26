@@ -44,8 +44,8 @@ export type Place =
   | `settings:${keyof typeof SECTION_NAMES}`;
 
 /**
- * What a feature says of itself. Its texts have the Mac's keys, and `{leader}`, `{hints}` and `{command}` for the three keys you can
- * bind; `written` puts this computer's in.
+ * What a feature says of itself. Its texts have the Mac's keys, and `{leader}`, `{hints}` and `{command}` for the three
+ * keys you can bind; `written` puts this computer's in.
  */
 interface Described extends Claims {
   /** Never changes, also when the name does: what you tried is kept by it. */
