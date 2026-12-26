@@ -2,12 +2,13 @@
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ReactNode, useRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatLog } from "../../../src/renderer/chat/ChatLog.js";
 import { FindInPage } from "../../../src/renderer/find/FindInPage.js";
 import { Finding } from "../../../src/renderer/find/unfold.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { withHighlights } from "../../helpers/highlights.js";
+import { pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 
 /** A pane as a session's is: what it shows, a message box and the find box. */
@@ -57,6 +58,19 @@ const now = () => [...((CSS.highlights.get("kd-found-now") as Iterable<StaticRan
 
 beforeEach(withHighlights);
 afterEach(cleanup);
+
+it("keeps what types in its box from the window, and lets a shortcut's key through", async () => {
+  bindKeys({ "window.pulls": "F2", "window.tour": "Q" });
+  render(<Pane>{chat([you("1", "Where do pallets go?")])}</Pane>);
+  const field = await find("pallets");
+  const heard = vi.fn();
+  window.addEventListener("keydown", heard);
+  onTestFinished(() => window.removeEventListener("keydown", heard));
+  for (const key of ["Q", "F3"]) pressKey(key, field);
+  expect(heard).not.toHaveBeenCalled();
+  pressKey("F2", field);
+  expect(heard).toHaveBeenCalledOnce();
+});
 
 describe("⌘F in a session", () => {
   const messages = [

@@ -10,9 +10,10 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, windowKey } from "../keys.js";
+import { isMac, modKey } from "../keys.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
@@ -37,8 +38,8 @@ const verdictOf = (e: KeyboardEvent): Verdict | null =>
   (e.metaKey || e.ctrlKey) && e.key === "Enter" ? (e.shiftKey ? "changes" : "approve") : null;
 
 /** The keys that act on selected code, while some is. */
-export const selectionKeys = (mac: boolean): [string, string][] => [
-  ["C", "comment on the selection"],
+export const selectionKeys = (chips: Chips, mac: boolean): [string, string][] => [
+  [chips("review.comment"), "comment on the selection"],
   [modKey(mac, "C"), "copy"],
   ["Esc", "let go"],
 ];
@@ -105,6 +106,7 @@ export function ReviewView(props: ReviewProps) {
     onChat,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useSplit();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
@@ -268,9 +270,9 @@ export function ReviewView(props: ReviewProps) {
     if (file) toggle(file);
   };
   const root = useRef<HTMLElement>(null);
-  const shell = useShell(root, diffs, toggleAt);
+  const shell = useShell(root, diffs, toggleAt, mac);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e) || commentOnSelection(e, pane.current, write)) return;
+    if (letGo(e) || commentOnSelection(e, pane.current, write, mac)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
@@ -280,7 +282,7 @@ export function ReviewView(props: ReviewProps) {
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (windowKey(e, mac) !== "l" || sheetOpen()) return;
+      if (!isKey(e, "session.message", mac) || sheetOpen()) return;
       e.preventDefault();
       onChat();
     };
@@ -432,8 +434,8 @@ export function ReviewView(props: ReviewProps) {
           <KeysFooter
             hints={
               selecting
-                ? selectionKeys(mac).map(([k, what]): KeyHint => [[k], what])
-                : [...shellKeys(mac), [[modKey(mac, "L")], "chat"]]
+                ? selectionKeys(chips, mac).map(([k, what]): KeyHint => [[k], what])
+                : [...shellKeys(chips), [[chips("session.message")], "chat"]]
             }
           />
         </>

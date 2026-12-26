@@ -91,10 +91,15 @@ export function CloudReview(props: {
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   const diffs = useDiffs(files, viewed);
   const root = useRef<HTMLElement>(null);
-  const shell = useShell(root, diffs, (at) => {
-    const file = diffs.fileForV(at);
-    if (file) toggle(file);
-  });
+  const shell = useShell(
+    root,
+    diffs,
+    (at) => {
+      const file = diffs.fileForV(at);
+      if (file) toggle(file);
+    },
+    mac,
+  );
 
   return (
     <section
@@ -163,7 +168,7 @@ export function CloudReview(props: {
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={shellKeys(mac)} />
+          <KeysFooter hints={shellKeys(chips)} />
         </>
       )}
     </section>

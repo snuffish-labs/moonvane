@@ -1768,7 +1768,7 @@ describe("ReviewView", () => {
     expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("0");
 
     const review = screen.getByRole("region", { name: "Review changes" });
-    fireEvent.keyDown(review, { key: "p", metaKey: true });
+    fireEvent.keyDown(review, { key: "p", ctrlKey: true });
     const filter = within(files).getByRole("searchbox", { name: "Filter files" });
     expect(document.activeElement).toBe(filter);
     fireEvent.change(filter, { target: { value: "TEST" } });

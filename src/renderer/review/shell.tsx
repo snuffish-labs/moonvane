@@ -1,4 +1,4 @@
-// What every review has around its diffs: the file list beside them, which ⌘B hides and a narrow review opens
+// What every review has around its diffs: the file list beside them, which its key hides and a narrow review opens
 // over them, Unified or Split in the header, and the keys that go down the changes and to the list's filter.
 
 import {
@@ -12,7 +12,8 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { actOf, type Chips, isKey, useKeys } from "../bound-keys.js";
+import { typing } from "../keys.js";
 import type { useDiffs } from "./Diffs.js";
 import { isGenerated } from "./generated.js";
 import { ReviewBody } from "./panels.js";
@@ -82,7 +83,7 @@ export const closesOnEsc = (onClose: () => void) => (e: KeyboardEvent) => {
   onClose();
 };
 
-/** The bar above the diffs: how many files you have viewed, then Files and Ask (⌘L). */
+/** The bar above the diffs: how many files you have viewed, then Files and Ask. */
 export function NarrowBar(props: {
   narrow: boolean;
   seen: number;
@@ -90,10 +91,9 @@ export function NarrowBar(props: {
   onFiles: () => void;
   /** Opens Ask Claude; undefined where there is no session to ask. */
   onAsk?: (() => void) | undefined;
-  mac?: boolean;
 }) {
+  const chips = useKeys();
   if (!props.narrow) return null;
-  const mac = props.mac ?? isMac();
   return (
     <div className="kd-review-narrow-bar">
       <span className="kd-review-narrow-count">
@@ -103,7 +103,7 @@ export function NarrowBar(props: {
         Files
       </Button>
       {props.onAsk && (
-        <Button variant="secondary" kbd={modKey(mac, "L")} onClick={props.onAsk}>
+        <Button variant="secondary" kbd={chips("pull.ask")} onClick={props.onAsk}>
           Ask
         </Button>
       )}
@@ -111,11 +111,11 @@ export function NarrowBar(props: {
   );
 }
 
-/** The file list: beside the diffs unless ⌘B hid it, or over them while open in a narrow review. */
+/** The file list: beside the diffs unless its key hid it, or over them while open in a narrow review. */
 export function ListSlot(props: {
   narrow: boolean;
   open: boolean;
-  /** ⌘B hid it beside the diffs; a narrow review's Files opens it instead. */
+  /** Its key hid it beside the diffs; a narrow review's Files opens it instead. */
   hidden: boolean;
   onClose: () => void;
   onLeave: () => void;
@@ -174,10 +174,6 @@ export const LayoutPick = ({ split, onSplit }: { split: boolean; onSplit: (split
   </fieldset>
 );
 
-/** ⌘B (Ctrl+B off the Mac) hides or shows the file list. */
-export const isTreeKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-
 /** J K move between hunks, [ ] between files: the cursor goes to the next one in the diffs, which scroll to it. */
 const WALK: Record<string, { to: "change" | "file"; step: 1 | -1 }> = {
   j: { to: "change", step: 1 },
@@ -186,27 +182,27 @@ const WALK: Record<string, { to: "change" | "file"; step: 1 | -1 }> = {
   "[": { to: "file", step: -1 },
 };
 
-/** What a key does in a review; letters typed in a box are text. */
-function keyOf(e: KeyboardEvent): "list" | "filter" | "viewed" | (typeof WALK)[string] | null {
-  const mod = e.metaKey || e.ctrlKey;
-  if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
+const SHELL_KEYS = { "review.tree": "list", "review.filter": "filter", "review.viewed": "viewed" } as const;
+
+/** What a key does in a review; one typed in a box is the box's, but for the filter's other key. */
+function keyOf(e: KeyboardEvent, mac: boolean): "list" | "filter" | "viewed" | (typeof WALK)[string] | null {
+  if (isKey(e.nativeEvent, "review.filterToo", mac)) return "filter";
   if (typing(e.target)) return null;
-  if (isTreeKey(e)) return "list";
-  if (mod) return null;
-  // Some layouts type / with ⇧, and [ and ] with ⌥.
-  if (e.key === "/") return "filter";
+  const act = actOf(e.nativeEvent, SHELL_KEYS, mac);
+  if (act) return act;
   const walk = WALK[e.key];
-  if (e.shiftKey || (e.altKey && walk?.to !== "file")) return null;
-  return e.key.toLowerCase() === "v" ? "viewed" : (walk ?? null);
+  // Some layouts type [ and ] with ⌥.
+  if (!walk || e.metaKey || e.ctrlKey || e.shiftKey || (e.altKey && walk.to !== "file")) return null;
+  return walk;
 }
 
 /** The keys above, as a review's foot lists them. */
-export const shellKeys = (mac: boolean): readonly KeyHint[] => [
+export const shellKeys = (chips: Chips): readonly KeyHint[] => [
   [["J", "K"], "hunk"],
   [["[", "]"], "file"],
-  [["V"], "viewed"],
-  [["/"], "filter files"],
-  [[modKey(mac, "B")], "file list"],
+  [[chips("review.viewed")], "viewed"],
+  [[chips("review.filter")], "filter files"],
+  [[chips("review.tree")], "file list"],
 ];
 
 /**
@@ -217,6 +213,7 @@ export function useShell(
   root: RefObject<HTMLElement | null>,
   diffs: ReturnType<typeof useDiffs>,
   onToggleViewed: (at: Element) => void,
+  mac: boolean,
 ) {
   const filter = useRef<HTMLInputElement>(null);
   const [hidden, setHidden] = useState(false);
@@ -237,7 +234,7 @@ export function useShell(
     if (narrow ? open : !hidden) diffs.refocus();
   };
   const onKey = (e: KeyboardEvent): boolean => {
-    const key = keyOf(e);
+    const key = keyOf(e, mac);
     if (!key) return false;
     e.preventDefault();
     if (key === "list") toggleList();

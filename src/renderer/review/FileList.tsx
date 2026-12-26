@@ -1,6 +1,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useState } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { useKeys } from "../bound-keys.js";
 import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
@@ -62,7 +63,7 @@ type Props = {
   onPick: (f: FileDiff) => void;
   /** Opens the file in the editor, as the bridge's `moonvane.review.open` does; none where no folder has the file. */
   onOpen?: (f: FileDiff) => Promise<void>;
-  /** The filter box, which / and ⌘P focus. */
+  /** The filter box, which the review's keys focus. */
   filter: RefObject<HTMLInputElement | null>;
 };
 
@@ -72,6 +73,7 @@ type Props = {
  */
 export function FileList(props: Props) {
   const { files, here, isViewed, isChanged, onToggleViewed, onMarkAll, comments, onPick, onOpen, filter: box } = props;
+  const chips = useKeys();
   const filter = useFileFilter(files);
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -84,7 +86,7 @@ export function FileList(props: Props) {
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
         <FilesProgress files={files} isViewed={isViewed} />
-        <FileFilter box={box} filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file)} />
+        <FileFilter box={box} filter={filter} files={files} onEnter={() => first && onPick(first.file)} />
       </div>
       <div className="kd-review-files-list">
         <FileTree
@@ -105,7 +107,7 @@ export function FileList(props: Props) {
             <ContextMenu
               className="kd-file-menu"
               top={{ kind: "none", label: f.path }}
-              groups={fileMenu(f, {
+              groups={fileMenu(f, chips, {
                 viewed: isViewed(f),
                 onOpen: onOpen && (() => void open(f.path, onOpen(f))),
                 onCopy: () => void copy(f.path, f.path),

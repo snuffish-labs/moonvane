@@ -17,6 +17,7 @@ export function pressKey(
     metaKey: mac && has("Mod"),
     ctrlKey: !mac && has("Mod"),
     altKey: has("Alt"),
-    shiftKey: has("Shift"),
+    // A keyboard types % with Shift.
+    shiftKey: has("Shift") || last === "%",
   });
 }

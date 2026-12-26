@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { useKeys } from "../../renderer/bound-keys.js";
 import { Button } from "./Button.js";
 import { Spark } from "./Spark.js";
 
@@ -23,6 +24,7 @@ interface DraftCommentProps {
 
 /** Anything Claude wrote for you to send. Only you see it until you add it. */
 export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommentProps) {
+  const chips = useKeys();
   return (
     <article className="kd-comment kd-draft">
       <header className="kd-draft-head">
@@ -32,13 +34,13 @@ export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommen
       </header>
       {children}
       <footer className="kd-draft-foot">
-        <Button variant="primary" kbd="A" onClick={onAdd}>
+        <Button variant="primary" kbd={chips("pull.addSuggestion")} onClick={onAdd}>
           Add to my review
         </Button>
-        <Button variant="secondary" kbd="E" onClick={onEdit}>
+        <Button variant="secondary" kbd={chips("pull.editSuggestion")} onClick={onEdit}>
           Edit
         </Button>
-        <Button variant="quiet" kbd="X" onClick={onDiscard}>
+        <Button variant="quiet" kbd={chips("pull.discard")} onClick={onDiscard}>
           Discard
         </Button>
       </footer>

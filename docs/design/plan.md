@@ -2098,7 +2098,7 @@ is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, lan
 - ✓ **KB5.** Session, Coordinator and Surface read the map
   ([#1991](https://github.com/snuffish-labs/moonvane/issues/1991)).
 
-- **KB6.** Review reads the map
+- ✓ **KB6.** Review reads the map
   ([#1992](https://github.com/snuffish-labs/moonvane/issues/1992)).
 
 - **KB7.** DevOps reads the map

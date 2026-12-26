@@ -4,6 +4,7 @@ import { type CSSProperties, useContext, useEffect, useMemo, useState } from "re
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
 import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { CodeLooks } from "../review/code-look.js";
@@ -206,6 +207,7 @@ function StepCode(
 ) {
   const { step, file, lines, comments, mac, among } = props;
   const { tabWidth } = useContext(CodeLooks);
+  const chips = useKeys(mac);
   // Only the step the keys act on shows them.
   const key = (k: string) => (among && !among.current ? {} : { kbd: k });
   const [whole, setWhole] = useState<string[] | null>(null);
@@ -238,7 +240,7 @@ function StepCode(
         {comments && from !== undefined && to !== undefined && !waits && (
           <Button
             variant="quiet"
-            {...key("C")}
+            {...key(chips("review.comment"))}
             data-comment=""
             onClick={() => {
               among?.onPick();

@@ -23,8 +23,8 @@ const isId = (id: string): id is ShortcutId => Object.hasOwn(DEFAULT_KEYS, id);
 const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
 const VIM: readonly string[] = ["leader", "hints", "command"] satisfies ShortcutId[];
 
-/** The sheets these save are all text fields, so their keys come from inside one. */
-const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save"];
+/** What these act on is a text field you write in, so their keys come from inside one. */
+const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "review.suggest"];
 
 /** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
 const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;

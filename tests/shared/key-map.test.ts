@@ -42,6 +42,8 @@ describe("a key press", () => {
     // On Linux AltGr types it.
     const graph = { getModifierState: (key: string) => key === "AltGraph" };
     expect(keyOf(press("[", "Digit8", { ...graph, ...ctrl, ...alt }), false)).toBe("[");
+    // Ctrl held as well comes without Alt.
+    expect(keyOf(press("\\", "Minus", { ...graph, ...ctrl }), false)).toBe("Mod+\\");
   });
 
   it("is a sign that isn't on a US keyboard, too, while ⌥ with a letter is that letter", () => {

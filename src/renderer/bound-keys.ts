@@ -49,6 +49,12 @@ export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean 
   return keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
 }
 
+/** Whether a press is any shortcut's key: what a text field lets through, though it keeps the keys that move in it. */
+export function isBound(e: KeyboardEvent, mac = isMac()): boolean {
+  const key = keyOf(e, mac);
+  return key !== null && !(editsText(key) && typing(e.target)) && Object.values(now().keys).includes(key);
+}
+
 /** What a press does, of a view's `acts` by their shortcuts, as `isKey` says. */
 export function actOf<T>(e: KeyboardEvent, acts: Partial<Record<ShortcutId, T>>, mac = isMac()): T | undefined {
   const id = (Object.keys(acts) as ShortcutId[]).find((one) => isKey(e, one, mac));

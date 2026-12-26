@@ -94,7 +94,7 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
 
 /** Read this chapter, in the context rail, which starts hidden here. */
 const readChapter = () => {
-  fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", metaKey: true });
+  fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", ctrlKey: true });
   fireEvent.click(screen.getByRole("button", { name: "Read this chapter" }));
 };
 
@@ -2227,12 +2227,12 @@ describe("the pull request inbox", () => {
     // ⌘B from a row hides the walkthrough and leaves the focus in the review, so ⌘B shows it again.
     const row = within(walk).getByRole("button", { name: /Scanner\.cs/ });
     row.focus();
-    fireEvent.keyDown(row, { key: "b", metaKey: true });
+    fireEvent.keyDown(row, { key: "b", ctrlKey: true });
     expect(document.activeElement).toBe(review);
-    fireEvent.keyDown(document.activeElement as Element, { key: "b", metaKey: true });
+    fireEvent.keyDown(document.activeElement as Element, { key: "b", ctrlKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
     // ⌘B hides the walkthrough, so the diffs take its width, and shows it again.
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
@@ -2311,8 +2311,8 @@ describe("the pull request inbox", () => {
     expect(walk.getByRole("checkbox", { name: "Viewed src/web/package-lock.json" })).toBeTruthy();
     expect(diffs()).toEqual(inFolders);
     const review = screen.getByRole("region", { name: "Review !7" });
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^web/, expanded: false }));
     expect(screen.getByRole("button", { name: "web", expanded: true })).toBeTruthy();
 
@@ -2452,14 +2452,10 @@ describe("the pull request inbox", () => {
     const marked = () => [...review.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title"));
     expect(marked()).toEqual(["change 1 · line 41", "thread · line 41"]);
     // ⌘\ hides the rail and shows it again.
-    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
     expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
     fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
     rail = screen.getByRole("complementary", { name: "Context" });
-    // A Swedish Mac types \\ with ⌥⇧7, so ⌘⌥⇧\\ counts too.
-    fireEvent.keyDown(review, { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true });
-    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
-    fireEvent.keyDown(review, { key: "\\", metaKey: true });
     // The tick is kept with the pull request's drafts, so a new window shows it ticked.
     unmount();
     render(view());
@@ -2504,7 +2500,7 @@ describe("the pull request inbox", () => {
       const review = await screen.findByRole("region", { name: "Review !7" });
       await screen.findByRole("article", { name: "src/pay.ts" });
       expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
-      fireEvent.keyDown(review, { key: "\\", metaKey: true });
+      fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
       expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
       // From a divider that goes away, the review keeps the focus, so its keys still work.
       const from = (what: RegExp, key: Partial<KeyboardEvent>) => {
@@ -2514,10 +2510,10 @@ describe("the pull request inbox", () => {
         expect(divider.isConnected).toBe(false);
         expect(document.activeElement).toBe(review);
       };
-      from(/^Resize context/, { key: "\\", metaKey: true });
+      from(/^Resize context/, { key: "\\", ctrlKey: true });
       from(/^Resize file list/, { key: "Z", shiftKey: true });
       fireEvent.keyDown(review, { key: "Escape" });
-      from(/^Resize file list/, { key: "b", metaKey: true });
+      from(/^Resize file list/, { key: "b", ctrlKey: true });
     } finally {
       window.matchMedia = wide;
     }
@@ -3673,7 +3669,7 @@ describe("the pull request inbox", () => {
 
       // Without a session there is no one to ask, so nothing offers to.
       expect(screen.queryByRole("button", { name: /^Ask/ })).toBeNull();
-      expect(fireEvent.keyDown(review, { key: "l", metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(review, { key: "l", ctrlKey: true })).toBe(true);
       expect(screen.queryByRole("textbox", { name: /^Ask Claude/ })).toBeNull();
     } finally {
       window.matchMedia = wide;

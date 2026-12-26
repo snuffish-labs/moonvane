@@ -52,6 +52,7 @@ describe("the key map", () => {
       ["window.nextCardAnywhere", "Y", /^"window.nextCardAnywhere" can't be Y: it works in every app/],
       ["window.nextCardAnywhere", "Mod+Alt+Delete", /^"window.nextCardAnywhere" can't be ⌥⌘Delete: it works in every/],
       ["plan.save", "S", '"plan.save" can\'t be S: you press it while you type, and S changes the text'],
+      ["review.suggest", "%", /^"review.suggest" can't be %: you press it while you type/],
       ["handoff.save", "Mod+Delete", /^"handoff.save" can't be ⌘Delete: you press it while you type/],
       ["window.palette", "Hyper+K", /^"window.palette" must be a key, such as F2, R or Mod\+Shift\+R, not "Hyper\+K"$/],
       ["window.palette", 7, /not 7$/],

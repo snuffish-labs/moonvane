@@ -6,7 +6,7 @@ import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
 import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../../../src/renderer/pulls/drafts.js";
@@ -15,9 +15,11 @@ import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // As the window does for every view.
@@ -204,7 +206,7 @@ describe("a review session's view", () => {
     fireEvent.click(within(mine).getByTitle("package.json"));
     expect(file.contains(document.activeElement)).toBe(true);
     expect(focusedFile()).toBe("package.json");
-    fireEvent.keyDown(mine, { key: "l", metaKey: true });
+    fireEvent.keyDown(mine, { key: "l", ctrlKey: true });
     fireEvent.keyDown(mine, { key: "l", ctrlKey: true });
     expect(mine.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.className).toContain("kd-ask-input");
@@ -541,7 +543,7 @@ describe("Ask Claude about picked lines", () => {
     act(() => void fireEvent.keyDown(document.activeElement as Element, { key, ...over }));
   const askLines = () => {
     selectTwo(file());
-    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", ctrlKey: true });
   };
   const ask = (question: string) => {
     fireEvent.change(box(), { target: { value: question } });
@@ -604,7 +606,7 @@ describe("Ask Claude about picked lines", () => {
 
   it("asks more with ⌘L, where C is a letter, and closes with Esc, keeping its turns", async () => {
     const { agent } = await answered();
-    press("l", { metaKey: true });
+    press("l", { ctrlKey: true });
     expect(document.activeElement).toBe(box());
     press("c");
     expect(within(file()).queryByText(/^You · draft/)).toBeNull();
@@ -617,6 +619,68 @@ describe("Ask Claude about picked lines", () => {
     askLines();
     expect(within(under()).getByText("Why this name?")).toBeTruthy();
     expect(document.activeElement).toBe(box());
+  });
+
+  describe.each(NEW_KEYS)("with its keys changed to %s", (key) => {
+    const chip = keyText(key, false);
+    const to = (id: "pull.ask" | "pull.commentAnswer") => bindKeys({ [id]: key });
+    const chipOf = (name: RegExp) => screen.getByRole("button", { name }).querySelector(".kd-kbd")?.textContent;
+    const press = (key: string, on?: Element) => act(() => pressKey(key, on, { mac: false }));
+
+    it("asks about the lines, and asks more", async () => {
+      to("pull.ask");
+      const { claude, starts, writes, ends } = running();
+      await open({ claude });
+      const foot = screen.getByRole("contentinfo");
+      expect(foot.textContent).toContain(`${chip}ask Claude`);
+      const chat = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+      expect(chat.parentElement?.querySelector(".kd-kbd")?.textContent).toBe(chip);
+      selectTwo(file());
+      const review = screen.getByRole("region", { name: "Review !1" });
+      press("Mod+L", review);
+      expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+      press(key, review);
+      ask("Why this name?");
+      starts();
+      writes("The name is taken.");
+      ends();
+      expect(chipOf(/^Ask more/)).toBe(chip);
+      press("Mod+L", under());
+      expect(within(under()).queryByRole("textbox")).toBeNull();
+      press(key, under());
+      expect(document.activeElement).toBe(box());
+    });
+
+    it("turns the answer into a draft", async () => {
+      to("pull.commentAnswer");
+      await answered();
+      expect(chipOf(/^Turn into comment/)).toBe(chip);
+      press("C");
+      expect(within(file()).queryByText(/^You · draft/)).toBeNull();
+      press(key);
+      expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+    });
+  });
+
+  it("lets a shortcut's key through from its box, and none that types", async () => {
+    bindKeys({ "pull.zen": "F2", "review.viewed": "Q" });
+    const { claude } = running();
+    await open({ claude });
+    askLines();
+    pressKey("Q", box());
+    expect(within(file()).getByRole<HTMLInputElement>("checkbox", { name: /^Viewed/ }).checked).toBe(false);
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    onTestFinished(() => window.removeEventListener("keydown", heard));
+    pressKey("F3", box());
+    expect(heard).not.toHaveBeenCalled();
+    pressKey("F2", box());
+    expect(heard).toHaveBeenCalledOnce();
+    const chat = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    pressKey("F3", chat);
+    expect(heard).toHaveBeenCalledOnce();
+    pressKey("F2", chat);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("leaves ]c to the motions, and takes a C of its own after it", async () => {
@@ -654,7 +718,7 @@ describe("Ask Claude about picked lines", () => {
     askLines();
     ask("Why this name?");
     starts();
-    fireEvent.keyDown(under(), { key: "l", metaKey: true });
+    fireEvent.keyDown(under(), { key: "l", ctrlKey: true });
     ask("Is it taken?");
     const waits = within(under());
     expect(waits.getByText("Is it taken?")).toBeTruthy();
@@ -698,14 +762,14 @@ describe("Ask Claude about picked lines", () => {
     await open({ claude });
     askLines();
     screen.getByRole("region", { name: "Review !1" }).focus();
-    press("l", { metaKey: true });
+    press("l", { ctrlKey: true });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Ask Claude about this PR" }));
     expect(under()).toBeTruthy();
   });
 
   it("keeps the focus in the box when the rail hides, and gives it to the file when V folds it", async () => {
     await answered();
-    press("\\", { metaKey: true });
+    press("\\", { ctrlKey: true });
     expect(document.activeElement).toBe(under());
     expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
     press("v");
@@ -1090,7 +1154,7 @@ describe("Ask Claude in a review session", () => {
     await open({ claude });
     box().focus();
     fireEvent.change(box(), { target: { value: "Why this?" } });
-    fireEvent.keyDown(box(), { key: "\\", metaKey: true });
+    fireEvent.keyDown(box(), { key: "\\", ctrlKey: true });
     const sheet = screen.getByRole("region", { name: "Ask Claude about this PR" });
     expect(sheet.contains(box())).toBe(true);
     expect(box().value).toBe("Why this?");
@@ -1119,7 +1183,7 @@ describe("Ask Claude in a review session", () => {
     const { claude, agent } = running();
     render(<ReviewSession {...base(1)} claude={claude} diff={() => Promise.reject(new Error("Other content"))} />);
     await screen.findByText(/Couldn't read the changes/);
-    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    fireEvent.keyDown(await review(1), { key: "l", ctrlKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("What does it do?");
     expect(agent.send).toHaveBeenCalled();
@@ -1214,7 +1278,7 @@ describe("Ask Claude in a review session", () => {
     expect(document.querySelector(".kd-keys-bar")?.textContent).toContain("ask Claude");
     // Files shows the pushed commit, and Claude reads its own.
     expect(await screen.findByText("Its session has 1 commit you haven't pushed.")).toBeTruthy();
-    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    fireEvent.keyDown(await review(1), { key: "l", ctrlKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("Rename it?");
     expect(agent.send).toHaveBeenCalled();

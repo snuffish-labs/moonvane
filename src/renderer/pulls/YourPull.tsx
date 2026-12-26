@@ -15,6 +15,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { inCode, letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
@@ -39,10 +40,7 @@ import { arrowTab, endKey } from "./zen.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
-const typingOrChord = (e: KeyboardEvent) =>
-  (e.target as Element).closest("input, textarea") !== null || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
-const isReReviewKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "r" && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey;
+const chord = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 type Loading = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; threads: PullThread[] };
 
@@ -118,14 +116,18 @@ const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.
 
 /** The view's tabs, as ⇥ steps through them. */
 const YOUR_TABS = ["comments", "files"] as const;
-const CARD_KEYS: readonly KeyHint[] = [
+const cardHints = (chips: Chips): readonly KeyHint[] => [
   [["J", "K"], "next, previous"],
   [["↵"], "act"],
-  [["R"], "reply"],
+  [[chips("ownPull.reply")], "reply"],
 ];
 /** The keys at the foot: a card's or, on Files, the ones every review has, only while there is one to act on. */
-const footOf = (shown: (typeof YOUR_TABS)[number], has: Record<typeof shown, boolean>): readonly KeyHint[] => [
-  ...(!has[shown] ? [] : shown === "files" ? shellKeys(isMac()) : CARD_KEYS),
+const footOf = (
+  shown: (typeof YOUR_TABS)[number],
+  has: Record<typeof shown, boolean>,
+  chips: Chips,
+): readonly KeyHint[] => [
+  ...(!has[shown] ? [] : (shown === "files" ? shellKeys : cardHints)(chips)),
   [["⇥"], "switch tab"],
   [["Esc"], "pull requests"],
 ];
@@ -250,6 +252,7 @@ export function YourPull(props: {
   const commentsTab = useRef<HTMLButtonElement>(null);
   const filesTab = useRef<HTMLButtonElement>(null);
   const { onOpenSession } = actions;
+  const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
   const [picked, setPicked] = useState<number | null>(start);
   const [seenError, setSeenError] = useState<string | null>(null);
@@ -369,24 +372,27 @@ export function YourPull(props: {
     ArrowUp: () => move(-1),
     Home: toFirst,
     End: toLast,
-    r: current && (() => setWriting({ thread: current.id, pushBack: false })),
     // ↵ on a focused button presses that button instead.
     Enter: current && !onButton ? () => press(current) : undefined,
   });
 
   const runCardKey = (e: KeyboardEvent) => {
-    if (typingOrChord(e)) return;
+    const target = e.target as Element;
+    if (target.closest("input, textarea")) return;
     // The card keys act on cards you can see: on Files only Esc does.
     const keys: Record<string, (() => void) | undefined> =
-      shown === "files" ? { Escape: onBack } : cardKeys((e.target as Element).closest("a, button") !== null);
-    const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      shown === "files" ? { Escape: onBack } : cardKeys(target.closest("a, button") !== null);
+    const replies = shown === "comments" && current && isKey(e.nativeEvent, "ownPull.reply");
+    const run = replies
+      ? () => setWriting({ thread: current.id, pushBack: false })
+      : !chord(e) && keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!run) return;
     run();
     e.preventDefault();
     e.stopPropagation();
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isReReviewKey(e)) {
+    if (isKey(e.nativeEvent, "ownPull.askAgain")) {
       e.preventDefault();
       if (loaded.state === "ready") setAsking(true);
       return;
@@ -449,7 +455,7 @@ export function YourPull(props: {
             <PushFixes pull={pull} actions={actions} busy={busy} />
             <Button
               variant="secondary"
-              kbd={modKey(isMac(), "R", true)}
+              kbd={chips("ownPull.askAgain")}
               disabled={loaded.state !== "ready"}
               onClick={() => setAsking(true)}
             >
@@ -528,7 +534,7 @@ export function YourPull(props: {
           </Findable>
         </div>
       </WithSidePanel>
-      <KeysFooter hints={footOf(shown, { files: hasFiles, comments: current !== undefined })} />
+      <KeysFooter hints={footOf(shown, { files: hasFiles, comments: current !== undefined }, chips)} />
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}
@@ -580,10 +586,15 @@ function YourFiles(props: {
   const diffs = useDiffs(files, viewed);
   const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
   const root = useRef<HTMLDivElement>(null);
-  const shell = useShell(root, diffs, (at) => {
-    const file = diffs.fileForV(at);
-    if (file) toggle(file);
-  });
+  const shell = useShell(
+    root,
+    diffs,
+    (at) => {
+      const file = diffs.fileForV(at);
+      if (file) toggle(file);
+    },
+    isMac(),
+  );
   // The review's keys act from here. The threads can open this tab late, by when you may be elsewhere.
   useEffect(() => {
     const view = root.current?.closest(".kd-yours");

@@ -16,6 +16,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { isBound, isKey, useKeys } from "../bound-keys.js";
 import {
   FileLinkContext,
   FilePlaceContext,
@@ -25,11 +26,11 @@ import {
 } from "../chat/Markdown.js";
 import { groupTurns, type ToolCall, type Turn, toolInput, toolResults } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { typing } from "../keys.js";
 import { type DraftComment, lastLine, linesOf, type Spot } from "../review/comments.js";
 import type { SessionClient } from "../session/session-client.js";
 import { questionOf, questionText } from "./question.js";
-import { AskedTurn, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "./ReviewChat.js";
+import { AskedTurn, nameOf, QueuedQuestion, textOf, Waits } from "./ReviewChat.js";
 
 type LinesAt = (from: number, to: number) => string[] | null;
 
@@ -77,9 +78,9 @@ export function useAskLines(props: {
       setAt(lines);
       write(true);
     },
-    /** C in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
+    /** Its key in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
     onKey: (e: KeyboardEvent): boolean => {
-      if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+      if (!isKey(e.nativeEvent, "pull.commentAnswer") || typing(e.target)) return false;
       const box = (e.target as Element).closest(".kd-ask-under");
       if (!box) return false;
       e.preventDefault();
@@ -235,12 +236,13 @@ function AskUnder(props: AskUnderProps) {
   const onKeyDown = (e: KeyboardEvent) => {
     const act = keyOf(e, { send, close: onClose, more: () => onWriting(true) });
     if (act) e.preventDefault();
-    // The review's own letters (V, N, A) are typed in the question; its ⌘ keys still act.
-    if (act || (typing(e.target) && !e.metaKey && !e.ctrlKey)) e.stopPropagation();
+    // The review's and the window's keys still act, but for those that type in the question.
+    const types = typing(e.target) && !e.metaKey && !e.ctrlKey && !isBound(e.nativeEvent);
+    if (act || types) e.stopPropagation();
     act?.();
   };
 
-  const mac = isMac();
+  const chips = useKeys();
   const lines = nameLines(at);
   return (
     <FileLinkContext.Provider value={onGo}>
@@ -305,10 +307,10 @@ function AskUnder(props: AskUnderProps) {
           )}
           <span className="kd-ask-under-actions">
             {answer !== null && (
-              // C is a letter of the question while one is written.
+              // Its key can be a letter of the question while one is written.
               <Button
                 variant="secondary"
-                {...(writing ? {} : { kbd: "C" })}
+                {...(writing ? {} : { kbd: chips("pull.commentAnswer") })}
                 data-ask-comment=""
                 onClick={() => onDraft(answer)}
               >
@@ -316,7 +318,7 @@ function AskUnder(props: AskUnderProps) {
               </Button>
             )}
             {!writing && (
-              <Button variant="secondary" kbd={modKey(mac, "L")} disabled={stopped} onClick={() => onWriting(true)}>
+              <Button variant="secondary" kbd={chips("pull.ask")} disabled={stopped} onClick={() => onWriting(true)}>
                 Ask more
               </Button>
             )}
@@ -349,7 +351,7 @@ type Acts = Record<"send" | "close" | "more", () => void>;
 
 /** What a key does in the box. ↵ on a button presses it, and one that ends a composed letter sends nothing. */
 function keyOf(e: KeyboardEvent, acts: Acts): (() => void) | null {
-  if (isAskKey(e)) return acts.more;
+  if (isKey(e.nativeEvent, "pull.ask")) return acts.more;
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
   if (e.key === "Escape") return acts.close;
   return typing(e.target) && e.key === "Enter" && !e.nativeEvent.isComposing ? acts.send : null;

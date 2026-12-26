@@ -49,7 +49,8 @@ for you.
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
 - **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
-  shortcut works outside one. You press `handoff.save` and `plan.save` while you type, so they can't have such a key.
+  shortcut works outside one. You press `handoff.save`, `plan.save` and `review.suggest` while you type, so they can't
+  have such a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit
   with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
@@ -59,9 +60,8 @@ for you.
   message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
-more than one press. The keys of Review and DevOps can't be changed yet
-([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)), and neither can a key that one of them shares with
-another tab, such as ⌘L.
+more than one press. The keys of DevOps can't be changed yet
+([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)).
 
 ## Everywhere
 
@@ -160,7 +160,7 @@ another tab, such as ⌘L.
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
 | ↑ ↓ | Step through messages you sent | |
-| ⌘L | Focus the message box | |
+| ⌘L | Focus the message box | `session.message` |
 | Q | Write a note on the text selected in the chat | `session.note` |
 | ↵ | Attach the note to the message | |
 | ⌘↵ | Send the note now, by itself | |
@@ -208,19 +208,19 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | --- | --- | --- |
 | J / K | Next or previous change, across the files, in Review and Cloud review | |
 | [ / ] | Previous or next file, in Review and Cloud review | |
-| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter | |
+| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter | `review.viewed` |
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in | |
 | Home / End | Go to the file list's first or last row | |
 | ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list | |
-| / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears | |
-| ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | |
-| ⌘B | Hide or show the file tree | |
-| C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | |
+| / | Filter the files; ↓ goes into the list, ↵ to the first match, Esc clears | `review.filter` |
+| ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | `review.filterToo` |
+| ⌘B | Hide or show the file tree | `review.tree` |
+| C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | `review.comment` |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select | |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
-| ⌘G | Suggest a change to the new lines, in a comment box | |
-| W | Wrap the file's diff lines, or unwrap them | |
-| ⌘L | Go to the chat's message box, in a session's Review | |
+| ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
+| W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
+| ⌘L | Go to the chat's message box, in a session's Review | `session.message` |
 | ⌘↵ | Approve the changes, in a session's Review | |
 | ⇧⌘↵ | Request changes, in a session's Review | |
 
@@ -230,18 +230,18 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) | |
-| N | Go to Claude's next suggestion | |
-| A | Add the suggestion to your review | |
-| E | Edit the suggestion before you add it | |
-| X | Discard the suggestion; in Threads, resolve the thread | |
+| ⌘P | Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:) | `pull.goTo` |
+| N | Go to Claude's next suggestion | `pull.nextSuggestion` |
+| A | Add the suggestion to your review | `pull.addSuggestion` |
+| E | Edit the suggestion before you add it | `pull.editSuggestion` |
+| X | Discard the suggestion; in Threads, resolve the thread | `pull.discard` |
 | ↵ | Comment on the selection or the cursor's line | |
-| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | |
-| C | Turn Claude's answer in that box into your comment on the lines | |
-| ⌘\ | Hide or show the context rail | |
+| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | `pull.ask` |
+| C | Turn Claude's answer in that box into your comment on the lines | `pull.commentAnswer` |
+| ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |
-| ⇧C | Go to the open chapter in the file tree, in Files | |
+| ⇧C | Go to the open chapter in the file tree, in Files | `pull.chapter` |
 | ]] / [[ | Open the next or previous chapter in the file tree | |
 | ]c / [c | Next or previous change, across the files | |
 | ]t / [t | Next or previous thread | |
@@ -251,19 +251,19 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | gd | Peek at the definition of a name in the diff; again, of the next name on the line | |
 | ↵ / ⇧↵ | In a peek, go to the definition, or list the name's uses in the pull request | |
 | zc / zo | Fold or open the change the focus is in | |
-| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again | |
+| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again | `pull.zen` |
 | [ / ] | Step through the filters, in Threads | |
 | ↵ | Open the step or the file in Files, in Overview | |
 | J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview | |
-| N | Show only what was pushed since you looked, in Overview | |
-| S | Start with the riskiest file, or go on where you left off, in Overview | |
-| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | |
+| N | Show only what was pushed since you looked, in Overview | `pull.onlyNew` |
+| S | Start with the riskiest file, or go on where you left off, in Overview | `pull.start` |
+| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | `pull.reply` |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations | |
 | F / T | Pick the pushes to compare from and to, in Iterations | |
-| A | Show every change again, in Iterations | |
-| ⇧⌘R | Ask for re-review, on your own pull request | |
+| A | Show every change again, in Iterations | `pull.everyChange` |
+| ⇧⌘R | Ask for re-review, on your own pull request | `ownPull.askAgain` |
 | N / J / K | Move to the next or previous open thread, on your own pull request | |
-| R | Reply to the picked thread, on your own pull request | |
+| R | Reply to the picked thread, on your own pull request | `ownPull.reply` |
 | ↵ | Act on the picked thread, on your own pull request | |
 
 ## DevOps

@@ -16,12 +16,14 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { boundKeys, type Chips, isBound, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
 import { inCode, isSelecting, letGo, useCursor } from "../code/code-field.js";
@@ -48,7 +50,7 @@ import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
-import { isTreeKey, LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
+import { LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
@@ -85,10 +87,16 @@ type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
 /** ⇧⌘↵, Finish review's key, opens it; so does ⌘↵, which opened Post before it (Ctrl for ⌘ off the Mac). */
 const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey;
-/** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
-// Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
-const isRailKey = (e: KeyboardEvent) =>
-  (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
+/**
+ * What hides or shows the context rail. Some layouts (Swedish, German) type \ with ⌥ or ⇧, so its place on a US keyboard
+ * counts too, unless what it types there is another shortcut's key.
+ */
+const isRailKey = ({ nativeEvent: e }: KeyboardEvent, mac: boolean) =>
+  isKey(e, "pull.rail", mac) ||
+  (boundKeys()["pull.rail"] === DEFAULT_KEYS["pull.rail"] &&
+    e.code === "Backslash" &&
+    (mac ? e.metaKey : e.ctrlKey) &&
+    !(e.altKey || e.shiftKey || isBound(e, mac)));
 
 /** A key alone, not typed in the file list's filter: there V is text, and Esc leaves it as it leaves every text field. */
 const isPlain = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target));
@@ -259,6 +267,7 @@ function Thread({
   replyKey?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
+  const chips = useKeys();
   return (
     // Focusable, so ]t and [t land on it.
     <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
@@ -294,7 +303,11 @@ function Thread({
         <ReplyBox thread={thread.id} replies={replies} />
       ) : (
         <span>
-          <Button variant="quiet" {...(replyKey ? { kbd: "R" } : {})} onClick={() => replies.onWrite(true)}>
+          <Button
+            variant="quiet"
+            {...(replyKey ? { kbd: chips("pull.reply") } : {})}
+            onClick={() => replies.onWrite(true)}
+          >
             Reply
           </Button>
         </span>
@@ -470,7 +483,7 @@ export function PullReview({
   const { organization, repositoryId, id, head } = pull;
   const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
   const [split, setSplit] = useSplit();
-  // ⌘B: the walkthrough hides, so the diffs take its width.
+  // The walkthrough hides, so the diffs take its width.
   const [treeHidden, setTreeHidden] = useState(false);
   const opened = useOpenedAt(key, head);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
@@ -789,6 +802,8 @@ export function PullReview({
     order.onFolders(false);
     reading.setAt(reading.at);
   };
+  const mac = isMac();
+  const chips = useKeys(mac);
   const listKeys = useListKeys(
     root,
     tab === "files",
@@ -803,7 +818,7 @@ export function PullReview({
   const withMod = [
     // Not from a text field, whose box would unmount with what was typed in it.
     {
-      is: (e: KeyboardEvent) => isTreeKey(e) && !typing(e.target),
+      is: (e: KeyboardEvent) => isKey(e.nativeEvent, "review.tree", mac) && !typing(e.target),
       // Hiding the tree unmounts what had the focus in it; the review keeps it, so its keys still work.
       act: () => {
         setTreeHidden(!treeHidden);
@@ -811,7 +826,7 @@ export function PullReview({
       },
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
-    { is: isRailKey, act: asks.toggleRail },
+    { is: (e: KeyboardEvent) => isRailKey(e, mac), act: asks.toggleRail },
     ...asks.keys,
     ...listKeys.keys,
   ];
@@ -822,13 +837,12 @@ export function PullReview({
       act();
       return;
     }
-    if (!isPlain(e)) return;
-    if (e.key === "Escape") {
+    if (isPlain(e) && e.key === "Escape") {
       e.preventDefault();
       onBack();
       return;
     }
-    if (e.key.toLowerCase() !== "v") return;
+    if (typing(e.target) || !isKey(e.nativeEvent, "review.viewed", mac)) return;
     e.preventDefault();
     const file = diffs.fileForV(e.target as Element);
     if (file) toggle(file);
@@ -840,7 +854,6 @@ export function PullReview({
     else onKeyDown(e);
   };
 
-  const mac = isMac();
   // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
@@ -892,7 +905,9 @@ export function PullReview({
       )}
     </>
   );
-  const onZenKey = zen.keys((e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting) || onTabKey(e));
+  const onZenKey = zen.keys(
+    (e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e),
+  );
   const chapterBlock = (
     <ChapterBlock
       {...{ chapters, files, reading: reading.reading, ticked: checks.ticked, onTick: checks.toggle }}
@@ -1211,6 +1226,7 @@ export function PullReview({
           tab,
           { chapters: chapters !== null, stepped: steppedIn(pull), ask: claude !== undefined },
           focusOn,
+          chips,
           mac,
           zen.on,
         )}
@@ -1313,14 +1329,14 @@ function steppedIn(pull: InboxPull): Stepped {
 }
 
 /** The keys the Overview tab answers to (board PRD-Overview). */
-const overviewKeys = (mac: boolean, stepped: Stepped): [string, string][] => [
+const overviewKeys = (chips: Chips, mac: boolean, stepped: Stepped): [string, string][] => [
   ...(stepped
     ? ([
         ["J K", stepped === "steps" ? "step" : "file"],
         ["↵", "Files"],
-        ...(stepped === "steps" ? ([["C", "comment"]] satisfies [string, string][]) : []),
-        ["S", "start"],
-        ...(stepped === "failed" ? ([["R", "read again"]] satisfies [string, string][]) : []),
+        ...(stepped === "steps" ? ([[chips("review.comment"), "comment"]] satisfies [string, string][]) : []),
+        [chips("pull.start"), "start"],
+        ...(stepped === "failed" ? ([[chips("pull.reply"), "read again"]] satisfies [string, string][]) : []),
       ] satisfies [string, string][])
     : ([["↵", "riskiest file"]] satisfies [string, string][])),
   [modKey(mac, "↵", true), "finish review"],
@@ -1328,12 +1344,12 @@ const overviewKeys = (mac: boolean, stepped: Stepped): [string, string][] => [
 ];
 
 /** The keys the Iterations tab answers to (board PRD-Iterations). */
-const ITERATION_KEYS: [string, string][] = [
+const iterationKeys = (chips: Chips): [string, string][] => [
   ["J K", "move"],
   ["F", "from"],
   ["T", "to"],
   ["↵", "Files"],
-  ["A", "all changes"],
+  [chips("pull.everyChange"), "all changes"],
   ["Esc", "pull requests"],
 ];
 
@@ -1342,10 +1358,11 @@ function keysOf(
   tab: ReviewTab,
   has: { chapters: boolean; stepped: Stepped; ask: boolean },
   focus: FocusOn,
+  chips: Chips,
   mac: boolean,
   zen: boolean,
 ): [string, string][] {
-  const keys = keysIn(tab, has, focus, mac);
+  const keys = keysIn(tab, has, focus, chips, mac);
   // In zen mode Esc leaves zen before it leaves the review.
   return zen ? keys.map(([k, what]) => [k, k === "Esc" ? "leave zen" : what]) : keys;
 }
@@ -1354,20 +1371,21 @@ function keysIn(
   tab: ReviewTab,
   has: { chapters: boolean; stepped: Stepped; ask: boolean },
   focus: FocusOn,
+  chips: Chips,
   mac: boolean,
 ): [string, string][] {
-  if (tab === "overview") return overviewKeys(mac, has.stepped);
-  if (tab === "threads") return threadKeys(mac);
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(has, focus, mac);
+  if (tab === "overview") return overviewKeys(chips, mac, has.stepped);
+  if (tab === "threads") return threadKeys(chips, mac);
+  return tab === "iterations" ? iterationKeys(chips) : keysFor(has, focus, chips, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */
-const threadKeys = (mac: boolean): [string, string][] => [
+const threadKeys = (chips: Chips, mac: boolean): [string, string][] => [
   ["J K", "move"],
   ["[ ]", "filter"],
   ["↵", "Files"],
-  ["R", "reply"],
-  ["X", "resolve"],
+  [chips("pull.reply"), "reply"],
+  [chips("pull.discard"), "resolve"],
   [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
@@ -1587,37 +1605,32 @@ function useFocusOn(root: RefObject<HTMLElement | null>): [FocusOn, (on: FocusOn
 }
 
 /** At most five keys for what has the focus on Files. */
-function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: boolean): [string, string][] {
-  const ask: [string, string][] = has.ask ? [[modKey(mac, "L"), "ask Claude"]] : [];
+function keysFor(
+  has: { chapters: boolean; ask: boolean },
+  focus: FocusOn,
+  chips: Chips,
+  mac: boolean,
+): [string, string][] {
+  const ask: [string, string][] = has.ask ? [[chips("pull.ask"), "ask Claude"]] : [];
+  const viewed: [string, string] = [chips("review.viewed"), "viewed"];
+  const next: [string, string] = [chips("pull.nextSuggestion"), "next suggestion"];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
-      ["A", "add"],
-      ["E", "edit"],
-      ["X", "discard"],
-      ["N", "next"],
+      [chips("pull.addSuggestion"), "add"],
+      [chips("pull.editSuggestion"), "edit"],
+      [chips("pull.discard"), "discard"],
+      [chips("pull.nextSuggestion"), "next"],
     ],
-    selection: selectionKeys(mac),
-    line: [
-      ["↵", "comment on the line"],
-      ["⇧+arrows", "select"],
-      ["N", "next suggestion"],
-      ["]c", "next change"],
-      ["V", "viewed"],
-    ],
+    selection: selectionKeys(chips, mac),
+    line: [["↵", "comment on the line"], ["⇧+arrows", "select"], next, ["]c", "next change"], viewed],
     files: [
       ["↑ ↓", "move"],
       ["↵", "open"],
-      ["V", "viewed"],
-      [modKey(mac, "P"), "go to file"],
-      ...(has.chapters ? [["⇧C", "chapters"] as [string, string]] : []),
+      viewed,
+      [chips("pull.goTo"), "go to file"],
+      ...(has.chapters ? [[chips("pull.chapter"), "chapters"] as [string, string]] : []),
     ],
-    diffs: [
-      ["V", "viewed"],
-      ["N", "next suggestion"],
-      ...ask,
-      [modKey(mac, "↵", true), "finish review"],
-      ["Esc", "pull requests"],
-    ],
+    diffs: [viewed, next, ...ask, [modKey(mac, "↵", true), "finish review"], ["Esc", "pull requests"]],
   };
   return keys[focus];
 }
@@ -1626,12 +1639,14 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
 function Tally({ left, drafts }: { left: number; drafts: number }) {
+  const chips = useKeys();
   return (
     <p className="kd-pull-tally">
       {left > 0 && (
         <span className="kd-pull-tally-left">
           <Spark size={12} />
-          Claude has {left} {left === 1 ? "suggestion" : "suggestions"} in this PR · <b>N</b> next suggestion
+          Claude has {left} {left === 1 ? "suggestion" : "suggestions"} in this PR ·{" "}
+          <b>{chips("pull.nextSuggestion")}</b> next suggestion
         </span>
       )}
       <span className="kd-pull-tally-yours">

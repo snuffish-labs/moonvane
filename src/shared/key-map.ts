@@ -33,8 +33,9 @@ const write = ({ mod, ctrl, alt, shift }: Mods, key: string) =>
   `${mod ? "Mod+" : ""}${ctrl ? "Ctrl+" : ""}${alt ? "Alt+" : ""}${shift ? "Shift+" : ""}${key}`;
 
 function modsOf(e: Press, mac: boolean): Mods {
-  // AltGr types a sign, and Windows sends it as Ctrl+Alt.
-  if (e.getModifierState?.("AltGraph")) return { mod: false, ctrl: false, alt: false, shift: e.shiftKey };
+  // AltGr types a sign. Windows sends it as Ctrl+Alt; Ctrl without Alt is held as well.
+  if (e.getModifierState?.("AltGraph"))
+    return { mod: !mac && e.ctrlKey && !e.altKey, ctrl: false, alt: false, shift: e.shiftKey };
   return { mod: mac ? e.metaKey : e.ctrlKey, ctrl: mac && e.ctrlKey, alt: e.altKey, shift: e.shiftKey };
 }
 
