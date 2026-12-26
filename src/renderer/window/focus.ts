@@ -240,7 +240,7 @@ function direction(key: string, vimKeys: boolean): -1 | 0 | 1 {
 }
 
 /** One row on from `at` (-1 when no row has focus yet), stopping at the ends or, with `wrap`, going round them. */
-function moveBy(by: -1 | 1, at: number, count: number, wrap: boolean): number {
+export function moveBy(by: -1 | 1, at: number, count: number, wrap: boolean): number {
   const to = at + by;
   if (to >= 0 && to < count) return to;
   if (wrap && at !== -1) return to < 0 ? count - 1 : 0;

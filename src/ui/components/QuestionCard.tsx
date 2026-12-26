@@ -70,7 +70,7 @@ function picked(now: string[], label: string, alone: boolean): string[] {
 }
 
 /** The option Claude recommends: the one whose label says so. */
-const recommended = (options: Option[]) => options.find((o) => /\(recommended\)/i.test(o.label));
+export const recommended = (options: Option[]) => options.find((o) => /\(recommended\)/i.test(o.label));
 
 const whoAsks = ({ who = "Claude" }: Band) => `${who} has a question`;
 

@@ -784,9 +784,9 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
   `--line-frame` strokes, 1.5 units wide (`--stroke-3`) with round ends. Never a letter, never the "å". It is decorative
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
-- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting, DevOps with nothing yours); *sessions*, the Spark over three idle
-  rings (the sidebar with no sessions yet); *pulls*, two branches meeting at the Spark, their ends filled (Pull
-  requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
+- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting or nothing under a chip, DevOps with nothing yours, a stage with no surface); *sessions*, the Spark over three idle
+  rings (the sidebar with no sessions yet, a coordinator's overview before it has started one); *pulls*, two branches meeting at the Spark, their ends filled (Pull
+  requests with none open, a coordinator with nothing to land); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
   DevOps is signed in, and DevOps when the first read failed); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again); *failed*,
   a `--error` cross on the halo over *calm*'s water in dashes, without the Spark ([a view that couldn't be shown](#a-view-that-couldnt-be-shown)).
