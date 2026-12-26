@@ -183,7 +183,10 @@ it.each(([200, 240, 400] as const).flatMap((width) => (["mac", "windows"] as con
       userAgent: `Mozilla/5.0 (${PLATFORMS[on]})`,
     });
     const data = sidebarData();
-    const sinceLooked = { added: 195, removed: 25, turns: 0, at: Date.now() - 40 * 60_000 };
+    // At noon, since just after midnight the line also says "yesterday", which takes a second line.
+    const noon = new Date().setHours(12, 0, 0, 0);
+    await page.clock.setFixedTime(noon);
+    const sinceLooked = { added: 195, removed: 25, turns: 0, at: noon - 40 * 60_000 };
     const sessions = data.sessions?.map((s) => (s.id === "1" ? { ...s, sinceLooked } : s)) ?? [];
     await page.addInitScript(installBridge, { ...data, sessions });
     await page.addInitScript((w) => localStorage.setItem("moonvane.size.sidebar", String(w)), width);
