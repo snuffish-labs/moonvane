@@ -110,14 +110,21 @@ export function Panel(props: {
       {current && session && (
         <header className="kd-panel-session">
           <StatusRing state="waiting" size={12} />
-          <span className="kd-panel-session-name">{session.name}</span>
+          <span className="kd-panel-session-name">{current.planTitle ?? session.name}</span>
           <span className="kd-panel-session-cwd" title={session.cwd}>
             {session.cwd}
           </span>
         </header>
       )}
       {waiting.length === 0 && <p className="kd-panel-note">Nothing needs you.</p>}
-      {current && <PanelBody current={current} inPlan={Boolean(session?.inPlan)} once={once} onOpen={onOpen} />}
+      {current && (
+        <PanelBody
+          current={current}
+          inPlan={current.planTitle !== undefined || Boolean(session?.inPlan)}
+          once={once}
+          onOpen={onOpen}
+        />
+      )}
       {waiting.map(
         (e) =>
           !("sessionId" in e) && (

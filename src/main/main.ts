@@ -465,6 +465,7 @@ const plans = new Plans({
   phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => {
     win?.webContents.send(PLAN_CHANGED, id, view);
+    entries.refreshPlans();
     alerts.refreshTray();
   },
   onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
@@ -1030,6 +1031,7 @@ const entries = new Entries(
     const { countComments: comments, countMentions: mentions, countBuilds: builds } = settingsStore.current;
     return { comments, mentions, builds };
   },
+  (id) => plans.planTitleFor(id),
 );
 
 const needsYou = new NeedsYou(

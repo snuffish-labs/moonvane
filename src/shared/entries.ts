@@ -148,6 +148,7 @@ export class Entries {
     private readonly changed: (change: EntriesChange) => void,
     private readonly sessionName: (id: string) => string,
     private readonly counts: () => Counts,
+    private readonly planTitle: (id: string) => string | null = () => null,
   ) {}
 
   /** All that Needs you lists, in its order. */
@@ -155,7 +156,11 @@ export class Entries {
     // A session whose card waits lists only the card, which is the ask to answer.
     const asking = new Set([...this.cards, ...this.sending].map((c) => c.sessionId));
     const asked = this.asked.filter((e) => !asking.has(e.asked.sessionId));
-    const { cards, plans, cloud, pushes, decided } = this;
+    const cards = this.cards.map((c) => {
+      const planTitle = this.planTitle(c.sessionId);
+      return planTitle === null ? c : { ...c, planTitle };
+    });
+    const { plans, cloud, pushes, decided } = this;
     const counts = this.counts();
     const mentions = counts.mentions ? this.mentions : [];
     const builds = counts.builds ? this.builds : [];
@@ -165,6 +170,12 @@ export class Entries {
 
   /** Settings changed what counts: what comes back has waited all along, so it is no news. */
   recount(): void {
+    this.tell(this.told, []);
+  }
+
+  /** A session's plan changed: re-emit if any waiting card's plan title changed. */
+  refreshPlans(): void {
+    if (isSame(this.told, this.list)) return;
     this.tell(this.told, []);
   }
 

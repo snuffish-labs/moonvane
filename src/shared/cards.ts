@@ -22,7 +22,13 @@ export type SurfaceAsk = WaitingSurface & { kind: "surface" };
 export type Ask = Card | SurfaceAsk;
 
 /** One card or surface waiting on the user, the session it blocks, and since when (ms since the epoch). */
-export type Waiting = { sessionId: string; card: Ask; since: number };
+export type Waiting = {
+  sessionId: string;
+  card: Ask;
+  since: number;
+  /** The plan's title when the session is running a plan, so minimal views like the answer panel show it without extra IPC. */
+  planTitle?: string;
+};
 
 /** A mention of you in a work item's discussion (plan DO8), until you answer it or set it aside. */
 export type MentionEntry = { card: { id: string; kind: "mention" }; since: number; mention: Discussion };
