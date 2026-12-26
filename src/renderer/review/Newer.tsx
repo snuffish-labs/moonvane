@@ -56,8 +56,15 @@ export function useNewer(
   return seen && seen.read === read ? seen.since : null;
 }
 
-/** `writing`: a comment under way keeps the diff it is on. */
-export function Newer({ since, writing, onShow }: { since: Since | null; writing: boolean; onShow: () => void }) {
+export function Newer(props: {
+  since: Since | null;
+  /** A comment under way keeps the diff it is on. */
+  writing: boolean;
+  onShow: () => void;
+  /** Takes the focus back from the button, which goes once it is pressed. */
+  refocus: () => void;
+}) {
+  const { since, writing, onShow, refocus } = props;
   const isNewer = since !== null && "files" in since && since.files > 0;
   useSingleKey(isNewer && !writing, "r", onShow);
   if (since && "error" in since)
@@ -74,7 +81,15 @@ export function Newer({ since, writing, onShow }: { since: Since | null; writing
         <strong>{one ? "1 file has" : `${since.files} files have`} changed since you opened this.</strong> You see{" "}
         {one ? "it as it was" : "them as they were"} at {clock(since.at, Date.now()).time}.
       </p>
-      <Button variant="primary" kbd="R" disabled={writing} onClick={onShow}>
+      <Button
+        variant="primary"
+        kbd="R"
+        disabled={writing}
+        onClick={() => {
+          onShow();
+          refocus();
+        }}
+      >
         Show the newest
       </Button>
       {writing && <p className="kd-review-newer-why">Add or drop your comment first.</p>}

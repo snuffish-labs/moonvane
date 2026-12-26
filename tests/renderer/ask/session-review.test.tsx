@@ -311,6 +311,28 @@ describe("what was said of lines in a session's Review", () => {
     expect(within(under("lines 4–5")).getByText("Why not round it?")).toBeTruthy();
   });
 
+  it("has the focus once you press Show the newest, so its keys work", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const session = running();
+    let files = [vat()];
+    await open(session, { diff: async () => files, newer: async () => 1, lines: async () => ["// VAT", ...CODE] });
+
+    selectLines(2, 3);
+    cmdL();
+    ask("Why?");
+    session.starts();
+    session.writes("The lines are whole.");
+    session.ends();
+    files = [vat(["// VAT"])];
+    act(() => void vi.advanceTimersByTime(6_000));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show the newest/ }));
+    await waitFor(() => expect(lineOver()).toBe("4"));
+    expect(document.activeElement).toBe(under("lines 3–4"));
+    press("c");
+    expect(drafts()).toEqual([expect.stringContaining("The lines are whole.")]);
+    vi.useRealTimers();
+  });
+
   it("closes when its code is gone, and what was said stays in the chat", async () => {
     const { edit, claude } = await answered();
     edit(vat([], ["export const orderVat = sum;"]));

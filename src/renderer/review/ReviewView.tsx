@@ -535,7 +535,7 @@ export function ReviewView(props: ReviewProps) {
             }
           >
             <div className="kd-review-main">
-              <Newer since={since} writing={writing !== null} onShow={showNewest} />
+              <Newer since={since} writing={writing !== null} onShow={showNewest} refocus={asking.refocus} />
               <Diffs
                 of={diffs}
                 acts={{

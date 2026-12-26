@@ -165,6 +165,8 @@ export function useAskLines(props: {
       // Drawn anew under another line, it takes back the focus it had.
       if (document.activeElement?.closest(".kd-ask-under")) setAsks((n) => n + 1);
     },
+    /** Gives the focus to the open box, whose keys then work, else back to the code. */
+    refocus: () => (at ? setAsks((n) => n + 1) : refocus()),
     open,
     /** `open`, where there is a session to ask. */
     onAsk: box && open,
