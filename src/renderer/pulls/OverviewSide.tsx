@@ -5,7 +5,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { isGenerated } from "../review/generated.js";
 import { isViewed, type Viewed } from "../review/viewed.js";
-import { Details } from "./About.js";
+import { Facts } from "./About.js";
 import { Avatar } from "./Avatar.js";
 import { biggestFirst } from "./OverviewStates.js";
 import { staying } from "./PostSheet.js";
@@ -100,7 +100,7 @@ function Primary(props: {
         <Button variant="primary" kbd={modKey(mac, "↵", true)} onClick={onFinish}>
           Finish review
         </Button>
-        {left && <p className="kd-threads-meta">{left}</p>}
+        {left && <p className="kd-overview-by">{left}</p>}
       </>
     );
   if (pushed)
@@ -109,7 +109,7 @@ function Primary(props: {
         <Button variant="primary" kbd={startKey} onClick={onNew}>
           Review what's new
         </Button>
-        <p className="kd-threads-meta">
+        <p className="kd-overview-by">
           {pushed.paths.size === 1 ? "1 file" : `${pushed.paths.size} files`}, push {pushed.range.from} to{" "}
           {pushed.range.to}
         </p>
@@ -120,86 +120,35 @@ function Primary(props: {
       <Button variant="primary" kbd={startKey} onClick={() => onShow(start.path)}>
         {start.label}
       </Button>
-      <p className="kd-threads-meta">{start.path.slice(start.path.lastIndexOf("/") + 1)}</p>
+      <p className="kd-overview-by">Opens {start.path.slice(start.path.lastIndexOf("/") + 1)}</p>
     </>
   );
 }
 
-/**
- * Overview's right column: how far you are and the one thing to do next, then the pull request's details, your review,
- * the policies and the reviewers. A section with nothing in it is left out.
- */
-export function OverviewSide(props: {
-  pull: InboxPull;
-  files: FileDiff[];
-  viewed: Viewed;
-  /** Your draft comments Finish review sends, and the others, which stay. */
+/** How far your review is, a line each. `noTime` says why there are no minutes, while there are files left to read. */
+function factsOf(of: {
+  progress: ReturnType<typeof progressOf>;
   drafts: number;
-  older: number;
-  now: number;
-  /** The primary action's key: S beside a walkthrough, whose ↵ opens the step. */
-  startKey: string;
-  mac: boolean;
-  /** What was pushed since you looked, while you haven't viewed it all: it comes before the rest. */
-  pushed: Pushed | null;
-  onNew: () => void;
-  onShow: (path: string) => void;
-  onFinish: () => void;
-}) {
-  const { pull, files, viewed, drafts, older, now, startKey, mac, pushed, onNew, onShow, onFinish } = props;
-  const chapters = readOf(pull)?.chapters ?? null;
-  const progress = progressOf(files, chapters, viewed, false);
-  const start = startOf(pull, files, viewed);
-  const generated = files.length - progress.files;
-  const vote = voteOf(pull);
+  vote: ReturnType<typeof voteOf>;
+  noTime: string | null;
+}): [string, string][] {
+  const { progress, drafts, vote, noTime } = of;
+  const { minutes } = progress;
+  const facts: [string, string][] = [];
+  if (progress.files > 0) facts.push(["Files", `${progress.seen} of ${progress.files} viewed`]);
+  if (minutes && minutes.all > 0) facts.push(["Time", `~${minutes.left} min left`]);
+  if (!minutes && noTime) facts.push(["Time", noTime]);
+  if (drafts > 0) facts.push(["Comments", `${drafts} drafted`]);
+  return [...facts, ["Vote", vote === 0 ? "No vote yet" : `You voted: ${VOTES[vote]}`]];
+}
+
+function Policies({ pull }: { pull: InboxPull }) {
   const ready = readyOf(pull);
   return (
-    <aside className="kd-overview-side" aria-label="Your review">
-      {files.length > 0 && (
-        <section className="kd-overview-progress" aria-label="Progress">
-          <p>
-            <b>
-              {progress.seen} of {progress.files}
-            </b>{" "}
-            files viewed
-          </p>
-          <progress
-            className="kd-review-progress"
-            aria-label="Files viewed"
-            value={progress.seen}
-            max={progress.files || 1}
-          />
-          {progress.minutes !== null && progress.minutes.all > 0 && (
-            <p className="kd-threads-meta">
-              ~{progress.minutes.left} of {progress.minutes.all} min left
-            </p>
-          )}
-          {progress.minutes === null && start && <p className="kd-threads-meta">{noTimeOf(pull.firstRead)}</p>}
-          {generated > 0 && (
-            <p className="kd-threads-meta">
-              {generated === 1 ? "1 generated file isn't counted" : `${generated} generated files aren't counted`}
-            </p>
-          )}
-          <Primary
-            start={start}
-            startKey={startKey}
-            left={[drafts > 0 && countOf(drafts), vote === 0 && "your vote"].filter(Boolean).join(", then ")}
-            mac={mac}
-            pushed={pushed}
-            onNew={onNew}
-            onShow={onShow}
-            onFinish={onFinish}
-          />
-        </section>
-      )}
-      <Details pull={pull} now={now} />
-      <h3 className="kd-pulls-caps">Your review</h3>
-      {drafts > 0 && <p className="kd-overview-line">{countOf(drafts)} drafted</p>}
-      {older > 0 && <p className="kd-overview-line">{staying(older)}</p>}
-      <p className="kd-overview-line">{vote === 0 ? "No vote yet" : `You voted: ${VOTES[vote]}`}</p>
+    <section aria-label="Policies">
       <h3 className="kd-pulls-caps">Policies</h3>
       {ready && (
-        <p className="kd-overview-line">
+        <p>
           <b>{ready}</b>
         </p>
       )}
@@ -217,21 +166,89 @@ export function OverviewSide(props: {
           ))}
         </ul>
       )}
-      {pull.reviewers.length > 0 && <h3 className="kd-pulls-caps">Reviewers</h3>}
-      <ul className="kd-pulls-reviewers">
-        {pull.reviewers.map((r) => (
-          <li key={r.id} className="kd-pulls-reviewer">
-            <Avatar name={r.name} avatar={r.avatar} />
-            <span className="kd-pulls-reviewer-name">
-              {r.id === pull.me ? "You" : r.name}
-              {r.required && ", required"}
-            </span>
-            <span className="kd-pulls-vote" data-vote={r.vote}>
-              {VOTES[r.vote]}
-            </span>
-          </li>
-        ))}
-      </ul>
+    </section>
+  );
+}
+
+/**
+ * Overview's rail: the one thing to do next, then how far your review is, the policies and the reviewers. A section
+ * with nothing in it is left out.
+ */
+export function OverviewSide(props: {
+  pull: InboxPull;
+  files: FileDiff[];
+  viewed: Viewed;
+  /** Your draft comments Finish review sends, and the others, which stay. */
+  drafts: number;
+  older: number;
+  /** The primary action's key: S beside a walkthrough, whose ↵ opens the step. */
+  startKey: string;
+  mac: boolean;
+  /** What was pushed since you looked, while you haven't viewed it all: it comes before the rest. */
+  pushed: Pushed | null;
+  onNew: () => void;
+  onShow: (path: string) => void;
+  onFinish: () => void;
+}) {
+  const { pull, files, viewed, drafts, older, startKey, mac, pushed, onNew, onShow, onFinish } = props;
+  const chapters = readOf(pull)?.chapters ?? null;
+  const progress = progressOf(files, chapters, viewed, false);
+  const start = startOf(pull, files, viewed);
+  const generated = files.length - progress.files;
+  const vote = voteOf(pull);
+  const facts = factsOf({ progress, drafts, vote, noTime: start ? noTimeOf(pull.firstRead) : null });
+  return (
+    <aside className="kd-overview-side" aria-label="Your review">
+      <section aria-label="Progress">
+        {files.length > 0 && (
+          <Primary
+            start={start}
+            startKey={startKey}
+            left={[drafts > 0 && countOf(drafts), vote === 0 && "your vote"].filter(Boolean).join(", then ")}
+            mac={mac}
+            pushed={pushed}
+            onNew={onNew}
+            onShow={onShow}
+            onFinish={onFinish}
+          />
+        )}
+        <h3 className="kd-pulls-caps">Your review</h3>
+        {files.length > 0 && (
+          <progress
+            className="kd-review-progress"
+            aria-label="Files viewed"
+            value={progress.seen}
+            max={progress.files || 1}
+          />
+        )}
+        <Facts facts={facts} />
+        {generated > 0 && (
+          <p className="kd-overview-by">
+            {generated === 1 ? "1 generated file isn't counted" : `${generated} generated files aren't counted`}
+          </p>
+        )}
+        {older > 0 && <p className="kd-overview-by">{staying(older)}</p>}
+      </section>
+      <Policies pull={pull} />
+      {pull.reviewers.length > 0 && (
+        <section aria-label="Reviewers">
+          <h3 className="kd-pulls-caps">Reviewers</h3>
+          <ul className="kd-pulls-reviewers">
+            {pull.reviewers.map((r) => (
+              <li key={r.id} className="kd-pulls-reviewer">
+                <Avatar name={r.name} avatar={r.avatar} />
+                <span className="kd-pulls-reviewer-name">
+                  {r.id === pull.me ? "You" : r.name}
+                  {r.required && ", required"}
+                </span>
+                <span className="kd-pulls-vote" data-vote={r.vote}>
+                  {VOTES[r.vote]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </aside>
   );
 }

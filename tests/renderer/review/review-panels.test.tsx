@@ -90,7 +90,7 @@ describe("the panels beside the diffs", () => {
 describe("the panel beside threads, the overview and your own pull request", () => {
   it.each([
     [LIST, "ArrowRight", 364, 340, 560],
-    [OVERVIEW, "ArrowLeft", 260, 260, 480],
+    [OVERVIEW, "ArrowLeft", 300, 240, 480],
     [REVIEWERS, "ArrowLeft", 363, 220, 480],
   ])("sizes $what in its range, and leaves the rest 600px", (panel, wider, usual, min, max) => {
     const open = () => {
