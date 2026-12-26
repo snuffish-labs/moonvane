@@ -2,18 +2,18 @@
 // what it told which session, your word for it, and Take back, which only you can press.
 
 import type { UIMessage } from "@tanstack/ai";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { AtWork, Decided as Decision, ItsTurn, Since, TakenBack } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { layerOpen } from "../../ui/sheet-open.js";
-import { UNREAD_MS, useSingleKey } from "../chat/answer-key.js";
+import { useSingleKey } from "../chat/answer-key.js";
+import { useAskKeys } from "../chat/ask-keys.js";
 import { answerLine, wordLine } from "../chat/said.js";
 import { decisionsIn } from "../chat/turn-steps.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
-import { pressed, typing } from "../keys.js";
+import { typing } from "../keys.js";
 import { counted, nameOf } from "../window/sessions.js";
 import "./decided.css";
 
@@ -89,30 +89,6 @@ function turnWords({ first, commits }: AtWork, ran: string): string {
   const turn = ran === "" ? "Its turn has just begun" : `Its turn has run for ${ran}`;
   if (commits === null) return `${turn}. What it committed since it got it couldn't be counted, so look in Review.`;
   return `${turn}, with ${commits === 0 ? "no commits" : counted(commits, "commit")} ${first ? "so far" : "since it got it"}.`;
-}
-
-/**
- * The keys of what Take back asks, while `on`: before any other of the window's, as a card or a full pane may have the same
- * one. A press before you can have read it does nothing.
- */
-function useAskKeys(on: boolean, acts: Record<"Enter" | "e" | "Escape", () => void>) {
-  const [shownAt] = useState(Date.now);
-  const latest = useRef(acts);
-  latest.current = acts;
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (e: KeyboardEvent) => {
-      const key = (["Enter", "e", "Escape"] as const).find((k) => pressed(e, k));
-      if (!key || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen()) return;
-      // On a button ↵ presses that one.
-      if (key === "Enter" && e.target instanceof Element && e.target.closest("button, a")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat && Date.now() - shownAt >= UNREAD_MS) latest.current[key]();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [on, shownAt]);
 }
 
 /** What Take back asks while the session works: nothing is taken back until you say what happens to its turn. */

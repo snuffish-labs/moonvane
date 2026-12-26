@@ -45,7 +45,7 @@ import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions
 import { indexFor, type Notes } from "./notes.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
-import { inTheWay, treesOf, type Worktrees } from "./worktrees.js";
+import { inTheWay, isTreeOf, treesOf, type Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
@@ -137,6 +137,8 @@ type SessionNow = {
   state: "queued" | "starting" | "working" | "idle" | "stopped";
   /** Why a queued one couldn't start at its turn: it waits for the user to try again, no longer for a place. */
   cantStart?: string;
+  /** Its folder is gone, with what follows from that; absent while it is there. */
+  folderGone?: string;
   /** What it is about; null before its first turn. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
@@ -166,6 +168,10 @@ function homeOf(folder: string): string {
   const checkedOut = existsSync(join(root, ".git")) && readdirSync(root).some((name) => name !== ".git");
   return checkedOut ? root : folder;
 }
+
+/** What `list_sessions` says of a session whose folder is gone. */
+const GONE =
+  "It was moved or removed outside MoonVane, and what wasn't committed went with it. The session can't go on until the person";
 
 function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNow["state"] {
   // Claude Code can end while the process it ran in lives on.
@@ -269,9 +275,13 @@ function waitText(wait: Wait, limits: Limits): string {
 
 const YOU_OWN = "You own ";
 
-/** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
-const briefOf = ({ brief, owns }: ProposedSession) =>
-  `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. Report when you are done or stuck.`;
+/** What a session is told first: its brief, the paths to keep to, which nothing else holds it to, to commit and to report. */
+const briefOf = ({ brief, owns, uncommitted }: ProposedSession) => {
+  const commits = uncommitted
+    ? "Leave your work uncommitted"
+    : "Commit your work on this branch once it is finished, unless you were told not to above";
+  return `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. ${commits}, and push nothing. Report when you are done or stuck.`;
+};
 
 /** The brief in a session's stored conversation, without what MoonVane put under it; empty when it is no longer there. */
 export function briefIn(messages: readonly UIMessage[]): string {
@@ -931,9 +941,11 @@ export class Coordinators {
     if (call.tool === "read_notes") return this.#readNotes(id, call.subject);
     const { folders } = this.#coordinator(id);
     const repositories = folders.map(repositoryIn);
+    /** Its folder's repository, also of a worktree that is gone. */
+    const whose = ({ cwd }: SessionInfo) => repositories.find((one) => isTreeOf(one, cwd)) ?? repositoryIn(cwd);
     const others = this.#sessions()
       .list()
-      .filter((s) => s.id !== id && repositories.includes(repositoryIn(s.cwd)));
+      .filter((s) => s.id !== id && repositories.includes(whose(s)));
     const other = (link: string): SessionInfo => {
       const session = others.find((s) => s.link === link);
       // The same words for one that is elsewhere: another repository's sessions are none of its business.
@@ -982,7 +994,7 @@ export class Coordinators {
       case "write_note": {
         const { subject, line: text } = call;
         const session = other(call.session);
-        this.#deps.notes.add(repositoryIn(session.cwd), { subject, text, from: this.#deps.nameOf(session.id) });
+        this.#deps.notes.add(whose(session), { subject, text, from: this.#deps.nameOf(session.id) });
         return this.#readNotes(id, undefined);
       }
       case "message_session":
@@ -1086,9 +1098,12 @@ export class Coordinators {
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
-      ...(s.state === "queued" ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
+      ...(s.state === "queued" || s.folderGone ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
       state: stateOf(s, working),
       ...(s.state === "queued" && s.error !== undefined && { cantStart: `${s.error} Only the person can try again.` }),
+      ...(s.folderGone && {
+        folderGone: `${GONE} ${s.folderGone.lost ? "presses Make the folder again in it" : "puts it back and starts the session again"}.`,
+      }),
       task: s.task ?? null,
       waits: [
         ...(this.#deps.cardWaits(s.id) ? (["card"] as const) : []),
@@ -1096,7 +1111,10 @@ export class Coordinators {
       ],
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
-      left: s.workLeft === null || s.state === "queued" ? null : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
+      left:
+        s.workLeft === null || s.state === "queued" || s.folderGone
+          ? null
+          : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
     };
   }
 

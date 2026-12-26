@@ -422,7 +422,7 @@ describe("the palette's tabs", () => {
       "All",
       "Needs you",
       "Sessions",
-      "Screens and decisions",
+      "Surfaces and decisions",
       "Pull requests",
       "Work items",
       "Commands",
@@ -1415,6 +1415,7 @@ describe("the session of your own pull request", () => {
       await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
       await page.getByRole("button", { name: /^Start review/ }).click();
       const review = page.getByRole("region", { name: "Review !1507", exact: true });
+      await review.getByRole("tab", { name: /^Files/ }).click();
       await review.getByRole("article").first().waitFor();
       expect(await rows.count()).toBe(2);
       await review.focus();
@@ -1616,6 +1617,12 @@ describe("a review session", () => {
     await page.keyboard.press("Enter");
     await page.getByRole("region", { name: "Review !1482" }).waitFor();
   };
+  /** To the review's Files, since it opens on Overview. */
+  const toFiles = (page: Page) =>
+    page
+      .getByRole("region", { name: "Review !1482", exact: true })
+      .getByRole("tab", { name: /^Files/ })
+      .click();
 
   it("opens from Start review in a row of its own, once, and Esc goes back to its row in the inbox", async () => {
     const { page, errors } = await open();
@@ -1627,6 +1634,8 @@ describe("a review session", () => {
     );
     expect(await row(page).locator(".kd-session-path").textContent()).toBe("web-shop @ feature/payment-retry");
     await row(page).getByText("Reviewing · 0 of 2 files").waitFor();
+    await page.keyboard.press("Tab");
+    await page.getByRole("article").first().waitFor();
     // The review's keys act in it, and its row follows.
     await page.keyboard.press("v");
     await row(page).getByText("Reviewing · 1 of 2 files").waitFor();
@@ -1741,6 +1750,7 @@ describe("a review session", () => {
       });
       await page.emulateMedia({ colorScheme: mode });
       await row(page).click();
+      await toFiles(page);
       const review = page.getByRole("region", { name: "Review !1482", exact: true });
       const chat = page.getByRole("region", { name: "Ask Claude", exact: true });
       await page.getByRole("complementary", { name: "Context" }).getByText("Claude is reading pay.ts.").waitFor();
@@ -1830,6 +1840,7 @@ describe("a review session", () => {
       });
       await page.emulateMedia({ colorScheme: mode });
       await row(page).click();
+      await toFiles(page);
       const file = page.getByRole("article", { name: "src/a.ts" });
       // From the cursor, the line and the next one.
       await cursorOn(file, 1);
@@ -1948,6 +1959,7 @@ describe("a review session", () => {
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const rail = review.getByRole("complementary", { name: "Context" });
     const tree = review.getByRole("navigation", { name: "Changed files" });
+    await toFiles(page);
     // Half of a 1440px window: one column, with Finish review inside it and the files behind a button.
     await review.getByText("0 of 2 files viewed").waitFor();
     const box = await review.boundingBox();
@@ -1978,7 +1990,7 @@ describe("a review session", () => {
     const leader = page.locator(".kd-leader");
     await leader.waitFor();
     const leaderOnTop = await leader.evaluate((panel) => {
-      const nav = document.querySelector(".kd-pull-walk-over")?.getBoundingClientRect();
+      const nav = document.querySelector(".kd-review-list-over")?.getBoundingClientRect();
       const { top } = panel.getBoundingClientRect();
       if (!nav || nav.bottom <= top) throw new Error("The leader's panel isn't over the files");
       return panel.contains(document.elementFromPoint((nav.left + nav.right) / 2, (top + nav.bottom) / 2));
@@ -1990,9 +2002,6 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
     await tree.waitFor();
-    // The title is whole there: the author's name and the progress make room for it.
-    const title = review.locator(".kd-pull-title");
-    expect(await title.evaluate((t) => t.scrollWidth <= t.clientWidth)).toBe(true);
     // Finish review keeps to the header's end, one --space-4 in.
     const end = (at: string) => review.locator(at).evaluate((el) => el.getBoundingClientRect().right);
     expect((await end(".kd-pull-head")) - (await end(".kd-finish"))).toBe(16);
@@ -2044,6 +2053,7 @@ describe("a review session", () => {
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const tree = review.getByRole("navigation", { name: "Changed files" });
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await toFiles(page);
     await tree.waitFor();
     await review.getByRole("button", { name: "Reply" }).click();
     await page.keyboard.type("Azure asks for it");
@@ -2084,6 +2094,7 @@ describe("a review session", () => {
       ],
     });
     await start(page);
+    await toFiles(page);
     const region = page.getByRole("region", { name: "Review !1482" });
     await region.getByRole("button", { name: "Reply" }).click();
     await page.keyboard.type("Azure asks for it");
@@ -2112,6 +2123,7 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1600, height: 900 });
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const leave = review.getByRole("button", { name: "Leave zen" });
+    await toFiles(page);
     await review.getByRole("button", { name: "Ask", exact: false }).first().waitFor();
     await review.focus();
     for (const _ of [1, 2]) {
@@ -2136,6 +2148,7 @@ describe("a review session", () => {
   it("keeps its layouts at the widths the window had them", async () => {
     const { page, errors } = await open();
     await start(page);
+    await toFiles(page);
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const rail = review.getByRole("complementary", { name: "Context" });
     const tree = review.getByRole("navigation", { name: "Changed files" });

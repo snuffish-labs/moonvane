@@ -3,6 +3,7 @@
 import type { ProposalCard, StartAnswer } from "@moonvane/core/protocol";
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { startWords } from "../../shared/cards.js";
+import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -56,6 +57,15 @@ export function useOwnModel(ask: boolean): string | null {
   return words;
 }
 
+/** What becomes of their work, by what you said of it. */
+function commitWords({ sessions }: ProposalCard): string {
+  const left = sessions.filter((s) => s.uncommitted).map((s) => shortName(s.name));
+  const each = sessions.length === 1 ? "It" : "Each";
+  if (left.length === sessions.length) return `${each} leaves its work uncommitted, as you said.`;
+  const but = left.length === 0 ? "" : `, but not ${new Intl.ListFormat("en-GB").format(left)}, as you said`;
+  return `${each} commits its work on its own branch${but}. Nothing is pushed.`;
+}
+
 /** What the sessions get and run with, as you picked it for the coordinator last. */
 function Terms({ card }: { card: ProposalCard }) {
   const own = useOwnModel(card.model === null);
@@ -74,7 +84,7 @@ function Terms({ card }: { card: ProposalCard }) {
           <code className="kd-card-rule">{shortPath(folder)}</code>
         </Fragment>
       ))}
-      , in {mode} mode on {model ?? "your default model"}, as you picked.
+      , in {mode} mode on {model ?? "your default model"}, as you picked. {commitWords(card)}
       {card.atATime !== undefined &&
         ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
       {held.length > 0 &&

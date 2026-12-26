@@ -4,6 +4,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { openFiles } from "../../helpers/open-files.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 
 const refused = () => Promise.reject(new Error("This isn't part of this test"));
@@ -23,6 +24,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
     const diff = () => Promise.resolve(diffs);
     render(
       <ReviewView
+        onChat={() => undefined}
         {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
         sessionId="mark"
         link="mark-link"
@@ -52,6 +54,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
     const { rerender } = render(view(shown));
     again = (read) => rerender(view({ ...pull, firstRead: read }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
   }
   await waitFor(tree);
   return again;

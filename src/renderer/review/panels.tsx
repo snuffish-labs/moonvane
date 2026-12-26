@@ -19,8 +19,8 @@ export const OVERVIEW: Panel = {
   name: "review-overview",
   what: "your review",
   side: "after",
-  usual: 260,
-  min: 260,
+  usual: 300,
+  min: 240,
   max: 480,
 };
 export const REVIEWERS: Panel = {

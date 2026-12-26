@@ -29,11 +29,22 @@ show no list, so they are still those of
 that act on the picked line, and in `PL-folds` the panel of the updates that go together. They win over the other `PL-*`
 boards on those three.
 
+`V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
+[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
+the foot. In a narrow window both open their file list as `F-Narrow-pr` does. The `FT-*` boards of a session are older: their
+filter says ⌘P.
+
+`PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
+[#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
+the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.
+
 `F-Author` was taken from the build on 2026-12-25, after the picks of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
 *Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
 boards, which are older.
+
+`F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
@@ -56,9 +67,12 @@ state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open
 on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards. `CO-pick` is home
 with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
 direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
-`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-session-taken-back` and `CO-session-done` are a session the
+`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back` and `CO-session-done` are a session the
 coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
+
+`CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
+that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
 
 The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
 twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on

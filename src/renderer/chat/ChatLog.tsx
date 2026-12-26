@@ -79,7 +79,7 @@ function Now({ messages, results }: { messages: readonly UIMessage[]; results: T
 }
 
 /** Under your words while Claude works: the chat's one spinner, the time since the turn started, and Stop. */
-function Working({ since, onStop }: { since: number; onStop: () => void }) {
+function Working({ since, esc, onStop }: { since: number; esc: boolean; onStop: () => void }) {
   const secs = Math.max(0, Math.floor((useNow() - since) / 1000));
   const line = useBecomesSpark();
   return (
@@ -89,7 +89,7 @@ function Working({ since, onStop }: { since: number; onStop: () => void }) {
         <strong>Working</strong>
         {secs >= 2 && <span className="kd-turn-time">{elapsed(secs)}</span>}
       </span>
-      <Button variant="secondary" kbd="Esc" onClick={onStop}>
+      <Button variant="secondary" {...(esc ? { kbd: "Esc" } : {})} onClick={onStop}>
         Stop
       </Button>
     </div>
@@ -151,6 +151,10 @@ export interface ChatLogProps {
   onLanded?: (() => void) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
+  /** What archiving the session asks or says, under the turn that runs, or else the newest. */
+  archiving?: ReactNode;
+  /** Esc keeps the session while that asks, and doesn't stop the turn. */
+  onKeep?: (() => void) | undefined;
   /** An older turn that ended with a question in the chat says so on its row. */
   asks?: boolean;
   /** The session stopped; undefined while it can go on. */
@@ -234,6 +238,8 @@ export function ChatLog(props: ChatLogProps) {
   // The newest turn once none runs.
   const settled = busy ? undefined : newest;
   const cut = cutShort(settled, props.ended) ? props.ended : undefined;
+  /** The turn whose files went with the folder of its session. */
+  const gone = cut?.state === undefined ? undefined : settled;
   /** The session stopped after an older turn, and you started it again before the next. */
   const againAfter = (t: Turn) => {
     const next = turns[turns.indexOf(t) + 1]?.user;
@@ -242,13 +248,23 @@ export function ChatLog(props: ChatLogProps) {
   /** How the turn goes, under your words. */
   const state = (t: Turn) => (
     <>
-      {working && t === live && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+      {working && t === live && (
+        <Working since={t.info?.startedAt ?? busySince} esc={!props.onKeep} onStop={props.onStop} />
+      )}
       {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
       {t === settled && cut ? (
-        <TurnState ring="error" title="Ended with an error" detail={cut.when} />
+        <TurnState ring="error" title={cut.state ?? "Ended with an error"} detail={cut.when} />
       ) : (
         t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />
       )}
+    </>
+  );
+
+  /** What MoonVane draws under a turn, on Claude's side. */
+  const under = (t: Turn) => (
+    <>
+      {t === settled && props.under}
+      {t === (live ?? newest) && props.archiving}
     </>
   );
 
@@ -289,11 +305,12 @@ export function ChatLog(props: ChatLogProps) {
               result={result?.key ?? null}
               info={t.info}
               listed={did !== null}
+              folderGone={t === gone}
             />
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
           {did}
-          {t === settled && props.under}
+          {under(t)}
         </div>
       </div>
     );
