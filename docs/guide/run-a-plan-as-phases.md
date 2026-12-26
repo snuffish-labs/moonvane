@@ -166,7 +166,7 @@ What happens next is Settings › Sessions' **At the end of a phase**:
 
 If Claude Code is about to compact a plan session on its own, MoonVane pauses Claude in `PreCompact`, shows **Paused
 before compact** on the plan strip, and asks **Hand off or compact?** over the chat and in Needs you. **Write handoff**
-(⌘↵ in Needs you) blocks the compact, stops the turn, and opens the handoff sheet; **Compact & continue** lets Claude
+(⌘↵) blocks the compact, stops the turn, and opens the handoff sheet; **Compact & continue** lets Claude
 compact right away and go on in the same session. A `/compact` you send yourself is never paused.
 
 After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,

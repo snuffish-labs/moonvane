@@ -46,7 +46,7 @@ const EXCLUDE = "/docs/handoffs/";
 /** Cap in-memory pre-phase file snapshots so restoring an already-dirty file never buffers huge binaries. */
 const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
-type BaselineEntry = { status: string; hash: string | null; bytes: Buffer | null };
+type BaselineEntry = { status: string; kind: "file" | "missing" | "other"; hash: string | null; bytes: Buffer | null };
 /** Snapshot of uncommitted paths when a phase started, so Stop/Revert restores only that phase's own edits (PL15). */
 export type PhaseBaseline = { root: string; entries: Map<string, BaselineEntry>; ignore?: string };
 
@@ -108,16 +108,21 @@ function parsePorcelainZ(raw: string): PorcelainEntry[] {
   return out;
 }
 
-async function hashFile(full: string, keepBytes: boolean): Promise<{ hash: string | null; bytes: Buffer | null }> {
+async function hashFile(
+  full: string,
+  keepBytes: boolean,
+): Promise<{ kind: BaselineEntry["kind"]; hash: string | null; bytes: Buffer | null }> {
+  let info: Awaited<ReturnType<typeof lstat>>;
   try {
-    const info = await lstat(full);
-    if (!info.isFile()) return { hash: null, bytes: null };
-    const buf = await readFile(full);
-    const hash = createHash("sha256").update(buf).digest("hex");
-    return { hash, bytes: keepBytes && buf.length <= MAX_SNAPSHOT_BYTES ? buf : null };
-  } catch {
-    return { hash: null, bytes: null };
+    info = await lstat(full);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing", hash: null, bytes: null };
+    throw err;
   }
+  if (!info.isFile()) return { kind: "other", hash: null, bytes: null };
+  const buf = await readFile(full);
+  const hash = createHash("sha256").update(buf).digest("hex");
+  return { kind: "file", hash, bytes: keepBytes && buf.length <= MAX_SNAPSHOT_BYTES ? buf : null };
 }
 
 function insideRepo(root: string, rel: string): string {
@@ -132,16 +137,11 @@ export async function snapshotWorkingTree(cwd: string, ignoreFile?: string): Pro
   const top = await git(cwd, ["rev-parse", "--show-toplevel"]).catch(() => null);
   if (!top) return null;
   const root = resolve(top);
-  let raw: string;
-  try {
-    raw = await gitRaw(root, ["status", "--porcelain", "-z", "-uall"]);
-  } catch {
-    return null;
-  }
+  const raw = await gitRaw(root, ["status", "--porcelain", "-z", "-uall"]);
   const entries = new Map<string, BaselineEntry>();
   for (const { path, status } of parsePorcelainZ(raw)) {
-    const { hash, bytes } = await hashFile(insideRepo(root, path), true);
-    entries.set(path, { status, hash, bytes });
+    const { kind, hash, bytes } = await hashFile(insideRepo(root, path), true);
+    entries.set(path, { status, kind, hash, bytes });
   }
   let ignore: string | undefined;
   if (ignoreFile) {
@@ -157,20 +157,15 @@ async function missingBaselineEntries(baseline: PhaseBaseline, seen: ReadonlySet
   const missing: ModifiedFile[] = [];
   for (const [path, prev] of baseline.entries) {
     if (seen.has(path) || path === baseline.ignore) continue;
-    const { hash } = await hashFile(insideRepo(baseline.root, path), false);
-    if (hash !== prev.hash) missing.push({ path, status: "  ", baseline: prev });
+    const { kind, hash } = await hashFile(insideRepo(baseline.root, path), false);
+    if (kind !== prev.kind || hash !== prev.hash) missing.push({ path, status: "  ", baseline: prev });
   }
   return missing;
 }
 
 /** Lists only files created, edited, or deleted since `baseline` was captured, sorted by path. */
 export async function modifiedSinceBaseline(baseline: PhaseBaseline): Promise<ModifiedFile[]> {
-  let raw: string;
-  try {
-    raw = await gitRaw(baseline.root, ["status", "--porcelain", "-z", "-uall"]);
-  } catch {
-    return [];
-  }
+  const raw = await gitRaw(baseline.root, ["status", "--porcelain", "-z", "-uall"]);
   const modified: ModifiedFile[] = [];
   const seen = new Set<string>();
   for (const { path, status, origPath } of parsePorcelainZ(raw)) {
@@ -182,8 +177,10 @@ export async function modifiedSinceBaseline(baseline: PhaseBaseline): Promise<Mo
       modified.push({ path, status, ...extra, baseline: undefined });
       continue;
     }
-    const { hash } = await hashFile(insideRepo(baseline.root, path), false);
-    if (hash !== prev.hash || status !== prev.status) modified.push({ path, status, ...extra, baseline: prev });
+    const { kind, hash } = await hashFile(insideRepo(baseline.root, path), false);
+    if (kind !== prev.kind || hash !== prev.hash || status !== prev.status) {
+      modified.push({ path, status, ...extra, baseline: prev });
+    }
   }
   // Pre-existing dirty or untracked files deleted or reverted during the phase leave git status and need restoring.
   modified.push(...(await missingBaselineEntries(baseline, seen)));
@@ -191,56 +188,64 @@ export async function modifiedSinceBaseline(baseline: PhaseBaseline): Promise<Mo
 }
 
 async function isInHead(root: string, path: string): Promise<boolean> {
-  try {
-    await gitRaw(root, ["cat-file", "-e", `HEAD:${path}`]);
-    return true;
-  } catch {
-    return false;
-  }
+  const head = await git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (!head) return false;
+  const listed = await gitRaw(root, ["ls-tree", "--name-only", "HEAD", "--", path]);
+  return listed.trim().length > 0;
+}
+
+async function unstagePath(root: string, path: string): Promise<void> {
+  if (await isInHead(root, path)) await gitRaw(root, ["reset", "-q", "HEAD", "--", path]);
+  else await gitRaw(root, ["rm", "--cached", "-f", "-q", "--", path]);
 }
 
 async function restoreBaselineEntry(root: string, item: ModifiedFile, prev: BaselineEntry): Promise<void> {
   const full = insideRepo(root, item.path);
-  const wasUnstaged = prev.status[0] === " " || prev.status[0] === "?";
-  if (wasUnstaged && item.status[0] !== " " && item.status[0] !== "?") {
-    await gitRaw(root, ["reset", "-q", "HEAD", "--", item.path]).catch(() => undefined);
-  }
+  if (item.status[0] !== " " && item.status[0] !== "?") await unstagePath(root, item.path);
   if (prev.bytes !== null) {
     await mkdir(dirname(full), { recursive: true });
-    // Remove first so a symlink created during the phase cannot redirect writeFile outside the repository.
-    await rm(full, { force: true });
+    // Remove first so a symlink or directory created during the phase cannot redirect writeFile outside the repository.
+    await rm(full, { recursive: true, force: true });
     await writeFile(full, prev.bytes);
-  } else if (prev.hash === null) {
-    await rm(full, { force: true });
+  } else if (prev.kind === "missing") {
+    await rm(full, { recursive: true, force: true });
   }
 }
 
 async function revertNewEntry(baseline: PhaseBaseline, item: ModifiedFile): Promise<void> {
   const full = insideRepo(baseline.root, item.path);
   if (item.status === "??") {
-    await rm(full, { force: true });
+    await rm(full, { recursive: true, force: true });
   } else if (await isInHead(baseline.root, item.path)) {
-    await gitRaw(baseline.root, ["reset", "-q", "HEAD", "--", item.path]).catch(() => undefined);
+    await gitRaw(baseline.root, ["reset", "-q", "HEAD", "--", item.path]);
     await gitRaw(baseline.root, ["checkout", "--", item.path]);
   } else {
     await gitRaw(baseline.root, ["rm", "-f", "-q", "--", item.path]);
   }
   if (!item.origPath) return;
   insideRepo(baseline.root, item.origPath);
-  await gitRaw(baseline.root, ["reset", "-q", "HEAD", "--", item.origPath]).catch(() => undefined);
+  await unstagePath(baseline.root, item.origPath);
   if (!baseline.entries.has(item.origPath) && (await isInHead(baseline.root, item.origPath))) {
     await gitRaw(baseline.root, ["checkout", "--", item.origPath]);
+  }
+}
+
+function assertRevertable(changed: readonly ModifiedFile[]): void {
+  for (const item of changed) {
+    if (!item.baseline) continue;
+    if (item.baseline.kind === "other") {
+      throw new Error(`Cannot revert ${item.path}: it was a symlink or non-regular file before this phase.`);
+    }
+    if (item.baseline.kind === "file" && item.baseline.bytes === null) {
+      throw new Error(`Cannot revert ${item.path}: its pre-phase copy exceeded 2 MB and was not snapshotted.`);
+    }
   }
 }
 
 /** Restores only the files changed since `baseline`, leaving pre-phase uncommitted files as they were (PL15). */
 export async function revertSinceBaseline(baseline: PhaseBaseline): Promise<string[]> {
   const changed = await modifiedSinceBaseline(baseline);
-  for (const item of changed) {
-    if (item.baseline && item.baseline.bytes === null && item.baseline.hash !== null) {
-      throw new Error(`Cannot revert ${item.path}: its pre-phase copy exceeded 2 MB and was not snapshotted.`);
-    }
-  }
+  assertRevertable(changed);
   for (const item of changed) {
     if (item.baseline) await restoreBaselineEntry(baseline.root, item, item.baseline);
     else await revertNewEntry(baseline, item);

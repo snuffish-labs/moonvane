@@ -33,8 +33,8 @@ export interface SessionActs {
   goOnWith: (past: string) => Promise<void>;
   /** Opens a handoff's file to read (HO1d). */
   openHandoff: (file: string) => void;
-  /** Writes session `id`'s handoff, at a phase's end (HO2c). */
-  writeHandoff: (id: string) => void;
+  /** Writes session `id`'s handoff, at a phase's end (HO2c) or from a paused compact card (PL12). */
+  writeHandoff: (id: string, fromCompact?: boolean) => boolean | void;
   /** Continues a relaunch-paused plan from session `id` in one press (PL4). */
   continuePaused: (id: string) => Promise<void>;
   /** Acknowledges a finished plan's Needs you entry when the user closes or reviews it in place (PL8). */
@@ -94,7 +94,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     watchWaits,
     follow,
     onLanded: () => acts.current.landed(),
-    onWriteHandoff: () => acts.current.writeHandoff(id),
+    onWriteHandoff: (fromCompact?: boolean) => acts.current.writeHandoff(id, fromCompact),
     onContinuePaused: () => acts.current.continuePaused(id),
     onLeavePaused: () => bridge().plan.leavePaused(id),
   } satisfies Partial<ChatColumnProps>;
@@ -172,12 +172,18 @@ export const WindowSession = memo(function WindowSession(props: {
       });
   };
   const finishStop = (action: "keep" | "revert") => {
-    if (!stoppedFiles || stoppedFiles.busy) return;
+    if (!stoppedFiles || stoppedFiles.busy || stoppingRef.current) return;
+    stoppingRef.current = true;
     setStoppedFiles({ ...stoppedFiles, busy: true });
-    void acts.current.finishStopOwn(id, action, stoppedFiles).then((done) => {
-      if (done) setStoppedFiles(null);
-      else setStoppedFiles((prev) => (prev ? { ...prev, busy: false } : null));
-    });
+    void acts.current
+      .finishStopOwn(id, action, stoppedFiles)
+      .then((done) => {
+        if (done) setStoppedFiles(null);
+        else setStoppedFiles((prev) => (prev ? { ...prev, busy: false } : null));
+      })
+      .finally(() => {
+        stoppingRef.current = false;
+      });
   };
   return (
     <SessionView

@@ -195,6 +195,7 @@ function mergeModelSettings(target: Record<string, { effortLevel?: string }>, ra
   if (!isObject(raw)) return false;
   let added = false;
   for (const [key, entry] of Object.entries(raw)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (Object.hasOwn(target, key) || !isObject(entry)) continue;
     const effort = nonEmptyString(entry.effortLevel);
     if (!effort) continue;

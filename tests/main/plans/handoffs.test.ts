@@ -349,4 +349,21 @@ describe("working-tree baseline revert (PL15)", () => {
     // The ignored plan file stays touched.
     expect(readFileSync(join(sub, "docs", "plan.md"), "utf8")).toContain("- [x] done");
   });
+
+  it("refuses reverting a pre-existing symlink instead of deleting it, and throws on git errors", async () => {
+    const root = repo();
+    const { symlinkSync } = await import("node:fs");
+    symlinkSync("a.txt", join(root, "link.txt"));
+    const baseline = await snapshotWorkingTree(root);
+    expect(baseline).not.toBeNull();
+    if (!baseline) throw new Error("expected baseline");
+
+    // Stage the pre-existing symlink during the phase: revert must refuse rather than deleting it.
+    git(root, "add", "link.txt");
+    await expect(revertSinceBaseline(baseline)).rejects.toThrow(/symlink or non-regular file/i);
+    expect(existsSync(join(root, "link.txt"))).toBe(true);
+
+    // Invalid root throws instead of silently returning [].
+    await expect(modifiedSinceBaseline({ root: join(root, "no-such-dir"), entries: new Map() })).rejects.toThrow();
+  });
 });

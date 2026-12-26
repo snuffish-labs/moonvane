@@ -89,7 +89,7 @@ import type { Limits } from "../shared/limits.js";
 import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
-import { underSheet } from "../ui/sheet-open.js";
+import { layerOpen, underSheet } from "../ui/sheet-open.js";
 import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -497,9 +497,20 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 function useDefaultModel(onError: (message: string) => void, cwd?: string): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
+    let gone = false;
     bridge()
       .claudeDefaultModel(cwd)
-      .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
+      .then(
+        (v) => {
+          if (!gone) setLabel(v);
+        },
+        (err: unknown) => {
+          if (!gone) onError(`Couldn't read your default model: ${errorText(err)}`);
+        },
+      );
+    return () => {
+      gone = true;
+    };
   }, [onError, cwd]);
   return label;
 }
@@ -1225,7 +1236,7 @@ function usePlan(id: string | undefined): PlanView | null {
  * handoff once, while no sheet is open, and Try again asks once more. Main is asked from the click, not from a render,
  * so React's double renders never write two handoffs.
  */
-function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null) {
+function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null, notice: (text: string) => void) {
   const [sheet, setSheet] = useState<HandingOff | null>(null);
   const [confirming, setConfirming] = useState<{ id: string } | null>(null);
   const write = (id: string) => {
@@ -1245,12 +1256,19 @@ function useHandOff(views: SessionViews, compactCardOf: (id: string) => string |
     open: sheet ?? confirming,
     sheet,
     confirming,
-    start: (id: string) => {
-      if (busy) return false;
+    start: (id: string, skipCompactAnswer = false) => {
+      if (busy) {
+        notice("Close the open handoff sheet first.");
+        return false;
+      }
       const compactCardId = compactCardOf(id);
       if (compactCardId !== null) {
         // Session is paused in PreCompact: answer immediately so the turn stops cleanly, and skip the busy modal.
-        void bridge().needsYou.hold(id, { type: "answer", id: compactCardId, answer: { compact: false } });
+        if (!skipCompactAnswer) {
+          void bridge()
+            .needsYou.hold(id, { type: "answer", id: compactCardId, answer: { compact: false } })
+            .catch((err: unknown) => notice(`Couldn't stop compacting: ${errorText(err)}`));
+        }
         write(id);
         return true;
       }
@@ -2267,7 +2285,7 @@ function App({ views }: { views: SessionViews }) {
   };
   const compactCardOf = (id: string) =>
     cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null;
-  const handOff = useHandOff(views, compactCardOf);
+  const handOff = useHandOff(views, compactCardOf, setNotice);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
@@ -2283,8 +2301,9 @@ function App({ views }: { views: SessionViews }) {
       started,
       sendBackground: sendFirst,
       notice: setNotice,
+      cwdOf: (id) => sessions.find((s) => s.info.id === id)?.info.cwd,
       viewing: (id) => {
-        if (session === null || covered || overlay !== null || !document.hasFocus()) return false;
+        if (session === null || covered || overlay !== null || layerOpen() || !document.hasFocus()) return false;
         if (session === id) return true;
         const shownPath = plans.get(session)?.path;
         return shownPath !== undefined && shownPath === plans.get(id)?.path;
@@ -2694,7 +2713,7 @@ function App({ views }: { views: SessionViews }) {
                 covered={overlay !== null}
                 sessionName={needsSessionName}
                 inPlan={(id) => plans.has(id)}
-                onHandOff={(id) => handOff.start(id)}
+                onHandOff={(id) => handOff.start(id, true)}
                 onNewSession={() => openHome()}
                 mac={mac}
                 wrap={vim.listWrap}

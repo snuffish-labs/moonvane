@@ -155,7 +155,7 @@ export type ChatColumnProps = ChatSlotProps &
     /** What a cloud session pushed after it was brought home to this one, and a name for it; null for nothing. */
     fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
-    onWriteHandoff: () => void;
+    onWriteHandoff: (fromCompact?: boolean) => boolean | void;
     /** Continues a relaunch-paused plan by writing the handoff and starting the next phase (PL4). */
     onContinuePaused?: () => Promise<void>;
     /** Dismisses the relaunch-paused prompt for this launch (PL4). */
@@ -329,15 +329,15 @@ export function ChatColumn(props: ChatColumnProps) {
         childId={last.key}
         inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
+          if (props.onWriteHandoff(true) === false) return;
           props.answer(id, { compact: false });
-          props.onWriteHandoff();
         }}
       >
         {phase ? (
           <PhaseDoneCard
             done={phase}
             now={Date.now()}
-            onWrite={props.onWriteHandoff}
+            onWrite={() => props.onWriteHandoff()}
             onReview={props.onReviewPlan}
             onKeep={() => {
               putAway();

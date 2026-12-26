@@ -120,10 +120,14 @@ function afterFailed(
   watching: boolean,
   handOff: HandOff,
   notice: (text: string) => void,
+  cwd?: string,
 ): void {
   // A handoff already written opens to start from when looking at the phase, rather than popping over another view.
   const file = watching && !handOff.open ? next.file : null;
-  if (file) handOff.edit(file);
+  if (file) {
+    if (cwd !== undefined) handOff.edit(file, cwd);
+    else handOff.edit(file);
+  }
   notice(
     `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
   );
@@ -152,6 +156,8 @@ export function afterPhase(
     notice: (text: string) => void;
     /** Whether the user is currently looking at `sessionId`'s plan (defaults to true). */
     viewing?: (sessionId: string) => boolean;
+    /** Folder of session `sessionId`, so an editable handoff sheet resolves its folder-specific default model (PL15). */
+    cwdOf?: (sessionId: string) => string | undefined;
   },
 ): void {
   const watching = to.viewing ? to.viewing(next.from) : true;
@@ -169,7 +175,7 @@ export function afterPhase(
     return;
   }
   if (next.step === "failed") {
-    afterFailed(next, watching, to.handOff, to.notice);
+    afterFailed(next, watching, to.handOff, to.notice, to.cwdOf?.(next.from));
     return;
   }
   to.views.startedOnItsOwn(next.id);
@@ -237,11 +243,11 @@ export async function finishStopOwn(
     return false;
   }
   try {
-    await bridge().plan.stop(id, action);
+    const res = await bridge().plan.stop(id, action);
     if (pending.edit && pending.file) {
       handOff.edit(pending.file, pending.cwd);
     } else {
-      const count = pending.files.length;
+      const count = res?.files.length ?? pending.files.length;
       const filesText = `${count} ${count === 1 ? "file" : "files"}`;
       const where = pending.file ? ` in ${pending.file}` : "";
       notice(
