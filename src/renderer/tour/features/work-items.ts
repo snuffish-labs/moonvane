@@ -527,7 +527,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "X says Not now. It waits for you no longer, until someone writes again.",
             does: [{ press: "X" }],
-            shows: "Threads, 2",
+            shows: "Threads · 2",
           },
         ],
       },
@@ -565,7 +565,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "⌘↵ shows what is sent, and ⌘↵ again sends it. Here it stays in the example.",
             does: [{ press: "⌘↵" }, { press: "⌘↵" }],
-            shows: "Threads, 2",
+            shows: "Threads · 2",
           },
         ],
       },
@@ -744,7 +744,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "⌘↵ sends it, and it is off your list. Here that is only in the example.",
             does: [{ press: "⌘↵" }],
-            shows: "My work, 7",
+            shows: "My work · 7",
           },
         ],
       },
