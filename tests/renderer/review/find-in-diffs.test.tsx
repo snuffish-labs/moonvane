@@ -3,6 +3,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { DiffLine, FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { openFiles } from "../../helpers/open-files.js";
 import "../../helpers/setup-ui-sdk.js";
 import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -64,6 +65,7 @@ function openPull(files: FileDiff[]) {
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+  openFiles();
 }
 
 const article = (name: string) => screen.findByRole("article", { name: `src/${name}` });

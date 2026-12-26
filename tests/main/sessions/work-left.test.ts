@@ -120,7 +120,7 @@ describe("branchIn", () => {
 });
 
 describe("WorkLeft", () => {
-  const noBranches = { readBranch: vi.fn(), noteBranch: vi.fn() };
+  const noBranches = { before: vi.fn(), readBranch: vi.fn(), noteBranch: vi.fn() };
   const session = (id: string, cwd: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
     id,
     cwd,
@@ -169,6 +169,7 @@ describe("WorkLeft", () => {
       ],
       read: async () => ({ files: 0, commits: 0 }),
       note: vi.fn(),
+      before: vi.fn(),
       readBranch,
       noteBranch,
       failed: vi.fn(),

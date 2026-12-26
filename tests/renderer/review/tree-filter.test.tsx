@@ -11,6 +11,7 @@ import { FileList } from "../../../src/renderer/review/FileList.js";
 import { foundInFolder, foundInName, kept } from "../../../src/renderer/review/filter.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { focusedFile } from "../../helpers/code-lines.js";
+import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 const file = (path: string): FileDiff => ({
@@ -310,6 +311,7 @@ describe("a pull request's filter", () => {
         onBack={onBack}
       />,
     );
+    openFiles();
     await screen.findByRole("region", { name: "Diffs" });
     return { onBack, review: screen.getByRole("region", { name: `Review !${id}` }) };
   };

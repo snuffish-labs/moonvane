@@ -14,7 +14,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
-import { type SessionProcess, Sessions, type WouldConflict } from "../../../src/main/sessions/sessions.js";
+import { GONE_MS, type SessionProcess, Sessions, type WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import type { Checked } from "../../../src/shared/test-runs.js";
 
@@ -63,6 +63,8 @@ async function setup() {
   const forked = new Map<string, FakeProcess>();
   const said: UIMessage[] = [];
   const cards = new Set<string>();
+  /** The folders that aren't there any more. */
+  const gone = new Set<string>();
   const sessions: Sessions = new Sessions(
     (_cwd, _start, id) => {
       const p = new FakeProcess();
@@ -75,6 +77,7 @@ async function setup() {
       died: () => {},
       message: (id, msg) => wakes.heard(id, msg),
       exited: (id) => wakes.exited(id),
+      isGone: (cwd) => gone.has(cwd),
     },
     {
       isTeammates: () => false,
@@ -123,7 +126,7 @@ async function setup() {
   };
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   return {
-    ...{ web, sessions, wakes, forked, said, cards, conversation, checked, failed },
+    ...{ web, gone, sessions, wakes, forked, said, cards, conversation, checked, failed },
     ...{ coordinator, filter, upgrade, say, turn, wakeTurn, woken, wokenTimes, wait },
   };
 }
@@ -584,6 +587,29 @@ describe("waking a coordinator", () => {
     // It never began: it gets its brief, which says all there is to say.
     expect(says(s.upgrade)).toMatchObject([{ by: { who: "coordinator", label: "brief" } }]);
     expect(says(yours)).toEqual([]);
+  });
+
+  it("doesn't call the work of a session whose folder is gone committed, nor have it look for that", async () => {
+    const s = await setup();
+    const lost = await s.sessions.startFor(s.coordinator, "/trees/zones", "#4230 Time zones", "Fix it.");
+    s.say(lost, { type: "session", id: CLAUDE });
+    s.turn(lost);
+    s.gone.add("/trees/zones");
+    s.sessions.stopGone();
+    await s.wait(GONE_MS);
+    s.forked.get(lost)?.emit("exit", 0);
+    await s.wait(WAKE_MS);
+    expect(s.woken().at(-1)?.text).toContain(
+      "“The session's folder is gone.” It was 1 turn in; what wasn't committed went with its folder.",
+    );
+    s.gone.clear();
+    await s.sessions.restart(lost);
+    const posted = () => s.forked.get(lost)?.posted ?? [];
+    await vi.waitFor(() => expect(posted().map((m) => m.type)).toContain("say"));
+    expect(posted()).toMatchObject([
+      { type: "context", text: expect.stringContaining("most likely lost") },
+      { type: "say", text: "You were stopped at 08:58 and started again at 08:59." },
+    ]);
   });
 
   it("holds what happens while the coordinator works, or a card of its own waits, for one wake once it is idle", async () => {

@@ -19,8 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { briefIn, Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
-import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
-import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
+import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
+import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -81,6 +81,10 @@ function setup() {
     {
       ...{ forked: () => {}, changed: () => {}, died: () => {}, exited: (id) => coordinators.drop(id) },
       beforeBrief: (id) => coordinators.notesFor(id),
+      isGone: (cwd) => worktrees.isGone(cwd),
+      lostFrom: ({ id, cwd }) =>
+        worktrees.lostFrom(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
+      worktreeOf: (cwd) => worktreeOf(join(root, "worktrees"), cwd),
     },
     {
       isTeammates: () => false,
@@ -300,14 +304,14 @@ describe("a proposal", () => {
     expect(c.forked.get("2")?.posted).toEqual([
       {
         type: "say",
-        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Report when you are done or stuck.",
+        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);
     expect(c.forked.get("3")?.posted).toEqual([
       {
         type: "say",
-        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Report when you are done or stuck.",
+        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);
@@ -850,6 +854,61 @@ describe("a coordinator's tools", () => {
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: { sessions: [{ folder: tree, branch: null, branchError: expect.any(String) }] },
     });
+  });
+
+  it("keeps a session of a worktree that was removed outside MoonVane, and says so, also after a restart", async () => {
+    const { sessions, worktrees, notes, web, id, ask, forked } = await working();
+    const [made] = await worktrees.make([{ name: "#4215", branch: "lanes/4215-export", folder: web }], () => undefined);
+    const cwd = made?.folder ?? "";
+    const started = await sessions.startFor(id, cwd, "#4215 Report export", "Build it.");
+    const link = sessions.linkOf(started);
+    git(cwd, "commit", "-q", "--allow-empty", "-m", "Add the export");
+    forked.get(started)?.say({ type: "session", id: CLAUDE });
+    git(web, "worktree", "remove", "--force", cwd);
+    sessions.stopGone();
+    // Git can take a folder away for a moment.
+    expect(forked.get(started)?.killed).toBe(false);
+    await vi.waitFor(() => expect(forked.get(started)?.killed).toBe(true), { timeout: GONE_MS * 2 });
+    forked.get(started)?.emit("exit", 0);
+    const told = { id: link, branch: "lanes/4215-export", state: "stopped", left: null };
+    const its = async (asker: string) => {
+      const said = (await ask(asker, { tool: "list_sessions" })) as unknown as {
+        value: { sessions: { id: string }[] };
+      };
+      return said.value.sessions.find((s) => s.id === link);
+    };
+    await vi.waitFor(async () => expect(await its(id)).toMatchObject(told));
+    expect(await its(id)).toHaveProperty("folderGone", expect.stringContaining("Make the folder again"));
+
+    await ask(id, { tool: "write_note", subject: "Exports", line: "They go in csv.", session: link });
+    expect(notes.of(web).subjects).toMatchObject([{ name: "Exports" }]);
+
+    const saved = sessions.open();
+    for (const s of sessions.list()) await sessions.archive(s.id);
+    const back = sessions.bringBack(saved);
+    const again = back.find((s) => s.cwd === cwd);
+    await expect(again?.ready).rejects.toThrow("The session's folder is gone.");
+    const [asker] = back;
+    forked.get(asker?.id ?? "")?.say({ type: "ready" });
+    await vi.waitFor(() =>
+      expect(sessions.list().find((s) => s.cwd === cwd)).toMatchObject({
+        folderGone: { atLaunch: true, lost: { commits: 1, place: expect.stringMatching(/^worktrees\/shop-web-/) } },
+        ...{ branch: { name: "lanes/4215-export", pushed: false }, worktreeOf: { checkout: web } },
+      }),
+    );
+    expect(await its(asker?.id ?? "")).toMatchObject(told);
+
+    await worktrees.makeAgain(cwd, { checkout: web, folders: async () => [] });
+    void sessions.restart(again?.id ?? "");
+    forked.get(again?.id ?? "")?.say({ type: "ready" });
+    expect(forked.get(again?.id ?? "")?.posted).toContainEqual(
+      expect.objectContaining({
+        type: "context",
+        text: expect.stringContaining("hadn't committed are most likely lost"),
+      }),
+    );
+    expect(sessions.list().find((s) => s.cwd === cwd)).not.toHaveProperty("folderGone");
+    expect(String(git(cwd, "log", "-1", "--format=%s")).trim()).toBe("Add the export");
   });
 
   it("starts, restarts and stops no session, whatever the coordinator calls and whatever the session says", async () => {

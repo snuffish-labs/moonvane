@@ -97,6 +97,9 @@ function droppedNotice(reason: "session-changed" | "outbox-full", count: number)
     : `${n} could not be queued while offline. Wait for the connection, then send again.`;
 }
 
+/** The thread of what was said before; a process has one of its own. */
+const PAST_THREAD = "past";
+
 export const INITIAL_CLIENT_STATE: SessionClientState = {
   connected: false,
   unreachable: false,
@@ -375,6 +378,13 @@ export class SessionClient {
     this.running = false;
     const { connected, busy } = this.snap.state;
     if (connected || busy) this.patchState({ connected: false, busy: false });
+  }
+
+  /** Shows what was said before in a session that has no process to tell: only to read, until it runs. */
+  showPast(messages: readonly UIMessage[], error: string | null = null): void {
+    if (this.snap.state.threadId !== "") return;
+    this.snap = { ...this.snap, messages: [...messages] };
+    this.patchState({ threadId: PAST_THREAD, started: true, stopped: true, error });
   }
 
   /** Sends what the user just did, which also puts away the error the view shows. */

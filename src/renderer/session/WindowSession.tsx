@@ -1,7 +1,7 @@
 // A session's view as the window fills it: its chat, or a coordinator's with its overview on the stage, what they read
 // from main, and what they ask of the window. Loaded with the first session that is shown (SessionBoxes.tsx).
 
-import { memo, type RefObject, useMemo } from "react";
+import { memo, type RefObject, useMemo, useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
@@ -15,7 +15,8 @@ import type { ReviewAsk } from "../review/ReviewView.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
 import { Starting } from "../window/Starting.js";
 import { nameOf } from "../window/sessions.js";
-import { SessionChat } from "./SessionChat.js";
+import { ArchiveAsk } from "./ArchiveAsk.js";
+import { infoOf, SessionChat } from "./SessionChat.js";
 import { SessionView } from "./SessionView.js";
 import type { SessionViews } from "./session-views.js";
 
@@ -31,6 +32,10 @@ export interface SessionActs {
   stopOwn: (id: string, edit: boolean) => void;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
   reopenSurface: (cwd: string, message: string) => Promise<void>;
+  /** Archives session `id`, as ⌘⌫ does. */
+  archive: (id: string) => void;
+  /** Archives it without a question: you answered that in its chat. */
+  archiveNow: (id: string) => void;
   go: Go;
   /** The view did what it was to do once it had drawn. */
   landed: () => void;
@@ -91,6 +96,8 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
     retry: () => bridge().restart(id),
+    onArchive: () => acts.current.archive(id),
+    onArchiveNow: () => acts.current.archiveNow(id),
   };
 }
 
@@ -107,6 +114,7 @@ export const WindowSession = memo(function WindowSession(props: {
   const { views, info, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
+  const archiving = useSyncExternalStore(views.subscribe, () => views.archivingOf(id));
   return (
     <SessionView
       sessionId={id}
@@ -133,11 +141,25 @@ export const WindowSession = memo(function WindowSession(props: {
               ? bridge().handoff.ask(handoff.from, question)
               : Promise.reject(new Error("This session has no handoff")),
           onItsOwn: views.isOnItsOwn(id),
+          archiving: archiving && (
+            <ArchiveAsk
+              what={archiving}
+              onTo={(to) => views.setArchiving(id, to)}
+              info={info}
+              busy={slot.busy}
+              queued={slot.queued.length}
+              agents={slot.subagents.list.some((a) => a.status === "running")}
+              failed={infoOf(slot.messages.findLast((m) => infoOf(m) !== undefined))?.end === "error"}
+              keys={visible}
+              onArchive={archiving === "asks" ? links.onArchiveNow : links.onArchive}
+            />
+          ),
+          onKeep: archiving === "asks" ? () => views.setArchiving(id) : undefined,
         };
         return info.coordinator ? (
           <CoordinatorChat {...chat} {...links.coordinator} views={views} id={id} drafts={views.ruleDrafts} />
         ) : (
-          <SessionChat {...chat} views={views} id={id} />
+          <SessionChat {...chat} views={views} id={id} onArchive={links.onArchive} />
         );
       }}
       stage={

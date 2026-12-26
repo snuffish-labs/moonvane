@@ -109,8 +109,6 @@ type Setup = {
   diff?: FileDiff[];
   over?: Partial<InboxPull>;
   readAgain?: () => Promise<void>;
-  /** The file whose diff says the review is ready. */
-  shows?: string;
   wrap?: boolean;
 };
 async function open({
@@ -119,7 +117,6 @@ async function open({
   diff = [pay, docs],
   over = {},
   readAgain,
-  shows = "src/pay.ts",
   wrap = false,
 }: Setup = {}) {
   const lines = vi.fn(read);
@@ -141,8 +138,7 @@ async function open({
       wrap={wrap}
     />,
   );
-  await screen.findByRole("article", { name: shows });
-  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  await waitFor(() => expect(screen.queryByText(/^Reading the changes/)).toBeNull());
   return { overview: screen.getByRole("region", { name: "Overview tab" }), lines };
 }
 
@@ -417,7 +413,7 @@ describe("Overview's states", () => {
   });
 
   it("doesn't call a pull request of only generated files viewed before you looked", async () => {
-    await open({ diff: [{ ...pay, path: "package-lock.json" }], shows: "package-lock.json" });
+    await open({ diff: [{ ...pay, path: "package-lock.json" }] });
     expect(main().textContent).not.toContain("You've viewed every file");
     expect(within(side()).getByRole("button", { name: /^Look at the generated files/ })).toBeTruthy();
   });
