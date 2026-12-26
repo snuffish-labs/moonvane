@@ -7,6 +7,8 @@ import { copyShots } from "../../scripts/docs-screenshots.ts";
 /** Each guide picture and the shot under dist/screenshots it is copied from, less its mode. */
 const PICTURES = [
   ["home", "compare/build/New-session"],
+  ["tour", "compare/build/TR-play"],
+  ["tour-marks", "compare/build/TR-marks"],
   ["worktree", "compare/build/WT-on"],
   ["cloud-new", "compare/build/CL-new"],
   ["cloud-rows", "compare/build/CL-rows"],
