@@ -8,8 +8,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | Record | Status | Date |
 | --- | --- | --- |
 | [0001. The development foundation: rules, checks and the life cycle of a change](0001-development-foundation.md) | Approved | 2026-12-15 |
-| [0002. Klådler orchestrates every session; vc is a feature](0002-kladler-orchestrates.md) | Approved; per-session process clause superseded by 0030, point 1 for view code superseded by 1873 | 2026-12-15 |
-| [0003. The tech stack](0003-tech-stack.md) | Approved; its "no UI kit" part superseded by 0004, per-session process clause superseded by 0030, point 1 for view code superseded by 1873 | 2026-12-15 |
+| [0002. Klådler orchestrates every session; vc is a feature](0002-kladler-orchestrates.md) | Approved; per-session process clause superseded by 0030 | 2026-12-15 |
+| [0003. The tech stack](0003-tech-stack.md) | Approved; its "no UI kit" part superseded by 0004, per-session process clause superseded by 0030 | 2026-12-15 |
 | [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
 | [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
 | [0006. Klådler's own profile folder on Linux](0006-linux-profile-folder.md) | Accepted | 2026-12-15 |
