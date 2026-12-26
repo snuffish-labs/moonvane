@@ -1,12 +1,15 @@
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry } from "../../shared/cards.js";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
+import type { KeyMap } from "../../shared/key-map.js";
 import type { Workspace } from "../../shared/workspaces.js";
 import type { BridgeData } from "./bridge.js";
 
 /** What a demonstration starts from. */
 export type Start = {
   data: BridgeData;
+  /** The keys it runs with, where it changes one, which then has to be free; without, those you have. */
+  keys?: KeyMap;
   /** The clock it runs on, in ms since the epoch, for data made for a time of the day; without, the real one. */
   at?: number;
   /** Gives the example's bridge answers of its own, where the example should do what main would and not refuse. */

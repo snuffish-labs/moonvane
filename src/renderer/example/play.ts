@@ -1,10 +1,10 @@
 // Plays a demonstration's steps in the example (plan TR7): does what a person would do, with the keys and controls the
 // app really has, and holds each step to what it says must show. So it is also what tells that a demonstration is right.
 
-import { DEFAULT_KEYS } from "../../shared/default-keys.js";
-import { type KeyMap, keyText } from "../../shared/key-map.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
+import { editsText, type KeyMap, keyText } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../answer-key.js";
-import { isMac } from "../keys.js";
+import { isMac, typing } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
 import { written } from "../tour/features/feature.js";
@@ -109,8 +109,7 @@ const NAMED: Record<string, string> = {
 
 /** One press as the browser would tell it: "⇧⌘P", "J" for the letter alone, "⇧R" with Shift, or a key as it is bound. */
 export function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
-  const bound = chip.replace(/^\{(leader|hints|command)\}$/, (_, id: keyof KeyMap) => keyText(keys[id], true));
-  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(bound) ?? [];
+  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(written(chip, true, keys)) ?? [];
   const shiftKey = mods.includes("⇧");
   const command = mods.includes("⌘");
   const code = /^[a-z]$/i.test(cap) ? `Key${cap.toUpperCase()}` : /^\d$/.test(cap) ? `Digit${cap}` : "";
@@ -294,15 +293,19 @@ function put(field: HTMLInputElement | HTMLTextAreaElement, text: string): void 
   field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: text }));
 }
 
+const VIM = ["leader", "hints", "command"] as const;
+
 /**
- * The keys for these steps, which say and press the first ones: only the leader, hint and command line keys are as you
- * bound them, but where a step presses the same letter for something else, since the window would take that press.
+ * The keys for these steps: yours. An older `keys.json` may have the leader, hint or command line key on another
+ * shortcut's key too, and where a step presses that one, the window would take it: then the first is as it comes.
  */
 export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
   const pressed = steps.flatMap(({ does }) => does.flatMap((one) => ("press" in one ? one.press.split(" ") : [])));
-  const { leader, hints, command } = keys;
-  if ([leader, hints, command].some((key) => pressed.includes(keyText(key, true)))) return DEFAULT_KEYS;
-  return { ...DEFAULT_KEYS, leader, hints, command };
+  const others = pressed
+    .filter((one, i) => !VIM.some((id) => one === `{${id}}`) && pressed[i - 1] !== "{leader}")
+    .map((one) => written(one, true, keys));
+  const taken = VIM.filter((id) => others.includes(keyText(keys[id], true)));
+  return taken.reduce((now, id) => ({ ...now, [id]: DEFAULT_KEYS[id] }), keys);
 }
 
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */
@@ -328,14 +331,25 @@ async function on(name: string, region: string | undefined, then: (el: () => HTM
   await then(el);
 }
 
+/** The text field to leave for a shortcut on a key that types, which acts only outside one. */
+function fieldInTheWay(chip: string, keys: KeyMap): HTMLElement | null {
+  const id = /^\{(.+)\}$/.exec(chip)?.[1] as ShortcutId | undefined;
+  const on = focused();
+  return id && editsText(keys[id]) && on instanceof HTMLElement && typing(on) ? on : null;
+}
+
 async function pressAll(chips: string, keys: KeyMap): Promise<void> {
   const all = chips.split(" ");
   for (const [i, chip] of all.entries()) {
     // As for a click on a card.
     if (chip === "⌘↵") await wait(UNREAD_MS);
     await keyDown(chip, keys, i === 0);
+    const field = fieldInTheWay(chip, keys);
+    field?.blur();
     press(keyEvent(chip, keys));
     await wait(BEAT_MS);
+    // What the next step types goes where it would have gone.
+    if (field?.isConnected && focused() === document.body) field.focus();
     await keyUp(i === all.length - 1);
   }
 }

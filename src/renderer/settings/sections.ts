@@ -1,6 +1,7 @@
 // Settings' sections and rows as plain data, kept out of SettingsView so the palette lists them without pulling the
 // Settings UI into the main window's initial bundle.
 
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { SettingKey } from "../../shared/ipc.js";
 import {
   CODE_SIZES,
@@ -16,7 +17,7 @@ import {
 import { SECTION_NAMES } from "./section-names.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
-export type Row = {
+export type Setting = {
   key: SettingKey;
   label: string;
   note: string;
@@ -26,10 +27,13 @@ export type Row = {
   mac?: true;
 };
 
+/** A shortcut that Settings › Vim changes, as Settings › Keyboard does. */
+export type VimKey = { key: Extract<ShortcutId, "leader" | "hints" | "command">; label: string; note: string };
+
 /**
  * `code`: shows a small diff over its rows. `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
- * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
+ * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in.
  */
 export type Section = {
   id: string;
@@ -42,9 +46,8 @@ export type Section = {
   accounts?: boolean;
   phone?: boolean;
   projects?: boolean;
-  keyMap?: boolean;
   /** `forget`: a button under its rows forgets what the Tour kept. */
-  groups: { title: string; rows: Row[]; forget?: true }[];
+  groups: { title: string; rows: (Setting | VimKey)[]; forget?: true }[];
 };
 
 export const ON_OFF = [
@@ -567,7 +570,6 @@ export const SECTIONS: Section[] = [
   {
     id: "vim",
     title: SECTION_NAMES.vim,
-    keyMap: true,
     groups: [
       {
         title: "Vim keys",
@@ -601,10 +603,9 @@ export const SECTIONS: Section[] = [
         title: "Leader and command line",
         rows: [
           {
-            key: "leaderKey",
+            key: "leader",
             label: "Leader key",
             note: "Starts a two-key command; the panel lists what comes next.",
-            options: [],
           },
           {
             key: "leaderPause",
@@ -616,10 +617,9 @@ export const SECTIONS: Section[] = [
             ],
           },
           {
-            key: "commandKey",
+            key: "command",
             label: "Command line",
             note: "Opens the : line at the bottom. Tab completes, ↵ runs.",
-            options: [],
           },
         ],
       },
@@ -627,10 +627,9 @@ export const SECTIONS: Section[] = [
         title: "Hints",
         rows: [
           {
-            key: "hintKey",
+            key: "hints",
             label: "Hint key",
             note: "Puts a letter on everything you can click; type a label to click it.",
-            options: [],
           },
           {
             key: "hintLetters",
@@ -672,4 +671,7 @@ export const SECTIONS: Section[] = [
 export const sectionsOn = (mac: boolean): Section[] =>
   mac
     ? SECTIONS
-    : SECTIONS.map((s) => ({ ...s, groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.mac) })) }));
+    : SECTIONS.map((s) => ({
+        ...s,
+        groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !("mac" in r)) })),
+      }));

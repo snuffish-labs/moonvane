@@ -1292,7 +1292,8 @@ The key map lives in `keys.json`, by each shortcut's id
 with it is shown in an inline error banner. Main gives a new window its keys as an argument, which the preload exposes as
 `window.moonvaneKeys`, and pushes them again when one changes. Settings, Tour and Send feedback are in the application
 menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
-it, and the window answers to that one itself. Spend is kept per local day in
+it, and the window answers to that one itself. While a row in Settings waits for a new key, main sends the page every
+press, those of the menu too, and lets go of the key that works from any app. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in

@@ -761,7 +761,7 @@ describe("serveNeedsYou IPC handlers", () => {
 });
 
 describe("serveSettings IPC handlers", () => {
-  it("allows only MoonVane's page across all 11 channels and validates repo keys before picking", async () => {
+  it("allows only MoonVane's page across all 12 channels and validates repo keys before picking", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const callOrder: string[] = [];
     let nextPick: string | null = "/work/web";
@@ -770,6 +770,7 @@ describe("serveSettings IPC handlers", () => {
       projects: vi.fn(async () => []),
       setProject: vi.fn(async () => []),
       openKeyMap: vi.fn(async () => {}),
+      listenForKey: vi.fn(async () => {}),
       defaultEffort: vi.fn(async () => ({ model: "Opus 5.6", level: null, levels: [] })),
       snapshot: vi.fn(async () => ({ settings: {} })),
       set: vi.fn(async () => {}),
@@ -809,6 +810,7 @@ describe("serveSettings IPC handlers", () => {
       "settings:projects",
       "settings:set-project",
       "settings:open-keys",
+      "settings:listen-for-key",
       "settings:get",
       "settings:effort",
       "settings:repos",
@@ -844,6 +846,10 @@ describe("serveSettings IPC handlers", () => {
 
     await handlers.get("settings:open-keys")?.(makeEvent("page"));
     expect(settingsStore.openKeyMap).toHaveBeenCalledTimes(1);
+
+    await handlers.get("settings:listen-for-key")?.(makeEvent("page"), true);
+    await handlers.get("settings:listen-for-key")?.(makeEvent("page"), "yes");
+    expect(settingsStore.listenForKey.mock.calls).toEqual([[true], [false]]);
 
     await handlers.get("settings:get")?.(makeEvent("page"));
     expect(settingsStore.snapshot).toHaveBeenCalledTimes(1);

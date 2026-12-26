@@ -1491,6 +1491,7 @@ const settingsStore = new MainSettings({
   linuxExecPath: process.env.APPIMAGE ?? process.execPath,
   log,
   onError: (title, detail) => reportError(title, detail),
+  onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {
     nativeTheme.themeSource = source;
   },
@@ -1498,6 +1499,7 @@ const settingsStore = new MainSettings({
   holdJump: (key) => windows.holdJump(key),
   releaseJump: (key) => windows.releaseJump(key),
   onKeysChanged: () => windows.setMenu(),
+  keysToPage: (on) => windows.keysToPage(on),
   applyStatusRing,
   windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
   sendSettingsChanged: (snapshot) => win?.webContents.send("settings:changed", snapshot),

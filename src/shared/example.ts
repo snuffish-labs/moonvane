@@ -37,7 +37,7 @@ const PACES = ["act", "hold", "skip", "yours"] as const;
 export type Pace = (typeof PACES)[number];
 
 /** What the Tour says: which feature's demonstration to show and how far to play it (0: what it starts from). `keys`
- * are the leader, hint and command line keys as they are bound here, so those the page names work in the example. */
+ * are the keys as they are bound here, so those the page names work in the example. */
 export type Show = { type: "show"; feature: string; step: number; pace: Pace; look: ExampleLook; keys: KeyMap };
 
 /** What the example answers: that it got there, or in words for the user why it didn't. */

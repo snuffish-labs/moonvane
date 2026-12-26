@@ -132,6 +132,7 @@ export interface WebContentsHandle {
   copy(): void;
   paste(): void;
   selectAll(): void;
+  setIgnoreMenuShortcuts(ignore: boolean): void;
   copyImageAt(x: number, y: number): void;
 }
 
@@ -503,6 +504,8 @@ const ENDS_AGAIN_MS = 60_000;
 export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = unknown> {
   private readonly deps: MainWindowsDeps<Win, MenuHandle>;
   private main: Win | null = null;
+  /** Whether the main window's page gets the menu's keys and the zoom's too. */
+  private pageHasKeys = false;
   private panel: Win | null = null;
   private tray: TrayHandle<MenuHandle> | null = null;
   private trayMenu: MenuHandle | null = null;
@@ -677,10 +680,16 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   private zoomOnKeys(w: Win): void {
     w.webContents.on("before-input-event", (e, input) => {
       const zoom = zoomKey(input, this.deps.platform);
-      if (!zoom) return;
+      if (!zoom || this.pageHasKeys) return;
       e.preventDefault();
       this.deps.zoom(zoom);
     });
+  }
+
+  /** While on, every key goes to the main window's page: the menu's own, and the zoom's. */
+  keysToPage(on: boolean): void {
+    this.pageHasKeys = on;
+    this.main?.webContents.setIgnoreMenuShortcuts(on);
   }
 
   /** Keeps macOS's own traffic lights, which don't zoom, in the middle of the title bar, which does. */
@@ -894,9 +903,12 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
   }
 
-  /** Leaves `key` to other apps again. */
-  releaseJump(key: string): void {
-    this.deps.globalShortcut.unregister(acceleratorOf(key));
+  /** Leaves `key` to other apps again; false when MoonVane didn't hold it. */
+  releaseJump(key: string): boolean {
+    const accelerator = acceleratorOf(key);
+    const had = this.deps.globalShortcut.isRegistered(accelerator);
+    this.deps.globalShortcut.unregister(accelerator);
+    return had;
   }
 
   /** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */

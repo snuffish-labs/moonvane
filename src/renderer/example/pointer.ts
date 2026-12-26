@@ -81,7 +81,7 @@ const fade = (el: HTMLElement, to: 0 | 1) => {
 
 /** The caps of one press as this computer's keyboard has them: "⌘" and "L", or "Ctrl" and "L". */
 function capsOf(chip: string, bound: KeyMap): string[] {
-  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(chip) ?? [];
+  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(written(chip, true, bound)) ?? [];
   const names: Record<string, string> = isMac() ? {} : { "⌃": "Ctrl", "⌥": "Alt", "⌘": "Ctrl" };
   return [...[...mods].map((mod) => names[mod] ?? mod), written(cap, isMac(), bound)];
 }

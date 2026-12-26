@@ -4,7 +4,6 @@
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
-import { isKeyRow, KEY_ROWS } from "../../shared/key-map.js";
 import type { PhoneState } from "../../shared/phone.js";
 import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared/settings.js";
 import { isDark, wearOwn } from "./look.js";
@@ -41,7 +40,7 @@ export function answerSettings(
   { claude = claudeAccount, phone = phoneOff, onSaved }: Asked = {},
 ) {
   let now: SettingsSnapshot = settings;
-  // With the leader, hint and command line keys as they are bound in the window.
+  // With the keys as they are bound in the window.
   bridge.settings.onChange((given) => {
     now = { ...given, phone: phone.tailscale !== "off" };
   })();
@@ -85,7 +84,6 @@ export function answerSettings(
   bridge.toggleTheme = async () => save({ theme: isDark() ? "latte" : "mocha" });
   /** One of MoonVane's own settings. */
   const setOwn = (key: SettingKey, value: string | null) => {
-    if (isKeyRow(key)) return save({ keyMap: { ...now.keyMap, [KEY_ROWS[key]]: value } });
     save({ [key]: keptAs(key, value) });
     if (key === "phone") phoneIs(value === "on" ? { tailscale: "running", address: works } : phoneOff);
   };
@@ -109,6 +107,8 @@ export function answerSettings(
         inClaude({ rules: { ...now.claude.rules, [list]: now.claude.rules[list].filter((r) => r !== rule) } });
     },
     forgetFolder: async (cwd) => save({ trustedFolders: without(now.trustedFolders, cwd) }),
+    bindKey: async (id, key) => save({ keyMap: { ...now.keyMap, [id]: key ?? DEFAULT_KEYS[id] } }),
+    listenForKey: async () => undefined,
     resetKeyMap: async () => save({ keyMap: DEFAULT_KEYS }),
     repos: async () => REPOS,
     neverRead: async (key) => {

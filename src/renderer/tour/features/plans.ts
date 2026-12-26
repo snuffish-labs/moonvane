@@ -16,7 +16,7 @@ export const PLANS: FeatureGroup = {
         steps: [
           {
             says: "New session can run a plan instead of a message. Where it runs says how.",
-            does: [{ press: "⌘N" }, { click: "Where it runs" }],
+            does: [{ press: "{window.newSession}" }, { click: "Where it runs" }],
             shows: "one session per phase of a plan",
           },
           {
@@ -42,7 +42,7 @@ export const PLANS: FeatureGroup = {
       name: "New plan",
       does: "Claude splits your goal into phases. You edit them, ask for changes, or write the plan yourself.",
       wayIn: "New plan (N), in Run as phases.",
-      keys: "⌘↵ drafts · ⌥↵ adds a phase · ⌘S saves",
+      keys: "⌘↵ drafts · ⌥↵ adds a phase · {plan.save} saves",
       shortcuts: [
         "Session: Add a phase, in the New plan sheet",
         "Session: Move the phase, in the New plan sheet",
@@ -56,7 +56,7 @@ export const PLANS: FeatureGroup = {
           {
             says: "With your goal written on New session, New plan (N) is in Run as phases (P).",
             does: [
-              { press: "⌘N" },
+              { press: "{window.newSession}" },
               {
                 write:
                   "Rewrite the checkout as one page, with payments in a service of their own that survives retries",
@@ -86,8 +86,8 @@ export const PLANS: FeatureGroup = {
             shows: "6 phases",
           },
           {
-            says: "⌘S saves the plan as a file in the folder. Nothing runs until you start phase 1.",
-            does: [{ press: "⌘S" }],
+            says: "{plan.save} saves the plan as a file in the folder. Nothing runs until you start phase 1.",
+            does: [{ press: "{plan.save}" }],
             shows: "Saved the plan to docs/plans/checkout-rewrite.md",
           },
         ],
@@ -160,7 +160,7 @@ export const PLANS: FeatureGroup = {
       name: "Hand off",
       does: "Claude writes what the next session needs to know. You edit it, and a fresh session starts from it.",
       wayIn: "Hand off in the session menu or a plan's strip.",
-      keys: "⇧⌘H · ⌘S saves · ⌘↵ starts",
+      keys: "{session.handoff} · {handoff.save} saves · ⌘↵ starts",
       shortcuts: [
         "Session: Hand off to a new session",
         "Session: Save the handoff, in the handoff sheet",
@@ -171,25 +171,25 @@ export const PLANS: FeatureGroup = {
         from: "phase 2 is done",
         steps: [
           {
-            says: "⇧⌘H has Claude write a handoff from a copy of this session.",
-            does: [{ press: "⇧⌘H" }],
+            says: "{session.handoff} has Claude write a handoff from a copy of this session.",
+            does: [{ press: "{session.handoff}" }],
             shows: "Hand off to a new session",
           },
           {
-            says: "Every part can be edited. ⌘S saves what you changed, for later.",
+            says: "Every part can be edited. {handoff.save} saves what you changed, for later.",
             does: [
               { click: "Next steps" },
               {
                 write:
                   "Cart summary component\nPayment step on PaymentGateway.confirm()\nA test with the keyboard only",
               },
-              { press: "⌘S" },
+              { press: "{handoff.save}" },
             ],
             shows: "Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md",
           },
           {
-            says: "Or go on at once: ⇧⌘H, then ⌘↵ starts a fresh session that reads the handoff first.",
-            does: [{ press: "⇧⌘H" }, { click: "Next steps" }, { press: "⌘↵" }],
+            says: "Or go on at once: {session.handoff}, then ⌘↵ starts a fresh session that reads the handoff first.",
+            does: [{ press: "{session.handoff}" }, { click: "Next steps" }, { press: "⌘↵" }],
             shows: "Started from the phase 2 handoff",
           },
           {
@@ -282,8 +282,8 @@ export const PLANS: FeatureGroup = {
         from: "a plan in History, with an answer",
         steps: [
           {
-            says: "In History (⌘Y), Plans has every handoff. This one is from phase 2.",
-            does: [{ press: "⌘Y" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
+            says: "In History ({window.history}), Plans has every handoff. This one is from phase 2.",
+            does: [{ press: "{window.history}" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
             shows: "Next: phase 3",
           },
           {
@@ -316,8 +316,8 @@ export const PLANS: FeatureGroup = {
         from: "a plan in History",
         steps: [
           {
-            says: "Phase 3 went another way than you wanted. Its handoff is still in History (⌘Y), under Plans.",
-            does: [{ press: "⌘Y" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
+            says: "Phase 3 went another way than you wanted. Its handoff is still in History ({window.history}), under Plans.",
+            does: [{ press: "{window.history}" }, { click: "Plans" }, { click: "Handoff 2 → 3" }],
             shows: "Next: phase 3",
           },
           {
@@ -344,8 +344,8 @@ export const PLANS: FeatureGroup = {
         from: "a plan in History",
         steps: [
           {
-            says: "⌘Y opens History, where Plans shows each plan that ran.",
-            does: [{ press: "⌘Y" }, { click: "Plans" }],
+            says: "{window.history} opens History, where Plans shows each plan that ran.",
+            does: [{ press: "{window.history}" }, { click: "Plans" }],
             shows: "3 of 5 phases · 944k tokens",
           },
           { says: "The bars compare how many tokens each phase took.", does: [], shows: "Tokens by phase" },

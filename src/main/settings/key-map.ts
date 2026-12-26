@@ -14,6 +14,8 @@ export type KeysFile = Record<string, unknown>;
 /** The keys a file comes to, and what is wrong with each entry that couldn't be used, by its id. */
 export type ReadKeys = { keys: KeyMap; wrong: ReadonlyMap<string, string> };
 
+const HAS_CTRL = /^(\w+\+)*ctrl\+/i;
+
 const isId = (id: string): id is ShortcutId => Object.hasOwn(DEFAULT_KEYS, id);
 
 /**
@@ -55,7 +57,6 @@ function keyFrom(value: unknown, mac: boolean): string | null {
   if (typeof value !== "string") return null;
   const [, before = "", last = ""] = /^((?:(?:mod|ctrl|alt|shift)\+)*)(.+)$/i.exec(value.trim()) ?? [];
   const has = (mod: string) => before.toLowerCase().includes(`${mod}+`);
-  // Off a Mac, Mod is Ctrl.
   if (has("ctrl") && !mac) return null;
   const isLetter = /^\p{L}$/u.test(last);
   const isNamed = /^(\d|Space|Backspace|Delete|Insert|F([1-9]|1\d|2[0-4]))$/.test(last) || NEVER.test(last);
@@ -82,7 +83,7 @@ function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
   if (WHILE_TYPING.includes(id) && editsText(key))
     return `you press it while you type, and ${keyText(key, mac)} changes the text`;
   if (id === "window.nextCardAnywhere" && !fitsMenu(key))
-    return "it works in every app, so it must be an F key, or a letter or a digit with ⌘, Ctrl or ⌥";
+    return `it works in every app, so it must be an F key, or one of A to Z or a digit with ${mac ? "⌘, ⌃ or ⌥" : "Ctrl or Alt"}`;
   return null;
 }
 
@@ -103,6 +104,8 @@ const isFromBefore = (id: ShortcutId, key: string, keys: KeyMap) =>
 function entryOf(id: string, value: unknown, mac: boolean): { key: string } | { wrong: string } {
   if (!isId(id)) return { wrong: `there is no shortcut "${id}"` };
   const key = keyFrom(value, mac);
+  if (!key && !mac && typeof value === "string" && HAS_CTRL.test(value))
+    return { wrong: `"${id}" can't be "${value}": only a Mac has Ctrl beside Mod, so write Mod for Ctrl` };
   if (!key) return { wrong: `"${id}" must be a key, such as F2, R or Mod+Shift+R, not ${JSON.stringify(value)}` };
   const why = unfit(id, key, mac);
   return why ? { wrong: `"${id}" can't be ${keyText(key, mac)}: ${why}` } : { key };
@@ -143,13 +146,15 @@ export async function readKeysFile(file: string): Promise<KeysFile> {
 }
 
 /**
- * `file` with `id` on `key`, or on its own key again, as Settings changes it. The other entries stay as they are, also
- * one that can't be used. Throws when `id` can't have the key, naming what has it.
+ * `file` with `id` on the key `value`, or on its own key again with null, as Settings changes it. The other entries stay
+ * as they are, also one that can't be used. Throws when `id` can't have the key, naming what has it.
  */
-export function withKey(file: KeysFile, id: ShortcutId, value: unknown, mac: boolean): KeysFile {
-  const entry = entryOf(id, value, mac);
-  if ("wrong" in entry) throw new Error(entry.wrong);
-  const { key } = entry;
+export function withKey(file: KeysFile, id: string, value: unknown, mac: boolean): KeysFile {
+  if (!isId(id)) throw new Error(`there is no shortcut "${id}"`);
+  const key = value === null ? DEFAULT_KEYS[id] : keyFrom(value, mac);
+  if (!key) throw new Error(`${JSON.stringify(value)} is no key a shortcut can have`);
+  const why = unfit(id, key, mac);
+  if (why) throw new Error(`${keyText(key, mac)} can't be used: ${why}`);
   const taken = takenBy(id, { ...keysIn(file, mac).keys, [id]: key });
   if (taken) throw new Error(`${keyText(key, mac)} is taken: ${taken}`);
   const { [id]: _before, ...rest } = file;

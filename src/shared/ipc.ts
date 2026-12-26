@@ -102,7 +102,8 @@ import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { Entry, PastAsk, Waiting } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
-import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
+import type { ShortcutId } from "./default-keys.js";
+import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
@@ -309,8 +310,7 @@ export type SettingKey =
   | "hintLetters"
   | "leaveField"
   | "leaderPause"
-  | "hlPanes"
-  | KeyRow;
+  | "hlPanes";
 
 /** The settings, for Settings (plan M2); main answers only the main window's page (decision 1666). */
 export type SettingsBridge = {
@@ -345,7 +345,11 @@ export type SettingsBridge = {
   clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
-  /** Puts the leader, hint and command line keys back to Space, f and :. */
+  /** Gives a shortcut another key in `keys.json`, or with null its own back. Rejects with why when it can't have it. */
+  bindKey(id: ShortcutId, key: string | null): Promise<void>;
+  /** While on, every key comes to the page, also the menu's and the one that works from any app. */
+  listenForKey(on: boolean): Promise<void>;
+  /** Puts every shortcut back on its own key. */
   resetKeyMap(): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;

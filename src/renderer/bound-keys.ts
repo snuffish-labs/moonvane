@@ -32,6 +32,12 @@ const listeners = new Set<() => void>();
 
 export const boundKeys = (): KeyMap => now().keys;
 
+let isPaused = false;
+/** While on, no press is a shortcut: a row of Settings waits for a new key, which may be one that another has. */
+export function pauseKeys(on: boolean): void {
+  isPaused = on;
+}
+
 /** Main's keys, each time one changes. */
 export function setKeys(keys: KeyMap): void {
   bound = boundTo(keys);
@@ -46,13 +52,13 @@ function subscribe(tell: () => void): () => void {
 /** Whether a press is the shortcut's key. One that types or deletes never is, in a text field. */
 export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean {
   const key = now().keys[id];
-  return keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
+  return !isPaused && keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
 }
 
 /** Whether a press is any shortcut's key: what a text field lets through, though it keeps the keys that move in it. */
 export function isBound(e: KeyboardEvent, mac = isMac()): boolean {
   const key = keyOf(e, mac);
-  return key !== null && !(editsText(key) && typing(e.target)) && Object.values(now().keys).includes(key);
+  return !isPaused && key !== null && !(editsText(key) && typing(e.target)) && Object.values(now().keys).includes(key);
 }
 
 /** What a press does, of a view's `acts` by their shortcuts, as `isKey` says. */

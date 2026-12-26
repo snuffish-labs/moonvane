@@ -1,17 +1,15 @@
 // Every key the window has, as the `?` sheet and Settings › Keyboard show them on this system. The list itself is
 // `src/shared/shortcut-list.ts`, which main reads too.
 
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { type KeyMap, keyText, systemText } from "../../shared/key-map.js";
-import { TABS, type Tab } from "../../shared/shortcut-list.js";
+import { type Fixed, TABS, type Tab } from "../../shared/shortcut-list.js";
 import { fuzzyScore } from "../fuzzy.js";
 
-/** One row of the shortcuts sheet. */
-export interface Shortcut {
-  keys: string;
-  name: string;
-}
+/** One row: a shortcut you can change, with its id, or a fixed key with why it is. */
+export type Shortcut = { keys: string; name: string } & ({ id: ShortcutId } | { why: Fixed });
 
-/** A tab of the shortcuts sheet: where its keys work. */
+/** A tab of the shortcuts sheet and of Settings › Keyboard: where its keys work. */
 export interface ShortcutGroup {
   title: Tab;
   rows: Shortcut[];
@@ -23,10 +21,12 @@ export interface ShortcutGroup {
 export function shortcutGroups(mac: boolean, keys: KeyMap): ShortcutGroup[] {
   return TABS.map(({ rows, ...tab }) => ({
     ...tab,
-    rows: rows.map((r) => ({
-      keys: r.id ? keyText(keys[r.id], mac) : systemText(r.keys, mac),
-      name: systemText(r.name, mac),
-    })),
+    rows: rows.map((r) => {
+      const name = systemText(r.name, mac);
+      return r.id
+        ? { id: r.id, name, keys: keyText(keys[r.id], mac) }
+        : { why: r.why, name, keys: systemText(r.keys, mac) };
+    }),
   }));
 }
 
