@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { isAside, layerOpen, sheetOpen } from "../../ui/sheet-open.js";
+import { isSelecting } from "../code/code-field.js";
 import { isMac, typing, windowKey } from "../keys.js";
-import { isSelecting } from "../review/code-field.js";
 
 /** Whether `pane` is what the window's keys act on: shown, ready, in the pane you are in, and under no sheet. */
 const isFront = (pane: Element | null) =>

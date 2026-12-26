@@ -24,7 +24,7 @@ export default defineConfig({
         // bundle budget counts them apart from what the window loads.
         chunkFileNames: (chunk) =>
           chunk.moduleIds.some((id) =>
-            /node_modules[\\/](@shikijs|oniguruma-to-es|regex)|src[\\/]renderer[\\/]review[\\/]highlight(-core|\.worker)/.test(
+            /node_modules[\\/](@shikijs|oniguruma-to-es|regex)|src[\\/]renderer[\\/]code[\\/]highlight(-core|\.worker)/.test(
               id,
             ),
           )

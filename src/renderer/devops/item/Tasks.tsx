@@ -7,10 +7,10 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { errorText } from "../../error-text.js";
-import { Avatar } from "../../pulls/Avatar.js";
+import { Avatar } from "../../parts/Avatar.js";
+import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
-import { SendFrame } from "./SendFrame.js";
 import type { OpenItem } from "./WorkItemPage.js";
 import "./tasks.css";
 

@@ -5,12 +5,12 @@ import { createContext, memo, type RefObject, useContext, useEffect, useRef, use
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
+import { ImageView } from "../parts/ImageView.js";
 import { useNote } from "../review/menus.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
 import { FileChip } from "./FileChip.js";
 import { splitFences } from "./fences.js";
 import { splitFiles } from "./files.js";
-import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 import { NoteCard } from "./NoteCard.js";
 import { splitNotes } from "./notes.js";

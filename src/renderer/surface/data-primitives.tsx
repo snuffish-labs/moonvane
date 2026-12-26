@@ -14,7 +14,7 @@ import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { copyText, ReportButton } from "../../ui/components/ReportButton.js";
-import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
+import { grammarOfFence, languageOf, type Token, useColouredText } from "../code/highlight.js";
 import { Badge } from "./Badge.js";
 import { FolderTree, TreeMarks } from "./FolderTree.js";
 import { readFolderTree, type TreeEntry } from "./folder-tree.js";

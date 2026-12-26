@@ -1,6 +1,6 @@
 import type { Outcome, PastAsk } from "../../shared/cards.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { ageOf } from "../window/sessions.js";
+import { ageOf } from "../clock.js";
 
 /** An outcome in words, as the row says it. */
 const OUTCOME: Record<Outcome, string> = {

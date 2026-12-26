@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
@@ -26,7 +27,7 @@ import { fuzzyMatches } from "../fuzzy.js";
 import { modKey, typing } from "../keys.js";
 import { sessionShortcuts } from "../session/types.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
-import { ageOf, shortPath } from "../window/sessions.js";
+import { shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { CodePreview } from "./CodePreview.js";

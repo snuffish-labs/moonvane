@@ -7,10 +7,10 @@ import { type CSSProperties, useState } from "react";
 import type { PastPlan } from "../../main/plans/plans.js";
 import type { PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { ageOf } from "../clock.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { modKey } from "../keys.js";
-import { ageOf } from "../window/sessions.js";
 import type { Line } from "./HistoryList.js";
 
 type Ran = PastPlan["ran"][number];

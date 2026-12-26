@@ -1,13 +1,13 @@
 import type { FileDiff } from "@moonvane/core";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cursorAt, pointAt, putCursor, takesComment } from "../code/code-field.js";
+import { articleOf, pathAt } from "../code/file-at.js";
 import { FindBox } from "../find/FindBox.js";
 import { useFindKey } from "../find/find-key.js";
 import { markFound } from "../find/marks.js";
 import { leftOutOf } from "../find/query.js";
 import { typing } from "../keys.js";
-import { cursorAt, pointAt, putCursor, takesComment } from "./code-field.js";
 import type { useDiffs } from "./Diffs.js";
-import { articleOf, pathAt } from "./file-at.js";
 import { hidesLines, type Match, matchesIn, matchFrom, type Spot } from "./matches.js";
 
 /** A line's name among its file's rows: its number on its side. */

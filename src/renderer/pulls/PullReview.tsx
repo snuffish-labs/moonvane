@@ -22,10 +22,13 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
+import { ageOf } from "../clock.js";
+import { inCode, isSelecting, letGo, useCursor } from "../code/code-field.js";
+import { articleOf } from "../code/file-at.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { inCode, isSelecting, letGo, useCursor } from "../review/code-field.js";
+import { Avatar } from "../parts/Avatar.js";
 import { useSplit } from "../review/code-look.js";
 import {
   commentsByFile,
@@ -39,7 +42,6 @@ import {
 import { Diffs, rowAt, useDiffs } from "../review/Diffs.js";
 import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
 import { useFileFilter } from "../review/FileFilter.js";
-import { articleOf } from "../review/file-at.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
@@ -49,9 +51,7 @@ import { isTreeKey, LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
-import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
-import { Avatar } from "./Avatar.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";

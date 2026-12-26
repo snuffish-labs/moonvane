@@ -1,7 +1,7 @@
 // The words over the list and on its folded lines (plan PL2): what to do next, in a sentence, from the list's own order.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
-import { ageOf } from "../window/sessions.js";
+import { ageOf } from "../clock.js";
 import { toRead } from "./found.js";
 import { count, type NextPull, shortName, together, type Why } from "./next.js";
 

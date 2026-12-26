@@ -1,7 +1,7 @@
 // Moves over a review's diffs: to the next file, change, thread or suggestion, a file's ends, and a hunk's fold.
 
-import { focusedAt, goToTop, land, lineOver, OPEN_ROW } from "./code-field.js";
-import { pathAt } from "./file-at.js";
+import { focusedAt, goToTop, land, lineOver, OPEN_ROW } from "../code/code-field.js";
+import { pathAt } from "../code/file-at.js";
 
 /** What a review moves to by key (plan RX13, decision 0040). */
 export type Kind = "change" | "thread" | "suggestion" | "file";

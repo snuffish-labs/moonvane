@@ -2,8 +2,8 @@ import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
 

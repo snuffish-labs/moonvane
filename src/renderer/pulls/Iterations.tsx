@@ -3,10 +3,10 @@ import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { LIST, useSidePanel } from "../review/panels.js";
-import { ageOf } from "../window/sessions.js";
 import { ChangedSince, changedSince } from "./Threads.js";
 import { endKey } from "./zen.js";
 

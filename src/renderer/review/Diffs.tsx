@@ -3,10 +3,10 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { type ComponentProps, type ReactNode, useCallback, useRef, useState } from "react";
-import { backToCode, goToTop, land } from "./code-field.js";
+import { backToCode, goToTop, land } from "../code/code-field.js";
+import { articleOf, pathAt } from "../code/file-at.js";
 import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
 import { FindInDiffs } from "./FindInDiffs.js";
-import { articleOf, pathAt } from "./file-at.js";
 import type { OpenGaps } from "./gaps.js";
 import { useFileInView } from "./in-view.js";
 import { type Kind, move } from "./move.js";

@@ -1,6 +1,7 @@
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { expect, it } from "vitest";
-import { findLead, foundIn, markedRuns, wordsOf } from "../../../src/renderer/pulls/find.js";
+import { markedRuns } from "../../../src/renderer/find/marked-runs.js";
+import { findLead, foundIn, wordsOf } from "../../../src/renderer/pulls/find.js";
 import type { NextPull } from "../../../src/renderer/pulls/next.js";
 
 const entry = (id: number, over: Partial<InboxPull> = {}, on: NextPull["on"] = null): NextPull => ({

@@ -20,16 +20,16 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { goToTop, useCodeField } from "../code/code-field.js";
+import { type EnclosingLine, languageOf, useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { isMac, typing } from "../keys.js";
-import { goToTop, useCodeField } from "./code-field.js";
 import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
 import { type Gap, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
-import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, indentOf } from "./indent.js";

@@ -3,7 +3,7 @@
 // with the first one's, so where the cursor is, is a line and a column whichever way they stand.
 
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { fieldProps, holdsCursor, refuseWrites } from "./code-field.js";
+import { fieldProps, holdsCursor, refuseWrites } from "../code/code-field.js";
 
 const LINE = "[data-no]";
 

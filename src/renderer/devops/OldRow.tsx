@@ -7,10 +7,10 @@ import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import { lettingGo, useChangeSheet, type Way } from "./item/Move.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
-import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
 
 /** "2 November", with the year when it isn't this one. */

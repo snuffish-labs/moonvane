@@ -1,7 +1,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useContext, useEffect, useState } from "react";
-import { ImageView } from "../chat/ImageView.js";
 import { errorText } from "../error-text.js";
+import { ImageView } from "../parts/ImageView.js";
 import { ReadImage } from "./read-image.js";
 import "./image-diff.css";
 

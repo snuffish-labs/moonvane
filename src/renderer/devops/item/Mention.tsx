@@ -25,10 +25,10 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Found } from "../../../ui/components/Found.js";
 import { errorText } from "../../error-text.js";
 import { fuzzyMatch, ranked } from "../../fuzzy.js";
-import { Avatar } from "../../pulls/Avatar.js";
-import { TypeIcon } from "../TypeIcon.js";
+import { Avatar } from "../../parts/Avatar.js";
+import { sendKey } from "../../parts/SendFrame.js";
+import { TypeIcon } from "../../parts/TypeIcon.js";
 import type { LinkSearch } from "./Links.js";
-import { sendKey } from "./SendFrame.js";
 import "./mention.css";
 
 type Team = Teammate[] | "reading" | { error: string };

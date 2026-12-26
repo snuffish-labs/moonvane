@@ -8,7 +8,7 @@ import { cloudHost } from "../../shared/cloud-host.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { clockTime } from "../clock.js";
+import { ageOf, clockTime } from "../clock.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
@@ -81,18 +81,6 @@ export function statusOf(state: SessionState): SessionStatus {
   if (!state.connected) return { ring: "idle", status: "Connecting" };
   if (state.busy) return { ring: "working", status: "Working" };
   return { ring: "idle", status: "Idle" };
-}
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** How long a session has been in its state, as the row's second line shows it: "now", "2m", "3h", "1d". */
-export function ageOf(ms: number): string {
-  if (ms < MINUTE) return "now";
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m`;
-  if (ms < DAY) return `${Math.floor(ms / HOUR)}h`;
-  return `${Math.floor(ms / DAY)}d`;
 }
 
 /** The project path with the home folder as `~`, on a Mac or Linux. The renderer has no Node to ask for home. */

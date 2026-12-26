@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { enclosingAt } from "../../../src/renderer/review/enclosing.js";
-import { colourLines } from "../../../src/renderer/review/highlight.js";
+import { enclosingAt } from "../../../src/renderer/code/enclosing.js";
+import { colourLines } from "../../../src/renderer/code/highlight.js";
 
 /** The declarations around the line that holds `marker`, as the sticky line names them, with their line numbers. */
 async function around(code: string, lang: string, marker: string) {

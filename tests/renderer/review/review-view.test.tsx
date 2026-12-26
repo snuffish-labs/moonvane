@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
-import { cursorRow, putCursor } from "../../../src/renderer/review/code-field.js";
+import { cursorRow, putCursor } from "../../../src/renderer/code/code-field.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);

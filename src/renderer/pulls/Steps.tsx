@@ -4,12 +4,12 @@ import { type CSSProperties, useContext, useEffect, useMemo, useState } from "re
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { CodeLooks } from "../review/code-look.js";
 import { Drafts, type FileComments } from "../review/Drafts.js";
 import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
-import { useColours } from "../review/highlight.js";
 
 /** What to look at in a step, in words and as bars: three for a likely bug, two for a question. */
 function RemarkMark({ kind }: { kind: Remark["kind"] }) {

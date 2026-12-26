@@ -4,7 +4,7 @@
 import { FileText, GitBranch, GitPullRequest, MessageSquare, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../../ui/components/Button.js";
-import { TypeIcon } from "../TypeIcon.js";
+import { TypeIcon } from "../../parts/TypeIcon.js";
 import type { ItemDraft } from "./item-draft.js";
 import { type ContextPart, PICTURE } from "./message.js";
 import "./start.css";

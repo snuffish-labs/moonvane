@@ -14,10 +14,10 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
+import { cursorAt, inCode, letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { typing } from "../keys.js";
-import { cursorAt, inCode, letGo } from "../review/code-field.js";
 import { CodeLooks } from "../review/code-look.js";
 import type { Place } from "../review/Diffs.js";
 import { type Definition, definitionsOf } from "../review/definition.js";

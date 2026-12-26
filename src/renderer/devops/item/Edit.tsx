@@ -6,9 +6,9 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { isMac, modKey } from "../../keys.js";
+import { sendKey } from "../../parts/SendFrame.js";
 import { fromEdit, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
-import { sendKey } from "./SendFrame.js";
 import "./edit.css";
 
 export type Part = Edit["what"];

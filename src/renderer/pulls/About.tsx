@@ -2,9 +2,9 @@ import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
+import { ageOf } from "../clock.js";
 import { Folded } from "../find/unfold.js";
 import { ItemLink } from "../linked.js";
-import { ageOf } from "../window/sessions.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
 const LINES = 10;
