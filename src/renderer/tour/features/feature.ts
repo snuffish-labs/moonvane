@@ -44,10 +44,10 @@ export type Place =
   | `settings:${keyof typeof SECTION_NAMES}`;
 
 /**
- * One feature. Its texts have the Mac's keys, and `{leader}`, `{hints}` and `{command}` for the three keys you can
- * bind; `written` puts this computer's in.
+ * What a feature says of itself. Its texts have the Mac's keys, and `{leader}`, `{hints}` and `{command}` for the three
+ * keys you can bind; `written` puts this computer's in.
  */
-export interface Feature extends Claims {
+interface Described extends Claims {
   /** Never changes, also when the name does: what you tried is kept by it. */
   id: string;
   name: string;
@@ -61,10 +61,14 @@ export interface Feature extends Claims {
   needs?: string;
   /** None for what is outside the window. */
   place?: Place;
-  demonstration?: Demonstration;
-  /** Why the Tour can't demonstrate it. */
-  noDemonstration?: string;
 }
+
+/** With a demonstration, or else with why the Tour can't show it. One with neither doesn't compile. */
+export type Feature = Described &
+  (
+    | { demonstration: Demonstration; noDemonstration?: undefined }
+    | { demonstration?: undefined; noDemonstration: string }
+  );
 
 export interface FeatureGroup {
   name: string;

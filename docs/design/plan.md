@@ -2004,7 +2004,7 @@ is last.
 - ✓ **TR17.** A pointer plays the demonstrations, boards `TR-pointer` and `TR-paused`
   ([#1808](https://github.com/snuffish-labs/moonvane/issues/1808)).
 
-- **TR16.** Every feature demonstrated or explained, and the guide
+- ✓ **TR16.** Every feature demonstrated or explained, and the guide
   ([#1766](https://github.com/snuffish-labs/moonvane/issues/1766)).
 
 ## CS · Consistency sweep
