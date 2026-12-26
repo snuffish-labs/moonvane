@@ -233,6 +233,7 @@
   --tab-max: 200px; /* the widest a pane's tab grows */
   --sidebar-rail: 52px;
   --review-files: 300px;
+  --list-search: 360px; /* a list's search box at its widest */
   --ruler: 12px; /* the overview ruler beside the diffs */
   --pr-preview: 420px;
   --yours-side: 330px;

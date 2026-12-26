@@ -1588,10 +1588,10 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 ## CT · What using the coordinator for real found
 
 The coordinator was used for real on 2026-12-26, with real Claude sessions, and these are the gaps the tests don't cover.
-Tracked in [#1771](https://github.com/snuffish-labs/moonvane/issues/1771). CT1, CT2, CT3, CT5 and CT7 wait for a design
-pick.
+Tracked in [#1771](https://github.com/snuffish-labs/moonvane/issues/1771). Snuffish picked
+the design of CT1, CT2, CT3, CT5 and CT7 on 2026-12-26.
 
-- **CT1.** Take back and a session that is already working on the message
+- ✓ **CT1.** Take back and a session that is already working on the message
   ([#1772](https://github.com/snuffish-labs/moonvane/issues/1772)).
 
 - **CT2.** A session that gets one more message can be done again

@@ -35,7 +35,7 @@ import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
-import type { Words } from "./words.js";
+import type { TookBack, Words } from "./words.js";
 import { isMadeFor } from "./worktrees.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
@@ -68,6 +68,19 @@ type WakesDeps = {
   failed: (id: string, err: unknown) => void;
 };
 
+/** Of a session whose turn the person let go on when they took back a message it works on. */
+const GOES_ON =
+  "They let the turn it was in go on to its end, so until then it still works on it, and may commit more.";
+
+/** What the person took back, and with it what. */
+function tookBackWords({ text, quote: word, rule, back }: TookBack): string {
+  const what =
+    rule === undefined
+      ? `and with it your word ${quote(word)}`
+      : `so their standing rule ${quote(rule)} covers nothing more there`;
+  return `The person took back what you told it, ${quote(text)}, ${what}.${back.stopped ? " They stopped the turn it was in." : ""}`;
+}
+
 /** Something that happened, for the coordinator to hear of. */
 type Fact = {
   at: number;
@@ -81,6 +94,8 @@ type Fact = {
   turn?: "ended" | "done";
   /** The decision the user took back. */
   tookBack?: string;
+  /** What it reads in place of `text` once the session was told so: until then that says that it still works on it. */
+  toldText?: string;
   /** No reason to wake the coordinator: it goes with the next wake. */
   aside?: true;
   /** The card or surface it says was put up. */
@@ -344,26 +359,30 @@ export class Wakes {
     const news = this.#deps.words.tookBack(
       (d, coordinator) => coordinator === own && !d.back.heard && !told.some((f) => f.tookBack === d.id),
     );
-    for (const { id: decision, session: link, text, quote: word, rule, back } of news) {
+    for (const one of news) {
+      const { id: decision, session: link, back } = one;
       const session = this.#sessions()
         ?.list()
         .find((s) => s.link === link);
       const name = session && this.#deps.nameOf(session.id);
-      const what =
-        rule === undefined
-          ? `The person took back what you told it, ${quote(text)}, and with it your word ${quote(word)}`
-          : `The person took back what you told it, ${quote(text)}, so their standing rule ${quote(rule)} covers nothing more there`;
+      const who = session && name !== undefined ? this.#linkTo(session.id, name) : "A session that is closed";
+      const known = `${who} no longer goes by your message. ${tookBackWords(one)}`;
       this.#hold(id, {
         at: back.at,
         headline: `you took back what ${name === undefined ? "a session" : shortName(name)} was told`,
-        text:
-          session && name !== undefined
-            ? `${this.#linkTo(session.id, name)} no longer goes by your message. ${what}.`
-            : `A session that is closed no longer goes by your message. ${what}.`,
+        // It may go on for long, and by the message until its end.
+        ...(session && this.#goesOnBy(session.id, one)
+          ? { text: `${known} ${GOES_ON}`, toldText: known }
+          : { text: known }),
         session: session?.id ?? link,
         tookBack: decision,
       });
     }
+  }
+
+  /** Whether session `id` works on by a message that was taken back, until its turn ends. */
+  #goesOnBy(id: string, { got, back }: TookBack): boolean {
+    return got !== null && !back.stopped && back.told === "waits" && this.#sessions()?.working(id) === true;
   }
 
   /**
@@ -936,6 +955,9 @@ export class Wakes {
 
   /** Leaves out of what is held for a coordinator what is no longer so. */
   #dropOver(id: string, held: Held): void {
+    const waits = this.#deps.words.tookBack((d) => d.back.told === "waits");
+    for (const f of held.facts)
+      if (f.toldText !== undefined && !waits.some((d) => d.id === f.tookBack)) f.text = f.toldText;
     const allDone = held.facts.find((f) => f.allDone);
     if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
     // One works, stopped or changed a file since: that all are done is told once it is so again.

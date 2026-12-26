@@ -11,7 +11,7 @@ import { isMac, modKey } from "../keys.js";
 import { CALLED, type Editing } from "./item/Edit.js";
 import { toEdit } from "./item/editable.js";
 import { calledOf } from "./item/Move.js";
-import { RichText } from "./item/RichText.js";
+import { ReadPicture, RichText } from "./item/RichText.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
 import { type DevOpsAt, threadKey } from "./place.js";
 import { Band, when } from "./WorkBand.js";
@@ -124,8 +124,25 @@ export function OutboxBand(props: {
 
 const Quoted = ({ said }: { said: Pick<ReplyTo, "text"> }) => <q className="kd-outbox-said">{said.text}</q>;
 
+/** Provides `items.picture` scoped to one organization without recreating the reader callback each render. */
+function OrgPicture(props: {
+  organization: string;
+  picture: (organization: string, src: string) => Promise<string>;
+  children: ReactNode;
+}) {
+  const { organization, picture, children } = props;
+  const read = useCallback((src: string) => picture(organization, src), [picture, organization]);
+  return <ReadPicture value={read}>{children}</ReadPicture>;
+}
+
 /** What it does to its item, all of it. */
-function What({ one }: { one: Unsent }): ReactNode {
+function What({
+  one,
+  picture,
+}: {
+  one: Unsent;
+  picture: (organization: string, src: string) => Promise<string>;
+}): ReactNode {
   const { approved, id, title } = one;
   if ("comment" in approved)
     return (
@@ -146,7 +163,9 @@ function What({ one }: { one: Unsent }): ReactNode {
             {change.to === "" ? (
               "Nothing"
             ) : (
-              <RichText text={{ format: change.markdown ? "markdown" : "html", text: change.to }} />
+              <OrgPicture organization={one.organization} picture={picture}>
+                <RichText text={{ format: change.markdown ? "markdown" : "html", text: change.to }} />
+              </OrgPicture>
             )}
           </div>
         </>
@@ -175,13 +194,14 @@ const kindOf = (one: Unsent) => {
 /** Mounted while open (board offline-outbox). J and K go through what waits, and the buttons act on the one picked. */
 function OutboxSheet(props: {
   waiting: readonly Unsent[];
+  picture: (organization: string, src: string) => Promise<string>;
   onRemove: (one: Unsent) => void;
   onEdit: (one: Unsent) => void;
   onSend: (one: Unsent) => void;
   onOpen: (one: Unsent) => void;
   onClose: () => void;
 }) {
-  const { waiting, onRemove, onEdit, onSend, onOpen, onClose } = props;
+  const { waiting, picture, onRemove, onEdit, onSend, onOpen, onClose } = props;
   const [key, setKey] = useState<string | null>(null);
   const [first] = waiting;
   const picked = waiting.find((w) => w.key === key) ?? heldOf(waiting)[0] ?? first;
@@ -247,7 +267,7 @@ function OutboxSheet(props: {
                   <dl className="kd-send-facts" onClick={() => setKey(one.key)}>
                     <dt>{kindOf(one)}</dt>
                     <dd>
-                      <What one={one} />
+                      <What one={one} picture={picture} />
                       {why && <p className="kd-outbox-why">{why}</p>}
                     </dd>
                   </dl>
@@ -324,7 +344,7 @@ async function toEditing(one: Unsent, at: DevOpsAt, items: Pick<ItemsBridge, "kn
 /** What waits, and its sheet: `list` opens it. An edit goes back to where it was written, and waits no more. */
 export function useOutbox(props: {
   bridge: OutboxBridge;
-  items: Pick<ItemsBridge, "known">;
+  items: Pick<ItemsBridge, "known" | "picture">;
   at: DevOpsAt;
   onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   onOpen: (item: OpenItem) => void;
@@ -334,12 +354,13 @@ export function useOutbox(props: {
   const [waiting, setWaiting] = useState<readonly Unsent[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(
-    () => bridge.onChange(setWaiting, (err) => onError(`Couldn't read what waits to go out: ${err.message}`)),
+    () => bridge.onChange(setWaiting, (err) => onError(`Couldn't read what waits to go out: ${errorText(err)}`)),
     [bridge, onError],
   );
   const failed = (err: unknown) => onError(errorText(err));
   const close = useCallback(() => setOpen(false), []);
   const list = useCallback(() => setOpen(true), []);
+  const picture = useCallback((org: string, src: string) => items.picture(org, src), [items]);
   const show = (one: Unsent) => {
     close();
     onOpen({ organization: one.organization, id: one.id, title: one.title });
@@ -353,6 +374,7 @@ export function useOutbox(props: {
   const sheet = open && (
     <OutboxSheet
       waiting={waiting}
+      picture={picture}
       onRemove={(one) => void bridge.drop(one.key).catch(failed)}
       onEdit={(one) => void edit(one).catch(failed)}
       onSend={(one) => void bridge.send(one.key).catch(failed)}

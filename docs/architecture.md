@@ -394,7 +394,7 @@ don't cross.
 
 - A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
-**Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
+**Taking back a message** ([decision 1804](decisions/1804-take-back-asks-about-a-running-turn.md))**.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
 before anything is said, so a quit at any point leaves something to go on from.
 
@@ -404,6 +404,11 @@ before anything is said, so a quit at any point leaves something to go on from.
 - Main posts `unsay` with that id and what to say `instead`. The host alone knows whether the message still waits, so it
   decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
   from `waits` to `never` or `told` by its answer.
+
+- While the session is in a turn and has the message, `takeBack` without a `turn` changes nothing and answers with `AtWork`,
+  so the window asks. With `stop`, `unsay` has `stop` too and `back` has `stopped`: the host interrupts the turn before it
+  queues the other text. `AtWork.since` is the session's `activeAt`, which changes when the turn ends, so the window drops
+  the question then, and an answer for a turn that is over is asked again.
 
 - On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
   started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is

@@ -96,7 +96,7 @@ import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/setting
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { Entry, PastAsk, Waiting } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
-import type { DecidedBy } from "./decided.js";
+import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
@@ -616,8 +616,12 @@ export type MoonVaneBridge = {
   raiseForToday(): Promise<void>;
   /** Calls `fn` with what every coordinator decided without you, then after each change, until the returned function is called. */
   decided(fn: (by: DecidedBy) => void, onError: (err: Error) => void): () => void;
-  /** Takes a decision back, by its id: only you can. Rejects with why when there is none. */
-  takeBack(decision: string): Promise<void>;
+  /**
+   * Takes a decision back, by its id: only you can. Without `turn` it takes back nothing while its session works with
+   * that message, and resolves with what it does: ask, and call again with the answer. It does so again when another turn
+   * runs by then. Rejects with why when there is none.
+   */
+  takeBack(decision: string, turn?: ItsTurn): Promise<AtWork | null>;
   /** What a coordinator, by its session's id, may decide without you, and the standing rules only you add and remove. */
   rules: {
     /** Calls `fn` with them, then after each change, until the returned function is called. */

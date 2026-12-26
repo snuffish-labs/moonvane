@@ -254,8 +254,9 @@ export type TrustedMsg = { type: "trusted"; folders: Record<string, string> };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
+ * With `stop` the turn that runs ends for it, so Claude is told at once.
  */
-export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
+export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg; stop?: true };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
@@ -767,9 +768,10 @@ export function trustedMsgOf(data: unknown): TrustedMsg | null {
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */
 export function unsayMsgOf(data: unknown): UnsayMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, id, instead: next } = data as Record<string, unknown>;
+  const { type, id, instead: next, stop } = data as Record<string, unknown>;
   const instead = sayMsgOf(next);
-  return type === "unsay" && typeof id === "string" && instead ? { type, id, instead } : null;
+  if (type !== "unsay" || typeof id !== "string" || !instead) return null;
+  return { type, id, instead, ...(stop === true ? { stop } : {}) };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
