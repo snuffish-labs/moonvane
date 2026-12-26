@@ -732,6 +732,7 @@ export class SessionHub {
 
   /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
   private stopTurn(): void {
+    if (this.openTurns.length > 0) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
