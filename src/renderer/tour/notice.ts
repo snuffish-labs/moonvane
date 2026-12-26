@@ -160,8 +160,9 @@ export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string
     const name = control ? nameOf(control) : "";
     // Where any control counts, so does what is none but is named itself, as the ruler's marks are.
     const isOn = (use: Of<"click">) =>
-      (control !== null && isNamed(name, use.click) && (!use.in || control.closest(use.in) !== null)) ||
-      (use.click === "" && use.in !== undefined && target.matches(use.in));
+      !(use.opens && e.detail === 1) &&
+      ((control !== null && isNamed(name, use.click) && (!use.in || control.closest(use.in) !== null)) ||
+        (use.click === "" && use.in !== undefined && target.matches(use.in)));
     tell(CLICKS.filter(isOn).map((use) => use.id));
     if (control) tellClaimed([...commandOf(target.closest(PALETTE_COMMAND)), ...settingAt(control)]);
   };

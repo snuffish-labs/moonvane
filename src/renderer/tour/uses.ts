@@ -7,11 +7,12 @@
  * `click`: a control with this name, also with a count after it; one that starts with it when it ends with "…"; any
  * control when it is empty. `drop` and `rightClick`: the mouse on something. `alone`: not while you write in a field,
  * whose own key it is there. `in`: only while this is in sight for a key, only on something in this for the mouse. `at`: the focus is
- * in this. `typed`: the field that has the focus starts with it. `menu`: the application menu takes the key.
+ * in this. `typed`: the field that has the focus starts with it. `menu`: the application menu takes the key. `opens`:
+ * not a single click, which only picks a row there; ↵ and a double-click open it.
  */
 export type Use =
   | { press: string; in?: string; at?: string; typed?: string; menu?: true; alone?: true }
-  | { click: string; in?: string }
+  | { click: string; in?: string; opens?: true }
   | { drop: string }
   | { rightClick: true };
 
@@ -22,6 +23,9 @@ const click = (names: string, where?: string): Use[] =>
 const drop = (where: string): Use => ({ drop: where });
 /** Any control in `where`. */
 const inside = (where: string): Use => ({ click: "", in: where });
+
+/** A row in `where`, once it is opened. */
+const opened = (where: string): Use => ({ click: "", in: where, opens: true });
 
 const SIDEBAR = ".kd-sidebar";
 /** The menu at the sidebar's foot. */
@@ -339,7 +343,7 @@ export const USES: Record<string, readonly Use[]> = {
   "find-in-view": [...press("⌘F")],
   history: [...press("⌘Y · {leader} Y"), ...click("History", MORE)],
   "reopen-a-session": [
-    inside(".kd-history-row"),
+    opened(".kd-history-list"),
     ...press("⌘↵", { in: HISTORY }),
     ...click("Reopen… · Continue in…", HISTORY),
   ],
