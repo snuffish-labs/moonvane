@@ -77,6 +77,8 @@ export type OpenSession = {
   startedIn: string | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** Its first message as yours, while Claude Code may not have that yet; null once it has, and for none that main sends. */
+  firstMessage: string | null;
   /** When a turn in it last started or ended, or you started or reopened it; null in a file written before that was kept. */
   activeAt: number | null;
   /** When its coordinator started it; null for any other session. */
@@ -365,6 +367,8 @@ type Entry = {
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
   brief: string | null;
+  /** The first message main sends it as yours, kept as long as `brief` is; null for none. */
+  firstMessage: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
@@ -475,6 +479,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   startedBy: null,
   startedIn: null,
   brief: null,
+  firstMessage: null,
   activeAt: null,
   begunAt: null,
   queued: null,
@@ -593,6 +598,14 @@ export class Sessions {
     coordinator: StartsWith | null = null,
   ): Promise<string> {
     return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator }, null);
+  }
+
+  /**
+   * Starts a session named `title` in `cwd` and sends it `firstMessage` as yours as soon as it runs: also when that is
+   * only after a Restart or the next launch. Resolves and rejects as `start` does.
+   */
+  startWith(cwd: string, title: string, firstMessage: string): Promise<string> {
+    return this.begin({ ...FRESH, cwd, title, firstMessage }, null);
   }
 
   /**
@@ -780,6 +793,7 @@ export class Sessions {
       folders,
       startedIn,
       brief,
+      firstMessage,
       activeAt,
       begunAt,
       queued,
@@ -839,6 +853,7 @@ export class Sessions {
       again: notAgain(wasDone),
       failed: null,
       brief,
+      firstMessage,
       lookedAt,
       lastAsked: null,
       passedOn,
@@ -976,6 +991,7 @@ export class Sessions {
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       brief: e.brief,
+      firstMessage: e.firstMessage,
       activeAt: e.info.activeAt ?? null,
       ...ranOf(e.info),
       queued: queuedOn(e.info),
@@ -1459,11 +1475,12 @@ export class Sessions {
     return entry.ready;
   }
 
-  /** What a session hears first once it runs: that its files are gone, and a coordinator's brief after the notes. */
+  /** What a session hears first once it runs: that its files are gone, its first message, a coordinator's brief after the notes. */
   private tellStart(entry: Entry): void {
     const { id } = entry.info;
     if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
     entry.lostFiles = false;
+    if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
     if (entry.brief === null) return;
     const text = this.events.beforeBrief?.(id) ?? null;
     const by: SaidBy = { who: "moonvane", label: "notes" };
@@ -1654,6 +1671,7 @@ export class Sessions {
       entry.model = null;
       // A restart goes on with the conversation, brief and all.
       entry.brief = null;
+      entry.firstMessage = null;
       // Rewound, it may no longer hold the turn that was cut off.
       entry.cut = false;
       this.goesOn(entry);

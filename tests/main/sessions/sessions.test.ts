@@ -592,6 +592,7 @@ describe("Sessions", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        firstMessage: null,
         activeAt: expect.any(Number),
       },
     ]);
@@ -741,6 +742,7 @@ describe("Sessions", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        firstMessage: null,
         activeAt: expect.any(Number),
       },
     ]);
@@ -1387,6 +1389,7 @@ describe("Sessions", () => {
       passedOn: null,
       cut: false,
       brief: null,
+      firstMessage: null,
       activeAt: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1460,6 +1463,7 @@ describe("Sessions", () => {
       passedOn: null,
       cut: false,
       brief: null,
+      firstMessage: null,
       activeAt: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1712,6 +1716,30 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
     expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
+  });
+
+  it("sends a session its first message as yours at each start until Claude Code keeps its conversation", async () => {
+    const { sessions, last } = setup();
+    const sent = [{ msg: { type: "write", id: "first", text: "Go on with the export." } }];
+    const started = sessions.startWith("/trees/a", "Export", "Go on with the export.");
+    // Saved before its process is ready: a quit by then must not lose it.
+    expect(sessions.open()).toMatchObject([{ title: "Export", firstMessage: "Go on with the export." }]);
+    last().ready();
+    await started;
+    expect(last().posted).toEqual(sent);
+
+    // MoonVane quit while it waited for you to trust the folder.
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    next.last().ready();
+    expect(next.last().posted).toEqual(sent);
+    next.last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(next.sessions.open()).toMatchObject([{ firstMessage: null }]);
+    const resumed = next.sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    await resumed;
+    expect(next.last().posted).toEqual([]);
   });
 
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {

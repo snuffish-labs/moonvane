@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { isObject } from "@moonvane/core/json-file";
 import { GH_PATHS } from "../feedback/feedback-issue.js";
+import type { CloudSession } from "./cloud-sessions.js";
 
 /** The lines the brief asks Claude to start its comments with, so reading them is no guess. */
 export const ASKS_LINE = "MoonVane: asks you";
@@ -65,11 +66,17 @@ export function saidInCommit(message: string): Pick<Said, "what" | "text"> | nul
 
 const loginOf = (v: unknown) => (isObject(v) && typeof v.login === "string" ? v.login : null);
 
-function pullOf(v: unknown): Pull {
-  const { number, url, isDraft, author, comments } = isObject(v) ? v : {};
+/** How far this computer's clock, which says when a session was opened, may be ahead of GitHub's. */
+const CLOCKS_APART_MS = 10 * 60_000;
+
+function pullOf(v: unknown, openedAt: number): Pull | null {
+  const { number, url, isDraft, author, createdAt: made, comments } = isObject(v) ? v : {};
   const by = loginOf(author);
   if (typeof number !== "number" || typeof url !== "string" || typeof isDraft !== "boolean" || by === null)
     throw new Error("gh didn't say the pull request's number, address, author and whether it is a draft");
+  if (typeof made !== "string") throw new Error("gh didn't say when the pull request was opened");
+  // A branch that is gone leaves its pull request to the next one of its name.
+  if (Date.parse(made) < openedAt - CLOCKS_APART_MS) return null;
   if (!Array.isArray(comments)) throw new Error("gh didn't list the pull request's comments");
   // Only its author's: on a public repository anyone can comment, and Claude writes as whoever opened it.
   const own = comments.filter((c) => isObject(c) && loginOf(c.author) === by).at(-1);
@@ -79,17 +86,23 @@ function pullOf(v: unknown): Pull {
 }
 
 /** What `gh` answered. The branch was read all the same, so an answer that can't be read is the pull request's trouble. */
-function answerOf(out: string): PullRead {
+function answerOf(out: string, openedAt: number): PullRead {
   try {
-    return { pull: pullOf(JSON.parse(out)) };
+    return { pull: pullOf(JSON.parse(out), openedAt) };
   } catch (err) {
     return { unread: { kind: "failed", why: err instanceof Error ? err.message : String(err) } };
   }
 }
 
-/** Reads the pull request of a session's branch. An answer of `gh` that can't be read is a read that failed. */
-export async function readPull(session: { repository: string; branch: string }, runGh: Run = run): Promise<PullRead> {
-  const fields = "number,url,isDraft,author,comments";
+/**
+ * Reads the pull request of a session's branch; one from before the session is another's. An answer of `gh` that can't
+ * be read is a read that failed.
+ */
+export async function readPull(
+  session: Pick<CloudSession, "repository" | "branch" | "openedAt">,
+  runGh: Run = run,
+): Promise<PullRead> {
+  const fields = "number,url,isDraft,author,createdAt,comments";
   for (const gh of GH_PATHS) {
     let out: string;
     try {
@@ -100,7 +113,7 @@ export async function readPull(session: { repository: string; branch: string }, 
       if (/no pull requests found/i.test(why)) return { pull: null };
       return { unread: { kind: /gh auth login/i.test(why) ? "signed-out" : "failed", why } };
     }
-    return answerOf(out);
+    return answerOf(out, session.openedAt);
   }
   return { unread: { kind: "missing", why: "gh: command not found" } };
 }

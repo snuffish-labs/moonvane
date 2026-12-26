@@ -61,12 +61,13 @@ describe("saidInCommit", () => {
 });
 
 describe("readPull", () => {
-  const session = { repository: "acme/shop-web", branch: "claude/csv-export" };
+  const openedAt = Date.parse("2026-12-24T09:00:00Z");
+  const session = { repository: "acme/shop-web", branch: "claude/csv-export", openedAt };
   const comment = (login: string, body: string, createdAt: string) => ({ author: { login }, body, createdAt });
-  const answer = (comments: unknown[]) =>
+  const answer = (comments: unknown[], createdAt = "2026-12-24T09:05:00Z") =>
     JSON.stringify({
       ...{ number: 482, url: "https://github.com/acme/shop-web/pull/482", isDraft: true },
-      ...{ author: { login: "me" }, comments },
+      ...{ author: { login: "me" }, createdAt, comments },
     });
   /** `gh` as a child process that fails with what it wrote to stderr. */
   const failing = (stderr: string, code?: string) => async () => {
@@ -84,7 +85,7 @@ describe("readPull", () => {
     });
     expect(run).toHaveBeenCalledExactlyOnceWith("gh", [
       ...["pr", "view", "claude/csv-export", "--repo", "acme/shop-web"],
-      ...["--json", "number,url,isDraft,author,comments"],
+      ...["--json", "number,url,isDraft,author,createdAt,comments"],
     ]);
   });
 
@@ -99,6 +100,15 @@ describe("readPull", () => {
       pull: { said: { what: "asks" } },
     });
     expect(await readPull(session, async () => answer([]))).toMatchObject({ pull: { said: null } });
+  });
+
+  it("leaves out a pull request that an earlier branch of the same name had", async () => {
+    const done = comment("me", `${DONE_LINE}\nThe old result.`, "2026-12-20T10:00:00Z");
+    expect(await readPull(session, async () => answer([done], "2026-12-20T09:00:00Z"))).toEqual({ pull: null });
+    // This computer's clock can be some minutes ahead of GitHub's.
+    expect(await readPull(session, async () => answer([], "2026-12-24T08:55:00Z"))).toMatchObject({
+      pull: { number: 482 },
+    });
   });
 
   it("has no pull request before Claude opened one", async () => {

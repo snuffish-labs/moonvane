@@ -293,7 +293,7 @@ export class CloudSessions {
     });
   }
 
-  /** A session was started in `cwd` on this computer to go on with a row's branch. Resolves once that is in the file. */
+  /** A session starts in `cwd` on this computer to go on with a row's branch. Resolves once that is in the file. */
   broughtHome(id: string, cwd: string): Promise<void> {
     return this.change(async () => {
       this.get(id);

@@ -33,7 +33,6 @@ import {
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import type { AtWork } from "../../../src/shared/decided.js";
-import type { CloudHome } from "../../../src/shared/ipc.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -116,6 +115,7 @@ function createHarness(
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
+    startWith: vi.fn(async () => "2"),
     stop: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
     rename: vi.fn(),
@@ -193,6 +193,7 @@ function createHarness(
     onChange: () => undefined,
   });
   const cloudWatch = { look: vi.fn(async () => undefined) };
+  const claudeBranches = vi.fn(async (): Promise<string[]> => []);
   const cloudPulls = {
     draft: vi.fn(async () => ({ title: "Export the list", description: "It exports." })),
     open: vi.fn(async () => ({
@@ -321,6 +322,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    claudeBranches,
     cloudPulls,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
@@ -390,6 +392,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    claudeBranches,
     cloudPulls,
     knownFolders,
     reviews,
@@ -719,9 +722,7 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("cloud:list")).toEqual([]);
     h.openExternal.mockClear();
     // The removed row's session pushed its branch: the next one gets a name of its own.
-    const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty"];
-    execFileSync("git", ["-C", h.repoA, ...commit, "-m", "First"]);
-    execFileSync("git", ["-C", h.repoA, "update-ref", "refs/remotes/origin/claude/add-a-csv-export-tests", "HEAD"]);
+    h.claudeBranches.mockResolvedValueOnce(["claude/add-a-csv-export-tests"]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
     expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2" }]);
 
@@ -775,37 +776,50 @@ describe("serveSessions IPC handlers", () => {
     execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
     const cwd = `/profile/worktrees/claude-add-a-csv-export${h.repoA}`;
-    const { session, brief } = (await h.invoke("cloud:home", "cloud-1")) as CloudHome;
-    expect(session).toBe("2");
-    expect(brief).toMatch(/^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/);
+    // Pressed twice, as from the row's menu: both get the one session.
+    const both = [h.invoke("cloud:home", "cloud-1"), h.invoke("cloud:home", "cloud-1")];
+    expect(await Promise.all(both)).toEqual(["2", "2"]);
     expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export");
-    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(cwd, null, null, "Add a CSV export");
+    const brief = expect.stringMatching(
+      /^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/,
+    );
+    expect(h.sessions.startWith).toHaveBeenCalledExactlyOnceWith(cwd, "Add a CSV export", brief);
     expect(await h.invoke("cloud:list")).toMatchObject([{ home: { cwd, at: 1_000 } }]);
 
     // Asked again while that session is open: the same one, and nothing is said to it twice.
     const open: { id: string; cwd: string }[] = [{ id: "2", cwd }];
     h.sessions.list.mockReturnValue(open);
-    expect(await h.invoke("cloud:home", "cloud-1")).toEqual({ session: "2", brief: null });
-    expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(await h.invoke("cloud:home", "cloud-1")).toBe("2");
+    expect(h.sessions.startWith).toHaveBeenCalledOnce();
 
     // Without a worktree there is no session, and the row isn't said to be home.
     h.sessions.list.mockReturnValue([]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" });
     h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have origin's claude/another-task yet."));
     await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have origin's claude/another-task yet");
-    expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(h.sessions.startWith).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
-    await expect(h.invoke("cloud:home", "cloud-9")).rejects.toThrow("No cloud session cloud-9");
+    // Its session is listed but couldn't start, as when MoonVane quits by then: the next ask gives that one, not a second.
+    const slow = { id: "5", cwd: `/profile/worktrees/claude-another-task${h.repoA}` };
+    h.sessions.startWith.mockImplementationOnce(async () => {
+      h.sessions.list.mockReturnValue([slow]);
+      throw new Error("Session 5 wasn't ready within 30 seconds");
+    });
+    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("wasn't ready");
+    expect(await h.invoke("cloud:home", "cloud-2")).toBe("5");
+    expect(h.sessions.startWith).toHaveBeenCalledTimes(2);
+    h.sessions.list.mockReturnValue([]);
+    expect(() => h.invoke("cloud:home", "cloud-9")).toThrow("No cloud session cloud-9");
 
     // What it pushed can't be listed in this folder: it comes home all the same, and the brief says why.
     const start = { repository: "acme/shop-web", folder: h.repoA, from: "main" };
     const lost = await h.cloudSessions.add(start, "Translate the error texts", []);
     const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
     await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
-    const told = (await h.invoke("cloud:home", lost.id)) as CloudHome;
+    await h.invoke("cloud:home", lost.id);
     // Two git commands read it at once, and either may be the first to fail.
-    expect(told.brief).toMatch(/\n\nMoonVane couldn't list what it pushed: git (diff|log) failed/);
-    expect(h.sessions.start).toHaveBeenCalledTimes(2);
+    const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git (diff|log) failed/);
+    expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Translate the error texts", told);
   });
 
   it("says where a listed session works", async () => {
