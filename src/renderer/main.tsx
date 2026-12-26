@@ -2452,7 +2452,12 @@ function App({ views }: { views: SessionViews }) {
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(route, openReview !== null)}
+        scope={scopeOf(
+          route,
+          openReview !== null,
+          shown?.info.coordinator !== undefined,
+          session !== null && stageShows(session),
+        )}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         folder={last.project}

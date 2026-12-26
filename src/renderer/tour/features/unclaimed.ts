@@ -3,14 +3,14 @@ import type { Claims } from "./feature.js";
 /** What no feature claims on purpose, each with why. */
 export const UNCLAIMED: readonly (Claims & { why: string })[] = [
   {
-    shortcuts: ["Everywhere: Leave the text field", "Session: Leave the text field (unfocus it)"],
+    shortcuts: ["Everywhere: Leave the text field"],
     why: "Esc leaves a field in every app. It is part of the fields, not something to find.",
   },
   {
     shortcuts: [
-      "Screen: Leave comment or edit mode",
+      "Surface: Leave comment or edit mode",
       "DevOps: Leave the work item for what it was opened from",
-      "PR review: Back to the pull requests; in zen mode, out of it first",
+      "Review: Back to the pull requests; in zen mode, out of it first",
     ],
     why: "The way back out of a feature. The feature itself is listed.",
   },

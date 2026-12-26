@@ -121,6 +121,10 @@ The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
 
+`V-Keys` was taken from the build on 2026-12-25, after the tabs Snuffish picked that day
+([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)): Coordinator, Surface and Review are tabs of their own. The
+window behind the sheet is filler.
+
 The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
 direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
 Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those

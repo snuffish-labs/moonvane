@@ -2,7 +2,8 @@
 // in `shortcuts/shortcut-groups.ts`, which loads with it.
 
 /** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
-export type ShortcutScope = "Everywhere" | "Needs you" | "PRs" | "Session" | "Screen" | "PR review" | "DevOps";
+export type ShortcutScope =
+  "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "DevOps";
 
 /** The key pressed with ⌘ on a Mac, or Ctrl elsewhere, "⇧" first with Shift ("⇧r"); null for anything else. */
 export function windowKey(e: KeyboardEvent, mac: boolean): string | null {

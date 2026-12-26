@@ -18,14 +18,16 @@ import { nameOf } from "./sessions.js";
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
 
-/** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
-export function scopeOf(route: Route, pull: boolean): ShortcutScope {
+/** The `?` sheet's scope for the view behind it: its keys first. `pull`: a session shows a pull request's review. */
+export function scopeOf(route: Route, pull: boolean, coordinator = false, surface = false): ShortcutScope {
   if (route.view === "needs-you") return "Needs you";
   if (route.view === "devops") return "DevOps";
-  if (pull) return "PR review";
-  if (route.view === "pulls") return "PRs";
+  if (pull) return "Review";
+  if (route.view === "pulls") return route.pulls.open ? "Review" : "PRs";
   if (route.view !== "session") return "Everywhere";
-  return route.session.over === "review" ? "Screen" : "Session";
+  if (route.session.over !== null) return "Review";
+  if (coordinator) return "Coordinator";
+  return surface ? "Surface" : "Session";
 }
 
 /**
