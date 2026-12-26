@@ -462,7 +462,7 @@ describe("Needs you", () => {
       "QuestionWhich layout?Answered: Rail rightkladler1m",
       "ApproveApprove Bash?Denied: use a temp dirkladler1m",
       "TrustWhich layout?Answered: Rail rightkladler1m",
-      "ScreenWhich layout?Answered: Rail rightkladler1m",
+      "SurfaceWhich layout?Answered: Rail rightkladler1m",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
     expect(onReopen).toHaveBeenCalledWith("c2");
@@ -471,7 +471,7 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
     expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
     fireEvent.click(screen.getByRole("radio", { name: /Surfaces/ }));
-    expect(rows()).toEqual(["ScreenWhich layout?Answered: Rail rightkladler1m"]);
+    expect(rows()).toEqual(["SurfaceWhich layout?Answered: Rail rightkladler1m"]);
   });
 
   it("folds a card to what it asks", () => {

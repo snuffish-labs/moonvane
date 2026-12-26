@@ -476,8 +476,8 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), vi.fn(), onPalette, vi.fn(), vi.fn(), {
       onTheme,
     });
-    const search = screen.getByRole("button", { name: /^Search sessions, screens, commands/ });
-    expect(search.textContent).toBe("Search sessions, screens, commands⌘K");
+    const search = screen.getByRole("button", { name: /^Search sessions, surfaces, commands/ });
+    expect(search.textContent).toBe("Search sessions, surfaces, commands⌘K");
     fireEvent.click(search);
     fireEvent.click(screen.getByRole("button", { name: "waiting 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch light or dark" }));

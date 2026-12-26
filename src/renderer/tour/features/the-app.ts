@@ -70,7 +70,7 @@ export const THE_APP: FeatureGroup = {
     {
       id: "what-counts",
       name: "What counts in Needs you",
-      does: "Whether screens, mentions, comments and failed builds join the queue, and how it sorts.",
+      does: "Whether surfaces, mentions, comments and failed builds join the queue, and how it sorts.",
       wayIn: "Settings › Needs you & alerts.",
       settings: ["countScreens", "countComments", "countMentions", "countBuilds", "queueOrder"],
       place: "settings:needs-you",

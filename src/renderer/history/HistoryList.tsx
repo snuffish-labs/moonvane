@@ -52,7 +52,7 @@ function lineOf(row: HistoryRow, now: number): Line {
       number: folderName(session.repository),
       cells: [decision.picked.length > 0 ? `Picked ${decision.picked.join(", ")}` : session.title, age],
     };
-  const left = [...count(session.screens, "screen"), ...count(session.decisions, "decision")].join(" · ");
+  const left = [...count(session.screens, "surface"), ...count(session.decisions, "decision")].join(" · ");
   return {
     icon: session.review ? <PullIcon /> : <MessageSquare />,
     title: session.title,
