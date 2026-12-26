@@ -469,8 +469,8 @@ describe("a pull request's size", () => {
           changeEntries: [
             { changeType: "add", item: { path: "/added.ts" } },
             { changeType: "Add", item: { path: "/added-cap.ts" } },
-            { changeType: "delete", item: { path: "/deleted.ts" } },
-            { changeType: "Delete", item: { path: "/deleted-cap.ts" } },
+            { changeType: "delete", originalPath: "/deleted.ts", item: { path: null } },
+            { changeType: "Delete", originalPath: "/deleted-cap.ts", item: { path: null } },
             { changeType: "edit", item: { path: "/edited.ts" } },
             { changeType: "rename", originalPath: "/before.ts", item: { path: "/after.ts" } },
             { changeType: "edit, rename", originalPath: "/old-edit.ts", item: { path: "/new-edit.ts" } },

@@ -28,7 +28,8 @@ function devOps(asked: string[], blobs: Record<string, string> = {}, id = (text:
       changeType: "edit",
       item: { path: "/src/a.txt", objectId: id(NEW), originalObjectId: id(OLD) },
     },
-    { changeType: "delete", item: { path: "/old.txt", originalObjectId: blobId(GONE) } },
+    // A deleted file has no path of its own any more.
+    { changeType: "delete", originalPath: "/old.txt", item: { path: null, originalObjectId: blobId(GONE) } },
     { changeType: "add", item: { path: "/new.txt", objectId: blobId(ADDED) } },
     {
       changeType: "rename",
