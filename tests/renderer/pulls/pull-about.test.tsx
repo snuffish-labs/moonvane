@@ -82,10 +82,10 @@ describe("the details", () => {
     expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(
       /feature\/retry-cards into main.*Opened2h ago.*Tagspayments, needs-qa/,
     );
-    expect(screen.getByRole("link", { name: "#9012 Fewer lost orders" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "#9012 Fewer lost orders ↗" }).getAttribute("href")).toBe(
       "https://dev.azure.com/contoso/Web%20shop/_workitems/edit/9012",
     );
-    expect(screen.getByRole("link", { name: "#9013" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "#9013 ↗" })).toBeTruthy();
   });
 
   it("says which scope the titles need when they can't be read", () => {

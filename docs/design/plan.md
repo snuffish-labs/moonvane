@@ -1134,6 +1134,9 @@ The Pull requests view left large parts of an open row empty and was hard to fol
 - ✓ **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
   ([#1707](https://github.com/snuffish-labs/moonvane/issues/1707)).
 
+- ✓ **PV4.** Pull requests and work items open each other in MoonVane, and Esc comes back (boards *LK-item* and *LK-pull*)
+  ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

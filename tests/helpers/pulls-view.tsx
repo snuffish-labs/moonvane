@@ -18,7 +18,9 @@ export function PullsView({ at: given, onOpen, ...props }: Props) {
       {...props}
       at={at}
       onAt={setAt}
-      onOpen={onOpen ?? ((pull, how) => setAt({ row: keyOf(pull), open: { key: keyOf(pull), ...how } }))}
+      onOpen={
+        onOpen ?? ((pull, how) => setAt({ ...PULLS_START, row: keyOf(pull), open: { key: keyOf(pull), ...how } }))
+      }
     />
   );
 }

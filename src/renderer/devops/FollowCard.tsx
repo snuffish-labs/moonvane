@@ -11,6 +11,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { ItemLink, PullLink } from "../linked.js";
 import "./follow.css";
 
 /** Where a session's offer comes from, and how what is ticked is sent. */
@@ -125,12 +126,6 @@ function titleOf({ when, pull, changes }: ItemFollow["follow"]): string {
   return `!${pull.id} is ${when === "merged" ? "merged" : "ready"}. ${asks.charAt(0).toUpperCase()}${asks.slice(1)}?`;
 }
 
-const Out = ({ url, children }: { url: string; children: ReactNode }) => (
-  <a href={url} target="_blank" rel="noreferrer">
-    {children}
-  </a>
-);
-
 /** One line of what is sent: ticked, or what came of it. */
 function Row(props: {
   tick: ReactNode;
@@ -174,7 +169,11 @@ function Change({ following, change }: { following: Following; change: FollowCha
         onChange={() => toggle(row)}
       />
     );
-  const number = <Out url={item.url}>#{item.id}</Out>;
+  const number = (
+    <ItemLink item={item} url={item.url}>
+      #{item.id}
+    </ItemLink>
+  );
   const why = result?.state === "not" ? result.why : undefined;
   if (change.kind === "link") {
     const { pull } = offer.follow;
@@ -184,7 +183,11 @@ function Change({ following, change }: { following: Following; change: FollowCha
         to={<span className="kd-follow-link">link</span>}
         why={why}
       >
-        Link <Out url={pull.url}>!{pull.id}</Out> to {number}
+        Link{" "}
+        <PullLink pull={pull} url={pull.url}>
+          !{pull.id}
+        </PullLink>{" "}
+        to {number}
       </Row>
     );
   }

@@ -21,11 +21,13 @@ import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
+import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
+import { linksOf } from "./window/came-from.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -1862,6 +1864,7 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
+  const links = linksOf(behind, go, inbox, sessionName);
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
@@ -2120,7 +2123,9 @@ function App({ views }: { views: SessionViews }) {
   /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
   const openPull = (pull: InboxPull, at: OpenAt) => {
     const key = keyOf(pull);
-    go({ view: "pulls", row: key, open: null });
+    // A review that opens in Pull requests leads back to the list, and on over the link that led there.
+    const from = behind.view === "pulls" ? behind.pulls.from : null;
+    go({ view: "pulls", row: key, open: null, from });
     void showPullSession(pull, at).then(
       (inSession) => inSession || change.pulls((was) => ({ ...was, open: { key, ...at } })),
     );
@@ -2607,7 +2612,7 @@ function App({ views }: { views: SessionViews }) {
   return (
     <CodeLooks value={codeLook}>
       <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
-        {content}
+        <Linked value={links}>{content}</Linked>
       </FolderDrop>
     </CodeLooks>
   );
