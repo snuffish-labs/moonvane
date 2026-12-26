@@ -780,7 +780,7 @@ What several views use has a home of its own in `src/renderer`: `parts/` holds c
 grouped lists, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
-([decision 0000](decisions/0000-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
+([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
 
 The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
 gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its

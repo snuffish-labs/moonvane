@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-15
 - **Superseded in part by:** [0030](0030-shared-session-host.md) (per-session `utilityProcess` clause),
-  [0000](0000-views-stay-behind-boundaries.md) (point 1, for view code)
+  [1873](1873-views-stay-behind-boundaries.md) (point 1, for view code)
 
 ## Context
 

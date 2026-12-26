@@ -1,4 +1,4 @@
-# 0000. View code stays in the renderer, behind boundaries a test checks
+# 1873. View code stays in the renderer, behind boundaries a test checks
 
 - **Status:** Accepted
 - **Date:** 2026-12-26

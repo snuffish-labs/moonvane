@@ -19,7 +19,7 @@ function outside(file: string, code: string): string[] {
     });
 }
 
-// Which part of the page may import which (decision 0000), types too: a type ties two parts together as a value does.
+// Which part of the page may import which (decision 1873), types too: a type ties two parts together as a value does.
 const VIEWS = ["devops", "pulls", "surface"];
 const SHARED = ["code", "find", "list", "parts", "review"];
 const ANY_IMPORT =
