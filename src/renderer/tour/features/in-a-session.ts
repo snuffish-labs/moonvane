@@ -193,7 +193,12 @@ export const IN_A_SESSION: FeatureGroup = {
           },
           {
             says: "⌘↵ puts the drawn picture in the message, for Claude to see.",
-            does: [{ press: "⌘↵ ⌘L" }, { write: "This total is one öre too high." }],
+            does: [{ press: "⌘↵" }],
+            shows: { gone: "Pen" },
+          },
+          {
+            says: "Write what you mean by it, and both go to Claude.",
+            does: [{ press: "⌘L" }, { write: "This total is one öre too high." }],
             shows: "This total is one öre too high.",
           },
         ],
