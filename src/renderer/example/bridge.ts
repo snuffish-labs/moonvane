@@ -200,6 +200,13 @@ export function installBridge(data: BridgeData): void {
   if (Reflect.has(window, "moonvane"))
     throw new Error("This page already has a bridge, so it can't get the example one");
   const { past, inbox, diffs } = data;
+  /** A file as it is now, as far as its hunks have it: the lines between them are blank. */
+  function linesOf(files: readonly FileDiff[] = [], blob: string): string[] {
+    const lines: string[] = [];
+    for (const l of files.find((f) => f.blob === blob)?.hunks.flatMap((h) => h.lines) ?? [])
+      if (l.new !== undefined) lines[l.new - 1] = l.text;
+    return Array.from(lines, (text) => text ?? "");
+  }
   // What waits, and the answers in the outbox with what sends each.
   let waiting = data.waiting;
   let sending: { item: Waiting; at: number; leaves: ReturnType<typeof setTimeout> }[] = [];
@@ -445,7 +452,7 @@ export function installBridge(data: BridgeData): void {
       diff: async () => diffs,
       changed: async () => [],
       reviewed: async () => undefined,
-      lines: async () => [],
+      lines: async (_session, blob) => linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
       open: refused,
@@ -690,7 +697,7 @@ export function installBridge(data: BridgeData): void {
       },
       syncNow: async () => undefined,
       diff: async () => data.pullDiffs ?? refused(),
-      lines: async () => data.pullLines ?? [],
+      lines: async (blob) => data.pullLines ?? linesOf(data.pullDiffs, blob),
       image: async (blob) => data.images?.[blob] ?? refused(),
       threads: async () => data.threads ?? [],
       avatar: refused,

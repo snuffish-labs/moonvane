@@ -587,7 +587,7 @@ export const PULLS: FeatureGroup = {
           },
           {
             says: "] and C go to the next change. The bar at the bottom says which it is.",
-            does: [{ press: "] C [ C" }],
+            does: [{ press: "] C" }],
             shows: "change 1 of",
           },
           {
