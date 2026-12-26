@@ -30,6 +30,7 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
+    expect(hostMsgOf({ type: "interrupted" })).toEqual({ type: "interrupted" });
     const report = { type: "report", done: "The export", left: "", learned: "" };
     expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
     expect(hostMsgOf({ ...report, done: " " })).toBeNull();

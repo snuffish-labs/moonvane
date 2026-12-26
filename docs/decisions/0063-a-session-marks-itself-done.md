@@ -1,7 +1,8 @@
 # 0063. A session marks itself done when Claude says so and MoonVane agrees
 
 - **Status:** Accepted. For the sessions a coordinator started, commits that aren't pushed no longer hold the mark back
-  ([0084](0084-the-order-to-land-in-comes-from-git.md)).
+  ([0084](0084-the-order-to-land-in-comes-from-git.md)), and one is done again after later work without Claude saying so
+  once more ([1814](1814-a-session-is-done-again-and-your-word-opens-one.md)).
 - **Date:** 2026-12-23
 
 ## Context

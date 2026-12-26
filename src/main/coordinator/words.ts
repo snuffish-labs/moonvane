@@ -44,7 +44,7 @@ type Rule = { id: string; text: string };
  * What a message may go under: a good word of the coordinator, with when they gave it for an answer of theirs, or with
  * `rule` a standing rule of its repository.
  */
-type Allowed = { id: string; text: string; rule: boolean; answered?: number };
+type Allowed = { id: string; text: string; rule: false; saidAt: number; answered?: number } | (Rule & { rule: true });
 
 /** A message a coordinator sent a session without asking the user. */
 type Decision = {
@@ -59,6 +59,8 @@ type Decision = {
   word: string;
   /** The standing rule's text, which outlives the rule; absent under a word. */
   rule?: string;
+  /** Its session was marked done, and is open again for it. */
+  opened?: true;
   /**
    * When Claude got it, and how many turns the session had run by then; null while it waits, and when it never got it.
    * Absent for one from before MoonVane kept this, which Claude most likely got.
@@ -331,11 +333,11 @@ export class Words {
         `You have no word and no standing rule ${id}. note_word makes a word, and list_words lists both as they are now.`,
       );
     if (word.ended) throw new Error(`${ENDED[word.ended.why]}, so nothing goes under it.`);
-    return { id, text: word.quote, rule: false, ...answeredAt(word) };
+    return { id, text: word.quote, rule: false, saidAt: word.saidAt, ...answeredAt(word) };
   }
 
   /** Logs what a coordinator is about to send. Throws when it can't be written, and then nothing may be sent. */
-  decide(coordinator: string, sending: Pick<Decision, "session" | "text" | "summary" | "word" | "rule">): Decision {
+  decide(coordinator: string, sending: Omit<Decision, "id" | "at" | "got" | "back">): Decision {
     const decision = { id: newId(), at: Date.now(), ...sending, got: null };
     const kept = this.#of(coordinator);
     this.#save({ ...this.#kept, [coordinator]: { ...kept, decisions: [...kept.decisions, decision] } });
@@ -361,18 +363,11 @@ export class Words {
     return Object.fromEntries(
       Object.entries(this.#kept).map(([link, { decisions, words }]) => [
         link,
-        decisions.map(({ id, at, session, summary, word, rule, back }) => ({
+        decisions.map(({ id, at, session, summary, word, rule, opened, back }) => ({
           ...{ id, at, session, summary, word: rule ?? quoteOf(words, word) },
           ...(rule === undefined ? answeredAt(words.find((w) => w.id === word)) : { rule: true }),
-          ...(back
-            ? {
-                back: {
-                  ...{ at: back.at, told: back.told },
-                  ...("since" in back ? { since: back.since } : {}),
-                  ...(back.stopped ? { stopped: true as const } : {}),
-                },
-              }
-            : {}),
+          ...(opened ? { opened } : {}),
+          ...(back ? { back: shownBack(back) } : {}),
         })),
       ]),
     );
@@ -381,6 +376,13 @@ export class Words {
   /** Claude got the message of decision `id`, in a session that had run `turns` turns. */
   got(id: string, turns: number): void {
     this.#change(id, (d) => ({ ...d, got: { at: Date.now(), turns } }));
+  }
+
+  /** The decisions that are `lost` went with their session's process, so its done mark is back. */
+  openedNothing(lost: (decision: Decision) => boolean): void {
+    const all = Object.values(this.#kept).flatMap((kept) => kept.decisions);
+    for (const { id } of all.filter((d) => d.opened && lost(d)))
+      this.#change(id, ({ opened: _, ...decision }) => decision);
   }
 
   /** Decision `id` and whose it is, by the coordinator's link; null when there is none. */
@@ -516,11 +518,19 @@ const isBack = (v: unknown): v is NonNullable<Decision["back"]> =>
   (v.since == null || isSince(v.since)) &&
   (v.stopped === undefined || v.stopped === true);
 const isGot = (v: unknown) => isObject(v) && isTime(v.at) && isTime(v.turns);
+/** What the window hears of a take back. */
+const shownBack = ({ at, told, stopped, ...back }: NonNullable<Decision["back"]>): TakenBack => ({
+  ...{ at, told },
+  ...("since" in back ? { since: back.since } : {}),
+  ...(stopped ? { stopped } : {}),
+});
+
 const isDecision = (v: unknown): v is Decision =>
   isObject(v) &&
   isTime(v.at) &&
   [v.id, v.session, v.text, v.summary, v.word].every(isText) &&
   (v.rule === undefined || isText(v.rule)) &&
+  (v.opened === undefined || v.opened === true) &&
   (v.got == null || isGot(v.got)) &&
   (v.back === undefined || isBack(v.back));
 const listOf = <T>(v: unknown, is: (one: unknown) => one is T): v is T[] => Array.isArray(v) && v.every(is);

@@ -627,7 +627,7 @@ describe("what MoonVane says to a session", () => {
   });
 
   it("stops the turn that runs for it, and says it as soon as that has ended", () => {
-    const { hub, host } = saying();
+    const { hub, host, posted } = saying();
     const { agent, calls } = fakeAgent();
     hub.attachAgent(agent);
     const post = (data: object) => host.emitter.emit("message", { data });
@@ -635,6 +635,8 @@ describe("what MoonVane says to a session", () => {
     const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
     post({ type: "unsay", id: "a", instead, stop: true });
     expect(calls.interrupts).toBe(1);
+    // Main hears that the turn was stopped, before it hears that it ended.
+    expect(posted.at(-1)).toEqual({ type: "interrupted" });
     expect(calls.sent).toHaveLength(1);
     hub.setBusy(false);
     hub.onAgentChunk(ended);

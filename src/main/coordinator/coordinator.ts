@@ -74,6 +74,9 @@ type CoordinatorsDeps = {
     | "claudeSession"
     | "linkOf"
     | "passOn"
+    | "openAgain"
+    | "openedFrom"
+    | "waitsForWord"
   > | null;
   /** The limits as Settings has them now. */
   limits: () => Limits;
@@ -172,6 +175,22 @@ function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNo
 }
 
 const runs = ({ state, stoppedAt }: SessionInfo) => state === "running" && stoppedAt === undefined;
+
+/** How a message to a session says what let the coordinator send it. */
+function saidUnder(allowed: ReturnType<Words["good"]>): SaidBy {
+  if (!allowed.rule && allowed.answered !== undefined)
+    return { who: "coordinator", label: "your answer", answered: allowed.answered };
+  const { text: word, rule } = allowed;
+  return { who: "coordinator", label: "decided without you", word, ...(rule ? { rule } : {}) };
+}
+
+/** Throws unless `allowed` opens a session marked done at `over`: that is the user's word, so only what they said since does. */
+function mayOpen(name: string, over: number | undefined, allowed: ReturnType<Words["good"]>): void {
+  if (over !== undefined && !allowed.rule && allowed.saidAt > over) return;
+  throw new Error(
+    `${name} was marked done after that, so only something the person says now opens it again. If they should choose, ask them with ask_user.`,
+  );
+}
 
 /** What the message that takes decision `id` back goes to its session as. */
 const backOf = (id: string) => `${id}-back`;
@@ -419,6 +438,19 @@ export class Coordinators {
   }
 
   /**
+   * The done mark a message to `session` has to come after; null for none. Until Claude has what took a mark off, it can
+   * still come back, so what follows that needs as good a word.
+   */
+  #markOf(session: SessionInfo, name: string): { at: number | undefined } | null {
+    if (!isOver(session)) {
+      const at = this.#sessions().openedFrom(session.id);
+      return at === undefined ? null : { at };
+    }
+    if (!runs(session)) throw new Error(`${name} isn't running, so it didn't get the message.`);
+    return { at: session.doneAt ?? session.doneByClaude };
+  }
+
+  /**
    * What the session of decision `id` does now, when it is in a turn and has that message: the user is asked what
    * happens to the turn before anything is taken back. Null when there is nothing to ask.
    */
@@ -523,6 +555,7 @@ export class Coordinators {
       const owed = (d: TookBack) => d.session === session.link && d.back.told === "waits";
       // What waited in an earlier process went with it.
       for (const d of words.tookBack((one) => owed(one) && one.got === null)) words.noteBack(d.id, { told: "never" });
+      words.openedNothing((d) => d.session === session.link && d.got === null);
       this.#tellBack(session, owed);
     }
     if (msg.type === "withdrawn") words.noteBack(msg.id, { told: "never" });
@@ -533,6 +566,7 @@ export class Coordinators {
       return;
     }
     words.noteBack(taken.id, { told: "told" });
+    this.#sessions().waitsForWord(session.id);
     void this.#countSince(session, taken.id);
   }
 
@@ -582,14 +616,15 @@ export class Coordinators {
 
   /**
    * The sessions as they are now: a coordinator's words end once nothing more goes to any of its own, and the queue
-   * moves up when one of them is done or gone.
+   * moves up when one of them is done or gone. One whose message was lost on the way is still to get it.
    */
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number][] =>
       s.coordinator && s.link !== undefined
-        ? [[s.link, list.filter((one) => one.startedBy === s.id && !isOver(one)).length]]
+        ? [[s.link, list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).length]]
         : [],
     );
+    for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
     this.startWaiting();
   }
@@ -968,7 +1003,6 @@ export class Coordinators {
   #message(id: string, session: SessionInfo, call: Call<"message_session">): { decision: string; at: number } {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
-    if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
     const limits = this.#deps.limits();
     if (atItsLimit(session, limits))
       throw new Error(
@@ -990,14 +1024,20 @@ export class Coordinators {
       repository: repositoryIn(session.cwd),
       others: this.#coordinator(id).folders.map(repositoryIn),
     };
-    const { id: word, text: under, rule, answered } = words.good(own, where, call.session, call.word.trim());
-    const sending = { session: call.session, text, summary, word, ...(rule ? { rule: under } : {}) };
+    const allowed = words.good(own, where, call.session, call.word.trim());
+    const { id: word, text: under, rule } = allowed;
+    const mark = this.#markOf(session, name);
+    if (mark) mayOpen(name, mark.at, allowed);
+    const sending = {
+      ...{ session: call.session, text, summary, word },
+      ...(rule ? { rule: under } : {}),
+      ...(isOver(session) ? { opened: true as const } : {}),
+    };
     const { id: decision, at } = words.decide(own, sending);
-    const by: SaidBy =
-      answered === undefined
-        ? { who: "coordinator", label: "decided without you", word: under, ...(rule ? { rule: true } : {}) }
-        : { who: "coordinator", label: "your answer", answered };
-    if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
+    if (this.#sessions().say(session.id, text, saidUnder(allowed), decision)) {
+      if (mark) this.#sessions().openAgain(session.id, decision);
+      return { decision, at };
+    }
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);
   }

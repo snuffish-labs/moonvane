@@ -49,6 +49,8 @@ export type Decided = {
   /** Your word, or with `rule` the standing rule it went under, as you typed it. */
   word: string;
   rule?: true;
+  /** Its session was marked done, and that took the mark off. */
+  opened?: true;
   /** When you gave the answer it was sent under; absent for a word you typed and for a rule. */
   answered?: number;
   back?: TakenBack;
