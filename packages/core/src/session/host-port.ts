@@ -17,6 +17,8 @@ import {
   sayMsgOf,
   startedMsgOf,
   surfaceReplyMsgOf,
+  type TrustedMsg,
+  trustedMsgOf,
   unsayMsgOf,
   writeMsgOf,
 } from "../protocol.js";
@@ -76,6 +78,20 @@ function speaks(hub: SessionHub, data: unknown): boolean {
   return [say, unsay, write, follow].some((msg) => msg !== null);
 }
 
+/** What the host itself does with what main sends. */
+type HostHears = { plan: () => void; context: (msg: ContextMsg) => void; trusted: (msg: TrustedMsg) => void };
+
+/** Hands the host what is for it rather than for the hub; false for anything else. */
+function reaches(on: HostHears, data: unknown): boolean {
+  const plan = isPlan(data);
+  if (plan) on.plan();
+  const trusted = trustedMsgOf(data);
+  if (trusted) on.trusted(trusted);
+  const context = contextMsgOf(data);
+  if (context) on.context(context);
+  return plan || trusted !== null || context !== null;
+}
+
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
 export function connectTab(hub: SessionHub, port: TabPort): void {
   const client: SessionClient<SessionServerMsg> = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
@@ -106,13 +122,9 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg` and `plan` messages.
  */
-export function connectHostPort(
-  hub: SessionHub,
-  port: HostPort,
-  on: { plan: () => void; context: (msg: ContextMsg) => void },
-): void {
+export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): void {
   let reported = 0;
   let counted = 0;
   let read: readonly RateLimit[] = [];
@@ -148,15 +160,7 @@ export function connectHostPort(
     }
     if (takesAnswer(hub, e.data)) return;
     if (speaks(hub, e.data)) return;
-    if (isPlan(e.data)) {
-      on.plan();
-      return;
-    }
-    const context = contextMsgOf(e.data);
-    if (context) {
-      on.context(context);
-      return;
-    }
+    if (reaches(on, e.data)) return;
     writeStderr(`moonvane: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
   port.postMessage({ type: "ready" });
