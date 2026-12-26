@@ -2,6 +2,8 @@
 // from giving focus to anything in it (decision 1750). The app moves its focus with nearly every key, so while the
 // keyboard is elsewhere the example has a focus of its own: what the app focuses is `document.activeElement`, hears the
 // events of it and looks focused. Once the user goes into the example, the focus is the real one again.
+//
+// The pointer is the same: a demonstration moves none, so what it rests on is marked here and drawn as under a real one.
 
 const { focus: realFocus, blur: realBlur } = HTMLElement.prototype;
 const realActive = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")?.get;
@@ -29,38 +31,48 @@ function move(to: HTMLElement | null): void {
   tell(from, ["blur", "focusout"], to);
   if (!to) return;
   held = to;
-  wearFocus();
+  wearStates();
   to.setAttribute(ATTRIBUTE, pointed && !to.matches("input, textarea, [contenteditable]") ? "pressed" : "visible");
   tell(to, ["focus", "focusin"], from);
 }
 
+const POINTED = "data-pointed";
+
+/** Has what is under `el`'s place look as it does with the pointer on it; nothing with null. */
+export function pointAt(el: Element | null): void {
+  for (const was of document.querySelectorAll(`[${POINTED}]`)) was.removeAttribute(POINTED);
+  wearStates();
+  for (let on = el; on; on = on.parentElement) on.setAttribute(POINTED, "");
+}
+
 const seen = new WeakSet<CSSStyleSheet>();
 
-/** `rules` that draw a focus, for the element that has the example's own. */
-const focusRules = (rules: CSSRuleList): string[] =>
-  [...rules].flatMap((rule) => {
-    if (rule instanceof CSSStyleRule)
-      return rule.cssText.includes(":focus")
-        ? rule.cssText
-            .replaceAll(":focus-visible", `[${ATTRIBUTE}="visible"]`)
-            .replaceAll(":focus-within", `:is([${ATTRIBUTE}], :has([${ATTRIBUTE}]))`)
-            .replaceAll(":focus", `[${ATTRIBUTE}]`)
-        : [];
-    if (!(rule instanceof CSSGroupingRule)) return [];
-    const inside = focusRules(rule.cssRules);
-    return inside.length > 0 ? `${rule.cssText.slice(0, rule.cssText.indexOf("{"))}{${inside.join("\n")}}` : [];
-  });
+/** Each state as a style sheet writes it, or the example's own. `:is` weighs as much as the state alone does. */
+const OWN: Record<string, string> = {
+  ":hover": `:is(:hover, [${POINTED}])`,
+  ":focus": `:is(:focus, [${ATTRIBUTE}])`,
+  ":focus-visible": `:is(:focus-visible, [${ATTRIBUTE}="visible"])`,
+  ":focus-within": `:is(:focus-within, [${ATTRIBUTE}], :has([${ATTRIBUTE}]))`,
+};
 
-/** Has the style sheets loaded so far draw the example's own focus too. */
-function wearFocus(): void {
-  for (const sheet of [...document.styleSheets]) {
+/** Has each rule that looks for a focus, or for the pointer, take the example's own for it too. */
+function takeStates({ cssRules }: CSSStyleSheet | CSSGroupingRule | CSSStyleRule): void {
+  for (const rule of cssRules) {
+    if (rule instanceof CSSStyleRule)
+      rule.selectorText = rule.selectorText.replace(
+        /:(?:hover|focus(?:-visible|-within)?)(?![\w-])/g,
+        (s) => OWN[s] ?? s,
+      );
+    if (rule instanceof CSSStyleRule || rule instanceof CSSGroupingRule) takeStates(rule);
+  }
+}
+
+/** Has the style sheets loaded so far draw the example's own focus and pointer too. */
+function wearStates(): void {
+  for (const sheet of document.styleSheets) {
     if (seen.has(sheet)) continue;
     seen.add(sheet);
-    const rules = focusRules(sheet.cssRules);
-    if (rules.length === 0) continue;
-    const style = document.head.appendChild(document.createElement("style"));
-    style.textContent = rules.join("\n");
-    if (style.sheet) seen.add(style.sheet);
+    takeStates(sheet);
   }
 }
 
@@ -93,6 +105,7 @@ export function installFocus(): void {
   // Both are heard for what the user does and for what a demonstration does.
   window.addEventListener("pointerdown", () => (pointed = true), true);
   window.addEventListener("keydown", () => (pointed = false), true);
+  window.addEventListener("pointermove", (e) => e.isTrusted && pointAt(null), true);
   // The user is in the example now, so what had its focus gets the real one.
   window.addEventListener("focus", (e) => {
     if (!e.isTrusted || !held) return;

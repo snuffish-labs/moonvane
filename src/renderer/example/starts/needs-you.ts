@@ -8,7 +8,7 @@ import { FOLDER, hello, start, waiting } from "../demo-data.js";
 import { failedBuild } from "../devops-data.js";
 import { ITEMS } from "../item-data.js";
 import { commented, pushed } from "../needs-you-data.js";
-import type { Start } from "../start.js";
+import { queue, type Start } from "../start.js";
 import { discussions, THREADS } from "../thread-data.js";
 
 const now = Date.now();
@@ -37,8 +37,7 @@ export const starts: Record<string, () => Start> = {
   "one asks": () => ({
     data: oneAsks,
     happens: {
-      "Refund emails asks": () =>
-        (window as unknown as { queue: (now: Waiting[]) => void }).queue([...only(question), ...only(approval)]),
+      "Refund emails asks": () => queue([...only(question), ...only(approval)]),
     },
   }),
   "asked in two chats": () => ({

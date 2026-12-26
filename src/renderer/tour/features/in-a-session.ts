@@ -2,6 +2,7 @@ import type { FeatureGroup } from "./feature.js";
 
 export const IN_A_SESSION: FeatureGroup = {
   name: "In a session",
+  starts: async () => (await import("../../example/starts/in-a-session.js")).starts,
   features: [
     {
       id: "two-sides",
@@ -10,6 +11,21 @@ export const IN_A_SESSION: FeatureGroup = {
       wayIn: "Any session in the sidebar.",
       views: ["session"],
       place: "session",
+      demonstration: {
+        from: "a day of turns",
+        steps: [
+          {
+            says: "Your words stand at the left. What Claude does and answers stands at the right, one row per turn.",
+            does: [],
+            shows: "The new test fails on order 10482",
+          },
+          {
+            says: "Click a turn from before to see all of it, with your words still beside what came of them.",
+            does: [{ click: "Write a failing test for it" }],
+            shows: "Fold this turn",
+          },
+        ],
+      },
     },
     {
       id: "receipt",
@@ -17,6 +33,21 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Each turn says what it changed, ran, asked and read, with every step in order behind a click.",
       wayIn: "Under each turn.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Under what Claude answered is what the turn changed, ran, asked and read.",
+            does: [],
+            shows: "Changed 5 files",
+          },
+          {
+            says: "All 18 steps opens every one, in the order they happened.",
+            does: [{ click: "All 18 steps" }],
+            shows: "VAT is rounded in vat.ts and again in total.ts.",
+          },
+        ],
+      },
     },
     {
       id: "message-box",
@@ -31,6 +62,27 @@ export const IN_A_SESSION: FeatureGroup = {
         "Space: Message box",
       ],
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The message box stands at the foot of the session.", does: [], shows: "Message Claude" },
+          {
+            says: "⌘L goes to it, and ↑ brings back what you sent last.",
+            does: [{ press: "⌘L ↑" }],
+            shows: "Check every place that shows money",
+          },
+          {
+            says: "Write something else instead.",
+            does: [{ write: "Does the refund email add up too?" }],
+            shows: "Does the refund email add up too?",
+          },
+          {
+            says: "↵ sends it, and Claude answers.",
+            does: [{ press: "↵" }, { happens: "Claude answers" }],
+            shows: "so its VAT adds up too.",
+          },
+        ],
+      },
     },
     {
       id: "slash-commands",
@@ -39,6 +91,27 @@ export const IN_A_SESSION: FeatureGroup = {
       wayIn: "/ at the start of the message box.",
       keys: "/",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The message box stands at the foot of the session.", does: [], shows: "Message Claude" },
+          {
+            says: "/ in it lists Claude Code’s commands and your skills.",
+            does: [{ press: "⌘L" }, { write: "/" }],
+            shows: "Sum up the conversation to free context",
+          },
+          {
+            says: "Go on typing to find one. A few of its letters are enough.",
+            does: [{ write: "/rn" }],
+            shows: { picked: "/release-notes" },
+          },
+          {
+            says: "Tab writes it in the box. Add what it needs, and ↵ sends it.",
+            does: [{ press: "Tab" }, { write: "/release-notes 2.4" }],
+            shows: "/release-notes 2.4",
+          },
+        ],
+      },
     },
     {
       id: "shell-command",
@@ -47,6 +120,22 @@ export const IN_A_SESSION: FeatureGroup = {
       wayIn: "! and the command, in the message box.",
       keys: "!",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The message box stands at the foot of the session.", does: [], shows: "Message Claude" },
+          {
+            says: "Start with ! and it turns into your own shell.",
+            does: [{ press: "⌘L" }, { write: "! git status --short" }],
+            shows: "Shell mode.",
+          },
+          {
+            says: "↵ runs it in the session’s folder. What it printed stands under your words, and Claude can read it.",
+            does: [{ press: "↵" }, { happens: "The command has run" }],
+            shows: "M src/cart/total.ts",
+          },
+        ],
+      },
     },
     {
       id: "attach-files",
@@ -54,6 +143,26 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "A file goes to Claude by its path, as a chip in the message box that you can take off again.",
       wayIn: "Attach files under the message box, or drop or paste a file on it.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Attach files stands under the message box. You can also drop or paste a file on it.",
+            does: [],
+            shows: "Attach files",
+          },
+          {
+            says: "In your app it opens the file picker. Here it answers with orders.csv, which waits as a chip.",
+            does: [{ happens: "The file picker answers" }],
+            shows: "orders.csv",
+          },
+          {
+            says: "Write what it is for. Claude gets the file’s path with your message.",
+            does: [{ press: "⌘L" }, { write: "Check these orders too." }],
+            shows: "Check these orders too.",
+          },
+        ],
+      },
     },
     {
       id: "draw-on-an-image",
@@ -62,6 +171,36 @@ export const IN_A_SESSION: FeatureGroup = {
       wayIn: "Paste an image in the message box and click it.",
       keys: "⌘V · P pen · A arrow · ⌘↵ done",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "You have a picture to show Claude. Here it is a made-up receipt.",
+            does: [],
+            shows: "Message Claude",
+          },
+          {
+            says: "⌘V puts it in the message box. Click it, and it opens to draw on.",
+            does: [{ press: "⌘L" }, { happens: "You paste a picture" }, { click: "View Pasted image 1" }],
+            shows: "Pen",
+          },
+          {
+            says: "A picks the arrow. Draw one to what you mean.",
+            does: [{ press: "A" }, { happens: "You draw an arrow" }],
+            shows: { picked: "Arrow" },
+          },
+          {
+            says: "⌘↵ puts the drawn picture in the message, for Claude to see.",
+            does: [{ press: "⌘↵" }],
+            shows: { gone: "Pen" },
+          },
+          {
+            says: "Write what you mean by it, and both go to Claude.",
+            does: [{ press: "⌘L" }, { write: "This total is one öre too high." }],
+            shows: "This total is one öre too high.",
+          },
+        ],
+      },
     },
     {
       id: "queue-a-message",
@@ -69,6 +208,22 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "What you send while Claude works waits over the message box. Send now puts it in the running turn, Delete drops it.",
       wayIn: "Send a message during a turn.",
       place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          { says: "Claude is at work in this session.", does: [], shows: "Working" },
+          {
+            says: "What you send now waits over the message box, until Claude is done.",
+            does: [{ press: "⌘L" }, { write: "Keep the refund test as it is." }, { press: "↵" }],
+            shows: "Queued, goes in when Claude finishes",
+          },
+          {
+            says: "Send now puts it in the running turn, and Claude takes it in.",
+            does: [{ click: "Send now" }, { happens: "Claude reads it" }],
+            shows: "add one for discounts beside it.",
+          },
+        ],
+      },
     },
     {
       id: "stop-claude",
@@ -78,6 +233,17 @@ export const IN_A_SESSION: FeatureGroup = {
       keys: "⌘.",
       shortcuts: ["Session: Stop Claude"],
       place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          { says: "Claude is at work. Stop stands under your words.", does: [], shows: "Working" },
+          {
+            says: "⌘. ends the turn. What Claude did so far stays.",
+            does: [{ press: "⌘." }, { happens: "The turn ends" }],
+            shows: "You stopped",
+          },
+        ],
+      },
     },
     {
       id: "rewind",
@@ -85,6 +251,22 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it.",
       wayIn: "Point at one of your messages, or right-click it.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The last message asked for a lot at once.", does: [], shows: "The order total is now rounded once" },
+          {
+            says: "Point at it, and Rewind to here and Copy show under it.",
+            does: [{ point: "1 more paragraph" }],
+            shows: "Rewind to here",
+          },
+          {
+            says: "Rewind takes it and Claude’s answer out. Your words are back in the message box, to change and send.",
+            does: [{ click: "Rewind to here" }, { happens: "The session goes back" }],
+            shows: "Check every place that shows money",
+          },
+        ],
+      },
     },
     {
       id: "note-on-text",
@@ -98,13 +280,54 @@ export const IN_A_SESSION: FeatureGroup = {
         "Session: Send the note now, by itself",
       ],
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Claude is done, and you have something to say about a part of the answer.",
+            does: [],
+            shows: "Stripe amounts are untouched.",
+          },
+          {
+            says: "Select it, and Q opens a note on it.",
+            does: [{ select: "Stripe amounts are untouched." }, { press: "Q" }],
+            shows: "Cancel",
+          },
+          {
+            says: "Write what you think, and ↵ adds it to your next message, with what it is about.",
+            does: [{ write: "Add a test that keeps them so." }, { press: "↵" }],
+            shows: "Add a test that keeps them so.",
+          },
+        ],
+      },
     },
     {
       id: "folded-turns",
       name: "Folded older turns",
       does: "An older turn is one line that says how it went. Jump to latest brings you back to the newest.",
-      wayIn: "Click a folded turn; Jump to latest shows over the message box once you scroll up.",
+      wayIn: "Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read.",
       place: "session",
+      demonstration: {
+        from: "a day of turns",
+        steps: [
+          {
+            says: "Each older turn is one line, with how it went.",
+            does: [],
+            shows: "The new test fails on order 10482",
+          },
+          {
+            says: "Click one to open it, and again to fold it.",
+            does: [{ click: "Type the money amounts" }],
+            shows: "Fold this turn",
+          },
+          {
+            says: "Claude is done meanwhile, and you stay where you are.",
+            does: [{ happens: "The turn ends" }],
+            shows: "Jump to latest",
+          },
+          { says: "Jump to latest goes to the new answer.", does: [{ click: "Jump to latest" }], shows: "/ commands" },
+        ],
+      },
     },
     {
       id: "waiting-band",
@@ -112,6 +335,22 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll.",
       wayIn: "Shows by itself when Claude asks.",
       place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          { says: "Claude is at work in this session.", does: [], shows: "Working" },
+          {
+            says: "It asks to push. The question stands over the message box, wherever you scroll.",
+            does: [{ happens: "Claude asks" }],
+            shows: "git push -u origin cart-rounding",
+          },
+          {
+            says: "Allow it, and Claude goes on.",
+            does: [{ click: "Allow" }, { happens: "Claude goes on" }],
+            shows: "The branch is pushed.",
+          },
+        ],
+      },
     },
     {
       id: "model-effort-mode",
@@ -119,6 +358,26 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Change them for this session only. Reset to my settings takes them back.",
       wayIn: "The session menu, at the right end of the status bar.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "The right end of the status bar says which model the session runs, and opens its menu.",
+            does: [{ click: "Model, effort and mode" }],
+            shows: "This session",
+          },
+          {
+            says: "Pick Sonnet 5 for this session only.",
+            does: [{ click: "Sonnet 5" }, { happens: "The session takes the model" }],
+            shows: "Sonnet 5 · high",
+          },
+          {
+            says: "Accept edits lets Claude change files without asking. The status bar says so.",
+            does: [{ click: "Accept edits" }, { happens: "The session takes the mode" }],
+            shows: "Sonnet 5 · high · Accept edits",
+          },
+        ],
+      },
     },
     {
       id: "compact-context",
@@ -126,6 +385,21 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Has Claude Code sum up the conversation, so there is room to go on.",
       wayIn: "The session menu.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "The conversation fills 21% of what Claude can keep in mind.",
+            does: [{ click: "Model, effort and mode" }],
+            shows: "Compact context",
+          },
+          {
+            says: "Compact context has Claude Code sum it up. Now it fills 2%.",
+            does: [{ click: "Compact context" }, { happens: "Claude Code sums it up" }],
+            shows: "24k · 2%",
+          },
+        ],
+      },
     },
     {
       id: "rename-done-archive",
@@ -142,6 +416,32 @@ export const IN_A_SESSION: FeatureGroup = {
         "Session: Keep the session, when Archive asks",
       ],
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The session is called Cart total rounding.", does: [], shows: "Cart total rounding" },
+          {
+            says: "⌘R opens a box for a name of your own.",
+            does: [{ press: "⌘R" }],
+            shows: "Rename the session",
+          },
+          {
+            says: "Write one, and ↵ gives it to the session.",
+            does: [{ write: "VAT that adds up" }, { press: "↵" }],
+            shows: "VAT that adds up",
+          },
+          {
+            says: "⌘D marks it done. Its row says so, and whether tests ran.",
+            does: [{ press: "⌘D" }],
+            shows: "tests ran after the last edit",
+          },
+          {
+            says: "⌘⌫ takes it out of the sidebar. History can reopen it.",
+            does: [{ press: "⌘⌫" }],
+            shows: "Archived VAT that adds up.",
+          },
+        ],
+      },
     },
     {
       id: "back-to-cli",
@@ -151,6 +451,21 @@ export const IN_A_SESSION: FeatureGroup = {
       keys: "⇧⌘E",
       shortcuts: ["Session: Go on with the session in a terminal"],
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "You want to go on with this session in a terminal.",
+            does: [],
+            shows: "The order total is now rounded once",
+          },
+          {
+            says: "⇧⌘E copies the command for that and archives the session here. The example leaves your clipboard alone.",
+            does: [{ press: "⇧⌘E" }],
+            shows: "Paste it in a terminal to go on there.",
+          },
+        ],
+      },
     },
     {
       id: "context-meter",
@@ -158,6 +473,21 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Says how full the conversation is, with a mark where Claude Code compacts by itself.",
       wayIn: "The session menu's button at the status bar; in a plan's session also the strip on top.",
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Context on top says how full the conversation is. The mark is where Claude Code compacts by itself.",
+            does: [],
+            shows: "210k · 21%",
+          },
+          {
+            says: "Claude read a lot, and now it is nearly there.",
+            does: [{ happens: "Claude reads a lot" }],
+            shows: "780k · 78%",
+          },
+        ],
+      },
     },
     {
       id: "subagents",
@@ -171,6 +501,22 @@ export const IN_A_SESSION: FeatureGroup = {
         "Space: Subagents",
       ],
       place: "session",
+      demonstration: {
+        from: "two subagents",
+        steps: [
+          { says: "Claude has two subagents at work beside it.", does: [], shows: "1 more subagent running" },
+          {
+            says: "⇧⌘A lists them, with each step they take.",
+            does: [{ press: "⇧⌘A" }],
+            shows: "Refunds read the lines from the order",
+          },
+          {
+            says: "Stop ends this one. Claude and the other one go on.",
+            does: [{ click: "Stop", in: "Explore · Check that" }, { happens: "It has stopped" }],
+            shows: "Stopped",
+          },
+        ],
+      },
     },
     {
       id: "tests-after-the-last-edit",
@@ -178,6 +524,17 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself.",
       wayIn: "The session's row in the sidebar.",
       place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          { says: "Claude is at work in Cart total rounding.", does: [], shows: "Working" },
+          {
+            says: "The session is done. Its row says that tests ran after the last edit, and that 61 passed.",
+            does: [{ happens: "The session is done" }],
+            shows: "tests ran after the last edit, 61 passed",
+          },
+        ],
+      },
     },
     {
       id: "marks-itself-done",
@@ -185,6 +542,17 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done.",
       wayIn: "Happens by itself.",
       place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          { says: "Claude is on the last part of Cart total rounding.", does: [], shows: "Working" },
+          {
+            says: "Claude says all is finished, and nothing is left to commit or push. The row says Done by itself.",
+            does: [{ happens: "The session is done" }],
+            shows: "Done · now",
+          },
+        ],
+      },
     },
     {
       id: "a-turn-that-broke",
@@ -194,6 +562,26 @@ export const IN_A_SESSION: FeatureGroup = {
       keys: "R starts it again",
       shortcuts: ["Session: Start a session that stopped again"],
       place: "session",
+      demonstration: {
+        from: "an error ended the turn",
+        steps: [
+          {
+            says: "An error ended Claude’s turn. The band says what happened and what you can do.",
+            does: [],
+            shows: "or rewind and ask again.",
+          },
+          {
+            says: "This time Claude Code itself ended, so the whole session stopped.",
+            does: [{ happens: "Claude Code ends" }],
+            shows: "Claude Code ran out of memory.",
+          },
+          {
+            says: "R starts the session again, with the conversation as it was.",
+            does: [{ press: "R" }],
+            shows: "or rewind and ask again.",
+          },
+        ],
+      },
     },
     {
       id: "code-blocks",
@@ -206,6 +594,26 @@ export const IN_A_SESSION: FeatureGroup = {
         "Everywhere: Open the code block the focus is in, large",
       ],
       place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Claude’s code has Copy, Wrap and Open on its head.",
+            does: [],
+            shows: "export function splitVat(vat: Ore, lines: Line[]) {",
+          },
+          {
+            says: "Wrap breaks its long lines, so you needn’t scroll sideways.",
+            does: [{ click: "Wrap", in: "ts, 8 lines" }],
+            shows: { picked: "Wrap" },
+          },
+          {
+            says: "Open shows it large. Esc closes it.",
+            does: [{ click: "Open", in: "ts, 8 lines" }],
+            shows: "CloseEsc",
+          },
+        ],
+      },
     },
   ],
 };

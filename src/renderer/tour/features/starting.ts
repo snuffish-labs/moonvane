@@ -2,6 +2,7 @@ import type { FeatureGroup } from "./feature.js";
 
 export const STARTING: FeatureGroup = {
   name: "Starting a session",
+  starts: async () => (await import("../../example/starts/starting.js")).starts,
   features: [
     {
       id: "new-session",
@@ -19,6 +20,31 @@ export const STARTING: FeatureGroup = {
       line: ["new", "home"],
       views: ["home"],
       place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "You are in a session. New session stands on top of the sidebar.",
+            does: [{ press: "⌘3" }],
+            shows: "Take the docs screenshots again",
+          },
+          {
+            says: "⌘N opens it. The folder, the mode, the model and where it runs stand under the message box.",
+            does: [{ press: "⌘N" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "Write what the session should do.",
+            does: [{ write: "Add a dark mode switch to Settings" }],
+            shows: "Add a dark mode switch to Settings",
+          },
+          {
+            says: "↵ starts it. The session gets a row in the sidebar, and Claude begins.",
+            does: [{ press: "↵" }, { happens: "Claude gets to work" }],
+            shows: "The theme is read in one place",
+          },
+        ],
+      },
     },
     {
       id: "pick-a-folder",
@@ -28,6 +54,26 @@ export const STARTING: FeatureGroup = {
       keys: "⌘O, then 1–4",
       shortcuts: ["Everywhere: Pick or choose a folder, on home"],
       place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "New session starts in shop-web, the folder you worked in last.",
+            does: [{ press: "⌘N" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "⌘O opens the folders Claude Code worked in.",
+            does: [{ press: "⌘O" }],
+            shows: "Choose another folder…",
+          },
+          {
+            says: "3 picks the third one. The session will start there.",
+            does: [{ press: "3" }],
+            shows: "What’s next in docs-site?",
+          },
+        ],
+      },
     },
     {
       id: "resume-a-cli-session",
@@ -38,6 +84,31 @@ export const STARTING: FeatureGroup = {
       needs: "A session from the CLI.",
       shortcuts: ["Everywhere: Resume a CLI session, on home"],
       place: "home",
+      demonstration: {
+        from: "a session from a terminal",
+        steps: [
+          {
+            says: "⌘N opens New session.",
+            does: [{ press: "⌘N" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "⌘O opens the folder’s menu, which has Resume a CLI session.",
+            does: [{ press: "⌘O" }],
+            shows: "Resume a CLI session…",
+          },
+          {
+            says: "⇧⌘O opens History, with every session Claude Code knows. The newest one ran in a terminal.",
+            does: [{ press: "⇧⌘O" }],
+            shows: "Speed up the product search",
+          },
+          {
+            says: "↵ goes on with it here, with all that was said.",
+            does: [{ press: "↵" }],
+            shows: "Every key you press reads all products again.",
+          },
+        ],
+      },
     },
     {
       id: "start-in-the-same-folder",
@@ -48,6 +119,21 @@ export const STARTING: FeatureGroup = {
       needs: "A session.",
       shortcuts: ["Everywhere: Start a session in the shown session's folder"],
       place: "session",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "You are looking at a session in docs-site.",
+            does: [{ press: "⌘3" }],
+            shows: "Take the docs screenshots again",
+          },
+          {
+            says: "⌥⌘N opens New session with that folder picked.",
+            does: [{ press: "⌥⌘N" }],
+            shows: "What’s next in docs-site?",
+          },
+        ],
+      },
     },
     {
       id: "new-worktree",
@@ -58,6 +144,26 @@ export const STARTING: FeatureGroup = {
       needs: "A git repository.",
       shortcuts: ["Everywhere: Pick New worktree on home, or take it off"],
       place: "home",
+      demonstration: {
+        from: "a folder in git",
+        steps: [
+          {
+            says: "Refund emails is at work in shop-web, so New session suggests a new worktree.",
+            does: [{ press: "⌘N" }],
+            shows: "A new worktree keeps the two apart.",
+          },
+          {
+            says: "⌘T picks it. You read what the worktree won’t have, such as the files not committed.",
+            does: [{ press: "⌘T" }],
+            shows: "Not in the worktree:",
+          },
+          {
+            says: "Write what to do, and ↵ starts it. The session has a branch of its own, named after your message.",
+            does: [{ write: "Round the order total once" }, { press: "↵" }, { happens: "Claude gets to work" }],
+            shows: "shop-web @ round-the-order-total-once",
+          },
+        ],
+      },
     },
     {
       id: "always-a-new-worktree",
@@ -66,6 +172,31 @@ export const STARTING: FeatureGroup = {
       wayIn: "Settings › Projects.",
       needs: "A git repository.",
       place: "settings:projects",
+      demonstration: {
+        from: "two projects",
+        steps: [
+          {
+            says: "Projects in Settings lists the folders Claude Code worked in.",
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Projects" }],
+            shows: "The folders Claude Code worked in.",
+          },
+          {
+            says: "Change opens what a project sets for itself.",
+            does: [{ click: "Change shop-web" }],
+            shows: "Always start in a new worktree",
+          },
+          {
+            says: "Switch it on for shop-web.",
+            does: [{ click: "Always start in a new worktree" }],
+            shows: { picked: "Always start in a new worktree" },
+          },
+          {
+            says: "New session now has New worktree picked in shop-web.",
+            does: [{ press: "⌘N" }],
+            shows: "On a new branch named after your message.",
+          },
+        ],
+      },
     },
     {
       id: "start-from-a-work-item",
@@ -78,6 +209,21 @@ export const STARTING: FeatureGroup = {
         "DevOps: Start a session from the work item, fix its failed build, or go to the session that is open",
       ],
       place: "devops",
+      demonstration: {
+        from: "a work item",
+        steps: [
+          {
+            says: "DevOps lists the work items that are yours.",
+            does: [{ press: "⇧⌘D" }],
+            shows: "Retry declined card payments",
+          },
+          {
+            says: "S on one opens New session with its task filled in, and lists what Claude gets to read.",
+            does: [{ press: "S" }],
+            shows: "Claude reads these.",
+          },
+        ],
+      },
     },
     {
       id: "fix-a-failed-build",
@@ -87,6 +233,21 @@ export const STARTING: FeatureGroup = {
       keys: "⌘↵ on the card · S on the row",
       needs: "An Azure DevOps sign-in.",
       place: "devops",
+      demonstration: {
+        from: "a failed build",
+        steps: [
+          {
+            says: "A build on your branch failed. Claude read its log and says why.",
+            does: [{ press: "⌘0" }],
+            shows: "a test found card digits in the log",
+          },
+          {
+            says: "⌘↵ starts a session in the branch’s repository, told of the cause, the log and the branch.",
+            does: [{ press: "⌘↵" }, { happens: "Claude gets to work" }],
+            shows: "mask it there too",
+          },
+        ],
+      },
     },
     {
       id: "continue-the-last-session",
@@ -95,6 +256,21 @@ export const STARTING: FeatureGroup = {
       wayIn: "Continue, under the message box on New session.",
       needs: "An earlier session in the folder.",
       place: "home",
+      demonstration: {
+        from: "an earlier session",
+        steps: [
+          {
+            says: "Under the message box is the folder’s last session, and how it ended.",
+            does: [{ press: "⌘N" }],
+            shows: "Continue",
+          },
+          {
+            says: "Continue goes on with it, with all that was said.",
+            does: [{ click: "Continue Cart total rounding" }],
+            shows: "The receipt lines always add up to it.",
+          },
+        ],
+      },
     },
     {
       id: "review-before-you-start",
@@ -103,6 +279,21 @@ export const STARTING: FeatureGroup = {
       wayIn: "Review, under the message box on New session.",
       needs: "A git repository with files not committed.",
       place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "shop-web has four files that aren’t committed.",
+            does: [{ press: "⌘N" }],
+            shows: "4 files not committed",
+          },
+          {
+            says: "Review opens their changes, in a session of its own.",
+            does: [{ click: "Review the files not committed" }],
+            shows: "0 of 4 viewed",
+          },
+        ],
+      },
     },
     {
       id: "starters",
@@ -110,6 +301,21 @@ export const STARTING: FeatureGroup = {
       does: "Three suggestions that fill the message box, for you to change and send.",
       wayIn: "The three buttons under an empty message box.",
       place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "Three starters stand under the empty message box.",
+            does: [{ press: "⌘N" }],
+            shows: "Help me debug",
+          },
+          {
+            says: "One fills the message box. Finish the sentence and send it.",
+            does: [{ click: "Help me debug" }, { write: "Help me trace why the cart is empty after a sign-in" }],
+            shows: "Help me trace why the cart is empty after a sign-in",
+          },
+        ],
+      },
     },
     {
       id: "drop-a-folder",
@@ -117,6 +323,21 @@ export const STARTING: FeatureGroup = {
       does: "New session opens with the folder you dropped.",
       wayIn: "Drag a folder from your file manager onto the window or the sidebar.",
       place: "home",
+      demonstration: {
+        from: "a folder is dropped",
+        steps: [
+          {
+            says: "You are in a session, and drag a folder over the window from your file manager.",
+            does: [{ press: "⌘3" }, { happens: "A folder is dragged over the window" }],
+            shows: "Drop folder to start a new session",
+          },
+          {
+            says: "Let go, and New session opens with it.",
+            does: [{ happens: "It is dropped" }],
+            shows: "What’s next in docs-site?",
+          },
+        ],
+      },
     },
     {
       id: "trust-a-folder",
@@ -126,6 +347,21 @@ export const STARTING: FeatureGroup = {
       keys: "⌘↵ trusts and loads",
       needs: "A folder with Claude Code settings.",
       place: "session",
+      demonstration: {
+        from: "a folder with settings",
+        steps: [
+          {
+            says: "The first session in shop-web asks before it loads the folder’s own hooks and MCP servers.",
+            does: [],
+            shows: "Load this folder's settings?",
+          },
+          {
+            says: "Trust and load loads them, and the session starts.",
+            does: [{ click: "Trust and load" }, { happens: "The session starts" }],
+            shows: "/ commands",
+          },
+        ],
+      },
     },
     {
       id: "setup-checks",
@@ -133,6 +369,17 @@ export const STARTING: FeatureGroup = {
       does: "Says whether Claude Code is found and signed in, whether sessions can start and whether alerts reach you.",
       wayIn: "The foot of the sidebar, while New session shows.",
       place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          { says: "You are in a session.", does: [{ press: "⌘3" }], shows: "Take the docs screenshots again" },
+          {
+            says: "On New session the sidebar’s foot says whether all is set up. Here all but one thing is.",
+            does: [{ press: "⌘N" }],
+            shows: "Claude Code found, signed in",
+          },
+        ],
+      },
     },
   ],
 };

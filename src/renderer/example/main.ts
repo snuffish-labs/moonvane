@@ -74,6 +74,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     fn({ ...vim, keys });
     return () => undefined;
   };
+  start.answers?.(window.moonvane);
   let failed: string | null = null;
   // The app has main log a view it couldn't draw. An example has no log, and when it is the whole window, nothing shows.
   window.moonvane.viewFailed = async (view, text) => {

@@ -13,6 +13,11 @@ import { windowReady } from "./window-ready.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots", "demonstrations");
+const COMPUTERS = {
+  Mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  Linux: "Mozilla/5.0 (X11; Linux x86_64)",
+};
+
 /**
  * Plays every demonstration of a group to its last step, in the example as the Tour frames it. Each step fails when what
  * it says must show doesn't, so a key that was rebound or a button that was renamed fails here, by the feature. Every
@@ -46,10 +51,14 @@ export function playsAll(group: FeatureGroup): void {
   const demonstrated = group.features.flatMap(({ id, demonstration }) =>
     demonstration ? [{ id, steps: demonstration.steps.length }] : [],
   );
-  it.concurrent.for(demonstrated)("$id", async ({ id, steps }, { expect }) => {
+  // The keys are written and pressed in another way off a Mac.
+  const played = Object.entries(COMPUTERS).flatMap(([on, userAgent]) =>
+    demonstrated.map((one) => ({ ...one, on, userAgent })),
+  );
+  it.for(played)("$id, on $on", async ({ id, steps, on, userAgent }, { expect }) => {
     const page = await browser.newPage({
       ...{ viewport: { width: 1200, height: 760 }, colorScheme: "dark", reducedMotion: "reduce" },
-      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      userAgent,
     });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
@@ -83,12 +92,12 @@ export function playsAll(group: FeatureGroup): void {
       await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
       const said = (await answers()).at(-1);
       const failed = (said as { type?: string }).type !== "there";
-      if (failed) await page.screenshot({ path: resolve(shots, `${id}-${step}-failed.png`) });
+      if (failed) await page.screenshot({ path: resolve(shots, `${id}-${step}-failed-on-${on}.png`) });
       expect(said).toEqual({ type: "there", feature: id, step });
     }
     // It never had the keyboard, as in the Tour. A picture counts as the user being in every frame, so it comes last.
     expect(await page.evaluate("document.activeElement.id")).not.toBe("example");
-    await page.screenshot({ path: resolve(shots, `${id}.png`) });
+    if (on === "Mac") await page.screenshot({ path: resolve(shots, `${id}.png`) });
     expect(errors).toEqual([]);
     await page.close();
   });

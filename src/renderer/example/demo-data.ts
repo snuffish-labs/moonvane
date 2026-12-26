@@ -65,7 +65,8 @@ export const hello = (cwd: string, task: string, tokens: number, busy = true) =>
   },
 });
 
-const SWITCH = `surface "switch" title="Where the switch goes" slot=stage wait=true {
+/** What Claude wrote to ask where the switch goes. */
+export const SWITCH = `surface "switch" title="Where the switch goes" slot=stage wait=true {
   recommend "appearance" confidence=medium why="It sits with the other theme choices." cost="One more click than the title bar"
   options layout=columns {
     option "appearance" title="In Appearance" recommended=true pros=["Found where people look for it"] cons=["Only in Settings"] {

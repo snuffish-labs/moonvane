@@ -1974,16 +1974,16 @@ is last.
 - ✓ **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
   ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
 
-- **TR8.** Demonstrations of starting a session and working in one
+- ✓ **TR8.** Demonstrations of starting a session and working in one
   ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
 
-- **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
+- ✓ **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
   ([#1759](https://github.com/snuffish-labs/moonvane/issues/1759)).
 
-- **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
+- ✓ **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
   ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
 
-- **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
+- ✓ **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
   ([#1761](https://github.com/snuffish-labs/moonvane/issues/1761)).
 
 - **TR12.** Demonstrations of pull requests

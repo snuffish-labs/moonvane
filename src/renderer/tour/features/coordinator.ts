@@ -2,6 +2,7 @@ import type { FeatureGroup } from "./feature.js";
 
 export const COORDINATOR: FeatureGroup = {
   name: "Coordinator",
+  starts: async () => (await import("../../example/starts/coordinator.js")).starts,
   features: [
     {
       id: "coordinate",
@@ -10,6 +11,38 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Where it runs on New session, then Coordinate (2).",
       needs: "A git repository.",
       place: "home",
+      demonstration: {
+        from: "no coordinator yet",
+        steps: [
+          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
+          {
+            says: "⌘O picks the folder: shop-web.",
+            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            shows: "What’s next in shop-web?",
+          },
+          {
+            says: "Where it runs is a menu. Coordinate starts a session that splits up the work.",
+            does: [{ click: "Where it runs" }],
+            shows: "a coordinator splits up the work",
+          },
+          {
+            says: "Pick it, and say what you want done.",
+            does: [
+              { click: "Coordinate" },
+              {
+                write:
+                  "Do #4211, #4215 and #4220 from the sprint. #4211 goes first if two collide. A new lockfile is fine.",
+              },
+            ],
+            shows: "Do #4211, #4215 and #4220 from the sprint.",
+          },
+          {
+            says: "↵ sends it. The coordinator answers with the sessions it would start.",
+            does: [{ press: "↵" }, { happens: "The coordinator proposes" }],
+            shows: "Start 3 sessions?",
+          },
+        ],
+      },
     },
     {
       id: "its-proposal",
@@ -23,6 +56,34 @@ export const COORDINATOR: FeatureGroup = {
         "Coordinator: Start the sessions a coordinator proposes",
       ],
       place: "home",
+      demonstration: {
+        from: "it proposes three",
+        steps: [
+          {
+            says: "The coordinator proposes three sessions, each with a brief, what it owns and a branch.",
+            does: [],
+            shows: "Start 3 sessions?",
+          },
+          {
+            says: "E opens the briefs, to change what a session is told.",
+            does: [{ press: "E" }],
+            shows: "Done editing",
+          },
+          {
+            says: "Write in one, and Esc is done with it.",
+            does: [
+              { write: "Fix the date filter on the report list, with a test for the last day of a month." },
+              { press: "Esc" },
+            ],
+            shows: "with a test for the last day of a month.",
+          },
+          {
+            says: "⌘↵ starts them. Nothing had started before that.",
+            does: [{ press: "⌘↵" }, { happens: "They start" }],
+            shows: "3 sessions · 3 working",
+          },
+        ],
+      },
     },
     {
       id: "its-sessions",
@@ -31,6 +92,26 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Indented under the coordinator's row in the sidebar.",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "three at work",
+        steps: [
+          {
+            says: "Its sessions stand under it in the sidebar, each with what it does now.",
+            does: [],
+            shows: "3 sessions · 3 working",
+          },
+          {
+            says: "Click one to open it. It starts with the brief the coordinator gave it, in a worktree of its own.",
+            does: [{ click: "#4211 Date filter" }],
+            shows: "Coordinator · brief",
+          },
+          {
+            says: "When it is done, it reports to the coordinator what it did and what it learned.",
+            does: [{ happens: "#4211 is done" }],
+            shows: "Report to the coordinator.",
+          },
+        ],
+      },
     },
     {
       id: "its-overview",
@@ -39,6 +120,26 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Beside the coordinator's conversation.",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "three at work",
+        steps: [
+          {
+            says: "Overview stands beside the conversation. MoonVane makes it from the sessions’ rows, so it costs no tokens.",
+            does: [],
+            shows: "Working · 3",
+          },
+          {
+            says: "#4211 asks you something, so it moves to Needs you, over the ones that work.",
+            does: [{ happens: "#4211 asks" }],
+            shows: "Needs you · 1",
+          },
+          {
+            says: "Click a session there to open it.",
+            does: [{ click: "#4211 Date filter", in: "Overview" }],
+            shows: "A filter that ends on the 31st shows reports from the 31st.",
+          },
+        ],
+      },
     },
     {
       id: "wakes",
@@ -47,6 +148,27 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "“MoonVane woke it” in its conversation; click for all it was told.",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "three at work",
+        steps: [
+          { says: "The coordinator sleeps while its sessions work.", does: [], shows: "until something happens" },
+          {
+            says: "#4211 puts up a question. The coordinator still sleeps, for up to a minute.",
+            does: [{ happens: "#4211 asks" }],
+            shows: "Needs you · 1",
+          },
+          {
+            says: "Then MoonVane wakes it. It says how things stand, and sleeps again.",
+            does: [{ happens: "A minute has gone" }],
+            shows: "#4211 waits for your answer. The other two are working.",
+          },
+          {
+            says: "Click what woke it for all it was told.",
+            does: [{ click: "09:30" }],
+            shows: "put up a question card for the person",
+          },
+        ],
+      },
     },
     {
       id: "take-back",
@@ -62,6 +184,26 @@ export const COORDINATOR: FeatureGroup = {
         "Coordinator: Don't take it back, when Take back asks",
       ],
       place: "home",
+      demonstration: {
+        from: "it decided two things",
+        steps: [
+          {
+            says: "The coordinator told two sessions something on your word. Each line says which word.",
+            does: [],
+            shows: "Decided without you · 2",
+          },
+          {
+            says: "U takes back the newest. That session is told to do nothing more on it, and your word no longer counts.",
+            does: [{ press: "U" }],
+            shows: "was told the message no longer stands and to wait for you.",
+          },
+          {
+            says: "↵ opens that session. What it had done already is still there, for you to keep or revert.",
+            does: [{ press: "↵" }],
+            shows: "Coordinator · taken back at 12:12",
+          },
+        ],
+      },
     },
     {
       id: "rules",
@@ -72,6 +214,26 @@ export const COORDINATOR: FeatureGroup = {
       needs: "A coordinator.",
       shortcuts: ["Coordinator: Add a standing rule, on a coordinator's Rules"],
       place: "home",
+      demonstration: {
+        from: "it has rules",
+        steps: [
+          {
+            says: "The Rules tab says what the coordinator may settle without you, and what stays yours whatever the rules.",
+            does: [{ click: "Rules" }],
+            shows: "Push, merge, and anything sent to Azure DevOps or GitHub",
+          },
+          {
+            says: "A adds a standing rule, which stays until you remove it.",
+            does: [{ press: "A" }],
+            shows: "What it may do without asking, in one line",
+          },
+          {
+            says: "Write it in one line, and ↵ saves it.",
+            does: [{ write: "Fix a lint error a session leaves" }, { press: "↵" }],
+            shows: "Fix a lint error a session leaves",
+          },
+        ],
+      },
     },
     {
       id: "reply-to-a-session",
@@ -85,6 +247,36 @@ export const COORDINATOR: FeatureGroup = {
         "Coordinator: Make a standing rule of a session's question, under a coordinator's turn",
       ],
       place: "home",
+      demonstration: {
+        from: "one asks what no rule covers",
+        steps: [
+          {
+            says: "#4215 asked for a new dependency. Nothing you said covers that, so the coordinator leaves it to you.",
+            does: [],
+            shows: "#4215 asks something I may not answer.",
+          },
+          {
+            says: "⇧R makes a rule of it, for the next time. It starts from a draft.",
+            does: [{ press: "⇧R" }],
+            shows: "draft, from #4215's question at 12:40",
+          },
+          {
+            says: "Save it, and go back to the conversation.",
+            does: [{ click: "Save rule" }, { click: "Conversation" }],
+            shows: "It covers the next time, not this one.",
+          },
+          {
+            says: "Reply to #4215 opens it, to answer this one yourself.",
+            does: [{ click: "Reply to #4215" }],
+            shows: "The export builds its rows now, but nothing writes the file.",
+          },
+          {
+            says: "Write your answer and send it. The session goes on.",
+            does: [{ write: "Yes, add it. Pin the version." }, { press: "↵" }, { happens: "#4215 goes on" }],
+            shows: "pinned to one version.",
+          },
+        ],
+      },
     },
     {
       id: "coordinator-notes",
@@ -98,6 +290,30 @@ export const COORDINATOR: FeatureGroup = {
         "Coordinator: Write a note, on a coordinator's Notes",
       ],
       place: "home",
+      demonstration: {
+        from: "it has notes",
+        steps: [
+          {
+            says: "The Notes tab holds what its sessions learned. Each new session reads the list of subjects first.",
+            does: [{ click: "Notes" }],
+            shows: "The install fails on the old lockfile after the upgrade.",
+          },
+          {
+            says: "N writes one of your own, with a subject.",
+            does: [{ press: "N" }, { write: "Reports" }],
+            shows: "What a later session should know, in one line",
+          },
+          {
+            says: "Write what a later session should know, and ↵ saves it.",
+            does: [
+              { click: "Note" },
+              { write: "The report list has 40,000 rows in production. Test with many." },
+              { press: "↵" },
+            ],
+            shows: "from you",
+          },
+        ],
+      },
     },
     {
       id: "landing",
@@ -112,6 +328,26 @@ export const COORDINATOR: FeatureGroup = {
         "Coordinator: Commit what a session left uncommitted, on a coordinator's Landing",
       ],
       place: "home",
+      demonstration: {
+        from: "all four are done",
+        steps: [
+          {
+            says: "All four sessions are done, and nothing is pushed.",
+            does: [],
+            shows: "All four are done and checked. Nothing is pushed.",
+          },
+          {
+            says: "⌘↵ opens Landing: the order to push them in, and why each stands where it does.",
+            does: [{ press: "⌘↵" }],
+            shows: "built on 2, so it goes after it",
+          },
+          {
+            says: "K moves the last one up. The build fix can go anywhere, so nothing is in its way.",
+            does: [{ press: "K" }],
+            shows: "The order to push in, your order",
+          },
+        ],
+      },
     },
     {
       id: "push-in-this-order",
@@ -122,6 +358,21 @@ export const COORDINATOR: FeatureGroup = {
       needs: "A coordinator; Azure DevOps for the pull requests.",
       shortcuts: ["Coordinator: Push a coordinator's sessions in this order, on its Landing"],
       place: "home",
+      demonstration: {
+        from: "all four are done",
+        steps: [
+          {
+            says: "Landing has the order, and every session is ready.",
+            does: [{ click: "Landing" }],
+            shows: "Pushes 4 branches",
+          },
+          {
+            says: "⌘↵ pushes each branch after the other, and opens a draft pull request for each. Here nothing leaves the example.",
+            does: [{ press: "⌘↵" }],
+            shows: "Pushed 4 branches",
+          },
+        ],
+      },
     },
     {
       id: "several-repositories",
@@ -132,6 +383,26 @@ export const COORDINATOR: FeatureGroup = {
       needs: "A coordinator.",
       shortcuts: ["Coordinator: Add a folder a coordinator works in"],
       place: "home",
+      demonstration: {
+        from: "a second folder",
+        steps: [
+          {
+            says: "The strip over the conversation says where the coordinator works: in shop-web.",
+            does: [],
+            shows: "3 worktrees",
+          },
+          {
+            says: "⇧A adds a folder. In your app this opens the folder picker. Here it answers with shop-api.",
+            does: [{ press: "⇧A" }],
+            shows: "shop-api",
+          },
+          {
+            says: "A session it starts there gets a worktree of shop-api.",
+            does: [{ happens: "It starts one there" }],
+            shows: "4 sessions · 3 working · 1 done",
+          },
+        ],
+      },
     },
     {
       id: "its-own-questions",
@@ -140,6 +411,21 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Over its message box, and a card in Needs you.",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "two would conflict",
+        steps: [
+          {
+            says: "Two sessions changed the same lines, and nothing you said tells which goes first. So the coordinator asks.",
+            does: [],
+            shows: "The coordinator has a question",
+          },
+          {
+            says: "1 picks the first answer and ⌘↵ sends it. The coordinator tells the session that gives way.",
+            does: [{ press: "1 ⌘↵" }, { happens: "It tells #4215" }],
+            shows: "Told #4215 to rebase on #4220's branch.",
+          },
+        ],
+      },
     },
     {
       id: "start-it-again",
@@ -149,6 +435,21 @@ export const COORDINATOR: FeatureGroup = {
       keys: "R",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "one has stopped",
+        steps: [
+          {
+            says: "#4215 stopped with an error. The coordinator says how far it was, and that it may not start it again.",
+            does: [],
+            shows: "no rule lets me restart a session",
+          },
+          {
+            says: "R starts it again, in its own worktree with its work still there.",
+            does: [{ press: "R" }],
+            shows: "3 sessions · 1 working · 2 done",
+          },
+        ],
+      },
     },
     {
       id: "queue-and-limits",
@@ -160,6 +461,26 @@ export const COORDINATOR: FeatureGroup = {
       shortcuts: ["Coordinator: Raise the share of the 5-hour window for today, under a coordinator's turn"],
       settings: ["coordinatorSessions", "coordinatorTurns", "coordinatorDollars", "coordinatorShare"],
       place: "settings:sessions",
+      demonstration: {
+        from: "the window is nearly used",
+        steps: [
+          {
+            says: "80% of the 5-hour window is used, so a new session waits in the queue.",
+            does: [],
+            shows: "Queued · 1",
+          },
+          {
+            says: "⇧L raises the limit for today, and the session starts.",
+            does: [{ press: "⇧L" }],
+            shows: "Raised for today.",
+          },
+          {
+            says: "Settings has the limits: how many sessions, how many turns, how many dollars and how much of the window.",
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Sessions" }],
+            shows: "No new sessions past this share of the 5-hour window",
+          },
+        ],
+      },
     },
     {
       id: "back-after-a-quit",
@@ -168,6 +489,26 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "Its first turn once MoonVane opens again.",
       needs: "A coordinator.",
       place: "home",
+      demonstration: {
+        from: "the morning after",
+        steps: [
+          {
+            says: "MoonVane was closed for the night. The coordinator says which two sessions were cut off, and that they go on.",
+            does: [],
+            shows: "Two sessions were cut mid-turn, and I sent both on.",
+          },
+          {
+            says: "Your rule “Go on after a restart” let it. Click what woke it for all it was told.",
+            does: [{ click: "08:05" }],
+            shows: "was cut off in the middle of a turn when MoonVane closed",
+          },
+          {
+            says: "That rule is one of the standing ones in Rules.",
+            does: [{ click: "Rules" }],
+            shows: "stay until you remove them",
+          },
+        ],
+      },
     },
   ],
 };
