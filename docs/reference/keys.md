@@ -107,6 +107,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments |
 | M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |
+| Esc | Go back to the work item or session whose link led here |
 
 ## Session
 

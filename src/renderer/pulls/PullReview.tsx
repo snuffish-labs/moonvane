@@ -60,6 +60,7 @@ import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js"
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
+import { KeepsReview, useLeft } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -478,9 +479,10 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setDraftError);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
-  const [replyTo, setReplyTo] = useState<number | null>(null);
+  const left = useLeft(key);
+  const [replyTo, setReplyTo] = useState(left.replyTo);
   // The reply's words, kept here so they last while its thread moves between its line and the sheet.
-  const [replyText, setReplyText] = useState("");
+  const [replyText, setReplyText] = useState(left.replyText);
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
   // What has the focus, for the keys the foot lists on Files.
@@ -1011,32 +1013,34 @@ export function PullReview({
           />
         )}
         {tab === "overview" && (
-          <OverviewTab
-            pull={pull}
-            active={active}
-            files={files}
-            viewed={viewed}
-            drafts={sendable}
-            older={drafts.length - sendable.length}
-            now={now}
-            step={step}
-            onStep={setStep}
-            lines={lines}
-            commentsOn={(path) =>
-              commentsOn(
-                path,
-                drafts.filter((d) => isOn(d, path, head)),
-              )
-            }
-            mac={mac}
-            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-            onJump={jumpToDraft}
-            readAgain={readAgain}
-            pushed={pushed}
-            onNew={openPushes}
-            onFinish={() => setPosting({ vote: null })}
-            wrap={wrap}
-          />
+          <KeepsReview of={key} is={{ replyTo, replyText }} backFrom={left.item}>
+            <OverviewTab
+              pull={pull}
+              active={active}
+              files={files}
+              viewed={viewed}
+              drafts={sendable}
+              older={drafts.length - sendable.length}
+              now={now}
+              step={step}
+              onStep={setStep}
+              lines={lines}
+              commentsOn={(path) =>
+                commentsOn(
+                  path,
+                  drafts.filter((d) => isOn(d, path, head)),
+                )
+              }
+              mac={mac}
+              onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+              onJump={jumpToDraft}
+              readAgain={readAgain}
+              pushed={pushed}
+              onNew={openPushes}
+              onFinish={() => setPosting({ vote: null })}
+              wrap={wrap}
+            />
+          </KeepsReview>
         )}
         {tab === "threads" && (
           <ThreadsTab

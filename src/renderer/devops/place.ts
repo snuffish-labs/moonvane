@@ -1,4 +1,5 @@
 import type { WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { CameFrom } from "../window/came-from.js";
 import type { Editing } from "./item/Edit.js";
 import type { Draft } from "./item/Reply.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
@@ -21,6 +22,12 @@ export const threadKey = (d: { organization: string; id: number }) => `${d.organ
 
 /** The view's tabs. */
 export type DevOpsTab = "work" | "sprint" | "threads" | "all";
+export const TAB_NAMES: Record<DevOpsTab, string> = {
+  work: "My work",
+  sprint: "Sprint",
+  threads: "Threads",
+  all: "All items",
+};
 
 /**
  * DevOps' tab and the item open over it, where you are in its sprint and in All items, and the discussion picked in
@@ -30,6 +37,13 @@ export type DevOpsAt = {
   tab: DevOpsTab;
   /** The item whose page shows in place of the list, last, after those it was opened from. */
   open: readonly OpenItem[];
+  /** The row picked in My work, and the failed build whose row is unfolded there, by key. */
+  picked: string | null;
+  unfolded: string | null;
+  /** What the first of them was opened from, when that was a pull request; null for the tab. */
+  from: CameFrom | null;
+  /** The pull request whose link on the open item gets the focus, as you came back from it. */
+  linked: number | null;
   place: Place;
   thread: string | null;
   all: AllAt;
@@ -39,6 +53,10 @@ export type DevOpsAt = {
 export const DEVOPS_START: DevOpsAt = {
   tab: "work",
   open: [],
+  picked: null,
+  unfolded: null,
+  from: null,
+  linked: null,
   place: START,
   thread: null,
   all: { words: "", order: "created", done: false, picked: null },

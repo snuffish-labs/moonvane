@@ -174,3 +174,8 @@ names its features had when the boards were drawn.
 
 `V-History` and `I-History` were drawn again from the build on 2026-12-26, at 1440×900 in both themes, after direction 1
 of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).
+
+The `LK-*` boards are direction *A · Go there, Esc comes back* of
+[the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
+([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without
+the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` a pull request picked from a work item.

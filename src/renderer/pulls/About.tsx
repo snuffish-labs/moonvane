@@ -1,8 +1,9 @@
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { Folded } from "../find/unfold.js";
+import { ItemLink } from "../linked.js";
 import { ageOf } from "../window/sessions.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
@@ -88,12 +89,23 @@ export function Description({ pull }: { pull: InboxPull }) {
   );
 }
 
+/** A work item linked to the pull request; its number alone when its title couldn't be read. */
+export function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
+  const { organization, project } = pull;
+  const at = [organization, project, "_workitems", "edit", String(item.id)].map(encodeURIComponent);
+  return (
+    <ItemLink item={{ organization, ...item }} url={`https://dev.azure.com/${at.join("/")}`} on={pull}>
+      #{item.id}
+      {item.title && ` ${item.title}`}
+    </ItemLink>
+  );
+}
+
 /** The pull request's facts in Azure DevOps: its work items, branches, age and tags. */
 export function Details({ pull, now }: { pull: InboxPull; now: number }) {
   const { about } = pull;
   const age = ageOf(Math.max(0, now - Date.parse(pull.created)));
   const items = "error" in about ? [] : about.workItems;
-  const project = `https://dev.azure.com/${encodeURIComponent(pull.organization)}/${encodeURIComponent(pull.project)}`;
   const facts: [string, ReactNode][] = [
     [
       "Branch",
@@ -104,14 +116,7 @@ export function Details({ pull, now }: { pull: InboxPull; now: number }) {
     ["Opened", age === "now" ? "just now" : `${age} ago`],
   ];
   if (items.length > 0)
-    facts.unshift([
-      "Part of",
-      items.map((item) => (
-        <a key={item.id} href={`${project}/_workitems/edit/${item.id}`} target="_blank" rel="noreferrer noopener">
-          #{item.id} {item.title}
-        </a>
-      )),
-    ]);
+    facts.unshift(["Part of", items.map((item) => <WorkItemLink key={item.id} pull={pull} item={item} />)]);
   if (pull.tags.length > 0) facts.push(["Tags", pull.tags.join(", ")]);
   return (
     <Part name="Details">
