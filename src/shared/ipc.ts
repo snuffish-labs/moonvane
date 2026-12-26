@@ -915,8 +915,11 @@ export type PullsBridge = {
    * commits to push and how many it lacks; null when no fix has started.
    */
   fixState(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FixState | null>;
-  /** Push (YP4): sends the fix branch to the PR's branch, never forced; rejects when that branch moved since. */
-  push(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /**
+   * Push (YP4): sends the fix branch up to `head`, the commit `fixState` told of, to the PR's branch, never forced;
+   * rejects when that branch moved since, or when the fix branch no longer has `head`.
+   */
+  push(pull: Pick<Pull, "organization" | "repositoryId" | "id">, head: string): Promise<void>;
   /**
    * Ask for re-review (plan M6, YP7): one thread on your own pull request that mentions every reviewer, then `text`;
    * sent only when you press Post. Rejects with whether it went out.

@@ -763,7 +763,7 @@ describe("what Azure DevOps refused of a pull request", () => {
     async (what, send) => {
       const { call, refuse } = onItsWay();
       const sends = { push: call, reply: call, askReReview: call };
-      const fixState = async () => ({ ahead: ["Pin the amount"], behind: 0 });
+      const fixState = async () => ({ head: "c1", ahead: ["Pin the amount"], behind: 0 });
       const { anew } = await openPull("yours", { ...sends, fixState, threads: async () => [question] });
       const view = await screen.findByRole("region", { name: "Your PR !7" });
       await within(view).findByText("Why retry?");

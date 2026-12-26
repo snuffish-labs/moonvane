@@ -626,8 +626,8 @@ describe("pushing the fixes (plan M6, YP4)", () => {
   it("lists the fix sessions' commits and pushes them only when you press Push, then reads the branch again", async () => {
     const fixState = vi
       .fn()
-      .mockResolvedValueOnce({ ahead: ["Pin Amount", "Fix the typo"], behind: 0 })
-      .mockResolvedValue({ ahead: [], behind: 0 });
+      .mockResolvedValueOnce({ head: "c2", ahead: ["Pin Amount", "Fix the typo"], behind: 0 })
+      .mockResolvedValue({ head: "c2", ahead: [], behind: 0 });
     const push = vi.fn(() => Promise.resolve());
     open(synced([pull({ id: 1701 })]), undefined, { fixState, push });
     const side = await screen.findByRole("region", { name: "Push" });
@@ -639,7 +639,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     ).toEqual(["Pin Amount", "Fix the typo"]);
     expect(push).not.toHaveBeenCalled();
     fireEvent.click(within(side).getByRole("button", { name: "Push 2 commits" }));
-    expect(push).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1701 });
+    expect(push).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1701 }, "c2");
     expect(await within(side).findByText("Nothing to push: the fix branch matches feature/admin-col.")).toBeTruthy();
     expect(fixState).toHaveBeenCalledTimes(2);
   });
@@ -648,7 +648,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     const bringIn = vi.fn(() => Promise.resolve());
     const push = vi.fn(() => Promise.resolve());
     open(synced([pull({ id: 1702 })]), undefined, {
-      fixState: ready({ ahead: ["Pin Amount"], behind: 2 }),
+      fixState: ready({ head: "c1", ahead: ["Pin Amount"], behind: 2 }),
       bringIn,
       push,
     });
@@ -662,7 +662,10 @@ describe("pushing the fixes (plan M6, YP4)", () => {
 
   it("says why a push failed, and shows nothing to push before a fix starts", async () => {
     const push = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in")));
-    open(synced([pull({ id: 1703 })]), undefined, { fixState: ready({ ahead: ["Pin Amount"], behind: 0 }), push });
+    open(synced([pull({ id: 1703 })]), undefined, {
+      fixState: ready({ head: "c1", ahead: ["Pin Amount"], behind: 0 }),
+      push,
+    });
     const side = await screen.findByRole("region", { name: "Push" });
     fireEvent.click(await within(side).findByRole("button", { name: "Push 1 commit" }));
     expect((await within(side).findByRole("alert")).textContent).toContain("refused the sign-in");
