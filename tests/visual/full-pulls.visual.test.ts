@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { notUnderlined } from "./underlined.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -77,6 +78,7 @@ it.concurrent.each([
     await page.screenshot({ path: resolve(shots, `full-pulls-${width}-${colorScheme}.png`) });
     const head = page.locator(".kd-pulls-head");
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+    expect(await notUnderlined(head)).toEqual([]);
     const tops = await head.locator("> *").evaluateAll((all) =>
       all
         .filter((e) => e.clientHeight > 0)
@@ -106,4 +108,18 @@ it.concurrent.each([
     );
     await page.close();
   }
+});
+
+it("keeps the tabs and the buttons after them in the head of a narrow window", async () => {
+  const page = await browser.newPage({ viewport: { width: 640, height: 900 }, colorScheme: "dark" });
+  page.setDefaultTimeout(10_000);
+  await page.addInitScript(installBridge, withEntries(data));
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Control+Shift+p");
+  const head = page.locator(".kd-pulls-head");
+  await head.locator(".kd-tab").first().waitFor();
+  expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+  expect(await notUnderlined(head)).toEqual([]);
+  await page.close();
 });

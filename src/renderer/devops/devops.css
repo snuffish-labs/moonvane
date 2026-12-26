@@ -57,11 +57,19 @@
 .kd-work-tabs {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  align-self: stretch;
+  gap: var(--space-1);
 }
-.kd-work-tabs > .kd-segmented {
-  align-self: center;
+.kd-work-tabs > .kd-tab-strip {
   flex-wrap: nowrap;
+}
+@container kd-work (max-width: 719px) {
+  .kd-work-tabs > .kd-tab-strip {
+    gap: 0;
+  }
+  .kd-work-tabs .kd-tab {
+    padding-inline: var(--space-2);
+  }
 }
 .kd-work-main {
   display: flex;

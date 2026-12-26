@@ -429,9 +429,6 @@
   padding: 0;
   border: 0;
 }
-.kd-pull-head .kd-pull-tabs {
-  align-self: stretch;
-}
 /* Finish review (decision 0035): one primary split button, its ▾ part past a rule in the pressed fill. */
 .kd-finish {
   display: flex;
@@ -1033,7 +1030,7 @@
   text-overflow: ellipsis;
 }
 
-/* The review's tabs (board PRD-Threads): the picked one underlined in the accent. */
+/* The review's tabs (board PRD-Threads) with their key. */
 .kd-pull-tabs-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1042,30 +1039,8 @@
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
-.kd-pull-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.kd-pull-tabs > button {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: calc(var(--rule) * 2) solid transparent;
-  background: none;
-  color: var(--fg-2);
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
-  cursor: pointer;
-}
-.kd-pull-tabs > button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--fg);
-}
 .kd-pull-tabs-bar > .kd-kbd {
   align-self: center;
-}
-.kd-pull-tabs > button:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-width) * -1);
 }
 .kd-pull-tabpanel {
   display: flex;

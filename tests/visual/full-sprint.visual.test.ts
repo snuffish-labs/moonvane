@@ -9,6 +9,7 @@ import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "../../src
 import { ITEMS, readsOf } from "../../src/renderer/example/item-data.js";
 import { DRAFT, discussions, THREADS } from "../../src/renderer/example/thread-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { notUnderlined } from "./underlined.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -84,6 +85,7 @@ const rowsOf = async (of: Locator) =>
 
 describe("the head and the keys of DevOps", () => {
   it.concurrent.each([
+    [712, "items"],
     [1000, "items"],
     [1000, "board"],
     [1440, "items"],
@@ -97,6 +99,7 @@ describe("the head and the keys of DevOps", () => {
     expect(await parts.count()).toBe(7);
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
     expect((await head.boundingBox())?.height).toBe(44);
+    expect(await notUnderlined(head)).toEqual([]);
     // A key that has no room goes whole, and `?` stays.
     const keys = page.locator(".kd-keys-bar-hints > span");
     const tops = await keys.evaluateAll((all) => all.map((k) => Math.round(k.getBoundingClientRect().top)));

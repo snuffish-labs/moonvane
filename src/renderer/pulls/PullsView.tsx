@@ -199,14 +199,14 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFr
       {all.length > 0 && (
         <div className="kd-pulls-tabs">
           <RadioGroup
-            className="kd-segmented"
+            className="kd-tab-strip"
             aria-label="Show"
             value={lines.tab.value}
             onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
           >
             {TABS.map((t) => (
               // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-              <label key={t.value} className="kd-segment">
+              <label key={t.value} className="kd-tab">
                 <Radio value={t.value} className="kd-sr-only" />
                 {t.value === "everything" ? t.label : `${t.label} · ${entries.filter(t.fits).length}`}
               </label>

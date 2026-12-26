@@ -601,6 +601,13 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   ring inside the row.
 - **Quiet when all is well.** Only what asks something of you has a colour, and in a group that waits for others nothing
   has. A row holds no button: its next step is the main button beside the list, or under the open row.
+- **Tabs over the pull requests and History** (boards *PL-list* and *V-History*). The
+  [tabs of DevOps](#head-and-keys-of-devops) and of a review, one class for all of them (`.kd-tab` in
+  `src/ui/components.css`): no edge and no fill, as high as the head, the picked one's `--accent` rule on the head's
+  bottom edge, `--space-1` between them and before the chip of ⇥. In a narrow view (640px for pull requests, 719px for
+  DevOps) they stand without the gap, `--space-2` at their sides. History's search is `--list-search` at the widest and
+  gives way first. With under 1000px inside the head's sides, five filters or more have a row of their own at its foot,
+  and under 720px any number has.
 - **A pull request's row** (boards *PL-list* and *PL-folds*). The author's picture at `--control-sm`, left out in a group
   that holds only yours; the title and its number; why it stands there in 172px, or 200px from an 1800px window; and at
   the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
