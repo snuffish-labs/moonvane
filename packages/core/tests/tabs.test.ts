@@ -59,7 +59,7 @@ describe("Tabs", () => {
       tabs.broadcast({ type: "busy", busy: true });
       expect(tabs.size).toBe(1);
       expect(got.at(-1)).toEqual({ type: "busy", busy: true });
-      expect(stderr).toEqual(["vc: dropped a tab whose busy message failed: could not be cloned\n"]);
+      expect(stderr).toEqual(["moonvane: dropped a tab whose busy message failed: could not be cloned\n"]);
     });
   });
 
@@ -80,7 +80,7 @@ describe("Tabs", () => {
       tabs.broadcast("boom");
       expect(tabs.size).toBe(1);
       expect(got).toEqual(["init", "boom"]);
-      expect(stderr).toEqual(["vc: dropped a tab whose unknown message failed: closed\n"]);
+      expect(stderr).toEqual(["moonvane: dropped a tab whose unknown message failed: closed\n"]);
     });
   });
 

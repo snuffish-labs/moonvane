@@ -65,23 +65,23 @@ describe("docProblems", () => {
       "docs/decisions/README.md": "# Decisions\n\n- [0001](0001-a.md)\n",
       "docs/decisions/0001-a.md": "# 0001\n",
       "docs/decisions/0002-b.md": "# 0002\n",
-      "packages/vc/README.md": "# vc\n",
-      "packages/vc/AGENTS.md": "# Agents\n",
+      "packages/core/README.md": "# core\n",
+      "packages/core/AGENTS.md": "# Agents\n",
     });
     const files = [
       "docs/decisions/README.md",
       "docs/decisions/0001-a.md",
       "docs/decisions/0002-b.md",
-      "packages/vc/README.md",
-      "packages/vc/AGENTS.md",
+      "packages/core/README.md",
+      "packages/core/AGENTS.md",
     ];
     expect(docProblems(root, files, ["package.json"])).toEqual(["docs/decisions/README.md: doesn't link 0002-b.md"]);
   });
 
-  it("reports em-dashes and filler words in prose, by line, but not in code or vc's docs", () => {
+  it("reports em-dashes and filler words in prose, by line, but not in code", () => {
     const text = "# Run\n\n```sh\necho simply\n```\n\nIt simply works \u2014 see `please`.\nIt just arrived.\n";
-    const root = repo({ "package.json": pkg, "docs/run.md": text, "packages/vc/docs/run.md": text });
-    expect(docProblems(root, ["docs/run.md", "packages/vc/docs/run.md"], ["package.json"])).toEqual([
+    const root = repo({ "package.json": pkg, "docs/run.md": text });
+    expect(docProblems(root, ["docs/run.md"], ["package.json"])).toEqual([
       "docs/run.md:7: an em-dash; use a full stop, comma or colon",
       'docs/run.md:7: "simply" is filler (docs/style.md)',
     ]);

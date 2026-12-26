@@ -209,7 +209,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
     const id = msg.id;
     const port = e.ports?.[0];
     if (!port) {
-      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "vc: spawn missing session port\n" });
+      parentPort.postMessage({ type: "log", id, stream: "stderr", text: "moonvane: spawn missing session port\n" });
       parentPort.postMessage({ type: "exit", id, code: 1 });
       return;
     }
@@ -242,14 +242,14 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
       if (closed) return;
       if (draining) drainCode = 1;
       runInSessionContext(ctx, () => abort.abort());
-      sendStderr("vc: session timed out while stopping\n");
+      sendStderr("moonvane: session timed out while stopping\n");
       done(1);
     };
     const invokeStop = (stop: (reason: string, exitCode?: number) => void, reason: string, exitCode = 0) => {
       try {
         runInSessionContext(ctx, () => stop(reason, exitCode));
       } catch (err) {
-        sendStderr(`vc: ${(err as Error).stack ?? err}\n`);
+        sendStderr(`moonvane: ${(err as Error).stack ?? err}\n`);
         done(1);
       }
     };
@@ -265,10 +265,10 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
     // Isolates any exception attributable to this session so sibling sessions in the pool stay alive.
     const onSessionError = (err: Error): boolean => {
       if (closed) {
-        process.stderr.write(`vc: session ${id} error after exit: ${err.stack ?? err}\n`);
+        process.stderr.write(`moonvane: session ${id} error after exit: ${err.stack ?? err}\n`);
         return true;
       }
-      sendStderr(`vc: ${err.stack ?? err}\n`);
+      sendStderr(`moonvane: ${err.stack ?? err}\n`);
       if (entry.stop) {
         requestStop(`crash: ${err.message}`, 1);
       } else {
@@ -314,7 +314,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
         return Promise.reject(err);
       }
     }).catch((err) => {
-      sendStderr(`vc: ${(err as Error).stack ?? err}\n`);
+      sendStderr(`moonvane: ${(err as Error).stack ?? err}\n`);
       done(1);
     });
   });
@@ -357,7 +357,7 @@ export function runPool(opts: RunPoolOpts): void {
   const parentPort = proc.parentPort;
   const { MOONVANE_PAGE_ORIGIN: pageOrigin, MOONVANE_LIVE_KEY: liveKey = "" } = proc.env;
   if (!parentPort || !pageOrigin) {
-    proc.stderr.write("vc: the session pool runs only inside MoonVane.\n");
+    proc.stderr.write("moonvane: the session pool runs only inside MoonVane.\n");
     proc.exit(1);
     return;
   }

@@ -95,7 +95,7 @@ export type OpenSession = {
   passedOn: PassedOn | null;
   /**
    * Claude is in a turn, or was when MoonVane closed and has had none since: what a launch reads as cut off, after a quit
-   * and a crash alike. False for a session no coordinator started, since nobody is told of it.
+   * and a crash alike. False for a session that is no coordinator and that none started, since nobody is told of it.
    */
   cut: boolean;
 };
@@ -366,7 +366,8 @@ function ended(info: Entry["info"]): Entry["info"] {
 
 /** `OpenSession`'s `cut` of a session, should MoonVane end now. */
 const cutNow = ({ busy, cut, info }: Entry): boolean =>
-  info.startedBy !== undefined && (cut || (busy && info.state === "running" && info.stoppedAt === undefined));
+  (info.startedBy !== undefined || info.coordinator !== undefined) &&
+  (cut || (busy && info.state === "running" && info.stoppedAt === undefined));
 
 /** What a session starts with unless its caller says otherwise. */
 const FRESH: Omit<OpenSession, "cwd"> = {
