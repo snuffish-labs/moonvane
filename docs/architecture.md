@@ -86,13 +86,15 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
 
+- **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
+
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -328,8 +330,9 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
-  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
+  question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
@@ -1134,7 +1137,8 @@ from main:
   Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/shared/settings.ts`) only the badge changes.
 
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
-  on the next card.
+  on the next card. When `window.nextCardAnywhere` has another key, main holds the new one before it lets go of the old,
+  so a key that another app has costs nothing.
 
 ## Review
 
@@ -1288,8 +1292,12 @@ Main sends the trusted folders to every running session when you add one, and to
 drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
-The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
-and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
+The key map lives in `keys.json`, by each shortcut's id
+([decision 1997](decisions/1997-any-shortcut-can-change.md)), checked against the list of every shortcut; what is wrong
+with it is shown in an inline error banner. Main gives a new window its keys as an argument, which the preload exposes as
+`window.moonvaneKeys`, and pushes them again when one changes. Settings, Tour and Send feedback are in the application
+menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
+it, and the window answers to that one itself. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
