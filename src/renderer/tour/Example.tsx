@@ -164,7 +164,6 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const pace = play?.pace ?? "skip";
   const held = pace === "hold";
   const onReached = play?.onReached;
-  const onTaken = play?.onTaken;
 
   useEffect(() => {
     const settle = setTimeout(() => setSettled(true), SETTLE_MS);
@@ -204,13 +203,6 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
     const late = setTimeout(() => onFailed(0, "It didn't answer."), MOST_WAIT_MS);
     return () => clearTimeout(late);
   }, [there, step, held, onFailed, onReached]);
-  // The window loses the focus to the frame when the user goes into the example.
-  useEffect(() => {
-    if (!onTaken) return;
-    const onBlur = () => document.activeElement === frame.current && onTaken();
-    window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
-  }, [onTaken]);
 
   return (
     <div className="kd-tour-room" ref={room} aria-busy={!there}>
