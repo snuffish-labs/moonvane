@@ -122,6 +122,7 @@ async function launch(broken = new Set<string>()) {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
     ...{ ...about, worktrees, notes: new Notes(join(root, "notes"), () => undefined) },
+    catchUp: () => null,
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });

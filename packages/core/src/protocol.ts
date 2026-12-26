@@ -173,6 +173,8 @@ export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || t
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
   | { tool: "list_sessions" }
+  /** No tool of Claude's: MoonVane asks it for each message Claude gets, which brings the answer along. */
+  | { tool: "catch_up" }
   | { tool: "read_session"; id: string }
   | { tool: "start_sessions"; sessions: ProposedSession[] }
   | { tool: "note_word"; quote: string }
@@ -385,6 +387,7 @@ type Tool = CoordinateCall["tool"];
 /** Each tool's call as the host posted it, or null when it isn't whole. */
 const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<CoordinateCall, { tool: T }> | null } = {
   list_sessions: () => ({ tool: "list_sessions" }),
+  catch_up: () => ({ tool: "catch_up" }),
   read_session: ({ id }) => (isText(id) ? { tool: "read_session", id } : null),
   start_sessions: ({ sessions }) => {
     if (!Array.isArray(sessions)) return null;

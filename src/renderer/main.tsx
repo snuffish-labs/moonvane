@@ -1068,8 +1068,8 @@ function CoordinatorPage(props: {
   const { id } = coordinator.info;
   // A folder that is added brings rules and notes of its own, which the page then asks for.
   const key = [id, ...foldersOf(coordinator.info)].join("\n");
-  if (pages.tab === "Landing")
-    return (
+  const page =
+    pages.tab === "Landing" ? (
       <Suspense fallback={null}>
         <LandingPage
           key={key}
@@ -1079,26 +1079,24 @@ function CoordinatorPage(props: {
           onOpen={onOpen}
         />
       </Suspense>
-    );
-  if (pages.tab === "Notes")
-    return (
+    ) : pages.tab === "Notes" ? (
       <Suspense fallback={null}>
         <NotesPage key={key} {...{ id, now }} source={bridge().notes} drafts={pages.notes} onDraft={pages.draftNote} />
       </Suspense>
+    ) : (
+      <Suspense fallback={null}>
+        <RulesPage
+          key={key}
+          coordinator={coordinator}
+          source={bridge().rules}
+          drafts={drafts}
+          at={pages.draft}
+          limits={limits}
+          now={now}
+        />
+      </Suspense>
     );
-  return (
-    <Suspense fallback={null}>
-      <RulesPage
-        key={key}
-        coordinator={coordinator}
-        source={bridge().rules}
-        drafts={drafts}
-        at={pages.draft}
-        limits={limits}
-        now={now}
-      />
-    </Suspense>
-  );
+  return <Findable>{page}</Findable>;
 }
 
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */

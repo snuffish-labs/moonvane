@@ -132,6 +132,12 @@ describe("how a session's work was checked", () => {
     expect(checked(transcript)).toEqual({ tests: "passed", count: 212 });
   });
 
+  it("counts a run after the edit it was sent with in one message, whose results come after both", () => {
+    const done = [result("a", "The file was updated"), result("b", passed)];
+    expect(checked(record(edit("a"), call("b", "npm test"), ...done))).toEqual({ tests: "passed", count: 212 });
+    expect(checked(record(call("b", "npm test"), edit("a"), ...done))).toEqual({ tests: "none" });
+  });
+
   it("counts only the files in the session's folder as edits", () => {
     const tested = [edit("a"), result("a", "The file was updated"), call("b", "npm test"), result("b", passed)];
     const outside = record(

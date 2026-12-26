@@ -179,4 +179,26 @@ describe("a drawing with code", () => {
     rerender(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
     expect(pageOf()).toContain("<p>Hi</p>");
   });
+
+  it("includes --font-mono in the look and posts live updates when head styles change", async () => {
+    document.documentElement.style.setProperty("--font-mono", "ui-monospace, monospace");
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    expect(pageOf()).toContain('"monoFont":"ui-monospace, monospace"');
+
+    const sent: unknown[] = [];
+    const target = frame().contentWindow;
+    const post = vi.spyOn(target as Window, "postMessage").mockImplementation((msg) => {
+      sent.push(msg);
+    });
+    const style = document.head.appendChild(document.createElement("style"));
+    try {
+      document.documentElement.style.setProperty("--font-mono", "Menlo, monospace");
+      await act(async () => undefined);
+      expect(sent.at(-1)).toMatchObject({ monoFont: "Menlo, monospace" });
+    } finally {
+      post.mockRestore();
+      style.remove();
+      document.documentElement.style.removeProperty("--font-mono");
+    }
+  });
 });

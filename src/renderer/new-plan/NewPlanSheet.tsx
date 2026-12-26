@@ -8,7 +8,6 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
 import { slug } from "../../shared/slug.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
@@ -328,9 +327,9 @@ export function NewPlanSheet(props: {
               {aboutText(folder, step === "edit" ? (drafted ? "drafted" : "own") : "goal", git)}
             </p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={close}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" onClick={close}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>

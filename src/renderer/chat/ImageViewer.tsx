@@ -63,10 +63,11 @@ function scale(img: HTMLImageElement): number {
 
 /** What a key does in the open image: ⌘↵ is Done, ⌘Z undoes the last line, and a tool's letter picks it. */
 function keyOf(e: KeyboardEvent): "done" | "undo" | Tool | null {
-  const mod = mac ? e.metaKey : e.ctrlKey;
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   const key = e.key.toLowerCase();
   if (e.altKey || e.shiftKey) return null;
   if (mod) return key === "enter" ? "done" : key === "z" ? "undo" : null;
+  if (e.metaKey || e.ctrlKey) return null;
   return TOOLS.find((t) => t.key.toLowerCase() === key)?.tool ?? null;
 }
 

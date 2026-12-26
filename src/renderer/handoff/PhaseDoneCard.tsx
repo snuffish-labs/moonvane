@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, windowKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
 /** "612k": tokens in thousands, as the strip's meter writes them. */
@@ -70,13 +70,13 @@ export function PhaseDoneCard(props: {
   useEffect(() => {
     const el = box.current;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (windowKey(e, mac) !== "enter") return;
       e.preventDefault();
       main();
     };
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
-  }, [main]);
+  }, [main, mac]);
   const title = done.plan ? `${done.plan} is done` : `Phase ${done.phase} · ${done.name} is done`;
   return (
     <section ref={box} className="kd-band kd-phase-done" aria-label={title}>
