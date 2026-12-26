@@ -86,17 +86,19 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
 
 /**
  * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
- * the list is, and no review over it.
+ * the list is, and no review over it. `linked`: a link led to the picked one, so it shows though the view leaves it out.
  */
 export function usePullLines(
   all: NextPull[],
   picked: string | null,
   setPicked: (key: string | null) => void,
   shown: boolean,
+  linked: boolean,
 ) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
-  const entries = inView(all, view);
+  const [ledTo, setLedTo] = useState(() => (linked ? picked : null));
+  const entries = inView(all, view, ledTo);
   const [tabOn, setTab] = useState<PullTab>("everything");
   const tab = TABS.find((t) => t.value === tabOn) ?? TABS[0];
   const inTab = entries.filter(tab.fits);
@@ -257,6 +259,8 @@ export function usePullLines(
     set: (next: View) => {
       writeView(next);
       setView(next);
+      // What you leave out yourself goes, also when a link led to it.
+      setLedTo(null);
     },
     /** The same from a chip, which goes away with what it brings back, and the focus with it. */
     bringBack: (next: View) => {

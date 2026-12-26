@@ -1395,10 +1395,9 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.kd-overview-facts dd > a {
+.kd-overview-facts dd > .kd-linked {
   display: block;
   width: fit-content;
-  color: inherit;
 }
 .kd-overview-facts code {
   padding: 0;

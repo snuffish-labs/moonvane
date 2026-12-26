@@ -15,7 +15,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type CSSProperties, type RefObject, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type RefObject, useContext, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -24,7 +24,9 @@ import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
+import { Linked } from "../linked.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
+import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { foldOf, leadOf } from "./lead.js";
@@ -183,11 +185,16 @@ function NoRows({ tab, setTab, find, viewing }: PullLines) {
 }
 
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
-function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
-  const { inbox, now, lines } = props;
+function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
+  const { inbox, now, lines, from, onBack } = props;
   const { all, entries, viewing } = lines;
   return (
     <header className="kd-pulls-head">
+      {from && (
+        <Button variant="quiet" {...(lines.find.query ? {} : { kbd: "Esc" })} onClick={onBack}>
+          {from.name}
+        </Button>
+      )}
       <h1 className="kd-pulls-title">Pull requests</h1>
       {all.length > 0 && (
         <div className="kd-pulls-tabs">
@@ -354,6 +361,7 @@ function InboxList(props: {
   startStep: (pull: InboxPull, step: OwnStep) => void;
   starting: readonly string[];
   reads: ReadsPull;
+  from: CameFrom | null;
 }) {
   const {
     inbox,
@@ -370,7 +378,10 @@ function InboxList(props: {
     onMergeFailed,
     startStep,
     starting,
+    from,
   } = props;
+  const links = useContext(Linked);
+  const onBack = () => from && links?.onBack(from.to);
   const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
@@ -421,7 +432,9 @@ function InboxList(props: {
   const width = usePanelSize("pull-list", LIST);
   const entry = listed.find((e) => isPicked(e.pull));
   const step = entry ? nextStep(entry) : null;
-  const foot = footOf(inbox, lines, step);
+  const keys = footOf(inbox, lines, step);
+  const escBack = from !== null && !finding && !viewing.open;
+  const foot: readonly KeyHint[] = escBack ? [...keys, [["Esc"], `back to ${from.name}`]] : keys;
   const hasPanel = room.beside && at !== undefined;
   return (
     <section
@@ -431,6 +444,10 @@ function InboxList(props: {
       tabIndex={-1}
       style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
+        if (escBack && e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing(e.target)) {
+          e.preventDefault();
+          return onBack();
+        }
         if (all.length === 0) return;
         lines.onKeyDown(e, {
           review: onReview,
@@ -440,7 +457,7 @@ function InboxList(props: {
         });
       }}
     >
-      <Head inbox={inbox} now={now} lines={lines} />
+      <Head {...{ inbox, now, lines, from, onBack }} />
       <div className="kd-pulls-main">
         <SyncState inbox={inbox} now={now} onSignIn={onSignIn} onSyncNow={onSyncNow} />
         {all.length > 0 && listed.length === 0 && (
@@ -591,7 +608,7 @@ export function PullsView({
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
   const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
-  const inList = usePullLines(entries, at.row, onPick, !reviewed);
+  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from !== null);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
@@ -649,6 +666,7 @@ export function PullsView({
       startStep={startStep}
       starting={starting}
       reads={{ diff, lines }}
+      from={at.from}
     />
   );
 }

@@ -169,7 +169,7 @@ describe("Overview laid out as a work item's page (#1809)", () => {
     expect(names).toEqual(["Claude's summary", "Description", "Details", "Step 1 of 2", "Step 2 of 2"]);
     expect(screen.getByRole("region", { name: "Description" }).textContent).toContain("Written by Anna Lind");
     expect(screen.getByRole("region", { name: "Details" }).textContent).toBe(
-      "DetailsPart of#9 Lost ordersBranchfeature/cards into mainOpened2h agoTagspayments, needs-qa",
+      "DetailsPart of#9 Lost orders ↗Branchfeature/cards into mainOpened2h agoTagspayments, needs-qa",
     );
   });
 
