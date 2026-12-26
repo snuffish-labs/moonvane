@@ -18,6 +18,7 @@ import {
 } from "../../shared/landing.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
 import { type Landed, LandedFile, type LandedPull, writeWhole } from "./landed.js";
+import { commitAll } from "./landing-commit.js";
 import { Answers, arranged, type Member, orderOf, type Read, readWorks, standing } from "./landing-order.js";
 import type { LandingPulls } from "./landing-pulls.js";
 import { followOrigin, pushBranch } from "./landing-push.js";
@@ -27,7 +28,7 @@ const ORDER_MS = 60_000;
 
 type LandingsDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "linkOf" | "working"> | null;
+  sessions: () => Pick<Sessions, "list" | "linkOf" | "working" | "worksIn"> | null;
   /** A session's name, for what keeps it from being pushed. */
   nameOf: (id: string) => string;
   /** A card of session `id` waits for you. */
@@ -48,6 +49,8 @@ type LandingsDeps = {
   pullOpen: (id: string, open: boolean) => void;
   /** The branch of session `id` was pushed for coordinator `by`, or `err` says why that or its pull request failed. */
   pushed: (id: string, by: string, err?: unknown) => void;
+  /** What session `id` had left was committed, as you pressed Commit on its row. */
+  committed: (id: string) => void;
 };
 
 /** What is known of the sessions coordinator `id` has in one of its folders. */
@@ -254,7 +257,8 @@ export class Landings {
    * draft pull request from it. Stops at the first that fails, whose row then says why. What is there already, and a
    * session with nothing to push, is passed over, so pressing again goes on where it stopped. Rejects with why, with
    * nothing pushed, unless each of them is done with all of it committed, none conflicts, and the order, the branches,
-   * their commits and the address are still what the page had.
+   * their commits and the address are still what the page had. Those in `shown.leaves` stay out of all this, but
+   * nothing goes that holds their commits.
    */
   async push(id: string, shown: Shown): Promise<void> {
     if (!this.#foldersOf(id).includes(shown.folder))
@@ -280,7 +284,9 @@ export class Landings {
 
   /** The order as it is now, when all of it may be pushed as `shown`; throws with why not. */
   async #checked(known: Known, shown: Shown): Promise<Where & { rows: LandingRow[] }> {
-    for (const s of this.#itsIn(known)) {
+    const isLeft = (session: string) => shown.leaves.includes(session);
+    const its = () => this.#itsIn(known).filter((s) => !isLeft(s.id));
+    for (const s of its()) {
       this.#checkDone(s);
       await this.#checkCommitted(s);
     }
@@ -294,12 +300,40 @@ export class Landings {
       if (landing.pulls && leftOf(row, landing).push)
         await this.#lookIfOver(known, row.session, (pull) => this.#deps.pulls.isOver(pull));
     const now = known.landing ?? landing;
-    for (const row of now.rows) this.#checkRow(row, now);
-    if (JSON.stringify(shownIn(now)) !== JSON.stringify(shown))
+    const rows = now.rows.filter((row) => !isLeft(row.session));
+    for (const row of rows) this.#checkRow(row, now, isLeft);
+    if (JSON.stringify(shownIn(now, shown.leaves)) !== JSON.stringify(shown))
       throw new Error("Something moved since the page had this order. Look at it again, then press once more.");
     // One can have started to work while git was asked.
-    for (const s of this.#itsIn(known)) this.#checkDone(s);
-    return { onto: read.onto, to: landing.to, pulls: now.pulls, rows: now.rows };
+    for (const s of its()) this.#checkDone(s);
+    return { onto: read.onto, to: landing.to, pulls: now.pulls, rows };
+  }
+
+  /**
+   * You pressed Commit on the row of `session`, which had `files` that aren't committed: commits them on its branch,
+   * named after the session. Rejects with why, with nothing committed, while it works or waits for you, and when its
+   * folder isn't what the page had.
+   */
+  async commit(id: string, session: string, files: number): Promise<void> {
+    const known = this.#foldersOf(id)
+      .map((folder) => this.#of(id, folder))
+      .find((one) => one.landing?.rows.some((row) => row.session === session));
+    const row = known?.landing?.rows.find((one) => one.session === session);
+    const info = this.#list().find((s) => s.id === session);
+    if (!known || !row || !info) throw new Error("This session isn't in the order any more.");
+    if (known.pushing !== null) throw new Error("MoonVane is pushing in this order now.");
+    const name = this.#deps.nameOf(session);
+    const { cwd } = info;
+    // Others can work in the same worktree, such as one that runs the next phase.
+    const checkRests = () => {
+      const waits = this.#list().some((s) => s.cwd === cwd && this.#deps.cardWaits(s.id));
+      if (waits || this.#sessions().worksIn(cwd)) throw new Error(`Something still works in the folder of ${name}.`);
+    };
+    checkRests();
+    if (row.branch === null || row.strayed) throw new Error(`${name} isn't on the branch MoonVane made for it.`);
+    await commitAll({ cwd, branch: row.branch, files }, name, checkRests);
+    this.#deps.committed(session);
+    await this.#again(known);
   }
 
   /** Throws unless the work of `session` is done, and nothing of it runs or waits for you. */
@@ -319,13 +353,16 @@ export class Landings {
     if (changed > 0) throw new Error(`${name} has changes that aren't committed.`);
   }
 
-  #checkRow(row: LandingRow, landing: Landing): void {
+  #checkRow(row: LandingRow, landing: Landing, isLeft: (session: string) => boolean): void {
     const { onto } = landing;
     const { session, branch, strayed, why } = row;
     const name = this.#deps.nameOf(session);
     if (why === null || why.is === "gone" || why.is === "unread") throw new Error(`${name} couldn't be read.`);
     if (why.is === "conflict") throw new Error(`${name} would conflict in ${why.files.join(", ")}.`);
     if (!isToSend(row, landing)) return;
+    const isPushed = (id: string) => landing.rows.some((one) => one.session === id && one.pushed);
+    const on = row.holds?.find((id) => isLeft(id) && !isPushed(id));
+    if (on !== undefined) throw new Error(`${name} is built on ${this.#deps.nameOf(on)}, which isn't pushed.`);
     if (branch === null) throw new Error(`${name} is on no branch.`);
     if (branch === onto)
       throw new Error(`${name} is on ${branch}, where the work lands. MoonVane never pushes to that.`);
