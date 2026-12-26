@@ -148,6 +148,21 @@ describe("readPushed", () => {
     expect(await readPushed(session)).toBeNull();
   });
 
+  it("has what a branch did that was merged with a merge commit before MoonVane looked", async () => {
+    const { cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    writeFileSync(join(cloud, "csv.ts"), "export const csv = 1;\n");
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "checkout", "-q", "main");
+    git(cloud, "merge", "-q", "--no-ff", "-m", "Merge pull request 482", BRANCH);
+    commit(cloud, "Someone else's work", 400);
+    git(cloud, "push", "-q", "origin", "main", BRANCH);
+    const pushed = await readPushed(session);
+    expect(pushed).toMatchObject({ subject: "Add the CSV writer", ahead: { commits: 1, added: 2, removed: 1 } });
+    expect((await readWork({ ...session, pushed }))?.commits).toHaveLength(1);
+    expect((await readDiff({ ...session, pushed })).map((f) => f.path)).toEqual(["a.txt", "csv.ts"]);
+  });
+
   it("keeps what the branch had once it is gone from GitHub", async () => {
     const { cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);

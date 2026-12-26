@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import type { AccountInfo, Options } from "@anthropic-ai/claude-agent-sdk";
 
 /** Credentials that outrank CLAUDE_CODE_OAUTH_TOKEN in Claude Code's auth precedence. */
@@ -65,11 +65,21 @@ export function loadToken(file = DEFAULT_TOKEN_FILE): string {
   return token.trim();
 }
 
-/** Env for the SDK child: the parent env minus higher-ranked credentials, plus the token. */
-export function buildSdkEnv(parent: NodeJS.ProcessEnv, token: string): Record<string, string | undefined> {
+/**
+ * Env for the SDK child: the parent env minus higher-ranked credentials, plus the token. A `claude` in one of Homebrew's
+ * folders gets that folder on PATH: installed with npm it is a script, and the node it runs on is there too.
+ */
+export function buildSdkEnv(
+  parent: NodeJS.ProcessEnv,
+  token: string,
+  claude = claudePath(),
+): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...parent };
   for (const key of STRIPPED_CREDENTIALS) delete env[key];
   env.CLAUDE_CODE_OAUTH_TOKEN = token;
+  const folder = dirname(claude);
+  const path = (parent.PATH ?? "").split(delimiter).filter(Boolean);
+  if (HOMEBREW.includes(folder) && !path.includes(folder)) env.PATH = [...path, folder].join(delimiter);
   return env;
 }
 

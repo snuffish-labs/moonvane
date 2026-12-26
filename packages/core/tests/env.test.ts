@@ -57,6 +57,13 @@ describe("server/env.ts buildSdkEnv", () => {
     expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe(TOKEN);
     expect(env.PATH).toBe("/bin");
   });
+
+  it("puts Homebrew's folder on PATH for a Claude Code found there, which may be a script that needs its node", () => {
+    const pathFor = (claude: string, PATH: string) => buildSdkEnv({ PATH }, TOKEN, claude).PATH;
+    expect(pathFor("/opt/homebrew/bin/claude", "/usr/bin:/bin")).toBe("/usr/bin:/bin:/opt/homebrew/bin");
+    expect(pathFor("/opt/homebrew/bin/claude", "/opt/homebrew/bin:/bin")).toBe("/opt/homebrew/bin:/bin");
+    expect(pathFor("claude", "/usr/bin:/bin")).toBe("/usr/bin:/bin");
+  });
 });
 
 describe("server/env.ts loadToken", () => {
