@@ -939,6 +939,17 @@ describe("Ask Claude in a review session", () => {
     expect(again.agent.send.mock.calls.map(([text]) => text)).toEqual(["And the version?"]);
   });
 
+  it("says that quitting stopped an answer, and not that you did", async () => {
+    const turn = { startedAt: 1, endedAt: 2, end: "stopped", cut: "quit" };
+    const asked: UIMessage = {
+      ...{ id: "q", role: "user", parts: [{ type: "text", content: "Is it safe?" }] },
+      metadata: { [TURN_FLAG]: turn },
+    };
+    await open({ claude: running([asked]).claude });
+    expect(chat().getByText("Stopped by quit.")).toBeTruthy();
+    expect(chat().queryByText("You stopped it.")).toBeNull();
+  });
+
   it("shows a push that came as what Claude says of it, with its threads' lines as links", async () => {
     const { claude, told, starts, writes } = running();
     await open({ claude });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { UNREAD_MS } from "../answer-key.js";
 import { isKey } from "../bound-keys.js";
 import { pressed, typing } from "../keys.js";
-import { UNREAD_MS } from "./answer-key.js";
 
 const FIXED = ["Enter", "i", "o", "Escape"] as const;
 const SHORTCUTS = ["session.archiveLater", "coordinator.takeBackLater"] as const;

@@ -1,6 +1,6 @@
 import { Button } from "../../ui/components/Button.js";
+import { useShortcut } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
-import { useShortcut } from "./answer-key.js";
 import { knownError } from "./known-errors.js";
 
 /** A session that stopped, and stays so until you start it again. */

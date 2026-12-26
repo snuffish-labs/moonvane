@@ -2,8 +2,8 @@ import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol
 import { buildWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useAnswerKey } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
-import { useAnswerKey } from "../chat/answer-key.js";
 import { modKey } from "../keys.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
 

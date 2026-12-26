@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { ShortcutId } from "../../shared/default-keys.js";
-import { layerOpen } from "../../ui/sheet-open.js";
-import { isKey } from "../bound-keys.js";
-import { isMac, pressed, typing, windowKey } from "../keys.js";
+import type { ShortcutId } from "../shared/default-keys.js";
+import { layerOpen } from "../ui/sheet-open.js";
+import { isKey } from "./bound-keys.js";
+import { isMac, pressed, typing, windowKey } from "./keys.js";
 
 /** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
 export const UNREAD_MS = 500;

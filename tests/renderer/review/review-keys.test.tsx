@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
 import { CloudReview } from "../../../src/renderer/cloud/CloudReview.js";
+import { Newer } from "../../../src/renderer/review/Newer.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -51,6 +52,7 @@ async function open(kind: (typeof kinds)[number]) {
     kind === "session" ? (
       <ReviewView
         {...{ diff, lines: refused, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
+        newer={() => Promise.resolve(0)}
         {...{ sessionId: "1", link: "kept", onChat }}
       />
     ) : (
@@ -69,6 +71,17 @@ const footOf = (review: Element, chip: string) =>
 
 describe.each(NEW_KEYS)("a review's keys, changed to %s", (key) => {
   const chip = keyText(key, true);
+
+  it("shows the newest once files have changed under a session's review", () => {
+    bindKeys({ "review.newest": key });
+    const onShow = vi.fn();
+    render(<Newer since={{ at: 1, files: 2 }} writing={false} onShow={onShow} />);
+    expect(chipIn(screen.getByRole("button", { name: /^Show the newest/ }))).toBe(chip);
+    pressKey("R");
+    expect(onShow).not.toHaveBeenCalled();
+    pressKey(key);
+    expect(onShow).toHaveBeenCalledOnce();
+  });
 
   it.each(kinds)("marks a file viewed, in the diffs and in the list: %s", async (kind) => {
     bindKeys({ "review.viewed": key });

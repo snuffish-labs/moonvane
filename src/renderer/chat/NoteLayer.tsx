@@ -9,9 +9,9 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { useShortcut } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
-import { useShortcut } from "./answer-key.js";
 import type { AttachedNote } from "./notes.js";
 import { findQuote, selectedQuote } from "./quoting.js";
 import type { Noted } from "./use-notes.js";
