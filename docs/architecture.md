@@ -403,6 +403,11 @@ before anything is said, so a quit at any point leaves something to go on from.
   decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
   from `waits` to `never` or `told` by its answer.
 
+- While the session is in a turn and has the message, `takeBack` without a `turn` changes nothing and answers with `AtWork`,
+  so the window asks. With `stop`, `unsay` has `stop` too and `back` has `stopped`: the host interrupts the turn before it
+  queues the other text. `AtWork.since` is the session's `activeAt`, which changes when the turn ends, so the window drops
+  the question then, and an answer for a turn that is over is asked again.
+
 - On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
   started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is
   `never`. Of a decision from before main kept `got`, that isn't known, so its session is told.
