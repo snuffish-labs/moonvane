@@ -14,6 +14,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -385,19 +386,22 @@ function useShownRange(range: PushRange | null, stale: boolean): PushRange | nul
   return last.current;
 }
 
-/**
- * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
- * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
- */
+/** Whether anything is written on the pull request that ⌘F has to look through, also what has no mark on the ruler. */
 const anyNotes = (
   rulerNotes: readonly RulerNote[],
   all: readonly PullThread[],
   drafts: readonly PullDraft[],
   suggested: ReadonlySet<string>,
 ) => rulerNotes.length > 0 || all.length > 0 || drafts.length > 0 || suggested.size > 0;
+/** How many files there are to read: generated ones leave the count (decision 0037). */
 const nonGeneratedCount = (files: readonly FileDiff[]) => files.filter((f) => !isGenerated(f)).length;
+/** On Files a lost focus comes back to the review; each other tab takes it itself. */
 const viewFocusOf = (tab: ReviewTab) => (tab === "files" ? { "data-view-focus": "" } : {});
 
+/**
+ * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
+ * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
+ */
 export function PullReview({
   pull,
   now,
@@ -934,7 +938,7 @@ export function PullReview({
       chapter={narrow.narrow && chapterBlock}
       asked={listKeys.asked}
       ask={narrow.wide(asks.atFoot)}
-      openFile={openInCheckout}
+      openFile={openMarkdownFile}
     />
   );
   return (
@@ -1479,9 +1483,9 @@ function ReviewTabs(props: {
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
-    onTab(next);
-    const btn = list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[REVIEW_TABS.indexOf(next)];
-    btn?.focus();
+    // A tab's page takes the focus as it opens, so the tab takes it back once it has, and the arrows go on.
+    flushSync(() => onTab(next));
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
   return (
     <div className="kd-pull-tabs-bar">
@@ -1560,9 +1564,7 @@ function useFocusOn(root: RefObject<HTMLElement | null>): [FocusOn, (on: FocusOn
   return [selecting && on === "line" ? "selection" : on, setOn];
 }
 
-const ALL_KEYS: [string, string] = ["?", "all keys"];
-
-/** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
+/** At most five keys for what has the focus on Files. */
 function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: boolean): [string, string][] {
   const ask: [string, string][] = has.ask ? [[modKey(mac, "L"), "ask Claude"]] : [];
   const keys: Record<FocusOn, [string, string][]> = {
@@ -1595,7 +1597,7 @@ function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: 
       ["Esc", "pull requests"],
     ],
   };
-  return focus === "selection" ? keys.selection : [...keys[focus], ALL_KEYS];
+  return keys[focus];
 }
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -1659,12 +1661,7 @@ function PostFoot({
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
-      <KeysFooter
-        className="kd-review-foot kd-pull-keys"
-        hints={keys
-          .filter(([k]) => k !== "?")
-          .map(([k, what]): KeyHint => [k.includes(" ") ? k.split(" ") : [k], what])}
-      />
+      <KeysFooter hints={keys.map(([k, what]): KeyHint => [k.split(" "), what])} />
       {active && posting && (
         <PostSheet
           pull={pull}

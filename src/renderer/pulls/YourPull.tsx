@@ -17,8 +17,8 @@ import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
-import { isMac, modKey } from "../keys.js";
-import { letGo } from "../review/code-field.js";
+import { isMac, modKey, typing } from "../keys.js";
+import { inCode, letGo } from "../review/code-field.js";
 import { CodeLooks } from "../review/code-look.js";
 import { FileDiffView } from "../review/FileDiffView.js";
 import { REVIEWERS, WithSidePanel } from "../review/panels.js";
@@ -109,7 +109,9 @@ type Fix = { state: "starting" } | { state: "started"; session: string } | { sta
 const fixesByThread = new Map<string, Fix>();
 const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.repositoryId}/${pull.id}/${t.id}`;
 
+/** The view's tabs, as ⇥ steps through them. */
 const YOUR_TABS = ["comments", "files"] as const;
+/** The keys at the foot: a card's only while there is one to act on. */
 const YOUR_FOOT: Record<(typeof YOUR_TABS)[number], readonly KeyHint[]> = {
   files: [
     [["⇥"], "switch tab"],
@@ -293,29 +295,24 @@ export function YourPull(props: {
     );
   };
 
-  const move = (by: number) => {
-    if (open.length === 0) return;
-    const i = current ? open.indexOf(current) : -1;
-    const next = open[stepIndex(i, by, open.length, wrap)];
-    if (next) {
-      setPicked(next.id);
-      document.getElementById(`kd-yours-thread-${next.id}`)?.scrollIntoView({ block: "nearest" });
-    }
+  const goTo = (next: PullThread | undefined) => {
+    if (!next) return;
+    setPicked(next.id);
+    document.getElementById(`kd-yours-thread-${next.id}`)?.scrollIntoView?.({ block: "nearest" });
   };
+  const move = (by: number) => current && goTo(open[stepIndex(open.indexOf(current), by, open.length, wrap)]);
+  const toFirst = () => goTo(open[0]);
+  const toLast = () => goTo(open.at(-1));
 
-  const selectTab = (next: "comments" | "files", focus = false) => {
-    setTab(next);
-    if (focus) (next === "comments" ? commentsTab : filesTab).current?.focus();
-  };
   const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => ({
     Escape: onBack,
     n: () => move(1),
     j: () => move(1),
     k: () => move(-1),
-    arrowdown: () => move(1),
-    arrowup: () => move(-1),
-    home: () => open[0] && setPicked(open[0].id),
-    end: () => open.at(-1) && setPicked(open.at(-1)?.id ?? null),
+    ArrowDown: () => move(1),
+    ArrowUp: () => move(-1),
+    Home: toFirst,
+    End: toLast,
     r: current && (() => setWriting({ thread: current.id, pushBack: false })),
     // ↵ on a focused button presses that button instead.
     Enter: current && !onButton ? () => press(current) : undefined,
@@ -323,6 +320,7 @@ export function YourPull(props: {
 
   const runCardKey = (e: KeyboardEvent) => {
     if (typingOrChord(e)) return;
+    // The card keys act on cards you can see: on Files only Esc does.
     const keys: Record<string, (() => void) | undefined> =
       shown === "files" ? { Escape: onBack } : cardKeys((e.target as Element).closest("a, button") !== null);
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
@@ -338,18 +336,13 @@ export function YourPull(props: {
       return;
     }
     if (e.key === "Escape" && letGo(e)) return;
-    if (stepTabs(e, YOUR_TABS, shown, (t) => selectTab(t, true))) return;
-    if (
-      shown === "comments" &&
-      open.length > 0 &&
-      endKey(
-        e,
-        pendingG,
-        () => setPicked(open[0]?.id ?? null),
-        () => setPicked(open.at(-1)?.id ?? null),
-      )
-    )
+    // As in a review: from a text box or the code ⇥ goes to the next control, and the view takes the focus, so ↵ acts on
+    // the picked card and not on the tab.
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, YOUR_TABS, shown, setTab)) {
+      root.current?.focus();
       return;
+    }
+    if (shown === "comments" && endKey(e, pendingG, toFirst, toLast)) return;
     runCardKey(e);
   };
 
@@ -358,9 +351,9 @@ export function YourPull(props: {
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
-    selectTab(next, true);
+    setTab(next);
+    (next === "comments" ? commentsTab : filesTab).current?.focus();
   };
-  const footHints = YOUR_FOOT[shown];
 
   return (
     <section
@@ -397,7 +390,7 @@ export function YourPull(props: {
         files={"files" in pull.stats ? pull.stats.files : null}
         commentsRef={commentsTab}
         filesRef={filesTab}
-        onTab={selectTab}
+        onTab={setTab}
         onKeyDown={onTabKey}
       />
       <WithSidePanel
@@ -497,7 +490,7 @@ export function YourPull(props: {
           </div>
         </Findable>
       </WithSidePanel>
-      <KeysFooter hints={footHints} />
+      <KeysFooter hints={YOUR_FOOT[current ? shown : "files"]} />
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}

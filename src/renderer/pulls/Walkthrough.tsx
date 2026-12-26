@@ -54,8 +54,8 @@ type Props = {
   chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
-  /** Opens a file in the configured editor, when known. */
-  openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
+  /** Opens a file in the editor; undefined without a checkout of the repository. */
+  openFile: ((path: string, line: number | null) => void) | undefined;
 };
 
 /**
@@ -139,7 +139,7 @@ export function Walkthrough(props: Props) {
               top={{ kind: "none", label: f.path }}
               groups={fileMenu(f, {
                 viewed: isViewed(f),
-                onOpen: openFile ? () => void openFile(f.path, null) : undefined,
+                onOpen: openFile ? () => openFile(f.path, null) : undefined,
                 onCopy: () => void navigator.clipboard?.writeText(f.path),
                 onToggleViewed: () => onToggle(f),
               })}

@@ -6,6 +6,7 @@ import type {
   Inbox,
   InboxPull,
   PostOutcome,
+  PullIteration,
   PullThread,
   Remark,
 } from "@moonvane/azure-devops/protocol";
@@ -15,9 +16,12 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { pointAt } from "../../../src/renderer/review/code-field.js";
+import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import {
   BOX,
   clickInLine,
@@ -2432,7 +2436,7 @@ describe("the pull request inbox", () => {
     const head = within(review).getByRole("heading", { name: "Change 759" }).closest("header") as HTMLElement;
     expect([panels(), zen()]).toEqual([[false, false, false], true]);
     expect(head.textContent).toBe("!759Change 759zen · 0 of 2 viewed · chapter 1/1Leave zen⇧Z");
-    expect(screen.getByRole("contentinfo").textContent).toContain("Esc leave zen");
+    expect(screen.getByRole("contentinfo").textContent).toContain("Escleave zen");
     // A z alone still starts zc and zo, and doesn't leave zen.
     fireEvent.keyDown(review, { key: "z" });
     fireEvent.keyDown(review, { key: "c" });
@@ -2651,7 +2655,9 @@ describe("the pull request inbox", () => {
     await screen.findByRole("tab", { name: "Threads · 2" });
     const picked = () => screen.getByRole("tab", { selected: true }).textContent;
     const tabs = screen.getByRole("tablist", { name: "Review" });
-    expect(within(tabs).getByText("⇥").tagName).toBe("KBD");
+    // The key's chip stands beside the tabs, not among them.
+    expect(within(tabs).queryByText("⇥")).toBeNull();
+    expect(within(tabs.parentElement as HTMLElement).getByText("⇥").tagName).toBe("KBD");
     // From Files, wrapping round both ways; the focus stays in the review, so the next Tab steps again.
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Tab" });
     expect(picked()).toBe("Threads · 2");
@@ -3121,35 +3127,22 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to my review/ })[0] as HTMLElement);
     expect(tally()).toBe("Claude has 1 suggestion in this PR · N next suggestionYour review: 1 comment drafted");
     expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toBe("Finish review1 draftCtrl⇧↵");
-    const foot = () => [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
-    // The review itself has the focus: the diffs' keys, at most six, the last ?.
-    expect(foot()).toEqual([
-      "V viewed",
-      "N next suggestion",
-      "Ctrl⇧↵ finish review",
-      "Esc pull requests",
-      "? all keys",
-    ]);
+    const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((k) => k.textContent);
+    // The review itself has the focus: the diffs' keys, at most five.
+    expect(foot()).toEqual(["Vviewed", "Nnext suggestion", "Ctrl⇧↵finish review", "Escpull requests"]);
     fireEvent.click(screen.getByRole("button", { name: /^Suggested comment/ }));
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
-    expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
+    expect(foot()).toEqual(["Aadd", "Eedit", "Xdiscard", "Nnext"]);
     // X takes the card away with the focus in it: the cursor is on its line, and the foot lists the line's keys.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Add to my review/ }), { key: "x" });
-    expect(foot()[0]).toBe("↵ comment on the line");
+    expect(foot()[0]).toBe("↵comment on the line");
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => clickInLine(3));
-    expect(foot()).toEqual([
-      "↵ comment on the line",
-      "⇧+arrows select",
-      "N next suggestion",
-      "]c next change",
-      "V viewed",
-      "? all keys",
-    ]);
+    expect(foot()).toEqual(["↵comment on the line", "⇧+arrowsselect", "Nnext suggestion", "]cnext change", "Vviewed"]);
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
-    expect(foot()).toEqual(["↑ ↓ move", "↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
+    expect(foot()).toEqual(["↑↓move", "↵open", "Vviewed", "CtrlPgo to file"]);
     // V there marks the row's file.
     const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
     expect(viewed().checked).toBe(false);
@@ -4365,7 +4358,8 @@ describe("posting a review", () => {
     expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
       { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
     ]);
-    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    // The foot counts what Finish review sends, as its button does: the older draft waits above the files.
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
   });
 
   it("posts a stored draft on a range from its first line to its last, beside ones on a line and on a word", async () => {
@@ -5070,7 +5064,11 @@ describe("peeking at a definition (RX18)", () => {
     lines: ["// Again, up to three times.", "export function retry(f) {", "}"],
   };
   /** The review of `changed`, whose added line reads `retry(() => pay(card))`; `find` answers each name looked up. */
-  const open = async (find: (name: string) => Promise<Definitions>, files: FileDiff[] = [changed]) => {
+  const open = async (
+    find: (name: string) => Promise<Definitions>,
+    files: FileDiff[] = [changed],
+    wrapLines = true,
+  ) => {
     const definitions = vi.fn((_pull: unknown, name: string, _path: string) => find(name));
     const onReviewing = vi.fn();
     // jsdom lays nothing out, so `retry` alone is under the pointer, at the window's corner.
@@ -5082,25 +5080,27 @@ describe("peeking at a definition (RX18)", () => {
       },
     });
     render(
-      <PullsView
-        merge={noMerge}
-        onMergeFailed={() => undefined}
-        startStep={() => undefined}
-        starting={[]}
-        onReviewing={onReviewing}
-        inbox={synced([pull(1801, "waiting")])}
-        now={NOW}
-        onSignIn={vi.fn()}
-        onSyncNow={vi.fn()}
-        diff={() => Promise.resolve(files)}
-        iterations={noIterations}
-        pushRead={() => Promise.reject(new Error("No read"))}
-        lines={noLines}
-        definitions={definitions}
-        threads={noThreads}
-        post={noPost}
-        yours={noYours}
-      />,
+      <CodeLooks value={{ ...codeLookOf(DEFAULT_SETTINGS), wrapLines }}>
+        <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
+          onReviewing={onReviewing}
+          inbox={synced([pull(1801, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
+          diff={() => Promise.resolve(files)}
+          iterations={noIterations}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          lines={noLines}
+          definitions={definitions}
+          threads={noThreads}
+          post={noPost}
+          yours={noYours}
+        />
+      </CodeLooks>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const review = await screen.findByRole("region", { name: "Review !1801" });
@@ -5124,6 +5124,18 @@ describe("peeking at a definition (RX18)", () => {
     const line = peek.querySelector<HTMLElement>("[data-at]");
     return line && `${line.dataset.no} ${line.textContent}`;
   };
+
+  it("wraps long lines in the peek only when Settings › Wrap long lines is on", async () => {
+    for (const wraps of [true, false]) {
+      const { onLine, gd } = await open(() => found(STEP), [changed], wraps);
+      onLine();
+      gd();
+      const peek = await peekOf("retry");
+      await waitFor(() => expect(peek.querySelector(".kd-peek-code")).not.toBeNull());
+      expect(peek.querySelector(".kd-peek-code")?.hasAttribute("data-wrap")).toBe(wraps);
+      cleanup();
+    }
+  });
 
   it("looks up a name of the cursor's line once the arrow keys took it from the one clicked", async () => {
     const { name, pay, onLine, gd, definitions } = await open(() => found(STEP));
@@ -5544,5 +5556,228 @@ describe("peeking at a definition (RX18)", () => {
       "src/retry.ts:2return retry(f);",
     );
     expect(within(within(peek).getByRole("list")).getAllByRole("button")).toHaveLength(1);
+  });
+});
+
+describe("the review's keys, menus and counts (#1741)", () => {
+  const THREADS = [
+    thread(1, "src/pay.ts", 3, "Retry once?"),
+    thread(2, null, null, "Nice work"),
+    thread(3, "src/pay.ts", 3, "And the logs?"),
+  ];
+  const open = async (over: Partial<Parameters<typeof PullsView>[0]> = {}, about: Partial<InboxPull> = {}) => {
+    render(
+      <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
+        onReviewing={() => undefined}
+        inbox={synced([pull(1741, "waiting", about)])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        {...over}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    return screen.getByRole("region", { name: "Review !1741" });
+  };
+  const inReview = () => screen.queryByRole("region", { name: "Review !1741" }) !== null;
+  const tabOf = (name: RegExp) => screen.getByRole("tab", { name });
+  const press = (key: string, more = {}) => fireEvent.keyDown(document.activeElement as Element, { key, ...more });
+
+  it("opens a file row's menu, which copies its path and marks it viewed", async () => {
+    await open();
+    const walk = within(screen.getByRole("navigation", { name: "Changed files" }));
+    fireEvent.contextMenu(walk.getByRole("button", { name: /pay\.ts/ }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Copy path" })).toBeTruthy();
+    // Without a checkout of the repository there is no file to open.
+    expect(menu.queryByRole("menuitem", { name: "Open in editor" })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: /^Mark viewed/ }));
+    expect(walk.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" }).checked).toBe(true);
+  });
+
+  it("says why when a file row's Open in editor fails", async () => {
+    const openFile = vi.fn(() => Promise.reject(new Error("No editor here")));
+    render(
+      <PullReview
+        pull={pull(1741, "waiting")}
+        now={NOW}
+        syncedAt=""
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        onReviewing={() => undefined}
+        readYours={undefined}
+        onBack={() => undefined}
+        openFile={openFile}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    const walk = within(screen.getByRole("navigation", { name: "Changed files" }));
+    fireEvent.contextMenu(walk.getByRole("button", { name: /pay\.ts/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open in editor" }));
+    expect(openFile).toHaveBeenCalledWith("src/pay.ts", null);
+    expect((await screen.findByRole("alert")).textContent).toContain("No editor here");
+  });
+
+  it("leaves generated files out of the Files tab's count", async () => {
+    await open({ diff: () => Promise.resolve([changed, { ...changed, path: "package-lock.json" }]) });
+    expect(tabOf(/^Files/).textContent).toBe("Files · 1");
+  });
+
+  it("walks its tabs with the arrows, Home and End, one of them in the tab order, and keeps the focus there", async () => {
+    await open();
+    const picked = () => screen.getByRole("tab", { selected: true });
+    act(() => tabOf(/^Files/).focus());
+    // Threads and Iterations take the focus when they open with a click.
+    for (const [key, name] of [
+      ["ArrowRight", "Threads"],
+      ["ArrowRight", "Iterations"],
+      ["ArrowRight", "Overview"],
+      ["ArrowLeft", "Iterations"],
+      ["Home", "Overview"],
+      ["End", "Iterations"],
+    ] as const) {
+      press(key);
+      expect(picked().textContent).toContain(name);
+      expect(document.activeElement).toBe(picked());
+      expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toEqual([picked()]);
+      expect(screen.getByRole("tabpanel", { name })).toBeTruthy();
+    }
+  });
+
+  it("gives a lost focus back to the tab shown", async () => {
+    const review = await open({ threads: () => Promise.resolve(THREADS) });
+    const target = () => document.querySelector("[data-view-focus]");
+    expect(target()).toBe(review);
+    for (const name of ["Threads", "Iterations", "Overview"]) {
+      fireEvent.click(tabOf(new RegExp(`^${name}`)));
+      expect(target()).toBe(screen.getByRole("region", { name: `${name} tab` }));
+    }
+  });
+
+  it("walks the threads with J, K, the arrows, gg and G, round the ends only with Wrap at the ends", async () => {
+    for (const wrap of [false, true]) {
+      await open({ threads: () => Promise.resolve(THREADS), wrap });
+      fireEvent.click(tabOf(/^Threads/));
+      const list = screen.getByRole("navigation", { name: "Threads" });
+      const at = () => list.querySelector('[aria-current="true"]')?.textContent;
+      const first = at();
+      press("ArrowUp");
+      const wrapped = at();
+      expect(wrapped === first).toBe(!wrap);
+      press("G", { shiftKey: true });
+      const last = at();
+      expect(last).not.toBe(first);
+      if (wrap) expect(wrapped).toBe(last);
+      press("j");
+      expect(at()).toBe(wrap ? first : last);
+      press("End");
+      press("g");
+      expect(at()).toBe(last);
+      press("g");
+      expect(at()).toBe(first);
+      press("ArrowDown");
+      expect(at()).not.toBe(first);
+      press("Home");
+      expect(at()).toBe(first);
+      cleanup();
+    }
+  });
+
+  it("walks the pushes round the ends with Wrap at the ends", async () => {
+    const push = (id: number): PullIteration => ({
+      id,
+      author: "Anna Lind",
+      created: "2026-12-16T10:00:00Z",
+      head: `h${id}`,
+      commits: [],
+      files: 1,
+      paths: ["src/pay.ts"],
+      reviewed: false,
+    });
+    for (const wrap of [false, true]) {
+      await open({ iterations: () => Promise.resolve([push(1), push(2)]), wrap });
+      fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+      const rows = () => [...document.querySelectorAll(".kd-pushes-row")];
+      const at = () => rows().findIndex((r) => r.getAttribute("aria-current") === "true");
+      press("Home");
+      expect(at()).toBe(0);
+      press("ArrowUp");
+      expect(at()).toBe(wrap ? rows().length - 1 : 0);
+      press("G", { shiftKey: true });
+      expect(at()).toBe(rows().length - 1);
+      cleanup();
+    }
+  });
+
+  it("closes a comment, a reply and an edited suggestion on Esc from their buttons too, and stays in the review", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Log the retry." }],
+        signals: null,
+        chapters: null,
+        walk: null,
+      },
+    };
+    await open({ threads: () => Promise.resolve(THREADS.slice(0, 1)) }, { firstRead });
+    const file = screen.getByRole("article", { name: "src/pay.ts" });
+    const escFrom = (box: HTMLElement) => {
+      const button = box.closest(".kd-comment")?.querySelector("button") as HTMLElement;
+      act(() => button.focus());
+      fireEvent.keyDown(button, { key: "Escape" });
+      expect(box.isConnected).toBe(false);
+      expect(inReview()).toBe(true);
+    };
+    commentOnLine(3, { within: file });
+    escFrom(within(file).getByRole("textbox", { name: "Comment on src/pay.ts line 3" }));
+    fireEvent.click(await within(file).findByRole("button", { name: "Reply" }));
+    escFrom(within(file).getByRole("textbox", { name: "Reply in thread 1" }));
+    fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
+    escFrom(within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" }));
+  });
+
+  it("shows R on Reply in Threads, where the key is, and not beside the code", async () => {
+    await open({ threads: () => Promise.resolve(THREADS.slice(0, 1)) });
+    expect((await screen.findByRole("button", { name: /^Reply/ })).textContent).toBe("Reply");
+    fireEvent.click(tabOf(/^Threads/));
+    expect(screen.getByRole("button", { name: /^Reply/ }).textContent).toBe("ReplyR");
+  });
+
+  it("says ⌘F looks through no comments when the only one is on the whole pull request", async () => {
+    await open({ threads: () => Promise.resolve(THREADS.slice(1, 2)) });
+    await screen.findByText("Nice work");
+    await findWord("retry");
+    expect(screen.getByText(/comments/, { selector: ".kd-find *" })).toBeTruthy();
+  });
+
+  it("leaves zen mode on Esc, but not from a text box", async () => {
+    const review = await open();
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    const zen = () => screen.queryByRole("button", { name: /^Leave zen/ }) !== null;
+    const box = document.createElement("textarea");
+    review.append(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(zen()).toBe(true);
+    box.remove();
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(zen()).toBe(false);
   });
 });

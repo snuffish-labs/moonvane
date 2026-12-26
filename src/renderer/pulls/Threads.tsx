@@ -339,17 +339,16 @@ export function ThreadsTab(props: {
     )
       return;
     const target = e.target as Element;
-    if (target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
     // [ and ] step the filter tabs, since ⇥ steps the review's tabs around them. ⌥ is let through: Swerty types [ and ]
     // with it.
-    if (e.key === "[" || e.key === "]") {
+    if ((e.key === "[" || e.key === "]") && !target.closest("input, textarea") && !e.metaKey && !e.ctrlKey) {
       setFilter(nextTab(FILTERS, filter, e.key === "["));
       e.preventDefault();
       e.stopPropagation();
       return;
     }
     const act = keys[e.key.toLowerCase()];
-    if (!act || e.shiftKey) return;
+    if (!act || target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     act(target);
     e.preventDefault();
     e.stopPropagation();

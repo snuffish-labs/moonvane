@@ -366,7 +366,7 @@
   background: var(--error-surface);
 }
 .kd-pulls-banner-text {
-  flex: 1 1 var(--sidebar);
+  flex: 1 1 var(--field-min);
   margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
@@ -711,12 +711,6 @@
 .kd-pull-tally-yours {
   margin-left: auto;
   color: var(--fg-2);
-}
-/* The foot: the keys the review answers to. */
-.kd-pull-keys {
-  gap: var(--space-4);
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
 /* A teammate's thread (board V-PR): a card with each comment's avatar, name and age, the thread's state at the end. */
@@ -1856,6 +1850,10 @@
 }
 
 /* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */
+/* The page is --surface, so the cards and the reviewers stand out on it. */
+.kd-review.kd-yours {
+  background: var(--surface);
+}
 .kd-yours-devops {
   margin-left: auto;
 }
