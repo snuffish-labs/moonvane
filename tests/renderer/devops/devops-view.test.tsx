@@ -20,7 +20,7 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
   allSessions,
@@ -35,6 +35,9 @@ import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -1353,4 +1356,155 @@ it("formats non-Error failures from onLooks and onKept with errorText", () => {
   );
   expect(onError).toHaveBeenCalledWith("Couldn't read how your sprints show: looks failed");
   expect(onError).toHaveBeenCalledWith("Couldn't read which old items you kept: kept failed");
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("starts a session from a row", () => {
+    bindKeys({ "devops.start": key });
+    const { onStart } = show(read([item(1, 1)]));
+    fireEvent.keyDown(button("Item 1"), { key: "s" });
+    expect(onStart).not.toHaveBeenCalled();
+    pressNew(button("Item 1"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith({ organization: "shop", id: 1 });
+    expect(foot()).toContain(`${chip}start with Claude`);
+  });
+
+  it("fixes a failed build from its row", () => {
+    bindKeys({ "devops.start": key });
+    const { onFix } = showFailed([failed()]);
+    fireEvent.keyDown(button("Item 2"), { key: "l" });
+    fireEvent.keyDown(button("Item 2"), { key: "s" });
+    expect(onFix).not.toHaveBeenCalled();
+    pressNew(button("Item 2"));
+    expect(onFix).toHaveBeenCalledOnce();
+    expect(button(/^Fix in a session/).textContent).toBe(`Fix in a session${chip}`);
+  });
+
+  it("opens a failed build's log", () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    bindKeys({ "devops.log": key });
+    showFailed([failed()]);
+    fireEvent.keyDown(button("Item 2"), { key: "l" });
+    fireEvent.keyDown(button("Item 2"), { key: "o" });
+    expect(opened).not.toHaveBeenCalled();
+    pressNew(button("Item 2"));
+    expect(opened).toHaveBeenCalledOnce();
+    expect(screen.getByText(chip)).toBeTruthy();
+  });
+
+  it("keeps an old item", () => {
+    bindKeys({ "devops.keep": key });
+    const keep = vi.fn(async () => {});
+    render(
+      <View
+        {...OTHERS}
+        items={ITEMS}
+        now={NOW}
+        keeping={{ onKept, keep }}
+        onReadNow={vi.fn()}
+        onSignIn={vi.fn()}
+        work={read([item(4, 47)])}
+      />,
+    );
+    fireEvent.keyDown(button("Item 4"), { key: "l" });
+    fireEvent.keyDown(button("Item 4"), { key: "y" });
+    expect(keep).not.toHaveBeenCalled();
+    expect(button(/^Keep it/).textContent).toBe(`Keep it${chip}`);
+    pressNew(button("Item 4"));
+    expect(keep).toHaveBeenCalledOnce();
+  });
+
+  it("opens the stand-up", () => {
+    bindKeys({ "devops.standUp": key });
+    show(read([item(1, 1)]));
+    expect(button(/^Stand-up/).textContent).toBe(`Stand-up${chip}`);
+    expect(foot()).toContain(`${chip}stand-up`);
+    fireEvent.keyDown(document.body, { key: "u" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pressNew();
+    expect(screen.getByRole("dialog", { name: "Stand-up" })).toBeTruthy();
+  });
+
+  it("reads your work again, from the band over what was read before too", () => {
+    bindKeys({ "devops.refresh": key });
+    const { onReadNow } = show(read([item(1, 1)], { error: "Azure DevOps answered 503." }));
+    expect(button(/^Try again/).textContent).toBe(`Try again${chip}`);
+    press();
+    expect(onReadNow).not.toHaveBeenCalled();
+    pressNew();
+    expect(onReadNow).toHaveBeenCalledOnce();
+    cleanup();
+    show({
+      state: "failed",
+      error: "Azure DevOps answered 503.",
+      signInRefused: false,
+      offline: false,
+      next: null,
+    } as Work);
+    expect(button(/^Try again/).textContent).toBe(`Try again${chip}`);
+  });
+
+  /** Item 1, whose comment waits for you, in a window with room for the panel beside the list or without. */
+  function asked(px: number) {
+    vi.stubGlobal("matchMedia", windowAt(px));
+    const onSetAside = vi.fn();
+    render(
+      <View
+        work={read([item(1, 1)])}
+        now={NOW}
+        items={{
+          ...ITEMS,
+          read: async ({ id }: WorkItemKey) => details(id),
+          states: async () => [],
+          sprints: async () => [],
+        }}
+        {...OTHERS}
+        discussions={discussed([asks(1)])}
+        onSetAside={onSetAside}
+        onReadNow={vi.fn()}
+        onSignIn={vi.fn()}
+      />,
+    );
+    return onSetAside;
+  }
+
+  it.each([1440, 1000])("says Not now to the comment of a row, in a window %d px wide", async (px) => {
+    bindKeys({ "devops.notNow": key });
+    const onSetAside = asked(px);
+    if (px === 1440)
+      expect((await screen.findByRole("button", { name: /^Not now/ })).textContent).toBe(`Not now${chip}`);
+    fireEvent.keyDown(button("Item 1"), { key: "x" });
+    expect(onSetAside).not.toHaveBeenCalled();
+    pressNew(button("Item 1"));
+    expect(onSetAside).toHaveBeenCalledOnce();
+  });
+
+  it("opens where the item beside the list can go", async () => {
+    bindKeys({ "devops.move": key });
+    asked(1440);
+    expect((await screen.findByRole("button", { name: /^Move/ })).textContent).toContain(chip);
+    await act(async () => void fireEvent.keyDown(button("Item 1"), { key: "m" }));
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew(button("Item 1")));
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("shows in a row's menu", async () => {
+    bindKeys({ "devops.start": key });
+    show(read([item(1, 1)]));
+    fireEvent.contextMenu(button("Item 1"));
+    expect((await screen.findByRole("menuitem", { name: /^Start with Claude/ })).textContent).toContain(chip);
+    cleanup();
+    bindKeys({ "devops.move": key });
+    show(read([item(1, 1)]));
+    fireEvent.contextMenu(button("Item 1"));
+    expect((await screen.findByRole("menuitem", { name: /^Move/ })).textContent).toContain(chip);
+  });
 });

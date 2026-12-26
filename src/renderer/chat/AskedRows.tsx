@@ -3,15 +3,13 @@ import { useContext } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 import { AgentsContext, agentMenu, agentTitle, lastTool, type SessionAgents, useNow } from "./agents.js";
 import { openingResult } from "./markdown-profiles.js";
 import { useArrival } from "./motion.js";
 import { Mark, More, RowCells } from "./Receipt.js";
 import { elapsed, type ToolStatus } from "./turn.js";
 import { atMostSix, type Row } from "./turn-steps.js";
-
-const mac = navigator.userAgent.includes("Macintosh");
 
 /** An agent has its own ending, whatever ended the turn that asked it. */
 type AgentStatus = Exclude<ToolStatus, "unfinished">;
@@ -91,6 +89,7 @@ function AskedRow({ row, agent, agents }: { row: Row; agent: SubagentInfo | unde
  * agent does; one the session no longer knows, as in a chat reopened from History, says how its call went.
  */
 export function AskedRows({ rows, onMore }: { rows: readonly Row[]; onMore: () => void }) {
+  const chips = useKeys();
   const agents = useContext(AgentsContext);
   const agentOf = (row: Row) => agents?.list.find((s) => s.toolUseId === row.key);
   const all = rows.map((row) => {
@@ -110,7 +109,7 @@ export function AskedRows({ rows, onMore }: { rows: readonly Row[]; onMore: () =
       </ul>
       {more > 0 && <More n={more} onOpen={onMore} />}
       {agents && running && (
-        <Button variant="quiet" kbd={modKey(mac, "A", true)} onClick={() => agents.open(running.id)}>
+        <Button variant="quiet" kbd={chips("session.subagents")} onClick={() => agents.open(running.id)}>
           Subagents
         </Button>
       )}

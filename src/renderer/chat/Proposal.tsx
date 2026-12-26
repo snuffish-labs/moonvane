@@ -8,7 +8,8 @@ import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen } from "../../ui/sheet-open.js";
-import { useAnswerKey, useSingleKey } from "../answer-key.js";
+import { useAnswerKey, useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
@@ -159,12 +160,13 @@ function Answers(props: {
   onOpen: (() => void) | undefined;
 }) {
   const { card, keys, mac, editing, going, ready, edit, onSkip, onOpen } = props;
+  const chips = useKeys(mac);
   return (
     <footer className="kd-card-actions kd-proposal-actions">
       <Button
         ref={edit}
         variant="quiet"
-        {...(keys ? { kbd: editing ? "Esc" : "E" } : {})}
+        {...(keys ? { kbd: editing ? "Esc" : chips("briefs.edit") } : {})}
         disabled={going && !editing}
         onClick={props.onEdit}
       >
@@ -176,7 +178,7 @@ function Answers(props: {
         </Button>
       )}
       {onSkip && (
-        <Button variant="secondary" kbd="S" onClick={onSkip}>
+        <Button variant="secondary" kbd={chips("queue.skip")} onClick={onSkip}>
           Skip
         </Button>
       )}
@@ -194,7 +196,7 @@ function Answers(props: {
 export function Proposal(props: {
   card: ProposalCard;
   onStart: (answer: StartAnswer) => void;
-  /** E and ⌘↵ from anywhere in the window. */
+  /** Edit a brief's key and ⌘↵, from anywhere in the window. */
   keys: boolean;
   /** Started from Needs you, which still holds it so you can undo it: what would start doesn't change here. */
   held: boolean;
@@ -218,7 +220,7 @@ export function Proposal(props: {
     edit.current?.focus();
   };
   useAnswerKey(keys && ready, mac, start);
-  useSingleKey(keys && !going && !editing, "e", () => setEditing(true));
+  useShortcut(keys && !going && !editing, "briefs.edit", () => setEditing(true), mac);
   useDoneKey(keys && editing, done);
   return (
     <Card label={`${startWords(card)}?`} ring="waiting" band={band && { ...band, who: "The coordinator" }}>

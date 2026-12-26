@@ -20,12 +20,15 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -1175,4 +1178,80 @@ it("places items without tasks in the column mapped to their state when column n
     ["Code review", [11]],
   ]);
   expect(board.done.map((c) => [c.name, c.bare.map((i) => i.id)])).toEqual([["Released", [12]]]);
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("opens the View menu", async () => {
+    bindKeys({ "devops.sprintView": key });
+    await show(readOf(sprint()));
+    expect(document.querySelector(".kd-sprint-look")?.textContent).toContain(chip);
+    expect(foot()).toContain(`${chip}group, filter`);
+    await press("v");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew());
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("goes between the list and the board", async () => {
+    bindKeys({ "devops.board": key });
+    const { look } = await show(readOf(boardSprint()));
+    expect(document.querySelector(".kd-sprint-mode")?.parentElement?.textContent).toContain(chip);
+    await press("b");
+    expect(look).not.toHaveBeenCalled();
+    await act(async () => pressNew());
+    expect(look).toHaveBeenLastCalledWith("shop/t1", expect.objectContaining({ mode: "board" }));
+  });
+
+  it("moves the board's picked item", async () => {
+    bindKeys({ "devops.move": key });
+    const { items } = await show(readOf(boardSprint()));
+    items.read.mockResolvedValue(details(11));
+    items.states.mockResolvedValue([]);
+    await press("b");
+    expect(foot()).toContain(`${chip}move`);
+    await press("m");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew(document.activeElement ?? document.body));
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("finds items to add to an empty sprint", async () => {
+    bindKeys({ "devops.find": key });
+    await show(readOf(sprint({ items: [] })));
+    expect(screen.getByRole("button", { name: /^Find items to add/ }).textContent).toBe(`Find items to add${chip}`);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(screen.queryByRole("textbox", { name: "Find by words or number" })).toBeNull();
+    pressNew();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Find by words or number" }));
+  });
+
+  it("has Claude suggest an item's tasks", async () => {
+    bindKeys({ "devops.tasks": key });
+    const waits = item(4, 0, { category: "proposed", state: "New", missing: "tasks" });
+    const { items } = await show(readOf(sprint({ items: [waits] })));
+    items.read.mockResolvedValue(details(4, { sprint: "shop\\Sprint 51" }));
+    items.split.mockReturnValue(new Promise(() => {}));
+    expect(row("Item 4").textContent).toContain(chip);
+    const button = screen.getByRole("button", { name: "Item 4" });
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "t" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => pressNew(button));
+    expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+  });
+
+  it("reads the sprint again", async () => {
+    bindKeys({ "devops.refresh": key });
+    const { read } = await show(new Error("Azure DevOps answered 503."));
+    expect(screen.getByRole("button", { name: /^Try again/ }).textContent).toBe(`Try again${chip}`);
+    fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+    expect(read).toHaveBeenCalledOnce();
+    await act(async () => pressNew());
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 });

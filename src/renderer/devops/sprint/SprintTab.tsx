@@ -6,7 +6,6 @@ import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { useKeys } from "../../bound-keys.js";
-import { modKey } from "../../keys.js";
 import type { TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { Sending } from "../moves.js";
@@ -127,7 +126,7 @@ export function SprintPage(props: {
       Sign in again
     </Button>
   ) : (
-    <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onReadNow}>
+    <Button variant="secondary" kbd={chips("devops.refresh")} onClick={onReadNow}>
       Try again
     </Button>
   );
@@ -194,7 +193,7 @@ export function SprintPage(props: {
               </Button>
             )}
             {canFill(state) && (
-              <Button variant="secondary" kbd="/" onClick={() => onAllItems(true)}>
+              <Button variant="secondary" kbd={chips("devops.find")} onClick={() => onAllItems(true)}>
                 Find items to add
               </Button>
             )}

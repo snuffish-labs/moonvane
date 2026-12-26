@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac } from "../keys.js";
 import "./work-band.css";
 
 const mac = isMac();
@@ -87,7 +87,7 @@ export function WorkBand(props: {
   const chips = useKeys(mac);
   const read = [`This is what was read ${when(work.at, now)}.`, ...leftOut(work.failures, what)].join("");
   const retry = (
-    <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onRetry}>
+    <Button variant="secondary" kbd={chips("devops.refresh")} onClick={onRetry}>
       Try again
     </Button>
   );

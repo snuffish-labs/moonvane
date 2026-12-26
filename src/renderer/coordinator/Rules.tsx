@@ -19,7 +19,8 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Limits, shareNow } from "../../shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../shared/rules.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../answer-key.js";
+import { useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { useOwnModel } from "../chat/Proposal.js";
 import { clock, clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
@@ -247,6 +248,7 @@ function Standing(props: {
   onRemove: (rule: string) => Promise<void>;
 }) {
   const { rules, folder, name, keys, now, id: coordinator, drafts, at, onAdd, onRemove } = props;
+  const chips = useKeys();
   const all = useSyncExternalStore(drafts.subscribe, () => drafts.of(coordinator)).drafts;
   const kept = all.filter((d) => d.folder === folder);
   const yours = kept.find((d) => d.from === null);
@@ -257,7 +259,7 @@ function Standing(props: {
     flushSync(() => drafts.begin(coordinator, folder, null, ""));
     field.current?.focus();
   }, [coordinator, folder, drafts]);
-  useSingleKey(keys, "a", open);
+  useShortcut(keys, "rules.add", open);
   const end = (key: string, how: "discarded" | "saved") => {
     drafts.end(coordinator, key, how);
     add.current?.focus();
@@ -303,7 +305,7 @@ function Standing(props: {
       </Card>
       {unremoved && <Problem title="Couldn't remove a rule.">{unremoved}</Problem>}
       <div>
-        <Button ref={add} variant="secondary" {...(keys ? { kbd: "A" } : {})} onClick={open}>
+        <Button ref={add} variant="secondary" {...(keys ? { kbd: chips("rules.add") } : {})} onClick={open}>
           Add a rule
         </Button>
       </div>

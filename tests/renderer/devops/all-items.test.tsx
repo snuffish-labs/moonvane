@@ -3,13 +3,16 @@
 import type { FoundItem, FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { AllItems, newOnes, searchLead } from "../../../src/renderer/devops/search/AllItems.js";
 import { useSearch } from "../../../src/renderer/devops/search/useSearch.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
@@ -309,4 +312,38 @@ it("blurs the search field on the second Esc and shows EmptyState when nothing i
   expect(document.activeElement).not.toBe(field);
   fireEvent.click(screen.getByRole("button", { name: "Show done items" }));
   expect(await screen.findByText("This project has no work items yet.")).toBeTruthy();
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+
+  it("goes to the field that finds", async () => {
+    bindKeys({ "devops.find": key });
+    const { field } = show(async () => found([item(1)]));
+    await screen.findByRole("button", { name: "Item 1" });
+    expect(field.parentElement?.textContent).toContain(chip);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(document.activeElement).not.toBe(field);
+    pressNew();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("opens the View menu", async () => {
+    bindKeys({ "devops.itemsView": key });
+    show(async () => found([item(1)]));
+    await screen.findByRole("heading", { name: "1 open item." });
+    expect(screen.getByRole("button", { name: /^Newest first/ }).textContent).toContain(chip);
+    await act(async () => void fireEvent.keyDown(document.body, { key: "v" }));
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew());
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("shows on what searches again after a failure", async () => {
+    bindKeys({ "devops.refresh": key });
+    show(async () => Promise.reject(new Error("Azure DevOps answered 503.")));
+    expect((await screen.findByRole("button", { name: /^Try again/ })).textContent).toBe(`Try again${chip}`);
+  });
 });

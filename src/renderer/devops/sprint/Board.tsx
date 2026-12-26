@@ -5,6 +5,7 @@
 import type { Sprint, SprintItem, SprintWork, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
+import { isKey } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
 import { Chevron } from "../../list/ListGroup.js";
 import { useWindow } from "../../list/room.js";
@@ -108,11 +109,11 @@ function ColumnTile(props: Column & Shown) {
   );
 }
 
-/** H and L go to the task at the same height in the next column that has any, and M moves the one you are on. */
+/** H and L go to the task at the same height in the next column that has any, and the move key moves the one you are on. */
 function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   // The menu and the sheet of a move have keys of their own.
   if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
-  if (e.key === "m" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (isKey(e.nativeEvent, "devops.move") && !e.repeat) {
     // The line of items without tasks is no task: stop the event before ItemPanel's window listener opens Move.
     if (e.target instanceof Element && e.target.closest(".kd-board-bare")) {
       e.preventDefault();

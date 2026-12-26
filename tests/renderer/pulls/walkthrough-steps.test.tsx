@@ -405,7 +405,7 @@ describe("Overview's states", () => {
     await open({ pushes });
     fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
     // The rail starts hidden here. Chapter 1 holds only src/pay.ts.
-    fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", ctrlKey: true });
     fireEvent.click(await screen.findByRole("button", { name: /^Read this chapter/ }));
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Show only what's new/ }));

@@ -9,9 +9,10 @@ import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { KeysFooter } from "../../ui/components/KeysFooter.js";
+import { useKeys } from "../bound-keys.js";
 import { letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac } from "../keys.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
@@ -37,6 +38,7 @@ export function CloudReview(props: {
   mac?: boolean;
 }) {
   const { session, diff, lines, onBack, mac = isMac() } = props;
+  const chips = useKeys(mac);
   const { id } = session;
   const sha = session.pushed?.sha;
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
@@ -89,10 +91,15 @@ export function CloudReview(props: {
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   const diffs = useDiffs(files, viewed);
   const root = useRef<HTMLElement>(null);
-  const shell = useShell(root, diffs, (at) => {
-    const file = diffs.fileForV(at);
-    if (file) toggle(file);
-  });
+  const shell = useShell(
+    root,
+    diffs,
+    (at) => {
+      const file = diffs.fileForV(at);
+      if (file) toggle(file);
+    },
+    mac,
+  );
 
   return (
     <section
@@ -109,7 +116,7 @@ export function CloudReview(props: {
         </span>
         <LayoutPick split={split} onSplit={setSplit} />
         <span className="kd-review-verdict">
-          <Button variant="secondary" kbd={modKey(mac, "R", true)} onClick={onBack}>
+          <Button variant="secondary" kbd={chips("session.review")} onClick={onBack}>
             Back to the session
           </Button>
         </span>
@@ -161,7 +168,7 @@ export function CloudReview(props: {
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={shellKeys(mac)} />
+          <KeysFooter hints={shellKeys(chips)} />
         </>
       )}
     </section>

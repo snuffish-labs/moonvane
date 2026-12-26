@@ -23,6 +23,8 @@ import {
 } from "../../../src/renderer/session/surface-store.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
@@ -832,12 +834,23 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
 
     // Shift+R directly inside the surface also accepts recommended.
     onReply.mockClear();
-    fireEvent.keyDown(screen.getByRole("region", { name: "Strategy" }), { key: "R", shiftKey: true });
+    const surface = screen.getByRole("region", { name: "Strategy" });
+    fireEvent.keyDown(surface, { key: "R", shiftKey: true });
     expect(onReply).toHaveBeenCalledWith(
       "v2",
       expect.objectContaining({ pick: ["a"] }),
       expect.stringContaining('pick "a"'),
     );
+
+    // On its changed key alone.
+    for (const key of NEW_KEYS) {
+      onReply.mockClear();
+      bindKeys({ "question.recommended": key });
+      pressKey("Shift+R", surface, { mac: false });
+      expect(onReply).not.toHaveBeenCalled();
+      pressKey(key, surface, { mac: false });
+      expect(onReply).toHaveBeenCalledOnce();
+    }
   });
 
   it("holds streaming preview in committing state across TOOL_CALL_END until OPEN or TOOL_CALL_RESULT", () => {

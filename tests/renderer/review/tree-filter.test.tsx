@@ -359,7 +359,7 @@ describe("a pull request's filter", () => {
   it("brings the list back for / while ⌘B or zen mode hides it, and leaves / alone in the other tabs", async () => {
     const { review } = await open();
     type("harv");
-    press("b", { metaKey: true });
+    press("b", { ctrlKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     fireEvent.keyDown(review, { key: "/" });
     expect(document.activeElement).toBe(box());

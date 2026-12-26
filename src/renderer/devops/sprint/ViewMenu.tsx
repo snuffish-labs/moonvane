@@ -15,6 +15,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import type { BoardGroup, SprintGroup, SprintLook } from "../../../shared/settings.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import type { Outlook } from "./progress.js";
 
 export const FIRST_LOOK: SprintLook = {
@@ -26,9 +27,9 @@ export const FIRST_LOOK: SprintLook = {
   bugsOnly: false,
 };
 
-/** B goes from the items to the board inside `view`, and back; whether `e` was that. */
+/** The board's key goes from the items to the board inside `view`, and back; whether `e` was that. */
 export function modeKey(e: KeyboardEvent, view: HTMLElement): boolean {
-  if (e.key !== "b" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (!isKey(e, "devops.board")) return false;
   const other = view.querySelector<HTMLElement>('.kd-sprint-mode [aria-checked="false"]');
   if (!other) return false;
   e.preventDefault();
@@ -36,9 +37,9 @@ export function modeKey(e: KeyboardEvent, view: HTMLElement): boolean {
   return true;
 }
 
-/** V opens the menu inside `view`; whether `e` was that. */
+/** The View key opens the menu inside `view`; whether `e` was that. */
 export function viewKey(e: KeyboardEvent, view: HTMLElement): boolean {
-  if (e.key !== "v" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (!isKey(e, "devops.sprintView")) return false;
   const button = view.querySelector<HTMLElement>(".kd-sprint-look");
   if (!button) return false;
   e.preventDefault();
@@ -122,7 +123,7 @@ export function ViewMenu(props: {
           {filtered && ", filtered"}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
-        <Kbd keys="V" />
+        <Kbd keys={useKeys()("devops.sprintView")} />
       </MenuTrigger>
       <MenuContent className="kd-ctx kd-sprint-look-menu" align="end" sideOffset={4} aria-label="View">
         {board ? (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The window's shortcuts, each changed to another key (decision 1997): the new key acts and the old one no more.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
@@ -11,6 +11,7 @@ import { type SessionEntry, Window } from "../../../src/renderer/window/Window.j
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { onSession } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 
@@ -42,26 +43,14 @@ function Shown() {
       onTour={hears("tour")}
       onFeedback={hears("feedback")}
       onShortcuts={hears("shortcuts")}
-      rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff") })}
-      {...{ onPick: vi.fn(), onRename: vi.fn(), onMarkDone: vi.fn(), onArchive: vi.fn(), onHandOff: vi.fn() }}
+      rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff"), backToCli: hears("terminal") })}
+      {...{ onPick: vi.fn(), onRename: hears("rename"), onHandOff: hears("hand off") }}
+      {...{ onMarkDone: hears("done"), onArchive: hears("archive") }}
       {...{ onPanes: vi.fn(), onZoom: vi.fn(), onDropFolder: vi.fn(), onNotice: vi.fn() }}
     >
       <textarea className="kd-composer-box" aria-label="Message Claude" />
     </Window>
   );
-}
-
-/** A key of the key map as the Mac's keyboard sends it. */
-function press(key: string, on: Element = document.activeElement ?? document.body) {
-  const last = key.slice(key.lastIndexOf("+", key.length - 2) + 1);
-  const has = (mod: string) => key.includes(`${mod}+`);
-  fireEvent.keyDown(on, {
-    key: last === "Space" ? " " : last.length === 1 && !has("Shift") ? last.toLowerCase() : last,
-    code: /^[A-Z]$/.test(last) ? `Key${last}` : last,
-    metaKey: has("Mod"),
-    altKey: has("Alt"),
-    shiftKey: has("Shift"),
-  });
 }
 
 const dialog = (name: RegExp) => screen.queryByRole("dialog", { name });
@@ -91,6 +80,12 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.nextCard": "next",
   "window.sidebar": "rail",
   "window.shortcuts": "shortcuts",
+  "session.review": "go session",
+  "session.rename": "rename",
+  "session.done": "done",
+  "session.archive": "archive",
+  "session.handoff": "hand off",
+  "session.terminal": "terminal",
 };
 /** Those the application menu has, but for a key it can't. */
 const MENU: Partial<Record<ShortcutId, string>> = {
@@ -121,14 +116,14 @@ const SPACE: Partial<Record<ShortcutId, string>> = {
 const idsOf = (acts: Partial<Record<ShortcutId, string>>) => Object.entries(acts) as [ShortcutId, string][];
 /** Each of them with a key that types a sign, and with one that has modifiers. */
 const onNewKeys = (acts: Partial<Record<ShortcutId, string>>) =>
-  idsOf(acts).flatMap(([id, what]) => ["%", "Mod+Shift+U"].map((key) => [id, key, what] as const));
+  idsOf(acts).flatMap(([id, what]) => NEW_KEYS.map((key) => [id, key, what] as const));
 
 const subagents = hears("subagents");
 const zen = hears("zen");
 /** Space's panel loads when it first shows, and shows at once from then on. */
 beforeAll(async () => {
   render(<Shown />);
-  press("Space");
+  pressKey("Space");
   await screen.findByRole("dialog", { name: "Space: what comes next" });
   cleanup();
 });
@@ -153,42 +148,42 @@ describe("a changed shortcut", () => {
   it.each(onNewKeys(WINDOW))("%s acts in the window on %s alone when that is its key", (id, key, what) => {
     bindKeys({ [id]: key });
     render(<Shown />);
-    press(DEFAULT_KEYS[id]);
+    pressKey(DEFAULT_KEYS[id]);
     expect(seen()).toEqual([]);
-    press(key);
+    pressKey(key);
     expect(seen()).toEqual([what]);
   });
 
   it.each(idsOf(MENU))("%s acts in the window on a key that the menu can't have", (id, what) => {
     bindKeys({ [id]: "%" });
     render(<Shown />);
-    press(DEFAULT_KEYS[id]);
+    pressKey(DEFAULT_KEYS[id]);
     expect(seen()).toEqual([]);
-    press("%");
+    pressKey("%");
     expect(seen()).toEqual([what]);
   });
 
   it.each(idsOf(WINDOW))("%s still acts on its own key while it isn't changed", (id, what) => {
     render(<Shown />);
-    press(DEFAULT_KEYS[id]);
+    pressKey(DEFAULT_KEYS[id]);
     expect(seen()).toEqual([what]);
   });
 
   it.each(idsOf(MENU))("%s is the menu's alone while the menu can have its key", (id) => {
     bindKeys({ [id]: "Mod+Shift+U" });
     render(<Shown />);
-    press("Mod+Shift+U");
+    pressKey("Mod+Shift+U");
     expect(seen()).toEqual([]);
   });
 
   it.each(onNewKeys(SPACE))("%s acts after Space on %s alone when that is its key", (id, key, what) => {
     bindKeys({ [id]: key });
     render(<Shown />);
-    press("Space");
-    press(DEFAULT_KEYS[id]);
+    pressKey("Space");
+    pressKey(DEFAULT_KEYS[id]);
     expect(seen()).toEqual([]);
-    press("Space");
-    press(key);
+    pressKey("Space");
+    pressKey(key);
     expect(seen()).toEqual([what]);
   });
 
@@ -197,8 +192,8 @@ describe("a changed shortcut", () => {
     render(<Shown />);
     const box = screen.getByRole("textbox", { name: "Message Claude" });
     const to = (key: string) => {
-      press("Space", screen.getByRole("main"));
-      press(key);
+      pressKey("Space", screen.getByRole("main"));
+      pressKey(key);
       return document.activeElement === box ? "box" : document.activeElement?.closest(".kd-sidebar") && "sidebar";
     };
     expect(["M", "H", "Backspace"].map(to)).toEqual([null, null, "sidebar"]);
@@ -212,18 +207,29 @@ describe("a changed shortcut", () => {
     bindKeys({ "sidebar.diff": key });
     render(<Shown />);
     const row = screen.getByRole("button", { name: /^kladler/ });
-    press("D", row);
+    pressKey("D", row);
     expect(heard).toEqual([]);
-    press(key, row);
+    pressKey(key, row);
     expect(heard).toEqual(["diff"]);
     expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toContain(chip);
+  });
+
+  it("deletes text in a text field, where ⌫ is part of its key", () => {
+    bindKeys({ "session.done": "Mod+Backspace", "session.archive": "Mod+Shift+U" });
+    render(<Shown />);
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    pressKey("Mod+Backspace", box);
+    expect(heard).toEqual([]);
+    pressKey("Mod+Shift+U", box);
+    pressKey("Mod+Backspace", document.body);
+    expect(heard).toEqual(["archive", "done"]);
   });
 
   it("shows on its chips and in Space's panel", () => {
     bindKeys({ "window.newSession": "Mod+Shift+U", "space.newSession": "F2", "window.settings": "%", leader: "," });
     render(<Shown />);
     expect(screen.getByRole("button", { name: /^New session/ }).textContent).toBe("New session⇧⌘U");
-    press(",");
+    pressKey(",");
     const rows = [...screen.getByRole("dialog").querySelectorAll("li")].map((row) => row.textContent);
     expect(rows).toEqual(expect.arrayContaining(["F2Start a session⇧⌘U", ",Settings%"]));
   });

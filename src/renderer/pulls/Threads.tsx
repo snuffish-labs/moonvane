@@ -1,12 +1,14 @@
 import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { actOf, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { ageOf } from "../clock.js";
@@ -170,12 +172,13 @@ function ThreadNoteView(props: {
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
 
-/** Resolve (X) and Won't fix on an open thread, or what Post will do with it and Undo. */
+/** Resolve and Won't fix on an open thread, or what Post will do with it and Undo. */
 function Settle(props: {
   status: PostSettle["status"] | undefined;
   onSettle: (s: PostSettle["status"] | null) => void;
 }) {
   const { status, onSettle } = props;
+  const chips = useKeys();
   if (status)
     return (
       <p className="kd-threads-settle">
@@ -187,7 +190,7 @@ function Settle(props: {
     );
   return (
     <p className="kd-threads-settle">
-      <Button variant="quiet" kbd="X" onClick={() => onSettle("fixed")}>
+      <Button variant="quiet" kbd={chips("pull.discard")} onClick={() => onSettle("fixed")}>
         Resolve
       </Button>
       <Button variant="quiet" onClick={() => onSettle("wontFix")}>
@@ -288,6 +291,7 @@ export function ThreadsTab(props: {
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const pendingG = useRef(false);
+  const chips = useKeys();
   const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
 
@@ -325,8 +329,10 @@ export function ThreadsTab(props: {
     home: () => setPicked(order[0]?.id ?? null),
     end: () => setPicked(order.at(-1)?.id ?? null),
     enter: (target) => current?.path && !target.closest("button") && show(current.path, current.id),
-    r: () => current && onReply(current),
-    x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
+  };
+  const acts: Partial<Record<ShortcutId, () => void>> = {
+    "pull.reply": () => current && onReply(current),
+    "pull.discard": () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (
@@ -347,8 +353,9 @@ export function ThreadsTab(props: {
       e.stopPropagation();
       return;
     }
-    const act = keys[e.key.toLowerCase()];
-    if (!act || target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    const act = actOf(e.nativeEvent, acts) ?? (plain ? keys[e.key.toLowerCase()] : undefined);
+    if (!act || target.closest("input, textarea")) return;
     act(target);
     e.preventDefault();
     e.stopPropagation();
@@ -370,7 +377,7 @@ export function ThreadsTab(props: {
         ...(reply ? [{ label: "Turn into a reply", onSelect: pick(() => props.onReplyWith(t, reply)) }] : []),
         ...(isOpen(t) && !pending(t)
           ? [
-              { label: "Resolve", ...key("X"), onSelect: () => onSettle(t, "fixed") },
+              { label: "Resolve", ...key(chips("pull.discard")), onSelect: () => onSettle(t, "fixed") },
               { label: "Won't fix", onSelect: () => onSettle(t, "wontFix") },
             ]
           : []),
@@ -378,7 +385,7 @@ export function ThreadsTab(props: {
       [
         ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => show(path, t.id) }] : []),
         ...(path && openInEditor ? [{ label: "Open in Antigravity", onSelect: () => openInEditor(path, t.line) }] : []),
-        { label: "Reply", ...key("R"), onSelect: pick(() => onReply(t)) },
+        { label: "Reply", ...key(chips("pull.reply")), onSelect: pick(() => onReply(t)) },
       ],
     ].filter((group) => group.length > 0);
   };

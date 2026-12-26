@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
-import { isBare, keyOf, keyText, type Press } from "../../src/shared/key-map.js";
+import { editsText, keyOf, keyText, type Press } from "../../src/shared/key-map.js";
 
 const press = (key: string, code: string, mods: Partial<Press> = {}): Press => ({
   ...{ key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false },
@@ -42,6 +42,8 @@ describe("a key press", () => {
     // On Linux AltGr types it.
     const graph = { getModifierState: (key: string) => key === "AltGraph" };
     expect(keyOf(press("[", "Digit8", { ...graph, ...ctrl, ...alt }), false)).toBe("[");
+    // Ctrl held as well comes without Alt.
+    expect(keyOf(press("\\", "Minus", { ...graph, ...ctrl }), false)).toBe("Mod+\\");
   });
 
   it("is a sign that isn't on a US keyboard, too, while ⌥ with a letter is that letter", () => {
@@ -74,9 +76,9 @@ describe("a key's text", () => {
   });
 });
 
-it("types in a text field when it has no ⌘, Ctrl or ⌥ and is no F key", () => {
-  expect(["R", "Shift+R", "/", "Space", "Shift+F2", "F2", "Mod+R", "Alt+R"].filter(isBare)).toEqual([
-    ...["R", "Shift+R", "/", "Space"],
-  ]);
-  expect(isBare(DEFAULT_KEYS["window.palette"])).toBe(false);
+it("changes a text field when it types there, or deletes, also with ⌘", () => {
+  const types = ["R", "Shift+R", "/", "Space"];
+  const deletes = ["Backspace", "Mod+Backspace", "Mod+Shift+Delete"];
+  expect([...types, "Shift+F2", "F2", "Mod+R", "Alt+R", ...deletes].filter(editsText)).toEqual([...types, ...deletes]);
+  expect(editsText(DEFAULT_KEYS["window.palette"])).toBe(false);
 });

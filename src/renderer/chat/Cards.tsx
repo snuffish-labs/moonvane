@@ -15,7 +15,8 @@ import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { Change, isLong } from "../../ui/components/Change.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
-import { useAnswerKey, useSingleKey } from "../answer-key.js";
+import { useAnswerKey, useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
 import { Proposal } from "./Proposal.js";
 
@@ -23,7 +24,7 @@ import { Proposal } from "./Proposal.js";
 export function Question(props: {
   card: QuestionCard;
   onAnswer: (answer: QuestionAnswer) => void;
-  /** Needs you's keys (1–9, ⇧R, ⌘↵ from anywhere in the window). */
+  /** Needs you's keys, from anywhere in the window: 1–9, the recommended option's and ⌘↵. */
   keys?: boolean;
   /** Needs you's Skip and Open, in the answer row. */
   onSkip?: (() => void) | undefined;
@@ -64,12 +65,13 @@ export function Question(props: {
 }
 
 /** What an approval asks to do: a file's change, or the command, path or input whole. */
-function Asked({ card: { change, detail }, keys }: { card: ApprovalCard; keys: boolean }) {
+function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; keys: boolean; mac: boolean }) {
   const [all, setAll] = useState(false);
+  const chips = useKeys(mac);
   const showAll = useCallback(() => setAll(true), []);
-  useSingleKey(keys && change !== undefined && isLong(change) && !all, "e", showAll);
+  useShortcut(keys && change !== undefined && isLong(change) && !all, "briefs.edit", showAll, mac);
   if (!change) return <pre className="kd-card-detail">{detail}</pre>;
-  return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: "E" } : {})} />;
+  return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
 /**
@@ -94,7 +96,7 @@ export function Approval(props: {
   useAnswerKey(keys && !denying, mac, allow);
   return (
     <Card label={band && denying ? `Deny ${card.tool}` : approvalAsks(card)} ring="waiting" band={band}>
-      <Asked card={card} keys={keys} />
+      <Asked card={card} keys={keys} mac={mac} />
       {card.rule && (
         <p className="kd-card-note">
           Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
@@ -294,7 +296,7 @@ export function CardView(props: {
   answer: (id: string, answer: CardAnswer) => void;
   /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
   onReview?: () => void;
-  /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question takes 1–9 and ⇧R too, a proposal E. */
+  /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question or a proposal has keys of its own. */
   keys?: boolean;
   /** The chat's: a proposal started from Needs you, which holds it so you can undo it. */
   held?: boolean | undefined;

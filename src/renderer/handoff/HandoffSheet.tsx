@@ -8,9 +8,10 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { modKey } from "../keys.js";
+import { modKey, windowKey } from "../keys.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 
@@ -132,6 +133,7 @@ function Foot(props: {
   onClose: () => void;
 }) {
   const { mac, readOnly, failed, ready } = props;
+  const chips = useKeys(mac);
   return (
     <footer className="kd-handoff-foot">
       <p className="kd-sheet-note">
@@ -146,7 +148,7 @@ function Foot(props: {
         </Button>
       ) : (
         <>
-          <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!ready} onClick={props.saveOnly}>
+          <Button variant="secondary" kbd={chips("handoff.save")} disabled={!ready} onClick={props.saveOnly}>
             Save only
           </Button>
           <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!ready} onClick={props.startNext}>
@@ -235,10 +237,8 @@ export function HandoffSheet(props: {
       );
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-    if (!mod || e.shiftKey || e.altKey) return;
-    if (e.key.toLowerCase() === "s") saveOnly();
-    else if (e.key === "Enter") startNext();
+    if (isKey(e.nativeEvent, "handoff.save", mac)) saveOnly();
+    else if (windowKey(e.nativeEvent, mac) === "enter") startNext();
     else return;
     e.preventDefault();
   };

@@ -149,12 +149,16 @@ function useCopy(): [string, (text: string) => void] {
 }
 
 /** The right-click menu of board B3 for a code block: its header's Copy, Wrap (not on a rendered Markdown block) and Open. */
-function codeMenu(a: { copy: () => void; wrap: { wrapped: boolean; toggle: () => void } | null; open: () => void }) {
+function codeMenu(a: {
+  copy: () => void;
+  wrap: { wrapped: boolean; keys: string; toggle: () => void } | null;
+  open: () => void;
+}) {
   const { wrap } = a;
   return [
     [
       { label: "Copy", onSelect: a.copy },
-      ...(wrap ? [{ label: wrap.wrapped ? "Unwrap" : "Wrap", keys: "W", onSelect: wrap.toggle }] : []),
+      ...(wrap ? [{ label: wrap.wrapped ? "Unwrap" : "Wrap", keys: wrap.keys, onSelect: wrap.toggle }] : []),
       { label: "Open", keys: "↵", onSelect: a.open },
     ],
   ];
@@ -201,7 +205,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
         top={{ kind: "title", title: lang ?? "text" }}
         groups={codeMenu({
           copy: () => copy(text),
-          wrap: prose && !source ? null : { wrapped: wrap, toggle: () => setWrap(!wrap) },
+          wrap: prose && !source ? null : { wrapped: wrap, keys: chips("code.wrap"), toggle: () => setWrap(!wrap) },
           open: show,
         })}
       >

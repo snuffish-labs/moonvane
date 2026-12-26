@@ -18,6 +18,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
@@ -29,7 +30,6 @@ import { useRowMenu } from "../row-menu.js";
 import { StateRing } from "../StateRing.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 import { Board } from "./Board.js";
-import { isKey } from "./keys.js";
 import { arranged, daysStill, isBare, isYours, type Outlook, outlookOf, paceOf, peopleOf } from "./progress.js";
 import { Blocked, Person } from "./TaskCard.js";
 import { ViewMenu } from "./ViewMenu.js";
@@ -99,13 +99,13 @@ function whyOf(item: SprintItem, still: boolean, now: number): ReactNode {
   return still ? `Nothing moved for ${daysStill(item, now)} days` : null;
 }
 
-/** T, on an item that waits for tasks: Claude suggests them (board item-split). */
+/** On an item that waits for tasks: Claude suggests them (board item-split). */
 function SplitButton({ item, onSplit }: { item: SprintItem; onSplit: () => void }) {
   return (
     <button type="button" className="kd-sprint-split" tabIndex={-1} onClick={onSplit}>
       <Spark size={12} />
       Tasks <span className="kd-sr-only">for {item.title}</span>
-      <Kbd keys="T" />
+      <Kbd keys={useKeys()("devops.tasks")} />
     </button>
   );
 }
@@ -210,7 +210,8 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
   const unfold = () => onPlace(() => ({ picked: String(done[0]?.id), doneShown: true }));
   const onKey = (e: KeyboardEvent) => {
     const item = items.find((i) => String(i.id) === shown);
-    if (!item || !waitsForTasks(item) || !isKey(e, "t")) return;
+    if (!item || !waitsForTasks(item) || e.repeat || e.defaultPrevented) return;
+    if (!isKey(e.nativeEvent, "devops.tasks")) return;
     e.preventDefault();
     setSplitting(item);
   };
@@ -362,7 +363,7 @@ function Choices({ look, onLook }: { look: SprintLook; onLook: (look: SprintLook
           ]}
           onChange={(mode) => onLook({ ...look, mode })}
         />
-        <Kbd keys="B" />
+        <Kbd keys={useKeys()("devops.board")} />
       </span>
     </>
   );

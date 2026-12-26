@@ -6,6 +6,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { RenameSheet } from "../../../src/renderer/session-menu/RenameSheet.js";
 import { menuLabel, resetTo, SessionMenu } from "../../../src/renderer/session-menu/SessionMenu.js";
 import { nameOf } from "../../../src/renderer/window/sessions.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -302,6 +303,13 @@ describe("the session menu", () => {
     fireEvent.click(trigger);
     const mark = screen.getByRole("button", { name: /^Mark done/ });
     expect(mark.textContent).toBe("Mark done⌘D");
+    // Its other buttons show their keys as they are now too.
+    const menu = ["Hand off…", "Rename", "Mark done", "Back to CLI", "Archive"];
+    const ids = ["handoff", "rename", "done", "terminal", "archive"].map((id) => `session.${id}` as const);
+    bindKeys(Object.fromEntries(ids.map((id, n) => [id, `F${n + 5}`])));
+    expect(menu.map((name) => screen.getByRole("button", { name: new RegExp(`^${name}`) }).textContent)).toEqual(
+      menu.map((name, n) => `${name}F${n + 5}`),
+    );
     fireEvent.click(mark);
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Mark done/ })).toBeNull());
     rerender(<SessionMenu {...props} done />);

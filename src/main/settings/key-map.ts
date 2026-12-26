@@ -5,8 +5,8 @@ import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
-import { fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
-import { holderOf, isLater } from "../../shared/shortcut-list.js";
+import { editsText, fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
+import { holderOf } from "../../shared/shortcut-list.js";
 
 /** What `keys.json` says, each value as it stands there. */
 export type KeysFile = Record<string, unknown>;
@@ -22,6 +22,9 @@ const isId = (id: string): id is ShortcutId => Object.hasOwn(DEFAULT_KEYS, id);
  */
 const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
 const VIM: readonly string[] = ["leader", "hints", "command"] satisfies ShortcutId[];
+
+/** What these act on is a text field you write in, so their keys come from inside one. */
+const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "review.suggest"];
 
 /** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
 const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;
@@ -76,6 +79,8 @@ function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
   if (mac && /(^|\+)Alt\+(Shift\+)?[^A-Z\d]$/u.test(key)) return "⌥ makes another sign or letter of it";
   const item = MENU[key] ?? (mac ? MAC_MENU : OTHER_MENU)[key];
   if (item) return `it is ${item} in the menu`;
+  if (WHILE_TYPING.includes(id) && editsText(key))
+    return `you press it while you type, and ${keyText(key, mac)} changes the text`;
   if (id === "window.nextCardAnywhere" && !fitsMenu(key))
     return "it works in every app, so it must be an F key, or a letter or a digit with ⌘, Ctrl or ⌥";
   return null;
@@ -97,7 +102,6 @@ const isFromBefore = (id: ShortcutId, key: string, keys: KeyMap) =>
 /** The key one entry of the file asks for, or what is wrong with it by itself. */
 function entryOf(id: string, value: unknown, mac: boolean): { key: string } | { wrong: string } {
   if (!isId(id)) return { wrong: `there is no shortcut "${id}"` };
-  if (isLater(id)) return { wrong: `"${id}" can't be changed yet` };
   const key = keyFrom(value, mac);
   if (!key) return { wrong: `"${id}" must be a key, such as F2, R or Mod+Shift+R, not ${JSON.stringify(value)}` };
   const why = unfit(id, key, mac);

@@ -17,6 +17,9 @@ import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
 const empty = {
@@ -969,6 +972,27 @@ describe("a session view's stage", () => {
     const message = screen.getByText("Run the tests");
     const inline = screen.getByText("Inline body");
     expect(message.compareDocumentPosition(inline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(NEW_KEYS)("goes to the message box on its changed key alone, %s, which the box shows", async (key) => {
+    bindKeys({ "session.message": key });
+    await mount();
+    expect(box().parentElement?.textContent).toContain(keyText(key, false));
+    pressKey("Mod+L", document.body, { mac: false });
+    expect(document.activeElement).not.toBe(box());
+    pressKey(key, document.body, { mac: false });
+    expect(document.activeElement).toBe(box());
+  });
+
+  it.each(NEW_KEYS)("stops Claude on its changed key alone, %s", async (key) => {
+    bindKeys({ "session.stop": key });
+    const { hub, sent } = await mount();
+    act(() => hub.setBusy(true));
+    const stops = () => sent.filter((s) => (s as { type?: string }).type === "interrupt").length;
+    pressKey("Mod+.", document.body, { mac: false });
+    expect(stops()).toBe(0);
+    pressKey(key, document.body, { mac: false });
+    expect(stops()).toBe(1);
   });
 
   it("guards Mod+L and Mod+. against open sheets and wrong platform modifiers", async () => {

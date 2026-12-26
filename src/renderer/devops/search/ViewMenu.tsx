@@ -5,6 +5,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { ChevronDown } from "lucide-react";
 import type { RefObject } from "react";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useKeys } from "../../bound-keys.js";
 
 type SearchView = Pick<WorkSearch, "order" | "done">;
 
@@ -46,7 +47,7 @@ export function ViewMenu(props: {
           {ORDERS[view.order]}, {view.done ? "open and done" : "open items"}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
-        <Kbd keys="V" />
+        <Kbd keys={useKeys()("devops.itemsView")} />
       </MenuTrigger>
       <MenuContent className="kd-ctx" aria-label="View" align="end" sideOffset={4}>
         {title("Order")}

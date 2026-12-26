@@ -1,6 +1,7 @@
 import { type AskedEntry, wordsOf } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { useKeys } from "../bound-keys.js";
 import { ageOf, clockTime } from "../clock.js";
 import "./asked.css";
 
@@ -55,11 +56,13 @@ export function Asked(props: {
   open: string | undefined;
   sessionName: (sessionId: string) => string;
   now: number;
+  mac: boolean;
   onOpen: (id: string) => void;
   onAnswer: (entry: AskedEntry) => void;
   skip: (() => void) | null;
 }) {
-  const { entries, open, sessionName, now, onOpen, onAnswer, skip } = props;
+  const { entries, open, sessionName, now, mac, onOpen, onAnswer, skip } = props;
+  const chips = useKeys(mac);
   if (entries.length === 0) return null;
   return (
     <section className="kd-needs-pulls" aria-label="Asked in the chat">
@@ -95,7 +98,7 @@ export function Asked(props: {
             groups={[
               [
                 { label: "Answer", keys: "↵", onSelect: answer },
-                ...(skip ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
+                ...(skip ? [{ label: "Skip", keys: chips("queue.skip"), onSelect: skip }] : []),
               ],
             ]}
           >

@@ -172,7 +172,7 @@ describe("the keys to the chapters", () => {
   it("goes with ⇧C to the open chapter in Suggested, also from Folders with the tree hidden, or a folded one", async () => {
     const { review } = await open();
     folders();
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     press("C");
     expect(list().getByRole("button", { name: /^Suggested/, pressed: true })).toBeTruthy();
     expect(focused()).toContain("Rooms count");

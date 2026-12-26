@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { ArchiveAsk } from "../../../src/renderer/session/ArchiveAsk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 const NOW = new Date(2026, 11, 26, 9, 0).getTime();
 beforeEach(() => {
@@ -69,6 +72,23 @@ describe("archiving a session at work", () => {
     onArchive.mockClear();
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
     check();
+  });
+
+  it.each(NEW_KEYS)("archives later on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.archiveLater": key });
+    const { onTo } = ask("asks");
+    const later = screen.getByRole("button", { name: /^Archive when its turn ends/ });
+    expect(later.textContent).toBe(`Archive when its turn ends${keyText(key, false)}`);
+    press("e");
+    expect(onTo).not.toHaveBeenCalled();
+    pressKey(key, undefined, { mac: false });
+    expect(onTo).toHaveBeenCalledExactlyOnceWith("later");
+  });
+
+  it("shows the changed key of Archive while it waits to", () => {
+    bindKeys({ "session.archive": "F2" });
+    ask("later");
+    expect(screen.getByRole("button", { name: /^Archive now/ }).textContent).toBe("Archive nowF2");
   });
 
   it("offers no later once the turn has ended, and still archives only when you say so", () => {

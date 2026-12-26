@@ -3,7 +3,7 @@
 
 import { newsOf } from "@moonvane/azure-devops/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { type ComponentType, type KeyboardEvent, memo, useContext } from "react";
+import { type ComponentType, memo, useContext } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { AskedPlace } from "../chat/AskedPlace.js";
 import { ReplyMarkdown } from "../chat/Markdown.js";
@@ -14,10 +14,6 @@ import { parseSurfaceChatMessage, SessionNote, SurfaceTitles } from "../chat/Use
 import { questionOf } from "../review/question.js";
 import type { SessionState } from "../session/types.js";
 import "./ask.css";
-
-/** ⌘L (Ctrl+L off the Mac) asks Claude: about the lines picked, else about the pull request. */
-export const isAskKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
 export const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.content] : [])).join("\n");
 

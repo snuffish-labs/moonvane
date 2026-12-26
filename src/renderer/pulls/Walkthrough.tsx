@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { useKeys } from "../bound-keys.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
@@ -61,6 +62,7 @@ type Props = {
  * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
+  const chips = useKeys();
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, narrowed, onPick, chapter, asked, ask, openFile } = props;
@@ -84,7 +86,7 @@ export function Walkthrough(props: Props) {
             >
               <Spark size={12} />
               Suggested
-              <Kbd keys="⇧C" />
+              <Kbd keys={chips("pull.chapter")} />
             </button>
             <button
               type="button"
@@ -105,7 +107,7 @@ export function Walkthrough(props: Props) {
           </p>
         )}
         <FilesProgress files={files} isViewed={isViewed} />
-        <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
+        <FileFilter filter={filter} files={files} onEnter={() => first && onPick(first.file.path)} />
       </div>
       {/* Not in the list, whose scroll is reckoned from its first row. */}
       {filter.query === "" && chapter}
@@ -135,7 +137,7 @@ export function Walkthrough(props: Props) {
             <ContextMenu
               className="kd-file-menu"
               top={{ kind: "none", label: f.path }}
-              groups={fileMenu(f, {
+              groups={fileMenu(f, chips, {
                 viewed: isViewed(f),
                 onOpen: openFile ? () => openFile(f.path, null) : undefined,
                 onCopy: () => void navigator.clipboard?.writeText(f.path),

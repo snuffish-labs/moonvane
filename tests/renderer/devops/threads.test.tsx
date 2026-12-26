@@ -19,9 +19,12 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
@@ -780,4 +783,78 @@ it("names the picked discussion's item over it: its number, type and, once the i
   const head = () => screen.getByRole("region", { name: "Item 1" }).querySelector("header")?.textContent;
   expect(head()).toBe("#1 · TaskOpen↵Item 1");
   await waitFor(() => expect(head()).toBe("#1 · Task · NewOpen↵Item 1"));
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const button = (name: RegExp) => screen.getByRole("button", { name });
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("goes to the next that waits for you", () => {
+    bindKeys({ "devops.nextDiscussion": key });
+    show(read(ALL));
+    expect(foot()).toContain(`${chip}next that waits`);
+    press("n");
+    expect(document.activeElement).toBe(row("Item 1"));
+    pressNew(row("Item 1"));
+    expect(document.activeElement).toBe(row("Item 4"));
+  });
+
+  it("says Not now", () => {
+    bindKeys({ "devops.notNow": key });
+    render(<Kept />);
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
+    expect(button(/^Not now/).textContent).toBe(`Not now${chip}`);
+    press("x");
+    expect(screen.getByRole("tab", { name: "Threads · 2" })).toBeTruthy();
+    pressNew();
+    expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
+    fireEvent.click(row("2 quietNobody waits for anybody"));
+    goTo("Item 1");
+    expect(button(/^Put back/).textContent).toBe(`Put back${chip}`);
+  });
+
+  it("answers the picked discussion", async () => {
+    bindKeys({ "devops.reply": key });
+    showReplies();
+    expect(foot()).toContain(`${chip}reply`);
+    expect(field().closest(".kd-write")?.textContent).toContain(chip);
+    press("r");
+    expect(document.activeElement).not.toBe(field());
+    pressNew();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("has Claude draft the answer, and edits it", async () => {
+    bindKeys({ "devops.draft": key });
+    const draft = vi.fn(async (): Promise<ReplyDraft> => ({ after: 2, from: "orders.ts:18", text: "The customer's." }));
+    showReplies({ draft });
+    expect((await screen.findByRole("button", { name: /^Draft with Claude/ })).textContent).toContain(chip);
+    expect(foot()).toContain(`${chip}draft with Claude`);
+    press("d");
+    expect(draft).not.toHaveBeenCalled();
+    pressNew();
+    expect(draft).toHaveBeenCalledOnce();
+    await screen.findByText("The customer's.");
+    bindKeys({ "devops.editDraft": key });
+    expect(button(/^Edit/).textContent).toBe(`Edit${chip}`);
+    press("e");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    pressNew();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("unfolds the earlier messages", async () => {
+    bindKeys({ "devops.earlier": key });
+    const said = Array.from({ length: 13 }, (_, i) => comment(i + 1, anna, `Said ${i + 1}`, 24 * (13 - i)));
+    render(<View discussions={read([discussion(21, "others", said)])} onReadNow={vi.fn()} sumUp={async () => null} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect(button(/earlier messages/).textContent).toContain(chip);
+    await act(async () => press("p"));
+    expect(screen.queryByText("Said 1")).toBeNull();
+    await act(async () => pressNew());
+    expect(screen.getByText("Said 1")).toBeTruthy();
+  });
 });

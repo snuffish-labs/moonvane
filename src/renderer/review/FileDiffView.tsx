@@ -20,6 +20,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { goToTop, useCodeField } from "../code/code-field.js";
 import { type EnclosingLine, languageOf, useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
@@ -174,12 +175,6 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 /** How far a line's wrapped rows sit in: 4ch past its own indentation. */
 export const hangOf = (text: string, tab: number): string => `${indentOf(text, tab) + 4}ch`;
 
-/** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
-function isWrapKey(e: KeyboardEvent): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "w") return false;
-  return !typing(e.target);
-}
-
 /**
  * ← and → scroll an unwrapped file's lines from its header or the file itself, where ]f and Wrap leave the focus; from
  * inside the lines, the browser scrolls them.
@@ -197,7 +192,7 @@ function scrollLines(e: KeyboardEvent): boolean {
  * A file's Wrap: its unified lines wrap as Settings says until W or the header's Wrap switches them here; split lines always wrap, and a file
  * that shows no lines (folded, or binary) shows no Wrap.
  */
-function useWrap(split: boolean, folded: boolean, binary: boolean) {
+function useWrap(split: boolean, folded: boolean, binary: boolean, mac: boolean) {
   const { wrapLines } = useContext(CodeLooks);
   const [picked, setPicked] = useState<boolean | null>(null);
   const wrap = picked ?? wrapLines;
@@ -212,7 +207,7 @@ function useWrap(split: boolean, folded: boolean, binary: boolean) {
         e.preventDefault();
         return;
       }
-      if (!isWrapKey(e)) return;
+      if (typing(e.target) || !isKey(e.nativeEvent, "review.wrap", mac)) return;
       e.preventDefault();
       e.stopPropagation();
       toggle();
@@ -463,7 +458,7 @@ export function FileDiffView(props: FileDiffProps) {
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
   const { tabWidth } = useContext(CodeLooks);
-  const wrap = useWrap(split, folded, file.binary);
+  const wrap = useWrap(split, folded, file.binary, mac);
   useStayOnFold(article, folded);
   useHoveredName(article);
   useNameUses(article);
@@ -791,6 +786,7 @@ function FileHeader(props: {
   onGoTo: (line: number) => void;
 }) {
   const { file, onTop, onOpen, wrap, viewed, enclosing, onGoTo } = props;
+  const chips = useKeys();
   const named = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
   const folders = file.path.split("/");
   const name = folders.pop();
@@ -823,14 +819,14 @@ function FileHeader(props: {
         </Button>
       )}
       {wrap && (
-        <Button variant="quiet" kbd="W" aria-pressed={wrap.on} onClick={wrap.toggle}>
+        <Button variant="quiet" kbd={chips("review.wrap")} aria-pressed={wrap.on} onClick={wrap.toggle}>
           Wrap
         </Button>
       )}
       {viewed && (
         <label className="kd-review-viewed">
           <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed.on} onChange={viewed.onToggle} />
-          Viewed <Kbd keys="V" />
+          Viewed <Kbd keys={chips("review.viewed")} />
         </label>
       )}
       {enclosing.length > 0 && <StickyScroll enclosing={enclosing} onGoTo={onGoTo} />}

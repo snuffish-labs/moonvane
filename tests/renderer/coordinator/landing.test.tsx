@@ -7,6 +7,9 @@ import { LandingPage } from "../../../src/renderer/coordinator/Landing.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { Landing, Shown, Why } from "../../../src/shared/landing.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -409,6 +412,17 @@ describe("Push in this order", () => {
     expect(screen.getByRole("alert").textContent).toBe("Couldn't commit Session c. Author identity unknown");
     tell(landing({ pushing: "a" }));
     expect(screen.getAllByRole<HTMLButtonElement>("button", { name: /^Commit/ }).every((b) => b.disabled)).toBe(true);
+  });
+
+  it.each(NEW_KEYS)("commits it on its changed key alone, %s, which the button shows", async (key) => {
+    bindKeys({ "landing.commit": key });
+    const { commit } = show(landing(), [session("a"), left("b", 3), session("c")]);
+    expect(badges()[1]).toEqual([`Commit${keyText(key, false)}`]);
+    pressKey("C", document.body, { mac: false });
+    expect(commit).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(commit).toHaveBeenCalledOnce();
+    await settled();
   });
 
   it("pushes the others past work that isn't committed, and past what is built on it", async () => {
