@@ -392,7 +392,7 @@ don't cross.
 
 - A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
-**Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
+**Taking back a message** ([decision 1804](decisions/1804-take-back-asks-about-a-running-turn.md))**.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
 before anything is said, so a quit at any point leaves something to go on from.
 
