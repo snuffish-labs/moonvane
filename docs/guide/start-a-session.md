@@ -42,8 +42,8 @@ them once you say so, and watches them. [Work with a coordinator](work-with-a-co
 ## Run it in the cloud
 
 To have the work go on with this computer closed, press **This folder** in the message box and choose **Run in cloud** (4)
-before you send. claude.ai then runs the session on a clone of the repository from GitHub, and MoonVane keeps a row for
-it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
+before you send. claude.ai then runs the session on a clone of the repository from GitHub or Azure DevOps, and
+MoonVane keeps a row for it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
 
 ## With the folder already picked
 
@@ -92,7 +92,8 @@ The mode decides which tools ask you first. You can change it later from the ses
 The first session in a folder that has its own hooks, MCP servers or project settings shows what trusting it would
 load, with each hook's command. Press **Trust and load** (⌘↵) to load them, or **User settings only** to start
 without them. Tick **Remember for this folder** to skip the card next time; it asks again once the folder's
-settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Settings › Permissions lists the folders
+settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Do that in the repository's own
+folder, and a card for the same settings that is up in a worktree MoonVane made of it closes too. Settings › Permissions lists the folders
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a

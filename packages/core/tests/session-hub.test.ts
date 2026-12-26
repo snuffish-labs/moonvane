@@ -52,7 +52,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
   it("tells main what each report adds to the dollars and tokens, also once they count from zero again", () => {
     const host = makeHostPort();
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
     const report = (costUsd: number, input: number) =>
       hub.setUsage({ fields: { costUsd, tokens: { input, output: 100, cacheRead: 10, cacheWrite: 1 } } });
     report(0.25, 1000);
@@ -68,7 +68,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
   it("tells main each new reading of the plan's windows once, also before anything was spent", () => {
     const host = makeHostPort();
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
     const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
     const five = { window: "five_hour", utilization: 80, resetsAt: 1, status: "allowed_warning" as const };
     hub.setUsage({ fields: { turns: 1 } });
@@ -89,7 +89,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       onHostMsg: (msg) => host.port.postMessage(msg),
     });
 
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
 
     // Open a blocking surface on the hub's broker (resolves once replied).
@@ -463,7 +463,7 @@ describe("a session as a phone follows it", () => {
     const { agent, calls } = fakeAgent();
     all.hub.attachAgent(agent);
     const host = makeHostPort();
-    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
     const main = (data: object) => host.emitter.emit("message", { data });
     /** What main hears once the changes have gathered. */
     const latest = () => {
@@ -556,7 +556,7 @@ describe("what MoonVane says to a session", () => {
     const posted: HostMsg[] = [];
     const host = makeHostPort();
     const all = setup({ onHostMsg: (m) => void posted.push(m), ...opts });
-    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
     posted.length = 0;
     const say = (text: string, by: object = BRIEF) => host.emitter.emit("message", { data: { type: "say", text, by } });
     /** The user messages as a tab that connects now gets them. */
@@ -1336,6 +1336,31 @@ describe("SessionHub control messages", () => {
       effort: "high",
       mode: "plan",
     });
+  });
+
+  it("shows a resumed session's own model, unless that is the default or one picked at the start", async () => {
+    const row = (value: string, resolvedModel: string) => ({ ...MODELS[0], value, resolvedModel }) as ModelOption;
+    const shown = async (ranOn: string | null, models: ModelOption[], picked: string | null = null) => {
+      const { hub } = setup({ settings: { model: picked } });
+      hub.goesOnWith(ranOn);
+      const { agent } = fakeAgent();
+      if (agent.control) agent.control.models = async () => models;
+      hub.attachAgent(agent);
+      await flush();
+      return hub.sessionSettings().model;
+    };
+    const models = [
+      row("default", "claude-opus-5-6[1m]"),
+      row("sonnet[1m]", "claude-sonnet-5-6[1m]"),
+      row("sonnet", "claude-sonnet-5-6"),
+      row("haiku", "claude-haiku-5-5-20260301"),
+    ];
+    expect(await shown("claude-sonnet-5-6", models)).toBe("sonnet");
+    expect(await shown("claude-haiku-5-5", models)).toBe("haiku");
+    expect(await shown("claude-opus-5-6", models)).toBeNull();
+    expect(await shown("claude-older", models)).toBeNull();
+    expect(await shown(null, models)).toBeNull();
+    expect(await shown("claude-sonnet-5-6", models, "haiku")).toBe("haiku");
   });
 
   it("drops a setting of the wrong type, and sends a refused one back as an error", async () => {

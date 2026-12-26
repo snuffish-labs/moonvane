@@ -88,13 +88,14 @@ layers and abstractions this app doesn't need.
   just because it is long, and don't add pass-through layers.
 - **One job per process.** Main owns windows, child processes and the OS; the preload exposes a typed, minimal
   bridge; the renderer only renders and sends intents. IPC messages are typed in one shared module.
-- **Parse at the edges.** Anything from outside the process (IPC, vc's socket, settings and Claude Code files, Azure
-  DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive checks deep
-  in the code.
+- **Parse at the edges.** Anything from outside the process (IPC, a session host's messages, settings and Claude Code
+  files, Azure DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive
+  checks deep in the code.
 - **Domain words.** Name things with the words in `docs/design/README.md`: session, Needs you, question card,
   approval, screen, status ring, draft. One thing, one name, in code, UI text and tests.
 - **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
-  (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
+  (a socket, a child process, Electron), and prefer `@moonvane/core`'s real `SessionHub` where
+  the tests can reach it.
 
 ## Design decisions are the user's
 

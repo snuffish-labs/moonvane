@@ -40,7 +40,7 @@ tab width go on its page as `--code-size`, `--diff-row` and `--tab-width` (`src/
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `openAt` | `home`, `last`, `needs-you` | `"last"` | What the window shows at launch. `last` finds the session by the folder kept in the page's `moonvane.lastShown`. |
+| `openAt` | `home`, `last`, `needs-you` | `"last"` | What the window shows at launch. `last` finds the session by the folder kept in the page's `kladler.lastShown`. |
 | `archivedSessions` | Claude Code session ids | `[]` | Sessions History hides until they are restored; their transcripts stay. |
 
 Launch at login is kept by the system, not in this file: Electron's login item on macOS, and an XDG autostart entry

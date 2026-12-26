@@ -33,7 +33,7 @@ import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import {
@@ -551,7 +551,14 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "ready") plans.onHostReady(id);
   if (msg.type === "turn") void reviews.turnStarted(id);
   tellAlerts(id, msg);
-  if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
+  const trust = (to: string) => all.send(to, { type: "trusted", folders: settingsStore.current.trustedFolders });
+  // Another session's card may ask about the same settings, such as in a worktree of this repository.
+  if (msg.type === "trust")
+    settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
+      for (const other of all.list()) trust(other.id);
+    });
+  // It may have been starting as you trusted one, with the folders from before.
+  if (msg.type === "ready") trust(id);
   if (msg.type === "sent") plans.messageSent(id, msg.text);
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -1144,7 +1151,7 @@ const wakes = new Wakes({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
-  lastTool,
+  lastCalls,
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
@@ -1633,6 +1640,15 @@ app.whenReady().then(async () => {
       .start(settingsStore.current.phone)
       .catch((err: unknown) => log.error("taking back the phone's address", err));
     loadCoordinators();
+    // Before any session comes back: a queued one wants its branch.
+    worktrees
+      .clearUnfinished()
+      .catch(
+        showFailure(
+          "MoonVane can't clear up a start that was cut off",
+          "clearing worktrees that a start left half made",
+        ),
+      );
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
