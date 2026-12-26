@@ -125,13 +125,22 @@ function sameAsked(prev: AskedTurnProps, next: AskedTurnProps): boolean {
   );
 }
 
-/** A question that waits for the turn Claude is in, unless you send it now. */
-export function QueuedQuestion(props: { text: string; stopped: boolean | undefined; onSend: () => void }) {
+/** A question that waits for the turn Claude is in, unless you send it now; `held`, one from before MoonVane closed. */
+export function QueuedQuestion(props: {
+  text: string;
+  held?: true | undefined;
+  stopped: boolean | undefined;
+  onSend: () => void;
+}) {
   return (
     <div className="kd-ask-queued">
       <p className="kd-ask-question">{questionOf(props.text).question}</p>
       <span className="kd-ask-note">
-        {props.stopped ? "Not sent: Claude isn't running" : "Goes in when Claude finishes"}
+        {props.stopped
+          ? "Not sent: Claude isn't running"
+          : props.held
+            ? "Not sent yet"
+            : "Goes in when Claude finishes"}
       </span>
       <Button variant="secondary" disabled={props.stopped} onClick={props.onSend}>
         Send now

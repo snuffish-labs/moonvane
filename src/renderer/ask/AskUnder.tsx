@@ -2,7 +2,16 @@
 // conversation, so the box holds no answers of its own: it shows the turns about its lines.
 
 import { newsOf } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { MESSAGE_CHARS } from "@moonvane/core/protocol";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -112,7 +121,8 @@ export function AskUnder(props: AskUnderProps) {
   const now = code?.join("\n") ?? null;
   // Nothing can be asked while Claude isn't running.
   const writing = props.writing && !stopped;
-  const error = state.error ?? state.authError;
+  const [tooLong, setTooLong] = useState(false);
+  const error = tooLong ? TOO_LONG : (state.error ?? state.authError);
 
   const box = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -129,7 +139,10 @@ export function AskUnder(props: AskUnderProps) {
   const send = () => {
     const question = text.trim();
     if (!question || stopped) return;
-    claude.sendChat(questionText(question, at, code, onChat !== undefined));
+    const message = questionText(question, at, code, onChat !== undefined);
+    setTooLong(message.length > MESSAGE_CHARS);
+    if (message.length > MESSAGE_CHARS) return;
+    claude.sendChat(message);
     onText("");
     onWriting(false);
   };
@@ -138,8 +151,9 @@ export function AskUnder(props: AskUnderProps) {
   const onKeyDown = (e: KeyboardEvent) => {
     const act = keyOf(e, { send, close: onClose, more });
     if (act) e.preventDefault();
-    // The review's own letters (V, N, A) are typed in the question; its ⌘ keys still act.
-    if (act || (typing(e.target) && !e.metaKey && !e.ctrlKey)) e.stopPropagation();
+    // The review's own letters (V, N, A) are typed in the question; its ⌘ keys still act, but for the ones that send the
+    // review.
+    if (act || (typing(e.target) && (e.key === "Enter" || (!e.metaKey && !e.ctrlKey)))) e.stopPropagation();
     act?.();
   };
 
@@ -182,6 +196,7 @@ export function AskUnder(props: AskUnderProps) {
             <QueuedQuestion
               key={q.id}
               text={q.text}
+              held={q.held}
               stopped={stopped}
               onSend={() => {
                 claude.sendQueuedNow(q.id);
@@ -268,14 +283,20 @@ function Actions(props: {
 const isLast = (turn: Turn | undefined, part: Turn | undefined) =>
   part !== undefined && (turn?.rest.at(-1) ?? turn?.user) === (part.rest.at(-1) ?? part.user);
 
+const TOO_LONG = `The question wasn't sent: with the code it is longer than the ${MESSAGE_CHARS} characters a message may have. Ask about fewer lines.`;
+
 type Acts = Record<"send" | "close" | "more", () => void>;
 
-/** What a key does in the box. ↵ on a button presses it, and one that ends a composed letter sends nothing. */
+/**
+ * What a key does in the box. ↵ on a button presses it, and one that ends a composed letter sends nothing. ⌘↵ sends the
+ * question too, as it adds the comment in the box next to it.
+ */
 function keyOf(e: KeyboardEvent, acts: Acts): (() => void) | null {
   if (isAskKey(e)) return acts.more;
+  const isSend = typing(e.target) && e.key === "Enter" && !e.nativeEvent.isComposing;
+  if (isSend && !e.altKey && !e.shiftKey) return acts.send;
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
-  if (e.key === "Escape") return acts.close;
-  return typing(e.target) && e.key === "Enter" && !e.nativeEvent.isComposing ? acts.send : null;
+  return e.key === "Escape" ? acts.close : null;
 }
 
 type Read = { path: string; line: number | null };

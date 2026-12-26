@@ -35,7 +35,14 @@ function codeAt(at: Spot, files: readonly FileDiff[], linesAt: LinesAt): string[
  * file above it. `known` is one the diff may not hold; null when there is none.
  */
 export function standsAt(file: FileDiff | undefined, about: Spot, then: string, known?: number): Spot | null {
-  const side = sideOf(file, about.removed);
+  return nearest(sideOf(file, about.removed), about, then, known);
+}
+
+/** `standsAt` in the whole of a file as it is now, for lines between the hunks, which the diff doesn't hold. */
+export const standsIn = (lines: readonly string[], about: Spot, then: string): Spot | null =>
+  nearest(new Map(lines.map((text, i) => [i + 1, text])), about, then);
+
+function nearest(side: ReadonlyMap<number, string>, about: Spot, then: string, known?: number): Spot | null {
   const code = then.split("\n");
   const places = [...side.keys()].filter((line) => code.every((text, i) => side.get(line + i) === text));
   if (known !== undefined) places.unshift(known);

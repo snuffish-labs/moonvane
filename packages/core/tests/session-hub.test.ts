@@ -509,6 +509,13 @@ describe("a session as a phone follows it", () => {
     expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }] }]);
   });
 
+  it("tells the question about lines of code that you asked, without the code", () => {
+    const { hub, tab, main, latest } = following();
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "About `a.ts`, line 2, which reads:\n\n```\nlet a = 1;\n```\n\nWhy one?" });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Why one?" }] }]);
+  });
+
   it("tells the last turn's words in their order, gathered, and only while main follows", () => {
     const { hub, tab, main, latest } = following();
     hub.handle(tab, { type: "send", text: "Round once" });

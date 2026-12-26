@@ -2,9 +2,9 @@
 // scope it shows, else in a wider one, and opens what was said of them again.
 
 import type { FileDiff } from "@moonvane/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
-import { standsAt, type useAskLines } from "./ask-lines.js";
+import { standsAt, standsIn, type useAskLines } from "./ask-lines.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import type { useDiffs } from "./Diffs.js";
 import { isViewed } from "./viewed.js";
@@ -12,55 +12,77 @@ import { isViewed } from "./viewed.js";
 /** The lines a question in the chat is about, and what they read then. */
 export type AskedAt = { asked: Spot; code: string | null };
 
-/** `left`: the scopes still to look in, narrow to wide. */
-type Finding = AskedAt & { left: readonly ReviewScope[] };
+/** `from`: the scope it started in, to go back to when the lines are nowhere; `left`: those still to look in. */
+type Finding = AskedAt & { from: ReviewScope; left: readonly ReviewScope[] };
 
-type Found = { file: FileDiff; lines: Spot } | { scope: ReviewScope; left: readonly ReviewScope[] } | null;
+type Read = (blob: string) => Promise<string[]>;
 
-/** Where the lines are among the files of `scope`, else the scope to look in next; null when they are nowhere. */
-function lookIn(files: readonly FileDiff[], scope: ReviewScope, { asked, code, left }: Finding): Found {
+/** Where the lines stand among `files` now, those between the hunks too; null when they don't. */
+async function placeIn(files: readonly FileDiff[], { asked, code }: AskedAt, read: Read) {
   const file = files.find((f) => f.path === asked.path);
-  const lines = file && (code === null ? asked : standsAt(file, asked, code));
-  if (file && lines) return { file, lines };
-  const [next, ...after] = left.filter((s) => s !== scope);
-  if (next) return { scope: next, left: after };
-  // Lines between the hunks aren't in the diff until their gap opens, which the box does.
-  return file ? { file, lines: asked } : null;
+  if (!file) return null;
+  const inDiff = code === null ? asked : standsAt(file, asked, code);
+  if (inDiff) return { file, lines: inDiff };
+  if (code === null || asked.removed || file.status === "deleted" || file.binary || !file.blob) return null;
+  // A file that can't be read has no lines to go to, and pressing the place again tries again.
+  const now = await read(file.blob).catch((): string[] => []);
+  const lines = standsIn(now, asked, code);
+  return lines && { file, lines };
 }
 
 export function useFindAsked(props: {
-  /** The files read for what the view asks for now; null while they are being read. */
-  files: readonly FileDiff[] | null;
-  failed: boolean;
+  /**
+   * The files read for what the view asks for now; null while they are being read. A read fails for a branch in a
+   * repository without a main one, and the lines may still be in another scope.
+   */
+  files: readonly FileDiff[] | "failed" | null;
   scope: ReviewScope;
   onScope: (scope: ReviewScope) => void;
+  /** A file's lines by its blob id. */
+  read: Read;
   of: ReturnType<typeof useDiffs>;
   openAgain: ReturnType<typeof useAskLines>["openAgain"];
 }) {
-  const { files, failed, scope, onScope, of, openAgain } = props;
+  const { files, scope } = props;
   const [finding, setFinding] = useState<Finding | null>(null);
   const [gone, setGone] = useState<Spot | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
   useEffect(() => {
-    if (failed) setFinding(null);
-    if (!finding || failed || !files) return;
-    const found = lookIn(files, scope, finding);
-    if (found && "scope" in found) {
-      onScope(found.scope);
-      return setFinding({ ...finding, left: found.left });
-    }
-    setFinding(null);
-    if (!found) return setGone(finding.asked);
-    const { file, lines } = found;
-    if (isViewed(of.viewed, file)) of.reveal(file);
-    of.go({ path: file.path, line: lastLine(lines), removed: lines.removed }, true);
-    openAgain(lines, finding.code);
-  }, [finding, files, failed, scope, onScope, of, openAgain]);
+    if (!finding || !files) return;
+    let current = true;
+    void placeIn(files === "failed" ? [] : files, finding, latest.current.read).then((found) => {
+      if (!current) return;
+      const { of, openAgain, onScope } = latest.current;
+      const [next, ...left] = finding.left.filter((s) => s !== scope);
+      if (!found && next) {
+        onScope(next);
+        return setFinding({ ...finding, left });
+      }
+      setFinding(null);
+      if (!found) {
+        onScope(finding.from);
+        return setGone(finding.asked);
+      }
+      const { file, lines } = found;
+      if (isViewed(of.viewed, file)) of.reveal(file);
+      of.go({ path: file.path, line: lastLine(lines), removed: lines.removed }, true);
+      openAgain(lines, finding.code);
+    });
+    return () => {
+      current = false;
+    };
+  }, [finding, files, scope]);
   return {
     find: (at: AskedAt) => {
       setGone(null);
-      setFinding({ ...at, left: ["session", "branch"] });
+      setFinding({ ...at, from: scope, left: ["session", "branch"] });
     },
-    clear: () => setGone(null),
+    /** For another scope or place to look at: what was being looked for no longer matters. */
+    clear: () => {
+      setFinding(null);
+      setGone(null);
+    },
     note: gone && (
       <p className="kd-review-note" role="status">
         The lines you asked about, {gone.path}:{linesOf(gone)}, aren't in these changes any more.

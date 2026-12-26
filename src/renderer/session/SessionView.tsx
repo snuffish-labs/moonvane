@@ -353,7 +353,7 @@ export function SessionView({
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: snap.state.commands,
                     history,
-                    queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
+                    queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),
                     sendQueuedNow: (id) => client.sendQueuedNow(id),
                     deleteQueued: (id) => {
                       const text = snap.queue.find((q) => q.id === id)?.text;

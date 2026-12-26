@@ -121,7 +121,7 @@ interface ComposerProps {
   /** Why an image or a request didn't go through, over the box. */
   errors: readonly string[];
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
-  queued: readonly { id: string; text: string }[];
+  queued: readonly { id: string; text: string; held?: true | undefined }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
   onSendNow: (id: string) => void;
   /** Delete on a queued message: it is never sent. */
@@ -314,7 +314,7 @@ function Queued(props: {
       {props.messages.map((q) => (
         <li key={q.id}>
           <span className="kd-queued-text">
-            <span className="kd-queued-label">Queued, goes in when Claude finishes</span>
+            <span className="kd-queued-label">{q.held ? "Not sent yet" : "Queued, goes in when Claude finishes"}</span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
           </span>

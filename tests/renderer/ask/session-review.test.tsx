@@ -137,6 +137,35 @@ describe("⌘L in a session's Review", () => {
     expect(cursorLine()).toBe("src/vat.ts 3");
   });
 
+  it("sends the question on ⌘↵ too, and never the review from the question's box", async () => {
+    const session = running();
+    const { send } = await open(session);
+    comment(1, "Say what it adds up.");
+    selectLines(2, 3);
+    cmdL();
+    fireEvent.change(box(), { target: { value: "Why not round it?" } });
+    press("Enter", { metaKey: true, shiftKey: true });
+    expect(session.agent.send).not.toHaveBeenCalled();
+    press("Enter", { metaKey: true });
+    expect(session.agent.send.mock.calls.map(([text]) => text)).toEqual([`${LINES}Why not round it?`]);
+    expect(send).not.toHaveBeenCalled();
+    expect(drafts()).toHaveLength(1);
+  });
+
+  it("keeps a question that is too long with its code, and says why it wasn't sent", async () => {
+    const session = running();
+    const { edit } = await open(session);
+    const long = "x".repeat(20_000);
+    edit(vat([], [long, ...CODE]));
+    await waitFor(() => expect(codeLine(5)).toBeTruthy());
+    selectLines(1, 2);
+    cmdL();
+    ask("What is this?");
+    expect(session.agent.send).not.toHaveBeenCalled();
+    expect(box().value).toBe("What is this?");
+    expect(screen.getByRole("alert").textContent).toContain("longer than the 20000 characters");
+  });
+
   it("asks about the cursor's line with nothing selected, and about a removed one", async () => {
     const session = running();
     await open(session);
@@ -340,5 +369,60 @@ describe("what was said of lines in a session's Review", () => {
     again({ ask: { asked: { path: "src/gone.ts", line: 7, removed: false }, code: "x" } });
     await screen.findByText("The lines you asked about, src/gone.ts:7, aren't in these changes any more.");
     noBox();
+  });
+
+  /** The question about lines 2 and 3, as the chat's place asks for it. */
+  const PLACE = { asked: { path: "src/vat.ts", line: 2, end: 3, removed: false }, code: CODE.slice(1, 3).join("\n") };
+  const picked = () =>
+    screen.getAllByRole("button", { pressed: true }).find((b) => b.closest(".kd-review-scopes"))?.textContent;
+  const GONE = "The lines you asked about, src/vat.ts:2–3, aren't in these changes any more.";
+
+  it("says so when their file is still there without them, and goes back to the scope it was in", async () => {
+    const { edit, again } = await open(running());
+    edit(vat([], ["export const orderVat = sum;"]));
+    again({ ask: PLACE });
+    await screen.findByText(GONE);
+    noBox();
+    await waitFor(() => expect(picked()).toBe("Since my review"));
+  });
+
+  it("finds them between the hunks, in the file as it is now", async () => {
+    const [hunk] = vat(["// VAT"], []).hunks;
+    const file = { ...vat(), hunks: hunk ? [hunk] : [] };
+    const { again } = await open(running(), { diff: async () => [file], lines: async () => ["// VAT", ...CODE] });
+    again({ ask: PLACE });
+    await waitFor(() => expect(lineOver()).toBe("4"));
+  });
+
+  it("looks on past a scope that can't be read, also the one it showed", async () => {
+    const diff: Props["diff"] = async (_, scope) => {
+      if (scope === "branch") throw new Error("No main branch here");
+      return [scope === "session" ? vat() : vat([], ["// Nothing"])];
+    };
+    const { again } = await open(running(), { diff });
+    fireEvent.click(screen.getByRole("button", { name: "Branch vs main" }));
+    await screen.findByText("No main branch here");
+    again({ ask: PLACE });
+    await waitFor(() => expect(lineOver()).toBe("3"));
+    expect(picked()).toBe("Whole session");
+    again({ ask: { ...PLACE, code: "gone" } });
+    await screen.findByText(GONE);
+    expect(screen.queryByText("No main branch here")).toBeNull();
+    await waitFor(() => expect(picked()).toBe("Whole session"));
+  });
+
+  it("stops looking for them once you pick another scope", async () => {
+    const scopes: string[] = [];
+    const { again } = await open(running(), {
+      diff: async (_, scope) => {
+        scopes.push(scope);
+        return [vat([], ["// Nothing"])];
+      },
+    });
+    again({ ask: PLACE });
+    fireEvent.click(screen.getByRole("button", { name: "Not committed" }));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(picked()).toBe("Not committed");
+    expect(scopes.at(-1)).toBe("uncommitted");
   });
 });

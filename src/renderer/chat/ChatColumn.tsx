@@ -280,7 +280,7 @@ export function ChatColumn(props: ChatColumnProps) {
         disabled={!props.live}
         placeholder={props.placeholder}
         errors={[...props.errors, ...files.problems]}
-        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
+        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}

@@ -111,6 +111,17 @@ it("brings the messages that waited back as one draft after a quit, not as sent,
   expect(kept.a).toEqual([]);
 });
 
+it("brings a question about code back under its lines, for you to send, and only the rest to the message box", async () => {
+  const question = "About `a.ts`, line 2, which reads:\n\n```\nlet a = 1;\n```\n\nWhy one?";
+  waits((await launch()).client("a"), "Then the tests", question);
+
+  const next = (await launch()).client("a");
+  render(<Box client={next} />);
+  expect(box().value).toBe("Then the tests");
+  expect(next.getSnapshot().queue).toMatchObject([{ text: question, held: true }]);
+  expect(kept.a).toEqual([says("Then the tests"), says(question)]);
+});
+
 it("keeps the draft as you change it, once you pause", async () => {
   kept.a = [says("Then the tests")];
   const next = (await launch()).client("a");

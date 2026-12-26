@@ -67,8 +67,14 @@ function hintsFor(mac: boolean, ask: boolean, selecting: boolean, inLines: boole
 
 type Loaded =
   | { state: "loading" }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; scope: ReviewScope; round: number }
   | { state: "ready"; files: SessionDiff[]; scope: ReviewScope; round: number; at: number };
+
+/** What the read that the view asks for now came to: not an earlier one, which can still show. */
+function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
+  if (loaded.state === "loading" || loaded.scope !== scope || loaded.round !== round) return null;
+  return loaded.state === "error" ? "failed" : files;
+}
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
@@ -356,7 +362,7 @@ export function ReviewView(props: ReviewProps) {
         move();
         setLoaded({ state: "ready", files, scope, round, at });
       },
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), scope, round }),
     );
     return () => {
       current = false;
@@ -364,12 +370,11 @@ export function ReviewView(props: ReviewProps) {
   }, [diff, sessionId, scope, round]);
   const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
-  const isRead = loaded.state === "ready" && loaded.scope === scope && loaded.round === round;
   const asked = useFindAsked({
-    files: isRead ? files : null,
-    failed: loaded.state === "error",
+    files: cameTo(loaded, scope, round, files),
     scope,
     onScope: setScope,
+    read: (blob) => lines(sessionId, blob),
     of: diffs,
     openAgain: asking.openAgain,
   });

@@ -40,7 +40,7 @@ export interface ChatSlotProps {
   rewind: ((message: UIMessage) => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
-  queued: readonly { id: string; text: string }[];
+  queued: readonly { id: string; text: string; held?: true | undefined }[];
   sendQueuedNow: (id: string) => void;
   deleteQueued: (id: string) => void;
   /** Why an image, a request or a proposal's Start didn't go through, shown until the user does something else. */

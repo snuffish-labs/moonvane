@@ -333,6 +333,21 @@ describe("Reviews", () => {
       }
     });
 
+    it("keeps This turn on the last work when main is pulled in around a question", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      await reviews.turnStarted("1");
+      writeFileSync(join(cwd, "work.txt"), "1\n");
+      const turn = async () => (await reviews.diff("1", "turn")).map((f) => f.path);
+      for (const name of ["theirs.txt", "more.txt"]) {
+        await reviews.turnStarted("1");
+        land(theirs, { [name]: "theirs\n" });
+        git(cwd, "pull", "-q", "--ff-only");
+        expect(await turn()).toEqual(["work.txt"]);
+      }
+    });
+
     it("leaves out main merged into the session's branch, and keeps what the session committed there", async () => {
       const { cwd, theirs } = clones();
       const reviews = new Reviews();
