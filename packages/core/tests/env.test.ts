@@ -8,6 +8,7 @@ import {
   assertSubscription,
   buildSdkEnv,
   checkClaudeAccount,
+  claudePath,
   loadToken,
   STRIPPED_CREDENTIALS,
 } from "../src/env.js";
@@ -22,6 +23,31 @@ function tokenFile(mode: number, body: unknown = { env: { CLAUDE_CODE_OAUTH_TOKE
   chmodSync(f, mode);
   return f;
 }
+
+describe("claudePath", () => {
+  /** What sessions run in `env`, on a computer that has only `files`. */
+  const found = (env: NodeJS.ProcessEnv, ...files: string[]) =>
+    claudePath({ env, home: "/home/me", exists: (path) => files.includes(path) });
+  // What macOS gives an app started from the Dock or Finder.
+  const BARE = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+  const LOCAL = "/home/me/.local/bin/claude";
+  const BREW = "/opt/homebrew/bin/claude";
+
+  it("finds Homebrew's Claude Code when the app has no shell PATH", () => {
+    expect(found(BARE, BREW)).toBe(BREW);
+    expect(found(BARE, "/usr/local/bin/claude")).toBe("/usr/local/bin/claude");
+  });
+
+  it("goes by the variables first, then its own installer's folder, then PATH", () => {
+    const env = { PATH: "/work/bin" };
+    expect(found({ ...env, MOONVANE_CLAUDE: "/a", VC_CLAUDE: "/b" }, LOCAL)).toBe("/a");
+    expect(found({ ...env, VC_CLAUDE: "/b" }, LOCAL)).toBe("/b");
+    expect(found(env, LOCAL, "/work/bin/claude", BREW)).toBe(LOCAL);
+    expect(found(env, "/work/bin/claude", BREW)).toBe("claude");
+    // Nowhere: the name, which the error then says.
+    expect(found(env)).toBe("claude");
+  });
+});
 
 describe("server/env.ts buildSdkEnv", () => {
   it("drops the 5 credentials that outrank the OAuth token and adds the token", () => {

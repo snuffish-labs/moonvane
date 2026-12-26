@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { AccountInfo, Options } from "@anthropic-ai/claude-agent-sdk";
 
 /** Credentials that outrank CLAUDE_CODE_OAUTH_TOKEN in Claude Code's auth precedence. */
@@ -14,10 +14,27 @@ export const STRIPPED_CREDENTIALS = [
 
 export const DEFAULT_TOKEN_FILE = join(homedir(), ".claude", "settings.api-key.json");
 
-/** The Claude Code the sessions use: the user's own install, as vc finds it. */
-export function claudePath(): string {
-  const local = join(homedir(), ".local", "bin", "claude");
-  return existsSync(local) ? local : "claude";
+/** Homebrew's folders on Apple silicon and Intel: an app started from the Dock or Finder has no shell PATH. */
+const HOMEBREW = ["/opt/homebrew/bin", "/usr/local/bin"];
+
+type Computer = { env: NodeJS.ProcessEnv; home: string; exists: (path: string) => boolean };
+
+export const isOnPath = (name: string, { env, exists }: Pick<Computer, "env" | "exists">): boolean =>
+  (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, name)));
+
+/**
+ * The Claude Code the sessions use: where MOONVANE_CLAUDE or VC_CLAUDE points, else the user's own install, in its
+ * installer's folder, on PATH or in Homebrew's. `claude` where there is none.
+ */
+export function claudePath(
+  { env, home, exists }: Computer = { env: process.env, home: homedir(), exists: existsSync },
+): string {
+  const named = env.MOONVANE_CLAUDE || env.VC_CLAUDE;
+  if (named) return named;
+  const local = join(home, ".local", "bin", "claude");
+  if (exists(local)) return local;
+  if (isOnPath("claude", { env, exists })) return "claude";
+  return HOMEBREW.map((dir) => join(dir, "claude")).find(exists) ?? "claude";
 }
 
 export class AuthError extends Error {}

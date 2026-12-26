@@ -7,7 +7,7 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 - macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
 - A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
-- Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
+- Claude Code installed, so `claude` is in `~/.local/bin`, on your `PATH` or in Homebrew's folder.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
 ## 1. Sign in with your subscription

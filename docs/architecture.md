@@ -955,7 +955,8 @@ which lasts one launch: the view finds the open session by its folder. A second 
 there, or waits for the one on its way.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
-`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
+`VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;
+sessions find it the same way, by `claudePath` in `packages/core/src/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
