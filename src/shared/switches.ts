@@ -16,6 +16,7 @@
  * stays awake while a session works or waits for you.
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
+ * `tourMarks`: the Tour marks what you haven't tried and what is new, by a file in the profile (plan TR15).
  */
 export const SWITCHES = [
   "systemJump",
@@ -37,5 +38,6 @@ export const SWITCHES = [
   "vimKeys",
   "modeChip",
   "listWrap",
+  "tourMarks",
 ] as const;
 export type Switch = (typeof SWITCHES)[number];

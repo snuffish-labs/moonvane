@@ -48,6 +48,7 @@ export function SettingsPage(props: {
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       optOut={bridge().settings}
       onAction={(action) => bridge().settings[action]()}
+      onForgetTour={() => bridge().tour.forget()}
       accounts={
         <Accounts
           claude={bridge().settings.claude}

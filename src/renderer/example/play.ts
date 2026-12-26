@@ -4,6 +4,7 @@
 import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
+import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
 import { written } from "../tour/features/feature.js";
 import { focused, pointAt } from "./focus.js";
@@ -18,7 +19,6 @@ const STILL_MS = 60;
 const MOST_STILL_MS = 1000;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 /** Drawn where it can be seen, which text for a screen reader alone isn't: that is in a box of one pixel. */
 function isShown(el: Element): boolean {
   const { width, height } = el.getBoundingClientRect();
@@ -26,34 +26,6 @@ function isShown(el: Element): boolean {
   const opacityProperty = !(el instanceof HTMLSelectElement);
   return width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty });
 }
-
-/** An element's text without its key chips. */
-function wordsOf(el: Element): string {
-  const copy = el.cloneNode(true) as Element;
-  for (const chip of copy.querySelectorAll("kbd")) chip.remove();
-  return plain(copy.textContent);
-}
-
-/** What a control is called, as a screen reader has it. */
-function nameOf(el: Element): string {
-  const label = el.getAttribute("aria-label");
-  if (label) return plain(label);
-  const by = el.getAttribute("aria-labelledby");
-  if (by)
-    return plain(
-      by
-        .split(" ")
-        .map((id) => document.getElementById(id)?.textContent)
-        .join(" "),
-    );
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
-    const labels = [...(el.labels ?? [])].map(wordsOf).join(" ");
-    return labels || plain(el.getAttribute("placeholder"));
-  }
-  return wordsOf(el) || plain(el.getAttribute("title") ?? el.getAttribute("alt"));
-}
-
-const CONTROLS = "button, a[href], label, input, textarea, select, summary, img[alt], [role], [tabindex]";
 
 /** The shown element among `among` that is called `name`, or else the first whose name starts with it. */
 function called(name: string, among: string, within: ParentNode = document): HTMLElement | undefined {

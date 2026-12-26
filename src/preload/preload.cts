@@ -75,6 +75,12 @@ function subscribe(
 }
 
 const bridge: MoonVaneBridge = {
+  tour: {
+    marks: (fn, onError) => subscribe("tour:marks-changed", "tour:marks", fn, onError),
+    tried: (id) => ipcRenderer.invoke("tour:tried", id),
+    closed: (ids) => ipcRenderer.invoke("tour:closed", ids),
+    forget: () => ipcRenderer.invoke("tour:forget"),
+  },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree) =>

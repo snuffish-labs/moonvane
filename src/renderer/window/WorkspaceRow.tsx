@@ -182,7 +182,7 @@ function CloudRow(
   const { session, kbd } = p;
   return (
     <RowMenu
-      className="kd-workspace"
+      className="kd-workspace kd-workspace-cloud"
       session={session}
       mac={p.mac}
       vimKeys={p.vimKeys}
