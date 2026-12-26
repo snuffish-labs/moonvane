@@ -80,7 +80,7 @@ function StepView(props: {
       <h3 className="kd-pulls-caps">
         Step {no} of {of}
       </h3>
-      <div className="kd-tour-step">
+      <div className="kd-tour-part">
         <h4 className="kd-tour-title">
           <button type="button" aria-current={current ? "step" : undefined} onClick={onPick}>
             {step.title}
@@ -160,7 +160,7 @@ export function StepStory(props: {
             // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
             <li key={i}>
               <span className="kd-tour-no">{i + 1}</span>
-              <div className="kd-tour-step">
+              <div className="kd-tour-part">
                 <b>{step.title}</b>
                 {file ? (
                   <StepCode {...{ step, file, lines, mac }} comments={null} among={undefined} />

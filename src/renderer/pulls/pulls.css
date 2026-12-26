@@ -1495,7 +1495,7 @@
   fill: none;
   stroke: currentColor;
 }
-.kd-tour-step {
+.kd-tour-part {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1515,7 +1515,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
 }
-.kd-tour-story .kd-tour-step {
+.kd-tour-story .kd-tour-part {
   gap: var(--space-2);
 }
 .kd-tour-story b {
