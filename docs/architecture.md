@@ -974,8 +974,8 @@ marks are kept under the row's id, which the row keeps across launches.
 **Bring home.** `cloud:home` takes a cloud session's work to this computer. `Worktrees.makeOn` in
 `src/main/coordinator/worktrees.ts` makes a worktree in the profile on the session's own branch, where every other
 worktree MoonVane makes is on a new one: it makes the local branch from `origin`'s and has it follow that, or moves
-yours forward when it is only behind, and refuses when each has commits the other lacks or the branch is checked out
-elsewhere. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
+yours forward when it is only behind. It refuses a branch that is checked out elsewhere, and says where. A branch that
+is gone from `origin` and from the clone is made from the newest commit the row saw. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
 refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
 brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
 `src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then saves the worktree's folder and the
@@ -986,6 +986,15 @@ as your own message each time the session is ready, until Claude Code has a conv
 unanswered trust question loses nothing, and nothing is said twice. The row keeps the folder and not the session's id,
 which lasts one launch: the view finds the open session by its folder. A second ask answers with the session that is open
 there, or waits for the one on its way.
+
+Before any of it, `homeAsk` in `src/main/cloud/cloud-home.ts` says what to ask you, and `cloud:home` answers with that
+and does nothing until it is asked again with your answer. It asks where the session isn't done or closed, since Claude
+may still be at work or waits for an answer, and where `Worktrees.apart` finds that your side and `origin`'s both moved
+on: each has commits the other lacks, or a file you didn't commit is one that `origin` has changed since. It is one
+question for all of them. Neither side is moved then. The worktree opens as it is, and the brief tells its session to
+merge `origin`'s branch first, or to leave both, as you chose. `src/renderer/cloud/HomeAsks.tsx` asks in the session's
+view, also when you pressed Bring home in the row's menu. A question Claude had is answered in the session here from
+then on: the row saves when Claude asked it (`took`), and `cloudSaid` leaves that one out.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;

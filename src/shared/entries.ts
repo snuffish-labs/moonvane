@@ -61,8 +61,8 @@ export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
 
 /** The cloud sessions that ask you; a later question of the same session is another entry. */
 export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
-  sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
-    const said = cloudSaid({ pushed, pull });
+  sessions.flatMap(({ id, name, repository, branch, pushed, pull, home }) => {
+    const said = cloudSaid({ pushed, pull, home });
     if (said?.what !== "asks" || cloudEnded({ pushed, pull })) return [];
     const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, said };
     return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];

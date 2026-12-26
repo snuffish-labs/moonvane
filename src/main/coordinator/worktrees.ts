@@ -193,6 +193,37 @@ const hasRef = (folder: string, ref: string): Promise<boolean> =>
     () => false,
   );
 
+/** How many commits a branch or worktree of yours has that origin's lacks, and the other way round. */
+export type Apart = { mine: number; theirs: number };
+
+/** What `folder`'s clone has of origin's `branch`: its ref, else the commit `sha` it was last seen at; null for neither. */
+async function theirsIn(folder: string, branch: string, sha: string | undefined): Promise<string | null> {
+  const ref = `refs/remotes/origin/${branch}`;
+  if (await hasRef(folder, ref)) return ref;
+  return sha !== undefined && (await hasRef(folder, `${sha}^{commit}`)) ? sha : null;
+}
+
+/** Whether what isn't committed in the worktree `dir` is in files that differ in `theirs`, so git can't move it there. */
+async function isInTheWay(dir: string, theirs: string): Promise<boolean> {
+  const names = async (args: string[]) => (await git(dir, args)).split("\0").filter(Boolean);
+  const [changed, made, moved] = await Promise.all([
+    names(["diff", "--name-only", "--no-renames", "-z", "HEAD"]),
+    names(["ls-files", "--others", "--exclude-standard", "--full-name", "-z"]),
+    names(["diff", "--name-only", "--no-renames", "-z", "HEAD", theirs]),
+  ]);
+  // A file stands in the way of a folder by its name too.
+  const clashes = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  return [...changed, ...made].some((path) => moved.some((other) => clashes(path, other)));
+}
+
+/** Where `branch` is checked out among the worktrees `folder`'s repository has, `folder`'s own checkout included. */
+async function checkedOutAt(folder: string, branch: string): Promise<string | null> {
+  const listed = (await git(folder, ["worktree", "list", "--porcelain"])).split("\n\n").map((w) => w.split("\n"));
+  const at = listed.find((lines) => lines.includes(`branch refs/heads/${branch}`))?.[0]?.replace(/^worktree /, "");
+  // Git keeps one on its list whose folder you deleted.
+  return at && existsSync(at) ? at : null;
+}
+
 /** Whether your `branch` in `folder` lacks commits origin's has. Rejects when each has commits the other lacks. */
 async function isBehind(folder: string, branch: string): Promise<boolean> {
   const [theirs, mine] = [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
@@ -207,26 +238,30 @@ async function isBehind(folder: string, branch: string): Promise<boolean> {
   return true;
 }
 
-/** Has `branch` in `folder` hold what origin's does: made to follow it, or yours from before moved forward. */
-async function branchFromOrigin(folder: string, branch: string, undo: (() => Promise<unknown>)[]): Promise<void> {
+/** Has `branch` in `folder` hold what origin's does: made to follow it, or yours from before moved forward, or `asItIs`. */
+async function branchFromOrigin(
+  folder: string,
+  branch: string,
+  asItIs: boolean,
+  undo: (() => Promise<unknown>)[],
+): Promise<void> {
   if (!(await hasRef(folder, `refs/heads/${branch}`))) {
     await git(folder, ["branch", "--quiet", "--track", branch, `origin/${branch}`]);
     undo.push(() => git(folder, ["branch", "-D", branch]));
     return;
   }
-  // By a git that refuses where you have the branch checked out.
-  if (await isBehind(folder, branch))
+  if (!asItIs && (await isBehind(folder, branch)))
     await git(folder, ["fetch", "--quiet", ".", `refs/remotes/origin/${branch}:refs/heads/${branch}`]);
 }
 
 /**
  * Goes on in the worktree `dir`, which was made for `branch` before: as it is, with what origin has since. A merge that
- * only moves forward, so git refuses where it would write over a file you changed there.
+ * only moves forward, so git refuses where it would write over a file you changed there. Without it when `asItIs`.
  */
-async function goOnIn(dir: string, folder: string, branch: string): Promise<void> {
+async function goOnIn(dir: string, folder: string, branch: string, asItIs: boolean): Promise<void> {
   const on = (await git(dir, ["branch", "--show-current"])).trim();
   if (on !== branch) throw new Error(`Its worktree ${dir} is on ${on || "no branch"} now, not on ${branch}.`);
-  if (await isBehind(folder, branch))
+  if (!asItIs && (await isBehind(folder, branch)))
     await git(dir, ["merge", "--ff-only", "--quiet", `refs/remotes/origin/${branch}`]);
 }
 
@@ -291,26 +326,56 @@ export class Worktrees {
    * Makes a worktree on `branch` as `folder`'s clone has it from origin, such as a cloud session's (decision 1546). The
    * branch here follows origin's, so a push from the worktree goes on in the same pull request; one of yours by that
    * name is only moved forward, and so is a worktree that is there from before, which keeps what you did in it.
+   * With `asItIs` neither is moved. `sha` is the newest commit origin's was seen at, for a branch that is gone there.
    * Resolves with the same place in the worktree as `folder` is in its checkout, or the worktree itself where the branch
    * has no such folder. Rejects with why, and then nothing new is left of it.
    */
-  makeOn(folder: string, branch: string): Promise<string> {
+  makeOn(folder: string, branch: string, how: { sha?: string; asItIs?: boolean } = {}): Promise<string> {
+    const { sha, asItIs = false } = how;
     return this.#inTurn(async () => {
       const repository = await this.#repositoryFor(folder);
       const dir = join(this.root, folderOf(repository), treeOf(branch));
       const checkout = checkoutOf(onDisk(folder));
-      if (!(await hasRef(folder, `refs/remotes/origin/${branch}`)))
-        throw new Error(`${folder} doesn't have origin's ${branch} yet.`);
-      await this.#backOn(dir, folder, branch);
-      if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch);
-      else
-        await this.#orNothing(async (undo) => {
-          await branchFromOrigin(folder, branch, undo);
+      const theirs = await theirsIn(folder, branch, sha);
+      if (theirs === null) throw new Error(`${folder} doesn't have origin's ${branch} yet.`);
+      const at = await checkedOutAt(folder, branch);
+      if (at !== null && at !== onDisk(dir))
+        throw new Error(`${branch} is checked out in ${at}. Switch to another branch there, then bring it home.`);
+      await this.#orNothing(async (undo) => {
+        if (theirs === sha) {
+          const ref = `refs/remotes/origin/${branch}`;
+          await git(folder, ["update-ref", ref, sha]);
+          undo.push(() => git(folder, ["update-ref", "-d", ref]));
+        }
+        await this.#backOn(dir, folder, branch);
+        if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch, asItIs);
+        else {
+          await branchFromOrigin(folder, branch, asItIs, undo);
           const copies = { from: checkout, files: await includedIn(checkout) };
           const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
           await checkOut(made, undo, this.#quitting.signal);
-        });
+        }
+      });
       return placeIn(dir, relative(checkout, onDisk(folder)));
+    });
+  }
+
+  /**
+   * What stops `makeOn` from moving your `branch` forward to origin's: each has commits the other lacks, or what isn't
+   * committed in its worktree is in the way, and then `mine` is 0. Null when nothing does. `sha` is as for `makeOn`.
+   */
+  apart(folder: string, branch: string, sha?: string): Promise<Apart | null> {
+    return this.#inTurn(async () => {
+      const ours = `refs/heads/${branch}`;
+      const theirs = await theirsIn(folder, branch, sha);
+      if (theirs === null || !(await hasRef(folder, ours))) return null;
+      const counts = await git(folder, ["rev-list", "--left-right", "--count", `${ours}...${theirs}`]);
+      const [mine = 0, lacks = 0] = counts.trim().split("\t").map(Number);
+      if (lacks === 0) return null;
+      if (mine > 0) return { mine, theirs: lacks };
+      const dir = join(this.root, folderOf(await this.#repositoryFor(folder)), treeOf(branch));
+      const blocked = worktreeRepository(this.root, dir) !== null && (await isInTheWay(dir, theirs));
+      return blocked ? { mine, theirs: lacks } : null;
     });
   }
 

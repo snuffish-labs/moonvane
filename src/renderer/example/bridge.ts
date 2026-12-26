@@ -33,6 +33,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
@@ -142,6 +143,8 @@ export type BridgeData = {
   cloud?: CloudRow[];
   /** What each cloud session's branch holds, by the session's id. */
   cloudWork?: Record<string, CloudWork>;
+  /** What Bring home asks first; refused without it. */
+  cloudHome?: HomeAsk;
   /** What Claude drafts for a cloud session's pull request; refused without it. */
   cloudPull?: PullText;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -370,7 +373,7 @@ export function installBridge(data: BridgeData): void {
       show: refused,
       remove: refused,
       check: refused,
-      home: refused,
+      home: async () => (data.cloudHome ? { asks: data.cloudHome } : refused()),
       work: async (id) => data.cloudWork?.[id] ?? null,
       pull: refused,
       draftPull: async () => data.cloudPull ?? refused(),

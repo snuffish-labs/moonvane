@@ -1,9 +1,33 @@
 // What the session on this computer is told when a cloud session's branch is brought home (decision 1546): the task,
 // what was pushed and Claude's last word, all from what MoonVane read from GitHub. No Electron import.
 
-import { cloudSaid } from "../../shared/cards.js";
+import { cloudEnded, saidOnBranch } from "../../shared/cards.js";
+import { cloudHost } from "../../shared/cloud-host.js";
+import type { Apart } from "../coordinator/worktrees.js";
 import type { CloudSession, Home } from "./cloud-sessions.js";
 import type { CloudWork } from "./cloud-watch.js";
+
+/**
+ * What Bring home asks you first: what Claude last `said`, null while it may still be at work, and what your side and
+ * the repository's each have, where both moved on.
+ */
+export type HomeAsk = { said: "asks" | "done" | null; apart: Apart | null };
+
+/** Your answer: go on, or where both moved on, have the session merge them or leave them. */
+export type HomeAnswer = "go" | "merge" | "as-is";
+
+export function homeAnswerOf(v: unknown): HomeAnswer | null {
+  if (v === null || v === "go" || v === "merge" || v === "as-is") return v;
+  throw new Error(`Bring home can't be answered with ${String(v)}`);
+}
+
+/** What to ask before `session` is brought home; null where it is simply done, or `answer` answers it. */
+export function homeAsk(session: CloudSession, apart: Apart | null, answer: HomeAnswer | null): HomeAsk | null {
+  const said = saidOnBranch(session)?.what ?? null;
+  const over = said === "done" || cloudEnded(session) !== null;
+  const answered = apart ? answer === "merge" || answer === "as-is" : over || answer !== null;
+  return answered ? null : { said, apart };
+}
 
 type Work = CloudWork | { failed: string } | null;
 type Commits = CloudWork["commits"];
@@ -32,21 +56,54 @@ function pushedWords(work: Work, home: Home | null, before: Commits | null): str
   ];
 }
 
+/** When Claude asked the question that `session` waits with, which goes home with it; null without one. */
+export function questionOf(session: CloudSession): number | null {
+  const said = saidOnBranch(session);
+  return said?.what === "asks" ? said.at : null;
+}
+
+const commitsOf = (n: number) => `${n} commit${n === 1 ? "" : "s"}`;
+
+/** What to do with what this side and the repository each have. */
+function apartWords({ mine, theirs, merge }: Apart & { merge: boolean }, host: string, branch: string): string {
+  const has =
+    mine > 0
+      ? `This worktree has ${commitsOf(mine)} that ${host} lacks, and ${host} has ${theirs} that it lacks.`
+      : `This worktree has changes that aren't committed in files that ${host} has changed since, in ${commitsOf(theirs)} that it lacks.`;
+  if (!merge) return `${has} Leave them as they are until I say what to do.`;
+  const first = mine > 0 ? `Merge origin/${branch} into it first` : `Commit mine, then merge origin/${branch} into it`;
+  return `${has} ${first}, and keep what both did. Don't push it yet.`;
+}
+
 /**
  * The first message of the session that goes on with `session`'s branch in a worktree: `work` is what the branch holds,
- * or why that couldn't be read, and `before` its commits when it was first brought home, null when that isn't known. It
- * asks for no change yet.
+ * or why that couldn't be read, and `before` its commits when it was first brought home, null when that isn't known.
+ * `apart` is what each side has where both moved on, and whether to merge them. It asks for no other change yet.
  */
-export function homeBrief(session: CloudSession, work: Work, before: Commits | null): string {
+export function homeBrief(
+  session: CloudSession,
+  work: Work,
+  before: Commits | null,
+  apart: (Apart & { merge: boolean }) | null = null,
+): string {
   const { branch, from, pull, home } = session;
-  const said = cloudSaid(session);
+  const said = saidOnBranch(session);
+  const host = cloudHost(session.repository);
+  const asks = said?.what === "asks" ? " Ask me its question again, with what you found that bears on it." : "";
+  const mayWork = !said && !cloudEnded(session);
   return [
     `This worktree is on the branch ${branch}, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.`,
     ...(home ? ["I brought it home before, so this worktree may have changes that aren't committed."] : []),
     `Its task was:\n\n${session.task.trim()}`,
     ...pushedWords(work, home, before),
     ...(pull ? [`Its ${pullName(pull)}: ${pull.url}`] : []),
-    ...(said ? [`${said.what === "asks" ? "It asked me" : "It said it was done"}:\n\n${said.text}`] : []),
-    `Read what the branch changed${from ? ` since ${from}` : ""}, and tell me in a few lines where the work stands. Change nothing yet. Answer in the language the task is written in.`,
+    ...(said
+      ? [`${said.what === "asks" ? "It asked me, and I want to answer here" : "It said it was done"}:\n\n${said.text}`]
+      : []),
+    ...(mayWork
+      ? [`It may still be at work in the cloud, so look at what ${host} has of the branch before you push.`]
+      : []),
+    ...(apart ? [apartWords(apart, host, branch)] : []),
+    `Read what the branch changed${from ? ` since ${from}` : ""}, and tell me in a few lines where the work stands.${asks} Change nothing ${apart?.merge ? "else " : ""}yet. Answer in the language the task is written in.`,
   ].join("\n\n");
 }

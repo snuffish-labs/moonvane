@@ -165,8 +165,10 @@ function createHarness(
     takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
+    apart: vi.fn(async (_folder: string, _branch: string): Promise<{ mine: number; theirs: number } | null> => null),
     makeOn: vi.fn(
-      async (folder: string, branch: string) => `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
+      async (folder: string, branch: string, _how?: { sha?: string; asItIs?: boolean }) =>
+        `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
     ),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
     offer: vi.fn(
@@ -779,9 +781,9 @@ describe("serveSessions IPC handlers", () => {
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
     const cwd = `/profile/worktrees/claude-add-a-csv-export${h.repoA}`;
     // Pressed twice, as from the row's menu: both get the one session.
-    const both = [h.invoke("cloud:home", "cloud-1"), h.invoke("cloud:home", "cloud-1")];
-    expect(await Promise.all(both)).toEqual(["2", "2"]);
-    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export");
+    const both = [h.invoke("cloud:home", "cloud-1", "go"), h.invoke("cloud:home", "cloud-1", "go")];
+    expect(await Promise.all(both)).toEqual([{ session: "2" }, { session: "2" }]);
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export", { asItIs: false });
     const brief = expect.stringMatching(
       /^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/,
     );
@@ -791,14 +793,16 @@ describe("serveSessions IPC handlers", () => {
     // Asked again while that session is open: the same one, and nothing is said to it twice.
     const open: { id: string; cwd: string }[] = [{ id: "2", cwd }];
     h.sessions.list.mockReturnValue(open);
-    expect(await h.invoke("cloud:home", "cloud-1")).toBe("2");
+    expect(await h.invoke("cloud:home", "cloud-1", "go")).toEqual({ session: "2" });
     expect(h.sessions.startWith).toHaveBeenCalledOnce();
 
     // Without a worktree there is no session, and the row isn't said to be home.
     h.sessions.list.mockReturnValue([]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" });
     h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have origin's claude/another-task yet."));
-    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have origin's claude/another-task yet");
+    await expect(h.invoke("cloud:home", "cloud-2", "go")).rejects.toThrow(
+      "doesn't have origin's claude/another-task yet",
+    );
     expect(h.sessions.startWith).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
     // Its session is listed but couldn't start, as when MoonVane quits by then: the next ask gives that one, not a second.
@@ -807,20 +811,59 @@ describe("serveSessions IPC handlers", () => {
       h.sessions.list.mockReturnValue([slow]);
       throw new Error("Session 5 wasn't ready within 30 seconds");
     });
-    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("wasn't ready");
-    expect(await h.invoke("cloud:home", "cloud-2")).toBe("5");
+    await expect(h.invoke("cloud:home", "cloud-2", "go")).rejects.toThrow("wasn't ready");
+    expect(await h.invoke("cloud:home", "cloud-2", "go")).toEqual({ session: "5" });
     expect(h.sessions.startWith).toHaveBeenCalledTimes(2);
     h.sessions.list.mockReturnValue([]);
-    expect(() => h.invoke("cloud:home", "cloud-9")).toThrow("No cloud session cloud-9");
+    expect(() => h.invoke("cloud:home", "cloud-9", null)).toThrow("No cloud session cloud-9");
 
     // What it pushed can't be listed in this folder: it comes home all the same, and the brief says why.
     const start = { repository: "acme/shop-web", folder: h.repoA, from: "main" };
     const lost = await h.cloudSessions.add(start, "Translate the error texts", []);
     const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
     await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
-    await h.invoke("cloud:home", lost.id);
+    await h.invoke("cloud:home", lost.id, "go");
     const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git rev-list failed/);
     expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Translate the error texts", told);
+  });
+
+  it("asks before it brings a session home that isn't simply done, once, and does what you answer", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    const start = { repository: "acme/shop-web", folder: h.repoA, from: null };
+    const { id } = await h.cloudSessions.add(start, "Add a CSV export", []);
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const says = (what: "asks" | "done") => ({
+      pull: { ...pull, said: { what, text: "Archived ones too?", at: 950 } },
+    });
+    const saw = (seen: { pull: object }) => h.cloudSessions.saw(id, { pushed, pull: seen as never });
+    await saw({ pull });
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: null, apart: null } });
+    await saw(says("asks"));
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: "asks", apart: null } });
+    // Both sides have commits: that asks too, and is one question with the other.
+    h.worktrees.apart.mockResolvedValue({ mine: 1, theirs: 2 });
+    expect(await h.invoke("cloud:home", id, "go")).toEqual({ asks: { said: "asks", apart: { mine: 1, theirs: 2 } } });
+    await saw(says("done"));
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } });
+    expect(h.worktrees.makeOn).not.toHaveBeenCalled();
+
+    expect(await h.invoke("cloud:home", id, "merge")).toEqual({ session: "2" });
+    const branch = "claude/add-a-csv-export";
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, branch, { sha: "3f9c2a1", asItIs: true });
+    const merges = expect.stringContaining(`Merge origin/${branch} into it first`);
+    expect(h.sessions.startWith).toHaveBeenCalledExactlyOnceWith(expect.any(String), "Add a CSV export", merges);
+    await h.invoke("cloud:home", id, "as-is");
+    const leaves = expect.stringContaining("Leave them as they are until I say what to do.");
+    expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Add a CSV export", leaves);
+
+    // Done, or closed, and nothing apart: there is nothing to ask.
+    h.worktrees.apart.mockResolvedValue(null);
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ session: "2" });
+    await saw({ pull: { ...pull, ended: { how: "closed", at: 990, into: "main" } } });
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ session: "2" });
+    expect(() => h.invoke("cloud:home", id, "maybe")).toThrow("maybe");
   });
 
   it("says where a listed session works", async () => {

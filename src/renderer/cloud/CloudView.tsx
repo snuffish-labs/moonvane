@@ -1,12 +1,13 @@
-// The open cloud session (decision 1546, boards CL-rows, CL-open, CL-done and CL-ended): where it runs, your task, and what
+// The open cloud session (decision 1546, boards CL-rows, CL-open, CL-done, CL-ended and CL-home-*): where it runs, your task, and what
 // GitHub shows of it. Its conversation is on claude.ai, so the chat's column holds no message box.
 
 import { useEffect, useState } from "react";
 
+import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
-import { cloudEnded, cloudSaid } from "../../shared/cards.js";
+import { cloudEnded, cloudSaid, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -22,6 +23,7 @@ import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
 import { counted } from "../window/sessions.js";
 import "./cloud.css";
+import { HomeAsks } from "./HomeAsks.js";
 
 const MINUTE = 60_000;
 
@@ -55,8 +57,13 @@ type CloudViewProps = {
   onNewPull: () => void;
   /** Shows Review of the branch; null while there is nothing to compare. */
   onReview: (() => void) | null;
-  /** Brings the session home: a worktree on its branch, and a session in it on this computer. */
-  onHome: () => void;
+  /** Brings the session home: a worktree on its branch, and a session in it on this computer. Null asks first. */
+  onHome: (answer: HomeAnswer | null) => void;
+  /** What that asks you; null while it asks nothing. */
+  asks: HomeAsk | null;
+  /** Whether the keys of what it asks are the window's now. */
+  keys: boolean;
+  onNotNow: () => void;
   /** That is on its way, so it isn't asked for twice. */
   bringing: boolean;
   /** Shows the session it was brought home to; null while none is open. */
@@ -234,10 +241,7 @@ function bandOf({ session, onCheck }: CloudViewProps) {
   return <PullNotRead unread={session.unread} host={host} said={said} onCheck={onCheck} />;
 }
 
-/**
- * Bring home, or the way to the session that was (board CL-home). For a session that is done, and from then on for one
- * that was brought home: a push from its worktree takes the row back to Pushed.
- */
+/** Bring home, or the way to the session that was (board CL-home): from the first push until the work is merged. */
 function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
   if (onShowLocal)
     return (
@@ -246,7 +250,7 @@ function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
       </Button>
     );
   return (
-    <Button variant="secondary" disabled={bringing} onClick={onHome}>
+    <Button variant="secondary" disabled={bringing} onClick={() => onHome(null)}>
       {bringing ? "Bringing home…" : "Bring home"}
     </Button>
   );
@@ -262,9 +266,13 @@ function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): str
   return `Bring home makes a worktree on ${on} and starts a session on this computer.`;
 }
 
-/** Under the buttons of a session that is done or whose work is over: what Review compares, then Bring home. */
-function DoneCaption(props: CloudViewProps) {
-  const { session, onReview } = props;
+/** Under the buttons: what Review compares, then Bring home, or what that asks first. */
+function UnderActions(props: CloudViewProps) {
+  const { session, asks, onReview } = props;
+  // Claude may have said more since, or its work be over, which leaves nothing to ask, or something else.
+  const how = cloudEnded(session)?.how;
+  const stands = asks?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (asks.apart || !how);
+  if (asks && stands) return <HomeAsks {...props} asks={asks} onAnswer={props.onHome} />;
   return (
     <p className="kd-under-caption">
       {onReview && `Review compares ${session.branch} with ${session.from}. `}
@@ -276,7 +284,7 @@ function DoneCaption(props: CloudViewProps) {
 /** What there is to do with a branch that has commits, the likeliest first. */
 function PushedActions(props: CloudViewProps) {
   const { session, onOpen, onRemove, onReview, onShowLocal } = props;
-  const { pull, home } = session;
+  const { pull } = session;
   const ended = cloudEnded(session);
   const said = cloudSaid(session)?.what;
   const over = ended !== null || said === "done";
@@ -294,7 +302,7 @@ function PushedActions(props: CloudViewProps) {
             Review
           </Button>
         )}
-        {(onShowLocal || (!merged && (over || home))) && <HomeButton {...props} />}
+        {(onShowLocal || !merged) && <HomeButton {...props} />}
         {pull && (
           <Button variant="secondary" onClick={props.onOpenPull}>
             Open pull request {pull.number}
@@ -311,7 +319,7 @@ function PushedActions(props: CloudViewProps) {
           </Button>
         )}
       </div>
-      {(over || home) && <DoneCaption {...props} />}
+      <UnderActions {...props} />
     </>
   );
 }

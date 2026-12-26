@@ -310,7 +310,7 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
       project: "claude.ai",
       activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0, s.pull?.ended?.at ?? 0),
       cloud: true,
-      ...(cloudEnded(s)?.how === "merged" && { merged: true }),
+      ...(s.pushed && cloudEnded(s)?.how !== "merged" && { bringsHome: true }),
     };
     return { id: s.id, sessions: [entry], panes: [], dividers: [], focus: entry };
   });

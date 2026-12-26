@@ -860,7 +860,7 @@ describe("a session row's right-click menu", () => {
   });
 
   it("offers Open on claude.ai, Bring home, and Remove the row (⌘⌫) on a cloud row, and wires ⌘⌫", () => {
-    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const };
+    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const, bringsHome: true as const };
     const route = routeTo({ view: "cloud", id: "cloud-1" });
     const { actions } = menuWin({ rows: oneRowEach([cloud]), route, behind: route });
     fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true });

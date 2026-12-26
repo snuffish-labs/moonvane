@@ -47,6 +47,9 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpen={vi.fn()}
         onRemove={vi.fn()}
         onHome={vi.fn(async () => undefined)}
+        asks={null}
+        keys={true}
+        onNotNow={vi.fn()}
         onShowLocal={null}
         onError={vi.fn()}
       />,
@@ -79,6 +82,9 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpen={vi.fn()}
         onRemove={vi.fn()}
         onHome={vi.fn()}
+        asks={null}
+        keys={true}
+        onNotNow={vi.fn()}
         bringing={false}
         onShowLocal={null}
         readWork={async () => {

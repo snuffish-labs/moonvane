@@ -2,7 +2,7 @@
 
 import type { FileDiff } from "@moonvane/core";
 import type { BridgeData } from "./bridge.js";
-import { cloudPull, cloudRow, csvPushed, linterDone, pushedAt } from "./cloud-data.js";
+import { cloudAsks, cloudPull, cloudRow, csvPushed, linterDone, pushedAt } from "./cloud-data.js";
 import { beforeCoordinator, clockAt } from "./coordinator-data.js";
 import { file, line } from "./diff-lines.js";
 
@@ -247,4 +247,24 @@ export const cloudEndedRows: BridgeData = {
       ],
     },
   },
+};
+
+/** What Bring home asks while Claude may still be at work (board CL-home-working). */
+export const homeWorking: BridgeData = { ...csvOpen, cloudHome: { said: null, apart: null } };
+
+/** And while it asks you something (board CL-home-asks). */
+export const homeAnswers: BridgeData = {
+  ...cloudAsks,
+  cloud: (cloudAsks.cloud ?? []).map((row) => ({ ...row, readAt: clockAt(9, 20) })),
+  ...(csvOpen.cloudWork && { cloudWork: csvOpen.cloudWork }),
+  cloudHome: { said: "asks", apart: null },
+};
+
+/** And once the worktree it was brought home to and GitHub both have new commits (board CL-home-apart). */
+export const homeApart: BridgeData = {
+  ...csvDone,
+  cloud: (csvDone.cloud ?? [])
+    .filter((row) => row.id === "cloud-csv")
+    .map((row) => ({ ...row, home: { cwd: CSV_HOME, at: clockAt(9, 40) } })),
+  cloudHome: { said: "done", apart: { mine: 1, theirs: 2 } },
 };

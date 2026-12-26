@@ -722,6 +722,10 @@ describe("a worktree on a branch that came from GitHub", () => {
     push("more.csv");
     await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow("each have commits the other lacks");
     expect(git(tree, "rev-parse", "HEAD")).toBe(mine);
+    // Asked for as it is, it opens on yours.
+    expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 1, theirs: 1 });
+    expect(await worktrees.makeOn(web, BRANCH, { asItIs: true })).toBe(tree);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(mine);
   });
 
   it("refuses a worktree that is on another branch now, there or when its session was archived", async () => {
@@ -774,6 +778,48 @@ describe("a worktree on a branch that came from GitHub", () => {
     );
     expect(git(web, "rev-parse", BRANCH)).toBe(mine);
     expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
+    expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 1, theirs: 1 });
+    expect(git(await worktrees.makeOn(web, BRANCH, { asItIs: true }), "rev-parse", "HEAD")).toBe(mine);
+  });
+
+  it("tells that what you didn't commit in it is in the way of what GitHub has since", async () => {
+    const { cloud, push } = pushed();
+    expect(await worktrees.apart(web, BRANCH)).toBeNull();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    push("export.test.csv");
+    // Only behind: it moves forward, whatever else you changed in it.
+    writeFileSync(join(tree, "README.md"), "mine\n");
+    expect(await worktrees.apart(web, BRANCH)).toBeNull();
+    // A file you changed, one you made, and one where GitHub has a folder now.
+    for (const file of ["export.csv", "more.csv", "data"]) {
+      writeFileSync(join(tree, file), "mine\n");
+      if (file === "data") mkdirSync(join(cloud, file));
+      writeFileSync(join(cloud, file === "data" ? "data/x.csv" : file), "theirs\n");
+      push("other.csv");
+      expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 0, theirs: expect.any(Number) });
+      expect(await worktrees.makeOn(web, BRANCH, { asItIs: true })).toBe(tree);
+      expect(readFileSync(join(tree, file), "utf8")).toBe("mine\n");
+      rmSync(join(tree, file));
+      git(tree, "checkout", "-q", "export.csv");
+      expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    }
+  });
+
+  it("is made from the newest commit it had once its branch is gone from GitHub and from the clone", async () => {
+    pushed();
+    const sha = git(web, "rev-parse", `origin/${BRANCH}`);
+    git(web, "push", "-q", "origin", "--delete", BRANCH);
+    git(web, "fetch", "-q", "--prune", "origin");
+    // Your own branch of that name went its own way: it asks as it does while GitHub has the branch, and leaves no trace.
+    const mine = git(web, "commit-tree", "-p", "main", "-m", "Mine", "main^{tree}");
+    git(web, "branch", BRANCH, mine);
+    expect(await worktrees.apart(web, BRANCH, sha)).toEqual({ mine: 1, theirs: 1 });
+    await expect(worktrees.makeOn(web, BRANCH, { sha })).rejects.toThrow("each have commits the other lacks");
+    expect(git(web, "branch", "-r", "--list", `origin/${BRANCH}`)).toBe("");
+    git(web, "branch", "-D", BRANCH);
+    const tree = await worktrees.makeOn(web, BRANCH, { sha });
+    expect(git(tree, "rev-parse", "HEAD")).toBe(sha);
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
   });
 
   it("says why when the folder doesn't have the branch yet, or has it checked out itself", async () => {
@@ -782,7 +828,9 @@ describe("a worktree on a branch that came from GitHub", () => {
       `${web} doesn't have origin's claude/error-texts yet.`,
     );
     git(web, "checkout", "-q", "--track", `origin/${BRANCH}`);
-    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(/^git worktree failed in /);
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
+      `${BRANCH} is checked out in ${web}. Switch to another branch there, then bring it home.`,
+    );
     expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
   });
 });

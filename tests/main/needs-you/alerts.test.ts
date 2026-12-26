@@ -771,6 +771,18 @@ describe("a cloud session that asks you on its pull request", () => {
     expect(h.badges.at(-1)).toBe(1);
   });
 
+  it("goes when you bring the session home to answer it there, until Claude asks something new", () => {
+    const h = harness();
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    h.entries.onCloud([csv]);
+    const home = { cwd: "/worktrees/csv", at: 990, took: SAID.at };
+    h.entries.onCloud([{ ...csv, home }]);
+    expect(h.badges.at(-1)).toBe(0);
+    // Also one asked before you brought it home, which MoonVane read after that: nobody has it yet.
+    h.entries.onCloud([{ ...csv, home, pull: { ...csv.pull, said: { ...SAID, at: 980 } } }]);
+    expect(h.badges.at(-1)).toBe(1);
+  });
+
   it("sends the list on when a question comes or goes, and not for each read of GitHub", () => {
     const changed = vi.fn();
     const entries = new Entries(changed, (id) => id, allCount);

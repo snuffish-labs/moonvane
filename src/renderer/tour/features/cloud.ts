@@ -123,8 +123,8 @@ export const CLOUD: FeatureGroup = {
       id: "bring-home",
       name: "Bring home",
       does: "Makes a worktree on its branch and starts a session there, to go on with the work on this computer.",
-      wayIn: "Bring home, in a cloud session that is Done.",
-      needs: "A cloud session that is Done.",
+      wayIn: "Bring home, in a cloud session that has pushed.",
+      needs: "A cloud session that has pushed.",
       place: "home",
       demonstration: {
         from: "it is done",

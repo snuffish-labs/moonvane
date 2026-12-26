@@ -78,6 +78,7 @@ import type {
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
+import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../main/cloud/cloud-watch.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
@@ -525,9 +526,10 @@ interface CloudBridge {
   /**
    * Bring home: makes a worktree on the session's branch in the profile and starts a session in it. Resolves with that
    * session, which main tells what the cloud session did; with the one that is in the worktree already when there is
-   * one. Rejects with why when the branch can't be brought home.
+   * one. Where the cloud session isn't simply done, or your side and the repository's both moved on, it does nothing
+   * before you gave an `answer`, and resolves with what to ask. Rejects with why when the branch can't be brought home.
    */
-  home(id: string): Promise<string>;
+  home(id: string, answer: HomeAnswer | null): Promise<{ session: string } | { asks: HomeAsk }>;
 }
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
