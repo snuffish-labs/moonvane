@@ -8,7 +8,7 @@ import { errorText } from "../error-text.js";
 import type { Step } from "../tour/features/demonstration.js";
 import { wear } from "./look.js";
 import { beginStep, holdTimers, keepPace } from "./pace.js";
-import type { Stage } from "./play.js";
+import type { play, Stage } from "./play.js";
 import type { Start } from "./start.js";
 
 /** Longer than a slow computer takes to draw the window, which it can't tell from one that never will. */
@@ -22,8 +22,8 @@ const answer = (said: ExampleAnswer) => window.parent.postMessage(said, around);
 const whyNot = (err: unknown) =>
   /dynamically imported module|preload CSS/.test(errorText(err)) ? "A file of it couldn't be read." : errorText(err);
 
-/** A feature's demonstration with its steps left to play, or none. */
-type Playing = { steps: readonly Step[]; stage: Stage; at: number; entered: boolean };
+/** A feature's demonstration with its steps left to play, or none, and what plays them. */
+type Playing = { steps: readonly Step[]; stage: Stage; at: number; entered: boolean; play: typeof play };
 
 /** What `id`'s demonstration starts from, and its steps; the app at work and no steps for a feature without one. */
 async function demonstrationOf(id: string): Promise<{ start: Start; steps: readonly Step[] }> {
@@ -48,7 +48,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     { settings, vim },
     { setClock },
     { installFocus },
-    { keysFor },
+    { keysFor, play },
     { start, steps },
   ] = await Promise.all([
     import("./bridge.js"),
@@ -56,10 +56,11 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     import("./settings-data.js"),
     import("./start.js"),
     import("./focus.js"),
+    // With the rest, so the first step plays as soon as the app is drawn.
     import("./play.js"),
     demonstrationOf(feature),
   ]);
-  const keys = keysFor(steps, bound);
+  const keys = start.keys ?? keysFor(steps, bound);
   if (start.at !== undefined) setClock(start.at);
   installFocus();
   installBridge(withEntries({ ...start.data, settings: { ...settings, keyMap: keys } }));
@@ -69,7 +70,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
   };
   window.moonvaneKeys = keys;
   start.answers?.(window.moonvane);
-  const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0, entered: false };
+  const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0, entered: false, play };
   if (start.page) {
     await start.page();
     return playing;
@@ -110,12 +111,12 @@ async function show({ feature, step, pace, keys }: Show): Promise<void> {
     answer({ type: "failed", feature, step: 0, why: `The example couldn't start. ${whyNot(err)}` });
     return;
   }
-  const { steps, stage } = playing;
+  const { steps, stage, play } = playing;
   if (step > steps.length) {
     answer({ type: "failed", feature, step, why: `This demonstration has no step ${step}.` });
     return;
   }
-  const [{ play }, { enter, leave }] = await Promise.all([import("./play.js"), import("./pointer.js")]);
+  const { enter, leave } = await import("./pointer.js");
   if (steps.length > 0 && !playing.entered) enter();
   playing.entered = true;
   for (const next of steps.slice(playing.at, step)) {

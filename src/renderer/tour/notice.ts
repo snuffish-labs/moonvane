@@ -2,7 +2,8 @@
 // passes on is the feature's id. Nothing you do in the Tour counts, and the example is a page of its own, which has none
 // of this.
 
-import { type KeyMap, keyText } from "../../shared/key-map.js";
+import type { ShortcutId } from "../../shared/default-keys.js";
+import { type KeyMap, keyOf } from "../../shared/key-map.js";
 import { typing } from "../keys.js";
 import { CONTROLS, nameOf } from "./control-name.js";
 import type { Claims } from "./features/feature.js";
@@ -35,11 +36,14 @@ function chipOf(e: KeyboardEvent, mac: boolean): string {
   return `${e.altKey ? "⌥" : ""}${shift ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${cap}`;
 }
 
-/** The keys of a use as they are bound here, as `chipOf` has them. */
-const bound = (press: string, keys: KeyMap): string[] =>
-  press.replace(/\{(leader|hints|command)\}/g, (_, id: keyof KeyMap) => keyText(keys[id], true)).split(" ");
-const isKey = (want: string, chip: string | undefined) =>
-  want.endsWith("1–9") ? /[1-9]$/.test(chip ?? "") && chip?.slice(0, -1) === want.slice(0, -3) : want === chip;
+/** A press as a fixed key is written, and as the key map would have it. */
+type Pressed = { chip: string; key: string | null };
+/** Whether a press is `want`: a shortcut on the key it is bound to, or a fixed key. */
+function isWanted(want: string, { chip, key }: Pressed, keys: KeyMap): boolean {
+  const id = /^\{(.+)\}$/.exec(want)?.[1];
+  if (id) return keys[id as ShortcutId] === key;
+  return want.endsWith("1–9") ? /[1-9]$/.test(chip) && chip.slice(0, -1) === want.slice(0, -3) : want === chip;
+}
 
 /** Whether `where` is in sight, and in the sheet on top when there is one. The leader's panel lists keys for what is under it. */
 function inSight(where: string): boolean {
@@ -65,9 +69,10 @@ const isNamed = (name: string, click: string) =>
     : name.startsWith(click) && /^…?([\s,·(]*\d.*)?$/.test(name.slice(click.length));
 
 /** How many keys `wants` has when they are the last of `pressed`, else 0. */
-function lengthOf(wants: string[], pressed: string[]): number {
+function lengthOf(wants: string[], pressed: Pressed[], keys: KeyMap): number {
   const last = pressed.slice(-wants.length);
-  return last.length === wants.length && wants.every((want, i) => isKey(want, last[i])) ? wants.length : 0;
+  const isAll = last.length === wants.length && last.every((one, i) => isWanted(wants[i] ?? "", one, keys));
+  return isAll ? wants.length : 0;
 }
 
 const isWhere = (use: Of<"press">, target: Element): boolean =>
@@ -119,7 +124,7 @@ async function claimedBy(claims: Claim[]): Promise<string[]> {
 
 /** Tells `used` of each feature you use, each time. Returns what stops it. */
 export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string) => void }): () => void {
-  let pressed: string[] = [];
+  let pressed: Pressed[] = [];
   const tell = (ids: Iterable<string>) => {
     for (const id of new Set(ids)) on.used(id);
   };
@@ -131,11 +136,11 @@ export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string
   const onKey = (e: KeyboardEvent) => {
     if (!(e.target instanceof Element) || !mine(e) || ["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
     const { target } = e;
-    pressed = [...pressed, chipOf(e, on.mac)].slice(-MOST);
+    pressed = [...pressed, { chip: chipOf(e, on.mac), key: keyOf(e, on.mac) }].slice(-MOST);
     const keys = on.keys();
     // Looked for before the app answers, which may take away what the key was for.
     const meant = PRESSES.flatMap((use) => {
-      const length = lengthOf(bound(use.press, keys), pressed);
+      const length = lengthOf(use.press.split(" "), pressed, keys);
       return length > 0 && isWhere(use, target) ? [{ ...use, length }] : [];
     });
     const claims = e.key === "Enter" ? commandAt(target) : [];

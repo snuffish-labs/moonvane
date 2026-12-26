@@ -86,7 +86,7 @@ const row = (name: string) => {
   return found;
 };
 /** The box with a shortcut's key. */
-const box = (name: string) => within(row(name)).getByRole("button", { name: new RegExp(`: ${name}$`) });
+const box = (name: string) => within(row(name)).getByRole("button", { name: new RegExp(`^${name}: `) });
 const tab = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 const shownTab = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
 const labelOf = (radio: Element | undefined) => radio?.closest("label")?.textContent;
@@ -334,7 +334,7 @@ describe("Settings › Keyboard", () => {
 });
 
 describe("Settings › Vim", () => {
-  const key = (name: string) => screen.getByRole("button", { name: new RegExp(`: ${name}$`) });
+  const key = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}: `) });
 
   it("changes its three keys as Keyboard does", async () => {
     const { bindKey } = settings("Vim");

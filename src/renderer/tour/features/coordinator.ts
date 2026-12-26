@@ -14,10 +14,14 @@ export const COORDINATOR: FeatureGroup = {
       demonstration: {
         from: "no coordinator yet",
         steps: [
-          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘O picks the folder: shop-web.",
-            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            says: "{window.newSession} opens New session.",
+            does: [{ press: "{window.newSession}" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "{home.folder} picks the folder: shop-web.",
+            does: [{ press: "{home.folder}" }, { click: "shop-web" }],
             shows: "What’s next in shop-web?",
           },
           {
@@ -49,7 +53,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Its proposal of sessions",
       does: "A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start.",
       wayIn: "A card in its conversation, and in Needs you.",
-      keys: "E edits a brief · ⌘↵ starts them",
+      keys: "{briefs.edit} edits a brief · ⌘↵ starts them",
       needs: "A coordinator.",
       shortcuts: [
         "Coordinator: Edit the briefs a coordinator proposes",
@@ -65,8 +69,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "Start 3 sessions?",
           },
           {
-            says: "E opens the briefs, to change what a session is told.",
-            does: [{ press: "E" }],
+            says: "{briefs.edit} opens the briefs, to change what a session is told.",
+            does: [{ press: "{briefs.edit}" }],
             shows: "Done editing",
           },
           {
@@ -175,7 +179,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Decided without you, and Take back",
       does: "Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it.",
       wayIn: "Under one of its turns; Take back undoes the newest.",
-      keys: "U takes back the newest",
+      keys: "{coordinator.takeBack} takes back the newest",
       needs: "A coordinator.",
       shortcuts: [
         "Coordinator: Take back what a coordinator decided last without you",
@@ -193,8 +197,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "Decided without you · 2",
           },
           {
-            says: "U takes back the newest. That session is told to do nothing more on it, and your word no longer counts.",
-            does: [{ press: "U" }],
+            says: "{coordinator.takeBack} takes back the newest. That session is told to do nothing more on it, and your word no longer counts.",
+            does: [{ press: "{coordinator.takeBack}" }],
             shows: "was told the message no longer stands and to wait for you.",
           },
           {
@@ -210,7 +214,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Rules",
       does: "What it may settle without you: your standing rules, your words for this work, and what no rule can change.",
       wayIn: "The Rules tab over its conversation.",
-      keys: "A adds a rule",
+      keys: "{rules.add} adds a rule",
       needs: "A coordinator.",
       shortcuts: ["Coordinator: Add a standing rule, on a coordinator's Rules"],
       place: "home",
@@ -223,8 +227,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "Push, merge, and anything sent to Azure DevOps or GitHub",
           },
           {
-            says: "A adds a standing rule, which stays until you remove it.",
-            does: [{ press: "A" }],
+            says: "{rules.add} adds a standing rule, which stays until you remove it.",
+            does: [{ press: "{rules.add}" }],
             shows: "What it may do without asking, in one line",
           },
           {
@@ -240,7 +244,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Reply to a session that asks",
       does: "Answer a question the coordinator left to you, or make a rule of it for the next time.",
       wayIn: "Under the coordinator's turn.",
-      keys: "↵ replies · ⇧R makes it a rule",
+      keys: "↵ replies · {coordinator.makeRule} makes it a rule",
       needs: "A coordinator.",
       shortcuts: [
         "Coordinator: Reply to the session that asks, or open the one shown, under a coordinator's turn",
@@ -256,8 +260,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "#4215 asks something I may not answer.",
           },
           {
-            says: "⇧R makes a rule of it, for the next time. It starts from a draft.",
-            does: [{ press: "⇧R" }],
+            says: "{coordinator.makeRule} makes a rule of it, for the next time. It starts from a draft.",
+            does: [{ press: "{coordinator.makeRule}" }],
             shows: "draft, from #4215's question at 12:40",
           },
           {
@@ -283,7 +287,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Notes",
       does: "What its sessions learned about the repository, for the next ones to read.",
       wayIn: "The Notes tab over its conversation.",
-      keys: "N writes one · E edits",
+      keys: "{notes.add} writes one · {notes.edit} edits",
       needs: "A coordinator.",
       shortcuts: [
         "Coordinator: Edit the note you are on, on a coordinator's Notes",
@@ -299,8 +303,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "The install fails on the old lockfile after the upgrade.",
           },
           {
-            says: "N writes one of your own, with a subject.",
-            does: [{ press: "N" }, { write: "Reports" }],
+            says: "{notes.add} writes one of your own, with a subject.",
+            does: [{ press: "{notes.add}" }, { write: "Reports" }],
             shows: "What a later session should know, in one line",
           },
           {
@@ -320,7 +324,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Landing",
       does: "The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted.",
       wayIn: "The Landing tab over its conversation.",
-      keys: "J K move a session, C commits",
+      keys: "J K move a session, {landing.commit} commits",
       needs: "A coordinator.",
       shortcuts: [
         "Coordinator: Open Landing, once all of a coordinator's sessions are done",
@@ -379,7 +383,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Several repositories",
       does: "One coordinator can work in more than one, such as an API and the site that calls it.",
       wayIn: "Add a folder, over its conversation.",
-      keys: "⇧A",
+      keys: "{coordinator.addFolder}",
       needs: "A coordinator.",
       shortcuts: ["Coordinator: Add a folder a coordinator works in"],
       place: "home",
@@ -392,8 +396,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "3 worktrees",
           },
           {
-            says: "⇧A adds a folder. In your app this opens the folder picker. Here it answers with shop-api.",
-            does: [{ press: "⇧A" }],
+            says: "{coordinator.addFolder} adds a folder. In your app this opens the folder picker. Here it answers with shop-api.",
+            does: [{ press: "{coordinator.addFolder}" }],
             shows: "shop-api",
           },
           {
@@ -421,7 +425,7 @@ export const COORDINATOR: FeatureGroup = {
           },
           {
             says: "In the message box, 1 picks the first answer and ⌘↵ sends it. The coordinator tells the session that gives way.",
-            does: [{ press: "⌘L 1 ⌘↵" }, { happens: "It tells #4215" }],
+            does: [{ press: "{session.message} 1 ⌘↵" }, { happens: "It tells #4215" }],
             shows: "Told #4215 to rebase on #4220's branch.",
           },
         ],
@@ -432,7 +436,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Start it again",
       does: "When the coordinator or one of its sessions stops, it says how far it was and you start it again.",
       wayIn: "On the turn that stopped, or under the coordinator's turn.",
-      keys: "R",
+      keys: "{session.restart}",
       needs: "A coordinator.",
       place: "home",
       demonstration: {
@@ -444,8 +448,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "no rule lets me restart a session",
           },
           {
-            says: "R starts it again, in its own worktree with its work still there.",
-            does: [{ press: "R" }],
+            says: "{session.restart} starts it again, in its own worktree with its work still there.",
+            does: [{ press: "{session.restart}" }],
             shows: "3 sessions · 1 working · 2 done",
           },
         ],
@@ -456,7 +460,7 @@ export const COORDINATOR: FeatureGroup = {
       name: "Queue and limits",
       does: "How many sessions run at a time, how many turns each gets, and how much of your plan they may use.",
       wayIn: "Settings › Sessions › Coordinator; Raise for today, under its turn.",
-      keys: "⇧L raises it for today",
+      keys: "{coordinator.raiseShare} raises it for today",
       needs: "A coordinator.",
       shortcuts: ["Coordinator: Raise the share of the 5-hour window for today, under a coordinator's turn"],
       settings: ["coordinatorSessions", "coordinatorTurns", "coordinatorDollars", "coordinatorShare"],
@@ -470,8 +474,8 @@ export const COORDINATOR: FeatureGroup = {
             shows: "Queued · 1",
           },
           {
-            says: "⇧L raises the limit for today, and the session starts.",
-            does: [{ press: "⇧L" }],
+            says: "{coordinator.raiseShare} raises the limit for today, and the session starts.",
+            does: [{ press: "{coordinator.raiseShare}" }],
             shows: "Raised for today.",
           },
           {

@@ -40,7 +40,7 @@ export function answerSettings(
   { claude = claudeAccount, phone = phoneOff, onSaved }: Asked = {},
 ) {
   let now: SettingsSnapshot = settings;
-  // With the leader, hint and command line keys as they are bound in the window.
+  // With the keys as they are bound in the window.
   bridge.settings.onChange((given) => {
     now = { ...given, phone: phone.tailscale !== "off" };
   })();

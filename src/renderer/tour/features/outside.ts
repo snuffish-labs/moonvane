@@ -49,7 +49,7 @@ export const OUTSIDE: FeatureGroup = {
       name: "The next waiting card, from any app",
       does: "Brings MoonVane forward on the next card that waits, whatever app you are in.",
       wayIn: "The key in any app. Settings › Keyboard turns it on and off.",
-      keys: "⌥⌘J",
+      keys: "{window.nextCardAnywhere}",
       shortcuts: ["Everywhere: Go to the next card that waits, from any app"],
       settings: ["systemJump"],
       noDemonstration: "It starts in another app, outside MoonVane's window, so the Tour can't play it here.",

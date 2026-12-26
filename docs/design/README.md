@@ -276,14 +276,15 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
     turns the marks off, and **Forget** under it starts over. What is kept is a day per feature, on this computer.
 
   - *A feature's page* has its name, its group and keys, and what it does. One that isn't demonstrated has rows under it
-    with the way in, what it needs and why it has no demonstration. The keys are this computer's, and the leader, hint and command line keys are
-    those you bound. **Open Needs you** (G), with the view's own name, leaves the Tour for the place where the feature is
+    with the way in, what it needs and why it has no demonstration. The keys are this computer's, as you
+    changed them. **Open Needs you** (G), with the view's own name, leaves the Tour for the place where the feature is
     and presses nothing there. For a feature in a session it names the session of yours you had in front of you last, or
     New session when there is none. What is outside the window has no such button.
 
   - *The example* fills the rest of a feature's page: the app itself on made-up sessions, in a dashed frame with a bar
     that says EXAMPLE and that nothing in it is yours, or what the feature would need. It has your theme, accent,
-    density, code font and text size, and your leader, hint and command keys, and follows Settings. It can't reach your
+    density, code font and text size, and your keys, and follows Settings. The two that show how to change a key start
+    from the keys MoonVane comes with. It can't reach your
     sessions, files, settings or the network
     ([decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). The keyboard goes into it once it
     is yours to try, and Esc gives it back. With less room than 960 × 560 it is drawn smaller to fit. When it can't
@@ -338,7 +339,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Motion:** see *The Crescent Vane and its spinners* and *Motion spec*. Moonlit orbit (`orbit`) is the working spinner by default, and Settings can pick Turn, Twinkle, Arc or still; at 16px and below the Crescent Vane uses its fuller 16-grid cut; Breathe once at launch; Ripple once when a card arrives. The chat's own moves are in [DESIGN.md](../../DESIGN.md#what-moves). Waiting never animates. The Dock icon never animates. Reduced motion shows the still Crescent Vane. Transform and opacity only. Enter ease-out, exit ease-in.
 
-- **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing; Esc leaves a text field, and the status bar says which mode the keys are in (page J). The full map is on *Motion spec and keyboard map* and the shortcuts sheet; Settings › Vim rebinds the leader, hint and command line keys.
+- **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing; Esc leaves a text field, and the status bar says which mode the keys are in (page J). The full map is on *Motion spec and keyboard map* and the shortcuts sheet; Settings › Keyboard changes them.
 
 - **Answers:** no preselected options or votes. Answers wait in an 8s outbox so Undo can take them back. An `aria-live` region announces each answer.
 

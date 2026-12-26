@@ -144,7 +144,7 @@ export function useKeyBox(id: ShortcutId, name: string, changes: KeyChanges): Ke
           ref={own}
           className="kd-key"
           data-state={waiting ? (refused ? "refused" : "waiting") : isChanged ? "changed" : undefined}
-          aria-label={`${text}: ${name}`}
+          aria-label={`${name}: ${text}`}
           aria-describedby={waiting || refused ? noteId : undefined}
           onClick={() => {
             setRefused(null);

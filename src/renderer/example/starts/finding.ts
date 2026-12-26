@@ -2,6 +2,7 @@
 
 import { extractSurfaceSummary } from "@moonvane/dsl";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
+import { DEFAULT_KEYS } from "../../../shared/default-keys.js";
 import { reopenMessage } from "../../surface/reopen-message.js";
 import type { BridgeData } from "../bridge.js";
 import { hello, openSwitch, start, started, waiting } from "../demo-data.js";
@@ -94,6 +95,7 @@ const showAgain = "/Users/me/work/shop-web";
 
 export const starts: Record<string, () => Start> = {
   "your settings": () => ({ data: two, answers: (bridge) => answerSettings(bridge) }),
+  "your settings, with no key changed": () => ({ data: two, keys: DEFAULT_KEYS, answers: (b) => answerSettings(b) }),
   "a long answer": () => ({ data: { ...two, said: { ...start.said, "2": [webhooks] } } }),
   "at work": () => ({
     data: {

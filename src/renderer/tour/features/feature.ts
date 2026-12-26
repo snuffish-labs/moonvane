@@ -2,6 +2,7 @@
 // in the window's first paint. `docs/reference/features.md` is compared with it, and tests name a key, a command, a
 // setting or a view that no feature here claims.
 
+import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { SettingKey } from "../../../shared/ipc.js";
 import { type KeyMap, keyText, systemText } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
@@ -43,8 +44,8 @@ export type Place =
   | `settings:${keyof typeof SECTION_NAMES}`;
 
 /**
- * What a feature says of itself. Its texts have the Mac's keys, and `{leader}`, `{hints}` and `{command}` for the three
- * keys you can bind; `written` puts this computer's in.
+ * What a feature says of itself. A shortcut that can change stands in its texts by its id, as `{window.palette}`, and
+ * the other keys as the Mac's; `written` puts this computer's in.
  */
 interface Described extends Claims {
   /** Never changes, also when the name does: what you tried is kept by it. */
@@ -76,8 +77,6 @@ export interface FeatureGroup {
   starts?: () => Promise<Record<string, () => Start>>;
 }
 
-/** A feature's text with this computer's keys, and the leader, hint and command line keys as they are bound. */
+/** A feature's text with this computer's keys, each shortcut's as it is bound. */
 export const written = (text: string, mac: boolean, keys: KeyMap): string =>
-  systemText(text, mac).replace(/\{(leader|hints|command)\}/g, (_, key: "leader" | "hints" | "command") =>
-    keyText(keys[key], mac),
-  );
+  systemText(text, mac).replace(/\{([\w.]+)\}/g, (_, id: ShortcutId) => keyText(keys[id], mac));
