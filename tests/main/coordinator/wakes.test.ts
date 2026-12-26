@@ -306,6 +306,8 @@ describe("waking a coordinator", () => {
       { id: "a1", kind: "approval", tool: "Bash", detail: secret, rule: `Bash(${secret})` },
       { id: "t1", kind: "trust", cwd: s.web, settings: { ...settings, unreadable: [] } },
     ];
+    // Cards answered within the minute wake nobody by themselves.
+    s.say(s.filter, { type: "sent", text: "Go on" });
     for (const card of cards) s.say(s.filter, { type: "card", card });
     s.say(
       s.filter,
@@ -315,12 +317,101 @@ describe("waking a coordinator", () => {
     await s.wait(WAKE_MS);
     const [first] = s.woken();
     expect(first?.text.split("\n").map((line) => line.split(") ")[1])).toEqual([
+      "got a message from the person: “Go on”",
       "put up an approval card for the person: “Approve Bash?”",
       "put up a folder trust card for the person: “Load this folder's settings?”",
       "got the person's answer to its card: denied",
       "got the person's answer to its card: trusted",
     ]);
     expect(JSON.stringify(s.woken())).not.toContain("hunter2");
+  });
+
+  it("isn't woken by a card answered within the minute, nor by the answer to an approval it was told of", async () => {
+    const s = await setup();
+    const approval = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: "Bash(ls)" });
+    const allow = { answer: { decision: "allow" } } as const;
+    s.say(s.filter, { type: "card", card: approval("a1") });
+    await s.wait(WAKE_MS / 2);
+    s.say(s.filter, { type: "card-closed", id: "a1", outcome: allow });
+    await s.wait(WAKE_MS);
+    expect(s.woken()).toEqual([]);
+
+    // The next one waits its own minute, not what was left of the first one's.
+    s.say(s.filter, { type: "card", card: approval("a2") });
+    await s.wait(WAKE_MS - 1);
+    expect(s.woken()).toEqual([]);
+    await s.wait(1);
+    const [first] = s.woken();
+    expect(first?.by).toMatchObject({ wake: { headline: "#4211 put up an approval card", more: 2 } });
+    s.wakeTurn();
+    s.say(s.filter, { type: "card-closed", id: "a2", outcome: allow });
+    await s.wait(2 * WAKE_MS);
+    expect(s.woken()).toHaveLength(1);
+
+    // It hears of that answer with what comes next.
+    s.turn(s.filter);
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(2))[1]?.text).toMatch(/got the person's answer to its card: allowed\n.* ended a turn\./);
+  });
+
+  it("gives what it hasn't heard with a message of the person's, and doesn't wake for that any more", async () => {
+    const s = await setup();
+    s.say(s.upgrade, { type: "sent", text: "Take the new lockfile" });
+    s.wakes.pushed(s.filter, s.coordinator);
+    const typed = () => {
+      s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" }, { type: "turn" });
+      const told = s.wakes.catchUp(s.coordinator, 9000);
+      s.say(s.coordinator, { type: "idle" });
+      return told;
+    };
+    const news = typed();
+    expect(news?.split("\n").map((line) => line.split(") ")[1])).toEqual([
+      "got a message from the person: “Take the new lockfile”",
+      "is pushed: the person pushed its branch from Landing",
+    ]);
+    expect(typed()).toBeNull();
+    await s.wait(2 * WAKE_MS);
+    expect(s.woken()).toEqual([]);
+
+    // The window reads in the next wake what came of an earlier turn, so that lists them again.
+    s.turn(s.filter);
+    await s.wait(WAKE_MS);
+    const [first] = await s.wokenTimes(1);
+    expect(first?.by).toMatchObject({ wake: { headline: "#4211 ended a turn", more: 2 } });
+    expect(first?.text).toContain("Take the new lockfile");
+    s.wakeTurn();
+
+    // Rewound to before the message, the conversation no longer has what went with it.
+    s.say(s.upgrade, { type: "sent", text: "And the types" });
+    expect(typed()).toContain("And the types");
+    s.say(s.coordinator, { type: "rewound", left: [] });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(2))[1]?.text).toContain("And the types");
+  });
+
+  it("gives with a message only what fits, and wakes for the rest", async () => {
+    const s = await setup();
+    s.say(s.upgrade, { type: "sent", text: "a".repeat(300) }, { type: "sent", text: "b".repeat(300) });
+    s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" });
+    const news = s.wakes.catchUp(s.coordinator, 500);
+    expect(news).toContain("aaa");
+    expect(news).not.toContain("bbb");
+    s.say(s.coordinator, { type: "idle" });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(1))[0]?.text).toContain("bbb");
+  });
+
+  it("tells again, once, what went with a message whose turn failed", async () => {
+    const s = await setup();
+    s.say(s.upgrade, { type: "sent", text: "Take the new lockfile" });
+    s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" });
+    expect(s.wakes.catchUp(s.coordinator, 9000)).not.toBeNull();
+    s.say(s.coordinator, { type: "failed", error: "Overloaded", tries: 10, gone: false }, { type: "idle" });
+    await s.wait(2 * WAKE_MS);
+    expect(s.woken()).toEqual([]);
+    s.say(s.coordinator, { type: "work" }, { type: "idle" });
+    const [first] = await s.wokenTimes(1);
+    expect(first?.text.match(/Take the new lockfile/g)).toHaveLength(1);
   });
 
   it("tells of a screen once however often it changes, and of what the person picked, but of nothing cancelled", async () => {
