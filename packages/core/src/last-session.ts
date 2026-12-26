@@ -4,7 +4,7 @@ import { SESSION_ID } from "./history.js";
 import { VC_DIR } from "./session-store.js";
 import { shellQuote } from "./shell-quote.js";
 
-/** The last Claude Code session vc ran in a repo, for `--continue` and the resume line. */
+/** The last Claude Code session MoonVane ran in a repo, for `--continue` and the resume line. */
 export type LastSession = {
   sessionId: string;
   cwd: string;
@@ -30,7 +30,7 @@ export function writeLastSession(artifactRoot: string, value: LastSession): void
   renameSync(tmp, path);
 }
 
-/** The stored session, or null when there is none or the file is not one vc wrote. */
+/** The stored session, or null when there is none or the file is not one MoonVane wrote. */
 export function readLastSession(artifactRoot: string): LastSession | null {
   try {
     const raw: unknown = JSON.parse(readFileSync(lastSessionPath(artifactRoot), "utf8"));
@@ -56,7 +56,7 @@ export function markHandedOver(artifactRoot: string, sessionId: string): void {
     writeLastSession(artifactRoot, { ...last, handedOver: true, at: Date.now() });
 }
 
-/** `trusted` null: not known, so vc asks again. */
+/** `trusted` null: not known, so MoonVane asks again. */
 export type ContinueTarget = {
   sessionId: string;
   cwd: string;
@@ -71,9 +71,13 @@ export type ContinueTarget = {
  */
 export function continueTarget(last: LastSession | null, cwd: string, force: boolean): ContinueTarget {
   if (!last)
-    throw new Error("There is no earlier vc session for this repository. Start one in MoonVane without --continue.");
+    throw new Error(
+      "There is no earlier MoonVane session for this repository. Start one in MoonVane without --continue.",
+    );
   if (last.cwd !== cwd) {
-    throw new Error(`The last vc session ran in ${last.cwd}, not here. Open that folder in MoonVane with --continue.`);
+    throw new Error(
+      `The last MoonVane session ran in ${last.cwd}, not here. Open that folder in MoonVane with --continue.`,
+    );
   }
   if (last.handedOver && !force) {
     return {
@@ -81,7 +85,7 @@ export function continueTarget(last: LastSession | null, cwd: string, force: boo
       cwd,
       trusted: last.trusted,
       fork: true,
-      note: `Session ${last.sessionId.slice(0, 8)} was handed to the terminal, so vc continues it as a copy. Use --force to resume it in place once the terminal is closed.`,
+      note: `Session ${last.sessionId.slice(0, 8)} was handed to the terminal, so MoonVane continues it as a copy. Use --force to resume it in place once the terminal is closed.`,
     };
   }
   return { sessionId: last.sessionId, cwd, trusted: last.trusted, fork: false, note: null };
@@ -97,7 +101,7 @@ export function resumeTarget(sessionId: string, last: LastSession | null, cwd: s
   return { sessionId, cwd, trusted: null, fork: false, note: null };
 }
 
-/** The line vc prints when it stops, so the session can be picked up again. */
+/** The line a session host prints when it stops, so the session can be picked up again. */
 export function resumeLine(sessionId: string, cwd: string): string {
   return `\nTo continue this session, at MoonVane's repository root: npm start -- --dir ${shellQuote(cwd)} -- --continue\n  (or in a terminal: claude --resume ${sessionId})\n`;
 }

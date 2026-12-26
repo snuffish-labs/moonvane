@@ -122,6 +122,7 @@ async function launch(broken = new Set<string>()) {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
     ...{ ...about, worktrees, notes: new Notes(join(root, "notes"), () => undefined) },
+    catchUp: () => null,
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
@@ -134,7 +135,7 @@ async function launch(broken = new Set<string>()) {
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft },
-    lastTool: async () => null,
+    lastCalls: async () => [],
   });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });

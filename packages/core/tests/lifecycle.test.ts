@@ -177,8 +177,8 @@ describe("lifecycle installStopHandlers", () => {
     try {
       handlers.unhandledRejection!(new Error("nope"));
       handlers.unhandledRejection!("plain-string");
-      expect(write).toHaveBeenCalledWith("vc: unhandled rejection: nope\n");
-      expect(write).toHaveBeenCalledWith("vc: unhandled rejection: plain-string\n");
+      expect(write).toHaveBeenCalledWith("moonvane: unhandled rejection: nope\n");
+      expect(write).toHaveBeenCalledWith("moonvane: unhandled rejection: plain-string\n");
     } finally {
       write.mockRestore();
     }
@@ -210,13 +210,13 @@ describe("lifecycle installStopHandlers", () => {
           },
         },
         () => {
-          writeStderr("vc: scoped warning\n");
+          writeStderr("moonvane: scoped warning\n");
           handlers.unhandledRejection!(new Error("scoped rej"));
           handlers.uncaughtException!(new Error("session boom"));
         },
       );
 
-      expect(sessionStderr).toEqual(["vc: scoped warning\n", "vc: unhandled rejection: scoped rej\n"]);
+      expect(sessionStderr).toEqual(["moonvane: scoped warning\n", "moonvane: unhandled rejection: scoped rej\n"]);
       expect(sessionErrors).toEqual(["session boom"]);
       expect(rawStderr).not.toHaveBeenCalled();
       expect(stop).not.toHaveBeenCalled();
