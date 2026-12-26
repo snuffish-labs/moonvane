@@ -1,6 +1,6 @@
 import type { Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
-import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -64,8 +64,6 @@ function StepView(props: {
   of: number;
   /** Whether the keys act on this one. */
   current: boolean;
-  /** Whether a step that is current from the start comes into view. */
-  arrives: boolean;
   stand: Stand;
   /** The step's file; undefined while the diff is read, and when the pushes compared leave it out. */
   file: FileDiff | undefined;
@@ -76,19 +74,13 @@ function StepView(props: {
   onPick: () => void;
   onOpen: () => void;
 }) {
-  const { step, no, of, current, arrives, stand, file, lines, comments, mac, onPick, onOpen } = props;
-  const article = useRef<HTMLElement>(null);
-  const shows = useRef(arrives);
-  useEffect(() => {
-    if (current && shows.current) article.current?.scrollIntoView?.({ block: "nearest" });
-    shows.current = true;
-  }, [current]);
+  const { step, no, of, current, stand, file, lines, comments, mac, onPick, onOpen } = props;
   return (
-    <article ref={article} className="kd-overview-part" aria-label={`Step ${no}`} data-current={current || undefined}>
+    <article className="kd-overview-part" aria-label={`Step ${no}`} data-current={current || undefined}>
       <h3 className="kd-pulls-caps">
         Step {no} of {of}
       </h3>
-      <div className="kd-tour">
+      <div className="kd-tour-step">
         <h4 className="kd-tour-title">
           <button type="button" aria-current={current ? "step" : undefined} onClick={onPick}>
             {step.title}
@@ -107,8 +99,6 @@ function StepView(props: {
 export function StepParts(props: {
   steps: Step[];
   at: number;
-  /** Whether the step the page opens on comes into view. */
-  arrives: boolean;
   files: FileDiff[];
   lines: (blob: string) => Promise<string[]>;
   commentsOn: (path: string) => FileComments;
@@ -117,7 +107,7 @@ export function StepParts(props: {
   onAt: (at: number) => void;
   onOpen: (step: Step) => void;
 }) {
-  const { steps, at, arrives, files, lines, commentsOn, mac, standOf, onAt, onOpen } = props;
+  const { steps, at, files, lines, commentsOn, mac, standOf, onAt, onOpen } = props;
   return (
     <div className="kd-tour-parts">
       {steps.map((s, i) => {
@@ -130,7 +120,6 @@ export function StepParts(props: {
             no={i + 1}
             of={steps.length}
             current={i === at}
-            arrives={arrives}
             stand={standOf(s)}
             file={files.find((f) => f.path === s.path)}
             lines={lines}
@@ -171,7 +160,7 @@ export function StepStory(props: {
             // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
             <li key={i}>
               <span className="kd-tour-no">{i + 1}</span>
-              <div className="kd-tour">
+              <div className="kd-tour-step">
                 <b>{step.title}</b>
                 {file ? (
                   <StepCode {...{ step, file, lines, mac }} comments={null} among={undefined} />
@@ -250,6 +239,7 @@ function StepCode(
           <Button
             variant="quiet"
             {...key("C")}
+            data-comment=""
             onClick={() => {
               among?.onPick();
               comments.onWrite({ path: file.path, line: from, ...(to > from && { end: to }), removed: false });

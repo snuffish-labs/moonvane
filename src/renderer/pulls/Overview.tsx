@@ -215,15 +215,25 @@ export function OverviewTab(props: {
   const at = Math.min(steps ? step : picked, last);
   // In what scrolls, so that Space and Page Down scroll it.
   const focusText = () => text.current?.focus({ preventScroll: true });
+  const showStep = (to: number) => text.current?.querySelectorAll("article")[to]?.scrollIntoView?.({ block: "start" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the tab opens.
-  useEffect(focusText, []);
+  useEffect(() => {
+    focusText();
+    // What was pushed is said on top, so the page stays there.
+    if (steps && at > 0 && !pushed) showStep(at);
+  }, []);
   // The review's keys go on from the step, not from the row or button that opened it.
   const goTo = (to: number) => {
     // A comment being written on this step would go with it, so its box takes the focus instead.
-    if (backToWriting(root.current)) return;
+    if (backToWriting(root.current)) return false;
     if (steps) onStep(to);
     else setPicked(to);
     focusText();
+    return true;
+  };
+  // The keys take you there too, also to the step they already act on when you have scrolled away from it.
+  const walkTo = (to: number) => {
+    if (goTo(to) && steps) showStep(to);
   };
   const showNew = () => pushed && onNew(pushed.range);
   const { standOf, unread } = standsOf(files, viewed, pushed);
@@ -242,10 +252,10 @@ export function OverviewTab(props: {
     enter: openAt,
     s: begin,
     // The buttons that know the lines the step shows, and how a read asked for again went.
-    c: press("[data-current] .kd-tour-file button"),
+    c: press("[data-current] [data-comment]"),
     r: press("[data-read-again]"),
     n: press("[data-show-new]"),
-    ...moves(at, last, goTo, wrap),
+    ...moves(at, last, walkTo, wrap),
   };
   const runKey = onKeys(keys);
   const onKeyDown = (e: KeyboardEvent) => {
@@ -254,15 +264,23 @@ export function OverviewTab(props: {
       endKey(
         e,
         pendingG,
-        () => goTo(0),
-        () => goTo(last),
+        () => walkTo(0),
+        () => walkTo(last),
       )
     )
       return;
     runKey(e);
   };
   return (
-    <section ref={root} className="kd-overview" style={side.style} aria-label="Overview tab" onKeyDown={onKeyDown}>
+    // Takes the focus of a click on what isn't a control, so the keys go on.
+    <section
+      ref={root}
+      className="kd-overview"
+      style={side.style}
+      aria-label="Overview tab"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <div className="kd-overview-main">
         <Notes
           pull={pull}
@@ -292,8 +310,6 @@ export function OverviewTab(props: {
               <StepParts
                 steps={steps}
                 at={at}
-                // What was pushed is said on top, so the page stays there.
-                arrives={at > 0 && !pushed}
                 files={files}
                 standOf={standOf}
                 lines={lines}

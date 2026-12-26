@@ -3246,7 +3246,7 @@ describe("the Overview on an ultrawide screen", () => {
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
-        .locator(".kd-tour")
+        .locator(".kd-tour-step")
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
       expect(boxes).toHaveLength(6);
       expect(new Set(boxes).size).toBe(3);

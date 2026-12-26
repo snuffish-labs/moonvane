@@ -1284,6 +1284,7 @@
   min-height: 0;
   container: kd-overview / inline-size;
 }
+.kd-overview:focus,
 .kd-overview-text:focus {
   outline: none;
 }
@@ -1494,7 +1495,7 @@
   fill: none;
   stroke: currentColor;
 }
-.kd-tour {
+.kd-tour-step {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1514,7 +1515,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
 }
-.kd-tour-story .kd-tour {
+.kd-tour-story .kd-tour-step {
   gap: var(--space-2);
 }
 .kd-tour-story b {

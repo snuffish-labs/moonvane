@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { InboxPull, PullIteration, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
@@ -177,7 +177,25 @@ describe("Overview laid out as a work item's page (#1809)", () => {
     );
   });
 
-  it("comes back to the step you were on, but stays on top for what was pushed", async () => {
+  it("keeps its keys after a click on what isn't a control", async () => {
+    const { overview } = await open();
+    // A click there focuses the closest element that can have the focus.
+    const heading = within(overview).getByRole("heading", { level: 2 });
+    act(() => heading.closest<HTMLElement>("[tabindex]")?.focus());
+    press("j");
+    expect(current()).toBe("It waits");
+  });
+
+  it("doesn't leave for Files with C while a step's lines are still read", async () => {
+    await open({ read: () => new Promise(() => undefined) });
+    press("j");
+    expect(step(2).textContent).toContain("Reading the lines…");
+    press("c");
+    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("brings the step the keys go to into view, also the one they are on, and the one you come back to", async () => {
     const seen: string[] = [];
     Element.prototype.scrollIntoView = function () {
       seen.push(this.getAttribute("aria-label") ?? "");
@@ -186,7 +204,11 @@ describe("Overview laid out as a work item's page (#1809)", () => {
       await open();
       expect(seen).toEqual([]);
       press("j");
-      expect(seen).toEqual(["Step 2"]);
+      press("j");
+      press("Home");
+      press("Home");
+      expect(seen).toEqual(["Step 2", "Step 2", "Step 1", "Step 1"]);
+      press("j");
       fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
       seen.length = 0;
       fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
