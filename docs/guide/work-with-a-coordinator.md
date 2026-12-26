@@ -28,7 +28,7 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
 ![A coordinator's proposal: three sessions with their briefs, paths and branches, over a card that asks Start 3 sessions? with Edit a brief and Start 3 sessions](images/coordinator-proposal.png#gh-dark-mode-only)
 ![A coordinator's proposal: three sessions with their briefs, paths and branches, over a card that asks Start 3 sessions? with Edit a brief and Start 3 sessions](images/coordinator-proposal-latte.png#gh-light-mode-only)
 
-1. Read the briefs. To change them, press **Edit a brief** (E), and **Done editing** (Esc) when you are done.
+1. Read the briefs. The coordinator can't see your code, so a brief says what you want and has the session look first. To change them, press **Edit a brief** (E), and **Done editing** (Esc) when you are done.
 2. Commit what the sessions should have in the folder the card names. Each gets a worktree of its own on a new branch,
    from the commit that folder is on. Work you haven't committed there isn't in it, nor is what you committed on another
    branch in a worktree. MoonVane doesn't fetch first.
@@ -57,7 +57,8 @@ This still comes to you:
 - **Cards.** Every approval and question card of its sessions goes to Needs you, as from any session. The coordinator
   can't answer one. **Answer in Needs you** (⌘0) under its turn takes you there.
 - **Its own questions.** When two sessions would conflict and nothing you said settles which goes first, it asks you
-  with a question card.
+  with a question card. It also asks for a session that is stuck on something you have to choose, and sends it your
+  answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
   or GitHub, whatever its mode, and also when you asked for it there. The card shows the whole command and has no
   Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
@@ -74,6 +75,7 @@ the menu bar. Quitting MoonVane (⌘Q) stops them all. On Linux, closing the win
 
 **After a quit.** Open MoonVane again and the coordinator says which sessions were cut off in the middle of a turn. It
 tells them to go on when a standing rule such as "Go on after a restart" lets it. Otherwise it waits for you.
+A question or proposal of its own that was open is put up again.
 
 ## See what it decided, and take it back
 

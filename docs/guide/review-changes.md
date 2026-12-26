@@ -79,7 +79,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 8. Drag over the code to select it, and copy it with ⌘C. You get the code alone, without line numbers, signs or the
    comments between lines, so it can be pasted straight into a file.
 9. Click in the code to put a cursor there. It moves and selects as in an editor: the arrows, a word at a time with
-   ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Windows), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
+   ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Linux), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
    type changes the code; Tab goes on to the next button. In Split the cursor is in one side at a time, and a selection
    stays in the side it started on. Click in the other side to go there, or press Tab, and ⇧Tab to go back.

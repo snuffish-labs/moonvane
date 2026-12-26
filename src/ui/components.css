@@ -106,9 +106,9 @@
 .kd-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   height: var(--pill-h);
-  padding: 0 var(--space-2) 0 5px;
+  padding: 0 var(--space-2) 0 var(--space-1);
   border-radius: var(--radius-full);
   font: 600 var(--text-xs) / 1 var(--font-mono);
 }
@@ -458,48 +458,6 @@ button.kd-session-clash:focus-visible {
 .kd-session:hover .kd-session-since > span,
 .kd-session[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);
-}
-
-.kd-pane {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--radius-0);
-  background: var(--surface-raised);
-  color: var(--fg);
-}
-.kd-pane-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: var(--bar-h);
-  padding: 0 var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
-}
-.kd-pane-meta,
-.kd-pane-contract {
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  color: var(--fg-2);
-}
-.kd-pane-title {
-  margin: 0;
-  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
-}
-.kd-pane-actions {
-  display: flex;
-  gap: var(--space-1);
-  margin-left: auto;
-}
-.kd-pane-contract {
-  padding: 0 var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-full);
-}
-.kd-pane-stage {
-  flex: 1;
-  padding: var(--space-4);
-  background-color: var(--surface);
-  background-image: radial-gradient(circle, var(--line-frame) 1px, transparent 1px);
-  background-size: var(--space-4) var(--space-4);
 }
 
 .kd-diff-line {

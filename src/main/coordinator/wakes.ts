@@ -3,6 +3,8 @@
 // Electron import, so tests drive it directly.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
+import type { TurnCall } from "@moonvane/core/history";
+import { isObject } from "@moonvane/core/json-file";
 import {
   type CardAnswer,
   type HostMsg,
@@ -34,6 +36,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { Words } from "./words.js";
+import { isMadeFor } from "./worktrees.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
 export const WAKE_MS = 60_000;
@@ -51,8 +54,8 @@ type WakesDeps = {
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
-  /** The tool called last in the last turn of a Claude Code session, as stored on disk. */
-  lastTool: (claudeSession: string) => Promise<string | null>;
+  /** The calls made in the last turn of a Claude Code session, as stored on disk. */
+  lastCalls: (claudeSession: string) => Promise<TurnCall[]>;
   /** How the work in a Claude Code session in `cwd` was checked; null when it edited nothing. */
   checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
   /** What a folder holds that isn't committed or pushed. */
@@ -157,6 +160,28 @@ function lasted(ms: number): string {
   if (minutes < 60) return counted(minutes, "minute");
   const hours = Math.round(minutes / 60);
   return hours < 48 ? counted(hours, "hour") : counted(Math.round(hours / 24), "day");
+}
+
+const named = (of: unknown, key: string): string[] =>
+  (Array.isArray(of) ? of : []).flatMap((one) => (isObject(one) && typeof one[key] === "string" ? [one[key]] : []));
+
+/** What a coordinator reads of a card of its own that MoonVane closed on, when it has sessions `on` these branches; null for any other call. */
+function lostWords({ name, input }: TurnCall, on: (branch: string) => boolean): string | null {
+  const given = isObject(input) ? input : {};
+  if (name.endsWith("__ask_user")) {
+    const options = named(given.options, "label").map(quote).join(", ");
+    return `Your question ${quote(String(given.question))} was open when MoonVane closed. The person hasn't answered it, and its card is gone. Its options: ${options}.`;
+  }
+  if (!name.endsWith("__start_sessions")) return null;
+  const [names, branches] = [named(given.sessions, "name"), named(given.sessions, "branch")];
+  // By its branch: a name can change, and an earlier session can have the same.
+  const isStarted = (at: number) => on(branches[at] ?? "");
+  const started = names.filter((_, at) => isStarted(at));
+  const rest = names.filter((_, at) => !isStarted(at));
+  const all = (some: string[]) => some.map(quote).join(", ");
+  if (started.length === 0)
+    return `Your proposal of ${all(rest)} was open when MoonVane closed. Nothing of it started, and its card is gone.`;
+  return `MoonVane closed as it started what you proposed. These started: ${all(started)}.${rest.length > 0 ? ` These didn't: ${all(rest)}.` : ""}`;
 }
 
 /** What a card asks. An approval's command stays out, as it does in Needs you's Earlier (`summaryOf`). */
@@ -521,19 +546,37 @@ export class Wakes {
         ? "MoonVane opened. It had ended without a quit, as after a crash or a restart of the machine, so it isn't known since when it was closed."
         : `MoonVane opened. The person had quit it at ${timeOf(quitAt, at)}, so it was closed for ${lasted(at - quitAt)}.`;
     const list = this.#sessions()?.list() ?? [];
-    const waiting = list.filter((s) => s.coordinator && this.#its(s.id).some((one) => !one.done));
     await Promise.all(
-      waiting.map(async ({ id }) => {
+      list.map(async ({ id, coordinator }) => {
+        const lost = coordinator ? await this.#lostCards(id, at) : [];
+        if (!coordinator || (lost.length === 0 && this.#its(id).every((one) => one.done))) return;
         const its = list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
         const found = await Promise.all(its.map((s) => this.#foundFact(s, at, quitAt ?? at)));
         const held = this.#heldFor(id);
         const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
         // It is why the rest is told now, and this doesn't wait for more to come.
-        held.facts.unshift({ at, headline, text, opened: closed }, ...found.flatMap((fact) => fact ?? []));
+        held.facts.unshift(
+          { at, headline, text, opened: closed },
+          ...[...lost, ...found].flatMap((fact) => fact ?? []),
+        );
         held.due = true;
         this.#wake(id);
       }),
     );
+  }
+
+  /** The questions and proposals of coordinator `id`'s own that were open as MoonVane closed, and whose cards went with that. */
+  async #lostCards(id: string, at: number): Promise<Fact[]> {
+    // Once it has a turn again, what you wrote there or it did since comes first.
+    const found = () => this.#sessions()?.wasCut(id) === true;
+    const claude = this.#sessions()?.claudeSession(id) ?? null;
+    if (claude === null || !found()) return [];
+    const calls = (await this.#read(id, this.#deps.lastCalls(claude))) ?? [];
+    const its = this.#its(id);
+    return calls.flatMap((call) => {
+      const text = call.open ? lostWords(call, (branch) => its.some((s) => isMadeFor(s.cwd, branch))) : null;
+      return text === null ? [] : [{ at, headline: "its card is gone", text, found }];
+    });
   }
 
   /**
@@ -562,7 +605,7 @@ export class Wakes {
     }
     // Without a conversation it starts with its brief, by itself.
     if (claude === null || !waits()) return null;
-    const tool = await this.#read(id, this.#deps.lastTool(claude));
+    const tool = (await this.#read(id, this.#deps.lastCalls(claude)))?.at(-1)?.name;
     // Read only now: what it is about is read at a launch too.
     const task = this.#session(id)?.task;
     const text = [
