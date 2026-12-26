@@ -1201,6 +1201,19 @@ describe("the list and its keys", () => {
     expect(names()).toHaveLength(2);
   });
 
+  it("leaves the keys alone while another view stands over it", async () => {
+    const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
+    render(
+      <div style={{ display: "none" }}>
+        <HistoryView history={withScreen()} {...rest} mac now={NOW} />
+      </div>,
+    );
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(true);
+    expect(names()).toHaveLength(3);
+  });
+
   it("names only the keys that act on the picked row", async () => {
     const review = { ...stored(3, "!7 Take cards", "/clones/7", 1), review: { where: "web @ pay" } };
     await show(fakeHistory([], [review, ...sessions]));

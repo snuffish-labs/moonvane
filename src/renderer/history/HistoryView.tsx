@@ -28,7 +28,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
-import { layerOpen } from "../../ui/sheet-open.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
 import { errorText } from "../error-text.js";
@@ -770,7 +770,9 @@ function Head(props: {
 
 /** Whether a bare key is History's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
 function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement | null): boolean {
-  if (!view || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  // It stays drawn, out of sight, behind Settings and the Tour.
+  if (!view || isAside(view) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target))
+    return false;
   return e.target instanceof Node && (view.contains(e.target) || e.target.contains(view)) && !layerOpen(view);
 }
 
