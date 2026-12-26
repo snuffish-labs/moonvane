@@ -66,6 +66,9 @@ export function saidInCommit(message: string): Pick<Said, "what" | "text"> | nul
 
 const loginOf = (v: unknown) => (isObject(v) && typeof v.login === "string" ? v.login : null);
 
+/** How far this computer's clock, which says when a session was opened, may be ahead of GitHub's. */
+const CLOCKS_APART_MS = 10 * 60_000;
+
 function pullOf(v: unknown, openedAt: number): Pull | null {
   const { number, url, isDraft, author, createdAt: made, comments } = isObject(v) ? v : {};
   const by = loginOf(author);
@@ -73,7 +76,7 @@ function pullOf(v: unknown, openedAt: number): Pull | null {
     throw new Error("gh didn't say the pull request's number, address, author and whether it is a draft");
   if (typeof made !== "string") throw new Error("gh didn't say when the pull request was opened");
   // A branch that is gone leaves its pull request to the next one of its name.
-  if (Date.parse(made) < openedAt) return null;
+  if (Date.parse(made) < openedAt - CLOCKS_APART_MS) return null;
   if (!Array.isArray(comments)) throw new Error("gh didn't list the pull request's comments");
   // Only its author's: on a public repository anyone can comment, and Claude writes as whoever opened it.
   const own = comments.filter((c) => isObject(c) && loginOf(c.author) === by).at(-1);

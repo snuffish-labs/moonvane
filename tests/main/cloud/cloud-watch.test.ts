@@ -67,6 +67,9 @@ describe("claudeBranches", () => {
     expect(await claudeBranches(work)).toEqual([]);
     git(cloud, "push", "-q", "origin", "main:claude/csv-export", "main:claude/nested/eslint-10", "main:feature/other");
     expect(await claudeBranches(work)).toEqual(["claude/csv-export", "claude/nested/eslint-10"]);
+    // Merged and deleted there, and still here: Bring home would find the old work on it.
+    git(work, "branch", "claude/old-task", "main");
+    expect(await claudeBranches(work)).toContain("claude/old-task");
   });
 
   it("lists those the clone knows where origin can't be asked", async () => {

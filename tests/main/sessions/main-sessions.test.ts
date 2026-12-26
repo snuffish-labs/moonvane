@@ -799,12 +799,15 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have origin's claude/another-task yet");
     expect(h.sessions.startWith).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
-    // MoonVane quit before the row was saved as home, and the session came back: that one, not a second.
-    const back = { id: "5", cwd: `/profile/worktrees/claude-another-task${h.repoA}` };
-    h.sessions.list.mockReturnValue([back]);
+    // Its session is listed but couldn't start, as when MoonVane quits by then: the next ask gives that one, not a second.
+    const slow = { id: "5", cwd: `/profile/worktrees/claude-another-task${h.repoA}` };
+    h.sessions.startWith.mockImplementationOnce(async () => {
+      h.sessions.list.mockReturnValue([slow]);
+      throw new Error("Session 5 wasn't ready within 30 seconds");
+    });
+    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("wasn't ready");
     expect(await h.invoke("cloud:home", "cloud-2")).toBe("5");
-    expect(h.sessions.startWith).toHaveBeenCalledOnce();
-    expect(await h.invoke("cloud:list")).toMatchObject([{ home: { cwd: back.cwd } }, { id: "cloud-1" }]);
+    expect(h.sessions.startWith).toHaveBeenCalledTimes(2);
     h.sessions.list.mockReturnValue([]);
     expect(() => h.invoke("cloud:home", "cloud-9")).toThrow("No cloud session cloud-9");
 

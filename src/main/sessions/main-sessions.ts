@@ -785,25 +785,18 @@ export function serveSessions<
   });
   const comingHome = new Map<string, Promise<string>>();
   const bringHome = async (session: CloudSession): Promise<string> => {
-    const itsIn = (cwd: string | undefined) => sessions.list().find((s) => s.cwd === cwd)?.id;
     // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
-    const there = itsIn(session.home?.cwd);
-    if (there !== undefined) return there;
+    const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
+    if (there) return there.id;
     const cwd = await worktrees.makeOn(session.folder, session.branch);
-    // One that MoonVane started, and quit or gave up on before the row had it.
-    const before = itsIn(cwd);
-    if (before !== undefined) {
-      await cloudSessions.broughtHome(session.id, cwd);
-      return before;
-    }
     // Before the session starts, so nothing that fails leaves one that was never told. The commits are only part of
     // the brief: where they can't be listed, it says so.
     const work = await readWork(session).catch((err: unknown) => ({
       failed: err instanceof Error ? err.message : String(err),
     }));
-    const started = await sessions.startWith(cwd, session.name, homeBrief(session, work));
+    // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
     await cloudSessions.broughtHome(session.id, cwd);
-    return started;
+    return sessions.startWith(cwd, session.name, homeBrief(session, work));
   };
   handle(CLOUD_HOME, (arg) => {
     const session = cloudSessions.get(idOf(arg));

@@ -105,6 +105,10 @@ describe("readPull", () => {
   it("leaves out a pull request that an earlier branch of the same name had", async () => {
     const done = comment("me", `${DONE_LINE}\nThe old result.`, "2026-12-20T10:00:00Z");
     expect(await readPull(session, async () => answer([done], "2026-12-20T09:00:00Z"))).toEqual({ pull: null });
+    // This computer's clock can be some minutes ahead of GitHub's.
+    expect(await readPull(session, async () => answer([], "2026-12-24T08:55:00Z"))).toMatchObject({
+      pull: { number: 482 },
+    });
   });
 
   it("has no pull request before Claude opened one", async () => {

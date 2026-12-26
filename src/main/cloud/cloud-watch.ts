@@ -30,16 +30,16 @@ async function gitOnline(folder: string, args: string[]): Promise<string> {
 }
 
 /**
- * The branches under `claude/` on origin now: this clone may not have fetched the newest. Where origin can't be asked,
- * those of its last fetch: the row that follows then says itself that it can't be read.
+ * The branches under `claude/` on origin now, which this clone may not have fetched, and those in the clone, where one
+ * that is gone on origin still has its work. Where origin can't be asked, only the clone's: the row that follows then
+ * says itself that it can't be read.
  */
 export async function claudeBranches(folder: string): Promise<string[]> {
-  const known = () => git(folder, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/claude"]);
-  const names = await gitOnline(folder, ["ls-remote", "origin", "refs/heads/claude/*"]).then(
-    (listed) => listed.replace(/^\S+\trefs\/heads\//gm, ""),
-    known,
-  );
-  return names.split("\n").filter((name) => name !== "");
+  const [there, here] = await Promise.all([
+    gitOnline(folder, ["ls-remote", "origin", "refs/heads/claude/*"]).catch(() => ""),
+    git(folder, ["for-each-ref", "--format=%(refname)", "refs/heads/claude", "refs/remotes/origin/claude"]),
+  ]);
+  return [...new Set(`${there}\n${here}`.match(/claude\/.+$/gm))];
 }
 
 /** What origin has of a session's branch now; null before its first push. Rejects when git can't read origin. */

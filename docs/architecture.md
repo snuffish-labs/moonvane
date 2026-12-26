@@ -863,8 +863,9 @@ sentence that says why the folder can't go. Send then asks `cloud:open` with the
 folder again, so the page never names the repository. `CloudSessions` in `src/main/cloud/cloud-sessions.ts` picks a
 branch under `claude/` from the task's first words and saves the row in `cloud-sessions.json` before anything opens,
 since nothing tells MoonVane whether the task was sent. No other row and no branch on `origin` has that name:
-`claudeBranches` in `src/main/cloud/cloud-watch.ts` asks `origin` itself, since the clone may not have fetched the newest,
-and goes by the clone's last fetch only where `origin` can't be asked. Main then builds the documented `claude.ai/code` link with the
+`claudeBranches` in `src/main/cloud/cloud-watch.ts` asks `origin` itself, since the clone may not have fetched the newest.
+It adds the clone's own, which can hold the work of a branch that is gone there, and goes by those alone where `origin`
+can't be asked. Main then builds the documented `claude.ai/code` link with the
 repository and the task, which ends with a brief: work on that branch, open a draft pull request with the first push,
 and comment there before waiting and when done. It opens the link in the browser, and takes the row back if that
 fails. The window hears of the rows over `cloud:changed` and lists them before the workspaces (`cloudRows` in
@@ -887,8 +888,8 @@ GitHub** while a read fails; the view then has git's own words.
 **What a cloud session says.** Once the branch is pushed, the same read asks for its pull request: `readPull` in
 `src/main/cloud/cloud-pull.ts` runs `gh pr view <branch> --repo <owner/name> --json …` with the sign-in the CLI has,
 as feedback does ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)); MoonVane keeps no token.
-`gh` answers with the newest pull request of that branch name, open or not, so one opened before the row is left out: it
-is an earlier branch's. The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
+`gh` answers with the newest pull request of that branch name, open or not, so one opened before the row is left out,
+with ten minutes for clocks that differ: it is an earlier branch's. The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
 that asks for them and `saidIn` that reads them can't drift apart. Only the newest comment of the pull request's
 author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. The
 row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
@@ -945,13 +946,13 @@ yours forward when it is only behind, and refuses when each has commits the othe
 elsewhere. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
 refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
 brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
-`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then starts a session in the worktree
-with that brief (`Sessions.startWith`), saves the worktree's folder and the time on the row (`broughtHome`), and answers
-with the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
+`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then saves the worktree's folder and the
+time on the row (`broughtHome`), starts a session in the worktree with that brief (`Sessions.startWith`), and answers with
+the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
 as your own message each time the session is ready, until Claude Code has a conversation for it. So a quit, a crash or an
 unanswered trust question loses nothing, and nothing is said twice. The row keeps the folder and not the session's id,
 which lasts one launch: the view finds the open session by its folder. A second ask answers with the session that is open
-there, also when MoonVane quit before the row had its folder, or waits for the one on its way.
+there, or waits for the one on its way.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
