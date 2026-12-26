@@ -17,6 +17,7 @@ import {
   WAITS,
   work,
 } from "../../src/renderer/example/item-data.js";
+import { pickMore } from "./more.js";
 import { settingsStub } from "./settings-bridge.js";
 import { windowReady } from "./window-ready.js";
 
@@ -456,7 +457,7 @@ it("keeps a comment half written on an item while you are in Settings", async ()
   await window.keyboard.press("r");
   await window.keyboard.type("The order keeps the language");
   await window.evaluate(settingsStub);
-  await window.locator(".kd-sidebar-settings").click();
+  await pickMore(window, "Settings");
   await window.getByRole("heading", { level: 1, name: "General" }).waitFor();
   expect(await window.getByText("The order keeps the language").isVisible()).toBe(false);
   await window.locator(".kd-settings-section[aria-current]").press("Escape");
