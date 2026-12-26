@@ -276,6 +276,7 @@ What a coordinator sent its sessions under the user's word (boards `CO-decided` 
 - A row per message in the [list of rows](#rows-of-a-coordinator): in place of the ring when, mono `--text-xs` `--fg-2`, then the coordinator's summary in `--text-base` with the mono line `Your word: “a new lockfile is fine”`, or `Standing rule: go on after a restart`, under it, and Take back (quiet) at the right. Only the newest that still stands has the chip, `U`.
 - A row that was taken back has its summary struck through in `--fg-2`, and "Taken back 12:12" in place of the button, in the time's type.
 - The notice under the list, one per message taken back: `--waiting-surface` with a `--focus-width` `--waiting` edge at the left, `--space-3` `--space-4` inside, at most `--chat-text` wide. "Taken back." in bold, then what the session was told and what it did since, and `--space-2` under that Open #4220 (secondary; `↵` on the one taken back last).
+- While the session works on the message, Take back asks in the same notice before the row changes (board `CO-taking-back`): "#4215 is working on this now." in bold, then how long its turn has run and its commits, and in a row `--space-2` apart Stop it now (primary, `↵`), Let it end its turn (secondary, `E`) and Don't take back (quiet, `Esc`). While it stands, `↵` is its alone.
 
 ### Under a coordinator's turn
 
@@ -655,6 +656,14 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
   window, a pull request group's name, and one in History, stands over its rows instead of at their edge.
+
+### Keys footer
+
+The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components/KeysFooter.tsx`, styles `.kd-keys-bar` in `src/ui/components.css`).
+
+- A `--rule` `--line` rule on top, inset `--space-1` `--space-4`, in mono `--text-xs` `--fg-2`.
+- Context-aware hints sit at the left in a single-line row (`--space-4` apart), each showing its `<Kbd>` chip(s) and short label (`--space-2` apart); hints that do not fit clip whole rather than wrapping.
+- `[?] all keys` sits right-aligned at the end of the bar.
 
 ### Keys footer
 
