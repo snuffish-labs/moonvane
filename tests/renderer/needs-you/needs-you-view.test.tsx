@@ -1192,6 +1192,16 @@ const proposes: Waiting = {
     sessions: [{ ...{ folder: "/work/shop", name: "Filter", brief: "Fix it." }, ...{ branch: "f", owns: "f" } }],
   },
 };
+const edits: Waiting = {
+  ...{ sessionId: "5", since: NOW },
+  card: {
+    ...{ id: "e", kind: "approval", tool: "Edit", detail: "/work/vat.ts", rule: null },
+    change: {
+      ...{ path: "vat.ts", isNew: false },
+      lines: Array.from({ length: 13 }, (_, i) => ({ kind: "add", text: `line ${i + 1}`, n: i + 1 })),
+    },
+  },
+};
 const mentioned = mentionEntry({
   ...{ organization: "shop", project: "Payments", id: 9012, type: "Bug", title: "Retry", comments: [] },
   ...{ waits: "you", with: { name: "Anna L." }, url: "https://dev.azure.com/shop", mention: "new" },
@@ -1261,6 +1271,14 @@ describe("a changed key in Needs you", () => {
         return () => isShown("button", /^Done editing/);
       },
       ...(["Edit a brief", "edit a brief"] as const),
+    ],
+    [
+      "briefs.edit",
+      () => {
+        show([edits]);
+        return () => !isShown("button", /^Show all/);
+      },
+      ...(["Show all 13 lines", "show all"] as const),
     ],
     [
       "question.recommended",

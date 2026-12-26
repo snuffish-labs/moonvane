@@ -255,7 +255,10 @@ function OpenBody(props: {
 function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
   const main = [modKey(mac, "↵")];
   if (card.kind === "approval")
-    return [...(card.change && isLong(card.change) ? [[["E"], "show all"] satisfies KeyHint] : []), [main, "allow"]];
+    return [
+      ...(card.change && isLong(card.change) ? [[[chips("briefs.edit")], "show all"] satisfies KeyHint] : []),
+      [main, "allow"],
+    ];
   if (card.kind === "trust") return [[main, "trust and load"]];
   if (card.kind === "compact") return [[main, "hand off"]];
   if (card.kind === "proposal")
