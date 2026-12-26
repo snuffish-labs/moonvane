@@ -1,15 +1,16 @@
 // How the Tour notices that you used a feature (plan TR15), by the feature's id: the keys that do it and the controls you
 // press for it. Apart from the features, so noticing loads none of their texts. A feature's commands and settings aren't
-// here: those are its claims. `tests/renderer/tour/uses.test.ts` names every feature that nothing here can notice.
+// here: those are its claims. Main notices ⌥⌘J, which the system gives to it alone. `tests/renderer/tour/uses.test.ts` names every feature that nothing here can notice.
 
 /**
  * One way to use a feature. `press`: keys as a demonstration writes them, one after another, that the app acted on.
- * `click`: a control whose name starts with it, any control when it is empty. `drop` and `rightClick`: the mouse on
- * something. `in`: only while this is in sight for a key, only on something in this for the mouse. `at`: the focus is
+ * `click`: a control with this name, also with a count after it; one that starts with it when it ends with "…"; any
+ * control when it is empty. `drop` and `rightClick`: the mouse on something. `alone`: not while you write in a field,
+ * whose own key it is there. `in`: only while this is in sight for a key, only on something in this for the mouse. `at`: the focus is
  * in this. `typed`: the field that has the focus starts with it. `menu`: the application menu takes the key.
  */
 export type Use =
-  | { press: string; in?: string; at?: string; typed?: string; menu?: true }
+  | { press: string; in?: string; at?: string; typed?: string; menu?: true; alone?: true }
   | { click: string; in?: string }
   | { drop: string }
   | { rightClick: true };
@@ -44,6 +45,7 @@ const ITEM = ".kd-item";
 const THREADS = ".kd-work .kd-thread-row";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
+const PANES = ".kd-workspace-panes";
 const PALETTE = ".kd-palette";
 
 export const USES: Record<string, readonly Use[]> = {
@@ -63,16 +65,16 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Fix in a session", WORK),
     ...press("⌘↵", { in: `${NEEDS} .kd-build-log` }),
   ],
-  "continue-the-last-session": [...click("Continue", HOME)],
-  "review-before-you-start": [...click("Review", HOME)],
+  "continue-the-last-session": [...click("Continue…", HOME)],
+  "review-before-you-start": [...click("Review…", HOME)],
   starters: [inside(".kd-starters")],
-  "drop-a-folder": [drop(".kd-folder-drop-overlay, .kd-sidebar-empty")],
+  "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
   receipt: [inside(".kd-steps-toggle, .kd-receipt")],
   "message-box": [
     ...press("⌘L", { in: SESSION }),
-    ...press("{leader} M"),
+    ...press("{leader} M", { in: COMPOSER }),
     ...press("↵", { at: COMPOSER, in: SESSION }),
     ...click("Send", COMPOSER),
   ],
@@ -82,13 +84,13 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "shell-command": [...press("↵", { at: COMPOSER, typed: "!" })],
   "attach-files": [...click("Attach files"), drop(COMPOSER)],
-  "draw-on-an-image": [...press("⌘↵ · ⌘Z", { in: ".kd-image-draw-keys" }), inside(".kd-image-draw, .kd-image-draw *")],
+  "draw-on-an-image": [...press("⌘↵ · ⌘Z", { in: ".kd-image-draw" }), inside(".kd-image-draw, .kd-image-draw *")],
   "queue-a-message": [inside(".kd-queued")],
   "stop-claude": [...press("⌘.", { in: SESSION }), ...click("Stop", CHAT)],
   rewind: [...click("Rewind to here")],
   "note-on-text": [...press("Q", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
   "folded-turns": [inside(".kd-fold"), ...click("Jump to latest")],
-  "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band" })],
+  "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
   "model-effort-mode": [inside(".kd-session-menu-choices")],
   "compact-context": [...click("Compact context")],
   "rename-done-archive": [
@@ -97,7 +99,11 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "back-to-cli": [...press("⇧⌘E", { in: SESSION }), ...click("Back to CLI")],
   "context-meter": [...click("Model, effort and mode"), inside(".kd-context")],
-  subagents: [...press("⇧⌘A", { in: SESSION }), ...press("{leader} A"), inside(".kd-asked, .kd-agents")],
+  subagents: [
+    ...press("⇧⌘A", { in: SESSION }),
+    ...press("{leader} A", { in: SESSION }),
+    inside(".kd-asked, .kd-agents"),
+  ],
   "a-turn-that-broke": [...press("R", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
   "code-blocks": [...press("W · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],
@@ -116,7 +122,7 @@ export const USES: Record<string, readonly Use[]> = {
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...click("Save as template")],
   "copy-the-reply": [...click("Copy DSL")],
-  "maximize-the-stage": [...press("{leader} W F"), ...click("Maximize · Restore", STAGE)],
+  "maximize-the-stage": [...press("{leader} W F", { in: STAGE }), ...click("Maximize · Restore", STAGE)],
   "the-queue": [...press("⌘0 · {leader} N"), ...click("Needs you", SIDEBAR), inside(".kd-titlebar-waiting")],
   "filter-what-waits": [...press("/", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · ⇧R · ⌘↵ · S", { in: NEEDS })],
@@ -153,7 +159,8 @@ export const USES: Record<string, readonly Use[]> = {
   review: [
     ...press("⇧⌘R", { in: SESSION }),
     ...press("⇧⌘R", { in: REVIEW }),
-    ...press("{leader} R"),
+    ...press("{leader} R", { in: SESSION }),
+    ...press("{leader} R", { in: REVIEW }),
     ...click("Review", ".kd-titlebar"),
     ...click("Review this turn"),
   ],
@@ -172,27 +179,33 @@ export const USES: Record<string, readonly Use[]> = {
   "comment-on-code": [...press("C", { in: REVIEW }), ...click("Comment", REVIEW)],
   "suggest-a-change": [...press("⌘G", { at: REVIEW }), ...click("Suggestion", REVIEW)],
   "revert-a-hunk": [...click("Revert", REVIEW)],
-  "open-in-editor": [...click("Open in", REVIEW), ...click("Open in · Copy path · Reveal", ".kd-ctx")],
+  "open-in-editor": [...click("Open in…", REVIEW), ...click("Open in… · Copy path · Reveal…", ".kd-ctx")],
   "overview-ruler": [inside(".kd-ruler, .kd-ruler *")],
   "changed-images": [inside(".kd-image-diff")],
   "generated-files": [...click("Generated", REVIEW)],
-  "approve-or-request-changes": [...press("⌘↵ · ⇧⌘↵", { in: REVIEW }), ...click("Approve · Request changes", REVIEW)],
-  workspaces: [...press("⌘1–9 · {leader} 1–9"), inside(".kd-workspace")],
-  panes: [drop(".kd-workspace-panes")],
+  "approve-or-request-changes": [
+    ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
+    ...click("Approve · Request changes", REVIEW),
+  ],
+  workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace")],
+  panes: [drop(PANES)],
   "pane-keys": [
     ...press(
       "{leader} W H · {leader} W J · {leader} W K · {leader} W L · {leader} W ⇧H · {leader} W ⇧J · {leader} W ⇧K · {leader} W ⇧L · {leader} W V · {leader} W S · {leader} W X · {leader} W =",
+      { in: PANES },
     ),
-    ...press("{leader} W M H · {leader} W M J · {leader} W M K · {leader} W M L · {leader} H · {leader} L"),
+    ...press("{leader} W M H · {leader} W M J · {leader} W M K · {leader} W M L · {leader} H · {leader} L", {
+      in: PANES,
+    }),
   ],
-  "place-a-session": [...press("V · S · T", { at: SIDEBAR }), ...click("Beside · Below · As a tab", ".kd-ctx")],
-  "maximize-a-pane": [...press("{leader} W Z"), ...click("Maximize · Restore", ".kd-workspace-tabs")],
+  "place-a-session": [...press("V · S · T", { at: SIDEBAR }), ...click("Beside… · Below… · As a tab…", ".kd-ctx")],
+  "maximize-a-pane": [...press("{leader} W Z", { in: PANES }), ...click("Maximize · Restore", ".kd-workspace-tabs")],
   "fold-the-sidebar": [...press("⇧⌘B · {leader} B"), ...click("Fold sidebar · Unfold sidebar")],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Sort workspaces")],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
-  "merge-forecast": [...click("Would conflict with")],
+  "merge-forecast": [...click("Would conflict with…")],
   "right-click-menus": [{ rightClick: true }],
   "run-as-phases": [...click("Run as phases"), inside(".kd-run-phase"), ...press("P", { in: ".kd-home-way" })],
   "new-plan": [...press("⌘↵ · ⌥↵ · ⌘S · ⌥↑ · ⌥↓", { in: '[aria-label="New plan"]' }), ...click("New plan")],
@@ -204,10 +217,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Hand off", SESSION),
     ...click("Hand off", ".kd-session-menu"),
   ],
-  "ask-an-earlier-phase": [...click("Ask phase"), inside(".kd-phase-ask")],
+  "ask-an-earlier-phase": [...click("Ask phase…"), inside(".kd-phase-ask")],
   "start-again-from-a-handoff": [...click("Start again from this handoff")],
   "plans-in-history": [...click("Plans", HISTORY)],
-  coordinate: [...click("Coordinate")],
+  coordinate: [...click("Coordinate…")],
   "its-proposal": [
     ...press("E · ⌘↵", { in: `${CHAT} .kd-proposal-actions, .kd-band .kd-proposal-actions` }),
     inside(".kd-proposal-actions"),
@@ -219,7 +232,7 @@ export const USES: Record<string, readonly Use[]> = {
   rules: [...press("A", { in: '[aria-label="Rules"]' }), ...click("Rules", SESSION)],
   "reply-to-a-session": [
     ...press("⇧R", { in: COORDINATOR }),
-    ...click("Reply to #"),
+    ...click("Reply to #…"),
     ...click("Reply", ".kd-under-actions"),
   ],
   "coordinator-notes": [...press("N · E", { in: '[aria-label="Notes"]' }), ...click("Notes", SESSION)],
@@ -229,7 +242,7 @@ export const USES: Record<string, readonly Use[]> = {
   "its-own-questions": [...press("1–9 · ⌘↵", { in: ITS_QUESTION }), inside(ITS_QUESTION)],
   "start-it-again": [...press("R", { in: COORDINATOR })],
   "queue-and-limits": [...press("⇧L", { in: COORDINATOR }), ...click("Raise")],
-  "run-in-cloud": [...click("Run in cloud")],
+  "run-in-cloud": [...click("Run in cloud…")],
   "cloud-rows": [inside(".kd-workspace-cloud")],
   "the-open-cloud-session": [inside(".kd-workspace-cloud"), inside(CLOUD)],
   "review-a-cloud-branch": [
@@ -276,7 +289,7 @@ export const USES: Record<string, readonly Use[]> = {
   motions: [...press("] C · [ C · ] T · [ T · ] S · [ S · ] F · [ F · Z C · Z O · G G", { in: PULL })],
   chapters: [...press("⇧C · ] ] · [ [", { in: PULL }), ...click("Read this chapter")],
   "rail-and-tree": [...press("⌘B · ⌘\\", { in: PULL })],
-  "zen-mode": [...press("⇧Z", { in: PULL }), ...press("{leader} Z")],
+  "zen-mode": [...press("⇧Z", { in: PULL }), ...press("{leader} Z", { in: PULL })],
   "settle-threads": [
     ...press("J · K · R · X · [ · ] · ↵", { in: `${PULL} [aria-label="Threads tab"]` }),
     inside('[aria-label="Threads tab"]'),
@@ -326,7 +339,7 @@ export const USES: Record<string, readonly Use[]> = {
   "reopen-a-session": [
     inside(".kd-history-row"),
     ...press("⌘↵", { in: HISTORY }),
-    ...click("Reopen · Continue in", HISTORY),
+    ...click("Reopen… · Continue in…", HISTORY),
   ],
   decisions: [...click("Decisions", HISTORY)],
   "copy-as-decision-record": [...click("Copy as decision record")],
@@ -338,8 +351,8 @@ export const USES: Record<string, readonly Use[]> = {
   "list-keys": [...press("J · K · G G · ⇧G", { at: "[data-nav-list]" })],
   "earlier-messages": [...press("{leader} E"), inside('[aria-label="Earlier messages"]')],
   "pair-a-phone": [...click("Pair a phone")],
-  "remove-a-phone": [...click("Remove", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
-  settings: [...press("⌘, · {leader} ,"), ...click("Settings", SIDEBAR)],
+  "remove-a-phone": [...click("Remove…", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
+  settings: [...press("⌘,", { menu: true }), ...press("{leader} ,"), ...click("Settings", SIDEBAR)],
   "light-or-dark": [...press("{leader} T"), ...click("Switch light or dark")],
   "subscription-token": [...click("Save token")],
   "what-claude-can-read": [...click("Add repo · Never read · Read again")],
@@ -348,5 +361,4 @@ export const USES: Record<string, readonly Use[]> = {
   "send-feedback": [...press("⇧⌘F", { menu: true }), ...press("{leader} F")],
   zoom: [...press("⌘+ · ⌘= · ⌘− · ⌘-", { menu: true })],
   "a-view-that-failed": [...click("Show it again")],
-  "next-card-from-any-app": [...press("⌥⌘J")],
 };

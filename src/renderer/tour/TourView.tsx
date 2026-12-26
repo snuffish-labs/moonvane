@@ -26,6 +26,13 @@ const SHOWS: { show: Show; label: string; none: string }[] = [
   { show: "new", label: "New", none: "Nothing is new since you last closed the Tour." },
 ];
 
+/** Why the list is empty. `hidden`: the search finds some that the switch leaves out. */
+function noneOf(query: string, show: Show, hidden: boolean): string | undefined {
+  const { label, none } = SHOWS.find((s) => s.show === show) ?? {};
+  if (!query) return none;
+  return hidden ? `No feature matches “${query}” under ${label}.` : `No feature matches “${query}”.`;
+}
+
 /** The feature shown: the one asked for, else the list's first. */
 function pickedIn(id: string | null): { feature: Feature; group: FeatureGroup } {
   const picked = FEATURES.find((f) => f.feature.id === id) ?? FEATURES[0];
@@ -57,7 +64,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   const name = say(feature.name);
   const search = useRef<HTMLInputElement>(null);
   const finding = at.query.trim() !== "";
-  const { marks, error } = useMarks();
+  const list = useRef<HTMLElement>(null);
+  const { marks, error } = useMarks(list);
   const [show, setShow] = useState<Show>("all");
   const all = findFeatures(at.query, say);
   const groups = onlyShown(all, show, marks);
@@ -102,7 +110,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
 
   return (
     <div className="kd-tour">
-      <nav className="kd-tour-nav" aria-label="Features" data-nav-list=".kd-tour-group, .kd-tour-feature">
+      <nav ref={list} className="kd-tour-nav" aria-label="Features" data-nav-list=".kd-tour-group, .kd-tour-feature">
         <Button variant="secondary" kbd="Esc" onClick={onBack}>
           Back to your sessions
         </Button>
@@ -149,11 +157,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
             Couldn't read what you have tried: {error}
           </p>
         )}
-        {found === 0 && (
-          <p className="kd-tour-none">
-            {finding ? `No feature matches “${at.query.trim()}”.` : SHOWS.find((s) => s.show === show)?.none}
-          </p>
-        )}
+        {found === 0 && <p className="kd-tour-none">{noneOf(at.query.trim(), show, all.length > 0)}</p>}
         {groups.map((g) => (
           <Group
             key={g.name}

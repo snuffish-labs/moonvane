@@ -61,6 +61,18 @@ describe("the Tour's marks", () => {
     expect(told.at(-1)).toEqual({ tried: {}, known: null });
   });
 
+  it("stops, and says so, when the file can't be removed as the marks turn off", () => {
+    const { open, now, file, failed, told } = kept();
+    const marks = open();
+    marks.load();
+    // Not a file, so it can't be removed as one.
+    mkdirSync(file);
+    now.on = false;
+    marks.look();
+    expect(failed).toHaveBeenCalledOnce();
+    expect([marks.now(), told.at(-1)]).toEqual([null, null]);
+  });
+
   it("forgets all it kept", () => {
     const { open, file, told } = kept();
     const marks = open();

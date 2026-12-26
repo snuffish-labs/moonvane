@@ -827,7 +827,12 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   },
   globalShortcut: {
     isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
-    register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+    register: (accelerator, callback) =>
+      globalShortcut.register(accelerator, () => {
+        // The page never hears this key.
+        tourMarks.tried("next-card-from-any-app");
+        callback();
+      }),
   },
   alerts: {
     onMainWindowFocused: () => alerts.onMainWindowFocused(),

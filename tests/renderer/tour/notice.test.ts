@@ -59,6 +59,7 @@ describe("noticing what you use", () => {
 
   it("notices keys that go one after another, by the longest that fits", async () => {
     takes = [" ", "w", "z"];
+    draw('<div class="kd-workspace-panes"></div>', "div");
     await press(" ");
     await press("w");
     used.mockClear();
@@ -103,11 +104,71 @@ describe("noticing what you use", () => {
 
   it("notices nothing in the Tour, and nothing at all once it is stopped", async () => {
     takes = ["k"];
-    const list = draw('<div class="kd-tour"><button>New worktree</button></div>', "button");
+    const list = draw(
+      '<div class="kd-tour"><nav class="kd-tour-nav"></nav><button>New worktree</button></div>',
+      "button",
+    );
     list.click();
     expect(await press("k", list, { metaKey: true })).toEqual([]);
     stop();
     draw("<button>New worktree</button>", "button").click();
     expect(await press("k", document.body, { metaKey: true })).toEqual([]);
+  });
+
+  it("notices the command line's picked row while its name is half typed", async () => {
+    takes = ["Enter"];
+    const line = draw(
+      `<input class="kd-cmd-input"><div class="kd-cmd-row" aria-selected="true"><b class="kd-cmd-name">:search</b></div>`,
+      "input",
+    ) as HTMLInputElement;
+    line.value = "sea";
+    await press("Enter", line);
+    await vi.waitFor(() => expect(used).toHaveBeenCalledWith("history"));
+  });
+
+  it("notices a setting picked with the arrows, which send no click", async () => {
+    const row = '<div class="kd-settings-row"><span id="kd-row-undoWindow">Undo</span><select></select></div>';
+    draw(row, "select").dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(used).toHaveBeenCalledWith("undo-an-answer"));
+  });
+
+  it("takes nothing for a use that only looks like one", async () => {
+    // A session that is called as a button is.
+    draw('<nav class="kd-sidebar"><button>Settings page redesign</button></nav>', "button").click();
+    // The palette's box, with a command picked under it.
+    const palette = `<div class="kd-palette"><div class="kd-palette-find"><input></div>
+      <div role="option" aria-selected="true" id="kd-palette-command-zoom-in">Zoom in</div></div>`;
+    draw(palette, "input").click();
+    // ⌘↵ that adds the comment you write, and ↵ with nothing written.
+    takes = ["Enter", "a", " ", "f"];
+    const comment = draw('<section class="kd-review"><textarea></textarea></section>', "textarea");
+    await press("Enter", comment, { metaKey: true });
+    const box = '<div class="kd-session-view"><div class="kd-composer"><textarea></textarea></div></div>';
+    await press("Enter", draw(box, "textarea"));
+    // Space A with no session, and the Tour's own ⌘F while the focus is nowhere.
+    document.body.innerHTML = "";
+    await press(" ");
+    await press("a");
+    document.body.innerHTML = '<nav class="kd-tour-nav"></nav>';
+    await press("f", document.body, { metaKey: true });
+    // The commands' features load only once one is used.
+    await import("../../../src/renderer/tour/features/index.js");
+    await new Promise((done) => setTimeout(done));
+    expect(used.mock.calls).toEqual([["leader"]]);
+  });
+
+  it("notices a drop only where it lands, and only one that is taken", async () => {
+    const drop = async (at: Element) => {
+      at.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
+      await new Promise((done) => setTimeout(done));
+    };
+    const box = draw('<div class="kd-composer"></div><div id="row"></div>', ".kd-composer");
+    await drop(box);
+    expect(used).not.toHaveBeenCalled();
+    window.addEventListener("drop", (e) => e.preventDefault());
+    await drop(document.querySelector("#row") as Element);
+    expect(used).not.toHaveBeenCalled();
+    await drop(box);
+    expect(used.mock.calls).toEqual([["attach-files"]]);
   });
 });

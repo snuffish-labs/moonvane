@@ -26,7 +26,7 @@ type TourMarksDeps = {
   on: () => boolean;
   /** They read differently than they did; null once they are off. */
   changed: (marks: TourMarks | null) => void;
-  /** The file couldn't be written. */
+  /** The file couldn't be written, or removed after a change in Settings. */
   failed: (err: unknown) => void;
 };
 
@@ -66,18 +66,22 @@ export class TourMarksFile {
     if (this.#on) this.#keep({ ...this.#kept, known: ids });
   }
 
-  /** Forgets all of it, and the file with it. */
+  /** Forgets all of it, and the file with it. Throws when the file can't be removed. */
   forget(): void {
-    rmSync(this.#deps.file, { force: true });
     this.#kept = NOTHING;
     this.#deps.changed(this.now());
+    rmSync(this.#deps.file, { force: true });
   }
 
   /** After a change in Settings: off, nothing is kept. */
   look(): void {
     if (this.#deps.on() === this.#on) return;
     this.#on = !this.#on;
-    this.forget();
+    try {
+      this.forget();
+    } catch (err) {
+      this.#deps.failed(err);
+    }
   }
 
   #keep(kept: TourMarks): void {

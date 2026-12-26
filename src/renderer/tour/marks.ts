@@ -1,6 +1,6 @@
 // What the Tour marks in its list (plan TR15, board TR-marks): what you haven't tried and what is new since you closed it.
 
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
@@ -38,16 +38,17 @@ export function onlyShown(groups: FeatureGroup[], show: Show, marks: TourMarks |
 }
 
 /** The marks, null while Settings has them off or before main says them, and why they can't be read. */
-export function useMarks(): { marks: TourMarks | null; error: string | null } {
+export function useMarks(list: RefObject<HTMLElement | null>): { marks: TourMarks | null; error: string | null } {
   const [marks, setMarks] = useState<TourMarks | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    const nav = list.current;
     const stop = bridge().tour.marks(setMarks, (err) => setError(errorText(err)));
     return () => {
       stop();
-      // All that the list holds is known once the Tour closes.
-      void bridge().tour.closed(IDS);
+      // All that the list holds is known once the Tour closes. Behind Settings it only waits, still in the page.
+      if (!nav?.isConnected) void bridge().tour.closed(IDS);
     };
-  }, []);
+  }, [list]);
   return { marks, error };
 }

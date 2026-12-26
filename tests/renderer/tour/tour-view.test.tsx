@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { Activity, type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import { isNoticed } from "../../../src/renderer/tour/marks.js";
@@ -337,6 +337,28 @@ describe("the Tour's marks", () => {
     expect(closed).not.toHaveBeenCalled();
     cleanup();
     expect(closed).toHaveBeenCalledExactlyOnceWith(all.map((f) => f.id));
+  });
+
+  it("keeps what is new while the Tour waits behind Settings, and says when the switch hides what a search finds", () => {
+    marks = { tried: {}, known: [] };
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Tour
+          {...{ feature: null, onBack: vi.fn(), onShown: vi.fn(), mac: true, keys: DEFAULT_KEY_MAP }}
+          acts={{ go: vi.fn(), sessions: [], visited: [], openHome: vi.fn(), setOverlay: vi.fn() }}
+        />
+      </Activity>
+    );
+    const { rerender, unmount } = render(page("visible"));
+    rerender(page("hidden"));
+    expect(closed).not.toHaveBeenCalled();
+    marks = { tried: {}, known: all.map((f) => f.id) };
+    rerender(page("visible"));
+    choose("New");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zoom" } });
+    expect(list().textContent).toContain("No feature matches “zoom” under New.");
+    unmount();
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   it("puts no mark on what nothing can notice", () => {

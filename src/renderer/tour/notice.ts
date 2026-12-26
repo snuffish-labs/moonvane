@@ -3,6 +3,7 @@
 // of this.
 
 import type { KeyMap } from "../../shared/key-map.js";
+import { typing } from "../keys.js";
 import { CONTROLS, nameOf } from "./control-name.js";
 import type { Claims } from "./features/feature.js";
 import { USES, type Use } from "./uses.js";
@@ -55,6 +56,16 @@ function inSight(where: string): boolean {
 const startsWith = (field: Element, typed: string) =>
   (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value.startsWith(typed);
 
+/** ↵ in an empty field sends and runs nothing. */
+const isEmpty = (field: Element) =>
+  (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value.trim() === "";
+
+/** Whether a control named `name` is the one a use calls `click`. */
+const isNamed = (name: string, click: string) =>
+  click === "" || click.endsWith("…")
+    ? name.startsWith(click.replace(/…$/, ""))
+    : name.startsWith(click) && /^…?([\s,·(]*\d.*)?$/.test(name.slice(click.length));
+
 /** How many keys `wants` has when they are the last of `pressed`, else 0. */
 function lengthOf(wants: string[], pressed: string[]): number {
   const last = pressed.slice(-wants.length);
@@ -64,22 +75,30 @@ function lengthOf(wants: string[], pressed: string[]): number {
 const isWhere = (use: Of<"press">, target: Element): boolean =>
   (!use.at || target.closest(use.at) !== null) &&
   (!use.typed || startsWith(target, use.typed)) &&
+  !(use.alone && typing(target)) &&
+  !(use.press === "↵" && isEmpty(target)) &&
   (!use.in || inSight(use.in));
 
 /** Commands and settings are claims of their features, which are loaded once one is used. */
 type Claim = { kind: "commands" | "line" | "settings"; name: string };
 
-/** The palette's or the command line's command that ↵, or a click on its row, runs now. */
+const PALETTE_COMMAND = '[id^="kd-palette-command-"]';
+
+/** The palette's command that a row, or something on it, is for. */
+function commandOf(row: Element | null | undefined): Claim[] {
+  return row ? [{ kind: "commands", name: row.id.replace("kd-palette-command-", "") }] : [];
+}
+
+/** The palette's or the command line's command that ↵ runs now. */
 function commandAt(target: Element): Claim[] {
-  const row = target.closest('[id^="kd-palette-command-"]') ?? null;
-  const picked = target.closest(".kd-palette-find")
-    ? document.querySelector('[id^="kd-palette-command-"][aria-selected="true"]')
-    : row;
-  if (picked) return [{ kind: "commands", name: picked.id.replace("kd-palette-command-", "") }];
+  if (target.closest(".kd-palette-find"))
+    return commandOf(document.querySelector(`${PALETTE_COMMAND}[aria-selected="true"]`));
   if (!(target instanceof HTMLInputElement && target.matches(".kd-cmd-input"))) return [];
   const names = [target.value, document.querySelector('.kd-cmd-row[aria-selected="true"] .kd-cmd-name')?.textContent];
   // What is written goes before the picked row, as the line has it.
-  return names.flatMap((name) => (name ? [{ kind: "line", name: name.trim().split(" ")[0] ?? "" } as const] : []));
+  return names.flatMap((name) =>
+    name ? [{ kind: "line", name: name.trim().replace(/^:/, "").split(" ")[0] ?? "" } as const] : [],
+  );
 }
 
 /** The row of Settings that `control` changes, or its section where that has no rows of settings. */
@@ -107,7 +126,9 @@ export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string
     for (const id of new Set(ids)) on.used(id);
   };
   const tellClaimed = (claims: Claim[]) => void claimedBy(claims).then(tell);
-  const mine = (e: Event) => e.target instanceof Element && !e.target.closest(".kd-tour");
+  // The Tour's own keys and clicks are no use, also while the focus is nowhere in it.
+  const mine = (e: Event) =>
+    e.target instanceof Element && (e.target.closest('[role="dialog"]') !== null || !inSight(".kd-tour-nav"));
 
   const onKey = (e: KeyboardEvent) => {
     if (!(e.target instanceof Element) || !mine(e) || ["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
@@ -137,21 +158,32 @@ export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string
     const name = control ? nameOf(control) : "";
     // Where any control counts, so does what is none but is named itself, as the ruler's marks are.
     const isOn = (use: Of<"click">) =>
-      (control !== null && name.startsWith(use.click) && (!use.in || control.closest(use.in) !== null)) ||
+      (control !== null && isNamed(name, use.click) && (!use.in || control.closest(use.in) !== null)) ||
       (use.click === "" && use.in !== undefined && target.matches(use.in));
     tell(CLICKS.filter(isOn).map((use) => use.id));
-    if (control) tellClaimed([...commandAt(control), ...settingAt(control)]);
+    if (control) tellClaimed([...commandOf(target.closest(PALETTE_COMMAND)), ...settingAt(control)]);
   };
-  const onDrop = (e: Event) => mine(e) && tell(DROPS.filter((u) => inSight(u.drop)).map((u) => u.id));
+  // A pick moved with the arrows, and a menu, which send no click.
+  const onChange = (e: Event) => {
+    if (e.target instanceof Element && mine(e)) tellClaimed(settingAt(e.target));
+  };
+  const onDrop = (e: Event) => {
+    if (!(e.target instanceof Element) || !mine(e)) return;
+    const { target } = e;
+    const meant = DROPS.filter((use) => target.closest(use.drop)).map((use) => use.id);
+    setTimeout(() => e.defaultPrevented && tell(meant));
+  };
   const onMenu = (e: Event) => mine(e) && setTimeout(() => e.defaultPrevented && tell(RIGHT_CLICKS));
 
   window.addEventListener("keydown", onKey, true);
   window.addEventListener("click", onClick, true);
+  window.addEventListener("change", onChange, true);
   window.addEventListener("drop", onDrop, true);
   window.addEventListener("contextmenu", onMenu, true);
   return () => {
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("click", onClick, true);
+    window.removeEventListener("change", onChange, true);
     window.removeEventListener("drop", onDrop, true);
     window.removeEventListener("contextmenu", onMenu, true);
   };
