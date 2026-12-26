@@ -336,7 +336,8 @@ describe("the Tour's example", () => {
     expect(Object.keys(tried())).not.toContain("undo-an-answer");
     const { box } = await open();
     await box.getByText("Refund emails").first().click();
-    await box.getByRole("button", { name: /^History/ }).click();
+    await box.getByRole("button", { name: "More", exact: true }).click();
+    await box.getByRole("menuitem", { name: /^History/ }).click();
     await page.evaluate("document.getElementById('example').remove()");
     expect(Object.keys(tried())).not.toContain("history");
 
@@ -344,7 +345,8 @@ describe("the Tour's example", () => {
     await page.keyboard.press("ControlOrMeta+k");
     await page.keyboard.type("my own words");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: /^History/ }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^History/ }).click();
     await expect.poll(tried).toMatchObject({ palette: expect.any(String), history: expect.any(String) });
     const { known, ...rest } = JSON.parse(readFileSync(file, "utf8"));
     expect(Object.keys(rest)).toEqual(["tried"]);
