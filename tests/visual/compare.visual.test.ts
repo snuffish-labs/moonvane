@@ -51,6 +51,7 @@ import {
   sessionReports,
   sessionStopped,
   takenBack,
+  takingBack,
   toldUnderWord,
   twoRepositories,
   windowFull,
@@ -1409,7 +1410,12 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
-  ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
+  ...{
+    "CO-decided": clockAt(12, 8),
+    "CO-taken-back": clockAt(12, 8),
+    "CO-taking-back": clockAt(12, 8),
+    "CO-session-taken-back": clockAt(12, 8),
+  },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
@@ -2031,6 +2037,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: "Open #4220" }).waitFor();
     },
     data: takenBack(),
+  },
+  {
+    board: "CO-taking-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p
+        .getByRole("listitem")
+        .filter({ hasText: "Told #4215" })
+        .getByRole("button", { name: "Take back" })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Stop it now" }).waitFor();
+    },
+    data: takingBack(),
   },
   {
     board: "CO-rules",

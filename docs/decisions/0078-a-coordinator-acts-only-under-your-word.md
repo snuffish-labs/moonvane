@@ -64,7 +64,7 @@ Ways to decide what it may send:
   doesn't stop it: it was sent while the word was good. Only taking that message back withdraws it. Another message under
   the same word stands until it is taken back too. If the process ends first the message is lost though the log has it. The coordinator hears that the
   session stopped, and can send it again.
-- Taking back asks the session to stop. It isn't a stop: a turn that runs goes on to its end first, and what comes after is
+- Taking back asks the session to stop. It isn't a stop, unless you say so ([1804](1804-take-back-asks-about-a-running-turn.md)): a turn that runs goes on to its end first, and what comes after is
   up to its Claude, as with anything it is told. Stop in the session ends a turn at once.
 - What was done since is counted by commit time, so commits of the user's own in that worktree count too, and one made
   in the same second as the message doesn't.

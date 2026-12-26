@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import type { FileComments } from "../review/Drafts.js";
 import { OVERVIEW, useSidePanel } from "../review/panels.js";
 import { backToWriting } from "../review/range.js";
@@ -72,7 +73,7 @@ function ReadBody(props: { read: FirstRead; files: FileDiff[]; onShow: (path: st
                     <code className="kd-post-where">
                       {c.path.slice(c.path.lastIndexOf("/") + 1)}:{c.line}
                     </code>
-                    <span>{c.text}</span>
+                    <CommentMarkdown source={c.text} />
                   </span>
                   <Button
                     variant="quiet"

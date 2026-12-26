@@ -19,9 +19,24 @@ export type TakenBack = {
    * no longer stands once its turn is over, or once you start it again. `told`: it has.
    */
   told: "never" | "waits" | "told";
+  /** You had its running turn stopped for it. */
+  stopped?: true;
   /** Absent until it is counted, and where the session never got the message; null when it couldn't be. */
   since?: Since | null;
 };
+
+/** A session is in the middle of a turn, with a message you want to take back: you say first what happens to that turn. */
+export type AtWork = {
+  /** When the turn began, as `SessionInfo.activeAt` has it while it runs. */
+  since: number;
+  /** It is the turn on the message, and not a later one. */
+  first: boolean;
+  /** The commits since it got the message; null when they couldn't be counted. */
+  commits: number | null;
+};
+
+/** What happens to the turn that began at `since`: it ends now, or goes on to its end. */
+export type ItsTurn = { since: number; end: "stop" | "finish" };
 
 /** A message a coordinator sent a session under your word. */
 export type Decided = {
