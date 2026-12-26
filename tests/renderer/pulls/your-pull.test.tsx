@@ -455,7 +455,7 @@ describe("your pull request's files (#537)", () => {
     expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
   });
 
-  it("finds in its files with ⌘F, and says a large one that is folded isn't searched", async () => {
+  it("finds in every line of its files with ⌘F, a large file's that is folded too", async () => {
     const lines = Array.from({ length: 1001 }, (_, i) => ({ kind: "add" as const, new: i + 1, text: `row ${i}` }));
     const large: FileDiff = {
       ...CHANGED,
@@ -471,7 +471,40 @@ describe("your pull request's files (#537)", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
     await screen.findByRole("article", { name: "src/AdminTable.tsx" });
     expect((await findWord("<retrycolumn />")).count).toBe("1 of 1");
-    expect(screen.getByText(/^Large files that are folded/)).toBeTruthy();
+    expect((await findWord("row 1000")).count).toBe("1 of 1");
+  });
+
+  it("lists its files with the marks its review keeps, and has the keys of every review (#1742)", async () => {
+    const other: FileDiff = { ...CHANGED, path: "src/b.ts", blob: "b2" };
+    open(
+      synced([pull()]),
+      undefined,
+      {},
+      vi.fn(() => Promise.resolve([CHANGED, other])),
+    );
+    const view = screen.getByRole("region", { name: "Your PR !1507" });
+    const header = view.querySelector("header") as HTMLElement;
+    expect(within(header).queryByRole("button", { name: "Split" })).toBeNull();
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    const page = await screen.findByRole("tabpanel", { name: "Files" });
+    const files = await within(page).findByRole("navigation", { name: "Changed files" });
+    // The keys act as it opens, before a click in the diffs.
+    expect(document.activeElement).toBe(page);
+    fireEvent.keyDown(page, { key: "v" });
+    expect(files.textContent).toContain("1 of 2 viewed");
+    fireEvent.keyDown(page, { key: "/" });
+    expect(document.activeElement).toBe(within(files).getByRole("searchbox", { name: "Filter files" }));
+    page.focus();
+    fireEvent.keyDown(page, { key: "b", ctrlKey: true });
+    expect(within(page).queryByRole("navigation", { name: "Changed files" })).toBeNull();
+    fireEvent.click(within(header).getByRole("button", { name: "Split" }));
+    expect(page.querySelector(".kd-review-hunk")?.hasAttribute("data-split")).toBe(true);
+    expect(view.querySelector(".kd-keys-bar-hints")?.textContent).toBe(
+      "JKhunk[]fileVviewed/filter filesCtrlBfile list⇥switch tabEscpull requests",
+    );
+    // What it doesn't use goes on up: Esc leaves the pull request.
+    fireEvent.keyDown(page, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
   it("lays the files out side by side when Settings says Split", async () => {
@@ -503,6 +536,8 @@ describe("your pull request's files (#537)", () => {
     );
     fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
     expect((await screen.findByRole("alert")).textContent).toContain("401 Unauthorized");
+    // Nothing to go through, so the foot offers no keys for it.
+    expect(document.querySelector(".kd-keys-bar-hints")?.textContent).toBe("⇥switch tabEscpull requests");
   });
 });
 
@@ -849,6 +884,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
       (window as unknown as { moonvane?: unknown }).moonvane = {
         pulls: {
           openFile,
+          viewed: () => Promise.resolve([]),
           onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
             fn(checkouts);
             return () => {};

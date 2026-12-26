@@ -40,6 +40,8 @@ raised on it, the tabs with their key, and the keys at the foot. The first drawi
 *Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
 boards, which are older.
 
+`F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
+
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.
