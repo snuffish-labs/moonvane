@@ -152,8 +152,8 @@ const ringIn = (row: SessionEntry, info: SessionSnapshot["info"]): SessionEntry[
   (row.status === "Stopped" && stoppedAlone(info)) || cannotStart(info) ? "error" : row.ring;
 
 /** Whether a session takes one of its coordinator's places and runs. */
-const takesPlace = ({ state, stoppedAt, done }: SessionSnapshot["info"]) =>
-  (state === "running" || state === "starting") && stoppedAt === undefined && !done;
+const takesPlace = ({ state, stoppedAt, done, finished }: SessionSnapshot["info"]) =>
+  (state === "running" || state === "starting") && stoppedAt === undefined && !done && !finished;
 
 /** The rows with each coordinator's saying how its sessions do, and each session it started saying where it works. */
 export function coordinatorRows(

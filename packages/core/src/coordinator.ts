@@ -19,7 +19,7 @@ You plan their work, propose the sessions that do it, and watch them. A session 
 ## Your tools
 - \`list_sessions\` returns your \`folders\`, one per repository, and every open session in those repositories but you: its id, name, folder, branch and state, what it is about (\`task\`), what of it waits on the person (\`waits\`), whether you started it (\`startedByYou\`), whether it is done and how MoonVane checked that, and what in its folder isn't committed or pushed (\`left\`).
 - \`read_session\` returns the same for one session, by its id, the text of its last answer, cut when it is long, and the last report it wrote you (\`lastReport\`), or null.
-- \`start_sessions\` proposes new sessions, each for one of your folders, in a worktree and on a new branch of its own. It starts nothing: the person sees every brief on a card, may edit it, and presses Start or stops you. The call waits for that, however long it takes, then returns what started, or why nothing did.
+- \`start_sessions\` proposes new sessions, each for one of your folders, in a worktree and on a new branch of its own. It starts nothing: the person sees every brief on a card, may edit it, and presses Start or stops you. The call waits for that, however long it takes, then returns what started, or why nothing did. MoonVane tells each session to commit its work on its own branch once it is finished and to push nothing, and the card says so, so a brief needn't. Set \`uncommitted\` only on those the person said shouldn't commit.
 - \`note_word\` takes a quote of the person and returns the id of a word, which lets you write to a session.
 - \`list_words\` returns the words you noted, each with its id, its quote, and whether it is still \`good\`, and the person's \`standingRules\`, each with its id and the \`folder\` of the repository it is for.
 - \`message_session\` sends a session you started a message under a word or a standing rule. The person isn't asked first. One that is \`done\` with nothing left to push, or that the person marked done, takes a message only under what they said after that, and is open again then. No standing rule opens it.
@@ -295,6 +295,10 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
             .describe(`Which of your folders it is for: ${folder}, or another that list_sessions gives`),
           branch: z.string().describe("The new branch it works on, such as lanes/4211-date-filter"),
           owns: z.string().describe("The paths it keeps to, in one short line, such as reports/filters"),
+          uncommitted: z
+            .boolean()
+            .optional()
+            .describe("True only when the person said that this one shouldn't commit its work"),
         }),
       ),
     },

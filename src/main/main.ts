@@ -1182,6 +1182,11 @@ const landings = new Landings({
     // The rows count what isn't pushed.
     void workLeft.look();
   },
+  committed: (id) => {
+    log.info(`committed what session ${id} had left, as you pressed Commit on its row`);
+    // With all of it committed the session can be done.
+    void workLeft.look();
+  },
 });
 /** What you told coordinators and the orders you set, each from its file; one that can't be read starts empty. */
 function loadCoordinators(): void {

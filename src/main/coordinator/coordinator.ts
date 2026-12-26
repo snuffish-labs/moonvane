@@ -269,9 +269,13 @@ function waitText(wait: Wait, limits: Limits): string {
 
 const YOU_OWN = "You own ";
 
-/** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
-const briefOf = ({ brief, owns }: ProposedSession) =>
-  `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. Report when you are done or stuck.`;
+/** What a session is told first: its brief, the paths to keep to, which nothing else holds it to, to commit and to report. */
+const briefOf = ({ brief, owns, uncommitted }: ProposedSession) => {
+  const commits = uncommitted
+    ? "Leave your work uncommitted"
+    : "Commit your work on this branch once it is finished, unless you were told not to above";
+  return `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. ${commits}, and push nothing. Report when you are done or stuck.`;
+};
 
 /** The brief in a session's stored conversation, without what MoonVane put under it; empty when it is no longer there. */
 export function briefIn(messages: readonly UIMessage[]): string {

@@ -179,6 +179,8 @@ export type SessionInfo = {
    * for them stands, though all else is done. Not kept across launches.
    */
   unheard?: readonly string[];
+  /** Its work is finished, and only files that aren't committed keep it from being done. */
+  finished?: true;
   /** It can only read (decision 0050), on every start; absent for any other session. */
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
@@ -495,7 +497,12 @@ export class Sessions {
   ) {}
 
   list(): SessionInfo[] {
-    return [...this.entries.values()].map((e) => ({ ...e.info }));
+    return [...this.entries.values()].map((e) => ({ ...e.info, ...(this.isHeldByFolder(e) && { finished: true }) }));
+  }
+
+  private isHeldByFolder({ claimed, again, turning, info }: Entry): boolean {
+    if (again.opening !== null || again.background || turning || info.done || info.asked) return false;
+    return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
   }
 
   /** Sends a control message to a running session's host; false when the session is absent or not running. */
@@ -966,6 +973,11 @@ export class Sessions {
   /** Whether Claude works in a session now: a turn of its runs. */
   working(id: string): boolean {
     return this.entry(id).turning;
+  }
+
+  /** Whether something works in a folder now: a turn of a session there, or what one started and still runs beside it. */
+  worksIn(cwd: string): boolean {
+    return [...this.entries.values()].some((e) => e.info.cwd === cwd && (e.turning || e.again.background));
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -1484,7 +1496,9 @@ export class Sessions {
   private onAgain(entry: Entry, msg: HostMsg): void {
     if (msg.type === "withdrawn") this.onWithdrawn(entry, msg.id);
     if (msg.type === "failed" && msg.gone) this.closeAgain(entry, entry.again.opening?.messages);
+    const before = isFinished(entry.again);
     entry.again = heardOf(entry.again, msg);
+    if (isFinished(entry.again) !== before) this.changed();
   }
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {

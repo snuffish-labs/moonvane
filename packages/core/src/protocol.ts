@@ -43,7 +43,15 @@ export type CompactCard = { id: string; kind: "compact" };
  * A session a coordinator proposes, for the repository of `folder`, one of the coordinator's. `owns` says in a line which
  * paths it should keep to: nothing enforces it.
  */
-export type ProposedSession = { name: string; brief: string; folder: string; branch: string; owns: string };
+export type ProposedSession = {
+  name: string;
+  brief: string;
+  folder: string;
+  branch: string;
+  owns: string;
+  /** The person said that it shouldn't commit; without it, it commits its work on its own branch. */
+  uncommitted?: boolean | undefined;
+};
 /**
  * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own, in `mode` and on `model`
  * (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
@@ -383,9 +391,9 @@ const isText = (v: unknown): v is string => typeof v === "string";
 
 function wantedSessionOf(v: unknown): ProposedSession | null {
   if (typeof v !== "object" || v === null) return null;
-  const { name, brief, folder, branch, owns } = v as Record<string, unknown>;
+  const { name, brief, folder, branch, owns, uncommitted } = v as Record<string, unknown>;
   const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
-  return ok ? { name, brief, folder, branch, owns } : null;
+  return ok ? { name, brief, folder, branch, owns, ...(uncommitted === true && { uncommitted }) } : null;
 }
 
 type Tool = CoordinateCall["tool"];

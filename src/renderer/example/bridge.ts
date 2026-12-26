@@ -309,6 +309,7 @@ export function installBridge(data: BridgeData): void {
       },
       move: refused,
       push: refused,
+      commit: refused,
     },
     notes: {
       on: (id, fn) => {

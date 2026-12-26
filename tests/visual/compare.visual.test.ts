@@ -56,6 +56,7 @@ import {
   takingBack,
   toldUnderWord,
   twoRepositories,
+  twoUncommitted,
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
@@ -1424,7 +1425,12 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
   ...{ "CO-back": REOPENED_AT },
-  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
+  ...{
+    "CO-done": clockAt(9, 11),
+    "CO-landing": clockAt(9, 11),
+    "CO-uncommitted": clockAt(9, 11),
+    "CO-landed": clockAt(9, 15),
+  },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -2105,6 +2111,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-uncommitted",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Push the 2 ready" }).waitFor();
+    },
+    data: twoUncommitted(),
   },
   {
     board: "CO-landed",

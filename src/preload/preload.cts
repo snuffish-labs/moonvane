@@ -128,6 +128,7 @@ const bridge: MoonVaneBridge = {
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
     push: (id, shown) => ipcRenderer.invoke("coordinator:push", { id, shown }),
+    commit: (id, session, files) => ipcRenderer.invoke("coordinator:commit", { id, session, files }),
   },
   notes: {
     on: (id, fn, onError) =>

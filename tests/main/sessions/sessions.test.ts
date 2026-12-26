@@ -974,6 +974,19 @@ describe("Sessions", () => {
         expect(settle()).not.toHaveProperty("doneAgain");
       });
 
+      it("says that only its files keep it from being done, once its work is finished", async () => {
+        const { child, say, settle } = await doneOnce(2);
+        expect(settle(2)).toMatchObject({ finished: true });
+        child.emit("message", { type: "background", running: true });
+        expect(settle(2)).not.toHaveProperty("finished");
+        child.emit("message", { type: "background", running: false });
+        say("work", "turn");
+        expect(settle(2)).not.toHaveProperty("finished");
+        say("idle");
+        expect(settle(2)).toMatchObject({ finished: true });
+        expect(settle()).not.toHaveProperty("finished");
+      });
+
       it("counts also when it was told to commit what held its mark back", async () => {
         const { say, settle } = await doneOnce(2);
         say("work", "turn", "idle");

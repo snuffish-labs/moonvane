@@ -626,6 +626,11 @@ export type MoonVaneBridge = {
      * rejects with why when nothing may be pushed.
      */
     push(id: string, shown: Shown): Promise<void>;
+    /**
+     * You pressed Commit on the row of `session`, which said that `files` aren't committed: commits them on its branch,
+     * and pushes nothing. Rejects with why it didn't.
+     */
+    commit(id: string, session: string, files: number): Promise<void>;
   };
   /** The notes on each of a coordinator's repositories, by its session's id, and what you write, reword and remove there. */
   notes: {

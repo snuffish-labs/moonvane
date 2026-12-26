@@ -148,6 +148,7 @@ function createHarness(
     ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
+    commit: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
@@ -1042,7 +1043,7 @@ describe("what coordinators decided", () => {
   it("pushes the order the page had, as the page's button asks", async () => {
     const h = createHarness();
     const shown = {
-      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, leaves: ["3"] },
       rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee", opens: false }],
     };
     await h.invoke("coordinator:push", { id: "1", shown });
@@ -1051,12 +1052,20 @@ describe("what coordinators decided", () => {
       undefined,
       { ...shown, to: 1 },
       { ...shown, pulls: 1 },
+      { ...shown, leaves: undefined },
       { ...shown, rows: [{ session: "2", branch: "lanes/a" }] },
     ])
       expect(() => h.invoke("coordinator:push", { id: "1", shown: not })).toThrow("takes the order the page had");
     expect(() => h.invoke("coordinator:push", { id: "1", shown: { ...shown, folder: null } })).toThrow(
       "folder must be a string",
     );
+  });
+
+  it("commits what a session has left, as its row's button asks", async () => {
+    const h = createHarness();
+    await h.invoke("coordinator:commit", { id: "1", session: "2", files: 3 });
+    expect(h.landings.commit).toHaveBeenCalledExactlyOnceWith("1", "2", 3);
+    expect(() => h.invoke("coordinator:commit", { id: "1", session: "2" })).toThrow("how many files");
   });
 });
 

@@ -1414,6 +1414,18 @@ export function allFourDone(): BridgeData {
   };
 }
 
+/** The same with work left in two of them that isn't committed (board CO-uncommitted). */
+export function twoUncommitted(): BridgeData {
+  const done = allFourDone();
+  const files: Record<string, number> = { "3": 3, "4": 7 };
+  return {
+    ...done,
+    sessions: done.sessions.map((s) =>
+      files[s.id] && s.workLeft ? { ...s, workLeft: { ...s.workLeft, files: files[s.id] ?? 0 } } : s,
+    ),
+  };
+}
+
 /** The same once you pressed Push in this order at 09:14 (board CO-landed). */
 export function allFourLanded(): BridgeData {
   const done = allFourDone();

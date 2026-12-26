@@ -300,14 +300,14 @@ describe("a proposal", () => {
     expect(c.forked.get("2")?.posted).toEqual([
       {
         type: "say",
-        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Report when you are done or stuck.",
+        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);
     expect(c.forked.get("3")?.posted).toEqual([
       {
         type: "say",
-        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Report when you are done or stuck.",
+        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);

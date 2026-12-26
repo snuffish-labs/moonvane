@@ -448,6 +448,12 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
+  `shown.leaves` names the sessions a press leaves out, since their work isn't committed or is built on such work.
+
+- `Landings.commit` commits what one session left, when the window asks over `coordinator:commit`. `commitAll`
+  (`landing-commit.ts`) first checks that the branch and the number of files are what the row had and that no merge
+  conflict is open, and runs no hooks. `SessionInfo.finished` tells the page that Claude's work is over and only files that
+  aren't committed keep the session from being done. Such a session holds no place in the queue (`openOf`).
 
 - `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
   which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)

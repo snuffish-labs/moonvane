@@ -102,13 +102,14 @@ export const COORDINATOR: FeatureGroup = {
     {
       id: "landing",
       name: "Landing",
-      does: "The order to push its sessions in, worked out from git, with why each stands where it does.",
+      does: "The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted.",
       wayIn: "The Landing tab over its conversation.",
-      keys: "J K move a session",
+      keys: "J K move a session, C commits",
       needs: "A coordinator.",
       shortcuts: [
         "Session: Open Landing, once all of a coordinator's sessions are done",
         "Session: Move the picked session down or up the order, on a coordinator's Landing",
+        "Session: Commit what a session left uncommitted, on a coordinator's Landing",
       ],
       place: "home",
     },
