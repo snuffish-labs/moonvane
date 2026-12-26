@@ -45,9 +45,11 @@ const bound = (press: string, keys: KeyMap): string[] =>
 const isKey = (want: string, chip: string | undefined) =>
   want.endsWith("1–9") ? /[1-9]$/.test(chip ?? "") && chip?.slice(0, -1) === want.slice(0, -3) : want === chip;
 
-/** Whether `where` is in sight, and in the sheet on top when there is one. */
+/** Whether `where` is in sight, and in the sheet on top when there is one. The leader's panel lists keys for what is under it. */
 function inSight(where: string): boolean {
-  const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((el) => el.checkVisibility()).at(-1);
+  const sheet = [...document.querySelectorAll('[role="dialog"]:not(.kd-leader)')]
+    .filter((el) => el.checkVisibility())
+    .at(-1);
   return [...document.querySelectorAll(where)].some(
     (el) => el.checkVisibility() && (!sheet || sheet.contains(el) || el.contains(sheet)),
   );
