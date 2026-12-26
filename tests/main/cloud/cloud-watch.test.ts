@@ -4,7 +4,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
+import { type CloudSession, FolderGone, type Seen } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   CLOUD_WATCH_MS,
   CloudWatch,
@@ -373,6 +373,15 @@ describe("readDiff", () => {
 });
 
 describe("readOrigin", () => {
+  it("says that the folder is gone, apart from a GitHub that can't be read (plan CF14)", async () => {
+    const { work, session } = repositories();
+    rmSync(work, { recursive: true });
+    const readPull = vi.fn();
+    const read = readOrigin({ ...session, pull: null } as CloudSession, readPull, readPull);
+    await expect(read).rejects.toThrow(FolderGone);
+    await expect(read).rejects.toThrow(`${work} isn't there`);
+  });
+
   it("has no pull request before the branch is pushed", async () => {
     const { cloud, session } = repositories();
     const row = {

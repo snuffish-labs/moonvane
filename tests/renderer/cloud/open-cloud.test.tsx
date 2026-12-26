@@ -94,11 +94,53 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpenPull={vi.fn()}
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
+        onFind={vi.fn()}
       />,
     );
     await act(async () => undefined);
     expect(screen.getByText(/rate limited/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Error invoking remote method");
+  });
+
+  it("offers to find a folder that is gone, and lists the branch from where it is then (plan CF14)", async () => {
+    const work = vi.fn(
+      async (): Promise<CloudWork> => ({ files: [], commits: [{ sha: "abc1234", subject: "Quote" }] }),
+    );
+    work.mockRejectedValueOnce(new Error("spawn git ENOENT"));
+    const folder = vi.fn(async () => undefined);
+    const check = vi.fn(async () => undefined);
+    vi.stubGlobal("moonvane", { cloud: { work, findFolder: folder, check } });
+    const onError = vi.fn();
+    const shown = (session: CloudRow) => (
+      <OpenCloud
+        session={session}
+        now={2_000}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        onHome={vi.fn(async () => undefined)}
+        asked={null}
+        keys={true}
+        onNotNow={vi.fn()}
+        onShowLocal={null}
+        onError={onError}
+      />
+    );
+    const { rerender } = render(shown({ ...row, failed: "/Users/me/work/shop-web isn't there", gone: true }));
+    await act(async () => undefined);
+    const band = screen.getByRole("heading", { name: "MoonVane can’t find ~/work/shop-web." }).parentElement;
+    expect(band?.textContent).toMatch(/It was moved, renamed or deleted\. This row shows what GitHub had at \d/);
+    // The band says it all: the branch's files can't be listed for the same reason.
+    expect(document.querySelectorAll(".kd-ended-error")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(check).toHaveBeenCalledOnce();
+    folder.mockRejectedValueOnce(new Error("Error invoking remote method 'cloud:folder': Error: Another repository"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Find the folder…" })));
+    expect(folder).toHaveBeenCalledExactlyOnceWith("cl-1");
+    expect(onError).toHaveBeenCalledExactlyOnceWith("Another repository");
+
+    rerender(shown({ ...row, folder: "/Users/me/code/shop-web" }));
+    expect(await screen.findByText("Quote")).toBeTruthy();
+    expect(document.querySelector(".kd-ended-error")).toBeNull();
   });
 
   it("keeps what it asks in view once the lists over it are read", async () => {
@@ -122,6 +164,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpenPull={vi.fn()}
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
+        onFind={vi.fn()}
       />,
     );
     scrolled.mockClear();
@@ -151,6 +194,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpenPull={vi.fn()}
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
+        onFind={vi.fn()}
       />
     );
     const { rerender } = render(view(text));

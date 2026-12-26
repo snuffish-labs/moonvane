@@ -1,11 +1,12 @@
 // What origin, on GitHub or Azure DevOps, has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
 // has, on a timer while a cloud session has a row. No Electron import, so tests read a real remote in a temp folder.
 
+import { existsSync } from "node:fs";
 import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { repositoryIn } from "../sessions/repository.js";
 import { type PullRead, pageInCommits, readPull, saidInCommit } from "./cloud-pull.js";
-import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
+import { type CloudSession, FolderGone, type Pushed, type Seen } from "./cloud-sessions.js";
 
 /** How long after one look at GitHub the next starts. */
 export const CLOUD_WATCH_MS = 60_000;
@@ -224,6 +225,7 @@ export async function readOrigin(
   onAzure: ReadPull,
   onGitHub: ReadPull = readPull,
 ): Promise<Seen> {
+  if (!existsSync(session.folder)) throw new FolderGone(session.folder);
   const gitHub = cloudHost(session.repository) === "GitHub";
   const pushed = await readPushed(session);
   if (pushed) return { pushed, pull: await (gitHub ? onGitHub : onAzure)(session) };

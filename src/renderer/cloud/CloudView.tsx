@@ -23,7 +23,7 @@ import { cloudHeadline } from "./headline.js";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
-import { counted } from "../window/sessions.js";
+import { counted, shortPath } from "../window/sessions.js";
 import "./cloud.css";
 import { HomeAsks, RemoveAsks } from "./CloudAsks.js";
 
@@ -52,6 +52,8 @@ type CloudViewProps = {
   onRemove: (sure: boolean) => void;
   /** Reads GitHub again now. */
   onCheck: () => void;
+  /** Asks where the session's folder is now, when it is gone. */
+  onFind: () => void;
   /** The bridge's `moonvane.cloud.work`: what the session's branch holds. */
   readWork: (id: string) => Promise<CloudWork | null>;
   /** Opens the session's pull request in the browser. */
@@ -77,17 +79,17 @@ type CloudViewProps = {
 const SHOWN = 8;
 
 /**
- * What the session's branch holds, read again when it has a new commit: null until it is read and where there is
+ * What the session's branch holds, read again when it has a new commit or its folder was found: null until it is read and where there is
  * nothing to list, and why when the read failed.
  */
 function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: string } | null {
   const [read, setRead] = useState<{ of: string; work: CloudWork | { failed: string } | null } | null>(null);
   const { id } = session;
-  const sha = session.pushed?.sha;
+  // From another folder it is another read: the one before failed when that folder was gone.
+  const of = session.pushed && `${id} ${session.pushed.sha} ${session.folder}`;
   useEffect(() => {
-    if (!sha) return;
+    if (!of) return;
     let current = true;
-    const of = `${id} ${sha}`;
     readWork(id).then(
       (work) => current && setRead({ of, work }),
       (err: unknown) => current && setRead({ of, work: { failed: errorText(err) } }),
@@ -95,8 +97,8 @@ function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: s
     return () => {
       current = false;
     };
-  }, [readWork, id, sha]);
-  return read?.of === `${id} ${sha}` ? read.work : null;
+  }, [readWork, id, of]);
+  return read && read.of === of ? read.work : null;
 }
 
 /** The files and commits of the branch (board CL-open), as the receipt of a turn lists what it changed. */
@@ -196,6 +198,27 @@ function NotRead({ why, host, onCheck }: { why: string; host: string; onCheck: (
   );
 }
 
+/** The folder the branch is read from isn't there (board CL-moved). */
+function FolderNotFound({ session, now, onFind, onCheck }: CloudViewProps) {
+  const at = session.readAt === null ? "when MoonVane last read it" : `at ${clockTime(session.readAt, now)}`;
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t find {shortPath(session.folder)}.</h4>
+      <p>
+        It was moved, renamed or deleted. This row shows what {cloudHost(session.repository)} had {at}.
+      </p>
+      <div className="kd-ended-actions">
+        <Button variant="primary" onClick={onFind}>
+          Find the folder…
+        </Button>
+        <Button variant="secondary" onClick={onCheck}>
+          Check again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 const UNREAD_NEXT = {
   missing: " Install GitHub’s CLI and sign in with gh auth login.",
   "signed-out": " Sign in with gh auth login.",
@@ -234,8 +257,10 @@ function PullNotRead({
 }
 
 /** The band over what was last read: the branch that couldn't be read, else the pull request that couldn't. */
-function bandOf({ session, onCheck }: CloudViewProps) {
+function bandOf(props: CloudViewProps) {
+  const { session, onCheck } = props;
   const host = cloudHost(session.repository);
+  if (session.gone) return <FolderNotFound {...props} />;
   if (session.failed !== null) return <NotRead why={session.failed} host={host} onCheck={onCheck} />;
   if (!session.unread) return null;
   const said = cloudSaid(session) !== null || cloudEnded(session) !== null;
@@ -368,7 +393,8 @@ function OnHost(props: CloudViewProps) {
         )}
         <p className="kd-under-caption">{from}</p>
         {band}
-        <WorkRead work={work} />
+        {/* A list that fails for want of the folder is in the band already. */}
+        {!(session.gone && work && "failed" in work) && <WorkRead work={work} />}
         {/* Done is its last word, and a merge or a close ends it, so whether it works now is no question. */}
         {readAt !== null && !over && (
           <p className="kd-under-caption">
