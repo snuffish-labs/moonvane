@@ -72,6 +72,7 @@ export const THE_APP: FeatureGroup = {
       keys: "{leader} T",
       shortcuts: ["Space: Light or dark"],
       settings: ["theme"],
+      commands: ["theme"],
       line: ["theme"],
       place: "settings:appearance",
       demonstration: {
@@ -422,6 +423,7 @@ export const THE_APP: FeatureGroup = {
       wayIn: "Help › Send feedback….",
       keys: "⇧⌘F · {leader} F",
       shortcuts: ["Space: Send feedback"],
+      commands: ["feedback"],
       line: ["send-feedback"],
       place: "session",
       demonstration: {
@@ -476,6 +478,7 @@ export const THE_APP: FeatureGroup = {
       keys: "⌘+ · ⌘−",
       shortcuts: ["Everywhere: Zoom the whole app in or out"],
       commands: ["zoom-in", "zoom-out", "zoom-reset"],
+      line: ["zoom-in", "zoom-out", "zoom-reset"],
       place: "settings:appearance",
       noDemonstration: "It makes the whole window larger or smaller, and an example is only a part of that window.",
     },
