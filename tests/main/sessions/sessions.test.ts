@@ -1568,12 +1568,12 @@ describe("Sessions", () => {
     const started = sessions.start("/work", null);
     last().ready();
     await started;
-    const clashes = [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }];
+    const clashes = [{ session: "2", files: ["needs-you.ts", "sidebar.ts"], parted: "1a2b3c" }];
     sessions.noteWouldConflict("1", clashes);
     expect(sessions.list()[0]?.wouldConflict).toEqual(clashes);
     // The same again tells no window.
     const told = lists.length;
-    sessions.noteWouldConflict("1", [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }]);
+    sessions.noteWouldConflict("1", [{ session: "2", files: ["needs-you.ts", "sidebar.ts"], parted: "1a2b3c" }]);
     expect(lists).toHaveLength(told);
     sessions.noteWouldConflict("1", undefined);
     expect(sessions.list()[0]).not.toHaveProperty("wouldConflict");

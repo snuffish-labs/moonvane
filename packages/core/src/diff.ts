@@ -229,19 +229,23 @@ async function headOf(cwd: string): Promise<string | undefined> {
 /**
  * The files that would conflict if a folder of a repository, kept as a tree by `snapshot`, were merged with another
  * folder of it or with a commit: each tree stands on its folder's `HEAD`, and the merge starts where the two sides
- * parted. None when they would merge, and none for two branches with no history in common, which nobody merges. Git
- * works it out in the object store (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or working file
- * changes.
+ * parted, the commit `parted` names. Null when they would merge, and for two branches with no history in common, which
+ * nobody merges. Git works it out in the object store (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or
+ * working file changes.
  */
-export async function mergeConflicts(a: Folder, b: Folder | { commit: string }): Promise<string[]> {
+export async function mergeConflicts(
+  a: Folder,
+  b: Folder | { commit: string },
+): Promise<{ files: string[]; parted: string } | null> {
   const ours = await headOf(a.cwd);
   const theirs = "commit" in b ? b.commit : await headOf(b.cwd);
-  if (!ours || !theirs) return [];
+  if (!ours || !theirs) return null;
   const parted = await answer(a.cwd, ["merge-base", ours, theirs]);
-  if (!parted.ok) return [];
+  if (!parted.ok) return null;
   const base = parted.out.trim();
   const other = "commit" in b ? b.commit : await onBase(a.cwd, b.tree, base);
-  return (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
+  const files = (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
+  return files.length === 0 ? null : { files, parted: base };
 }
 
 /** A commit of `tree` on `parents`, which no ref names: merge-tree takes commits. */

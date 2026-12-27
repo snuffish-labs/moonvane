@@ -977,7 +977,14 @@ describe("a session row's right-click menu", () => {
   });
 
   it("opens Review on the file from a row's conflict line, shown or not, and keeps a group's lines as words", () => {
-    const clash = (id: string, name: string) => ({ id, name, file: "needs-you.ts", path: "src/needs-you.ts", more: 0 });
+    const clash = (id: string, name: string) => ({
+      id,
+      name,
+      file: "needs-you.ts",
+      path: "src/needs-you.ts",
+      more: 0,
+      parted: "1a",
+    });
     const rows = oneRowEach([
       { ...entry("a", "kladler"), clashes: [clash("b", "dotfiles")] },
       { ...entry("b", "dotfiles"), clashes: [clash("a", "kladler")] },
@@ -990,7 +997,7 @@ describe("a session row's right-click menu", () => {
     expect(line.closest(".kd-workspace")).toBe(rowOf("dotfiles").closest(".kd-workspace"));
     expect(rowOf("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
     fireEvent.click(line);
-    expect(actions.reviewFile).toHaveBeenCalledExactlyOnceWith("b", "src/needs-you.ts");
+    expect(actions.reviewClash).toHaveBeenCalledExactlyOnceWith("b", clash("a", "kladler"));
     expect(onPick).not.toHaveBeenCalled();
   });
 
@@ -2329,17 +2336,17 @@ describe("a session row's status", () => {
   });
 
   it("says a row's conflicts with the other row's name and the first file's own name, once for a plan's phases", () => {
-    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("1", "phase one"), entry("2", "phase two")] };
+    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("2", "phase two"), entry("1", "phase one")] };
     const rows = [entry("a", "kladler"), plan, entry("b", "dotfiles")];
     const files = ["src/renderer/needs-you/needs-you.ts", "README.md", "src/a.ts"];
     const found = new Map([
       // Every phase of the plan shares its folder, and one session was archived since git compared them.
-      ["a", ["1", "2", "3", "9"].map((session) => ({ session, files }))],
-      ["3", [{ session: "a", files: ["README.md"] }]],
+      ["a", ["1", "2", "3", "9"].map((session) => ({ session, files, parted: "1a" }))],
+      ["3", [{ session: "a", files: ["README.md"], parted: "2b" }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes)).toEqual([
-      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2 }],
-      [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0 }],
+      [{ id: "1", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2, parted: "1a" }],
+      [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0, parted: "2b" }],
       undefined,
     ]);
   });
@@ -2350,11 +2357,11 @@ describe("a session row's status", () => {
       [
         "a",
         [
-          { session: "b", files: ["src/a.ts"] },
-          { branch: "main", pull: 214, files: ["docs/README.md", "src/a.ts"] },
+          { session: "b", files: ["src/a.ts"], parted: "1a" },
+          { branch: "main", pull: 214, files: ["docs/README.md", "src/a.ts"], parted: "2b" },
         ],
       ],
-      ["b", [{ branch: "release/2", files: ["src/a.ts"] }]],
+      ["b", [{ branch: "release/2", files: ["src/a.ts"], parted: "1a" }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes?.map((c) => `${c.name} · ${c.file} +${c.more}`))).toEqual([
       ["dotfiles · a.ts +0", "main since PR 214 · README.md +1"],

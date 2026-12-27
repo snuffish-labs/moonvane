@@ -35,7 +35,10 @@ afterAll(async () => {
 
 function data(): BridgeData {
   const plain = railData(3);
-  const [likely, onMain] = [["release/2.4"], { branch: "main", pull: 214, files: ["src/refund.ts"] }];
+  const [likely, onMain] = [
+    ["release/2.4"],
+    { branch: "main", pull: 214, files: ["src/refund.ts"], parted: "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81" },
+  ];
   const rows = [
     ["Backport the refund fix", "shop-web-2.4", "release/2.4", 4],
     ["Round refunds in 2.4", "round-refunds", "fix/round-refunds", 13],

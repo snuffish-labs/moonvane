@@ -1,6 +1,6 @@
 # 0068. Sessions are told apart, not told: a merge forecast on their rows
 
-- **Status:** Accepted; which pull request is named superseded by [2059](2059-the-pull-request-a-conflict-came-with.md), and work that never lands on the default branch by [2101](2101-you-say-where-a-branch-lands.md)
+- **Status:** Accepted; which pull request is named superseded by [2059](2059-the-pull-request-a-conflict-came-with.md), work that never lands on the default branch by [2101](2101-you-say-where-a-branch-lands.md), and the scope the line opens by [2105](2105-review-since-they-parted.md)
 - **Date:** 2026-12-23
 
 ## Context

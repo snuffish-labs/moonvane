@@ -102,7 +102,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Review | What Claude changed in the folder, read like a pull request. | Review in the title bar of a session, or Review this turn on an approval. | ⇧⌘R · Space R | A git repository. |
-| What to compare | This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed. | The scope picker on top of Review. | | |
+| What to compare | This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed, and Since they parted while the work would conflict. | The scope picker on top of Review. | | |
 | Diff since I looked | Opens Review on only what changed since you last had the session in front of you. | Diff since I looked, under the shown session's row. | D on a row that counts changes | |
 | File tree with a filter | Find a file by a part of its name, fold folders, and hide the files you have viewed. | Left of the diffs in Review. | ⌘P filter · ↑ ↓ ← → | |
 | Mark a file viewed | A file or a whole folder folds once you have read it, and gets a dot when Claude changes it after that. | Viewed on a file's head, or the ring before its name. | V | |

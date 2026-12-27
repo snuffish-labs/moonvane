@@ -119,6 +119,7 @@ function keepsRows({ workspaces = [] }: BridgeData) {
 
 const start = (data: BridgeData): Start => ({ data, answers: keepsRows(data) });
 const FILES = ["src/cart/total.ts"];
+const PARTED = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
 
 export const starts: Record<string, () => Start> = {
   "three sessions": () => start(three()),
@@ -142,16 +143,24 @@ export const starts: Record<string, () => Start> = {
   "two sessions on one file": () =>
     start({
       ...three([
-        { branch: { name: "refund-emails", pushed: false }, wouldConflict: [{ session: "3", files: FILES }] },
+        {
+          branch: { name: "refund-emails", pushed: false },
+          wouldConflict: [{ session: "3", files: FILES, parted: PARTED }],
+        },
         {},
-        { branch: { name: "cart-totals", pushed: false }, wouldConflict: [{ session: "1", files: FILES }] },
+        {
+          branch: { name: "cart-totals", pushed: false },
+          wouldConflict: [{ session: "1", files: FILES, parted: PARTED }],
+        },
       ]),
       diffs: [total],
     }),
   "a fix for a release": () => {
     const landsOn = { branch: "refund-emails", main: "main", to: "main", likely: ["release/2.4"] };
     const row: Partial<SessionInfo> = { branch: { name: "refund-emails", pushed: false } };
-    const data = three([{ ...row, landsOn, wouldConflict: [{ branch: "main", pull: 214, files: FILES }] }]);
+    const data = three([
+      { ...row, landsOn, wouldConflict: [{ branch: "main", pull: 214, files: FILES, parted: PARTED }] },
+    ]);
     return {
       data,
       answers: (bridge) => {

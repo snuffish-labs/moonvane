@@ -337,9 +337,9 @@ export const SIDEBAR: FeatureGroup = {
             shows: "Would conflict with Cart totals · total.ts",
           },
           {
-            says: "Press the line to see the file in Review.",
+            says: "Press the line to see the file in Review, in what this session changed since the two parted.",
             does: [{ click: "Would conflict with Cart totals" }],
-            shows: { picked: "Branch vs main" },
+            shows: { picked: "Since they parted" },
           },
         ],
       },

@@ -2434,7 +2434,7 @@ function App({ views }: { views: SessionViews }) {
     },
     rename,
     diffSince: (id) => go(reviewOf(id, "looked")),
-    reviewFile: (id, path) => go(reviewOf(id, { path, branch: true })),
+    reviewClash: (id, clash) => go(reviewOf(id, { path: clash.path, clash: clash.id })),
     markDone: (id) => {
       const info = infoOf(id);
       if (info) markDone(info, setNotice);
@@ -2853,6 +2853,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              clashes={entries.find((e) => [e, ...(e.earlierPhases ?? [])].some((p) => p.id === kept.info.id))?.clashes}
               onZen={setReviewZen}
               onChat={() => answerInChat(kept.info.id)}
             />

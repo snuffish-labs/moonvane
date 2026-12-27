@@ -468,6 +468,12 @@ describe("main-sessions pure validation helpers", () => {
 
     expect(parseReviewScope("session")).toBe("session");
     expect(() => parseReviewScope("everything")).toThrow(/review request/);
+    expect(parseReviewScope({ parted: "a".repeat(40) })).toEqual({ parted: "a".repeat(40) });
+    for (const parted of ["main", "--output=x", "a".repeat(39), 1]) {
+      expect(() => parseReviewScope({ parted })).toThrow(/review request/);
+    }
+    // The commit says where they parted.
+    expect(() => parseReviewScope("parted")).toThrow(/review request/);
 
     expect(parseReviewOpenArg("1", "src/a.ts", 12)).toEqual({ sessionId: "1", path: "src/a.ts", line: 12 });
     expect(parseReviewOpenArg("1", "src/a.ts", null)).toEqual({ sessionId: "1", path: "src/a.ts", line: null });

@@ -37,8 +37,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn or a branch moves, on the folders as they are, committed or not. The sessions
-  aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see what that session's branch did to the
-  file, in Review. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
+  aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see the
+  file in Review, among all that session's side changed since the two parted. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
   README.md". That is `main` as you last fetched it, since MoonVane doesn't fetch on its own.
 - Work that doesn't go into `main`, such as a fix for a release, is compared with another branch once you say so:
   right-click the row, then **Lands on**. Pick a branch, **Another branch…** for all of them, or **It isn’t merged

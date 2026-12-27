@@ -740,8 +740,8 @@ list.
 the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
-the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
-list for both rows, without the files Review calls generated
+the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session, the files and that merge
+base on the list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
 its work lands on as last fetched (`landsOn`: the one you chose for its branch, else the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
 its `HEAD` already holds that commit; the row then gets the branch and, when the commit there from which the first file
@@ -1173,6 +1173,7 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Since my review | The folder as Review last read it before your last Approve or Request changes, so what Claude changed while you read still shows |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
+| Since they parted | The merge base the forecast gave the row's Would conflict line (*Would conflict*, above), which the page asks with; the whole repository |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
 
 The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
@@ -1180,7 +1181,7 @@ core's `workSince` merges main's new commits into the snapshot in git's object s
 commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
 
 What Review shows stands still: every 5 s while it is on screen, `Reviews.newer` counts the files that have changed since
-the last read, and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
+the last read (of the whole repository in the two scopes that show it whole), and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
 (`src/main/sessions/editors.ts`) says who edited each file, from the edit calls that succeeded in the sessions'
 transcripts and their subagents' since the scope began; nobody's name is on what a command changed. The row's count leaves
 out the files only others edited.

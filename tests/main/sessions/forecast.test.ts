@@ -5,6 +5,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Forecasts } from "../../../src/main/sessions/forecast.js";
 import { LandsOnFile } from "../../../src/main/sessions/lands-on.js";
+import { Reviews } from "../../../src/main/sessions/review.js";
 import type { LandsOn, SessionInfo, WouldConflict } from "../../../src/main/sessions/sessions.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -36,23 +37,33 @@ function repo(...worktrees: string[]): string[] {
   return [main, ...worktrees.map((name) => join(root, name))];
 }
 
+/** What a row was told, without where the two parted, which `parted` keeps. */
+type Told = { files: string[]; session?: string; branch?: string; pull?: number };
+
 /** Sessions by id in their folders, and what their rows were last told. */
 function setup(folders: Record<string, string>, more: Record<string, Partial<SessionInfo>> = {}) {
   let sessions = Object.entries(folders).map(
     ([id, cwd]): SessionInfo => ({ id, cwd, state: "running", startedAt: 0, ...more[id] }),
   );
-  const rows = new Map<string, WouldConflict[]>();
+  const rows = new Map<string, Told[]>();
+  /** Where each session parted from what it would conflict with, line by line. */
+  const parted = new Map<string, string[]>();
   const failed = vi.fn();
   const chosen = new LandsOnFile(join(root, "lands-on.json"));
   chosen.load();
   let told = 0;
   /** What each session would conflict with, each time a forecast was over. */
-  const found: Record<string, WouldConflict[]>[] = [];
+  const found: Record<string, Told[]>[] = [];
   const forecasts = new Forecasts({
     sessions: () => sessions,
     note: (id, clashes) => {
       if (id === "1") told += 1;
-      if (clashes) rows.set(id, clashes);
+      parted.set(
+        id,
+        (clashes ?? []).map((c) => c.parted),
+      );
+      const line = clashes?.map(({ parted: _, ...rest }: WouldConflict): Told => rest);
+      if (line) rows.set(id, line);
       else rows.delete(id);
     },
     chosen,
@@ -70,7 +81,7 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
   });
   forecasts.track(sessions);
   // Each forecast is some thirty runs of git, which takes a while beside the rest of the suite.
-  const said = (expected: Record<string, WouldConflict[]>) =>
+  const said = (expected: Record<string, Told[]>) =>
     vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 4000 });
   /** Resolves once `times` forecasts have ended, since each one tells every row, also of no conflict. */
   const compared = (times: number) => vi.waitFor(() => expect(told).toBe(times), { timeout: 4000 });
@@ -91,7 +102,7 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
   /** Where each session's branch lands, for those with something to choose. */
   const lands = (): Record<string, LandsOn> =>
     Object.fromEntries(sessions.flatMap((s) => (s.landsOn ? [[s.id, s.landsOn]] : [])));
-  return { forecasts, failed, found, said, compared, archive, change, start, lands };
+  return { forecasts, failed, found, parted, said, compared, archive, change, start, lands };
 }
 
 describe("which sessions' work would conflict", () => {
@@ -129,6 +140,34 @@ describe("which sessions' work would conflict", () => {
     await vi.waitFor(() => expect(found).toEqual([both]), { timeout: 4000 });
     forecasts.turnEnded("2");
     await vi.waitFor(() => expect(found).toEqual([both, both]), { timeout: 4000 });
+  });
+
+  it("says where the two parted, from which Review holds the file, also when the branch's own changes lack it", async () => {
+    const [main, a] = repo("a") as [string, string];
+    const start = git(main, "rev-parse", "HEAD").trim();
+    // One session committed on main itself. The other works in a folder below the top, and changed the file outside it.
+    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\n");
+    git(main, "commit", "-q", "-am", "On main itself");
+    const below = join(a, "app");
+    mkdirSync(below);
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    const { said, parted } = setup({ "1": main, "2": below });
+    await said({
+      "1": [{ session: "2", files: ["needs-you.ts"] }],
+      "2": [
+        { session: "1", files: ["needs-you.ts"] },
+        { branch: "main", files: ["needs-you.ts"] },
+      ],
+    });
+    expect(Object.fromEntries(parted)).toEqual({ "1": [start], "2": [start, start] });
+    const reviews = new Reviews();
+    await Promise.all([reviews.track("1", main), reviews.track("2", below)]);
+    const paths = async (id: string, scope: Parameters<Reviews["diff"]>[1]) =>
+      (await reviews.diff(id, scope)).map((f) => f.path);
+    for (const id of ["1", "2"]) {
+      expect(await paths(id, "branch")).toEqual([]);
+      expect(await paths(id, { parted: start })).toEqual(["needs-you.ts"]);
+    }
   });
 
   it("marks no session while only one has changed a line", async () => {
