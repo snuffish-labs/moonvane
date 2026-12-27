@@ -41,8 +41,20 @@ session's name at the top opens; answer there what Claude waits on, and **Pull r
 left it.
 
 **Files**, beside **Comments**, shows what the pull request changes, with the file list, the viewed marks,
-**Unified** and **Split** and the keys of [a session's review](review-changes.md#read-the-files). It opens on Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the two tabs. To change code,
+**Unified** and **Split** and the keys of [a session's review](review-changes.md#read-the-files). It opens on Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the tabs. To change code,
 fix it in a session.
+
+## See what stops the merge
+
+**Checks** lists every branch policy on the pull request, what stops the merge first. Each says whether it must pass and
+where it stands, and one on votes says whose are missing. Press J or K for the next or previous one.
+
+A build that failed says why, as Claude read it, with the end of its log. Press **Fix in a session** (↵) to send both to
+the pull request's session, which fixes the cause on your branch and commits it. Nothing is pushed until
+[you push it](#push-the-fixes). **Open the log** opens it in Azure DevOps.
+
+MoonVane reads a failed build when you asked for it and it ended in the last 14 days. Another failed build shows only its
+name and state. Where Settings has Claude read no code, there is no **Fix in a session**.
 
 ## Go through the comments
 
