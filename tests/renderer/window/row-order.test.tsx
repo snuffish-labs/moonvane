@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
@@ -19,8 +19,15 @@ const entry = (id: string, activeAt: number): SessionEntry => ({
   activeAt,
 });
 
-function List({ rows, dragged = false }: { rows: readonly WorkspaceEntry[]; dragged?: boolean }) {
-  const order = useRowOrder(rows, dragged);
+interface ListProps {
+  rows: readonly WorkspaceEntry[];
+  /** Whether a session is dragged, as a slide-out's member is, or which workspace, by its row. */
+  dragged?: boolean;
+  row?: string | null;
+  place?: (ids: string[]) => Promise<boolean>;
+}
+function List({ rows, dragged = false, row = null, place = async () => true }: ListProps) {
+  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place);
   return (
     <>
       <SortMenu sort={order.sort} onSort={order.onSort} />
@@ -32,7 +39,7 @@ function List({ rows, dragged = false }: { rows: readonly WorkspaceEntry[]; drag
       </button>
       <div data-testid="list" {...order.hold}>
         {order.rows.map((r) => (
-          <button type="button" key={r.id}>
+          <button type="button" key={r.id} data-row={r.id}>
             {r.focus.id}
           </button>
         ))}
@@ -75,7 +82,7 @@ describe("the workspaces' order", () => {
     localStorage.setItem("moonvane.workspaceSort", "recent");
     const id = counter();
     const two = sync([], ["a", "b", "c"], id);
-    const group = move(two, "c", { row: two[0]?.id ?? "" }, id);
+    const group = move(two, "c", { pane: two[0]?.root.id ?? "", zone: "centre" }, id);
     render(<List rows={workspaceRows(group, [entry("a", 1), entry("b", 2), entry("c", 3)])} />);
     expect(shown()).toBe("c b");
   });
@@ -211,6 +218,146 @@ describe("the workspaces' order", () => {
   });
 });
 
+/** A list that notes the order of every render, so a test sees one that is drawn only for a moment. */
+function Watched({ row, drawn }: { row: string | null; drawn: string[] }) {
+  const order = useRowOrder(before, { on: row !== null, row }, async () => true);
+  drawn.push(order.rows.map((r) => r.focus.id).join(" "));
+  return (
+    <div data-testid="list" {...order.hold}>
+      {order.rows.map((r) => (
+        <p key={r.id} data-row={r.id} />
+      ))}
+    </div>
+  );
+}
+
+describe("dragging a workspace up or down", () => {
+  const HIGH = 40;
+  /** The pointer over the list, `y` down it; each row is 40 high, in the order the rows are in now. */
+  function at(type: "dragOver" | "drop", y: number) {
+    const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return new DOMRect(0, [...list().children].indexOf(this) * HIGH, 200, HIGH);
+    });
+    const e = createEvent[type](list(), { dataTransfer: { dropEffect: "" } });
+    Object.defineProperty(e, "clientY", { value: y });
+    const passed = fireEvent(list(), e);
+    boxes.mockRestore();
+    return !passed;
+  }
+  const waits = (e: SessionEntry): SessionEntry => ({ ...e, ring: "waiting" });
+
+  it("makes room where the row would land, and puts it back when the pointer leaves", () => {
+    const place = vi.fn(async () => true);
+    render(<List rows={before} row="wa" place={place} />);
+    expect(at("dragOver", 70)).toBe(true);
+    expect(shown()).toBe("b a c");
+    // The gap is under the pointer now, so it stays.
+    at("dragOver", 70);
+    expect(shown()).toBe("b a c");
+    at("dragOver", 115);
+    expect(shown()).toBe("b c a");
+    fireEvent.dragLeave(list());
+    expect(shown()).toBe("a b c");
+    expect(place).not.toHaveBeenCalled();
+  });
+
+  it("asks main for the new order on a drop, and shows it meanwhile", async () => {
+    let done = (_: boolean) => undefined as void;
+    const place = vi.fn(() => new Promise<boolean>((resolve) => (done = resolve)));
+    const { rerender } = render(<List rows={before} row="wa" place={place} />);
+    at("dragOver", 115);
+    at("drop", 115);
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wb", "wc", "wa"]);
+    rerender(<List rows={before} place={place} />);
+    expect(shown()).toBe("b c a");
+    const [a, b, c] = before as [WorkspaceEntry, WorkspaceEntry, WorkspaceEntry];
+    rerender(<List rows={[b, c, a]} place={place} />);
+    await act(async () => done(true));
+    expect(shown()).toBe("b c a");
+  });
+
+  it("goes back when main couldn't, or when the drag ends without a drop", async () => {
+    const place = vi.fn(async () => false);
+    const { rerender } = render(<List rows={before} row="wa" place={place} />);
+    at("dragOver", 115);
+    await act(async () => void at("drop", 115));
+    rerender(<List rows={before} place={place} />);
+    expect(shown()).toBe("a b c");
+    rerender(<List rows={before} row="wa" place={place} />);
+    at("dragOver", 115);
+    rerender(<List rows={before} place={place} />);
+    expect(shown()).toBe("a b c");
+    expect(place).toHaveBeenCalledTimes(1);
+  });
+
+  it("never draws the gap's order once the drag has ended", () => {
+    const drawn: string[] = [];
+    const { rerender } = render(<Watched row="wa" drawn={drawn} />);
+    at("dragOver", 115);
+    expect(drawn.at(-1)).toBe("b c a");
+    drawn.length = 0;
+    rerender(<Watched row={null} drawn={drawn} />);
+    expect(new Set(drawn)).toEqual(new Set(["a b c"]));
+  });
+
+  it("asks nothing when the row is let go where it was", () => {
+    const place = vi.fn(async () => true);
+    render(<List rows={before} row="wa" place={place} />);
+    at("dragOver", 10);
+    at("drop", 10);
+    expect(place).not.toHaveBeenCalled();
+  });
+
+  it("starts your order from the one you see when the rows were sorted by recent activity", async () => {
+    localStorage.setItem("moonvane.workspaceSort", "recent");
+    const place = vi.fn(async () => true);
+    const { rerender } = render(<List rows={before} row="wa" place={place} />);
+    expect(shown()).toBe("b c a");
+    at("dragOver", 10);
+    await act(async () => void at("drop", 10));
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wa", "wb", "wc"]);
+    expect(localStorage.getItem("moonvane.workspaceSort")).toBe("own");
+    rerender(<List rows={before} place={place} />);
+    expect(shown()).toBe("a b c");
+  });
+
+  it("moves a row among those of its kind: the pinned, those that need you, the rest", async () => {
+    const [a, b, c, d] = oneRowEach([entry("a", 1), waits(entry("b", 1)), entry("c", 1), entry("d", 1)]) as [
+      WorkspaceEntry,
+      WorkspaceEntry,
+      WorkspaceEntry,
+      WorkspaceEntry,
+    ];
+    const place = vi.fn(async () => true);
+    render(<List rows={[a, b, c, { ...d, pinned: 1 }]} row="wc" place={place} />);
+    expect(shown()).toBe("d b a c");
+    at("dragOver", 0);
+    expect(shown()).toBe("d b c a");
+    await act(async () => void at("drop", 0));
+    // Main keeps the others' places, so b is back between them once it no longer waits.
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wc", "wa"]);
+  });
+
+  it("leaves a row that needed you a moment ago its own place, though the list still holds it on top", async () => {
+    const rest = ["a", "b", "c"].map((id) => entry(id, 1));
+    const place = vi.fn(async () => true);
+    const { rerender } = render(<List rows={oneRowEach([...rest, waits(entry("d", 1))])} place={place} />);
+    fireEvent.pointerMove(list());
+    rerender(<List rows={oneRowEach([...rest, entry("d", 1)])} row="wc" place={place} />);
+    expect(shown()).toBe("d a b c");
+    at("dragOver", 85);
+    expect(shown()).toBe("d a c b");
+    await act(async () => void at("drop", 85));
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wa", "wc", "wb", "wd"]);
+  });
+
+  it("lets anything else that is dragged pass", () => {
+    render(<List rows={before} dragged />);
+    expect(at("dragOver", 115)).toBe(false);
+    expect(shown()).toBe("a b c");
+  });
+});
+
 describe("the session a cloud session was brought home to", () => {
   const csv = csvHome.cloud?.[0];
   if (!csv?.home) throw new Error("The example has one brought home");
@@ -237,7 +384,7 @@ describe("the session a cloud session was brought home to", () => {
   it("keeps its place where it shares a workspace, and only the first session in the worktree goes there", () => {
     const id = counter();
     const two = sync([], ["1", "2"], id);
-    const group = move(two, "1", { row: two[1]?.id ?? "" }, id);
+    const group = move(two, "1", { pane: two[1]?.root.id ?? "", zone: "centre" }, id);
     const rows = workspaceRows(group, [named("1", "Login"), named("2", csv.name)]);
     expect(under(rows, { "1": "/code/shop-api", "2": cwd })).toEqual([null]);
     expect(under(oneRowEach([named("2", csv.name), named("3", "Another")]), { "2": cwd, "3": cwd })).toEqual([

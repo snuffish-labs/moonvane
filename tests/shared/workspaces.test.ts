@@ -9,6 +9,7 @@ import {
   type Layout,
   move,
   onScreenWith,
+  order,
   panes,
   pin,
   resize,
@@ -58,13 +59,6 @@ describe("workspaces", () => {
     expect(draw(tab)).toEqual(["[a c*] @c", "[b*] @b"]);
   });
 
-  it("puts a session dropped on a row in that row's focused pane", () => {
-    const { newId, rows } = start("a", "b", "c");
-    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "left" }, newId);
-    const row = split[0]?.id as string;
-    expect(draw(move(split, "c", { row }, newId))).toEqual(["([b c*] | [a*]) @c"]);
-  });
-
   it("puts a session beside another as a tab, and the row goes on showing what it did", () => {
     const { newId, rows } = start("a", "b", "c", "d");
     const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
@@ -85,7 +79,6 @@ describe("workspaces", () => {
     const { newId, rows } = start("a", "b");
     expect(draw(move(rows, "a", { pane: paneOf(rows, "a"), zone: "right" }, newId))).toEqual(draw(rows));
     expect(draw(move(rows, "a", "own", newId))).toEqual(draw(rows));
-    expect(draw(move(rows, "a", { row: rows[0]?.id as string }, newId))).toEqual(draw(rows));
   });
 
   it("splits a tab out of its own pane", () => {
@@ -115,7 +108,7 @@ describe("workspaces", () => {
   it("refuses a pane or workspace that is gone", () => {
     const { newId, rows } = start("a", "b");
     expect(() => move(rows, "a", { pane: "p99", zone: "left" }, newId)).toThrow(/No pane p99/);
-    expect(() => move(rows, "a", { row: "w99" }, newId)).toThrow(/No workspace w99/);
+    expect(() => move(rows, "a", { row: "w99", side: "left" }, newId)).toThrow(/No workspace w99/);
     expect(() => move(rows, "z", "own", newId)).toThrow(/No session z/);
   });
 
@@ -189,6 +182,31 @@ describe("workspaces", () => {
     expect(() => savedWorkspacesOf(wrong, 1, "open.json")).toThrow(/pinned is not a place/);
   });
 
+  it("puts the rows in the order asked for, also for the next launch", () => {
+    const { rows, newId } = start("a", "b", "c", "d");
+    const [a, b, c, d] = rows.map((r) => r.id) as [string, string, string, string];
+    expect(draw(order(rows, [d, a, b, c]))).toEqual(["[d*] @d", "[a*] @a", "[b*] @b", "[c*] @c"]);
+    // One left out keeps its place, and one that has gone counts for nothing.
+    expect(draw(order(rows, [d, "w99", c, a, d]))).toEqual(["[d*] @d", "[b*] @b", "[c*] @c", "[a*] @a"]);
+    const saved = JSON.parse(JSON.stringify(toSaved(order(rows, [d, c, b, a]), ["a", "b", "c", "d"])));
+    const back = fromSaved(savedWorkspacesOf(saved, 4, "open.json"), ["a", "b", "c", "d"], newId);
+    expect(back.map((r) => r.focus)).toEqual(["d", "c", "b", "a"]);
+  });
+
+  it("gives the pins the order asked for too, and keeps one that a plan's phases share", () => {
+    const { rows } = start("a", "b", "c", "d");
+    const pinned = sharePin(pin(pin(rows, "a", true, alone), "b", true, alone), ["a"], "d");
+    const [, b, c, d] = pinned.map((r) => r.id) as [string, string, string, string];
+    // The sidebar shows the plan's newest phase, d, and not a.
+    const next = order(pinned, [b, d, c]);
+    expect(next.map((r) => [r.focus, r.pinned])).toEqual([
+      ["a", 2],
+      ["b", 1],
+      ["d", 2],
+      ["c", undefined],
+    ]);
+  });
+
   it("shares a pin with a plan's next phase, and takes it off both", () => {
     const { rows, newId } = start("a", "b", "c");
     const pins = (all: readonly Workspace[]) => all.map((r) => r.pinned);
@@ -201,7 +219,7 @@ describe("workspaces", () => {
     const each = pin(pin(rows, "a", true, alone), "c", true, alone);
     expect(pins(pin(each, "c", false, phases))).toEqual([undefined, undefined, undefined]);
     // A row that holds another session too stays in the sidebar, with its pin.
-    const group = move(pin(rows, "a", true, alone), "b", { row: rows[0]?.id ?? "" }, newId);
+    const group = move(pin(rows, "a", true, alone), "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
     expect(pins(sharePin(group, ["a"], "c"))).toEqual([1, undefined]);
     // The latest phase's row stands for the plan, so an older one's pin, which nobody sees, isn't given on.
     expect(pins(sharePin(pin(rows, "a", true, alone), ["a", "b"], "c"))).toEqual([1, undefined, undefined]);
@@ -210,14 +228,13 @@ describe("workspaces", () => {
   it("checks where the window asks to move a session", () => {
     expect(targetOf("own")).toBe("own");
     expect(targetOf({ pane: "p1", zone: "top" })).toEqual({ pane: "p1", zone: "top" });
-    expect(targetOf({ row: "w1" })).toEqual({ row: "w1" });
     expect(targetOf({ row: "w1", side: "right" })).toEqual({ row: "w1", side: "right" });
     const wrong = [
       undefined,
       "w1",
       { pane: "p1" },
       { pane: "p1", zone: "middle" },
-      { row: 1 },
+      { row: "w1" },
       { row: "w1", side: "centre" },
     ];
     for (const to of wrong) {

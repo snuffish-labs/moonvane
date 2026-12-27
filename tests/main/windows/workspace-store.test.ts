@@ -294,6 +294,23 @@ describe("WorkspaceStore", () => {
     await store.flushed();
   });
 
+  it("keeps who a review began as, and reads one from before it was kept", async () => {
+    const dir = tempDir();
+    const file = join(dir, "open-sessions.json");
+    const pull = { organization: "shop", repositoryId: "r1", id: 7, title: "Pay", repository: "web", source: "pay" };
+    const reviews = [
+      { ...A, readOnly: true, pull: { ...pull, me: "kim" } },
+      { ...A, readOnly: true, pull: { ...pull, id: 8 } },
+    ];
+    writeFileSync(file, JSON.stringify(reviews));
+
+    const { store, sessions } = harness(file);
+    await store.restore(sessions, { dir: null, baseDir: dir });
+    await store.flushed();
+    const kept = JSON.parse(readFileSync(file, "utf8")) as { sessions: OpenSession[] };
+    expect(kept.sessions.map((s) => s.pull)).toEqual(reviews.map((r) => r.pull));
+  });
+
   it("reads a push from before one said who made it and when", async () => {
     const dir = tempDir();
     const file = join(dir, "open-sessions.json");

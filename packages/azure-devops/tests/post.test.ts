@@ -25,6 +25,18 @@ const comments = [
 ];
 
 describe("posting a review", () => {
+  it("votes nothing without a vote, and doesn't speak of one when it stops", async () => {
+    const asked: Asked[] = [];
+    await postReview(ref, "me-1", comments, [], null, "Bearer t", devOps(asked));
+    expect(asked.map((a) => a.method)).toEqual(["POST", "POST"]);
+    const settles = [{ thread: 7, status: "fixed" as const }];
+    const stops = (all: typeof settles, after: number) =>
+      postReview(ref, "me-1", comments, all, null, "Bearer t", devOps([], after));
+    await expect(stops([], 1)).rejects.toThrow(/: 1 of 2 comments weren't posted\.$/);
+    await expect(stops(settles, 1)).rejects.toThrow(/: 1 of 2 comments and the thread states weren't posted\.$/);
+    await expect(stops(settles, 2)).rejects.toThrow(/: 1 of 1 thread states weren't posted\.$/);
+  });
+
   it("posts each comment as a thread on its line, then the vote, with the sign-in", async () => {
     const asked: Asked[] = [];
     await postReview(ref, "me-1", comments, [], "suggestions", "Bearer t", devOps(asked));

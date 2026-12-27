@@ -14,6 +14,7 @@ import {
   fromSaved,
   join,
   move,
+  order,
   pin,
   resize,
   type SavedWorkspace,
@@ -100,6 +101,10 @@ export class WorkspaceStore {
 
   pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
     this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  }
+
+  order(rows: readonly string[]): void {
+    this.mutate(order(this.workspaces, rows));
   }
 
   /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
@@ -442,8 +447,15 @@ function placeOf(value: unknown, file: string): number | null {
 /** The pull request a session reviews (decision 0050), or your own it works on (decision 0054); null for neither. */
 function pullOf(value: unknown, file: string): ReviewPull | null {
   if (value === null) return null;
-  const { organization, repositoryId, id, title, repository, source } =
-    typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
+  const {
+    organization,
+    repositoryId,
+    id,
+    title,
+    repository,
+    source,
+    me = null,
+  } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   if (
     typeof organization !== "string" ||
     typeof repositoryId !== "string" ||
@@ -454,7 +466,17 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
   ) {
     throw new Error(`${file}: a session's pull request is not one`);
   }
-  return { organization, repositoryId, id: id as number, title, repository, source };
+  // Files written before drafts could go to a pull request that no longer asks you don't say who you were on it.
+  const you = textOf(me, "pull request has an account that is not text", file);
+  return {
+    organization,
+    repositoryId,
+    id: id as number,
+    title,
+    repository,
+    source,
+    ...(you === null ? {} : { me: you }),
+  };
 }
 
 /** The push that waits for you to open a review session; null for none. */

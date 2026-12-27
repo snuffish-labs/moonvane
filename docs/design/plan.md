@@ -1658,6 +1658,9 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL4.** More room for the list: the entries you rarely open move into a menu at the sidebar's foot, boards `SM-foot`,
   `SM-menu` and `SM-rail` ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)).
 
+- ✓ **WL5.** Drag a workspace up or down to order the list, boards `WO-move` and `WO-join`
+  ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
