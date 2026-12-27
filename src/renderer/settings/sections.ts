@@ -1,6 +1,7 @@
 // Settings' sections and rows as plain data, kept out of SettingsView so the palette lists them without pulling the
 // Settings UI into the main window's initial bundle.
 
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { SettingKey } from "../../shared/ipc.js";
 import {
   CODE_SIZES,
@@ -16,7 +17,7 @@ import {
 import { SECTION_NAMES } from "./section-names.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
-export type Row = {
+export type Setting = {
   key: SettingKey;
   label: string;
   note: string;
@@ -26,10 +27,13 @@ export type Row = {
   mac?: true;
 };
 
+/** A shortcut that Settings › Vim changes, as Settings › Keyboard does. */
+export type VimKey = { key: Extract<ShortcutId, "leader" | "hints" | "command">; label: string; note: string };
+
 /**
  * `code`: shows a small diff over its rows. `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
- * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
+ * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in.
  */
 export type Section = {
   id: string;
@@ -42,8 +46,8 @@ export type Section = {
   accounts?: boolean;
   phone?: boolean;
   projects?: boolean;
-  keyMap?: boolean;
-  groups: { title: string; rows: Row[] }[];
+  /** `forget`: a button under its rows forgets what the Tour kept. */
+  groups: { title: string; rows: (Setting | VimKey)[]; forget?: true }[];
 };
 
 export const ON_OFF = [
@@ -85,6 +89,18 @@ export const SECTIONS: Section[] = [
           { key: "launchAtLogin", label: "Launch at login", note: "Opens MoonVane when you log in.", options: ON_OFF },
         ],
       },
+      {
+        title: "Tour",
+        forget: true,
+        rows: [
+          {
+            key: "tourMarks",
+            label: "Mark what you haven't tried",
+            note: "Also marks what is new. Keeps the day you first used each feature, on this computer only.",
+            options: ON_OFF,
+          },
+        ],
+      },
     ],
   },
   {
@@ -113,7 +129,7 @@ export const SECTIONS: Section[] = [
           {
             key: "density",
             label: "Density",
-            note: "Compact fits more session rows; touch targets stay 28px.",
+            note: "Compact fits more session rows on fine pointers; touch targets stay 36px, fine-pointer controls 28px.",
             options: [
               { value: "comfortable", label: "Comfortable" },
               { value: "compact", label: "Compact" },
@@ -152,7 +168,7 @@ export const SECTIONS: Section[] = [
             key: "dockIcon",
             mac: true,
             label: "Dock icon",
-            note: "Auto matches the theme. Macs only.",
+            note: "Auto matches the theme.",
             options: [
               { value: "auto", label: "Auto" },
               { value: "mocha", label: "Mocha" },
@@ -264,7 +280,7 @@ export const SECTIONS: Section[] = [
               { value: null, label: "Claude Code's default" },
               { value: "default", label: "Ask first" },
               { value: "acceptEdits", label: "Accept edits" },
-              { value: "plan", label: "Plan only" },
+              { value: "plan", label: "Plan" },
               { value: "auto", label: "Auto" },
             ],
           },
@@ -276,7 +292,7 @@ export const SECTIONS: Section[] = [
           {
             key: "codeDrawings",
             label: "Drawings with code",
-            note: "Claude can show a drawing that runs its own code, such as a simulation, in the sessions you start from now on. It runs sealed off: no network, no files, no way into MoonVane.",
+            note: "Claude can show a drawing that runs its own code, such as a simulation, in the sessions you start from now on. It runs sealed off: no network, no files, no way into MoonVane. Off stops every one at once.",
             options: ON_OFF,
           },
         ],
@@ -346,8 +362,8 @@ export const SECTIONS: Section[] = [
         rows: [
           {
             key: "countScreens",
-            label: "Screens to review",
-            note: "When Claude puts a screen up and waits for a pick. Questions and approvals always count.",
+            label: "Surfaces to review",
+            note: "When Claude puts a surface up and waits for a pick. Questions and approvals always count.",
             options: ON_OFF,
           },
           {
@@ -392,7 +408,7 @@ export const SECTIONS: Section[] = [
             key: "dockBounce",
             mac: true,
             label: "Bounce the Dock",
-            note: "When the first card opens while you're away, never for working. Macs only.",
+            note: "When the first card opens while you're away, never for working.",
             options: [
               { value: "never", label: "Never" },
               { value: "once", label: "Once" },
@@ -414,7 +430,7 @@ export const SECTIONS: Section[] = [
           {
             key: "sound",
             label: "Sound",
-            note: "A soft chime for waiting items only, while MoonVane is out of sight.",
+            note: "A soft chime for waiting items, and for finished turns when Tell me when a session finishes is on, while MoonVane is out of sight.",
             options: [
               { value: "off", label: "Off" },
               { value: "chime", label: "Chime" },
@@ -439,7 +455,7 @@ export const SECTIONS: Section[] = [
           {
             key: "statusRing",
             label: "Status ring in the menu bar",
-            note: "The Spark, with a dot while something waits, a menu to answer cards and the answer panel.",
+            note: "The Crescent Vane, with a dot while something waits, a menu to answer cards and the answer panel.",
             options: ON_OFF,
           },
           {
@@ -554,7 +570,6 @@ export const SECTIONS: Section[] = [
   {
     id: "vim",
     title: SECTION_NAMES.vim,
-    keyMap: true,
     groups: [
       {
         title: "Vim keys",
@@ -588,10 +603,9 @@ export const SECTIONS: Section[] = [
         title: "Leader and command line",
         rows: [
           {
-            key: "leaderKey",
+            key: "leader",
             label: "Leader key",
             note: "Starts a two-key command; the panel lists what comes next.",
-            options: [],
           },
           {
             key: "leaderPause",
@@ -603,10 +617,9 @@ export const SECTIONS: Section[] = [
             ],
           },
           {
-            key: "commandKey",
+            key: "command",
             label: "Command line",
             note: "Opens the : line at the bottom. Tab completes, ↵ runs.",
-            options: [],
           },
         ],
       },
@@ -614,10 +627,9 @@ export const SECTIONS: Section[] = [
         title: "Hints",
         rows: [
           {
-            key: "hintKey",
+            key: "hints",
             label: "Hint key",
-            note: "Puts a letter on everything you can click. In a session view it replaces F (maximize), which moves to Z.",
-            options: [],
+            note: "Puts a letter on everything you can click; type a label to click it.",
           },
           {
             key: "hintLetters",
@@ -659,4 +671,7 @@ export const SECTIONS: Section[] = [
 export const sectionsOn = (mac: boolean): Section[] =>
   mac
     ? SECTIONS
-    : SECTIONS.map((s) => ({ ...s, groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.mac) })) }));
+    : SECTIONS.map((s) => ({
+        ...s,
+        groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !("mac" in r)) })),
+      }));

@@ -16,15 +16,16 @@ import {
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
+import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
-import type { Entries } from "../needs-you/entries.js";
 import type { NeedsYou } from "../needs-you/needs-you.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
 import type { MainSettings } from "../settings/main-settings.js";
+import { openSessionPull, sessionPullTarget } from "./session-pull.js";
 
 /** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_GET = "errors:get";
@@ -70,6 +71,8 @@ const PULLS_READ_AGAIN = "pulls:read-again";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
+const PULLS_POSTED = "pulls:posted";
+const PULLS_POSTED_PUT_AWAY = "pulls:posted-put-away";
 const PULLS_VIEWED = "pulls:viewed";
 const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 
@@ -102,6 +105,15 @@ export function parseReReviewArg(value: unknown): { key: PullKey; text: string }
   const { text } = value as Record<string, unknown>;
   if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
   return { key, text };
+}
+
+/** Pull key and the last commit to push, for `pulls:push`. */
+export function parsePushArg(value: unknown): { key: PullKey; head: string } {
+  const key = pullKeyOf(value);
+  const { head } = value as Record<string, unknown>;
+  if (typeof head !== "string" || !/^[0-9a-f]{40,64}$/.test(head))
+    throw new Error("Push needs the last commit you saw");
+  return { key, head };
 }
 
 /** Pull key and required push range for `pulls:push-read`. */
@@ -184,9 +196,12 @@ export interface ServePullsDeps {
     | "iterations"
     | "readPush"
     | "post"
+    | "postedReviews"
+    | "postedPutAway"
     | "readPullsNow"
     | "viewedFiles"
     | "markViewed"
+    | "openDraft"
   >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
@@ -194,14 +209,28 @@ export interface ServePullsDeps {
   startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
   /** A review went out whole, vote and all. */
   reviewSent: (pull: PullKey) => void;
+  /** Has the page's own storage written to disk now; Chromium otherwise waits some seconds. */
+  keepPageStorage: () => void;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
+  sessionFolder?: (id: string) => { cwd: string; title?: string } | null;
   openExternal: (url: string) => Promise<void>;
 }
 
 /** The PR inbox for MoonVane's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
 export function servePulls(deps: ServePullsDeps): void {
-  const { handle, devOps, startReview, startOwn, reviewSent, repoFileLink, repoCheckouts, openExternal } = deps;
+  const {
+    handle,
+    devOps,
+    startReview,
+    startOwn,
+    reviewSent,
+    keepPageStorage,
+    repoFileLink,
+    repoCheckouts,
+    sessionFolder,
+    openExternal,
+  } = deps;
 
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_SYNC, () => devOps.readPullsNow());
@@ -212,7 +241,10 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
   handle(PULLS_AVATAR, (value) => devOps.avatar(avatarRefOf(value)));
   handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
-  handle(PULLS_PUSH, (value) => devOps.push(pullKeyOf(value)));
+  handle(PULLS_PUSH, (value) => {
+    const { key, head } = parsePushArg(value);
+    return devOps.push(key, head);
+  });
   handle(PULLS_RE_REVIEW, (value) => {
     const { key, text } = parseReReviewArg(value);
     return devOps.reReview(key, text);
@@ -247,11 +279,27 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
     const outcome = await devOps.post(key, postOf(value));
-    if (outcome.error === null) reviewSent(key);
+    if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
+  });
+  handle(PULLS_POSTED, () => devOps.postedReviews());
+  handle(PULLS_POSTED_PUT_AWAY, () => {
+    keepPageStorage();
+    return devOps.postedPutAway();
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());
+  handle("pulls:session-target", async (sessionId) => {
+    if (typeof sessionId !== "string" || !sessionFolder) return null;
+    const found = sessionFolder(sessionId);
+    return found ? sessionPullTarget(found.cwd, devOps.state(), found.title) : null;
+  });
+  handle("pulls:session-open", async (sessionId, text) => {
+    if (typeof sessionId !== "string" || !sessionFolder) throw new Error("No session to open a pull request from");
+    const found = sessionFolder(sessionId);
+    if (!found) throw new Error("This session doesn't have a branch to open a pull request from");
+    return openSessionPull(devOps, found.cwd, text);
+  });
 }
 
 export interface ServeDevOpsDeps<HandleEvent> {
@@ -494,7 +542,15 @@ export interface ServeSettingsDeps<HandleEvent> {
   fromSettings: (e: HandleEvent) => boolean;
   settingsStore: Pick<
     MainSettings,
-    "projects" | "setProject" | "defaultEffort" | "openKeyMap" | "snapshot" | "set" | "checkRepoKey" | "setRepoCheckout"
+    | "projects"
+    | "setProject"
+    | "defaultEffort"
+    | "openKeyMap"
+    | "listenForKey"
+    | "snapshot"
+    | "set"
+    | "checkRepoKey"
+    | "setRepoCheckout"
   >;
   repositories: () => NamedRepo[];
   revealLogs: () => void;
@@ -539,6 +595,10 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   ipcMain.handle("settings:open-keys", (e) => {
     if (!fromSettings(e)) throw new Error("settings:open-keys is only for MoonVane's page");
     return settingsStore.openKeyMap();
+  });
+  ipcMain.handle("settings:listen-for-key", (e, on: unknown) => {
+    if (!fromSettings(e)) throw new Error("settings:listen-for-key is only for MoonVane's page");
+    return settingsStore.listenForKey(on === true);
   });
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("settings:get is only for MoonVane's page");

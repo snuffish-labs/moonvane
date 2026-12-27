@@ -6,37 +6,40 @@ import { CircleX } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { PullLink } from "../linked.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
-import { BuildLog, fixable, logUrl, whyOf } from "../needs-you/Build.js";
+import { BuildLog, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import type { Failed } from "./groups.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
-import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
 
 /** Why a build failed, the log around it, and what you can do. `keys`: those of its buttons that answer to one. */
 export function BuildSays(props: { build: ExplainedBuild; keys: { fix: boolean; log: boolean }; onFix: () => void }) {
   const { build, keys, onFix } = props;
+  const chips = useKeys();
   return (
     <>
       <p>{whyOf(build)}</p>
       <BuildLog build={build} />
       <div className="kd-work-ways">
         {fixable(build) && (
-          <Button variant="primary" {...(keys.fix ? { kbd: "S" } : {})} onClick={onFix}>
+          <Button variant="primary" {...(keys.fix ? { kbd: chips("devops.start") } : {})} onClick={onFix}>
             Fix in a session
           </Button>
         )}
         <a className="kd-button" data-variant="secondary" href={logUrl(build)} target="_blank" rel="noreferrer">
           {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
-          {keys.log && <Kbd keys="O" />}
+          {keys.log && <Kbd keys={chips("devops.log")} />}
         </a>
       </div>
     </>
   );
 }
 
-/** `keys` on the row's first build: S and O are its own. */
+/** `keys` on the row's first build: those that start a session and open the log are its own. */
 function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix: () => void }) {
   const { build, now, keys, onFix } = props;
   const { organization, project, repositoryId, repository, branch, pull, pipeline, finished } = build;
@@ -56,9 +59,9 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
           {pipeline} in {repository}
         </p>
         {pull !== null && (
-          <a href={`https://dev.azure.com/${at.join("/")}`} target="_blank" rel="noreferrer">
-            Pull request !{pull} ↗
-          </a>
+          <PullLink pull={{ organization, id: pull }} url={`https://dev.azure.com/${at.join("/")}`}>
+            Pull request !{pull}
+          </PullLink>
         )}
       </div>
     </div>
@@ -80,7 +83,7 @@ export function FailedRow(
     /** Opens the item's page. */
     onOpen: () => void;
     onFix: (build: ExplainedBuild) => void;
-    /** S on an item whose build no session can be started from. */
+    /** The key that starts a session, on an item whose build none can be started from. */
     onStart: (e: KeyboardEvent) => void;
   },
 ) {
@@ -95,11 +98,11 @@ export function FailedRow(
       onToggle(asked === "open");
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
-    if (e.key === "o") {
+    if (e.repeat) return;
+    if (isKey(e.nativeEvent, "devops.log")) {
       e.preventDefault();
       window.open(logUrl(first), "_blank", "noopener");
-    } else if (e.key === "s" && fixable(first)) {
+    } else if (isKey(e.nativeEvent, "devops.start") && fixable(first)) {
       e.preventDefault();
       onFix(first);
     } else onStart(e);

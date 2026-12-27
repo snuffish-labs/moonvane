@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -16,6 +17,7 @@ import {
   Sessions,
   type WorktreeOf,
 } from "../../../src/main/sessions/sessions.js";
+import { nameOf } from "../../../src/shared/session-name.js";
 
 /**
  * A session's host process: what crosses the process boundary is faked, nothing else.
@@ -52,6 +54,8 @@ function setup() {
   const badMessages: [string, unknown][] = [];
   /** The folders MoonVane made as a worktree, each with the one it is of. */
   const trees = new Map<string, WorktreeOf>();
+  /** The folders that are gone. */
+  const gone = new Set<string>();
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -67,6 +71,7 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
+      isGone: (cwd) => gone.has(cwd),
     },
     {
       isTeammates: () => false,
@@ -77,6 +82,7 @@ function setup() {
     },
   );
   return {
+    gone,
     sessions,
     forked,
     starts,
@@ -289,6 +295,20 @@ describe("Sessions", () => {
     expect(sessions.connectTab("1", "port")).toBe(true);
     expect(last().posted).toEqual([{ msg: { type: "plan" } }, { msg: { type: "tab" }, transfer: ["port"] }]);
     expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
+  });
+
+  it("numbers the sessions of one name after the first, until their names differ (SS12)", async () => {
+    const { sessions, last } = setup();
+    for (const cwd of ["/work/a", "/work/a", "/work/b"]) {
+      const started = sessions.start(cwd, null);
+      last().ready();
+      await started;
+    }
+    const names = () => sessions.list().map(nameOf);
+    expect(names()).toEqual(["a", "a (2)", "b"]);
+    sessions.describe("3", "Fix sheet height");
+    sessions.describe("2", "Fix sheet height");
+    expect(names()).toEqual(["a", "Fix sheet height", "Fix sheet height (2)"]);
   });
 
   it("says something to a running session only, with who says it", async () => {
@@ -565,7 +585,9 @@ describe("Sessions", () => {
         title: null,
         handoff: null,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -585,7 +607,9 @@ describe("Sessions", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
+        firstMessage: null,
         activeAt: expect.any(Number),
       },
     ]);
@@ -712,7 +736,9 @@ describe("Sessions", () => {
         title: "Payments",
         handoff: null,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -732,7 +758,9 @@ describe("Sessions", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
+        firstMessage: null,
         activeAt: expect.any(Number),
       },
     ]);
@@ -844,7 +872,7 @@ describe("Sessions", () => {
     expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
   });
 
-  it("has it saved as Claude's turn starts and ends in a session a coordinator started, and in no other", async () => {
+  it("has it saved as Claude's turn starts and ends so a launch knows what was cut off", async () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     last().ready();
@@ -853,17 +881,51 @@ describe("Sessions", () => {
     const lane = sessions.startFor("1", "/work/b", "#4211", "Fix it.");
     last().ready();
     await lane;
+    // The coordinator itself: its turn, with a card of its own open, can be cut off too.
+    expect(sessions.open().map((s) => s.cut)).toEqual([true, false]);
     /** What a save has when main is told of a change, and null when it isn't told. */
-    const saves = (type: string) => {
+    const saves = (type: string, more = {}) => {
       const before = lists.length;
-      last().emit("message", { type });
+      last().emit("message", { type, ...more });
       return lists.length === before ? null : sessions.open().map((s) => s.cut);
     };
-    expect(saves("work")).toEqual([false, true]);
-    expect(saves("idle")).toEqual([false, false]);
+    expect(saves("work")).toEqual([true, true]);
+    expect(saves("idle")).toEqual([true, false]);
     // A command of yours.
     saves("turn");
     expect(sessions.open()[1]?.cut).toBe(false);
+    const yours = sessions.start("/work/c", null);
+    last().ready();
+    await yours;
+    expect(saves("work")?.at(-1)).toBe(true);
+    expect(saves("idle")?.at(-1)).toBe(false);
+    // A subagent that works on after the turn goes with MoonVane too.
+    expect(saves("background", { running: true })?.at(-1)).toBe(true);
+    expect(sessions.open()[2]).toMatchObject({ cut: true, cutBeside: true });
+    const next = setup();
+    next.sessions.bringBack(sessions.open(), "quit");
+    expect(next.sessions.list()[2]).toMatchObject({ cut: "quit", cutBeside: true });
+    // Over again, with nothing else that changed, it is saved too.
+    expect(saves("background", { running: false })?.at(-1)).toBe(false);
+  });
+
+  it("says how MoonVane closed in the middle of a turn until Claude has work again, also when it closes once more", async () => {
+    const before = setup();
+    const start = before.sessions.start("/work/a", null);
+    before.last().ready();
+    await start;
+    before.last().emit("message", { type: "work" });
+    const { sessions, last } = setup();
+    const back = sessions.bringBack(before.sessions.open(), "quit");
+    last().ready();
+    await back[0]?.ready;
+    expect(sessions.list()[0]).toMatchObject({ cut: "quit" });
+    // A crash later on didn't cut that turn off.
+    const third = setup();
+    third.sessions.bringBack(sessions.open(), "crash");
+    expect(third.sessions.list()[0]).toMatchObject({ cut: "quit" });
+    last().emit("message", { type: "work" });
+    expect(sessions.list()[0]).not.toHaveProperty("cut");
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
@@ -926,6 +988,232 @@ describe("Sessions", () => {
       sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
       sessions.markFinished(none);
       expect(marks()).toEqual(yes);
+    });
+
+    describe("again, after one more thing it was told", () => {
+      /** A coordinator's session that said its work is done, with `files` left to commit. */
+      async function doneOnce(files = 0) {
+        const { sessions, last, gone } = setup();
+        const co = sessions.start("/work", null, null, null, null, null, null, { mode: null, model: null });
+        last().ready();
+        const started = sessions.startFor(await co, "/work/a", "#4211 Date filter", "Fix it.");
+        last().ready();
+        const id = await started;
+        const child = last();
+        const say = (...types: ("work" | "turn" | "idle" | "work-done" | "interrupted")[]) => {
+          for (const type of types) child.emit("message", { type });
+        };
+        const settle = (left = 0) => {
+          sessions.noteWorkLeft("/work/a", { files: left, commits: 2 });
+          sessions.markFinished(none);
+          return sessions.list().find((s) => s.id === id);
+        };
+        say("work", "turn", "work-done", "idle");
+        settle(files);
+        return { sessions, id, child, say, settle, gone };
+      }
+
+      it("is done again once that turn ends with all committed", async () => {
+        const { say, settle } = await doneOnce();
+        say("work", "turn");
+        expect(settle()?.done).toBeUndefined();
+        say("idle");
+        expect(settle(1)?.done).toBeUndefined();
+        expect(settle()).toMatchObject({ done: true, doneAgain: true, doneByClaude: expect.any(Number) });
+        // Said once more, it is done as the first time.
+        say("work", "turn", "work-done", "idle");
+        expect(settle()).not.toHaveProperty("doneAgain");
+      });
+
+      it("says that only its files keep it from being done, once its work is finished", async () => {
+        const { child, say, settle } = await doneOnce(2);
+        expect(settle(2)).toMatchObject({ finished: true });
+        child.emit("message", { type: "background", running: true });
+        expect(settle(2)).not.toHaveProperty("finished");
+        child.emit("message", { type: "background", running: false });
+        say("work", "turn");
+        expect(settle(2)).not.toHaveProperty("finished");
+        say("idle");
+        expect(settle(2)).toMatchObject({ finished: true });
+        expect(settle()).not.toHaveProperty("finished");
+      });
+
+      it("doesn't say so at the turn's end, before what that turn asks was heard", async () => {
+        const { sessions, id, child, say, settle } = await doneOnce(2);
+        const its = () => sessions.list().find((s) => s.id === id);
+        say("work", "turn", "idle");
+        expect(its()).not.toHaveProperty("finished");
+        child.emit("message", { type: "asked", asked: { question: "Both?", at: 1 } });
+        expect(settle(2)).not.toHaveProperty("finished");
+      });
+
+      it("isn't done once its folder is gone with what wasn't committed", async () => {
+        const { sessions, id, settle, gone } = await doneOnce(2);
+        sessions.noteBranch("/work/a", { name: "lanes/a", pushed: false });
+        gone.add("/work/a");
+        // A folder that isn't there reads as one with nothing left, on no branch.
+        sessions.noteBranch("/work/a", null);
+        expect(settle()?.done).toBeUndefined();
+        expect(sessions.list().find((s) => s.id === id)).toMatchObject({
+          ...{ workLeft: { files: 2 }, branch: { name: "lanes/a" } },
+        });
+      });
+
+      it("works in its folder while something it started runs there, until its process ends", async () => {
+        const { sessions, child } = await doneOnce(2);
+        child.emit("message", { type: "background", running: true });
+        expect(sessions.worksIn("/work/a")).toBe(true);
+        child.emit("exit", 1);
+        expect(sessions.worksIn("/work/a")).toBe(false);
+      });
+
+      it("counts also when it was told to commit what held its mark back", async () => {
+        const { say, settle } = await doneOnce(2);
+        say("work", "turn", "idle");
+        expect(settle()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("isn't while it asks something, nor after a turn that was stopped", async () => {
+        const { child, say, settle } = await doneOnce();
+        say("work", "turn");
+        child.emit("message", { type: "asked", asked: { question: "Both?", at: 1 } });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn", "interrupted", "idle");
+        child.emit("message", { type: "asked", asked: null });
+        expect(settle()?.done).toBeUndefined();
+      });
+
+      it("isn't when you took back what it was told", async () => {
+        const { sessions, id, say, settle } = await doneOnce();
+        say("work", "turn", "idle");
+        // The turn in which it is told so.
+        say("work", "turn");
+        sessions.waitsForWord(id);
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+      });
+
+      it("goes on after a stopped turn, and is done again once that turn ends well", async () => {
+        const { say, settle } = await doneOnce();
+        say("work", "turn", "interrupted", "idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn", "idle");
+        expect(settle()).toMatchObject({ doneAgain: true });
+      });
+
+      it("isn't while it reported something left, or something it started still runs", async () => {
+        const { child, say, settle } = await doneOnce();
+        say("work", "turn");
+        child.emit("message", { type: "report", done: "Tried.", left: "The conflict in the lockfile", learned: "" });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        // Its newest report counts, also with "nothing" as a word.
+        say("work", "turn");
+        child.emit("message", { type: "report", done: "Tried.", left: "The lockfile", learned: "" });
+        child.emit("message", { type: "report", done: "Fixed it.", left: "Nothing.", learned: "" });
+        say("idle");
+        expect(settle()).toMatchObject({ doneAgain: true });
+        say("work", "turn");
+        child.emit("message", { type: "background", running: true });
+        say("idle");
+        expect(settle()?.done).toBeUndefined();
+        child.emit("message", { type: "background", running: false });
+        expect(settle()).toMatchObject({ doneAgain: true });
+      });
+
+      it("is done again after a relaunch in the middle of that turn, once it has gone on", async () => {
+        const { sessions, say } = await doneOnce();
+        say("work", "turn");
+        const saved = sessions.open();
+        expect(saved[1]).toMatchObject({ done: false, wasDone: true });
+        const next = setup();
+        const back = next.sessions.bringBack(saved);
+        for (const child of next.forked) child.ready();
+        await Promise.all(back.map((b) => b.ready));
+        const its = () => next.sessions.list()[1];
+        const settle = () => {
+          next.sessions.noteWorkLeft("/work/a", { files: 0, commits: 2 });
+          next.sessions.markFinished(none);
+        };
+        settle();
+        expect(its()?.done).toBeUndefined();
+        for (const type of ["work", "turn", "idle"]) next.last().emit("message", { type });
+        settle();
+        expect(its()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("counts for one you marked done, from when Claude gets the message that opened it", async () => {
+        const { sessions, id, child, say, settle } = await doneOnce();
+        sessions.markDone(id, true);
+        say("work", "turn");
+        sessions.openAgain(id, "d1");
+        expect(sessions.list().find((s) => s.id === id)?.done).toBeUndefined();
+        // The turn before it was stopped, and the message waits for its own.
+        say("interrupted", "idle");
+        expect(settle()?.done).toBeUndefined();
+        say("work", "turn");
+        child.emit("message", { type: "said", id: "d1" });
+        say("idle");
+        expect(settle()).toMatchObject({ done: true, doneAgain: true });
+      });
+
+      it("has your mark back when Claude never gets that message", async () => {
+        const { sessions, id, child } = await doneOnce();
+        sessions.markDone(id, true);
+        const its = () => sessions.list().find((s) => s.id === id);
+        const { doneAt } = its() ?? {};
+        sessions.openAgain(id, "d1");
+        expect(sessions.open()[1]).toMatchObject({ done: true, doneAt });
+        child.emit("message", { type: "withdrawn", id: "d1" });
+        expect(its()).toMatchObject({ done: true, doneAt });
+        sessions.openAgain(id, "d2");
+        expect(sessions.openedFrom(id)).toBe(doneAt);
+        child.emit("message", { type: "failed", error: "Gone", tries: 1, gone: true });
+        expect(its()).toMatchObject({ done: true, doneAt, unheard: ["d2"] });
+        expect(sessions.openedFrom(id)).toBeUndefined();
+      });
+
+      it("has your mark back only once none of the messages it was sent is on its way", async () => {
+        const { sessions, id, child } = await doneOnce();
+        sessions.markDone(id, true);
+        const its = () => sessions.list().find((s) => s.id === id);
+        sessions.openAgain(id, "d1");
+        sessions.openAgain(id, "d2");
+        child.emit("message", { type: "withdrawn", id: "d1" });
+        expect(its()).not.toHaveProperty("done");
+        child.emit("message", { type: "withdrawn", id: "d2" });
+        expect(its()?.done).toBe(true);
+        expect(its()).not.toHaveProperty("unheard");
+      });
+
+      it("has your mark back when its process ends with that message in it", async () => {
+        const { sessions, id } = await doneOnce();
+        sessions.markDone(id, true);
+        sessions.openAgain(id, "d1");
+        await sessions.stop(id);
+        expect(sessions.list().find((s) => s.id === id)).toMatchObject({ done: true, unheard: ["d1"] });
+      });
+
+      it("takes a mark of yours from before MoonVane kept its time as made now", async () => {
+        const { sessions, id } = await doneOnce();
+        sessions.markDone(id, true);
+        const saved = sessions.open().map((s) => ({ ...s, doneAt: null }));
+        const next = setup();
+        next.sessions.bringBack(saved);
+        expect(next.sessions.list()[1]).toMatchObject({ done: true, doneAt: expect.any(Number) });
+      });
+
+      it("isn't in a session of your own", async () => {
+        const { sessions, say, marks } = await finished();
+        say("idle");
+        sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+        sessions.markFinished(none);
+        expect(marks()).toEqual(yes);
+        for (const type of ["work", "turn", "idle"] as const) say(type);
+        sessions.markFinished(none);
+        expect(marks()).toEqual(no);
+      });
     });
 
     it("doesn't wait for the push of a session a coordinator started, which is yours, but for all to be committed", async () => {
@@ -1123,7 +1411,9 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneAt: null,
       doneByClaude: null,
+      wasDone: false,
       readOnly: false,
       pull: null,
       own: null,
@@ -1143,7 +1433,9 @@ describe("Sessions", () => {
       lookedAt: null,
       passedOn: null,
       cut: false,
+      cutBeside: false,
       brief: null,
+      firstMessage: null,
       activeAt: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1194,7 +1486,9 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneAt: null,
       doneByClaude: null,
+      wasDone: false,
       readOnly: false,
       pull: null,
       own: null,
@@ -1214,7 +1508,9 @@ describe("Sessions", () => {
       lookedAt: null,
       passedOn: null,
       cut: false,
+      cutBeside: false,
       brief: null,
+      firstMessage: null,
       activeAt: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1469,6 +1765,30 @@ describe("starting from a handoff", () => {
     expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 
+  it("sends a session its first message as yours at each start until Claude Code keeps its conversation", async () => {
+    const { sessions, last } = setup();
+    const sent = [{ msg: { type: "write", id: "first", text: "Go on with the export." } }];
+    const started = sessions.startWith("/trees/a", "Export", "Go on with the export.");
+    // Saved before its process is ready: a quit by then must not lose it.
+    expect(sessions.open()).toMatchObject([{ title: "Export", firstMessage: "Go on with the export." }]);
+    last().ready();
+    await started;
+    expect(last().posted).toEqual(sent);
+
+    // MoonVane quit while it waited for you to trust the folder.
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    next.last().ready();
+    expect(next.last().posted).toEqual(sent);
+    next.last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(next.sessions.open()).toMatchObject([{ firstMessage: null }]);
+    const resumed = next.sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    await resumed;
+    expect(next.last().posted).toEqual([]);
+  });
+
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {
     const { sessions, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
@@ -1527,6 +1847,81 @@ describe("starting from a handoff", () => {
     expect(sessions.list().map((s) => s.branch)).toEqual([undefined, branch, undefined]);
     sessions.noteBranch("/trees/a", null);
     expect(sessions.list()[1]).not.toHaveProperty("branch");
+  });
+
+  describe("in a folder that sessions share (SS8)", () => {
+    const main = { name: "main", pushed: true };
+    const refunds = { name: "refund-emails", pushed: false };
+    /** Two sessions in one folder on main, both begun, and what each was given to know of it. */
+    async function two() {
+      const { sessions, forked, last } = setup();
+      for (const claude of ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b"]) {
+        void sessions.start("/work/shop", null);
+        last().ready();
+        last().emit("message", { type: "session", id: claude });
+      }
+      sessions.noteBranch("/work/shop", main, { by: null });
+      const [cart, refund] = sessions.list();
+      if (!cart || !refund) throw new Error("no sessions");
+      const told = (at: number) =>
+        forked[at]?.posted.flatMap(({ msg }) => (msg.type === "context" ? [msg.text] : [])) ?? [];
+      return { sessions, forked, cart, refund: { id: refund.id, name: "Refund emails" }, told };
+    }
+
+    it("shows the branch, and tells the other session who switched it until Claude has its next turn", async () => {
+      const { sessions, forked, refund, told } = await two();
+      expect(sessions.list().map((s) => s.branch)).toEqual([main, main]);
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      const [first, second] = sessions.list();
+      expect(first?.switched).toMatchObject({ from: "main", to: "refund-emails", by: "Refund emails" });
+      expect(second).not.toHaveProperty("switched");
+      expect(told(0)).toEqual([expect.stringContaining('from main to refund-emails by "Refund emails"')]);
+      expect(told(1)).toEqual([]);
+      sessions.noteBranch("/work/shop", refunds, { by: null });
+      expect(told(0)).toHaveLength(1);
+      forked[0]?.emit("message", { type: "turn" });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+    });
+
+    it("takes it back when the branch is there again before that, and shows none once a session is alone", async () => {
+      const { sessions, refund, told } = await two();
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      sessions.noteBranch("/work/shop", main, { by: null });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+      expect(told(0).at(-1)).toBe("Your working folder is on main again.");
+      sessions.noteBranch("/work/shop", null);
+      expect(sessions.list()[0]).not.toHaveProperty("branch");
+    });
+
+    it("drops what it said once the session switches the branch itself", async () => {
+      const { sessions, cart, refund, told } = await two();
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      sessions.noteBranch("/work/shop", main, { by: { id: cart.id, name: "Cart" } });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+      expect(told(0)).toHaveLength(1);
+    });
+
+    it("tells of a branch that comes where there was none", async () => {
+      const { sessions, refund, told } = await two();
+      sessions.noteBranch("/work/shop", null, { by: { id: "1", name: "Cart" } });
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      expect(sessions.list()[0]?.switched).toMatchObject({ from: null, to: "refund-emails" });
+      expect(told(0).at(-1)).toContain("from a detached HEAD to refund-emails");
+    });
+
+    it("counts two folders of one checkout as side by side", async () => {
+      const { sessions, forked, last } = setup();
+      const top = mkdtempSync(join(tmpdir(), "moonvane-side-"));
+      execFileSync("git", ["init", "-q", top]);
+      mkdirSync(join(top, "web"));
+      for (const cwd of [top, join(top, "web")]) {
+        void sessions.start(cwd, null);
+        last().ready();
+      }
+      expect(sessions.workSideBySide()).toBe(false);
+      forked[1]?.emit("message", { type: "turn" });
+      expect(sessions.workSideBySide()).toBe(true);
+    });
   });
 
   it("says which folder a session's worktree is of, as of each start, and names its branch", async () => {

@@ -3,16 +3,18 @@
 import type { ProposalCard, StartAnswer } from "@moonvane/core/protocol";
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { startWords } from "../../shared/cards.js";
+import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { sheetOpen } from "../../ui/sheet-open.js";
+import { layerOpen } from "../../ui/sheet-open.js";
+import { useAnswerKey, useShortcut } from "../answer-key.js";
+import { useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
-import { useAnswerKey, useSingleKey } from "./answer-key.js";
 import { useBriefs } from "./briefs.js";
 
 /** The folders its sessions go to, each once. */
@@ -56,7 +58,16 @@ export function useOwnModel(ask: boolean): string | null {
   return words;
 }
 
-/** What the sessions get and run with, as you picked it when you started the coordinator. */
+/** What becomes of their work, by what you said of it. */
+function commitWords({ sessions }: ProposalCard): string {
+  const left = sessions.filter((s) => s.uncommitted).map((s) => shortName(s.name));
+  const each = sessions.length === 1 ? "It" : "Each";
+  if (left.length === sessions.length) return `${each} leaves its work uncommitted, as you said.`;
+  const but = left.length === 0 ? "" : `, but not ${new Intl.ListFormat("en-GB").format(left)}, as you said`;
+  return `${each} commits its work on its own branch${but}. Nothing is pushed.`;
+}
+
+/** What the sessions get and run with, as you picked it for the coordinator last. */
 function Terms({ card }: { card: ProposalCard }) {
   const own = useOwnModel(card.model === null);
   const mode = MODES.find((m) => m.value === card.mode)?.label ?? "Default";
@@ -74,7 +85,7 @@ function Terms({ card }: { card: ProposalCard }) {
           <code className="kd-card-rule">{shortPath(folder)}</code>
         </Fragment>
       ))}
-      , in {mode} mode on {model ?? "your default model"}, as you picked.
+      , in {mode} mode on {model ?? "your default model"}, as you picked. {commitWords(card)}
       {card.atATime !== undefined &&
         ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
       {held.length > 0 &&
@@ -124,7 +135,7 @@ function useDoneKey(on: boolean, onDone: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || sheetOpen()) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || layerOpen()) return;
       e.preventDefault();
       e.stopPropagation();
       onDone();
@@ -149,12 +160,13 @@ function Answers(props: {
   onOpen: (() => void) | undefined;
 }) {
   const { card, keys, mac, editing, going, ready, edit, onSkip, onOpen } = props;
+  const chips = useKeys(mac);
   return (
     <footer className="kd-card-actions kd-proposal-actions">
       <Button
         ref={edit}
         variant="quiet"
-        {...(keys ? { kbd: editing ? "Esc" : "E" } : {})}
+        {...(keys ? { kbd: editing ? "Esc" : chips("briefs.edit") } : {})}
         disabled={going && !editing}
         onClick={props.onEdit}
       >
@@ -166,7 +178,7 @@ function Answers(props: {
         </Button>
       )}
       {onSkip && (
-        <Button variant="secondary" kbd="S" onClick={onSkip}>
+        <Button variant="secondary" kbd={chips("queue.skip")} onClick={onSkip}>
           Skip
         </Button>
       )}
@@ -184,7 +196,7 @@ function Answers(props: {
 export function Proposal(props: {
   card: ProposalCard;
   onStart: (answer: StartAnswer) => void;
-  /** E and ⌘↵ from anywhere in the window. */
+  /** Edit a brief's key and ⌘↵, from anywhere in the window. */
   keys: boolean;
   /** Started from Needs you, which still holds it so you can undo it: what would start doesn't change here. */
   held: boolean;
@@ -208,7 +220,7 @@ export function Proposal(props: {
     edit.current?.focus();
   };
   useAnswerKey(keys && ready, mac, start);
-  useSingleKey(keys && !going && !editing, "e", () => setEditing(true));
+  useShortcut(keys && !going && !editing, "briefs.edit", () => setEditing(true), mac);
   useDoneKey(keys && editing, done);
   return (
     <Card label={`${startWords(card)}?`} ring="waiting" band={band && { ...band, who: "The coordinator" }}>

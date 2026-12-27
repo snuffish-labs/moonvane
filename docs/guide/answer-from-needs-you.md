@@ -1,6 +1,6 @@
 # Answer from Needs you
 
-Needs you holds everything that waits on you, from every session: questions, approvals and screens to review. Open
+Needs you holds everything that waits on you, from every session: questions, approvals and surfaces to review. Open
 it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many of them wait.
 
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you.png#gh-dark-mode-only)
@@ -12,7 +12,7 @@ A card's way from Claude to you and back:
 
 ```mermaid
 flowchart LR
-  Ask["A session's Claude asks:<br/>a question, an approval<br/>or a screen"] --> Queue["Needs you<br/>least sure first, then oldest"]
+  Ask["A session's Claude asks:<br/>a question, an approval<br/>or a surface"] --> Queue["Needs you<br/>least sure first, then oldest"]
   Queue -.->|"window hidden"| Alert["Dock badge, menu-bar ring,<br/>notification"]
   Queue --> Answer["You answer:<br/>1–9, ⇧R or ⌘↵"]
   Answer --> Held["Held for the undo window<br/>8 s by default"]
@@ -25,10 +25,10 @@ flowchart LR
 1. Press ⌘0. One card is open; the rest are folded to rows under it.
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer.
-3. For an approval, read the command or the change it asks for.
-4. Press ⌘↵ to answer: allow, send your pick, or trust and load.
+3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
+4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
-6. For a screen, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
+6. For a surface, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
    session.
 
 Right-click a card, or focus it and press ⇧F10, for its menu. The open card offers **Open** (↵) and, with more than
@@ -44,19 +44,24 @@ waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 sec
 ## See what you answered before
 
 Below the cards, **Earlier** lists what left the queue, newest first: what it asked, how it left (answered, approved,
-denied, dismissed by its session, or expired when its session ended or a newer screen took its place) and your
+denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
 answer, with the session and when. The filter chips narrow it as they narrow the cards. Click a row, or Tab to the
-list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches.
+list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches. A command
+you allowed is there in full until MoonVane quits. After that the row says only "Approve Bash?", since a command can hold a
+token and MoonVane doesn't write it to disk.
 
 ## Move through the queue
 
+The foot of the view names the keys that act on the open card. Under a chip with nothing in it, **Show all** takes you back
+to every card.
+
 | Key | Does |
 | --- | --- |
-| J, K | Open the next or previous card |
+| J, K | Open the next or previous card; with Settings › Vim › **Wrap at the ends** on, they go round from the last to the first |
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps, Cloud |
+| / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, DevOps, Cloud |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
@@ -88,7 +93,7 @@ It isn't in the count, and it never notifies you. To end such a decision, see
 ## Failed builds on your branches
 
 When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of
-the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log, or
+the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log (or for the build, when its log couldn't be read), or
 ⌘↵ (**Fix in a session**) to start a session on it, which gets the cause, the log and the branch. The build leaves the list
 once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
 from a repository you keep from it in Settings › Accounts.
@@ -97,7 +102,8 @@ from a repository you keep from it in Settings › Accounts.
 
 When a [cloud session](run-work-in-the-cloud.md) says that it waits for you, in a comment on its
 pull request or, on Azure DevOps, in its newest commit, that is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
-can't answer it here: press ↵ (**Open on claude.ai**), pick the session in the list there and answer in its chat. The
+can't answer it here: press ↵ (**Open on claude.ai**) and answer in its chat. When claude.ai shows its list of sessions
+instead, pick the session there. The
 card leaves once Claude pushes again or writes a newer comment.
 
 ## Pushes to your reviews

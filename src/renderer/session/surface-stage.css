@@ -99,6 +99,10 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+/* A box only for hiding a surface: one that shows is laid out as if it weren't there. */
+.kd-stage-held:not([hidden]) {
+  display: contents;
+}
 /* The stage is the surface's ground, so the surface itself has no edge there. */
 .kd-stage .kd-surf {
   padding: 0;
@@ -307,14 +311,8 @@
   font-size: var(--text-sm);
 }
 
-.kd-stage-empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: var(--rule) dashed var(--line-control);
-  border-radius: var(--radius-2);
-  background: var(--surface-raised);
+.kd-stage-last {
+  margin: 0;
   color: var(--fg-2);
   font-size: var(--text-sm);
 }

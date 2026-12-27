@@ -55,6 +55,74 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
   });
 
+  it("keeps This turn and Since I looked on the last work when a turn changes nothing, as a question does", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "before.txt"), "0\n");
+    await reviews.turnStarted("1");
+    await reviews.lookedAway("1");
+    writeFileSync(join(cwd, "work.txt"), "1\n");
+    await reviews.sinceLooked("1");
+    for (const _ of ["one question", "another"]) {
+      await reviews.lookedAway("1");
+      await reviews.turnStarted("1");
+      await reviews.sinceLooked("1");
+      expect(paths(await reviews.diff("1", "turn"))).toEqual(["work.txt"]);
+      expect(paths(await reviews.diff("1", "looked"))).toEqual(["work.txt"]);
+    }
+    // Asked to change something after all, that is the turn to show.
+    writeFileSync(join(cwd, "after.txt"), "2\n");
+    expect(paths(await reviews.diff("1", "turn"))).toEqual(["after.txt"]);
+  });
+
+  it("says who edited each file where others work in the folder, by its old name too, and asks from the scope's start", async () => {
+    const cwd = repo();
+    const since: (number | null)[] = [];
+    let committed: ReadonlyMap<string, number> | undefined;
+    const by: Record<string, { self: boolean; others: string[] }> = { "a.txt": { self: false, others: ["Refund"] } };
+    const reviews = new Reviews(async (_id, at, files) => {
+      since.push(at);
+      committed = files;
+      return (path) => by[path] ?? { self: false, others: [] };
+    });
+    const before = Math.floor(Date.now() / 1000) * 1000;
+    await reviews.track("1", cwd);
+    renameSync(join(cwd, "a.txt"), join(cwd, "b.txt"));
+    const [file] = await reviews.diff("1", "session");
+    expect(file).toMatchObject({ path: "b.txt", editors: { self: false, others: ["Refund"] } });
+    // The session did nothing itself, so its row says nothing of the other's file.
+    by["b.txt"] = { self: false, others: ["Refund"] };
+    writeFileSync(join(cwd, "b.txt"), "a\nmore\n");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
+    since.pop();
+    await reviews.diff("1", "uncommitted");
+    expect(since[0]).toBeGreaterThanOrEqual(before);
+    expect(since[1]).toBeNull();
+    // What was committed isn't in it, nor who edited it until then.
+    const time = Number(git(cwd, "log", "-1", "--format=%ct")) * 1000;
+    expect(committed?.get("a.txt")).toBe(time);
+    await reviews.diff("1", "branch");
+    expect(since[2]).toBe(time);
+  });
+
+  it("counts the files that changed after Review read them, committed or not", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "read.txt"), "1\n");
+    expect(await reviews.newer("1")).toBe(0);
+    await reviews.diff("1", "session");
+    expect(await reviews.newer("1")).toBe(0);
+    writeFileSync(join(cwd, "read.txt"), "2\n");
+    writeFileSync(join(cwd, "new.txt"), "2\n");
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "-q", "-m", "more");
+    expect(await reviews.newer("1")).toBe(2);
+    await reviews.diff("1", "session");
+    expect(await reviews.newer("1")).toBe(0);
+  });
+
   it("counts the lines added and removed since you looked, or since the session started", async () => {
     const cwd = repo();
     writeFileSync(join(cwd, ".gitignore"), "dist/\n");
@@ -262,6 +330,21 @@ describe("Reviews", () => {
       for (const scope of ["session", "turn", "review", "looked"] as const) {
         const files = await reviews.diff("1", scope);
         expect(files.map((f) => [f.path, f.added, f.removed])).toEqual([["shared.txt", 1, 1]]);
+      }
+    });
+
+    it("keeps This turn on the last work when main is pulled in around a question", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      await reviews.turnStarted("1");
+      writeFileSync(join(cwd, "work.txt"), "1\n");
+      const turn = async () => (await reviews.diff("1", "turn")).map((f) => f.path);
+      for (const name of ["theirs.txt", "more.txt"]) {
+        await reviews.turnStarted("1");
+        land(theirs, { [name]: "theirs\n" });
+        git(cwd, "pull", "-q", "--ff-only");
+        expect(await turn()).toEqual(["work.txt"]);
       }
     });
 

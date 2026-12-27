@@ -48,6 +48,7 @@ export function SettingsPage(props: {
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       optOut={bridge().settings}
       onAction={(action) => bridge().settings[action]()}
+      onForgetTour={() => bridge().tour.forget()}
       accounts={
         <Accounts
           claude={bridge().settings.claude}
@@ -56,6 +57,7 @@ export function SettingsPage(props: {
           follow={bridge().settings.follow}
         />
       }
+      keyBridge={bridge().settings}
       phone={bridge().settings.phone}
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}

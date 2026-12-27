@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OpenAt } from "../shared/settings.js";
 import { errorText } from "./error-text.js";
-import { backFromSettings, type Go, type Route, type To } from "./window/route.js";
+import { behindOf, type Go, isCover, type Route, type To } from "./window/route.js";
 
 /** Where the window keeps the folder of the session it showed last, for Open at launch's Last session. */
 export const LAST_SHOWN = "kladler.lastShown";
@@ -21,9 +21,9 @@ export function launchPick(
   return id === undefined ? null : { view: "session", id };
 }
 
-/** Whether you haven't gone anywhere yet, but maybe to Settings, which any view can be behind. */
+/** Whether you haven't gone anywhere yet, but maybe to Settings or the Tour, which any view can be behind. */
 const isStart = (route: Route) => {
-  const { view, session } = backFromSettings(route);
+  const { view, session } = behindOf(route);
   return view === "session" && session.id === null;
 };
 
@@ -65,6 +65,7 @@ export function useLaunchView(p: {
     done.current = true;
     // A notification's click can go elsewhere after the draw `route` is from, before this runs.
     go((from) => (isStart(from) ? to : null));
-    if (route.view === "settings") go({ view: "settings" });
+    const { view } = route;
+    if (isCover(view)) go({ view });
   }, [openAt, sessions, route, go, lastCwd]);
 }

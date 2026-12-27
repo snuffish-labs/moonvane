@@ -191,7 +191,7 @@ const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
   reReview: () => d.reReview(key, "Another look?"),
   fixState: () => d.fixState(key),
-  push: () => d.push(key),
+  push: () => d.push(key, "a".repeat(40)),
   target: () => d.target(key),
   bringIn: () => d.bringIn(key),
   merge: () => d.merge(key, { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
@@ -403,7 +403,7 @@ describe("the Azure DevOps feature", () => {
       review: async () => next.d.review(keyOf(1)),
       own: async () => next.d.own(keyOf(1)),
       suggest: () => next.d.suggest(keyOf(1)),
-      push: () => next.d.push(keyOf(1)),
+      push: () => next.d.push(keyOf(1), "a".repeat(40)),
       merge: () =>
         next.d.merge(keyOf(1), { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
       reply: () => next.d.reply(keyOf(1), { thread: 1, text: "Done", resolve: false }),
@@ -1167,6 +1167,65 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("posts nothing while the window hasn't seen the latest push, and the review once it has", async () => {
+    const writes: string[] = [];
+    const pushedTwice = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      const push = (id: number) => ({ id, sourceRefCommit: { commitId: `c${id}` } });
+      if (at.includes("/iterations?")) return Response.json({ value: [push(1), push(2)] });
+      if (at.includes("/commits?")) return Response.json({ value: [] });
+      if (init?.method === "PUT") writes.push(at);
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([pull(1)], pushedTwice);
+    const review = { comments: [], settles: [], vote: "approve" as const, read: "c1" };
+    expect(await d.post(keyOf(1), review)).toMatchObject({ posted: 0, error: null, newer: { head: "c2" } });
+    expect(writes).toEqual([]);
+    // The window gets the new push to show.
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    expect(await d.post(keyOf(1), { ...review, seen: "c2" })).toMatchObject({ posted: 0, error: null });
+    expect(writes).toHaveLength(1);
+  });
+
+  it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
+    let answers = 0;
+    const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      return ++answers < 3 ? Response.json({}) : new Promise<Response>(() => undefined);
+    }) as typeof fetch;
+    const { d, profile } = await syncedWith([pull(1)], stopsAtThird);
+    const comments = [1, 2, 3, 4].map((thread) => ({ path: "a.ts", line: 1, removed: false, text: "Why?", thread }));
+    void d.post(keyOf(1), { comments, settles: [], vote: "approve" });
+    await vi.waitFor(() => expect(answers).toBe(3));
+    // The window still waits for this one's outcome.
+    expect(await d.postedReviews()).toEqual([]);
+
+    const next = devOps(devOpsFetch, undefined, profile).d;
+    expect(await next.postedReviews()).toEqual([
+      {
+        pull: keyOf(1),
+        comments: comments.slice(0, 2),
+        settles: [],
+        unsure: expect.stringMatching(/^MoonVane closed while .* comment 3 of 4 may have been posted\. Check/),
+      },
+    ]);
+    await next.postedPutAway();
+    expect(await devOps(devOpsFetch, undefined, profile).d.postedReviews()).toEqual([]);
+  });
+
+  it("posts a review though the file of what was being posted is broken, and sets that aside", async () => {
+    const { d, profile } = await syncedWith([pull(1)]);
+    writeFileSync(join(profile, "pull-posting.json"), '{"half');
+    const comments = [{ path: "a.ts", line: 1, removed: false, text: "Why?", thread: 1 }];
+    expect(await d.post(keyOf(1), { comments, settles: [], vote: "approve" })).toMatchObject({
+      posted: 1,
+      error: null,
+    });
+    expect(readFileSync(join(profile, "pull-posting.json.corrupt"), "utf8")).toBe('{"half');
+    // The window may quit before it has this outcome.
+    expect(await d.postedReviews()).toEqual([{ pull: keyOf(1), comments, settles: [], unsure: null }]);
+  });
+
   it("takes your vote as a review of the push you voted on, also when it is the vote you had", async () => {
     const at = (head: string): Pull => ({
       ...pull(1),
@@ -1293,7 +1352,7 @@ describe("operations on one pull request", () => {
     expect(found?.cwd).toBe(tree);
     writeFileSync(join(tree, "a.txt"), "two\n");
     git(tree, "commit", "--quiet", "-am", "fix");
-    await d.push(keyOf(1));
+    await d.push(keyOf(1), git(tree, "rev-parse", "HEAD"));
     expect(git(dir, "log", "-1", "--format=%s", "feature")).toBe("fix");
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
@@ -2616,6 +2675,81 @@ describe("a work item you open", () => {
     expect(existsSync(join(first.profile, "devops-outbox.json"))).toBe(false);
   });
 
+  it("keeps an online comment or move as unsure when MoonVane quits before Azure DevOps answers, and never sends it twice", async () => {
+    let posts = 0;
+    let patches = 0;
+    const stall = () => new Promise<Response>(() => undefined);
+    const first = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await first.d.item(KEY);
+    const seen: unknown[][] = [];
+    first.d.onWaiting((w) => seen.push([...w]));
+    void first.d.comment(KEY, { draft: "d", text: "In flight", mentions: [] });
+    await vi.waitFor(() => expect(posts).toBe(1));
+    // An online send doesn't flash the offline outbox band while it is in flight.
+    expect(first.d.waiting()).toEqual([]);
+    expect(seen).toEqual([]);
+    first.d.stop();
+
+    let resends = 0;
+    const second = devOps(
+      (async (input, init) => {
+        if (init?.method === "POST" && String(input).includes("/comments?format=html")) resends += 1;
+        return devOpsFetch(input, init);
+      }) as typeof fetch,
+      undefined,
+      first.profile,
+    );
+    await second.d.start();
+    expect(second.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { comment: { draft: "d", text: "In flight", mentions: [] } }],
+    ]);
+    const child = await second.asked();
+    await vi.waitFor(() => expect(child.work.length).toBeGreaterThan(0));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(second.d.workState().state).toBe("synced"));
+    expect(resends).toBe(0);
+    expect(second.d.waiting().map((w) => w.held)).toEqual([{ why: "unsure" }]);
+    second.d.stop();
+
+    const third = await opened([
+      [
+        "/workitems/9012?api-version=7.1",
+        () => {
+          patches += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await third.d.item(KEY);
+    const move = {
+      what: "state" as const,
+      rev: 1,
+      from: "Active",
+      to: "Resolved",
+      comment: { text: "Ready to test", mentions: [] },
+      filled: [],
+    };
+    void third.d.change(KEY, move);
+    await vi.waitFor(() => expect(patches).toBe(1));
+    expect(third.d.waiting()).toEqual([]);
+    third.d.stop();
+
+    const fourth = devOps(devOpsFetch, undefined, third.profile);
+    await fourth.d.start();
+    expect(fourth.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { change: move }],
+    ]);
+    fourth.d.stop();
+  });
+
   it("says that an earlier try may have arrived when the next one can't even start", async () => {
     let up = true;
     const { d } = await opened([
@@ -3043,6 +3177,26 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect((await next).from).toBeNull();
     });
 
+    it("says nothing waits outside the draft text, and drafts on request when asked anyway", async () => {
+      const { d, hosts } = await linked({ comments: [said(1, "Started on this.", "me")] });
+      const nothing = d.draftReply(KEY);
+      await vi.waitFor(() => expect(hosts).toHaveLength(1));
+      hosts[0]?.child.reply(
+        done({ text: null, why: "The only comment is yours, with no question after it.", path: null, line: null }),
+      );
+      expect(await nothing).toEqual({
+        after: 1,
+        text: null,
+        why: "The only comment is yours, with no question after it.",
+        from: null,
+      });
+
+      const forced = d.draftReply(KEY, true);
+      await vi.waitFor(() => expect(hosts).toHaveLength(2));
+      hosts[1]?.child.reply(done({ text: "Still in progress; PR coming soon.", why: null, path: null, line: null }));
+      expect(await forced).toEqual({ after: 1, text: "Still in progress; PR coming soon.", from: null });
+    });
+
     it("drafts without tools, from the item alone, where Claude may read no code", async () => {
       const { d, hosts, tree } = await linked({ comments, reading: { readCode: false, neverRead: {} } });
       const draft = d.draftReply(KEY);
@@ -3084,18 +3238,23 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect(hosts).toEqual([]);
     });
 
-    it("sums up the comments before the last ones, without tools", async () => {
+    it("sums up the comments before the last ones, without tools, noting later comments that follow", async () => {
       const own = [...comments];
       const { d, hosts } = await linked({ comments: own });
       const summary = d.sumUp(KEY, 2);
       await vi.waitFor(() => expect(hosts).toHaveLength(1));
       const asked = hosts[0]?.child.sent[0] as { prompt: string; noTools?: true };
       expect(asked.noTools).toBe(true);
-      expect(asked.prompt).toContain("A setting?");
-      expect(asked.prompt).not.toContain("Whose language?");
+      const earlier = asked.prompt.match(/<earlier>\n([\s\S]*?)<\/earlier>/)?.[1] ?? "";
+      const later = asked.prompt.match(/<later>\n([\s\S]*?)<\/later>/)?.[1] ?? "";
+      expect(earlier).toContain("A setting?");
+      expect(earlier).not.toContain("Whose language?");
+      expect(later).toContain("Whose language?");
+      expect(asked.prompt).toContain("1 later message follows");
+      expect(asked.prompt).toContain("overturned");
       hosts[0]?.child.reply(done({ summary: "It is a setting." }));
       expect(await summary).toEqual({ upTo: 2, text: "It is a setting." });
-      // The same words aren't summed up twice, and an edit is.
+      // The same words aren't summed up twice, and an edit to an earlier or later comment is.
       expect(await d.sumUp(KEY, 2)).toEqual({ upTo: 2, text: "It is a setting." });
       expect(hosts).toHaveLength(1);
       own[0] = said(1, "No setting.");
@@ -3104,6 +3263,12 @@ describe("Claude's check of an item's acceptance criteria", () => {
       await vi.waitFor(() => expect(hosts).toHaveLength(2));
       hosts[1]?.child.reply(done({ summary: "It isn't a setting." }));
       expect((await edited)?.text).toBe("It isn't a setting.");
+      own.push(said(4, "Actually let's change it back."));
+      await d.item(KEY);
+      const overturned = d.sumUp(KEY, 2);
+      await vi.waitFor(() => expect(hosts).toHaveLength(3));
+      hosts[2]?.child.reply(done({ summary: "It was dropped at first, then changed later." }));
+      expect((await overturned)?.text).toBe("It was dropped at first, then changed later.");
       await expect(d.sumUp(KEY, 9)).rejects.toThrow("has changed since");
     });
 
@@ -3844,5 +4009,43 @@ describe("your failed builds", () => {
     d.readWorkNow();
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     await vi.waitFor(() => expect(d.buildsState()).toEqual({ state: "syncing" }));
+  });
+
+  it("reads work items, discussions and builds together when My work is read now", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [build(20)], failures: [], answered: true, wait: 0 });
+    expect(ids(d.buildsState())).toEqual([20]);
+    const before = {
+      work: child.work.length,
+      discussions: child.discussions.length,
+      builds: child.builds.length,
+    };
+    d.readMyWorkNow();
+    await vi.waitFor(() => {
+      expect(child.work.length).toBeGreaterThan(before.work);
+      expect(child.discussions.length).toBeGreaterThan(before.discussions);
+      expect(child.builds.length).toBeGreaterThan(before.builds);
+    });
+    const answer = {
+      organization: "shop",
+      project: "Payments",
+      id: 9012,
+      type: "Bug",
+      title: "Double charge",
+      state: "Active",
+      category: "inProgress" as const,
+      changed: "2026-01-20T09:15:00Z",
+      url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
+      mention: { id: 9, author: "Sara", created: "2026-01-20T09:15:00Z", text: "@Sam does this fix it?" },
+      others: 1,
+      waiting: true,
+    };
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [answer], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [], failures: [], answered: true, wait: 0 });
+    expect(d.discussionsState()).toMatchObject({ state: "synced", items: [expect.objectContaining({ id: 9012 })] });
+    expect(ids(d.buildsState())).toEqual([]);
   });
 });

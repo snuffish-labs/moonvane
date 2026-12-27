@@ -21,8 +21,9 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac } from "../keys.js";
 import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, isImage } from "./images.js";
@@ -121,7 +122,9 @@ interface ComposerProps {
   /** Why an image or a request didn't go through, over the box. */
   errors: readonly string[];
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
-  queued: readonly { id: string; text: string }[];
+  queued: readonly { id: string; text: string; held?: true | undefined }[];
+  /** When set, the phase's handoff is held until the queued messages are answered. */
+  holdingPhase?: number | null;
   /** Send now on a queued message: it goes into the running turn instead of after it. */
   onSendNow: (id: string) => void;
   /** Delete on a queued message: it is never sent. */
@@ -166,8 +169,15 @@ function Hint({ shell, bare, files }: { shell: boolean; bare: boolean; files: bo
 const carries = ({ attachments, notes, files }: ComposerProps) =>
   attachments.length > 0 || Boolean(notes?.notes.length) || Boolean(files?.files.length);
 
+/** True when a drop carries only folders, which belong to FolderDrop rather than file attachments. */
+function isDirectoryDrop(dt: DataTransfer): boolean {
+  const items = Array.from(dt.items ?? []).filter((item) => item.kind === "file");
+  return items.length > 0 && items.every((item) => item.webkitGetAsEntry?.()?.isDirectory === true);
+}
+
 /** Pasted, dropped or picked files: images wait as pictures, the rest by their paths, where the box takes files. */
 function attachAll(props: ComposerProps, list: FileList | readonly File[] | null | undefined): boolean {
+  if (props.disabled) return false;
   const all = Array.from(list ?? []);
   const images = all.filter(isImage);
   const others = props.files ? all.filter((f) => !isImage(f)) : [];
@@ -177,13 +187,27 @@ function attachAll(props: ComposerProps, list: FileList | readonly File[] | null
 }
 
 /** Attach files in the foot: the system's file picker, for one file or several. */
-function AttachButton(props: ComposerProps & { disabled: boolean }) {
+function AttachButton(props: ComposerProps & { disabled: boolean; iconOnly?: boolean }) {
   const picker = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button variant="quiet" disabled={props.disabled} onClick={() => picker.current?.click()}>
-        Attach files
-      </Button>
+      {props.iconOnly ? (
+        <Button
+          variant="quiet"
+          aria-label="Attach files"
+          title="Attach files"
+          disabled={props.disabled}
+          onClick={() => picker.current?.click()}
+        >
+          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-composer-attach-icon">
+            <path d="M13.5 7.2 7.6 13a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3L6 11.2a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" />
+          </svg>
+        </Button>
+      ) : (
+        <Button variant="quiet" disabled={props.disabled} onClick={() => picker.current?.click()}>
+          Attach files
+        </Button>
+      )}
       <input
         ref={picker}
         type="file"
@@ -263,15 +287,14 @@ function Foot(props: {
 }) {
   return (
     <div className="kd-composer-foot">
-      {props.tools ??
-        (props.attach ? (
-          <div className="kd-composer-lead">
-            {props.attach}
-            {props.hint}
-          </div>
-        ) : (
-          props.hint
-        ))}
+      {props.attach || props.tools ? (
+        <div className="kd-composer-lead">
+          {props.attach}
+          {props.tools ?? props.hint}
+        </div>
+      ) : (
+        props.hint
+      )}
       <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
@@ -279,9 +302,17 @@ function Foot(props: {
   );
 }
 
+/** What a waiting message waits for. One kept from before MoonVane closed waits for you, and holds no handoff. */
+function queuedLabel(held: true | undefined, holdingPhase: number | null | undefined): string {
+  if (held) return "Not sent yet";
+  if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until Claude answers this`;
+  return "Queued, goes in when Claude finishes";
+}
+
 /** There while a message waits, so the first one slides out of the box. */
 function Queued(props: {
   messages: ComposerProps["queued"];
+  holdingPhase?: number | null | undefined;
   onSendNow: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
@@ -289,12 +320,15 @@ function Queued(props: {
   useLayoutEffect(() => {
     if (ref.current) slideOut(ref.current);
   }, []);
+  const holding = props.holdingPhase != null;
   return (
     <ul ref={ref} className="kd-queued" aria-label="Queued messages">
       {props.messages.map((q) => (
         <li key={q.id}>
           <span className="kd-queued-text">
-            <span className="kd-queued-label">Queued, goes in when Claude finishes</span>
+            <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
+              {queuedLabel(q.held, props.holdingPhase)}
+            </span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
           </span>
@@ -327,6 +361,7 @@ export function Composer(props: ComposerProps) {
     history,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const box = useRef<HTMLTextAreaElement>(null);
   // The slash menu lines up with the frame, so it needs the element in state, not in a ref.
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -400,6 +435,7 @@ export function Composer(props: ComposerProps) {
     if (attachAll(props, e.clipboardData.files) && !text) e.preventDefault();
   };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (disabled || isDirectoryDrop(e.dataTransfer)) return;
     if (attachAll(props, e.dataTransfer.files)) e.preventDefault();
   };
 
@@ -414,6 +450,7 @@ export function Composer(props: ComposerProps) {
       {props.queued.length > 0 && (
         <Queued
           messages={props.queued}
+          holdingPhase={props.holdingPhase}
           onSendNow={props.onSendNow}
           onDelete={(id) => {
             props.onDelete(id);
@@ -452,7 +489,7 @@ export function Composer(props: ComposerProps) {
               onKeyDown={onKey}
               onPaste={onPaste}
             />
-            {!value && <Kbd keys={modKey(mac, "L")} />}
+            {!value && <Kbd keys={chips("session.message")} />}
           </div>
           <div className="kd-sr-only">
             <TriggerMenuStatus />
@@ -474,7 +511,7 @@ export function Composer(props: ComposerProps) {
         {!bare && <Attachments {...props} />}
         <Foot
           tools={props.tools}
-          attach={props.files && <AttachButton {...props} disabled={disabled} />}
+          attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
           hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} />}
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}

@@ -200,6 +200,111 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(picked()).toBe("Anna L on AdminTable.tsx:12");
   });
 
+  it("walks the cards with the arrows, Home, End, gg and G, round the ends only with Wrap at the ends", async () => {
+    for (const wrap of [false, true]) {
+      const diff = () => Promise.resolve([CHANGED]);
+      render(view(synced([pull()]), () => Promise.resolve(THREADS), {}, diff, { wrap }));
+      fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+      const region = await screen.findByRole("region", { name: "Your PR !1507" });
+      await within(region).findByRole("heading", { name: "3 comments to work through" });
+      const cards = within(region).getAllByRole("listitem", { name: / on / });
+      const at = () => cards.findIndex((c) => c.getAttribute("aria-current") === "true");
+      const press = (key: string, more = {}) => fireEvent.keyDown(region, { key, ...more });
+      press("ArrowUp");
+      expect(at()).toBe(wrap ? 2 : 0);
+      press("End");
+      expect(at()).toBe(2);
+      press("ArrowDown");
+      expect(at()).toBe(wrap ? 0 : 2);
+      press("Home");
+      expect(at()).toBe(0);
+      press("ArrowDown");
+      expect(at()).toBe(1);
+      press("G", { shiftKey: true });
+      expect(at()).toBe(2);
+      press("g");
+      press("g");
+      expect(at()).toBe(0);
+      cleanup();
+    }
+  });
+
+  it("steps its tabs with ⇥ and with the arrows on them, and lists the keys of the one shown", async () => {
+    const fix = vi.fn(() => Promise.resolve("s1"));
+    open(synced([pull()]), undefined, { fix });
+    const region = await screen.findByRole("region", { name: "Your PR !1507" });
+    await screen.findByRole("tab", { name: "Comments · 3" });
+    expect(region.hasAttribute("data-view-focus")).toBe(true);
+    const picked = () => screen.getByRole("tab", { selected: true });
+    const foot = () => region.querySelector(".kd-keys-bar-hints")?.textContent;
+    expect(foot()).toContain("reply");
+    fireEvent.keyDown(region, { key: "Tab" });
+    expect(picked().textContent).toBe("Files · 6");
+    expect(screen.getByRole("tabpanel", { name: "Files" })).toBeTruthy();
+    expect(foot()).not.toContain("reply");
+    // The view keeps the focus, so ↵ is the card's again on Comments.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(picked().textContent).toBe("Comments · 3");
+    expect(document.activeElement).toBe(region);
+    fireEvent.keyDown(region, { key: "Enter" });
+    expect(fix).toHaveBeenCalledTimes(1);
+    act(() => picked().focus());
+    for (const [key, name] of [
+      ["ArrowRight", "Files · 6"],
+      ["ArrowRight", "Comments · 3"],
+      ["End", "Files · 6"],
+      ["Home", "Comments · 3"],
+    ] as const) {
+      fireEvent.keyDown(document.activeElement as Element, { key });
+      expect(picked().textContent).toBe(name);
+      expect(document.activeElement).toBe(picked());
+      expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toEqual([picked()]);
+    }
+  });
+
+  it("leaves the card keys off its foot with no card to act on, and links to Azure DevOps by name", async () => {
+    open(
+      synced([pull()]),
+      vi.fn(() => Promise.resolve([])),
+    );
+    const region = await screen.findByRole("region", { name: "Your PR !1507" });
+    await screen.findByRole("tab", { name: "Files · 6", selected: true });
+    fireEvent.click(screen.getByRole("tab", { name: "Comments · 0" }));
+    expect(region.querySelector(".kd-keys-bar-hints")?.textContent).toBe("⇥switch tabEscpull requests");
+    expect(screen.getByRole("link", { name: "Open in Azure DevOps ↗" })).toBeTruthy();
+  });
+
+  it("lets a selection go on Esc before it goes back, and leaves ⇥ in the code alone", async () => {
+    open(synced([pull()]));
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    const file = await screen.findByRole("article", { name: "src/AdminTable.tsx" });
+    within(file)
+      .getByRole("textbox", { name: /^Lines of/ })
+      .focus();
+    const code = file.querySelector(".kd-diff-code") as Element;
+    window.getSelection()?.setBaseAndExtent(code, 0, code, 1);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(window.getSelection()?.isCollapsed).toBe(true);
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).not.toBeNull();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Files · 6");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
+  });
+
+  it("closes a reply on Esc from its buttons too, and stays on the pull request", async () => {
+    open(synced([pull()]));
+    const region = await screen.findByRole("region", { name: "Your PR !1507" });
+    await within(region).findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.keyDown(region, { key: "r" });
+    const box = await screen.findByRole("textbox", { name: "Reply in thread 1" });
+    const cancel = box.closest(".kd-comment")?.querySelector("button") as HTMLElement;
+    act(() => cancel.focus());
+    fireEvent.keyDown(cancel, { key: "Escape" });
+    expect(box.isConnected).toBe(false);
+    expect(region.isConnected).toBe(true);
+  });
+
   it("says why when the threads can't be read, and Esc goes back to the inbox", async () => {
     open(
       synced([pull()]),
@@ -350,7 +455,7 @@ describe("your pull request's files (#537)", () => {
     expect(screen.queryByRole("article", { name: "src/AdminTable.tsx" })).toBeNull();
   });
 
-  it("finds in its files with ⌘F, and says a large one that is folded isn't searched", async () => {
+  it("finds in every line of its files with ⌘F, a large file's that is folded too", async () => {
     const lines = Array.from({ length: 1001 }, (_, i) => ({ kind: "add" as const, new: i + 1, text: `row ${i}` }));
     const large: FileDiff = {
       ...CHANGED,
@@ -366,7 +471,40 @@ describe("your pull request's files (#537)", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
     await screen.findByRole("article", { name: "src/AdminTable.tsx" });
     expect((await findWord("<retrycolumn />")).count).toBe("1 of 1");
-    expect(screen.getByText(/^Large files that are folded/)).toBeTruthy();
+    expect((await findWord("row 1000")).count).toBe("1 of 1");
+  });
+
+  it("lists its files with the marks its review keeps, and has the keys of every review (#1742)", async () => {
+    const other: FileDiff = { ...CHANGED, path: "src/b.ts", blob: "b2" };
+    open(
+      synced([pull()]),
+      undefined,
+      {},
+      vi.fn(() => Promise.resolve([CHANGED, other])),
+    );
+    const view = screen.getByRole("region", { name: "Your PR !1507" });
+    const header = view.querySelector("header") as HTMLElement;
+    expect(within(header).queryByRole("button", { name: "Split" })).toBeNull();
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    const page = await screen.findByRole("tabpanel", { name: "Files" });
+    const files = await within(page).findByRole("navigation", { name: "Changed files" });
+    // The keys act as it opens, before a click in the diffs.
+    expect(document.activeElement).toBe(page);
+    fireEvent.keyDown(page, { key: "v" });
+    expect(files.textContent).toContain("1 of 2 viewed");
+    fireEvent.keyDown(page, { key: "/" });
+    expect(document.activeElement).toBe(within(files).getByRole("searchbox", { name: "Filter files" }));
+    page.focus();
+    fireEvent.keyDown(page, { key: "b", ctrlKey: true });
+    expect(within(page).queryByRole("navigation", { name: "Changed files" })).toBeNull();
+    fireEvent.click(within(header).getByRole("button", { name: "Split" }));
+    expect(page.querySelector(".kd-review-hunk")?.hasAttribute("data-split")).toBe(true);
+    expect(view.querySelector(".kd-keys-bar-hints")?.textContent).toBe(
+      "JKhunk[]fileVviewed/filter filesCtrlBfile list⇥switch tabEscpull requests",
+    );
+    // What it doesn't use goes on up: Esc leaves the pull request.
+    fireEvent.keyDown(page, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
   it("lays the files out side by side when Settings says Split", async () => {
@@ -398,6 +536,8 @@ describe("your pull request's files (#537)", () => {
     );
     fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
     expect((await screen.findByRole("alert")).textContent).toContain("401 Unauthorized");
+    // Nothing to go through, so the foot offers no keys for it.
+    expect(document.querySelector(".kd-keys-bar-hints")?.textContent).toBe("⇥switch tabEscpull requests");
   });
 });
 
@@ -486,8 +626,8 @@ describe("pushing the fixes (plan M6, YP4)", () => {
   it("lists the fix sessions' commits and pushes them only when you press Push, then reads the branch again", async () => {
     const fixState = vi
       .fn()
-      .mockResolvedValueOnce({ ahead: ["Pin Amount", "Fix the typo"], behind: 0 })
-      .mockResolvedValue({ ahead: [], behind: 0 });
+      .mockResolvedValueOnce({ head: "c2", ahead: ["Pin Amount", "Fix the typo"], behind: 0 })
+      .mockResolvedValue({ head: "c2", ahead: [], behind: 0 });
     const push = vi.fn(() => Promise.resolve());
     open(synced([pull({ id: 1701 })]), undefined, { fixState, push });
     const side = await screen.findByRole("region", { name: "Push" });
@@ -499,7 +639,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     ).toEqual(["Pin Amount", "Fix the typo"]);
     expect(push).not.toHaveBeenCalled();
     fireEvent.click(within(side).getByRole("button", { name: "Push 2 commits" }));
-    expect(push).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1701 });
+    expect(push).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1701 }, "c2");
     expect(await within(side).findByText("Nothing to push: the fix branch matches feature/admin-col.")).toBeTruthy();
     expect(fixState).toHaveBeenCalledTimes(2);
   });
@@ -508,7 +648,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     const bringIn = vi.fn(() => Promise.resolve());
     const push = vi.fn(() => Promise.resolve());
     open(synced([pull({ id: 1702 })]), undefined, {
-      fixState: ready({ ahead: ["Pin Amount"], behind: 2 }),
+      fixState: ready({ head: "c1", ahead: ["Pin Amount"], behind: 2 }),
       bringIn,
       push,
     });
@@ -522,7 +662,10 @@ describe("pushing the fixes (plan M6, YP4)", () => {
 
   it("says why a push failed, and shows nothing to push before a fix starts", async () => {
     const push = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in")));
-    open(synced([pull({ id: 1703 })]), undefined, { fixState: ready({ ahead: ["Pin Amount"], behind: 0 }), push });
+    open(synced([pull({ id: 1703 })]), undefined, {
+      fixState: ready({ head: "c1", ahead: ["Pin Amount"], behind: 0 }),
+      push,
+    });
     const side = await screen.findByRole("region", { name: "Push" });
     fireEvent.click(await within(side).findByRole("button", { name: "Push 1 commit" }));
     expect((await within(side).findByRole("alert")).textContent).toContain("refused the sign-in");
@@ -540,7 +683,7 @@ describe("asking for re-review (plan M6, YP7)", () => {
     open(synced([pull({ id: 1801 })]), undefined, { askReReview });
     const view = await screen.findByRole("region", { name: "Your PR !1801" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
-    fireEvent.keyDown(view, { key: "R", shiftKey: true, metaKey: true });
+    fireEvent.keyDown(view, { key: "R", shiftKey: true, ctrlKey: true });
     const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of !1801" });
     expect(sheet.textContent).toContain("Azure DevOps tells Jonas B, Anna L");
     const note = within(sheet).getByRole("textbox", { name: "The note to the reviewers" }) as HTMLTextAreaElement;
@@ -744,6 +887,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
       (window as unknown as { moonvane?: unknown }).moonvane = {
         pulls: {
           openFile,
+          viewed: () => Promise.resolve([]),
           onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
             fn(checkouts);
             return () => {};

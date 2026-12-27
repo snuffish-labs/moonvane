@@ -2,34 +2,32 @@
 // rows in the rest of the window. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ageOf } from "../clock.js";
 import "./settings.css";
-import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
+import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
-import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
 import { codeLookOf } from "../../shared/settings.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
+import { layerOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
+import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { modKey, typing } from "../keys.js";
-import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
-import { ageOf, shortPath } from "../window/sessions.js";
+import { typing } from "../keys.js";
+import { findShortcuts, shortcutGroups } from "../shortcuts/shortcut-groups.js";
+import { shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { CodePreview } from "./CodePreview.js";
+import { type KeyChanges, useKeyBox } from "./KeyBox.js";
+import { AllKeys, KEYS_START, KeyboardKeys, KeyGroups } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
 import type { SettingsAt } from "./place.js";
-import { ON_OFF, type Row, SECTIONS, type Section, sectionsOn } from "./sections.js";
+import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 
 const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
@@ -59,10 +57,10 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
 
 const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, `${a.label} ${a.note} ${a.button}`));
 
-/** Where a section's changes go: Claude Code's file or MoonVane's settings.json. */
-function savedWhere(s: Section, file: string): string {
+/** Where a section's changes go: Claude Code's file, or MoonVane's settings.json or keys.json. */
+function savedWhere(s: Section, { file, keysFile }: SettingsSnapshot): string {
   if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
-  return `Saved as you change · ${file}`;
+  return `Saved as you change · ${s.keys ? keysFile : file}`;
 }
 
 /** Each section's mark in the list, a 16px line drawing as the canvas's Settings boards draw them. */
@@ -113,10 +111,9 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
-const isKeyRow = (key: SettingKey): key is KeyRow => key in KEY_ROWS;
 
 /** Rows drawn with their own control, as the board does, not the segmented one. */
-const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent", "leaderKey", "hintKey", "commandKey"];
+const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent"];
 
 /** RadioGroup values are strings, so "not set" is the empty string there. */
 const NOT_SET = "";
@@ -172,7 +169,7 @@ function effortValue(effort: Effort): Current {
 }
 
 /** The Effort row with the efforts the default model takes, and that model's name. */
-function effortRow(row: Row, effort: Effort): Row {
+function effortRow(row: Setting, effort: Effort): Setting {
   if (row.key !== "effort" || effort === null || "error" in effort) return row;
   const options = row.options.filter(({ value }) => value === null || effort.levels.some((l) => l === value));
   return {
@@ -190,7 +187,6 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey, effort: Effort): 
   if (key === "usageWarning") return { value: settings.usageWarning === null ? "off" : String(settings.usageWarning) };
   if (key === "undoWindow") return { value: offAtZero(settings.undoWindow) };
   if (key === "leaderPause") return { value: offAtZero(settings.leaderPause) };
-  if (isKeyRow(key)) return { value: settings.keyMap[KEY_ROWS[key]] };
   return claudeValue(settings.claude, key, effort);
 }
 
@@ -206,8 +202,8 @@ function claudeValue(
 /** What a search finds Phone's steps by, since they aren't Settings rows. */
 const PHONE_WORDS = "phone iphone ios tailscale pair pairing code qr home screen paired phones remove";
 
-/** What a search finds Your key map by, since it isn't a Settings row. */
-const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults";
+/** What a search finds Keyboard's list by, besides the shortcuts in it. */
+const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json open reset all to defaults";
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS =
@@ -216,16 +212,21 @@ const ACCOUNT_WORDS =
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));
 
-const matches = (row: Row, query: string, mac: boolean) =>
-  fuzzyMatches(query, `${row.label} ${noteText(row.note, mac)} ${row.options.map((o) => o.label).join(" ")}`);
+const matches = (row: Setting | VimKey, query: string, mac: boolean) => {
+  const options = "options" in row ? row.options.map((o) => o.label) : [];
+  return fuzzyMatches(query, `${row.label} ${noteText(row.note, mac)} ${options.join(" ")}`);
+};
 
 type ProjectKey = "model" | "defaultMode";
 
 type SetProject<R> = (path: string, key: ProjectKey | "newWorktree", value: string | null) => R;
 
+/** Every row but the keys of Vim's. */
+const SETTINGS = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).filter((r) => "options" in r);
+
 /** The Sessions rows for a project: "not set" there leaves the choice to the shared file or your defaults. */
-const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
-  const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
+const PROJECT_ROWS: (Setting & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
+  const row = SETTINGS.find((r) => r.key === key);
   if (!row) throw new Error(`Sessions has no ${key} row`);
   // A project's rows save to its own .claude/settings.local.json, so they carry no ~/.claude chip.
   const { claude: _, ...shared } = row;
@@ -253,8 +254,12 @@ type Props = {
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
   onAction: (action: Action) => Promise<void>;
+  /** Forgets what you have tried, as the Tour marks it. */
+  onForgetTour: () => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
+  /** Changes the key of a shortcut, and tells main while a row waits for one. */
+  keyBridge: KeyChanges["bridge"];
   /** Settings › Phone, which asks main itself. */
   phone: PhoneBridge;
   /** Accounts' Per-repo opt out. */
@@ -295,7 +300,9 @@ export function SettingsView({
   onRemoveRule,
   onForgetFolder,
   onAction,
+  onForgetTour,
   accounts,
+  keyBridge,
   phone,
   optOut,
   projects,
@@ -306,23 +313,26 @@ export function SettingsView({
   onAt,
   onBack,
 }: Props) {
+  const chips = useKeys(mac);
   const [error, setError] = useState<string | null>(null);
+  const [keysAt, setKeysAt] = useState(KEYS_START);
   const search = useRef<HTMLInputElement>(null);
 
+  useFindField(search);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" && (mac ? e.metaKey : e.ctrlKey)) {
-        e.preventDefault();
-        search.current?.focus();
-      }
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target) || layerOpen())
+        return;
+      e.preventDefault();
+      search.current?.focus();
+      search.current?.select();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac]);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const overlaid = e.target instanceof Element && e.target.closest('[role="dialog"]') !== null;
-      if (e.key !== "Escape" || e.defaultPrevented || e.repeat || overlaid || typing(e.target)) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.repeat || layerOpen() || typing(e.target)) return;
       e.preventDefault();
       onBack();
     };
@@ -331,8 +341,9 @@ export function SettingsView({
   }, [onBack]);
 
   const q = query.trim().toLowerCase();
-  // MoonVane's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
-  const keys = shortcutGroups(mac, [], settings.keyMap);
+  const keys = shortcutGroups(mac, settings.keyMap);
+  const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
+  const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
     ? sectionsOn(mac)
@@ -345,12 +356,11 @@ export function SettingsView({
           (s) =>
             s.groups.length > 0 ||
             (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
-            (s.keys && findShortcuts(keys, q).length > 0) ||
+            (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
             (s.advanced && actionsFor(q).length > 0) ||
-            (s.accounts && ACCOUNT_WORDS.includes(q)) ||
-            (s.phone && PHONE_WORDS.includes(q)) ||
-            (s.projects && anyProject(projectsFor(projects, q))) ||
-            (s.keyMap && fuzzyMatches(q, KEY_MAP_WORDS)),
+            (s.accounts && matchesAccounts) ||
+            (s.phone && matchesPhone) ||
+            (s.projects && anyProject(projectsFor(projects, q))),
         )
     : sectionsOn(mac).filter((s) => s.id === shown);
 
@@ -367,6 +377,40 @@ export function SettingsView({
   }, []);
   const reportError = useCallback((work: Promise<void>) => void shownError(work), [shownError]);
   const change = (key: SettingKey, value: string) => shownError(onChange(key, value === NOT_SET ? null : value));
+  const changes: KeyChanges = {
+    keys: settings.keyMap,
+    mac,
+    bridge: keyBridge,
+    shownError: reportError,
+    onShow: ({ tab, name }) => {
+      onAt(() => ({ section: "keyboard", query: "" }));
+      setKeysAt({ tab, find: "", row: name });
+    },
+  };
+  const resetKeys = () => reportError(onAction("resetKeyMap"));
+  const openKeys = () => reportError(onAction("openKeyMap"));
+  const groupsOf = (s: Section) =>
+    s.groups.map((g) => (
+      <div key={g.title} className="kd-settings-group">
+        <h2 className="kd-settings-caps">{g.title}</h2>
+        <div className="kd-settings-rows">
+          {g.rows.map((r) =>
+            "options" in r ? (
+              <SettingRow
+                key={r.key}
+                row={effortRow(r, effort)}
+                current={rowValue(settings, r.key, effort)}
+                mac={mac}
+                onPick={change}
+              />
+            ) : (
+              <VimKeyRow key={r.key} row={r} changes={changes} />
+            ),
+          )}
+          {g.forget && settings.tourMarks && <ForgetTour onForget={() => shownError(onForgetTour())} />}
+        </div>
+      </div>
+    ));
 
   return (
     <div className="kd-settings">
@@ -380,13 +424,21 @@ export function SettingsView({
             ref={search}
             type="search"
             placeholder="Search settings"
+            data-view-focus={q ? true : undefined}
             value={query}
             onChange={(e) => {
               const { value } = e.target;
               onAt((was) => ({ ...was, query: value }));
             }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (query !== "") onAt((was) => ({ ...was, query: "" }));
+              else e.currentTarget.blur();
+            }}
           />
-          <Kbd keys={`${mac ? "⌘" : "Ctrl"}F`} />
+          <Kbd keys={chips("window.find")} />
         </div>
         {SECTIONS.map((s) => (
           <button
@@ -419,28 +471,13 @@ export function SettingsView({
           <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings.file)}</span>}
+              {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
             </header>
-            {s.accounts && accounts}
+            {s.accounts && matchesAccounts && accounts}
             {/* A search is for a row, so it leaves the preview out. */}
             {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
-            {s.groups.map((g) => (
-              <div key={g.title} className="kd-settings-group">
-                <h2 className="kd-settings-caps">{g.title}</h2>
-                <div className="kd-settings-rows">
-                  {g.rows.map((r) => (
-                    <SettingRow
-                      key={r.key}
-                      row={effortRow(r, effort)}
-                      current={rowValue(settings, r.key, effort)}
-                      mac={mac}
-                      onPick={change}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-            {s.phone && <PhoneSettings bridge={phone} shownError={reportError} />}
+            {(!s.keys || q) && groupsOf(s)}
+            {s.phone && matchesPhone && <PhoneSettings bridge={phone} shownError={reportError} />}
             {s.rules && (
               <Rules
                 rules={rulesFor(settings, q)}
@@ -451,16 +488,29 @@ export function SettingsView({
             {s.rules && (!q || foldersFor(settings, q).length > 0) && (
               <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
             )}
-            {s.keys && <Shortcuts groups={findShortcuts(keys, q)} />}
+            {s.keys && !q && (
+              <KeyboardKeys
+                groups={keys}
+                changes={changes}
+                at={keysAt}
+                onAt={setKeysAt}
+                onReset={resetKeys}
+                onOpen={openKeys}
+                everywhere={groupsOf(s)}
+              />
+            )}
+            {s.keys && q && fuzzyMatches(q, KEY_MAP_WORDS) && (
+              <div className="kd-key-bar">
+                <AllKeys onReset={resetKeys} onOpen={openKeys} />
+              </div>
+            )}
+            {s.keys && q && <KeyGroups groups={findShortcuts(keys, q)} changes={changes} />}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
-            {s.accounts && (
+            {s.accounts && matchesAccounts && (
               <>
                 <LocalCheckouts repoCheckouts={settings.repoCheckouts} optOut={optOut} shownError={reportError} />
                 <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
               </>
-            )}
-            {s.keyMap && (!q || fuzzyMatches(q, KEY_MAP_WORDS)) && (
-              <KeyMapFile file={settings.keysFile} run={(a) => shownError(onAction(a))} />
             )}
             {s.projects && (
               <ProjectList
@@ -476,6 +526,23 @@ export function SettingsView({
   );
 }
 
+/** A key of Settings › Vim, changed as in Keyboard. */
+function VimKeyRow({ row: { key, label, note }, changes }: { row: VimKey; changes: KeyChanges }) {
+  const own = useKeyBox(key, label, changes);
+  return (
+    <div className="kd-settings-row" {...own.row}>
+      <div className="kd-settings-text">
+        <span className="kd-settings-label" id={`kd-row-${key}`}>
+          {label}
+        </span>
+        <span className="kd-settings-note">{note}</span>
+        {own.note}
+      </div>
+      {own.box}
+    </div>
+  );
+}
+
 function SettingRow({
   row,
   current,
@@ -483,7 +550,7 @@ function SettingRow({
   onPick,
   labelId = `kd-row-${row.key}`,
 }: {
-  row: Row;
+  row: Setting;
   current: Current;
   mac?: boolean;
   onPick: (key: SettingKey, value: string) => void;
@@ -525,7 +592,7 @@ function RowControl({
   labelId,
   onPick,
 }: {
-  row: Row;
+  row: Setting;
   value: string | null;
   other: boolean;
   labelId: string;
@@ -576,6 +643,26 @@ function RowControl({
       <span className="kd-settings-spinner">
         {/* The pick, running beside its menu. */}
         <Spark size={16} spinner={spinnerOf(value)} />
+        <span className="kd-select">
+          <select
+            className="kd-settings-pick"
+            aria-labelledby={labelId}
+            value={value ?? ""}
+            onChange={(e) => onPick(row.key, e.target.value)}
+          >
+            {row.options.map((o) => (
+              <option key={o.value} value={o.value ?? ""}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </span>
+    );
+  }
+  if (MENUS.includes(row.key)) {
+    return (
+      <span className="kd-select">
         <select
           className="kd-settings-pick"
           aria-labelledby={labelId}
@@ -589,25 +676,6 @@ function RowControl({
           ))}
         </select>
       </span>
-    );
-  }
-  if (isKeyRow(row.key)) {
-    return <KeyControl label={row.label} value={value ?? ""} onPick={(v) => onPick(row.key, v)} />;
-  }
-  if (MENUS.includes(row.key)) {
-    return (
-      <select
-        className="kd-settings-pick"
-        aria-labelledby={labelId}
-        value={value ?? ""}
-        onChange={(e) => onPick(row.key, e.target.value)}
-      >
-        {row.options.map((o) => (
-          <option key={o.value} value={o.value ?? ""}>
-            {o.label}
-          </option>
-        ))}
-      </select>
     );
   }
   return (
@@ -692,7 +760,7 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
 
 /** An option's label in the Sessions rows, for a value a project sets; a value MoonVane doesn't offer shows as is. */
 function optionLabel(key: "model" | "defaultMode", value: string): string {
-  const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
+  const row = SETTINGS.find((r) => r.key === key);
   return row?.options.find((o) => o.value === value)?.label ?? value;
 }
 
@@ -752,7 +820,7 @@ function ProjectList({ mac, projects, onSet }: { mac: boolean; projects: Project
                 <Overrides overrides={p.overrides} />
                 {p.newWorktree && <span className="kd-settings-note">Starts in a new worktree</span>}
               </div>
-              {!("error" in p.overrides) && (
+              {(!("error" in p.overrides) || p.newWorktree !== undefined) && (
                 <Button
                   variant="secondary"
                   aria-label={`${open === p.path ? "Done with" : "Change"} ${p.name}`}
@@ -763,7 +831,7 @@ function ProjectList({ mac, projects, onSet }: { mac: boolean; projects: Project
                 </Button>
               )}
             </div>
-            {open === p.path && !("error" in p.overrides) && (
+            {open === p.path && (!("error" in p.overrides) || p.newWorktree !== undefined) && (
               <ProjectRows mac={mac} project={p} overrides={p.overrides} onSet={onSet} />
             )}
           </div>
@@ -785,25 +853,29 @@ function ProjectRows({
 }: {
   mac: boolean;
   project: Project;
-  overrides: ProjectOverrides;
+  overrides: Project["overrides"];
   onSet: SetProject<void>;
 }) {
+  const chips = useKeys(mac);
   const worktreeId = `kd-project-${project.path}-newWorktree`;
+  const hasOverrides = !("error" in overrides);
   const local = (key: ProjectKey) => {
+    if ("error" in overrides) return null;
     const o = overrides[key];
     return o?.file === "settings.local.json" ? o.value : null;
   };
   return (
     <>
-      {PROJECT_ROWS.map((row) => (
-        <SettingRow
-          key={row.key}
-          row={row}
-          labelId={`kd-project-${project.path}-${row.key}`}
-          current={{ value: local(row.key) }}
-          onPick={(_, value) => onSet(project.path, row.key, value === NOT_SET ? null : value)}
-        />
-      ))}
+      {hasOverrides &&
+        PROJECT_ROWS.map((row) => (
+          <SettingRow
+            key={row.key}
+            row={row}
+            labelId={`kd-project-${project.path}-${row.key}`}
+            current={{ value: local(row.key) }}
+            onPick={(_, value) => onSet(project.path, row.key, value === NOT_SET ? null : value)}
+          />
+        ))}
       {project.newWorktree !== undefined && (
         <div className="kd-settings-row">
           <div className="kd-settings-text">
@@ -811,8 +883,8 @@ function ProjectRows({
               Always start in a new worktree
             </span>
             <span className="kd-settings-note">
-              A new session in {project.name} gets a folder and a branch of its own. New worktree ({modKey(mac, "T")})
-              on New session turns it off for one.
+              A new session in {project.name} gets a folder and a branch of its own. New worktree (
+              {chips("home.worktree")}) on New session turns it off for one.
             </span>
           </div>
           <button
@@ -827,40 +899,18 @@ function ProjectRows({
       )}
       <div className="kd-settings-row">
         <span className="kd-settings-note">
-          Model and mode are saved to <code className="kd-settings-file">.claude/settings.local.json</code> in the
-          project, which stays on this computer. Not set leaves them to the project's shared settings, then your
-          defaults.
+          {hasOverrides
+            ? "Model and mode are saved to "
+            : "Model and mode are unavailable until the project's settings file parses. "}
+          {hasOverrides && (
+            <>
+              <code className="kd-settings-file">.claude/settings.local.json</code> in the project, which stays on this
+              computer. Not set leaves them to the project's shared settings, then your defaults.
+            </>
+          )}
           {project.newWorktree !== undefined && " MoonVane keeps the worktree choice itself, for the whole repository."}
         </span>
       </div>
-    </>
-  );
-}
-
-function Shortcuts({ groups }: { groups: ShortcutGroup[] }) {
-  return (
-    <>
-      {groups.map((g) => (
-        <div key={g.title} className="kd-settings-group">
-          <h2 className="kd-settings-caps">{g.title}</h2>
-          <dl className="kd-settings-rows" aria-label={g.title}>
-            {g.rows.map((r) => (
-              <div key={`${r.keys} ${r.name}`} className="kd-settings-row">
-                <dt className="kd-settings-keyname">{r.name}</dt>
-                <dd className="kd-settings-key">
-                  <Kbd keys={r.keys} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-      {groups.length > 0 && (
-        <p className="kd-settings-note">
-          These are MoonVane's own keys. A session's chat, layout and screen keys are listed with ? in the window, and
-          rebound from the session's own shortcuts sheet.
-        </p>
-      )}
     </>
   );
 }
@@ -906,82 +956,24 @@ function spinnerOf(value: string | null): Spinner {
   return known ?? "none";
 }
 
-/** Keys Change leaves alone: modifiers on their way to a key, and Tab, which moves on and cancels. */
-const PASSED = ["Shift", "Meta", "Control", "Alt", "Tab"];
-
-/**
- * A key the key map binds, in a chip, and Change: focus moves to the chip, the next key pressed there becomes the
- * key, and Esc, Cancel or moving away keeps the one there. A key with ⌘, Ctrl or ⌥ is a shortcut, not a key to bind.
- * Main refuses a key that something else holds, and Settings shows why.
- */
-function KeyControl({ label, value, onPick }: { label: string; value: string; onPick: (key: string) => void }) {
-  const [listening, setListening] = useState(false);
-  const chip = useRef<HTMLInputElement>(null);
-  const change = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (listening) chip.current?.focus();
-  }, [listening]);
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (PASSED.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setListening(false);
-    change.current?.focus();
-    if (e.key !== "Escape") onPick(e.key === " " ? "Space" : e.key);
-  };
+/** Forget, under the switch for the Tour's marks. */
+function ForgetTour({ onForget }: { onForget: () => Promise<boolean> }) {
+  const [forgotten, setForgotten] = useState(false);
   return (
-    <span className="kd-settings-rebind">
-      {listening ? (
-        <input
-          ref={chip}
-          readOnly
-          className="kd-settings-bound"
-          aria-label={`Press the new ${label.toLowerCase()}, or Esc to keep ${value}`}
-          value="Press a key"
-          onKeyDown={onKey}
-          onBlur={() => setListening(false)}
-        />
-      ) : (
-        <span className="kd-settings-bound">{value}</span>
-      )}
-      <button
-        ref={change}
-        type="button"
-        className="kd-settings-change"
-        aria-label={listening ? `Keep the ${label.toLowerCase()}` : `Change ${label.toLowerCase()}`}
-        // While listening, a press here mustn't take focus from the chip first, or its blur would end it twice.
-        onPointerDown={(e) => listening && e.preventDefault()}
-        onClick={() => setListening((l) => !l)}
-      >
-        {listening ? "Cancel" : "Change"}
-      </button>
-    </span>
-  );
-}
-
-/** Your key map: where keys.json is, Open to edit it, and Reset to defaults. */
-function KeyMapFile({ file, run }: { file: string; run: (action: Action) => Promise<boolean> }) {
-  return (
-    <div className="kd-settings-group">
-      <h2 className="kd-settings-caps">Your key map</h2>
-      <div className="kd-settings-rows">
-        <div className="kd-settings-row">
-          <div className="kd-settings-text">
-            <span className="kd-settings-label">Remap keys</span>
-            <span className="kd-settings-note">
-              <span className="kd-settings-file">{file}</span> · read again when you save it
-            </span>
-          </div>
-          <span className="kd-settings-buttons">
-            <Button variant="secondary" onClick={() => void run("openKeyMap")}>
-              Open
-            </Button>
-            <Button variant="secondary" onClick={() => void run("resetKeyMap")}>
-              Reset to defaults
-            </Button>
-          </span>
-        </div>
+    <div className="kd-settings-row">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label">What you have tried</span>
+        <span className="kd-settings-note" role="status">
+          {forgotten
+            ? "Forgotten. Every feature counts as not tried again."
+            : "Forget it, and every feature counts as not tried again."}
+        </span>
       </div>
+      <span className="kd-settings-buttons">
+        <Button variant="secondary" onClick={() => void onForget().then(setForgotten)}>
+          Forget
+        </Button>
+      </span>
     </div>
   );
 }

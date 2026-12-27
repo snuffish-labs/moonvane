@@ -154,7 +154,9 @@ describe("the built app", () => {
 """
 sandbox label="Another" "<p>Beside it</p>"`,
       );
-    await (await show("off")).getByText("Drawings with code are off").waitFor();
+    await show("off");
+    await page.getByText("Drawings with code are off.").first().waitFor();
+    expect(await page.locator("iframe").count()).toBe(0);
 
     const file = join(profileDir, "settings.json");
     const flip = async () => {
@@ -177,8 +179,19 @@ sandbox label="Another" "<p>Beside it</p>"`,
       const frames = main?.webContents.mainFrame.framesInSubtree ?? [];
       return frames.map((f) => f.osProcessId);
     });
-    // The window's own, and one for each of the surface's two drawings.
-    expect(new Set(processes).size).toBe(3);
+    // The window's own, and one for each of two drawings on two surfaces: the first stays in the page, unseen.
+    expect(new Set(processes).size).toBe(5);
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
+    // Off counts at once, for what is shown and what is kept unseen, and Turn on in a drawing's place is the setting.
+    await expect.poll(() => page.locator("iframe").count()).toBe(0);
+    await page.getByRole("button", { name: "Turn on" }).first().click();
+    await drawing.getByText("undefined null false false").waitFor();
+    // One in a tab behind starts only as it is shown: unseen, its page would measure itself as nothing wide.
+    expect(await page.locator("iframe").count()).toBe(2);
+    await page.getByRole("tab", { name: /Code/ }).first().click();
+    await expect.poll(() => page.locator("iframe").count()).toBe(4);
+    expect(readFileSync(file, "utf8")).toContain('"codeDrawings": true');
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
     // Neither a surface nor its frames were ever the session's, so they leave with the page.
@@ -634,7 +647,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
   it("posts a review only for a pull request in the inbox", async () => {
     const page = await app.firstWindow();
     const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
-    await expect(page.evaluate(`moonvane.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(
+    await expect(page.evaluate(`moonvane.pulls.post(${pull}, [], [], "approve", {})`)).rejects.toThrow(
       /isn't in the inbox/,
     );
   });
@@ -734,7 +747,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(primary).toBe(mauve);
     // Claude Code's defaults go to Claude Code's own file, not MoonVane's.
     await settings.getByRole("button", { name: "Sessions", exact: true }).click();
-    await settings.getByText("Plan only", { exact: true }).click();
+    await settings.getByText("Plan", { exact: true }).click();
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
     // The session menu's Reset reads the same mode back from Claude Code's file.
@@ -823,6 +836,42 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await search.waitFor({ state: "detached" });
   });
 
+  it("takes the keys of keys.json as it is saved, in the window, in the menu and for every app", async () => {
+    const page = await app.firstWindow();
+    const file = join(profileDir, "keys.json");
+    const held = () =>
+      app.evaluate(({ globalShortcut, Menu }) => {
+        const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+        return {
+          settings: items.find((i) => i.label === "Settings…")?.accelerator,
+          before: globalShortcut.isRegistered("Alt+CommandOrControl+J"),
+          now: globalShortcut.isRegistered("Alt+CommandOrControl+U"),
+        };
+      });
+    const palette = page.getByRole("dialog").getByRole("combobox");
+    const search = () => page.getByRole("button", { name: /^Search sessions/ }).textContent();
+    const keys = { "window.settings": "F8", "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "Mod+Shift+U" };
+    writeFileSync(file, JSON.stringify(keys));
+    await expect.poll(held).toEqual({ settings: "F8", before: false, now: true });
+    await expect.poll(search).toMatch(/U$/);
+    await page.keyboard.press("ControlOrMeta+k");
+    expect(await palette.count()).toBe(0);
+    await page.keyboard.press("ControlOrMeta+Shift+U");
+    await palette.waitFor();
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+    // A window made now has them from the start, before main sends any.
+    await page.reload();
+    await expect.poll(search).toMatch(/U$/);
+    writeFileSync(file, "{}");
+    await expect.poll(held).toEqual({ settings: "CommandOrControl+,", before: true, now: false });
+    await expect.poll(search).toMatch(/K$/);
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.waitFor();
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+  });
+
   it("keeps its profile in its own folder, not loose in the parent config dir", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(profileDir);
     if (!isMac) expect(readdirSync(join(home, ".config"))).toEqual(["moonvane"]);
@@ -842,7 +891,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
         ?.items.find((item) => item.role === "help")
         ?.submenu?.items.map((item) => item.label),
     );
-    expect(help).toEqual(["Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
+    expect(help).toEqual(["Tour", "", "Reveal logs", "Copy diagnostics", "", "Send feedback…"]);
   });
 
   it("copies diagnostics with the versions, the sessions and the end of main's log", async () => {

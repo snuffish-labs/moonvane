@@ -5,7 +5,7 @@ row under `WORKSPACES` in the sidebar once you send the first message.
 
 ## From home
 
-Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
+Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows when no session is open.
 
 ![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
 ![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
@@ -15,7 +15,10 @@ Press ⌘N, or **New session** in the sidebar. Home also shows when no session i
    again). A long name or path is cut short; hover the row for the full path.
 2. Type the task, or press one of the three starters to fill the box.
 3. Pick a mode and a model, or leave them on your Claude Code settings.
-4. Press **Send** (↵). It stays off until there is a folder and a message.
+4. Press **Send** (↵). It stays off until there is a folder and a message (or attached images or files).
+
+To give Claude files on your computer before the session starts, press the paperclip icon (**Attach files**) at the left
+of the message box, drop files onto the box, or paste them. Dropping a folder onto the box still opens that folder.
 
 What you write stays there while you look at another session, until you send it.
 
@@ -39,8 +42,8 @@ them once you say so, and watches them. [Work with a coordinator](work-with-a-co
 ## Run it in the cloud
 
 To have the work go on with this computer closed, press **This folder** in the message box and choose **Run in cloud** (4)
-before you send. claude.ai then runs the session on a clone of the repository from GitHub, and MoonVane keeps a row for
-it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
+before you send. claude.ai then runs the session on a clone of the repository from GitHub or Azure DevOps, and
+MoonVane keeps a row for it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
 
 ## With the folder already picked
 
@@ -89,7 +92,8 @@ The mode decides which tools ask you first. You can change it later from the ses
 The first session in a folder that has its own hooks, MCP servers or project settings shows what trusting it would
 load, with each hook's command. Press **Trust and load** (⌘↵) to load them, or **User settings only** to start
 without them. Tick **Remember for this folder** to skip the card next time; it asks again once the folder's
-settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Settings › Permissions lists the folders
+settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Do that in the repository's own
+folder, and a card for the same settings that is up in a worktree MoonVane made of it closes too. Settings › Permissions lists the folders
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a

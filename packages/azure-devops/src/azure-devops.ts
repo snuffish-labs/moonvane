@@ -13,7 +13,7 @@ import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
-import { type BranchOf, pullFrom } from "./branch-pull.js";
+import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
 import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 import {
   addedComments,
@@ -27,7 +27,7 @@ import {
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
-import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
+import { type PushRange, pullDiff } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
@@ -56,23 +56,25 @@ import {
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
+import { placeReview } from "./landing.js";
 import { type LinkAsk, type Linkable, linkables } from "./links.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
-import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
+import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
   PostError,
   type PostOutcome,
   type PostReply,
-  type postOf,
+  type PostReview,
   postReply,
   postReReview,
   postReview,
   VOTES,
 } from "./post.js";
+import { PostingReviews, type SentReview } from "./posting.js";
 import type {
   BuildCause,
   Builds,
@@ -238,6 +240,18 @@ const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" &
 /** The day where you are, `YYYY-MM-DD`: Sweden writes a date so. */
 const localDay = (now: Date) => now.toLocaleDateString("sv-SE");
 
+/** Keeps email on teammates only when two distinct people share a display name. */
+function disambiguatedTeammates(
+  members: readonly (Teammate & { account: string })[],
+  extra: readonly { id: string; name: string }[] = [],
+): Teammate[] {
+  const everyone = [...members.map(({ id, name }) => ({ id, name })), ...extra];
+  return members.map(({ account, ...person }) => {
+    const collides = everyone.some((o) => o.id !== person.id && o.name.toLowerCase() === person.name.toLowerCase());
+    return collides ? { ...person, email: account } : person;
+  });
+}
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** The one signed in, as far as anyone has said, with what was read as them; before the first sync, whose the copy is. */
@@ -300,11 +314,13 @@ export class AzureDevOps {
   private endsKept: Promise<void> = Promise.resolve();
   /** The files you marked viewed in each pull request. */
   private readonly viewed: ViewedFiles;
+  /** How far each review you posted has come, until the window has put its drafts away. */
+  private readonly posting: PostingReviews;
 
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json,
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-posting.json, pull-list.json,
        * first-reads.json, devops-mentions.json, devops-outbox.json, pull-blobs and pull-clones are kept.
        */
       profile: string;
@@ -336,6 +352,9 @@ export class AzureDevOps {
       for (const fn of this.outboxListeners) fn(this.outbox.waiting());
     });
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
+    this.posting = new PostingReviews(join(deps.profile, "pull-posting.json"), (what, err) =>
+      deps.log.error(what, err),
+    );
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -457,7 +476,7 @@ export class AzureDevOps {
       // A new token for the same person keeps their work items and what they opened, with the time they were read.
       if (this.person.work.state !== "synced") await this.workCopy.clear();
       // With nothing that waits, what a broken file left may be anyone's.
-      if (this.outbox.waiting().length === 0) await this.outbox.only(null);
+      if (this.outbox.waiting().length === 0 && !this.outbox.isSending()) await this.outbox.only(null);
       await this.deps.signIns.write(signIn);
       // An item asked for before it was kept was read with the sign-in before.
       this.become(next.account.id);
@@ -653,6 +672,13 @@ export class AzureDevOps {
     this.readNow("work", this.person.work.state === "signed-out");
   }
 
+  /** You pressed ⌘R or Try again on My work: work items, discussions and failed builds are all read now. */
+  readMyWorkNow(): void {
+    this.readWorkNow();
+    this.readDiscussionsNow();
+    this.readBuildsNow();
+  }
+
   /** The same for your pull requests. */
   readPullsNow(): void {
     if (this.inbox.state === "failed") this.set({ state: "syncing" }, false);
@@ -678,7 +704,7 @@ export class AzureDevOps {
   }
 
   /** The pull request of a branch, asked now: a cloud session's, which no sync may know yet (plan CA3). */
-  async pullFrom(branch: BranchOf): Promise<{ id: number; draft: boolean } | null> {
+  async pullFrom(branch: BranchOf): Promise<PullOf | null> {
     return pullFrom(branch, await this.auth(), this.deps.fetch);
   }
 
@@ -693,10 +719,17 @@ export class AzureDevOps {
    * What Claude writes for your stand-up from your items, pull requests and `sessions` since the last working day
    * (plan DO20). `sessionsSince` gives those you worked in since a time.
    */
-  async standUp(now: Date, sessionsSince: (since: Date) => Promise<StandUpSession[]>): Promise<StandUp> {
+  async standUp(
+    now: Date,
+    sessionsSince: (since: Date) => Promise<StandUpSession[]>,
+    sinceDay?: string,
+  ): Promise<StandUp> {
     const { person } = this;
     const { work, inbox } = person;
-    const since = lastWorkday(now);
+    const parsedSince = sinceDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(sinceDay);
+    const since = parsedSince
+      ? new Date(Number(parsedSince[1]), Number(parsedSince[2]) - 1, Number(parsedSince[3]), 9)
+      : lastWorkday(now);
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
@@ -708,7 +741,9 @@ export class AzureDevOps {
     const [{ items: changed, failures }, sessions] = await person.read(
       () =>
         Promise.all([
-          readChanged(since, organizations, auth, this.deps.fetch, person.known.states),
+          readChanged(since, organizations, auth, this.deps.fetch, person.known.states, (org) =>
+            yourId(org, auth, this.deps.fetch, person.known.you),
+          ),
           sessionsSince(since),
         ]),
       "The Azure DevOps sign-in changed while the stand-up was written.",
@@ -853,8 +888,8 @@ export class AzureDevOps {
    * Claude drafts your reply to the discussion of an opened item (plan DO15), from the item and, when it links an open
    * pull request that Claude may read, its code. Nothing is sent. The same asked again while it runs is that one.
    */
-  draftReply(key: WorkItemKey): Promise<ReplyDraft> {
-    return this.aboutDiscussion(key, null, async (item): Promise<ReplyDraft> => {
+  draftReply(key: WorkItemKey, anyway = false): Promise<ReplyDraft> {
+    return this.aboutDiscussion(key, anyway ? "anyway" : null, async (item): Promise<ReplyDraft> => {
       // The newest, whose code is the current try.
       const pull = item.pulls
         .toSorted((a, b) => b.id - a.id)
@@ -862,7 +897,7 @@ export class AzureDevOps {
           (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
         );
       const draft = (cwd: string, source: string | null) =>
-        this.askRead(draftRequest(cwd, item, source), (output) => draftOf(output, cwd, item));
+        this.askRead(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
       const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
       if (!pull) return alone();
       return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {
@@ -879,8 +914,8 @@ export class AzureDevOps {
     if (!this.deps.readSettings().readDiscussions) return null;
     const { summaries } = this.person;
     return this.aboutDiscussion(key, upTo, async (item) => {
-      // Not the later comments, which change nothing in it.
-      const of = JSON.stringify(commentsIn(item).filter((c) => c.id <= upTo));
+      // Later comments can overturn an earlier decision, so they are part of what the summary depends on.
+      const of = JSON.stringify(commentsIn(item));
       const kept = summaries.get(itemAt(key));
       if (kept?.of === of && kept.summary.upTo === upTo) return kept.summary;
       const summary = await this.askAlone("summary", (cwd) =>
@@ -894,7 +929,7 @@ export class AzureDevOps {
   /** One ask of Claude about the discussion of an opened item, joined while it runs, and none where Settings says no. */
   private async aboutDiscussion<T extends ReplyDraft | Summary>(
     key: WorkItemKey,
-    upTo: number | null,
+    upTo: number | "anyway" | null,
     ask: (item: WorkItemDetails) => Promise<T>,
   ): Promise<T> {
     const refuse = () => {
@@ -955,18 +990,24 @@ export class AzureDevOps {
     const { accounts } = this.person;
     const members = await membersOf(team, await this.auth(), this.deps.fetch);
     for (const { id, account } of members) accounts.set(id, account);
-    return members.map(({ account: _, ...person }) => person);
+    return disambiguatedTeammates(members);
   }
 
   /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
   async people(key: WorkItemKey): Promise<Teammate[]> {
-    const { organization, project } = this.person.item(key) ?? (await this.item(key));
+    const item = this.person.item(key) ?? (await this.item(key));
+    const { organization, project } = item;
     const { team } = this.deps.readSettings();
     const auth = await this.auth();
     const { fetch } = this.deps;
     const follows = team?.organization === organization && team.project === project;
     const of = follows ? team : await defaultTeamOf(organization, project, auth, fetch);
-    return (await membersOf(of, auth, fetch)).map(({ account: _, ...person }) => person);
+    const onItem = [
+      item.assigned,
+      item.createdBy,
+      ...("error" in item.comments ? [] : item.comments.map((c) => c.author)),
+    ].flatMap((p) => (p?.id ? [{ id: p.id, name: p.name }] : []));
+    return disambiguatedTeammates(await membersOf(of, auth, fetch), onItem);
   }
 
   /** What a comment on an item can link: what has the number asked for, or what the words may mean in its project. */
@@ -1060,23 +1101,52 @@ export class AzureDevOps {
       this.sendWaiting(id);
       return waits;
     }
+    if (this.sending.has(itemAt(key)) || this.outbox.isSending(key))
+      throw new Error(`A change is already on its way to #${key.id}`);
+    const going = id !== null && this.person.item(key) ? await this.startGoing(key, approved, id) : null;
     try {
-      return await send();
+      const sent = await send();
+      if (going) await this.outbox.finishGoing(going);
+      return sent;
     } catch (err) {
-      const account = this.person.id;
-      if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) throw err;
-      const waits = await this.wait(key, approved, account);
-      // It shows that you are offline, or sends it when that is over already.
-      this.readWorkNow();
-      return waits;
+      return this.waitIfUnreachable(key, approved, going, err);
     }
   }
 
-  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+  private async waitIfUnreachable(
+    key: WorkItemKey,
+    approved: Approved,
+    going: string | null,
+    err: unknown,
+  ): Promise<Waits> {
+    const account = this.person.id;
+    if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) {
+      if (going) await this.outbox.finishGoing(going);
+      throw err;
+    }
+    if (going) await this.outbox.keepWaiting(going);
+    else await this.outbox.add(account, this.entryOf(key, approved));
+    this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
+    // It shows that you are offline, or sends it when that is over already.
+    this.readWorkNow();
+    return { state: "waits" };
+  }
+
+  private entryOf(key: WorkItemKey, approved: Approved): Omit<Unsent, "held"> {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    await this.outbox.add(account, { ...key, key: randomUUID(), title: item.title, rev, approved });
+    return { ...key, key: randomUUID(), title: item.title, rev, approved, seen: seenOf(item) };
+  }
+
+  private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
+    const one = this.entryOf(key, approved);
+    await this.outbox.addGoing(account, one);
+    return one.key;
+  }
+
+  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+    await this.outbox.add(account, this.entryOf(key, approved));
     this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
     return { state: "waits" };
   }
@@ -1436,14 +1506,21 @@ export class AzureDevOps {
   }
 
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
-  async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
+  async post(key: PullKey, review: PostReview): Promise<PostOutcome> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.signed(key));
     const { settles, vote } = review;
-    const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
+    const { comments, newer } = await placeReview(pull, review, auth, this.deps.fetch, await this.blobs());
+    if (newer && newer.head !== review.seen) {
+      // For the window to show that push.
+      void this.sync.sync("sync");
+      return { posted: 0, settled: 0, error: null, unsure: false, newer };
+    }
+    const progress = await this.posting.start(key, review.comments, settles);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
+      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch, progress.sent);
+      await progress.ended(comments.length, settles.length, null);
       this.deps.log.info(
         `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
       );
@@ -1455,11 +1532,22 @@ export class AzureDevOps {
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
       const error = this.deps.log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      await progress.ended(err.posted, err.settled, err.unsure ? error : null);
       return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
       void this.sync.sync("sync");
     }
+  }
+
+  /** What of the reviews you posted the window may still have as drafts, after a quit or a crash. */
+  postedReviews(): Promise<SentReview[]> {
+    return this.posting.left();
+  }
+
+  /** The window has kept its drafts without what went out. */
+  postedPutAway(): Promise<void> {
+    return this.posting.putAway();
   }
 
   // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
@@ -1504,6 +1592,9 @@ export class AzureDevOps {
       const { pull, auth } = await this.stillYou(this.yours(key));
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
+      if (ask.closeIds && ask.closeIds.length > 0) {
+        await this.closeWorkItems(pull.organization, ask.closeIds);
+      }
       return state;
     } catch (err) {
       throw new Error(this.deps.log.error(`merging ${key.organization} !${key.id}`, err));
@@ -1511,6 +1602,33 @@ export class AzureDevOps {
       this.merging.delete(at);
       // Merged, it leaves the inbox; refused for a new push, it gets the new head.
       void this.sync.sync("sync");
+    }
+  }
+
+  private async closeWorkItems(organization: string, ids: readonly number[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        const key = { organization, id };
+        const item = await this.item(key);
+        if (item.category === "finished") continue;
+        const states = await this.itemStates(key);
+        const done = states.find((s) => s.category === "finished" && !s.removes);
+        if (!done || done.name === item.state) continue;
+        const filled =
+          item.remaining && item.remaining > 0
+            ? [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }]
+            : [];
+        await this.changeNow(key, {
+          what: "state",
+          rev: item.rev,
+          from: item.state,
+          to: done.name,
+          comment: null,
+          filled,
+        });
+      } catch (err) {
+        this.deps.log.warn(`azure devops: couldn't close #${id} after merge: ${String(err)}`);
+      }
     }
   }
 
@@ -1692,10 +1810,10 @@ export class AzureDevOps {
   }
 
   // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
-  async push(key: PullKey): Promise<void> {
+  async push(key: PullKey, head: string): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.yours(key));
-    await pushFix(this.clones, pull, auth);
+    await pushFix(this.clones, pull, auth, head);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void this.sync.sync("sync");
   }

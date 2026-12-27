@@ -44,9 +44,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.kd-follow-what > a {
-  color: inherit;
-}
 .kd-follow-to {
   flex: none;
   max-width: 50%;

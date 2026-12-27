@@ -21,7 +21,15 @@ export function SortMenu({ sort, onSort }: { sort: Sort; onSort: (sort: Sort) =>
           <path d="m3 16 4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4" />
         </svg>
       </MenuTrigger>
-      <MenuContent className="kd-ctx" aria-label="Sort workspaces" align="start" sideOffset={4}>
+      <MenuContent
+        className="kd-ctx"
+        aria-label="Sort workspaces"
+        align="start"
+        sideOffset={4}
+        onKeyDown={(e) => {
+          if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
+        }}
+      >
         <MenuRadioGroup<Sort> value={sort} onValueChange={onSort}>
           {SORTS.map(([value, name]) => (
             <MenuRadioItem key={value} className="kd-ctx-item" value={value} label={name} closeOnSelect>

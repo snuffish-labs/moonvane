@@ -84,6 +84,7 @@ function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
 function stoppedWords({ info, unreachable }: SessionSnapshot): string {
   if (cannotStart(info)) return `It couldn't start: ${cut(info.error ?? "")}`;
   if (byYou(info)) return "You stopped it";
+  if (info.folderGone) return "Its folder is gone";
   if (info.state === "stopped" && info.exitCode === undefined) return "The session didn't start";
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }

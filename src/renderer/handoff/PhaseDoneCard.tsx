@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
-import { isMac, modKey } from "../keys.js";
-import { ageOf } from "../window/sessions.js";
+import { ageOf } from "../clock.js";
+import { isMac, modKey, windowKey } from "../keys.js";
 
 /** "612k": tokens in thousands, as the strip's meter writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
@@ -30,8 +30,12 @@ function testsLine(tests: PhaseDone["tests"], now: number): Line {
 }
 
 /** Uncommitted paths and the pull request. Clean and open share a line, as the board has them; a line that fails stands alone so its ✗ is clear. */
-function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
+function gitLines(uncommitted: number, pull: PhaseDone["pull"], commitEachPhase?: boolean): Line[] {
   const open = pull !== null && pull !== "none" ? `PR ${pull.number} open` : null;
+  if (commitEachPhase === false) {
+    if (pull === "none") return [{ ok: false, text: "No pull request open" }];
+    return open ? [{ ok: true, text: open }] : [];
+  }
   const lines: Line[] =
     uncommitted === 0
       ? [{ ok: true, text: `Nothing left uncommitted${open ? ` · ${open}` : ""}` }]
@@ -49,7 +53,7 @@ function checksOf(done: PhaseDone, now: number): Line[] {
   return [
     { ok: done.ticked, text: `${done.file} ${ticks}` },
     testsLine(done.tests, now),
-    ...gitLines(done.uncommitted, done.pull),
+    ...gitLines(done.uncommitted, done.pull, done.commitEachPhase),
   ];
 }
 
@@ -70,13 +74,13 @@ export function PhaseDoneCard(props: {
   useEffect(() => {
     const el = box.current;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (windowKey(e, mac) !== "enter") return;
       e.preventDefault();
       main();
     };
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
-  }, [main]);
+  }, [main, mac]);
   const title = done.plan ? `${done.plan} is done` : `Phase ${done.phase} · ${done.name} is done`;
   return (
     <section ref={box} className="kd-band kd-phase-done" aria-label={title}>
@@ -90,6 +94,15 @@ export function PhaseDoneCard(props: {
           </li>
         ))}
       </ul>
+      {!done.plan && done.nextPhase && (
+        <p className="kd-card-note">
+          {done.nextPhase.remaining > 1
+            ? `${done.nextPhase.remaining} phases are left to do, starting with Phase ${done.nextPhase.number} · ${done.nextPhase.name}. Write the handoff when you're ready to run it.`
+            : done.nextPhase.number > done.phase
+              ? `Phase ${done.nextPhase.number} · ${done.nextPhase.name} was added and hasn't started yet. Write the handoff when you're ready to run it.`
+              : `Phase ${done.nextPhase.number} · ${done.nextPhase.name} still has open steps. Write the handoff when you're ready to run it.`}
+        </p>
+      )}
       {!done.plan && done.tokens !== null && (
         <p className="kd-card-note">This session holds {thousands(done.tokens)} tokens.</p>
       )}

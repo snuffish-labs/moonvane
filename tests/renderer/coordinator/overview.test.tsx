@@ -273,4 +273,11 @@ describe("CoordinatorOverview", () => {
     show([lane("1", { begunAt: new Date(2026, 11, 21, 23).getTime() })]);
     expect(titles().at(-1)).toBe("Since Dec 21");
   });
+
+  it("renders a still Spark (no spinner) for working sessions in the overview", () => {
+    show([lane("1", {}, working)]);
+    const spark = document.querySelector(".kd-coordinator-overview .kd-spark");
+    expect(spark).not.toBeNull();
+    expect(spark?.getAttribute("data-spinner")).toBe("none");
+  });
 });

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/ui/components/Button.js";
+import { KeysFooter } from "../../src/ui/components/KeysFooter.js";
 import { QuestionCard } from "../../src/ui/components/QuestionCard.js";
 import { StatusPill } from "../../src/ui/components/StatusPill.js";
 import { StatusRing } from "../../src/ui/components/StatusRing.js";
@@ -80,6 +81,13 @@ describe("QuestionCard in the chat", () => {
     expect(onAnswer).toHaveBeenCalledWith(["Tokens first (recommended)"]);
   });
 
+  it("in Needs you, leaves the numbers to a menu that is open", () => {
+    render(<div role="menu" />);
+    question({ keys: true });
+    fireEvent.keyDown(window, { key: "2" });
+    expect(screen.getByLabelText(/Spark first/)).toHaveProperty("checked", false);
+  });
+
   it("answers on Ctrl+↵ inside the card too, as Linux and Windows press it", () => {
     const { onAnswer } = question({ keys: true });
     fireEvent.click(screen.getByLabelText(/Spark first/));
@@ -153,5 +161,25 @@ describe("status marks", () => {
     expect(html).toContain("stopped");
     expect(html).not.toContain("kd-ring");
     expect(renderToStaticMarkup(<StatusPill state="waiting" count={2} />)).toContain("waiting 2");
+  });
+});
+
+describe("KeysFooter", () => {
+  it("renders hints with Kbd chips and right-aligned [?] all keys", () => {
+    const html = renderToStaticMarkup(
+      <KeysFooter
+        className="kd-work-foot"
+        hints={[
+          [["J", "K"], "next, previous"],
+          [["↵"], "open"],
+        ]}
+      />,
+    );
+    expect(html).toContain('class="kd-keys-bar kd-work-foot"');
+    expect(html).toContain("kd-keys-bar-hints");
+    expect(html).toContain("next, previous");
+    expect(html).toContain("kd-keys-bar-all");
+    expect(html).toContain("all keys");
+    expect(html).toContain("<kbd");
   });
 });

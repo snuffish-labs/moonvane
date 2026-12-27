@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { sheetOpen } from "../../ui/sheet-open.js";
-import { windowKey } from "../keys.js";
+import { isKey } from "../bound-keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";
 import { chatOf, type Go } from "../window/route.js";
@@ -19,7 +19,7 @@ export const NO_NOTES: NoteDrafts = { added: null, edited: null };
 
 /**
  * The tab shown of the session `shown`, when it is a coordinator: the one its `page` says, and its conversation once it
- * starts again. On another tab, ⌘L goes to its message box.
+ * starts again. On another tab, the key of the message box goes there.
  */
 export function useCoordinatorTab(shown: SessionSnapshot | undefined, page: Page, go: Go, mac: boolean) {
   /** The notes you began to type, by the coordinator's session and folder: they wait there while you look elsewhere. */
@@ -38,7 +38,7 @@ export function useCoordinatorTab(shown: SessionSnapshot | undefined, page: Page
   useEffect(() => {
     if (!onPage || id === undefined) return;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) !== "l" || sheetOpen()) return;
+      if (!isKey(e, "session.message", mac) || sheetOpen()) return;
       e.preventDefault();
       go(chatOf(id, "message"));
     };

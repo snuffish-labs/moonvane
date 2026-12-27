@@ -9,8 +9,9 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { CoordinatorChat } from "../../../src/renderer/coordinator/CoordinatorChat.js";
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
@@ -18,11 +19,14 @@ import type { SessionSnapshot } from "../../../src/renderer/session/session-view
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Land } from "../../../src/renderer/window/route.js";
 import type { Waiting } from "../../../src/shared/cards.js";
-import type { Decided, TakenBack } from "../../../src/shared/decided.js";
+import type { AtWork, Decided, ItsTurn, TakenBack } from "../../../src/shared/decided.js";
 import { LEFT_QUEUE } from "../../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../../src/shared/forecast.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 const NOW = new Date(2026, 11, 23, 9, 32).getTime();
 const MINUTE = 60_000;
@@ -112,7 +116,7 @@ function chat(
     onLanded: vi.fn(),
   };
   const drafts = new RuleDrafts();
-  const takeBack = vi.fn<(decision: string) => Promise<void>>(async () => undefined);
+  const takeBack = vi.fn<(decision: string, turn?: ItsTurn) => Promise<AtWork | null>>(async () => null);
   let decide: (decided: Decided[]) => void = () => undefined;
   const slot: ChatSlotProps = {
     ...{ messages, busy: more.busy ?? false, working: more.busy ?? false, errors: [], queued: [] },
@@ -146,6 +150,7 @@ function chat(
         },
         getSnapshot: () => sessions,
         startAgain,
+        makeFolder: vi.fn(),
         limits: more.limits ?? null,
       }}
       id="co"
@@ -166,6 +171,7 @@ function chat(
       handoff={undefined}
       onReview={vi.fn()}
       onReviewPlan={vi.fn()}
+      onAsked={vi.fn()}
       onOpenHandoff={vi.fn()}
       askPhase={vi.fn()}
       onWriteHandoff={vi.fn()}
@@ -476,6 +482,17 @@ describe("a coordinator that stopped", () => {
     expect(startAgain).toHaveBeenCalledTimes(2);
   });
 
+  it.each(NEW_KEYS)("starts again on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.restart": key });
+    const { startAgain } = chat([woken(0, broke), claude("a", text(ERROR))], { self: failed });
+    const start = within(band() as HTMLElement).getByRole("button", { name: /^Start it again/ });
+    expect(start.textContent).toBe(`Start it again${keyText(key, false)}`);
+    pressKey("R", document.body, { mac: false });
+    expect(startAgain).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(startAgain).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [1, "Your session keeps running, and nothing is watching it. Cards still reach Needs you. "],
     [0, ""],
@@ -530,6 +547,17 @@ describe("a coordinator whose session stopped", () => {
     move([filter(), upgrade]);
     expect(state()).toContain("Asleep");
     expect(screen.queryByRole("button", { name: /^Start it again/ })).toBeNull();
+  });
+
+  it.each(NEW_KEYS)("starts that one again on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "session.restart": key });
+    const { startAgain } = chat([woken(0), claude("a", text("Fine."))], { sessions: both });
+    const start = screen.getByRole("button", { name: /^Start it again/ });
+    expect(start.textContent).toBe(`Start it again${keyText(key, false)}`);
+    pressKey("R", document.body, { mac: false });
+    expect(startAgain).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(startAgain).toHaveBeenCalledOnce();
   });
 
   it("puts a card that waits first", () => {
@@ -605,6 +633,16 @@ describe("a coordinator whose session asks in its chat", () => {
     fireEvent.click(button(/^Make it a rule/) as HTMLElement);
     expect(onDraft).toHaveBeenCalledTimes(3);
     expect(drafts.of("co").drafts.map((d) => d.text)).toEqual(["Add a small dependency"]);
+  });
+
+  it.each(NEW_KEYS)("makes it a rule on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "coordinator.makeRule": key });
+    const { onDraft } = chat(said, { sessions: [report()] });
+    expect(button(/^Make it a rule/)?.textContent).toBe(`Make it a rule${keyText(key, false)}`);
+    pressKey("Shift+R", document.body, { mac: false });
+    expect(onDraft).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(onDraft).toHaveBeenCalledOnce();
   });
 
   it("begins that draft empty where it suggested nothing", () => {
@@ -719,6 +757,17 @@ describe("a coordinator whose sessions the 5-hour window holds back", () => {
     expect(onRaise).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "L", shiftKey: true });
     expect(onRaise).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(NEW_KEYS)("raises it on its changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "coordinator.raiseShare": key });
+    const onRaise = vi.fn(async () => undefined);
+    chat(messages, { sessions: [filter(), queued], limits: paused, onRaise });
+    expect(raiseButton()?.textContent).toBe(`Raise for today${keyText(key, false)}`);
+    pressKey("Shift+L", document.body, { mac: false });
+    expect(onRaise).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(onRaise).toHaveBeenCalledOnce();
   });
 
   it("says why it couldn't be raised", async () => {
@@ -920,11 +969,27 @@ describe("what a coordinator decided without you", () => {
     const { takeBack, decide } = chat(deciding("a", "d1"), { decided: [{ ...one, rule: true, word: "Go on" }] });
     expect(words()).toEqual([`${time(WOKEN)}Told #4220 d1.Standing rule: go onTake backU`]);
     press("u");
-    expect(takeBack).toHaveBeenCalledExactlyOnceWith("d1");
+    expect(takeBack).toHaveBeenCalledExactlyOnceWith("d1", undefined);
     decide([{ ...decision("d1", WOKEN, {}), rule: true, word: "Go on" }]);
     expect(notices()[0]).toMatch(
       /The standing rule stays until you remove it in Rules, and covers nothing more in that session\.$/,
     );
+  });
+
+  it("says that it was told under your word where you had just asked for it, and that this opened it again", () => {
+    const [, answer] = deciding("a", "d1");
+    const { decide } = chat([you("mine", "Have #4220 fix it.", turn(WOKEN)), answer as UIMessage], {
+      decided: [{ ...one, word: "#4220 fix it", opened: true }],
+    });
+    expect(screen.getByRole("heading", { name: "Told under your word · 1" })).toBeTruthy();
+    expect(words()[0]).toContain("Told #4220 d1. That took off its done mark.Your word: “#4220 fix it”");
+    // Under an older word or a standing rule it decided without you, though you wrote the message.
+    decide([{ ...one, opened: true }]);
+    expect(screen.getByRole("heading", { name: "Decided without you · 1" })).toBeTruthy();
+    decide([{ ...one, word: "#4220 fix it", rule: true }]);
+    expect(screen.getByRole("heading", { name: "Decided without you · 1" })).toBeTruthy();
+    decide([{ ...decision("d1", WOKEN, {}), opened: true }]);
+    expect(lines()[0]?.querySelector("del")?.textContent).toBe("Told #4220 d1. That took off its done mark.");
   });
 
   it("names your answer with its time for what went under one", () => {
@@ -950,14 +1015,174 @@ describe("what a coordinator decided without you", () => {
     const { takeBack, decide } = chat(deciding("a", "d1", "d2"), { decided: [one, two] });
     fireEvent.click(within(lines()[0] as HTMLElement).getByRole("button", { name: /^Take back/ }));
     press("u");
-    expect(takeBack.mock.calls).toEqual([["d1"], ["d2"]]);
+    expect(takeBack.mock.calls.map(([d]) => d)).toEqual(["d1", "d2"]);
     decide([one, decision("d2", WOKEN + MINUTE, {})]);
     expect(words()[1]).toBe(`${time(WOKEN + MINUTE)}Told #4220 d2.Your word: “do d2”Taken back ${time(NOW)}`);
     press("u");
-    expect(takeBack).toHaveBeenLastCalledWith("d1");
+    expect(takeBack).toHaveBeenLastCalledWith("d1", undefined);
     decide([decision("d1", WOKEN, {}), decision("d2", WOKEN + MINUTE, {})]);
     press("u");
     expect(takeBack).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(NEW_KEYS)("is taken back on its changed key alone, %s, which the newest one's button shows", (key) => {
+    bindKeys({ "coordinator.takeBack": key });
+    const { takeBack } = chat(deciding("a", "d1", "d2"), { decided: [one, two] });
+    expect(within(lines()[1] as HTMLElement).getByRole("button", { name: /^Take back/ }).textContent).toBe(
+      `Take back${keyText(key, false)}`,
+    );
+    pressKey("U", document.body, { mac: false });
+    expect(takeBack).not.toHaveBeenCalled();
+    pressKey(key, document.body, { mac: false });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a key that moves in the sidebar to a row there", () => {
+    const { takeBack } = chat(deciding("a", "d1"), { decided: [one] });
+    const list = document.body.appendChild(document.createElement("nav"));
+    onTestFinished(() => list.remove());
+    list.dataset.navList = "button";
+    const row = list.appendChild(document.createElement("button"));
+    for (const key of ["J", "Shift+G"]) {
+      bindKeys({ "coordinator.takeBack": key });
+      pressKey(key, row, { mac: false });
+      expect(takeBack, key).not.toHaveBeenCalled();
+    }
+    bindKeys({ "coordinator.takeBack": "Mod+J" });
+    pressKey("Mod+J", row, { mac: false });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
+  describe("while its session works on it", () => {
+    const at = NOW - 2 * MINUTE;
+    const works = snap("2", { ...upgrade.info, activeAt: at }, { ring: "working", status: "Working" });
+    const box = () => screen.queryByRole("group", { name: "Take back what #4220 works on" });
+    /** Pressed Take back on `d1`, which a session at work answers with a question. */
+    async function asking(atWork: Partial<AtWork> = {}, sessions = [filter(), works], read = true) {
+      const all = chat(deciding("a", "d1"), { decided: [one], sessions });
+      all.takeBack.mockResolvedValueOnce({ since: at, first: true, commits: 2, ...atWork });
+      press("u");
+      await act(async () => undefined);
+      all.takeBack.mockClear();
+      if (read) vi.setSystemTime(Date.now() + UNREAD_MS);
+      return all;
+    }
+
+    it("asks what should happen to its turn, and has taken back nothing yet", async () => {
+      await asking();
+      expect(box()?.querySelector("p")?.textContent).toBe(
+        "#4220 is working on this now. Its turn has run for 2 min, with 2 commits so far. What should happen to it?",
+      );
+      expect(
+        within(box() as HTMLElement)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Stop it now↵", "Let it end its turnE", "Don't take backEsc"]);
+      expect(words()[0]).toContain("Take back");
+      expect(screen.queryByText("Taken back.")).toBeNull();
+    });
+
+    it.each<[string, ItsTurn["end"]]>([
+      ["Enter", "stop"],
+      ["e", "finish"],
+    ])("takes it back on %s, with its turn to %s", async (key, end) => {
+      const { takeBack } = await asking();
+      press(key);
+      expect(takeBack.mock.calls).toEqual([["d1", { since: at, end }]]);
+      expect(box()).toBeNull();
+    });
+
+    it.each(NEW_KEYS)("lets its turn end on its changed key alone, %s, which the button shows", async (key) => {
+      bindKeys({ "coordinator.takeBackLater": key });
+      const { takeBack } = await asking();
+      const later = screen.getByRole("button", { name: /^Let it end its turn/ });
+      expect(later.textContent).toBe(`Let it end its turn${keyText(key, false)}`);
+      press("e");
+      expect(takeBack).not.toHaveBeenCalled();
+      pressKey(key, document.body, { mac: false });
+      expect(takeBack.mock.calls).toEqual([["d1", { since: at, end: "finish" }]]);
+    });
+
+    it("takes nothing back on Esc", async () => {
+      const { takeBack } = await asking();
+      press("Escape");
+      expect(takeBack).not.toHaveBeenCalled();
+      expect(box()).toBeNull();
+    });
+
+    it("isn't answered by a held ↵ that pressed Take back", async () => {
+      const { takeBack } = await asking();
+      expect(document.activeElement).toBe(box());
+      fireEvent.keyDown(document.activeElement as Element, { key: "Enter", repeat: true });
+      expect(takeBack).not.toHaveBeenCalled();
+    });
+
+    it("isn't answered by a key you pressed before you could read it", async () => {
+      const { takeBack } = await asking({}, undefined, false);
+      press("Enter");
+      press("e");
+      press("Escape");
+      expect(takeBack).not.toHaveBeenCalled();
+      expect(box()).toBeTruthy();
+    });
+
+    it("leaves the focus where you write, and your letters with it", async () => {
+      const field = document.body.appendChild(document.createElement("textarea"));
+      field.focus();
+      const { takeBack } = await asking();
+      expect(document.activeElement).toBe(field);
+      fireEvent.keyDown(field, { key: "e" });
+      expect(takeBack).not.toHaveBeenCalled();
+      field.remove();
+    });
+
+    it("has its keys before all others of the window", async () => {
+      const others = vi.fn((e: KeyboardEvent) => e.defaultPrevented);
+      await asking();
+      window.addEventListener("keydown", others);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(box()).toBeNull();
+      expect(others).not.toHaveBeenCalled();
+      window.removeEventListener("keydown", others);
+    });
+
+    it("has ↵ before a session that stopped", async () => {
+      const gone = { ...filter().info, state: "stopped" as const, stoppedAt: NOW, error: "Killed", exitCode: 137 };
+      const { takeBack, onOpen } = await asking({}, [snap("1", gone, { status: "Stopped" }), works]);
+      press("Enter");
+      expect(takeBack).toHaveBeenCalledOnce();
+      expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it("asks no more once that turn is over", async () => {
+      const { move, takeBack } = await asking();
+      move([filter(), snap("2", { ...upgrade.info, activeAt: NOW })]);
+      expect(box()).toBeNull();
+      press("Enter");
+      expect(takeBack).not.toHaveBeenCalled();
+    });
+
+    it.each<[Partial<AtWork>, string]>([
+      [{ commits: 0 }, "is working on this now. Its turn has run for 2 min, with no commits so far."],
+      [
+        { first: false, commits: 1 },
+        "is still working after it got this. Its turn has run for 2 min, with 1 commit since it got it.",
+      ],
+      [{ commits: null }, "What it committed since it got it couldn't be counted, so look in Review."],
+    ])("says what it did so far: %o", async (atWork, said) => {
+      await asking(atWork);
+      expect(box()?.textContent).toContain(said);
+    });
+
+    it("says once taken back that its turn was stopped", async () => {
+      const { decide } = await asking();
+      decide([decision("d1", WOKEN, { told: "waits", stopped: true })]);
+      expect(notices()).toEqual(["Taken back. #4220 is stopping, and is then told that the message no longer stands."]);
+      decide([decision("d1", WOKEN, { stopped: true })]);
+      expect(notices()).toEqual([
+        "Taken back. #4220 was stopped in the middle of its turn, and told the message no longer stands and to wait for you.",
+      ]);
+    });
   });
 
   it("says why it couldn't be taken back", async () => {
@@ -1108,6 +1333,6 @@ describe("what a coordinator decided without you", () => {
       `${time(NOW)}Told #4220 d7.Your word: “do d7”Take backU`,
     ]);
     press("u");
-    expect(takeBack.mock.calls).toEqual([["d7"]]);
+    expect(takeBack.mock.calls.map(([d]) => d)).toEqual(["d7"]);
   });
 });

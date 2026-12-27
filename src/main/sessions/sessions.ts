@@ -1,3 +1,4 @@
+import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 // MoonVane's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
@@ -7,6 +8,7 @@ import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import {
   type ChatQuestion,
+  type CutBy,
   type HostMsg,
   hostMsgOf,
   type MainMsg,
@@ -16,8 +18,11 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
+import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
+import { disallowAdoTools } from "./ado-tools.js";
+import { checkoutOf, onDisk } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -29,9 +34,9 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  * The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. `fixesBuild` when
  * the session is for a failed build of the item, so it runs in that build's repository.
  */
-export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true };
+export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] };
 
-/** What the sessions a coordinator starts run with: the Mode and Model picked when it was started; null is the user's own. */
+/** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
@@ -48,8 +53,12 @@ export type OpenSession = {
   handoff: HandoffLink | null;
   /** The user marked its work finished (Mark done). */
   done: boolean;
+  /** When the user made that mark; null when they didn't, and for one from before MoonVane kept this. */
+  doneAt: number | null;
   /** When MoonVane made that mark because Claude said so; Claude's next work takes it off. Null when it didn't. */
   doneByClaude: number | null;
+  /** It was done before the work it has now, so it can be done again without Claude saying so once more (CT2). */
+  wasDone: boolean;
   /** It runs with `--read-only` on every start, since it may have ended before core could mark it. */
   readOnly: boolean;
   /** The pull request it reviews; null for any other session. */
@@ -72,6 +81,8 @@ export type OpenSession = {
   startedIn: string | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** Its first message as yours, while Claude Code may not have that yet; null once it has, and for none that main sends. */
+  firstMessage: string | null;
   /** When a turn in it last started or ended, or you started or reopened it; null in a file written before that was kept. */
   activeAt: number | null;
   /** When its coordinator started it; null for any other session. */
@@ -94,10 +105,14 @@ export type OpenSession = {
   /** The question it asks in the chat that its coordinator left to you; null for none. */
   passedOn: PassedOn | null;
   /**
-   * Claude is in a turn, or was when MoonVane closed and has had none since: what a launch reads as cut off, after a quit
-   * and a crash alike. False for a session no coordinator started, since nobody is told of it.
+   * True: Claude is in a turn, which a launch reads as cut off, by a quit or a crash. How MoonVane closed: it was cut off
+   * before this run, and Claude has had no turn since.
    */
-  cut: boolean;
+  cut: boolean | CutBy;
+  /** `cut` is only about what ran beside its turns: the last one was over. */
+  cutBeside: boolean;
+  /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
+  checkout?: string;
 };
 
 /**
@@ -116,11 +131,38 @@ export type QuietCount = { count: number; at: number };
  */
 export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
 
-/** The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push. */
-export type Branch = { name: string; pushed: boolean };
+/**
+ * The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push.
+ * `rebasing` while a rebase of it is under way there.
+ */
+export type Branch = { name: string; pushed: boolean; rebasing?: true };
+
+/** The session that switched the branch of a folder it shares. */
+export type Switcher = { id: string; name: string };
+
+/** A folder that sessions share left the branch `from` at `at`: for `to` (null: none), by the session named `by`, if known. */
+export type Switched = { from: string | null; to: string | null; at: number; by: string | null };
 
 /** The checkout a worktree was made from, and the folder there that is the same place as the session's. */
 export type WorktreeOf = { checkout: string; folder: string };
+
+/** What is left of a worktree that is gone though MoonVane didn't remove it: enough to make it again. */
+export type LostTree = {
+  /** Where it was, from the profile's folder: `worktrees/shop-web-1a2b3c4d/lanes-42`. */
+  place: string;
+  /** How many commits its branch has that the checkout it was made from doesn't. */
+  commits: number;
+  branch: Branch;
+  worktreeOf: WorktreeOf;
+};
+
+/** A session's folder isn't there any more. */
+export type FolderGone = {
+  /** MoonVane found so as it opened. */
+  atLaunch?: true;
+  /** What Make the folder again starts from; null when it can't, absent until that is known. */
+  lost?: Pick<LostTree, "place" | "commits"> | null;
+};
 
 export type SessionInfo = {
   id: string;
@@ -156,12 +198,32 @@ export type SessionInfo = {
   stoppedAt?: number;
   /** Claude Code ended in it, so it needs a restart to go on, though its process may still run. */
   gone?: true;
+  /** It stopped because its folder is gone, and can't start until that is there again (CT5). */
+  folderGone?: FolderGone;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
+  /** How MoonVane closed in the middle of a turn of Claude's here, until it has another; absent when it didn't. */
+  cut?: CutBy;
+  /** That is only about what ran beside its turns. */
+  cutBeside?: true;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
   done?: true;
+  /** When the user made that mark: what they say after it opens the session again (CT7). */
+  doneAt?: number;
   /** MoonVane made that mark because Claude said the work is finished (decision 0063), and when: Claude's next work takes it off. */
   doneByClaude?: number;
+  /**
+   * It was done before, and is so again after one more thing it was told (CT2), without Claude saying so once more. Not
+   * kept across launches.
+   */
+  doneAgain?: true;
+  /**
+   * The messages under your word that went with its process before Claude got them, so its done mark is back. Your word
+   * for them stands, though all else is done. Not kept across launches.
+   */
+  unheard?: readonly string[];
+  /** Its work is finished, and only files that aren't committed keep it from being done. */
+  finished?: true;
   /** It can only read (decision 0050), on every start; absent for any other session. */
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
@@ -194,6 +256,8 @@ export type SessionInfo = {
   folders?: string[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
+  sameName?: number;
   /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
   worktreeOf?: WorktreeOf;
   /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
@@ -210,8 +274,13 @@ export type SessionInfo = {
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
   decided?: QuietCount;
-  /** The branch in its folder, on a session in a worktree MoonVane made, or the one a queued one gets; absent until it is read, and on a detached HEAD. */
+  /**
+   * The branch in its folder, on a session in a worktree MoonVane made or in a folder that others work in too, and while
+   * one is rebased, or the one a queued one gets; absent until it is read, and on a detached HEAD.
+   */
   branch?: Branch;
+  /** Another branch came to the folder it shares, and Claude has had no turn since. */
+  switched?: Switched;
   /** Its branch has a pull request that is open in Azure DevOps, on a session a coordinator started. */
   pullOpen?: true;
   /** What it is told first, while it is queued. */
@@ -231,6 +300,10 @@ export type SessionStart = {
   coordinator: boolean;
   /** A coordinator started it and may write to it. */
   startedByCoordinator: boolean;
+  /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
+  disallowedTools?: string[];
+  /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
+  handoffFile?: string;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -265,12 +338,16 @@ export type SessionEvents = {
   message?(id: string, msg: HostMsg): void;
   /** A payload from the session's active host that didn't parse as a `HostMsg`. */
   badMessage?(id: string, data: unknown): void;
-  /** The session's active host process exited (stopped, archived, restarted, timed out or died). */
-  exited?(id: string): void;
+  /** The session's active host process exited (stopped, archived, restarted, timed out or died). `unexpected` is true when it died without MoonVane stopping it. */
+  exited?(id: string, unexpected: boolean): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** What the worktree `cwd` is in is of, when MoonVane made it; null for any other folder. */
   worktreeOf?(cwd: string): WorktreeOf | null;
+  /** Whether no session can work in `cwd` any more. */
+  isGone?(cwd: string): boolean;
+  /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
+  lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
@@ -307,22 +384,31 @@ type Entry = {
   turning: boolean;
   /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
   busy: boolean;
-  /** MoonVane closed in the middle of a turn of Claude's here, and it has had none since. */
-  cut: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
+  /** The folders were read since its last turn: by then main has also heard what that turn asks. */
+  settled: boolean;
+  again: Again;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
   brief: string | null;
+  /** The first message main sends it as yours, kept as long as `brief` is; null for none. */
+  firstMessage: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
   lastAsked: ChatQuestion | null;
   /** The question its coordinator passed on, kept apart from `info.asked`: that comes again only once the session runs. */
   passedOn: PassedOn | null;
+  /** The checkout its worktree was made from, where MoonVane made one: kept, since a worktree that is gone doesn't tell. */
+  checkout: string | undefined;
+  /** Its folder was gone since Claude last ran in it, so Claude is to hear that what wasn't committed is lost. */
+  lostFiles: boolean;
+  /** The branch its conversation knows its folder on (null: none), while others work there; undefined until one is read. */
+  knows: string | null | undefined;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -337,6 +423,24 @@ function titled(title: string | null): { title?: string } {
 /** A session's `done` field: none while it isn't. */
 function marked(done: boolean): { done?: true } {
   return done ? { done } : {};
+}
+
+/** The done mark a session comes back with. When the user made one from before MoonVane kept that, it is as of now. */
+function marksOf({ done, doneAt, doneByClaude }: OpenSession): Pick<SessionInfo, "done" | "doneAt" | "doneByClaude"> {
+  if (!done) return {};
+  return doneByClaude === null ? { done, doneAt: doneAt ?? Date.now() } : { done, doneByClaude };
+}
+
+/** The done mark to save: a message on its way to Claude that took it off goes when MoonVane ends. */
+function savedMarks({ info, again }: Entry): Pick<OpenSession, "done" | "doneAt" | "doneByClaude" | "wasDone"> {
+  const { done, doneAt = null, doneByClaude = null } = again.opening?.mark ?? info;
+  return { done: done === true, doneAt, doneByClaude, wasDone: again.wasDone };
+}
+
+/** A session's info without its done mark, and what goes with that. */
+function notDone(from: Entry["info"]): Entry["info"] {
+  const { done: _, doneAt: _at, doneByClaude: _by, doneAgain: _again, unheard: _lost, checked: _how, ...info } = from;
+  return info;
 }
 
 /** The state a session is listed in, and what a queued one waits with. */
@@ -360,13 +464,45 @@ const ranOf = ({ begunAt, turns = 0, tokens = 0, wakes = 0 }: SessionInfo) => ({
 });
 
 /** A session whose process has ended, since when it stopped if Claude Code had ended before it. */
+/** The error of a session whose process ended with `stderr`, unless it was stopped on purpose. */
+const whyEnded = ({ stopping, info }: Entry, stderr: string, code: number): { error?: string } =>
+  stopping || info.folderGone ? {} : { error: stderr.trim() || `The session ended unexpectedly (exit code ${code})` };
+
+/** Why a session stopped or couldn't start, when `folderGone` says the rest. */
+const FOLDER_GONE = "The session's folder is gone.";
+
+/** What Claude is told once it works again after that: its conversation still says that it made those edits. */
+const FOLDER_BACK =
+  "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
+
+/** What Claude is told when another branch comes to the folder it works in. */
+function switchedText({ from, to, by }: Switched): string {
+  const who = by === null ? "" : ` by "${by}", another session that works in the same folder`;
+  const lands = to === null ? "Commits you make now land on no branch." : `Commits you make now land on ${to}.`;
+  return `Your working folder was switched from ${from ?? "a detached HEAD"} to ${to ?? "a detached HEAD"}${who}. ${lands} Ask the user before you commit or switch it back.`;
+}
+
+/** How long a folder has to be gone before its session is stopped: git takes one away for a moment as it switches branches. */
+export const GONE_MS = 2_000;
+
 function ended(info: Entry["info"]): Entry["info"] {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
 }
 
 /** `OpenSession`'s `cut` of a session, should MoonVane end now. */
-const cutNow = ({ busy, cut, info }: Entry): boolean =>
-  info.startedBy !== undefined && (cut || (busy && info.state === "running" && info.stoppedAt === undefined));
+function cutNow({ busy, again, info }: Entry): boolean | CutBy {
+  if (info.state !== "running" || info.stoppedAt !== undefined) return info.cut ?? false;
+  return busy || helped({ again, info }) || (info.cut ?? false);
+}
+
+/** Whether something runs beside its turns. A coordinator hears of its sessions' turns, and not of that. */
+const helped = ({ again, info }: Pick<Entry, "again" | "info">) =>
+  again.background && info.startedBy === undefined && info.coordinator === undefined;
+
+/** `OpenSession`'s `cutBeside` of a session, should MoonVane end now. */
+const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBeside === true);
+
+const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
 
 /** What a session starts with unless its caller says otherwise. */
 const FRESH: Omit<OpenSession, "cwd"> = {
@@ -376,7 +512,9 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   title: null,
   handoff: null,
   done: false,
+  doneAt: null,
   doneByClaude: null,
+  wasDone: false,
   readOnly: false,
   pull: null,
   own: null,
@@ -388,6 +526,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   startedBy: null,
   startedIn: null,
   brief: null,
+  firstMessage: null,
   activeAt: null,
   begunAt: null,
   queued: null,
@@ -398,6 +537,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   lookedAt: null,
   passedOn: null,
   cut: false,
+  cutBeside: false,
 };
 
 /** The branch a queued session is to start on; null for one that isn't queued. */
@@ -405,9 +545,10 @@ const queuedOn = ({ state, branch }: SessionInfo): string | null => (state === "
 
 /**
  * Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file, and
- * a queued one has no folder yet.
+ * a queued one has no folder yet, and another's can be gone.
  */
-export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator && s.state !== "queued";
+export const hasWork = (s: SessionInfo): boolean =>
+  !s.readOnly && !s.coordinator && s.state !== "queued" && s.folderGone === undefined;
 
 /** Whether a session's row names its branch: a coordinator started it, or it is in a worktree MoonVane made. */
 export const namesBranch = (s: SessionInfo): boolean => s.startedBy !== undefined || s.worktreeOf !== undefined;
@@ -456,7 +597,22 @@ export class Sessions {
   ) {}
 
   list(): SessionInfo[] {
-    return [...this.entries.values()].map((e) => ({ ...e.info }));
+    const named = new Map<string, number>();
+    return [...this.entries.values()].map((e) => {
+      const name = givenName(e.info);
+      const sameName = (named.get(name) ?? 0) + 1;
+      named.set(name, sameName);
+      return {
+        ...e.info,
+        ...(this.isHeldByFolder(e) && { finished: true }),
+        ...(sameName > 1 && { sameName }),
+      };
+    });
+  }
+
+  private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
+    if (again.opening !== null || again.background || turning || !settled || info.done || info.asked) return false;
+    return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
   }
 
   /** Sends a control message to a running session's host; false when the session is absent or not running. */
@@ -503,6 +659,14 @@ export class Sessions {
   }
 
   /**
+   * Starts a session named `title` in `cwd` and sends it `firstMessage` as yours as soon as it runs: also when that is
+   * only after a Restart or the next launch. Resolves and rejects as `start` does.
+   */
+  startWith(cwd: string, title: string, firstMessage: string): Promise<string> {
+    return this.begin({ ...FRESH, cwd, title, firstMessage }, null);
+  }
+
+  /**
    * Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it, and says
    * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch. `folder` is the
    * coordinator's folder it is for, when that isn't the one it runs in.
@@ -523,6 +687,15 @@ export class Sessions {
   addFolder(id: string, folder: string): void {
     const entry = this.entry(id);
     entry.info = { ...entry.info, folders: [...(entry.info.folders ?? []), folder] };
+    this.changed();
+  }
+
+  /** The sessions coordinator `id` starts from now on, those in its queue too, start with `coordinator`; the others keep theirs. */
+  setStartsWith(id: string, coordinator: StartsWith): void {
+    const entry = this.entry(id);
+    entry.info = { ...entry.info, coordinator };
+    for (const e of this.entries.values())
+      if (e.info.startedBy === id && e.info.state === "queued") Object.assign(e, coordinator);
     this.changed();
   }
 
@@ -630,9 +803,9 @@ export class Sessions {
    * every entry before emitting one `changed` event, answering at once with each one's id and folder and `ready`,
    * which resolves once it is ready and rejects as `start` does. A queued one is only listed, and is ready as it is.
    */
-  bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
+  bringBack(saved: OpenSession[], closed: CutBy = "crash"): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
-    const batch = saved.map((s) => this.register(s, null));
+    const batch = saved.map((s) => this.register({ ...s, cut: s.cut === true ? closed : s.cut }, null));
     for (const [i, { startedBy }] of saved.entries()) {
       const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
       if (entry && by) entry.info = { ...entry.info, startedBy: by.info.id };
@@ -667,8 +840,7 @@ export class Sessions {
       model,
       title,
       handoff,
-      done,
-      doneByClaude,
+      wasDone,
       readOnly,
       pull,
       own,
@@ -679,6 +851,7 @@ export class Sessions {
       folders,
       startedIn,
       brief,
+      firstMessage,
       activeAt,
       begunAt,
       queued,
@@ -689,6 +862,8 @@ export class Sessions {
       lookedAt,
       passedOn,
       cut,
+      cutBeside,
+      checkout,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -699,8 +874,7 @@ export class Sessions {
         ...activeSince(activeAt),
         ...titled(title),
         ...(handoff ? { handoff } : {}),
-        ...marked(done),
-        ...(done && doneByClaude !== null ? { doneByClaude } : {}),
+        ...marksOf(start),
         ...(readOnly ? { readOnly } : {}),
         ...(pull ? { pull } : {}),
         ...(own ? { own } : {}),
@@ -713,6 +887,7 @@ export class Sessions {
         ...(turns > 0 ? { turns } : {}),
         ...(tokens > 0 ? { tokens } : {}),
         ...(wakes > 0 ? { wakes } : {}),
+        ...(typeof cut === "string" ? { cut, ...(cutBeside && { cutBeside }) } : {}),
         link: link ?? randomBytes(4).toString("hex"),
         ...atFirst(queued, brief),
       },
@@ -729,11 +904,16 @@ export class Sessions {
       endAsked: null,
       turning: false,
       busy: false,
-      cut,
+      checkout,
+      lostFiles: false,
+      knows: undefined,
       ready: Promise.resolve(),
       claimed: false,
+      settled: false,
+      again: notAgain(wasDone),
       failed: null,
       brief,
+      firstMessage,
       lookedAt,
       lastAsked: null,
       passedOn,
@@ -859,8 +1039,7 @@ export class Sessions {
       model: e.model,
       title: e.info.title ?? null,
       handoff: e.info.handoff ?? null,
-      done: e.info.done === true,
-      doneByClaude: e.info.doneByClaude ?? null,
+      ...savedMarks(e),
       readOnly: e.info.readOnly === true,
       pull: e.info.pull ?? null,
       own: e.info.own ?? null,
@@ -872,6 +1051,7 @@ export class Sessions {
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       brief: e.brief,
+      firstMessage: e.firstMessage,
       activeAt: e.info.activeAt ?? null,
       ...ranOf(e.info),
       queued: queuedOn(e.info),
@@ -879,12 +1059,14 @@ export class Sessions {
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
       cut: cutNow(e),
+      cutBeside: besideNow(e),
+      ...(e.checkout !== undefined && { checkout: e.checkout }),
     }));
   }
 
   /** Whether MoonVane closed in the middle of a turn of session `id`, and Claude has had none since. */
   wasCut(id: string): boolean {
-    return this.entries.get(id)?.cut === true;
+    return this.entries.get(id)?.info.cut !== undefined;
   }
 
   /** The ids of the sessions `open` lists, in its order, so the saved workspaces can name them by place. */
@@ -917,9 +1099,30 @@ export class Sessions {
     return this.entry(id).info.link;
   }
 
+  /** The checkout that MoonVane made the worktree of session `id` from; undefined in any other folder. */
+  checkoutOf(id: string): string | undefined {
+    return this.entries.get(id)?.checkout;
+  }
+
   /** Whether Claude works in a session now: a turn of its runs. */
   working(id: string): boolean {
     return this.entry(id).turning;
+  }
+
+  /** Whether a session is at work in a folder that another works in too. */
+  workSideBySide(): boolean {
+    const working = [...this.entries.values()].filter((e) => hasWork(e.info));
+    if (!working.some((e) => e.turning)) return false;
+    // In one checkout, though maybe not in one folder of it.
+    const top = working.map((e) => ({ turning: e.turning, at: onDisk(checkoutOf(e.info.cwd)) }));
+    return top.some((one) => one.turning && top.filter((e) => e.at === one.at).length > 1);
+  }
+
+  /** Whether something works in a folder now: a turn of a session there, or what one started and still runs beside it. */
+  worksIn(cwd: string): boolean {
+    return [...this.entries.values()].some(
+      (e) => e.info.cwd === cwd && e.child !== null && (e.turning || e.again.background),
+    );
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -934,9 +1137,54 @@ export class Sessions {
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
     if (entry.info.state === "queued") throw new Error("It hasn't started. Archive it to take it out of the queue.");
-    const { done: _old, doneByClaude: _by, checked: _how, push: _seen, ...info } = entry.info;
+    const { push: _seen, ...info } = notDone(entry.info);
     entry.claimed = false;
-    entry.info = { ...info, ...marked(done) };
+    entry.again = { ...notAgain(), background: entry.again.background };
+    entry.info = { ...info, ...marked(done), ...(done ? { doneAt: Date.now() } : {}) };
+    this.changed();
+  }
+
+  /** When session `id` was marked done, while what opened it since still waits for Claude; undefined when none does. */
+  openedFrom(id: string): number | undefined {
+    const mark = this.entry(id).again.opening?.mark;
+    return mark?.doneAt ?? mark?.doneByClaude;
+  }
+
+  /** A session marked done was sent `message` under the user's word, so it is open until it did that (CT7). */
+  openAgain(id: string, message: string): void {
+    const entry = this.entry(id);
+    const { done, doneAt, doneByClaude } = entry.info;
+    const { opening } = entry.again;
+    if (opening) entry.again = { ...entry.again, opening: { ...opening, messages: [...opening.messages, message] } };
+    if (!done) return;
+    const mark = { done, ...(doneAt === undefined ? {} : { doneAt }), ...(doneByClaude ? { doneByClaude } : {}) };
+    entry.again = { ...entry.again, opening: { messages: [message], mark } };
+    entry.info = notDone(entry.info);
+    this.changed();
+  }
+
+  /** Puts back the done mark that messages took off which Claude never gets: `unheard` went with its process. */
+  private closeAgain(entry: Entry, unheard: readonly string[] = []): void {
+    const { opening } = entry.again;
+    if (!opening) return;
+    entry.again = { ...entry.again, opening: null };
+    entry.info = { ...entry.info, ...opening.mark, ...(unheard.length > 0 ? { unheard } : {}) };
+    this.changed();
+  }
+
+  /** Message `id` was withdrawn. The mark comes back once no other message is on its way. */
+  private onWithdrawn(entry: Entry, id: string): void {
+    const { opening } = entry.again;
+    if (!opening?.messages.includes(id)) return;
+    const messages = opening.messages.filter((m) => m !== id);
+    if (messages.length === 0) this.closeAgain(entry);
+    else entry.again = { ...entry.again, opening: { ...opening, messages } };
+  }
+
+  /** A session was told that a message no longer stands and to wait for the user, so it isn't done again by itself. */
+  waitsForWord(id: string): void {
+    const entry = this.entry(id);
+    entry.again = { ...entry.again, wasDone: false };
     this.changed();
   }
 
@@ -977,18 +1225,35 @@ export class Sessions {
   /**
    * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
    * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
-   * again.
+   * again. A session a coordinator started keeps it also then: it is done again once that is over in the same way, and it
+   * asks nothing in its chat (CT2).
    */
   markFinished(waits: (id: string) => boolean): void {
     let changed = false;
     const theirs = new Set(this.list().flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
     for (const entry of this.entries.values()) {
-      const { id, state, done } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || !isPutAway(entry.info, theirs) || waits(id))
+      const held = this.isHeldByFolder(entry);
+      entry.settled = !entry.turning;
+      if (this.isHeldByFolder(entry) !== held) changed = true;
+      const { id, state, done, asked } = entry.info;
+      const again = isFinished(entry.again) && !asked;
+      if (
+        !(entry.claimed || again) ||
+        entry.again.opening !== null ||
+        entry.turning ||
+        state !== "running" ||
+        // Before it is stopped for that: what was in it may be lost.
+        this.events.isGone?.(entry.info.cwd) ||
+        !isPutAway(entry.info, theirs) ||
+        waits(id)
+      )
         continue;
+      const { doneAgain: _, ...info } = entry.info;
+      const said = entry.claimed;
       entry.claimed = false;
+      entry.again = { ...entry.again, wasDone: false };
       if (done) continue;
-      entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
+      entry.info = { ...info, done: true, doneByClaude: Date.now(), ...(said ? {} : { doneAgain: true }) };
       changed = true;
     }
     if (changed) this.changed();
@@ -1011,12 +1276,13 @@ export class Sessions {
 
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
+    if (entry.info.startedBy !== undefined && (entry.claimed || entry.info.doneByClaude !== undefined))
+      entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
     entry.busy = true;
-    entry.cut = false;
+    entry.info = notCut(entry.info);
     this.goesOn(entry);
-    const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
-    if (doneByClaude !== undefined) entry.info = info;
+    if (entry.info.doneByClaude !== undefined) entry.info = notDone(entry.info);
     // Also with the list as it was: main saves that Claude is in a turn, which a crash can't tell it.
     this.changed();
   }
@@ -1030,6 +1296,8 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
+    // It reads as one with nothing left to commit.
+    if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
       const { info } = entry;
@@ -1040,17 +1308,82 @@ export class Sessions {
     if (changed) this.changed();
   }
 
-  /** Notes on the sessions in `cwd`, a worktree MoonVane made, which branch is checked out there. */
-  noteBranch(cwd: string, branch: Branch | null): void {
+  /**
+   * Stops each running session whose folder is gone: nothing Claude does there works, and its process would stay in the
+   * deleted folder also once that is back. A pull request's checkout is for its own start to put back.
+   */
+  stopGone(): void {
+    const isGone = ({ info, child, stopping }: Entry) =>
+      info.state === "running" && child && !stopping && !info.pull && !info.own && this.events.isGone?.(info.cwd);
+    for (const entry of this.entries.values()) {
+      const { child } = entry;
+      if (!isGone(entry)) continue;
+      setTimeout(() => {
+        if (entry.child !== child || !isGone(entry)) return;
+        this.noteGone(entry, false);
+        entry.info = { ...entry.info, error: FOLDER_GONE };
+        void this.stop(entry.info.id);
+      }, GONE_MS);
+    }
+  }
+
+  /** The folder of `entry` is gone. What it held is no longer known, and what can be made again of it is still to be read. */
+  private noteGone(entry: Entry, atLaunch: boolean): void {
+    const { workLeft: _left, sinceLooked: _since, wouldConflict: _clashes, ...info } = entry.info;
+    const folderGone: FolderGone = atLaunch ? { atLaunch: true } : {};
+    entry.info = { ...info, folderGone };
+    entry.lostFiles = true;
+    void (this.events.lostFrom?.({ ...entry.info }) ?? Promise.resolve(null)).then((found) => {
+      // Started again meanwhile.
+      if (entry.info.folderGone !== folderGone) return;
+      const { place, commits, ...its } = found ?? {};
+      const lost = place === undefined || commits === undefined ? null : { place, commits };
+      entry.info = { ...entry.info, ...its, folderGone: { ...folderGone, lost } };
+      this.changed();
+    });
+  }
+
+  /**
+   * Notes on the sessions in `cwd` which branch is checked out there, where their rows say it. `shared` where sessions
+   * work side by side, with the one that switched the branch since the last note: the others are told.
+   */
+  noteBranch(cwd: string, branch: Branch | null, shared?: { by: Switcher | null }): void {
+    if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
+      if (entry.info.cwd !== cwd || entry.info.state === "queued") continue;
+      const switched = this.noteSwitch(entry, branch, shared);
       const { branch: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !namesBranch(info) || info.state === "queued") continue;
-      if (JSON.stringify(before ?? null) === JSON.stringify(branch)) continue;
-      entry.info = branch ? { ...info, branch } : info;
-      changed = true;
+      const said = namesBranch(info) || shared || branch?.rebasing ? branch : null;
+      const moved = JSON.stringify(before ?? null) !== JSON.stringify(said);
+      entry.info = said ? { ...info, branch: said } : info;
+      changed ||= moved || switched;
     }
     if (changed) this.changed();
+  }
+
+  /** Tells a session that its folder is on another branch than it knows, or on that one again; whether its row changes. */
+  private noteSwitch(entry: Entry, branch: Branch | null, shared: { by: Switcher | null } | undefined): boolean {
+    const to = branch?.name ?? null;
+    const from = entry.knows;
+    entry.knows = shared ? to : undefined;
+    // Claude begins with the branch as it is.
+    if (!shared || from === undefined || from === to || entry.resume === null) return false;
+    const { switched: was, ...info } = entry.info;
+    // One that switched it knows, and what it was told before is over.
+    if (shared.by?.id === info.id) {
+      entry.info = info;
+      return was !== undefined;
+    }
+    const known = was ? was.from : from;
+    const switched = known === to ? undefined : { from: known, to, at: Date.now(), by: shared.by?.name ?? null };
+    entry.info = switched ? { ...info, switched } : info;
+    this.send(info.id, {
+      type: "context",
+      id: "branch",
+      text: switched ? switchedText(switched) : `Your working folder is on ${to ?? "no branch"} again.`,
+    });
+    return true;
   }
 
   /** Notes on a session whether the pull request of its branch is open; a gone session is left be. */
@@ -1241,8 +1574,31 @@ export class Sessions {
     return entry.ready;
   }
 
+  /** What a session hears first once it runs: that its files are gone, its first message, a coordinator's brief after the notes. */
+  private tellStart(entry: Entry): void {
+    const { id } = entry.info;
+    if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
+    entry.lostFiles = false;
+    const { switched } = entry.info;
+    if (switched) this.send(id, { type: "context", id: "branch", text: switchedText(switched) });
+    if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
+    if (entry.brief === null) return;
+    const text = this.events.beforeBrief?.(id) ?? null;
+    const by: SaidBy = { who: "moonvane", label: "notes" };
+    if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
+    this.say(id, entry.brief, { who: "coordinator", label: "brief" });
+  }
+
+  /** What worktree `cwd` is in, and the way back to that once it is gone. */
+  private noteWorktree(entry: Entry): void {
+    const of = this.events.worktreeOf?.(entry.info.cwd);
+    if (!of) return;
+    entry.info.worktreeOf = of;
+    entry.checkout = of.checkout;
+  }
+
   private fresh(entry: Entry): Promise<void> {
-    const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...before } = entry.info;
+    const { exitCode: _code, error: _error, stoppedAt, gone: _gone, folderGone, ...before } = entry.info;
     const { readingPush: _reading, asked: _asked, worktreeOf: _of, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
@@ -1251,11 +1607,11 @@ export class Sessions {
     entry.turning = false;
     entry.busy = false;
     entry.claimed = false;
+    entry.again = notAgain(entry.again.wasDone);
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      const of = this.events.worktreeOf?.(cwd);
-      if (of) entry.info.worktreeOf = of;
+      this.noteWorktree(entry);
       // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
       if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
       this.refuse(cwd, entry.info.readOnly === true);
@@ -1267,6 +1623,14 @@ export class Sessions {
         const again = info.pull ? "Start review checks" : "Opening it in Pull requests checks";
         throw new Error(`The branch of !${pull.id} isn't checked out any more. ${again} it out again.`);
       }
+      if (this.events.isGone?.(cwd)) {
+        // Only a launch starts sessions in a batch.
+        this.noteGone(entry, this.batching || folderGone?.atLaunch === true);
+        // A start that failed on it once more is still the same stop.
+        entry.info = { ...entry.info, ...(folderGone && stoppedAt !== undefined && { stoppedAt }) };
+        throw new Error(FOLDER_GONE);
+      }
+      const blocked = entry.info.item?.blockAdoTools;
       // Once it has a session of its own, a restart resumes that, not the one it started from.
       child = this.fork(
         cwd,
@@ -1278,6 +1642,8 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
+          ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
+          ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
         id,
       );
@@ -1316,12 +1682,7 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
-          if (entry.brief !== null) {
-            const text = this.events.beforeBrief?.(id) ?? null;
-            const by: SaidBy = { who: "moonvane", label: "notes" };
-            if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
-            this.say(id, entry.brief, { who: "coordinator", label: "brief" });
-          }
+          this.tellStart(entry);
           resolve();
         }),
       );
@@ -1332,9 +1693,12 @@ export class Sessions {
         entry.child = null;
         this.onTurn(entry, false);
         entry.info = { ...ended(entry.info), exitCode: code };
-        if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
+        // MoonVane stopped it without you asking, so it stays open, and the next launch has it too.
+        if (entry.info.folderGone) entry.stopping = false;
+        entry.info = { ...entry.info, ...whyEnded(entry, err, code) };
+        this.closeAgain(entry, entry.again.opening?.messages);
         this.changed();
-        this.events.exited?.(id);
+        this.events.exited?.(id, wasReady && !entry.stopping);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
@@ -1345,7 +1709,10 @@ export class Sessions {
   private onTurn(entry: Entry, turning: boolean): void {
     if (entry.turning === turning) return;
     entry.turning = turning;
-    entry.info = { ...entry.info, activeAt: Date.now() };
+    if (turning) entry.settled = false;
+    // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
+    const { switched: _, ...info } = entry.info;
+    entry.info = { ...(turning ? info : entry.info), activeAt: Date.now() };
     this.changed();
   }
 
@@ -1369,9 +1736,19 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "failed") this.onFailed(entry, msg);
+    this.onAgain(entry, msg);
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type === "asked") this.onAsked(entry, msg.asked);
+  }
+
+  private onAgain(entry: Entry, msg: HostMsg): void {
+    if (msg.type === "withdrawn") this.onWithdrawn(entry, msg.id);
+    if (msg.type === "failed" && msg.gone) this.closeAgain(entry, entry.again.opening?.messages);
+    const before = entry.again;
+    entry.again = heardOf(before, msg);
+    // What runs beside a turn is saved too: a crash would cut it off.
+    if (isFinished(entry.again) !== isFinished(before) || entry.again.background !== before.background) this.changed();
   }
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {
@@ -1401,8 +1778,9 @@ export class Sessions {
       entry.model = null;
       // A restart goes on with the conversation, brief and all.
       entry.brief = null;
+      entry.firstMessage = null;
       // Rewound, it may no longer hold the turn that was cut off.
-      entry.cut = false;
+      entry.info = notCut(entry.info);
       this.goesOn(entry);
       this.changed();
     }

@@ -1,6 +1,6 @@
 // Decides whether a pull request needs CI's builds and tests (.github/workflows/ci.yml). Reads the changed paths, one
 // per line, on stdin and prints `true` or `false`. Only prose skips them: everything else, the workflow included, runs
-// all of CI, because MoonVane's page, vc and core build and test each other.
+// all of CI, because MoonVane's page and its packages build and test each other.
 
 import { readFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ function isProse(path: string): boolean {
   if (path.startsWith("docs/design/boards/")) return false;
   if (path.startsWith("docs/reference/")) return false;
   if (path.startsWith("docs/")) return true;
-  // A Markdown file at the root or a package's root; Markdown under src (vc's prompt and skills) ships.
+  // A Markdown file at the root or a package's root; Markdown under src (prompts) ships.
   return /^(packages\/[^/]+\/)?[^/]+\.md$/.test(path);
 }
 

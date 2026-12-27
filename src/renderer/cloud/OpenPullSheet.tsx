@@ -7,9 +7,9 @@ import { DESCRIPTION_MAX, type PullText, TITLE_MAX } from "../../shared/cloud-pu
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { bridge } from "../bridge.js";
-import { SendFrame } from "../devops/item/SendFrame.js";
 import { errorText } from "../error-text.js";
 import { AskClaude } from "../new-plan/AskClaude.js";
+import { SendFrame } from "../parts/SendFrame.js";
 import { counted } from "../window/sessions.js";
 import "../devops/item/edit.css";
 import "../devops/item/reply.css";

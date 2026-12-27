@@ -8,11 +8,12 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
 import { slug } from "../../shared/slug.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
+import { CommitChoice } from "../session-menu/CommitChoice.js";
 import { type FromSession, RunIn, type RunPlace } from "../session-menu/RunIn.js";
 import { AskClaude } from "./AskClaude.js";
 import { type Changing, useChanging } from "./changing.js";
@@ -108,13 +109,15 @@ function Foot(props: {
   );
 }
 
-/** What a key does anywhere in the sheet: ⌘S saves, ⌘↵ starts, ⌥↵ adds a phase. */
+/** What a key does anywhere in the sheet: its shortcut saves, ⌘↵ starts, ⌥↵ adds a phase. */
 function keyOf(e: KeyboardEvent, mac: boolean): "save" | "start" | "phase" | "none" {
-  if (e.nativeEvent.isComposing || e.shiftKey) return "none";
+  if (e.nativeEvent.isComposing) return "none";
+  if (isKey(e.nativeEvent, "plan.save", mac)) return "save";
+  if (e.shiftKey) return "none";
   const enter = e.key === "Enter";
   if (e.altKey) return enter && !e.metaKey && !e.ctrlKey ? "phase" : "none";
   if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return "none";
-  return enter ? "start" : e.key.toLowerCase() === "s" ? "save" : "none";
+  return enter ? "start" : "none";
 }
 
 /** What the sheet says under its name, on the goal step, of Claude's plan and of your own. */
@@ -133,10 +136,12 @@ function Side(
     session: FromSession | null;
     where: RunPlace;
     setWhere: (where: RunPlace) => void;
+    commitEachPhase: boolean;
+    setCommitEachPhase: (commitEachPhase: boolean) => void;
     busy: boolean;
   } & Omit<Parameters<typeof StartsWith>[0], "title">,
 ) {
-  const { goal, ending, session, where, setWhere, busy, ...starts } = props;
+  const { goal, ending, session, where, setWhere, commitEachPhase, setCommitEachPhase, busy, ...starts } = props;
   return (
     <aside className="kd-handoff-side" aria-label="How the plan runs">
       {goal && (
@@ -147,6 +152,7 @@ function Side(
       )}
       {session && <RunIn session={session} folder={starts.folder} where={where} disabled={busy} set={setWhere} />}
       {where === "new" && <StartsWith title="Phase 1 starts with" {...starts} />}
+      <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
       <section className="kd-handoff-next">
         <h3 className="kd-handoff-caps">When a phase is done</h3>
         {ending && <p className="kd-sheet-note">{endText(ending, starts.folder)}</p>}
@@ -177,6 +183,11 @@ function EditStep(props: {
         <span>{whereText(draft.name, props.file, props.git)}</span>
         <span>{counted(draft)}</span>
       </p>
+      {draft.note && (
+        <p className="kd-newplan-scope-note" role="status">
+          {draft.note}
+        </p>
+      )}
       <PlanEditor editing={editing} mac={props.mac} readOnly={readOnly} busy={running} marks={change?.marks} />
       {error && (
         <p className="kd-sheet-note kd-sheet-error" role="alert">
@@ -208,11 +219,12 @@ function EditStep(props: {
 /** What the footer offers beside Cancel on each step. */
 function StepButtons(props: { mac: boolean; drafting: Drafting; off: boolean; save: () => void; start: () => void }) {
   const { mac, drafting, off } = props;
+  const chips = useKeys(mac);
   const { step, goal, failure } = drafting;
   if (step === "edit")
     return (
       <>
-        <Button variant="secondary" kbd={modKey(mac, "S")} disabled={off} onClick={props.save}>
+        <Button variant="secondary" kbd={chips("plan.save")} disabled={off} onClick={props.save}>
           Save only
         </Button>
         <Button variant="primary" kbd={modKey(mac, "↵")} disabled={off} onClick={props.start}>
@@ -261,7 +273,7 @@ export function NewPlanSheet(props: {
   /** Says where the plan went, once Save only has saved it. */
   onSaved: (text: string) => void;
   /** Runs phase 1 of the saved plan, in the session the sheet was opened from or a new one on `next`. */
-  start: (file: string, next: Next, where: RunPlace) => Promise<void>;
+  start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { mac, folder, from, onClose } = props;
@@ -272,11 +284,12 @@ export function NewPlanSheet(props: {
   const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
   const [picked, setPicked] = useState<RunPlace>(from?.where ?? "new");
+  const [commitEachPhase, setCommitEachPhase] = useState(true);
   const where = placeOf(from, picked);
   const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
   const { file, saved, busy, error, setError, save, start } = useSaving({
     ...{ draft, main, next, save: props.save, onSaved: props.onSaved, onClose },
-    start: (kept, next) => props.start(kept, next, where),
+    start: (kept, next) => props.start(kept, next, where, commitEachPhase),
   });
   const changing = useChanging({
     ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
@@ -328,9 +341,9 @@ export function NewPlanSheet(props: {
               {aboutText(folder, step === "edit" ? (drafted ? "drafted" : "own") : "goal", git)}
             </p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={close}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" onClick={close}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
@@ -358,6 +371,8 @@ export function NewPlanSheet(props: {
               session={from}
               where={where}
               setWhere={setPicked}
+              commitEachPhase={commitEachPhase}
+              setCommitEachPhase={setCommitEachPhase}
               busy={busy !== null}
               next={next}
               defaultModel={props.defaultModel}

@@ -1,9 +1,12 @@
-import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
+import type { UnsentMessage } from "../../shared/ipc.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
+import { agentsAtWork } from "../chat/agents.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
+import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
@@ -20,6 +23,9 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
   else if (behind) session.sendChat(text, images, true);
   else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
 }
+
+/** What a session at work does once you archive it. */
+export type Archiving = "asks" | "later";
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
@@ -41,6 +47,10 @@ export interface SessionSnapshot extends SessionStatus {
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
 }
+
+/** When the first of the subagents that work now started. */
+const startedFirst = (list: readonly SubagentInfo[]) =>
+  Math.min(...list.filter((a) => a.status === "running").map((a) => a.startedAt));
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&
@@ -101,6 +111,8 @@ export class SessionViews {
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
   readonly ruleDrafts = new RuleDrafts();
+  /** The sessions at work that you archive: its chat asks you first, or it goes later, once its turn ends (CT15). */
+  private archiving = new Map<string, Archiving>();
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
@@ -114,10 +126,11 @@ export class SessionViews {
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
-      view.unsubscribe();
-      view.session.close();
+      // Remove before closing the client so listeners fired by close() see the session as gone, not idle.
       this.views.delete(id);
       this.archived.add(id);
+      view.unsubscribe();
+      view.session.close();
     }
     for (const listed of list) {
       const known = this.views.get(listed.id);
@@ -130,10 +143,22 @@ export class SessionViews {
         view.session.close();
         view.session.open();
       }
+      view.session.cutOff(info.cut, info.cutBeside);
       view.snap = this.snapOf(view, info);
+      if (info.folderGone && !known?.snap.info.folderGone) void this.readPast(view, info.id);
     }
     this.sendFirsts();
     this.emit();
+  }
+
+  /** Has a session that can't start show its conversation, unless its process told it before. */
+  private async readPast({ session }: View, id: string): Promise<void> {
+    if (session.getSnapshot().state.threadId !== "") return;
+    try {
+      session.showPast(await bridge().conversationOf(id));
+    } catch (err) {
+      session.showPast([], `Couldn't read what was said here: ${errorText(err)}`);
+    }
   }
 
   /** Follows the limits main holds coordinators' sessions to. */
@@ -164,6 +189,19 @@ export class SessionViews {
     return view.session;
   }
 
+  /** Whether session `id` is still in the window's list. */
+  has(id: string): boolean {
+    return this.views.has(id);
+  }
+
+  /** Whether session `id` is running and currently mid-turn or draining queued messages. */
+  isBusy(id: string): boolean {
+    const view = this.views.get(id);
+    if (view?.snap.info.state !== "running") return false;
+    const snap = view.session.getSnapshot();
+    return !snap.state.stopped && (snap.state.busy || snap.queue.length > 0);
+  }
+
   /** Sends `text` to session `id` as the message box does: while a turn runs, it waits in the box's queue. */
   sendChat(id: string, text: string): void {
     this.running(id).session.sendChat(text);
@@ -191,7 +229,13 @@ export class SessionViews {
     return new Promise((sent, failed) => {
       this.firsts.push({ id, text, images, sent, failed });
       this.sendFirsts();
+      this.emit();
     });
+  }
+
+  /** What session `id` is sent once it runs. */
+  firstsOf(id: string): UnsentMessage[] {
+    return this.firsts.filter((f) => f.id === id).map(({ text, images = [] }) => ({ text, images }));
   }
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
@@ -203,6 +247,12 @@ export class SessionViews {
   /** Starts session `id` again, which stopped, and sends it `first` once it runs. Rejects with why it couldn't. */
   async startAgain(id: string, first?: First): Promise<void> {
     await bridge().restart(id);
+    if (first) await this.sendFirst(id, first.text, first.images);
+  }
+
+  /** `startAgain` of a session whose folder is gone, with that made again first. */
+  async makeFolder(id: string, first?: First): Promise<void> {
+    await bridge().makeFolder(id);
     if (first) await this.sendFirst(id, first.text, first.images);
   }
 
@@ -231,6 +281,31 @@ export class SessionViews {
   toTakeAlong(id: string): { conversation: string | null; queued: string[] } {
     const snap = this.views.get(id)?.session.getSnapshot();
     return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.map((q) => q.id) ?? [] };
+  }
+
+  /**
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn or a subagent works on after one.
+   * Not a review, which has no chat and changes nothing, nor one you archive a second time.
+   */
+  asksToArchive(id: string): boolean {
+    const view = this.views.get(id);
+    if (!view || view.snap.info.pull || this.archivingOf(id) === "later") return false;
+    const { busy, subagents } = view.session.getSnapshot().state;
+    const helped = view.snap.info.state === "running" && agentsAtWork(subagents) > 0;
+    if (!busy && !helped) return false;
+    this.setArchiving(id, "asks");
+    return true;
+  }
+
+  archivingOf(id: string): Archiving | undefined {
+    return this.archiving.get(id);
+  }
+
+  /** Undefined: it stays. */
+  setArchiving(id: string, to?: Archiving): void {
+    if (to) this.archiving.set(id, to);
+    else this.archiving.delete(id);
+    this.emit();
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */
@@ -319,13 +394,17 @@ export class SessionViews {
   }
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
-    const state = view.session.getSnapshot().state;
-    const { ring, status } = rowStatus(info, state);
+    const { state, cut, unsent, taken } = view.session.getSnapshot();
+    const agents = agentsAtWork(state.subagents);
+    const { ring, status } = rowStatus(info, state, { cut, drafted: unsent.length > 0 || taken !== null, agents });
     const changed = status === view.snap.status ? view.snap.since : Date.now();
     // Idle since its last turn, which main keeps across launches, not since the window opened.
-    const before = (status === "Idle" && info.activeAt) || changed;
+    const before = ((status.startsWith("Idle") || cut !== null) && info.activeAt) || changed;
     // Also after a relaunch, and for one question right after another.
-    const since = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
+    const asked = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
+    // Where only subagents work: since the first of them started, however many are left.
+    const helped = agents > 0 && ring === "working" && !state.busy;
+    const since = helped ? startedFirst(state.subagents) : asked;
     const approval = state.cards.find((c) => c.kind === "approval");
     const proposal = state.cards.find((c) => c.kind === "proposal");
     return {

@@ -26,8 +26,8 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 - **A coordinator.** Hand it a piece of work and it proposes sessions, each in a worktree of its own. It watches the ones
   you start, settles only what you already said, and works out an order to push their work in. The push is yours.
 - **Cloud sessions.** Send a task to claude.ai from home and close the lid. The session's row says what it pushed, when
-  it asks you and when it is done, from what GitHub shows. Review its branch here, or bring it home to a worktree and
-  go on with it in a local session.
+  it asks you and when it is done, from what GitHub or Azure DevOps shows. Review its branch here, or bring it home to a
+  worktree and go on with it in a local session.
 - **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
   Claude reads each one first: a summary, chapters, the order to read the files in and suggested comments. Only you
   post.
@@ -51,7 +51,7 @@ signed in to a Claude subscription. There is no Windows build.
    npm start
    ```
 
-4. Type a task on home, press **Choose folder…** (⌘O), and press **Start** (⌘↵).
+4. Type a task on home, press **Choose folder…** (⌘O), and press **Send** (↵).
 
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
 answered, a file changed and the change reviewed.
@@ -93,6 +93,7 @@ On macOS, open an ad-hoc signed app the first time with right-click and Open. A 
 | To | Read |
 | --- | --- |
 | Learn MoonVane from scratch | [Getting started](docs/guide/getting-started.md) |
+| See what MoonVane can do | [Take the Tour](docs/guide/take-the-tour.md): press F1 in the app |
 | Do one task, such as review a pull request or run a plan | [The how-to guides](docs/README.md#by-kind) |
 | Look up a key, a setting or a file MoonVane keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |
 | Understand how the app is put together | [Architecture](docs/architecture.md) and the [decision records](docs/decisions/README.md) |

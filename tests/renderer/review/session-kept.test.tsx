@@ -40,6 +40,8 @@ async function open(id: string, link: string, blob = "b1") {
   const none = () => Promise.reject(new Error("Not part of this test"));
   render(
     <ReviewView
+      newer={() => Promise.resolve(0)}
+      onChat={() => undefined}
       sessionId={id}
       link={link}
       diff={() => Promise.resolve([file(blob)])}

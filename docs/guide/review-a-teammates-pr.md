@@ -36,20 +36,23 @@ there:
 - **Your drafts.**
 
 The sentence on top names the one to review next, how many of your own need you, and about how long the reviews take.
-When the list is long, the last three groups are folded under **Later** to a line each: click one or press L to open it,
-and H on a closed row to fold it again.
+When the list is long, the last three groups are folded under **Later** to a line each: picking one shows its pull
+requests in the panel beside the list with **Unfold group** (↵). Click one or press L or ↵ to open it, and H on a
+closed row to fold it again.
 
 At the end of a teammate's row stands about how many minutes a review takes. Three bars before it mean that Claude found
 something to look closer at: red for a likely bug, orange for something worth asking. Hover over it to see what, and how
 much changed. Both come from Claude's first read, and neither changes the order. One you have started says how far you
 are, such as *6 of 21 read*.
 
-The picked pull request stands beside the list: what it does, what is new or in the way, how the votes and the checks
-stand, what to read in which order, and its task and branch. Hover over the votes to see each one. When its author has
-pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) every change,
+The picked pull request stands beside the list: what it does and for which work item, what is new or in the way, how the
+votes and the checks stand, what to read in which order, and its branch. Hover over the votes to see each one. When its author has
+pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole pull request** (A) all of it,
 and your oldest comment without an answer is quoted. Click a row to look at another; a double click, or ↵, opens its
 review. In a wide window (from 2000 pixels) the steps show their lines too, and you can drag the edge between the two to
 give either more room; a double click on it puts it back.
+
+Click the work item to open its page in DevOps. **Esc** there comes back to the pull request.
 
 In a narrow window the first one is open under its row instead. Click another row, or press L on it, to open that one,
 and H to close it.
@@ -65,10 +68,13 @@ A sync runs every five minutes, and R runs one now. When one fails you keep the 
 why, how old the list is and what to do: you are offline, your sign-in has expired, or Azure DevOps answered with an
 error. An organization that couldn't be read is named there too, so you know that its pull requests are missing.
 
-Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
-review with N. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
-review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a
-review brings you back to its row, where J and K go on.
+Tab and ⇧Tab step through **Everything**, **To review · n** and **Yours · n**, and an empty tab offers **Show all**.
+Move with J and K, or go to the next one to review with N. The key bar at the foot shows **S start with Claude** only
+when Claude can start on the picked pull request's next step. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
+for **Start review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request).
+Esc in a review brings you back to its row, where J and K go on. Inside a review, **Files · n** leaves out generated
+files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), definition peeks follow Settings ›
+*Wrap long lines*, and the Threads tab shows the **R** shortcut on **Reply**.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the panel says so, and you can start without it. If the read fails, the panel says why it stopped, and
@@ -100,16 +106,17 @@ is an old one, as when you are offline, the panel says *Merge when synced*.
 
 ## Find your way in
 
-The review has four tabs. Tab and ⇧Tab step through them, unless you are typing in a box:
+The review has four tabs and opens on Overview; **Review what's new** opens on Files instead. Tab and ⇧Tab step through
+them, unless you are typing in a box:
 
 | Tab | Shows |
 | --- | --- |
-| Overview | What the pull request does in a sentence, the author's description, and Claude's walkthrough of the change step by step, beside the tags, branches and work items, your review so far, policies and reviewers. |
+| Overview | What the pull request does in a sentence, the author's description, its work items, branches and tags, and Claude's walkthrough of the change step by step, beside your review so far, policies and reviewers. |
 | Files | Every changed file as a tree, under Claude's chapters or by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
-The walkthrough explains the change in at most eight steps. Each has a few sentences, the real lines from the diff with
+The walkthrough explains the change in at most eight steps, one under the other. Each has a few sentences, the real lines from the diff with
 Claude's notes under them, and sometimes a likely bug or a question worth asking. J and K go to the next and previous
 step, ↵ opens its lines in Files, and C drafts a comment on them without leaving the step. **Start with the riskiest file** (S), at the
 right, opens the file with the first likely bug; once you have viewed a file, it continues where you left off. A pull request Claude read
@@ -119,7 +126,7 @@ file.
 A note at the top says when something needs you to know it. While Claude is still reading, or if its read failed, you get
 the files biggest first instead of the walkthrough, and **Read again** (R) has Claude try once more. After a new push,
 the note says who pushed and which steps to look at again, and **Show only what's new** (N) opens just those changes.
-Once you have viewed every file, it lists your comments to read through. Nothing is posted before you finish the review.
+Once you have viewed every file, your comments stand before the steps to read through. Nothing is posted before you finish the review.
 
 When Claude split the pull request into chapters, the file tree on Files lists them in the order to read them, and the
 one you're in stands at the top of the rail on the right: what it does, what to check and how long it takes.
@@ -207,13 +214,15 @@ in the repository, the review opens in Pull requests instead and has no row.
 When a push comes while the review is open, Claude reads it, and the session's row says **Needs you** with how many of
 the open threads the push answers. Open the session: Ask Claude shows what changed, and what it says of each thread.
 
-Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
+Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them. If MoonVane closes while
+it posts them, the ones that went out are gone from your drafts when you open it again, and **Finish review** says which
+one may have gone out too.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the tree's ↑ ↓, ↵ and V. Press `?` for every key the review answers to.
 
 Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
-arrow keys. A double-click puts it back. The lists on Threads and Iterations and the column on Overview work the same.
+arrow keys. A double-click puts it back. The lists on Threads and Iterations and the rail on Overview work the same.
 
 ## Settle threads
 
@@ -255,8 +264,13 @@ MoonVane posts your comments, then the threads you settled, then your vote. If s
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
 browser.
 
+If someone pushed while you were reviewing, the first **Post** sends nothing. It says who pushed and which commits, and
+where each comment goes now, such as `src/pay.ts:10 → 14`, or that its line changed. **See what changed** (S) shows the
+push in Files and keeps your comments. **Post** again sends them: each follows its line, and one whose line changed goes
+on the version you read. If there is yet another push by then, you are told of that one too.
+
 Once your vote is out, the review's session is marked done, until the next push or **Mark not done** (⌘D). Its row says
-how many drafts from an earlier push it still holds.
+how many drafts it still holds.
 
 When the pull request is completed or abandoned, or no longer asks you for a review, the session is archived by itself;
 History keeps its conversation. If you still have drafts that never went out, the session stays and lists them:

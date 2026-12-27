@@ -4,12 +4,16 @@ import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@mo
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
 import type { Zoom } from "../../shared/settings.js";
+import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
-import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { sectionsOn } from "../settings/sections.js";
+import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
+import { written } from "../tour/features/feature.js";
+import { FEATURE_GROUPS } from "../tour/features/index.js";
+import { detailOf } from "../tour/find-features.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import type { Maximize } from "../window/pane-keys.js";
 import { type Go, rowAt } from "../window/route.js";
@@ -21,11 +25,12 @@ import type { PastRecord } from "./records.js";
 export const PALETTE_GROUPS = [
   "Needs you",
   "Sessions",
-  "Screens and decisions",
+  "Surfaces and decisions",
   "Pull requests",
   "Work items",
   "Commands",
   "Settings",
+  "Features",
 ] as const;
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number];
 
@@ -90,9 +95,8 @@ function itemScore(item: PaletteItem, query: string): number | null {
 }
 
 /**
- * The items `query` finds (see itemScore), best first: each group ranked
- * by score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query
- * lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
+ * The items `query` finds (see itemScore), best first: each group ranked by score, and the groups by their best match,
+ * with Features last. Ties keep the items' and the groups' own order, so an empty query lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
  * items, by the rest of it.
  */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
@@ -106,9 +110,12 @@ export function findItems(items: readonly PaletteItem[], query: string): Palette
     return [{ item, score: number !== null && item.tag === `#${number}` ? Number.MAX_SAFE_INTEGER : score }];
   });
   const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
+  // What a feature is about often has a command's words, so the features come after what you can go to: `new` then ↵
+  // starts a session.
+  const features = groups.pop() ?? [];
   // Array sort is stable, so groups that match as well keep the palette's order.
   groups.sort((a, b) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0));
-  return groups.flatMap((g) => g.map((s) => s.item));
+  return [...groups.flat(), ...features].map((s) => s.item);
 }
 
 /** The palette's tabs: everything, or one group. Tab and ⇧Tab step through them. */
@@ -172,8 +179,10 @@ export interface PaletteContext {
   numbered: readonly string[];
   /** Session ids in the order they were shown, most recent first; the one shown now comes first. */
   visited: readonly string[];
-  /** The selected session's id, for its Review tab; null with none selected. */
+  /** The selected session's id, for maximize and (when `reviewable`) its Review tab and surfaces; null with none selected. */
   session: string | null;
+  /** Whether the selected session is an ordinary session (not a review, coordinator, or queued session). */
+  reviewable: boolean;
   sessionName(id: string): string;
   /** Currently open DSL surfaces across active sessions. */
   openSurfaces?: readonly LiveSurfaceEntry[];
@@ -203,10 +212,18 @@ export interface PaletteContext {
   next(): void;
   review(): void;
   shortcuts(): void;
+  /** Sends feedback, as ⇧⌘F does. */
+  feedback(): void;
+  /** Switches between light and dark theme. */
+  theme(): void;
   /** Zooms every window, as ⌘+ and ⌘− do. */
   zoom(zoom: Zoom): void;
   /** Opens Settings; with `find`, searching for it. */
   settings(find?: string): void;
+  /** Opens the Tour, at a feature by its id. */
+  tour(feature?: string): void;
+  /** Whether Settings › Vim's Vim keys are on, which decides whether the leader key chip shows. */
+  vimKeys: boolean;
 }
 
 /**
@@ -249,6 +266,7 @@ export function workItem(
  * that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
+  const chips = chipsNow(c.mac);
   const cards = c.queue.map((w) => ({
     id: `card-${w.card.id}`,
     group: "Needs you" as const,
@@ -273,7 +291,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     const conf = s.confidence ? ` · ${s.confidence}` : "";
     return {
       id: `live-surface-${s.sessionId}-${s.surfaceId}`,
-      group: "Screens and decisions" as const,
+      group: "Surfaces and decisions" as const,
       label: s.title || s.surfaceId,
       detail: `${c.sessionName(s.sessionId)} · ${status}${conf}`,
       keywords: `surface ${s.slot} ${s.surfaceId} ${status}`,
@@ -282,7 +300,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   });
   const records = c.records.map((r) => ({
     id: r.id,
-    group: "Screens and decisions" as const,
+    group: "Surfaces and decisions" as const,
     label: r.label,
     detail: r.detail,
     ...(r.text ? { text: r.text } : {}),
@@ -317,75 +335,164 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     run,
   });
   const sessionId = c.session;
-  const sessionCommands = sessionId
+  const maximizeCommands = sessionId
     ? [
-        command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review),
-        command(
-          "surface-stage",
-          "Toggle surface stage",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
-          "surface stage pane toggle",
-        ),
         command("maximize-pane", "Maximize or restore the pane", undefined, () => c.maximize("pane"), "full zoom"),
         command(
           "maximize-beside",
           "Maximize or restore the stage or the plan",
-          modKey(c.mac, "S", true),
+          chips("session.maximize"),
           () => c.maximize("beside"),
           "full zoom surface phases stage",
         ),
-        command(
-          "surface-next",
-          "Switch to next open surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
-          "surface tab next",
-        ),
-        command(
-          "surface-pin",
-          "Pin active surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "pin" }, sessionId),
-          "surface pin dock pane",
-        ),
-        command(
-          "surface-unpin",
-          "Unpin pinned surface",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId),
-          "surface unpin dock pane",
-        ),
-        command(
-          "surface-comment",
-          "Toggle surface comments",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
-          "surface comment pin annotate",
-        ),
-        command(
-          "surface-diff",
-          "Switch surface revision view",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
-          "surface diff previous current revision",
-        ),
-        command(
-          "surface-accept",
-          "Accept recommended surface option",
-          "⇧R",
-          () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
-          "surface recommend pick",
-        ),
-        command(
-          "surface-copy",
-          "Copy surface reply DSL",
-          undefined,
-          () => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
-          "surface reply copy clipboard",
-        ),
       ]
     : [];
+  const sessionCommands =
+    sessionId && c.reviewable
+      ? [
+          command("review", "Show the Review tab", chips("session.review"), c.review),
+          command(
+            "surface-stage",
+            "Toggle surface stage",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
+            "surface stage pane toggle",
+          ),
+          command(
+            "surface-next",
+            "Switch to next open surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
+            "surface tab next",
+          ),
+          command(
+            "surface-pin",
+            "Pin active surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "pin" }, sessionId),
+            "surface pin dock pane",
+          ),
+          command(
+            "surface-unpin",
+            "Unpin pinned surface",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId),
+            "surface unpin dock pane",
+          ),
+          command(
+            "surface-comment",
+            "Toggle surface comments",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
+            "surface comment pin annotate",
+          ),
+          command(
+            "surface-diff",
+            "Switch surface revision view",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
+            "surface diff previous current revision",
+          ),
+          command(
+            "surface-accept",
+            "Accept recommended surface option",
+            chips("question.recommended"),
+            () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
+            "surface recommend pick",
+          ),
+          command(
+            "surface-copy",
+            "Copy surface reply DSL",
+            undefined,
+            () => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
+            "surface reply copy clipboard",
+          ),
+        ]
+      : [];
+  const commands = [
+    // "new" is how docs/design/README.md says to start a session from the palette.
+    command("new", "Start a session", chips("window.newSession"), c.newSession, "new session"),
+    command("home", "Show home", chips("window.home"), c.newSession, "home start"),
+    command("needs-you", "Show Needs you", chips("window.needsYou"), () => c.go({ view: "needs-you" })),
+    command("next", "Go to the next card that waits", chips("window.nextCard"), c.next),
+    command("pulls", "Show Pull requests", chips("window.pulls"), () => c.go({ view: "pulls" }), "pr inbox review"),
+    command(
+      "devops",
+      "Show DevOps",
+      chips("window.devops"),
+      () => c.go({ view: "devops" }),
+      "azure work items sprint board",
+    ),
+    command("history", "Show History", chips("window.history"), () => c.go({ view: "history" })),
+    ...maximizeCommands,
+    ...sessionCommands,
+    command(
+      "messages",
+      "Show earlier messages",
+      c.vimKeys ? `${chips("leader")} ${chips("space.earlier")}` : undefined,
+      () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
+      "status bar log",
+    ),
+    command(
+      "sidebar",
+      "Fold or unfold the sidebar",
+      chips("window.sidebar"),
+      () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
+      "rail narrow widen collapse expand toggle",
+    ),
+    command("theme", "Switch light or dark", undefined, c.theme, "theme mocha latte appearance dark light"),
+    command("zoom-in", "Zoom in", modKey(c.mac, "+"), () => c.zoom("in"), "bigger larger text size"),
+    command("zoom-out", "Zoom out", modKey(c.mac, "−"), () => c.zoom("out"), "smaller text size"),
+    command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
+    command("feedback", "Send feedback", chips("window.feedback"), c.feedback, "issue report"),
+    command("shortcuts", "Show keyboard shortcuts", chips("window.shortcuts"), c.shortcuts),
+    command("settings", "Open Settings", chips("window.settings"), () => c.settings()),
+    command("tour", "Open the Tour", chips("window.tour"), () => c.tour(), "help features"),
+  ];
+  const sectionKeywords: Record<string, string> = {
+    permissions: "rules allow deny ask claude",
+    projects: "worktrees folders repositories overrides",
+    advanced: "logs diagnostics reset troubleshooting",
+    accounts: "sign in oauth azure devops claude token",
+  };
+  const settingsItems: PaletteItem[] = sectionsOn(c.mac).flatMap((s) => {
+    const keywords = sectionKeywords[s.id];
+    const sectionRow: PaletteItem[] = keywords
+      ? [
+          {
+            id: `setting-section-${s.id}`,
+            group: "Settings",
+            label: s.title,
+            detail: "Settings",
+            keywords,
+            run: () => c.settings(s.title),
+          },
+        ]
+      : [];
+    const phoneRow: PaletteItem[] = s.phone
+      ? [
+          {
+            id: "setting-pair-phone",
+            group: "Settings",
+            label: "Pair a phone",
+            detail: s.title,
+            keywords: "iphone ios tailscale qr pairing code",
+            run: () => c.settings(s.title),
+          },
+        ]
+      : [];
+    const rows: PaletteItem[] = s.groups.flatMap((g) =>
+      g.rows.map((r) => ({
+        id: `setting-${r.key}`,
+        group: "Settings" as const,
+        label: r.label,
+        detail: s.title,
+        run: () => c.settings(r.label),
+      })),
+    );
+    return [...sectionRow, ...phoneRow, ...rows];
+  });
+  const { named, features } = featureItems(c, commands);
   return [
     ...cards,
     ...sessions,
@@ -393,41 +500,34 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...records,
     ...pulls,
     ...work,
-    // "new" is how docs/design/README.md says to start a session from the palette.
-    command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
-    command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.go({ view: "needs-you" })),
-    command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
-    command("history", "Show History", modKey(c.mac, "Y"), () => c.go({ view: "history" })),
-    ...sessionCommands,
-    command(
-      "messages",
-      "Show earlier messages",
-      "Space E",
-      () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
-      "status bar log",
-    ),
-    command(
-      "sidebar",
-      "Fold or unfold the sidebar",
-      modKey(c.mac, "B", true),
-      () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
-      "rail narrow widen collapse expand toggle",
-    ),
-    command("zoom-in", "Zoom in", modKey(c.mac, "+"), () => c.zoom("in"), "bigger larger text size"),
-    command("zoom-out", "Zoom out", modKey(c.mac, "−"), () => c.zoom("out"), "smaller text size"),
-    command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
-    command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
-    command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
-    ...sectionsOn(c.mac).flatMap((s) =>
-      s.groups.flatMap((g) =>
-        g.rows.map((r) => ({
-          id: `setting-${r.key}`,
-          group: "Settings" as const,
-          label: r.label,
-          detail: s.title,
-          run: () => c.settings(r.label),
-        })),
-      ),
-    ),
+    ...named,
+    ...settingsItems,
+    ...features,
   ];
+}
+
+/**
+ * The Tour's features, each a row that opens the Tour on it. One that is a command here stays the command's row, which
+ * is then found by the feature's name too (`named`).
+ */
+function featureItems({ mac, tour }: PaletteContext, commands: readonly PaletteItem[]) {
+  const say = (text: string) => written(text, mac, boundKeys());
+  const listed = new Map(commands.map((item) => [item.id, item]));
+  const features: PaletteItem[] = [];
+  for (const group of FEATURE_GROUPS) {
+    for (const feature of group.features) {
+      const its = (feature.commands ?? []).flatMap((id) => listed.get(`command-${id}`) ?? []);
+      for (const item of its)
+        listed.set(item.id, { ...item, keywords: [item.keywords, say(feature.name)].filter(Boolean).join(" ") });
+      if (its.length > 0) continue;
+      features.push({
+        id: `feature-${feature.id}`,
+        group: "Features",
+        label: say(feature.name),
+        detail: detailOf(feature, group.name, say),
+        run: () => tour(feature.id),
+      });
+    }
+  }
+  return { named: [...listed.values()], features };
 }

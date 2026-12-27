@@ -19,8 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { briefIn, Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
-import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
-import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
+import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
+import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -81,6 +81,10 @@ function setup() {
     {
       ...{ forked: () => {}, changed: () => {}, died: () => {}, exited: (id) => coordinators.drop(id) },
       beforeBrief: (id) => coordinators.notesFor(id),
+      isGone: (cwd) => worktrees.isGone(cwd),
+      lostFrom: ({ id, cwd }) =>
+        worktrees.lostFrom(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
+      worktreeOf: (cwd) => worktreeOf(join(root, "worktrees"), cwd),
     },
     {
       isTeammates: () => false,
@@ -108,6 +112,7 @@ function setup() {
       () => undefined,
     ),
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
+    catchUp: () => "09:30 #4211 is pushed",
     tookBack: () => undefined,
     leftQueue: () => undefined,
     failed: () => undefined,
@@ -144,13 +149,14 @@ describe("starting a coordinator", () => {
     expect(coordinators.of(web)).toBeNull();
     // It runs in the repository's own folder, which stays when the worktree goes.
     const id = await coordinators.start(tree, { mode: "auto", model: "opus" });
-    expect(await coordinators.start(web, { mode: "plan", model: "haiku" })).toBe(id);
     const link = join(root, "link");
     symlinkSync(web, link);
     expect(await coordinators.start(link, PICKS)).toBe(id);
-    // The second start changes nothing of what the first one's sessions start with.
+    expect(await coordinators.start(web, { mode: "plan", model: "haiku" })).toBe(id);
+    // Its sessions start with what was picked last, also after a relaunch.
+    expect(sessions.open()).toMatchObject([{ coordinator: { mode: "plan", model: "haiku" } }]);
     expect(sessions.list()).toMatchObject([
-      { id, cwd: web, title: "Coordinator · shop-web", coordinator: { mode: "auto", model: "opus" } },
+      { id, cwd: web, title: "Coordinator · shop-web", coordinator: { mode: "plan", model: "haiku" } },
     ]);
     expect(coordinators.of(tree)?.id).toBe(id);
     expect(await coordinators.start(repo("shop-api"), PICKS)).not.toBe(id);
@@ -298,14 +304,14 @@ describe("a proposal", () => {
     expect(c.forked.get("2")?.posted).toEqual([
       {
         type: "say",
-        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Report when you are done or stuck.",
+        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);
     expect(c.forked.get("3")?.posted).toEqual([
       {
         type: "say",
-        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Report when you are done or stuck.",
+        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Commit your work on this branch once it is finished, unless you were told not to above, and push nothing. Report when you are done or stuck.",
         by,
       },
     ]);
@@ -342,6 +348,37 @@ describe("a proposal", () => {
     for (const briefs of [undefined, "Fix it", [], [1], [FILTER.brief, "One more"]])
       expect(c.coordinators.startProposal(c.id, card, briefs)).toBe(false);
     expect(c.sessions.list()).toHaveLength(1);
+  });
+
+  it("starts its sessions with a mode and model picked while its card waits, which the card shows at once", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    await c.propose(FILTER);
+    c.press(FILTER.brief);
+    await c.result();
+    await c.propose(EXPORT);
+    const waiting = c.cards().at(-1);
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    expect(c.cards().at(-1)).toEqual({ ...waiting, mode: "plan", model: "haiku" });
+    // The same pick again tells the card nothing.
+    const shown = c.cards().length;
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    expect(c.cards()).toHaveLength(shown);
+    c.press(EXPORT.brief);
+    await vi.waitFor(() => expect(c.sessions.list()).toHaveLength(3));
+    expect(c.sessions.open().slice(1)).toMatchObject([
+      { title: FILTER.name, mode: "auto", model: "opus" },
+      { title: EXPORT.name, mode: "plan", model: "haiku" },
+    ]);
+  });
+
+  it("keeps a mode and model picked while its worktrees were made on the card that says why they weren't", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    git(c.web, "branch", EXPORT.branch);
+    await c.propose(EXPORT);
+    c.press(EXPORT.brief);
+    await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
+    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toContain("already a branch"));
+    expect(c.cards().at(-1)).toMatchObject({ mode: "plan", model: "haiku" });
   });
 
   it("stays open and says why when a check fails, with the briefs as they were edited, and can start again", async () => {
@@ -819,6 +856,61 @@ describe("a coordinator's tools", () => {
     });
   });
 
+  it("keeps a session of a worktree that was removed outside MoonVane, and says so, also after a restart", async () => {
+    const { sessions, worktrees, notes, web, id, ask, forked } = await working();
+    const [made] = await worktrees.make([{ name: "#4215", branch: "lanes/4215-export", folder: web }], () => undefined);
+    const cwd = made?.folder ?? "";
+    const started = await sessions.startFor(id, cwd, "#4215 Report export", "Build it.");
+    const link = sessions.linkOf(started);
+    git(cwd, "commit", "-q", "--allow-empty", "-m", "Add the export");
+    forked.get(started)?.say({ type: "session", id: CLAUDE });
+    git(web, "worktree", "remove", "--force", cwd);
+    sessions.stopGone();
+    // Git can take a folder away for a moment.
+    expect(forked.get(started)?.killed).toBe(false);
+    await vi.waitFor(() => expect(forked.get(started)?.killed).toBe(true), { timeout: GONE_MS * 2 });
+    forked.get(started)?.emit("exit", 0);
+    const told = { id: link, branch: "lanes/4215-export", state: "stopped", left: null };
+    const its = async (asker: string) => {
+      const said = (await ask(asker, { tool: "list_sessions" })) as unknown as {
+        value: { sessions: { id: string }[] };
+      };
+      return said.value.sessions.find((s) => s.id === link);
+    };
+    await vi.waitFor(async () => expect(await its(id)).toMatchObject(told));
+    expect(await its(id)).toHaveProperty("folderGone", expect.stringContaining("Make the folder again"));
+
+    await ask(id, { tool: "write_note", subject: "Exports", line: "They go in csv.", session: link });
+    expect(notes.of(web).subjects).toMatchObject([{ name: "Exports" }]);
+
+    const saved = sessions.open();
+    for (const s of sessions.list()) await sessions.archive(s.id);
+    const back = sessions.bringBack(saved);
+    const again = back.find((s) => s.cwd === cwd);
+    await expect(again?.ready).rejects.toThrow("The session's folder is gone.");
+    const [asker] = back;
+    forked.get(asker?.id ?? "")?.say({ type: "ready" });
+    await vi.waitFor(() =>
+      expect(sessions.list().find((s) => s.cwd === cwd)).toMatchObject({
+        folderGone: { atLaunch: true, lost: { commits: 1, place: expect.stringMatching(/^worktrees\/shop-web-/) } },
+        ...{ branch: { name: "lanes/4215-export", pushed: false }, worktreeOf: { checkout: web } },
+      }),
+    );
+    expect(await its(asker?.id ?? "")).toMatchObject(told);
+
+    await worktrees.makeAgain(cwd, { checkout: web, folders: async () => [] });
+    void sessions.restart(again?.id ?? "");
+    forked.get(again?.id ?? "")?.say({ type: "ready" });
+    expect(forked.get(again?.id ?? "")?.posted).toContainEqual(
+      expect.objectContaining({
+        type: "context",
+        text: expect.stringContaining("hadn't committed are most likely lost"),
+      }),
+    );
+    expect(sessions.list().find((s) => s.cwd === cwd)).not.toHaveProperty("folderGone");
+    expect(String(git(cwd, "log", "-1", "--format=%s")).trim()).toBe("Add the export");
+  });
+
   it("starts, restarts and stops no session, whatever the coordinator calls and whatever the session says", async () => {
     const web = repo("shop-web");
     const { sessions, coordinators, forked, ask, say } = setup();
@@ -863,6 +955,7 @@ describe("a coordinator's tools", () => {
     // One call of each tool there is: a new one doesn't typecheck until it is here.
     const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
       list_sessions: { tool: "list_sessions" },
+      catch_up: { tool: "catch_up" },
       read_session: { tool: "read_session", id: link },
       note_word: { tool: "note_word", quote: PUSH },
       list_words: { tool: "list_words" },
@@ -887,6 +980,13 @@ describe("a coordinator's tools", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(refs()).toBe(before);
+  });
+
+  it("tells it with a message how the sessions stand now and what it hasn't heard", async () => {
+    const { id, ask } = await working();
+    const listed = await ask(id, { tool: "list_sessions" });
+    const now = listed?.type === "coordinated" && "value" in listed ? listed.value : null;
+    expect(await ask(id, { tool: "catch_up" })).toMatchObject({ value: { news: "09:30 #4211 is pushed", now } });
   });
 
   it("reads one session with its last answer, cut when it is long", async () => {

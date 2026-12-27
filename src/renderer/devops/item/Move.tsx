@@ -14,13 +14,14 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
+import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
 import { Linked, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
-import { SendFrame } from "./SendFrame.js";
 import "./move.css";
 
 /** Where an item can go, or why nothing can be picked. */
@@ -60,11 +61,17 @@ export async function lettingGo(
   if (item.readOnly === "any") throw new Error("This sign-in may not change work items here.");
   if (way === "backlog") {
     const sprints = await items.sprints(item);
-    // None for another project; without the backlog when that is where it is.
-    if (sprints.length === 0)
-      throw new Error("It is of another project than the team you follow, so its backlog isn't known.");
     const to = sprints.find((s) => s.kind === "backlog");
-    if (!to) throw new Error("It is in the backlog already.");
+    if (!to) {
+      if (item.assigned?.you)
+        return {
+          item,
+          to: { what: "sprint", from: item.sprint, to: item.sprint, name: "Backlog", finishes: false, unassign: true },
+        };
+      if (sprints.length === 0)
+        throw new Error("It is of another project than the team you follow, so its backlog isn't known.");
+      throw new Error("It is in the backlog already.");
+    }
     const unassign = item.assigned?.you ? ({ unassign: true } as const) : {};
     return {
       item,
@@ -79,13 +86,15 @@ export async function lettingGo(
 
 const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
 
-/** The button that M opens to where an item can go (boards item-move, sprint-board-move). */
+/** The button that opens to where an item can go (boards item-move, sprint-board-move). */
 export function MoveMenu(props: {
   /** What the button says. */
-  children: ReactNode;
+  children?: ReactNode;
   items: Pick<ItemsBridge, "states" | "sprints">;
-  button: RefObject<HTMLButtonElement | null>;
+  button?: RefObject<HTMLButtonElement | null>;
   disabled?: boolean;
+  /** Opens immediately anchored to this element without rendering a trigger button (for row context menus). */
+  controlled?: { anchor: Element | null; onClose: () => void };
   /** The item as it is now, asked for each time the menu opens. */
   load: () => Promise<WorkItemDetails>;
   /** Another state or sprint than its own was picked: `useChangeSheet` asks before it is sent. */
@@ -93,8 +102,9 @@ export function MoveMenu(props: {
   /** The menu is gone with nothing picked. */
   onClosed: () => void;
 }) {
-  const { children, items, button, disabled, load, onPick, onClosed } = props;
-  const [open, setOpen] = useState(false);
+  const { children, items, button, disabled, controlled, load, onPick, onClosed } = props;
+  const chips = useKeys();
+  const [open, setOpen] = useState(controlled !== undefined);
   const [choices, setChoices] = useState<Choices | null>(null);
   // Only what the menu that is open now asked for counts.
   const turn = useRef(0);
@@ -117,13 +127,20 @@ export function MoveMenu(props: {
     const show = (found: Choices) => mine === turn.current && setChoices(found);
     read(show).catch((err: unknown) => show({ error: `Couldn't read where it can go. ${errorText(err)}` }));
   };
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: controlled menus load once on mount for the row they opened on.
+  useEffect(() => {
+    if (!controlled || started.current) return;
+    started.current = true;
+    openIt();
+  }, [controlled]);
   const picked = useRef(false);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !open && !picked.current) onClosed();
+    if (!controlled && wasOpen.current && !open && !picked.current) onClosed();
     wasOpen.current = open;
     picked.current = false;
-  }, [open, onClosed]);
+  }, [open, onClosed, controlled]);
   // It opens before there is an item in it to take the focus.
   const menu = useRef<HTMLDivElement>(null);
   const ready = choices !== null;
@@ -133,11 +150,15 @@ export function MoveMenu(props: {
   const found = choices && "states" in choices ? choices : null;
   const listed = found?.states ?? [];
   const sprints = Array.isArray(found?.sprints) ? found.sprints : [];
-  const pick = (to: Omit<Target, "from">) => {
+  const close = () => {
     setOpen(false);
+    controlled?.onClose();
+  };
+  const pick = (to: Omit<Target, "from">) => {
+    picked.current = true;
+    close();
     const from = found?.item[to.what];
     if (!found || from === undefined || to.to === from) return;
-    picked.current = true;
     onPick({ item: found.item, to: { ...to, from } });
   };
   const toState = ({ name, category }: StateChoice) =>
@@ -154,16 +175,19 @@ export function MoveMenu(props: {
     else if (sprint) toSprint(sprint);
   };
   return (
-    <Menu open={open} onOpenChange={(next) => (next ? openIt() : setOpen(false))}>
-      <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
-        {children}
-        <Kbd keys="M" />
-      </MenuTrigger>
+    <Menu open={open} onOpenChange={(next) => (next ? openIt() : close())}>
+      {button && (
+        <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
+          {children}
+          <Kbd keys={chips("devops.move")} />
+        </MenuTrigger>
+      )}
       <MenuContent
         className="kd-ctx"
         aria-label="Move to"
-        align="end"
+        align={controlled ? "start" : "end"}
         sideOffset={4}
+        {...(controlled?.anchor ? { anchor: controlled.anchor } : {})}
         finalFocus="none"
         ref={menu}
         onKeyDown={onKeyDown}
@@ -336,9 +360,15 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
 
 type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 
+const unassignOnly = (to: Asking["to"]) => !isEdit(to) && unassigns(to) && to.from === to.to;
+
 /** What the sheet is about. */
 const titleOf = ({ item, to }: Asking) =>
-  isEdit(to) ? `Edit #${item.id}'s ${to.name}` : `Move #${item.id} to ${to.name}`;
+  isEdit(to)
+    ? `Edit #${item.id}'s ${to.name}`
+    : unassignOnly(to)
+      ? `Take you off #${item.id}`
+      : `Move #${item.id} to ${to.name}`;
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
 function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: SheetProps, comment: Move["comment"]) {
@@ -424,6 +454,7 @@ function sends(changes: number, busy: boolean, answer: Answer | null): string {
 
 /** What it is now, and what it becomes: a text as it will read. */
 function Becomes({ to }: { to: Asking["to"] }) {
+  if (unassignOnly(to)) return null;
   if (!isEdit(to) || to.what === "title") {
     const [name, was] = isEdit(to)
       ? ["Title", to.from]
@@ -460,14 +491,14 @@ function ChangeSheet(props: SheetProps) {
   const reading = readingTeam || readingLinks;
   const sending = useSending(props, said ? { text: said, mentions, ...(links.length > 0 && { links }) } : null);
   const { asks, answer, busy, over, send } = sending;
-  const stays = isEdit(to) ? null : openTasks(item, to);
+  const stays = isEdit(to) || unassignOnly(to) ? null : openTasks(item, to);
   return (
     <SendFrame
       title={titleOf(props)}
       wrong={answer && saidOf(answer, to)}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
-      send={sends(1 + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
+      send={sends((unassignOnly(to) ? 0 : 1) + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
       disabled={sending.missing || reading}
       onSend={send}
       onClose={() => onClose("unsent")}

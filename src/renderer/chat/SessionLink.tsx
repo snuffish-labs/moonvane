@@ -1,4 +1,5 @@
 import { type HTMLAttributes, type ReactNode, useContext } from "react";
+import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { SessionLinksContext } from "./session-links.js";
 import "./session-links.css";
@@ -22,7 +23,11 @@ export function SessionRow({ link, children }: { link?: string; children?: React
   return (
     <li>
       {session ? (
-        <StatusRing state={session.ring} size={14} />
+        session.ring === "working" ? (
+          <Spark size={14} />
+        ) : (
+          <StatusRing state={session.ring} size={14} />
+        )
       ) : (
         <span className="kd-lines-bullet" aria-hidden="true">
           •

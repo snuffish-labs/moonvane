@@ -19,9 +19,12 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
@@ -176,7 +179,7 @@ const press = (key: string) => fireEvent.keyDown(document.activeElement as Eleme
 
 it("lists the discussions by who they wait for, with the quiet ones folded, and counts yours on the tab", () => {
   show(read(ALL));
-  expect(screen.getByRole("tab", { name: "Threads, 2" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "Threads · 2" }).getAttribute("aria-selected")).toBe("true");
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
     "Waits for you, 2",
     "You wait for others, 1",
@@ -219,7 +222,7 @@ it("goes with N to the next that waits for you, and round", () => {
 
 it("keeps the picked discussion and the focus when a read moves it to another group", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   expect(document.activeElement).toBe(row("Item 1"));
   press("n");
   const quiet = { ...(ALL[3] as Discussion), waits: "nobody" as const };
@@ -231,7 +234,7 @@ it("keeps the picked discussion and the focus when a read moves it to another gr
 
 it("opens the folded quiet ones when the picked discussion becomes one", async () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   const quietOnes = () => screen.getByRole("button", { name: /quietNobody/ });
   fireEvent.click(quietOnes());
   fireEvent.click(quietOnes());
@@ -257,7 +260,7 @@ it("gives the row its focus back after a click in the discussion, so the list's 
 
 it("stays at the end of the discussion as a comment arrives, unless you scrolled up", () => {
   const { rerender } = render(<View discussions={read(ALL)} onReadNow={vi.fn()} />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   const said = screen.getByRole("list", { name: "Discussion" });
   let tall = 500;
   Object.defineProperty(said, "scrollHeight", { get: () => tall });
@@ -299,14 +302,14 @@ function Kept() {
 
 it("puts a discussion among the quiet ones with X, goes to the next that waits, and takes it back with X", async () => {
   render(<Kept />);
-  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
   press("x");
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   // X still held down.
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "x", repeat: true });
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   expect(row("2 quietNobody waits for anybody").getAttribute("aria-expanded")).toBe("false");
   // The last one has no next, so it stays, and says where it went.
   fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
@@ -314,7 +317,7 @@ it("puts a discussion among the quiet ones with X, goes to the next that waits, 
   await Promise.resolve();
   expect(document.activeElement).toBe(row("Item 4"));
   press("x");
-  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
   expect(screen.getByText("Anna L. mentioned you")).toBeTruthy();
 });
 
@@ -363,7 +366,7 @@ it("says so when no discussion concerns you, with the way to the sprint", () => 
   expect(screen.getByText("No discussion mentions you, and none is on your items.")).toBeTruthy();
   press("Tab");
   press("Tab");
-  expect(screen.getByRole("tab", { name: "My work, 0" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "My work · 0" }).getAttribute("aria-selected")).toBe("true");
   fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
   fireEvent.click(screen.getByRole("button", { name: "See the sprint" }));
   expect(screen.getByRole("tab", { name: "Sprint" }).getAttribute("aria-selected")).toBe("true");
@@ -609,6 +612,24 @@ describe("Claude's draft", () => {
       "Claude's draft, written before the last comment. Only you see it.",
     );
   });
+
+  it("leaves the reply field empty with a quiet note when nothing waits, and drafts on Draft anyway", async () => {
+    const draft = vi.fn<(item?: unknown, anyway?: boolean) => Promise<ReplyDraft>>();
+    draft
+      .mockResolvedValueOnce({ after: 2, text: null, why: "Your last reply already answered Anna.", from: null })
+      .mockResolvedValueOnce({ after: 2, text: "Pushing the PR shortly.", from: null });
+    await drafting(draft);
+    const note = (await screen.findByText(/Nothing waits for you\./)).closest("[role=status]");
+    expect(note?.textContent).toContain("Nothing waits for you. Your last reply already answered Anna.");
+    expect(field().value).toBe("");
+    // Post stays disabled while the field is empty, and Draft with Claude is replaced by Draft anyway.
+    expect(screen.queryByRole("button", { name: /^Draft with Claude/ })).toBeNull();
+    const post = screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #1/ });
+    expect(post.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Draft anyway" }));
+    expect(await screen.findByText("Pushing the PR shortly.")).toBeTruthy();
+    expect(draft).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }), true);
+  });
 });
 
 describe("a long discussion", () => {
@@ -762,4 +783,78 @@ it("names the picked discussion's item over it: its number, type and, once the i
   const head = () => screen.getByRole("region", { name: "Item 1" }).querySelector("header")?.textContent;
   expect(head()).toBe("#1 · TaskOpen↵Item 1");
   await waitFor(() => expect(head()).toBe("#1 · Task · NewOpen↵Item 1"));
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const button = (name: RegExp) => screen.getByRole("button", { name });
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("goes to the next that waits for you", () => {
+    bindKeys({ "devops.nextDiscussion": key });
+    show(read(ALL));
+    expect(foot()).toContain(`${chip}next that waits`);
+    press("n");
+    expect(document.activeElement).toBe(row("Item 1"));
+    pressNew(row("Item 1"));
+    expect(document.activeElement).toBe(row("Item 4"));
+  });
+
+  it("says Not now", () => {
+    bindKeys({ "devops.notNow": key });
+    render(<Kept />);
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
+    expect(button(/^Not now/).textContent).toBe(`Not now${chip}`);
+    press("x");
+    expect(screen.getByRole("tab", { name: "Threads · 2" })).toBeTruthy();
+    pressNew();
+    expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
+    fireEvent.click(row("2 quietNobody waits for anybody"));
+    goTo("Item 1");
+    expect(button(/^Put back/).textContent).toBe(`Put back${chip}`);
+  });
+
+  it("answers the picked discussion", async () => {
+    bindKeys({ "devops.reply": key });
+    showReplies();
+    expect(foot()).toContain(`${chip}reply`);
+    expect(field().closest(".kd-write")?.textContent).toContain(chip);
+    press("r");
+    expect(document.activeElement).not.toBe(field());
+    pressNew();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("has Claude draft the answer, and edits it", async () => {
+    bindKeys({ "devops.draft": key });
+    const draft = vi.fn(async (): Promise<ReplyDraft> => ({ after: 2, from: "orders.ts:18", text: "The customer's." }));
+    showReplies({ draft });
+    expect((await screen.findByRole("button", { name: /^Draft with Claude/ })).textContent).toContain(chip);
+    expect(foot()).toContain(`${chip}draft with Claude`);
+    press("d");
+    expect(draft).not.toHaveBeenCalled();
+    pressNew();
+    expect(draft).toHaveBeenCalledOnce();
+    await screen.findByText("The customer's.");
+    bindKeys({ "devops.editDraft": key });
+    expect(button(/^Edit/).textContent).toBe(`Edit${chip}`);
+    press("e");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    pressNew();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("unfolds the earlier messages", async () => {
+    bindKeys({ "devops.earlier": key });
+    const said = Array.from({ length: 13 }, (_, i) => comment(i + 1, anna, `Said ${i + 1}`, 24 * (13 - i)));
+    render(<View discussions={read([discussion(21, "others", said)])} onReadNow={vi.fn()} sumUp={async () => null} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect(button(/earlier messages/).textContent).toContain(chip);
+    await act(async () => press("p"));
+    expect(screen.queryByText("Said 1")).toBeNull();
+    await act(async () => pressNew());
+    expect(screen.getByText("Said 1")).toBeTruthy();
+  });
 });

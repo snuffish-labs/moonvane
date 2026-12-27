@@ -157,6 +157,8 @@ describe("servePulls IPC handlers", () => {
       image: vi.fn(async () => "iVBO"),
       threads: vi.fn(async () => []),
       avatar: vi.fn(async () => "data:image/png;base64,AA=="),
+      postedReviews: vi.fn(async () => []),
+      postedPutAway: vi.fn(async () => undefined),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       reReview: vi.fn(async () => {}),
@@ -177,6 +179,7 @@ describe("servePulls IPC handlers", () => {
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
       viewedFiles: vi.fn(() => [{ path: "src/a.ts", blob: "a1" }]),
       markViewed: vi.fn(async () => {}),
+      openDraft: vi.fn(async () => ({ pull: { organization: "contoso", repositoryId: "r1", id: 1 }, already: false })),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
@@ -184,6 +187,7 @@ describe("servePulls IPC handlers", () => {
     const startReview = vi.fn(() => "7");
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
+    const keepPageStorage = vi.fn();
 
     servePulls({
       handle(channel, fn) {
@@ -193,6 +197,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      keepPageStorage,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -211,6 +216,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      keepPageStorage,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -245,9 +251,19 @@ describe("servePulls IPC handlers", () => {
     const failed = { posted: 1, settled: 0, error: "No access", unsure: false };
     h.devOps.post.mockResolvedValueOnce(failed);
     expect(await h.invoke("pulls:post", review)).toEqual(failed);
+    const newer = { head: "b", by: "Anna", commits: [], range: { from: 1, to: 2 }, landings: [] };
+    h.devOps.post.mockResolvedValueOnce({ posted: 0, settled: 0, error: null, unsure: false, newer });
+    await h.invoke("pulls:post", review);
     expect(h.reviewSent).not.toHaveBeenCalled();
     await h.invoke("pulls:post", review);
     expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
+  });
+
+  it("has the drafts on disk before it forgets what was posted", async () => {
+    const h = setupPulls();
+    expect(await h.invoke("pulls:posted")).toEqual([]);
+    await h.invoke("pulls:posted-put-away");
+    expect(h.keepPageStorage).toHaveBeenCalledBefore(h.devOps.postedPutAway);
   });
 
   it("validates payloads at the edge", async () => {
@@ -299,7 +315,11 @@ describe("servePulls IPC handlers", () => {
     // Remaining pull-key operations forward cleanly.
     await h.invoke("pulls:threads", VALID_PULL_KEY);
     await h.invoke("pulls:fix-state", VALID_PULL_KEY);
-    await h.invoke("pulls:push", VALID_PULL_KEY);
+    const head = "a".repeat(40);
+    await h.invoke("pulls:push", { ...VALID_PULL_KEY, head });
+    // It goes to git as an argument, so it is only ever a commit's id.
+    for (const bad of [undefined, "main", "--force"])
+      expect(() => h.invoke("pulls:push", { ...VALID_PULL_KEY, head: bad })).toThrow("the last commit you saw");
     await h.invoke("pulls:seen", VALID_PULL_KEY);
     await h.invoke("pulls:read", VALID_PULL_KEY);
     await h.invoke("pulls:read-again", VALID_PULL_KEY);
@@ -309,7 +329,7 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:iterations", VALID_PULL_KEY);
     expect(h.devOps.threads).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.fixState).toHaveBeenCalledWith(VALID_PULL_KEY);
-    expect(h.devOps.push).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.devOps.push.mock.calls).toEqual([[VALID_PULL_KEY, head]]);
     expect(h.devOps.seen).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readYours).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readAgain).toHaveBeenCalledWith(VALID_PULL_KEY);
@@ -741,7 +761,7 @@ describe("serveNeedsYou IPC handlers", () => {
 });
 
 describe("serveSettings IPC handlers", () => {
-  it("allows only MoonVane's page across all 11 channels and validates repo keys before picking", async () => {
+  it("allows only MoonVane's page across all 12 channels and validates repo keys before picking", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const callOrder: string[] = [];
     let nextPick: string | null = "/work/web";
@@ -750,6 +770,7 @@ describe("serveSettings IPC handlers", () => {
       projects: vi.fn(async () => []),
       setProject: vi.fn(async () => []),
       openKeyMap: vi.fn(async () => {}),
+      listenForKey: vi.fn(async () => {}),
       defaultEffort: vi.fn(async () => ({ model: "Opus 5.6", level: null, levels: [] })),
       snapshot: vi.fn(async () => ({ settings: {} })),
       set: vi.fn(async () => {}),
@@ -789,6 +810,7 @@ describe("serveSettings IPC handlers", () => {
       "settings:projects",
       "settings:set-project",
       "settings:open-keys",
+      "settings:listen-for-key",
       "settings:get",
       "settings:effort",
       "settings:repos",
@@ -824,6 +846,10 @@ describe("serveSettings IPC handlers", () => {
 
     await handlers.get("settings:open-keys")?.(makeEvent("page"));
     expect(settingsStore.openKeyMap).toHaveBeenCalledTimes(1);
+
+    await handlers.get("settings:listen-for-key")?.(makeEvent("page"), true);
+    await handlers.get("settings:listen-for-key")?.(makeEvent("page"), "yes");
+    expect(settingsStore.listenForKey.mock.calls).toEqual([[true], [false]]);
 
     await handlers.get("settings:get")?.(makeEvent("page"));
     expect(settingsStore.snapshot).toHaveBeenCalledTimes(1);

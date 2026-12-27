@@ -2,9 +2,11 @@ import type { FirstReadState, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { isGenerated } from "../review/generated.js";
+import { Part } from "./About.js";
 import type { PullDraft } from "./drafts.js";
 import type { Pushed } from "./pushed.js";
 
@@ -35,6 +37,7 @@ export function NoReadNote(props: {
   onReadAgain: (() => Promise<void>) | undefined;
 }) {
   const { read, onReadAgain } = props;
+  const chips = useKeys();
   const [refused, setRefused] = useState<string | null>(null);
   if (read?.state === "failed")
     return (
@@ -45,7 +48,7 @@ export function NoReadNote(props: {
           onReadAgain && (
             <Button
               variant="secondary"
-              kbd="R"
+              kbd={chips("pull.reply")}
               data-read-again=""
               onClick={() => {
                 setRefused(null);
@@ -78,6 +81,7 @@ const stepsIn = (nos: number[]) =>
 /** What was pushed since you looked, which steps it touches, and the way to only that. */
 export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew: () => void }) {
   const { pushed, steps, onNew } = props;
+  const chips = useKeys();
   const { size } = pushed.paths;
   const touched = (steps ?? []).flatMap((s, i) => (pushed.paths.has(s.path) ? [i + 1] : []));
   return (
@@ -85,7 +89,7 @@ export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew:
       tone="new"
       title={pushed.title}
       action={
-        <Button variant="secondary" kbd="N" data-show-new="" onClick={onNew}>
+        <Button variant="secondary" kbd={chips("pull.onlyNew")} data-show-new="" onClick={onNew}>
           Show only what's new
         </Button>
       }
@@ -101,9 +105,8 @@ export function BiggestFiles(props: { files: FileDiff[]; at: number; onShow: (pa
   const { files, at, onShow } = props;
   if (files.length === 0) return null;
   return (
-    <section className="kd-overview-files" aria-label="Files, biggest first">
-      <h3 className="kd-pulls-caps">Files, biggest first</h3>
-      <ul>
+    <Part name="Files, biggest first">
+      <ul className="kd-overview-files">
         {files.map((f, i) => (
           <li key={f.path}>
             <button type="button" aria-current={i === at || undefined} title={f.path} onClick={() => onShow(f.path)}>
@@ -116,7 +119,7 @@ export function BiggestFiles(props: { files: FileDiff[]; at: number; onShow: (pa
           </li>
         ))}
       </ul>
-    </section>
+    </Part>
   );
 }
 
@@ -134,9 +137,8 @@ export function FinishedNote({ drafts, voted }: { drafts: number; voted: boolean
 /** Your drafts, to read through before Finish review posts them. */
 export function DraftList({ drafts, onJump }: { drafts: PullDraft[]; onJump: (draft: PullDraft) => void }) {
   return (
-    <section className="kd-overview-drafts" aria-label="Your comments">
-      <h3 className="kd-pulls-caps">{drafts.length === 1 ? "Your comment" : `Your ${drafts.length} comments`}</h3>
-      <ul>
+    <Part name={drafts.length === 1 ? "Your comment" : `Your ${drafts.length} comments`}>
+      <ul className="kd-overview-drafts">
         {drafts.map((d) => (
           <li key={`${d.path}:${d.line}:${d.removed}:${d.text}`}>
             <button type="button" title={d.path} onClick={() => onJump(d)}>
@@ -148,6 +150,6 @@ export function DraftList({ drafts, onJump }: { drafts: PullDraft[]; onJump: (dr
           </li>
         ))}
       </ul>
-    </section>
+    </Part>
   );
 }

@@ -3,20 +3,30 @@
 import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
+import { useKeys } from "../bound-keys.js";
 import { Folded } from "../find/unfold.js";
-import { isMac, modKey } from "../keys.js";
 import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
+import { onSurfaceCommand } from "../surface/surface-commands.js";
+import { useHeldSurfaces, useLeavesFocus } from "./held-surfaces.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
-import { onSurfaceCommand } from "./surface-commands.js";
 import {
   STREAMING_TAB_ID,
   type StreamingSurfacePreview,
@@ -47,10 +57,38 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   onMaximize?: () => void;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
+  /** The user has hidden the stage, which is in the page only for the drawings it holds. */
+  away?: boolean;
 };
 
 function formatAsker(item: SurfaceSnapshotItem): string {
   return item.asker.kind === "subagent" ? `Subagent ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main session";
+}
+
+/** Moves focus and selection across a tablist on ArrowLeft, ArrowRight, Home, and End. */
+function onTabKeyDown(
+  e: React.KeyboardEvent<HTMLDivElement>,
+  ids: readonly string[],
+  activeId: string | null,
+  onSelect: (id: string) => void,
+): void {
+  if (ids.length === 0) return;
+  const current = Math.max(0, ids.indexOf(activeId ?? ""));
+  const next =
+    e.key === "ArrowRight"
+      ? (current + 1) % ids.length
+      : e.key === "ArrowLeft"
+        ? (current - 1 + ids.length) % ids.length
+        : e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? ids.length - 1
+            : -1;
+  const id = ids[next];
+  if (id === undefined) return;
+  e.preventDefault();
+  onSelect(id);
+  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
 }
 
 function StageSwitcher({
@@ -65,16 +103,23 @@ function StageSwitcher({
   onSelect: (id: string) => void;
 }) {
   const showStreamingTab = streaming !== null && streaming.slot !== "inline";
-  const tabCount = surfaces.length + (showStreamingTab ? 1 : 0);
-  if (tabCount <= 1) return null;
+  const ids = [...surfaces.map((s) => s.id), ...(showStreamingTab ? [STREAMING_TAB_ID] : [])];
+  if (ids.length <= 1) return null;
+  const selectedId = activeId !== null && ids.includes(activeId) ? activeId : ids[0];
   return (
-    <div className="kd-stage-strip" role="tablist" aria-label="Open surfaces">
+    <div
+      className="kd-stage-strip"
+      role="tablist"
+      aria-label="Open surfaces"
+      onKeyDown={(e) => onTabKeyDown(e, ids, selectedId ?? null, onSelect)}
+    >
       {surfaces.map((s) => (
         <button
           key={s.id}
           type="button"
           role="tab"
-          aria-selected={s.id === activeId}
+          aria-selected={s.id === selectedId}
+          tabIndex={s.id === selectedId ? 0 : -1}
           className="kd-stage-tab"
           onClick={() => onSelect(s.id)}
         >
@@ -89,7 +134,8 @@ function StageSwitcher({
           key={STREAMING_TAB_ID}
           type="button"
           role="tab"
-          aria-selected={activeId === STREAMING_TAB_ID}
+          aria-selected={selectedId === STREAMING_TAB_ID}
+          tabIndex={selectedId === STREAMING_TAB_ID ? 0 : -1}
           className="kd-stage-tab kd-stage-tab-streaming"
           onClick={() => onSelect(STREAMING_TAB_ID)}
         >
@@ -137,7 +183,7 @@ export function StageTools({
   onMaximize?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
 }) {
-  const maxKey = modKey(isMac(), "S", true);
+  const maxKey = useKeys()("session.maximize");
   return (
     <>
       {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
@@ -152,8 +198,20 @@ export function StageTools({
   );
 }
 
+/** One of the surfaces that are in the page, seen or not. */
+function Held({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeavesFocus(box, !shown);
+  return (
+    <div ref={box} className="kd-stage-held" hidden={!shown}>
+      {children}
+    </div>
+  );
+}
+
 function ActiveStageSurface({
   active,
+  shown,
   drafts,
   patching,
   pendingAction,
@@ -170,6 +228,8 @@ function ActiveStageSurface({
   onClose,
 }: {
   active: SurfaceSnapshotItem;
+  /** Whether it is the one on show, which the palette and the command line act on. */
+  shown: boolean;
   drafts: SurfaceStore["drafts"];
   patching: boolean;
   pendingAction?: string | undefined;
@@ -188,14 +248,13 @@ function ActiveStageSurface({
   const activity = surfaceActivityLabel(pendingAction, patching);
   return (
     <SurfaceRenderer
-      key={active.id}
       surface={active.surface}
       data={active.data}
       previousSurface={active.previousSurface ?? null}
       previousData={active.previousData}
       previousReply={active.previousReply ?? null}
       drafts={drafts}
-      commandSessionId={sessionId ?? null}
+      commandSessionId={shown ? (sessionId ?? null) : undefined}
       onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
       onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
       onHostAction={onHostAction}
@@ -265,6 +324,7 @@ function PinnedSurfaceDock({
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
+  const held = useHeldSurfaces(pinned, activePinned.id);
   return (
     <section ref={dockRef} className="kd-stage-dock" aria-label="Pinned surface">
       <div className="kd-stage-dock-header">
@@ -290,13 +350,26 @@ function PinnedSurfaceDock({
         {() => (
           <>
             {pinned.length > 1 && (
-              <div className="kd-stage-strip" role="tablist" aria-label="Pinned surfaces">
+              <div
+                className="kd-stage-strip"
+                role="tablist"
+                aria-label="Pinned surfaces"
+                onKeyDown={(e) =>
+                  onTabKeyDown(
+                    e,
+                    pinned.map((s) => s.id),
+                    activePinned.id,
+                    onSelect,
+                  )
+                }
+              >
                 {pinned.map((s) => (
                   <button
                     key={s.id}
                     type="button"
                     role="tab"
                     aria-selected={s.id === activePinned.id}
+                    tabIndex={s.id === activePinned.id ? 0 : -1}
                     className="kd-stage-tab"
                     onClick={() => onSelect(s.id)}
                   >
@@ -308,18 +381,21 @@ function PinnedSurfaceDock({
               </div>
             )}
             <div className="kd-stage-dock-body">
-              <SurfaceRenderer
-                key={activePinned.id}
-                surface={activePinned.surface}
-                data={activePinned.data}
-                previousSurface={activePinned.previousSurface ?? null}
-                previousData={activePinned.previousData}
-                previousReply={activePinned.previousReply ?? null}
-                drafts={drafts}
-                onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
-                onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
-                onHostAction={onHostAction}
-              />
+              {held.map((item) => (
+                <Held key={item.id} shown={item === activePinned}>
+                  <SurfaceRenderer
+                    surface={item.surface}
+                    data={item.data}
+                    previousSurface={item.previousSurface ?? null}
+                    previousData={item.previousData}
+                    previousReply={item.previousReply ?? null}
+                    drafts={drafts}
+                    onReply={(reply, dslText) => onReply(item.id, reply, dslText)}
+                    onAction={(name, payload, ui) => onAction(item.id, name, payload, ui)}
+                    onHostAction={onHostAction}
+                  />
+                </Held>
+              ))}
             </div>
           </>
         )}
@@ -413,16 +489,27 @@ function useHandoffScrollPreserve(
   }, [stageRef, primaryRef, docked, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
 }
 
-function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | undefined }) {
+function EmptyStage(props: {
+  last: SurfaceStoreSnapshot["history"][number] | undefined;
+  onClose: (() => void) | undefined;
+}) {
+  const { last, onClose } = props;
   return (
-    <div className="kd-stage-empty">
-      <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
+    <EmptyState
+      scene="calm"
+      line="No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here."
+    >
       {last && (
-        <span>
+        <p className="kd-stage-last">
           Last closed: {last.title} ({last.status})
-        </span>
+        </p>
       )}
-    </div>
+      {onClose && (
+        <Button variant="secondary" onClick={onClose}>
+          Hide stage
+        </Button>
+      )}
+    </EmptyState>
   );
 }
 
@@ -438,6 +525,7 @@ export function SurfaceStage({
   maximized = false,
   onMaximize,
   onClose,
+  away = false,
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -461,6 +549,8 @@ export function SurfaceStage({
 
   const { stageStreaming, viewingStreaming, active, activePinned, hasPrimary, docked } = resolveStageContent(snap);
   const splitWithDock = docked && !dockCollapsed;
+  const showing = hasPrimary ? active : activePinned;
+  const held = useHeldSurfaces(hasPrimary ? snap.stage : snap.pinned, showing?.id ?? null);
   useHandoffScrollPreserve(
     stageRef,
     primaryRef,
@@ -502,47 +592,32 @@ export function SurfaceStage({
       )}
 
       <div ref={primaryRef} className="kd-stage-primary" tabIndex={-1}>
-        {viewingStreaming && stageStreaming ? (
+        {viewingStreaming && stageStreaming && (
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
-        ) : active ? (
-          <ActiveStageSurface
-            active={active}
-            drafts={store.drafts}
-            patching={snap.patchingIds.has(active.id)}
-            pendingAction={snap.pendingActions.get(active.id)}
-            pinned={false}
-            sessionId={sessionId}
-            cwd={cwd}
-            onReopen={onReopen}
-            onReply={onReply}
-            onAction={onAction}
-            onHostAction={onHostAction}
-            onTogglePin={() => store.pin(active.id)}
-            maximized={maximized}
-            onMaximize={onMaximize}
-            onClose={onClose}
-          />
-        ) : activePinned ? (
-          <ActiveStageSurface
-            active={activePinned}
-            drafts={store.drafts}
-            patching={snap.patchingIds.has(activePinned.id)}
-            pendingAction={snap.pendingActions.get(activePinned.id)}
-            pinned
-            sessionId={sessionId}
-            cwd={cwd}
-            onReopen={onReopen}
-            onReply={onReply}
-            onAction={onAction}
-            onHostAction={onHostAction}
-            onTogglePin={() => store.unpin(activePinned.id)}
-            maximized={maximized}
-            onMaximize={onMaximize}
-            onClose={onClose}
-          />
-        ) : (
-          <EmptyStage last={snap.history[0]} />
         )}
+        {held.map((item) => (
+          <Held key={item.id} shown={item === showing}>
+            <ActiveStageSurface
+              active={item}
+              shown={item === showing && !away}
+              drafts={store.drafts}
+              patching={snap.patchingIds.has(item.id)}
+              pendingAction={snap.pendingActions.get(item.id)}
+              pinned={!hasPrimary}
+              sessionId={sessionId}
+              cwd={cwd}
+              onReopen={onReopen}
+              onReply={onReply}
+              onAction={onAction}
+              onHostAction={onHostAction}
+              onTogglePin={() => (hasPrimary ? store.pin(item.id) : store.unpin(item.id))}
+              maximized={maximized}
+              onMaximize={onMaximize}
+              onClose={onClose}
+            />
+          </Held>
+        ))}
+        {!hasPrimary && !activePinned && <EmptyStage last={snap.history[0]} onClose={onClose} />}
       </div>
 
       {splitWithDock && (

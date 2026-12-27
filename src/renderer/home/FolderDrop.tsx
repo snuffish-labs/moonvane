@@ -20,7 +20,7 @@ function isFolderCandidate(dt: DataTransfer | null): boolean {
 
 /** True when the drag is over a region that already shows its own folder drop affordance. */
 function inOwnDropZone(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(".kd-sidebar-empty") !== null;
+  return target instanceof Element && target.closest(".kd-sidebar-empty, .kd-composer") !== null;
 }
 
 /**

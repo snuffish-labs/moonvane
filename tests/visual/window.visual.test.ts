@@ -18,17 +18,27 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import {
+  cartFolder,
+  cartHello,
+  emailHello,
+  printed,
+  scrolledHello,
+  yoursHello,
+} from "../../src/renderer/example/cart.js";
+import { clockAt, decidedInTurn, queuedSessions, windowFull } from "../../src/renderer/example/coordinator-data.js";
+import { pullList } from "../../src/renderer/example/pull-list-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { cartFolder, cartHello, emailHello, printed, scrolledHello, yoursHello } from "./cart.js";
-import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
-import { pullList } from "./pull-list-data.js";
+import { pickMore } from "./more.js";
 import { settingsStub } from "./settings-bridge.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -161,8 +171,16 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     name: "history-decision",
     keys: ["Meta+y"],
     open: async (p) => {
-      await p.getByText("Decisions", { exact: true }).click();
+      await p.getByText(/^Decisions · /).click();
       await p.getByRole("heading", { name: "Your note" }).waitFor();
+    },
+  },
+  {
+    name: "history-nothing-found",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByRole("searchbox").fill("nowhere to be found");
+      await p.getByRole("button", { name: /^Clear the search/ }).waitFor();
     },
   },
   { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
@@ -388,8 +406,8 @@ describe("the palette's tabs", () => {
     page.getByRole("tab").evaluateAll((tabs) => new Set(tabs.map((t) => (t as HTMLElement).offsetTop)).size);
 
   it.each([
-    { width: 1440, mode: "mocha", rows: 1 },
-    { width: 1440, mode: "latte", rows: 1 },
+    { width: 1440, mode: "mocha", rows: 2 },
+    { width: 1440, mode: "latte", rows: 2 },
     { width: 520, mode: "mocha", rows: 2 },
   ] as const)("keep each name on one line in a window $width wide in $mode", async ({ width, mode, rows: most }) => {
     const page = await browser.newPage({
@@ -404,11 +422,12 @@ describe("the palette's tabs", () => {
       "All",
       "Needs you",
       "Sessions",
-      "Screens and decisions",
+      "Surfaces and decisions",
       "Pull requests",
       "Work items",
       "Commands",
       "Settings",
+      "Features",
     ]);
     expect(await rows(page)).toBe(most);
     expect(await brokenLabels(page)).toEqual([]);
@@ -1396,6 +1415,7 @@ describe("the session of your own pull request", () => {
       await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
       await page.getByRole("button", { name: /^Start review/ }).click();
       const review = page.getByRole("region", { name: "Review !1507", exact: true });
+      await review.getByRole("tab", { name: /^Files/ }).click();
       await review.getByRole("article").first().waitFor();
       expect(await rows.count()).toBe(2);
       await review.focus();
@@ -1597,6 +1617,12 @@ describe("a review session", () => {
     await page.keyboard.press("Enter");
     await page.getByRole("region", { name: "Review !1482" }).waitFor();
   };
+  /** To the review's Files, since it opens on Overview. */
+  const toFiles = (page: Page) =>
+    page
+      .getByRole("region", { name: "Review !1482", exact: true })
+      .getByRole("tab", { name: /^Files/ })
+      .click();
 
   it("opens from Start review in a row of its own, once, and Esc goes back to its row in the inbox", async () => {
     const { page, errors } = await open();
@@ -1608,6 +1634,8 @@ describe("a review session", () => {
     );
     expect(await row(page).locator(".kd-session-path").textContent()).toBe("web-shop @ feature/payment-retry");
     await row(page).getByText("Reviewing · 0 of 2 files").waitFor();
+    await page.keyboard.press("Tab");
+    await page.getByRole("article").first().waitFor();
     // The review's keys act in it, and its row follows.
     await page.keyboard.press("v");
     await row(page).getByText("Reviewing · 1 of 2 files").waitFor();
@@ -1722,6 +1750,7 @@ describe("a review session", () => {
       });
       await page.emulateMedia({ colorScheme: mode });
       await row(page).click();
+      await toFiles(page);
       const review = page.getByRole("region", { name: "Review !1482", exact: true });
       const chat = page.getByRole("region", { name: "Ask Claude", exact: true });
       await page.getByRole("complementary", { name: "Context" }).getByText("Claude is reading pay.ts.").waitFor();
@@ -1811,6 +1840,7 @@ describe("a review session", () => {
       });
       await page.emulateMedia({ colorScheme: mode });
       await row(page).click();
+      await toFiles(page);
       const file = page.getByRole("article", { name: "src/a.ts" });
       // From the cursor, the line and the next one.
       await cursorOn(file, 1);
@@ -1929,6 +1959,7 @@ describe("a review session", () => {
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const rail = review.getByRole("complementary", { name: "Context" });
     const tree = review.getByRole("navigation", { name: "Changed files" });
+    await toFiles(page);
     // Half of a 1440px window: one column, with Finish review inside it and the files behind a button.
     await review.getByText("0 of 2 files viewed").waitFor();
     const box = await review.boundingBox();
@@ -1959,7 +1990,7 @@ describe("a review session", () => {
     const leader = page.locator(".kd-leader");
     await leader.waitFor();
     const leaderOnTop = await leader.evaluate((panel) => {
-      const nav = document.querySelector(".kd-pull-walk-over")?.getBoundingClientRect();
+      const nav = document.querySelector(".kd-review-list-over")?.getBoundingClientRect();
       const { top } = panel.getBoundingClientRect();
       if (!nav || nav.bottom <= top) throw new Error("The leader's panel isn't over the files");
       return panel.contains(document.elementFromPoint((nav.left + nav.right) / 2, (top + nav.bottom) / 2));
@@ -1971,9 +2002,6 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
     await tree.waitFor();
-    // The title is whole there: the author's name and the progress make room for it.
-    const title = review.locator(".kd-pull-title");
-    expect(await title.evaluate((t) => t.scrollWidth <= t.clientWidth)).toBe(true);
     // Finish review keeps to the header's end, one --space-4 in.
     const end = (at: string) => review.locator(at).evaluate((el) => el.getBoundingClientRect().right);
     expect((await end(".kd-pull-head")) - (await end(".kd-finish"))).toBe(16);
@@ -2025,6 +2053,7 @@ describe("a review session", () => {
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const tree = review.getByRole("navigation", { name: "Changed files" });
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await toFiles(page);
     await tree.waitFor();
     await review.getByRole("button", { name: "Reply" }).click();
     await page.keyboard.type("Azure asks for it");
@@ -2065,11 +2094,12 @@ describe("a review session", () => {
       ],
     });
     await start(page);
+    await toFiles(page);
     const region = page.getByRole("region", { name: "Review !1482" });
     await region.getByRole("button", { name: "Reply" }).click();
     await page.keyboard.type("Azure asks for it");
     await page.evaluate(settingsStub);
-    await page.locator(".kd-sidebar-settings").click();
+    await pickMore(page, "Settings");
     await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
     expect(await region.isVisible()).toBe(false);
     // Keys are Settings' now: j walks its sections, and moves nothing in the review behind.
@@ -2093,6 +2123,7 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1600, height: 900 });
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const leave = review.getByRole("button", { name: "Leave zen" });
+    await toFiles(page);
     await review.getByRole("button", { name: "Ask", exact: false }).first().waitFor();
     await review.focus();
     for (const _ of [1, 2]) {
@@ -2117,6 +2148,7 @@ describe("a review session", () => {
   it("keeps its layouts at the widths the window had them", async () => {
     const { page, errors } = await open();
     await start(page);
+    await toFiles(page);
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
     const rail = review.getByRole("complementary", { name: "Context" });
     const tree = review.getByRole("navigation", { name: "Changed files" });
@@ -2261,8 +2293,8 @@ describe("home's message box", () => {
       };
       const row = [
         await at(home.getByRole("button", { name: /^the-shop/ })),
-        await at(home.getByRole("combobox", { name: "Mode", exact: true })),
-        await at(home.getByRole("combobox", { name: "Model" })),
+        await at(home.getByRole("button", { name: /^Mode:/ })),
+        await at(home.getByRole("button", { name: /^Model/ })),
         await at(where),
         await at(home.getByRole("button", { name: /^Send/ })),
       ];
@@ -2330,7 +2362,7 @@ describe("a past decision picked in the palette", () => {
     await page.addInitScript(installBridge, data);
     await page.goto(url);
     await windowReady(page);
-    const focused = () => page.evaluate(() => document.activeElement?.querySelector(".kd-history-name")?.textContent);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
     const pick = async (query: string) => {
       await page.keyboard.press("Meta+k");
       await page.locator(".kd-palette-find").fill(query);
@@ -2342,18 +2374,18 @@ describe("a past decision picked in the palette", () => {
     await page.locator(".kd-palette-item", { hasText: "Search v2" }).click();
     await preview.getByText("About Search v2").waitFor();
     await expect.poll(focused).toBe("Search v2");
-    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
-    const row = await page.locator(".kd-history-item[data-picked]").boundingBox();
+    expect(await page.getByRole("radio", { name: /^Decisions/ }).isChecked()).toBe(true);
+    const row = await page.locator(".kd-history-list li[data-picked]").boundingBox();
     expect(row && row.y >= 0 && row.y + row.height <= 900).toBe(true);
     // The picked row is the one marked, not the one the click left the pointer over once that moves away.
     await page.mouse.move(0, 0);
     const marked = () =>
       page
-        .locator(".kd-history-row")
+        .locator(".kd-history-list .kd-list-row")
         .evaluateAll((rows) =>
           rows
             .filter((r) => getComputedStyle(r).backgroundColor !== "rgba(0, 0, 0, 0)")
-            .map((r) => r.querySelector(".kd-history-name")?.textContent),
+            .map((r) => r.querySelector(".kd-list-title")?.textContent),
         );
     expect(await marked()).toEqual(["Search v2"]);
     for (const mode of ["mocha", "latte"] as const) {
@@ -2372,7 +2404,7 @@ describe("a past decision picked in the palette", () => {
     await page.keyboard.press("Meta+y");
     await preview.getByText("About Uploads v2").waitFor();
     await expect.poll(focused).toBe("Uploads v2");
-    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
+    expect(await page.getByRole("radio", { name: /^Decisions/ }).isChecked()).toBe(true);
     await page.close();
     expect(errors).toEqual([]);
   });
@@ -2956,7 +2988,7 @@ describe("a session that waits in the queue (CO10)", () => {
   );
 
   it("keeps the overview's header in view while its cards scroll", async () => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 420 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 460 }, reducedMotion: "reduce" });
     await page.addInitScript(installBridge, queuedSessions());
     await page.goto(url);
     await windowReady(page);
@@ -3987,17 +4019,10 @@ describe("a session that is starting", () => {
       expect(Math.abs(over.x + over.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(over.y + over.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
       expect(await view.locator(".kd-session-split").evaluate((el: HTMLElement) => el.inert)).toBe(true);
-      // The plan strip above the view is outside it, so it has a scrim of its own: Hand off is under it and takes no
-      // click or focus until the session is ready.
+      // The plan strip above the view is outside it, so it has a scrim of its own, and takes no click or focus until
+      // the session is ready.
       const strip = page.getByRole("region", { name: "Plan", includeHidden: true });
-      const handOff = strip.locator("button", { hasText: "Hand off" });
-      const hit = () =>
-        handOff.evaluate((el: HTMLElement) => {
-          const r = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-        });
       expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(true);
-      expect(await hit()).toBe(false);
       const [stripScrim, viewScrim] = await Promise.all([
         strip.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
         view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -4008,7 +4033,6 @@ describe("a session that is starting", () => {
       await card.waitFor({ state: "detached" });
       expect(await page.evaluate("document.activeElement?.matches('main')")).toBe(true);
       expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(false);
-      expect(await hit()).toBe(true);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

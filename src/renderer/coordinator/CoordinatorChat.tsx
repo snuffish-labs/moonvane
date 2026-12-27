@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
-import type { DecidedBy } from "../../shared/decided.js";
+import type { AtWork, DecidedBy, Decided as Decision, ItsTurn } from "../../shared/decided.js";
 import { startedInOf } from "../../shared/folders.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
@@ -18,10 +18,10 @@ import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
-import type { SessionViews } from "../session/session-views.js";
+import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
-import { Decided, decidedIn } from "./Decided.js";
+import { type Asked, Decided, decidedIn } from "./Decided.js";
 import { limitNotice, wakesAt } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
@@ -33,7 +33,8 @@ type WatchQueue = (fn: (waiting: readonly Waiting[]) => void) => () => void;
 /** What coordinators decided without you, now and on each change, and taking one of those back. */
 export interface Decisions {
   watch: (fn: (by: DecidedBy) => void, onError: (err: Error) => void) => () => void;
-  takeBack: (decision: string) => Promise<void>;
+  /** Without `turn` it takes back nothing while its session works with that message, and says what it does. */
+  takeBack: (decision: string, turn?: ItsTurn) => Promise<AtWork | null>;
 }
 
 interface CoordinatorChatProps extends ChatColumnProps {
@@ -60,6 +61,14 @@ interface CoordinatorChatProps extends ChatColumnProps {
 /** What of its sessions waits for you, in the order it is told in. */
 type Waits = { session: string; what: "card" | "screen" | "question"; since: number };
 
+/** Whether all a turn sent went under what you wrote in the message it answers; a word stands on one line. */
+function toldIn({ user }: Turn, made: readonly Decision[]): boolean {
+  if (!user || saidBy(user)) return false;
+  const text = user.parts.map((p) => (p.type === "text" ? p.content : "")).join("\n");
+  const line = text.replace(/\s+/g, " ");
+  return made.every((d) => !d.rule && d.answered === undefined && line.includes(d.word));
+}
+
 const kindOf = ({ card }: Waiting): Waits["what"] => (card.kind === "surface" ? "screen" : "card");
 
 /** `on #42's card and 1 more`. */
@@ -75,17 +84,18 @@ function withoutIt(n: number): string {
   return `${n === 0 ? "" : `${on} Cards still reach Needs you. `}Nothing is decided without you while it is stopped.`;
 }
 
-/** What a coordinator decided without you, what of it you haven't seen, and taking one back; `onProblem` hears why not. */
+/** What a coordinator decided without you, what of it you haven't seen, and taking one back, which may ask first; `onProblem` hears why not. */
 function useDecided(
   { watch, takeBack }: Decisions,
   self: SessionInfo | undefined,
+  sessions: readonly SessionSnapshot[],
   onProblem: (problem: string | null) => void,
   { land, onLanded }: Pick<ChatColumnProps, "land" | "onLanded">,
 ) {
   /** By the coordinator's link; null until it has been read. */
   const [all, setAll] = useState<DecidedBy | null>(null);
   useEffect(
-    () => watch(setAll, (err) => onProblem(`Couldn't read what it decided without you: ${err.message}`)),
+    () => watch(setAll, (err) => onProblem(`Couldn't read what it decided without you: ${errorText(err)}`)),
     [watch, onProblem],
   );
   const own = (self?.link !== undefined && all?.[self.link]) || [];
@@ -96,12 +106,21 @@ function useDecided(
   useEffect(() => {
     if (nothing) onLanded?.();
   }, [nothing, onLanded]);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const about = asked && own.find((d) => d.id === asked.decision && !d.back);
+  // Once that turn is over there is nothing to ask, and Take back is as it was.
+  const asks = about && sessions.some(({ info }) => info.link === about.session && info.activeAt === asked.since);
   return {
-    ...{ own, unseen },
-    takeBack: (decision: string) => {
+    ...{ own, unseen, asked: asks ? asked : null },
+    takeBack: (decision: string, turn?: ItsTurn) => {
       onProblem(null);
-      takeBack(decision).catch((err: unknown) => onProblem(`Couldn't take it back: ${errorText(err)}`));
+      setAsked(null);
+      takeBack(decision, turn).then(
+        (atWork) => atWork && setAsked({ decision, ...atWork }),
+        (err: unknown) => onProblem(`Couldn't take it back: ${errorText(err)}`),
+      );
     },
+    keep: () => setAsked(null),
   };
 }
 
@@ -114,7 +133,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const self = sessions.find((s) => s.info.id === id)?.info;
   /** Why what was decided can't be shown or taken back, or the limit not raised. */
   const [problem, setProblem] = useState<string | null>(null);
-  const { own, unseen, takeBack } = useDecided(decided, self, setProblem, chat);
+  const { own, unseen, asked, takeBack, keep } = useDecided(decided, self, sessions, setProblem, chat);
   const raise = () => {
     setProblem(null);
     onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
@@ -146,7 +165,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
   const running = its.filter((s) => s.status !== "Stopped" && s.info.state !== "queued").length;
-  const stopped = useStopped(views, id, chat, withoutIt(running));
+  const stopped = useStopped(views, id, chat, { next: withoutIt(running) });
   const { failed, start } = useStartAgain(views);
   const [oldest] = its
     .filter((s) => stoppedAlone(s.info))
@@ -202,14 +221,19 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const did = (turn: Turn, newest: boolean) => {
     const made = decidedIn(turn.rest, own);
     if (made.length === 0) return newest ? forecast(turn) : null;
-    const keys = chat.visible && newest;
+    // What Archive asks has the keys before what stands here.
+    const keys = chat.visible && newest && !chat.onKeep;
     return (
       <Decided
         decided={made}
         sessions={sessions.map((s) => s.info)}
+        told={toldIn(turn, made)}
         // ↵ replies to a session that asks, and else opens the one that stopped, where there is one.
-        keys={{ takeBack: keys, open: keys && !question && (stopped.ended !== undefined || !again) }}
+        keys={{ takeBack: keys, open: keys && !asked && !question && (stopped.ended !== undefined || !again) }}
+        asked={made.some((d) => d.id === asked?.decision) ? asked : null}
+        visible={chat.visible && !chat.onKeep}
         onTakeBack={takeBack}
+        onKeep={keep}
         onOpen={onOpen}
       />
     );

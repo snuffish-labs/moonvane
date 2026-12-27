@@ -24,6 +24,7 @@ function broker() {
       },
     },
     new Set([SHOW_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL]),
+    "/repo",
     () => `id-${++n}`,
   );
   return { b, cards, closed, outcomes };
@@ -310,12 +311,46 @@ describe("cards.ts askTrust", () => {
     const b = new CardBroker(
       { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
       new Set(),
+      "/repo",
       () => "id-1",
     );
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
     void b.askTrust("/repo", settings, () => said.push("remembered"));
     b.answer("id-1", { trusted: true, remember: true });
     expect(said).toEqual(["remembered", "closed id-1"]);
+  });
+
+  it("calls onSessionTrust when trusted without Remember, onRemember alone with Remember, and neither when declined (PL7)", async () => {
+    const { b } = broker();
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    const events: string[] = [];
+    const yes = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-1", { trusted: true });
+    expect(await yes).toBe(true);
+
+    const remembered = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-2", { trusted: true, remember: true });
+    expect(await remembered).toBe(true);
+
+    const no = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-3", { trusted: false });
+    expect(await no).toBe(false);
+    expect(events).toEqual(["session", "remember"]);
   });
 });
 
@@ -354,7 +389,7 @@ describe("cards.ts proposals", () => {
 });
 
 describe("cards.ts askCompact", () => {
-  it("resolves with whether to compact, refuses another shape, and lets the compact go on when cancelled", async () => {
+  it("resolves with whether to compact, refuses another shape, and resolves null when cancelled", async () => {
     const { b } = broker();
     const handOff = b.askCompact();
     expect(b.cards()).toEqual([{ id: "id-1", kind: "compact" }]);
@@ -363,12 +398,12 @@ describe("cards.ts askCompact", () => {
     expect(await handOff).toBe(false);
     const gone = b.askCompact();
     b.cancelAll("gone");
-    expect(await gone).toBe(true);
-    // A question gone moot closes its card, as a compact.
+    expect(await gone).toBe(null);
+    // A question gone moot closes its card as cancelled.
     const moot = new AbortController();
     const asked = b.askCompact(moot.signal);
     moot.abort();
-    expect(await asked).toBe(true);
+    expect(await asked).toBe(null);
     expect(b.cards()).toEqual([]);
   });
 });

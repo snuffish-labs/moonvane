@@ -29,7 +29,9 @@ You say what should be done, and Claude splits the work into phases for you to e
      right-click the session's row, then press **New plan…** (N). The goal starts empty.
 2. Say what should be done at the end.
 3. Press **Draft the phases** (⌘↵). Claude reads the folder, changes nothing, and splits the work into phases in a minute
-   or two. Esc stops it. To write the phases without Claude, press **Write it myself** instead.
+   or two. If the goal is far too big for one plan or asks for work outside the repository, Claude flags that in a note
+   above the draft and suggests narrowing or splitting it. Esc stops it. To write the phases without Claude, press
+   **Write it myself** instead.
 
 ![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan.png#gh-dark-mode-only)
 ![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan-latte.png#gh-light-mode-only)
@@ -86,6 +88,15 @@ If another session still works on the phase, MoonVane starts nothing and names t
 This goes for a new session too, since two sessions on one phase would write over each other's files. A session that
 has stopped doesn't count. To run the phase in a new one instead, archive the session that has it first.
 
+If MoonVane quits or crashes after a phase finishes and before its handoff is written, reopening MoonVane marks the
+plan's row as **Plan paused** and shows a band over the chat offering **Write handoff & continue** (⌘↵) or **Leave
+paused**. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
+session and write its handoff first.
+
+If the folder has its own Claude Code settings, pressing **Trust and load** on the first phase carries across all later
+phases of that plan without ticking **Remember for this folder**. Unrelated sessions in the same folder still ask, and
+if the folder's settings change mid-plan MoonVane asks again.
+
 ## Write the plan file yourself
 
 A plan is a Markdown file, so you can write one in your editor or have Claude write it in a session. Each heading with
@@ -118,11 +129,18 @@ or Esc.
 
 ## When a phase is done
 
-When the plan file ticks every box of this session's phase, or Claude says the phase is done, **Phase done** shows over the
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, MoonVane waits for Claude's
+turn to end so the checks and handoff include any final test run or closing notes, then **Phase done** shows over the
 chat's message box. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
-run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
-that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude says it's done
-before the boxes are ticked, the card updates when they are.
+run in the session passed, nothing is left uncommitted (unless you picked **Leave uncommitted** when starting the plan,
+which tells Claude not to commit and hides the uncommitted-paths warning), and whether a pull request is open from the
+branch. A check that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude
+calls `phase_done` while checkboxes of the phase are still open, MoonVane refuses the call and names those open boxes so
+Claude finishes and ticks them first. If you have messages queued when a phase finishes, MoonVane holds the handoff
+until Claude answers them (telling Claude not to start the next phase), then writes the handoff so your answer is
+included. When you start a plan (from New session's **Run as phases**, **New plan**, or **Run a phase**), choose under
+**After each phase** between **Commit each phase's work** (tells Claude to commit the phase's own changes locally before
+calling `phase_done`) and **Leave uncommitted**; the choice is remembered on the run for every later phase.
 
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
@@ -134,27 +152,37 @@ before the boxes are ticked, the card updates when they are.
 
 What happens next is Settings › Sessions' **At the end of a phase**:
 
-- **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
-  window shows that new session. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
-  which ends it and opens the handoff in the sheet so you can change it and start again. Once you run another phase in
-  that session both are gone, since ending it would end that work too. If another open session already runs the next
-  phase, MoonVane keeps the handoff and starts none.
-- **Ask**: the handoff sheet opens, as Write the handoff does.
+- **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it. The
+  window switches to that new session only when you are already viewing that plan; if you are working in another
+  session or view, the next phase starts in the background with a status-bar notice so your view, focus, and typing
+  stay put. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
+  which ends it and opens the handoff in the sheet (with the uncommitted file count refreshed live) so you can change
+  it and start again. If that phase already modified files in the folder, Stop and Edit pause it and show a banner
+  offering **Revert Phase N edits** (reverting only the files changed since that phase started) or **Keep files & edit
+  handoff** (⌘↵). Once you run another phase in that session both are gone, since ending it would end that work too. If
+  another open session already runs the next phase, MoonVane keeps the handoff and starts none.
+- **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
 
-If Claude Code is about to compact a plan session on its own, MoonVane holds that compact once and asks **Hand off or
-compact?** in Needs you. **Hand off** opens the handoff sheet; **Compact** lets the next automatic compact run. Claude
-goes on meanwhile, the next automatic compact always runs, and a `/compact` you send is never held. If the
-conversation can't go on without compacting, Claude Code compacts it anyway, and the question closes.
+If Claude Code is about to compact a plan session on its own, MoonVane pauses Claude in `PreCompact`, shows **Paused
+before compact** on the plan strip, and asks **Hand off or compact?** over the chat and in Needs you. **Write handoff**
+(⌘↵) blocks the compact, stops the turn, and opens the handoff sheet; **Compact & continue** lets Claude
+compact right away and go on in the same session. A `/compact` you send yourself is never paused.
 
 After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,
 such as **Checkout rewrite is done**: **Review the changes** (⌘↵) opens the Review tab on everything the branch changed,
-and **Close** puts the card away. Add a phase to the plan file, or
-open a box again, and the ordinary card comes back.
+and **Close** puts the card away. If you ask Claude for one more change in that session, the card refreshes its checks
+(including the latest test count) once that turn ends. Add a phase to the plan file, or open a box again, and the
+ordinary card comes back naming the added phase left to run. If the final test run failed, Needs you also lists the
+finished plan under **Plans** until you open the session.
+
+If a phase stops on a turn error, ends unexpectedly, pauses on relaunch, or fails to advance to the next phase, Needs you
+lists it under **Plans** with **Open session** (↵). Every ask from a plan session in Needs you is named after the plan,
+so you can tell plans apart when several run at once.
 
 If writing the handoff fails, the status bar
-says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
-opens on it so you can start it from there.
+says why and the card can still write it; if the handoff was written while you are looking at the phase and the next
+phase couldn't start, the sheet opens on it so you can start it from there.
 
 MoonVane remembers which session ran which phase, so after a restart a session finds its plan again, on the last
 phase it ran. To go on to the
@@ -171,7 +199,7 @@ phase's session got. From there:
 ![History under Plans: the Checkout rewrite plan with its phases and handoffs in order, Handoff 2 → 3 picked, and on the right its decisions, what didn't work, the next steps and a bar of tokens per phase, with Open phase 3, Reopen phase 2, Ask phase 2 and Start again from this handoff](images/history-plans-latte.png#gh-light-mode-only)
 
 - **Open phase N+1** (↵) reopens the session that started from the handoff.
-- **Reopen phase N** reopens the session that wrote it.
+- **Reopen phase N** reopens the session that wrote it. ↵ does that while the next phase has no session to open.
 - **Ask phase N** asks that session one question in a copy of it. **Add to this chat** sends the answer to the phase
   after it.
 - **Start again from this handoff** (⌘↵) starts a fresh session from it. It doesn't join the plan's run, so the

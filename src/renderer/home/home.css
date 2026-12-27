@@ -8,6 +8,12 @@
   flex-direction: column;
 }
 /* Always one row: in a narrow window its buttons cut their words rather than wrap. */
+.kd-composer-lead:has(> .kd-home-tools) {
+  gap: var(--space-2);
+}
+.kd-composer-lead:has(> .kd-home-tools) > .kd-button {
+  padding-inline: var(--space-2);
+}
 .kd-home-tools {
   display: flex;
   flex: 1;
@@ -31,8 +37,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-home-where,
-.kd-home-tools > .kd-select {
+.kd-home-where {
   min-width: 0;
 }
 .kd-home-where[data-on] {
@@ -55,6 +60,10 @@
 }
 .kd-home-note > p {
   margin: 0;
+}
+.kd-home-note strong {
+  color: var(--fg);
+  font-weight: 600;
 }
 .kd-home-note[data-warns],
 .kd-home-note > [data-warns] {
@@ -139,30 +148,6 @@
 .kd-home-unkeyed {
   flex: none;
   width: var(--control-sm);
-}
-/* Mode and model, drawn like the secondary buttons beside them. */
-.kd-home-pick {
-  min-width: 0;
-  height: var(--control-md);
-  padding: 0 var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-  background: transparent;
-  color: var(--fg);
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.kd-home-pick:hover {
-  background: var(--surface-high);
-}
-.kd-home-pick:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
-.kd-home-pick option {
-  background: var(--surface-raised);
-  color: var(--fg);
 }
 /* Home's setup checks, at the sidebar's foot above the usage. */
 .kd-setup {

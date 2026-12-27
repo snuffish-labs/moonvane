@@ -16,11 +16,15 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `sessions:list` | ask | `sessions(fn)` | The sessions main runs, once, as `fn` subscribes. |
 | `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
-| `session:start` | ask | `start(cwd, mode, model, item, coordinate, worktree)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one that keeps the mode and model for the sessions it starts. It starts none for a teammate's pull request. With `worktree`, the first message, the session starts in a new worktree of the folder, on a branch named after that ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)); refused with why when there can't be one, and together with `coordinate`. |
+| `session:start` | ask | `start(cwd, mode, model, item, coordinate, worktree)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one, and the sessions that starts from then on, its queued ones too, get the mode and model. It starts none for a teammate's pull request. With `worktree`, the first message, the session starts in a new worktree of the folder, on a branch named after that ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)); refused with why when there can't be one, and together with `coordinate`. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
+| `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it; empty for one without a conversation. |
+| `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
+| `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
+| `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
-| `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, or why it stays; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
+| `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, why it stays, or that something else had removed it; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
 | `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `session:look` | ask | `look(id)` | Says which session the page shows while it has the focus, or null for none; main counts what changes in a session's folder from when you stop looking at it ([decision 0066](../decisions/0066-looked-at-a-session.md)), and a push that waited for a review session's opening leaves Needs you. |
 | `session:works-in` | ask | `worksIn(id)` | Where a coordinator works, for the strip over its view: for each of its folders the branch there, and what kind of place `origin` is (Azure DevOps, GitHub, else its host's name), or why git couldn't be read. |
@@ -30,7 +34,7 @@ sending to the page, which listens with `on`.
 | `coordinator:raise` | ask | `raiseForToday()` | Lets coordinators' sessions start up to 90% of the 5-hour window until midnight. Only this page asks it; no tool of a coordinator's does. Rejects when that lets none start. |
 | `coordinator:decided` | ask | `decided(fn, onError)` | What each coordinator sent its sessions without asking you, once, as `fn` subscribes: by the coordinator's link, oldest first, with your word and how a Take back went ([decision 0078](../decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | `coordinator:decided-changed` | push | `decided(fn, onError)` | The same again after each change. |
-| `coordinator:take-back` | ask | `takeBack(decision)` | Takes one of those back. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:take-back` | ask | `takeBack(decision, turn?)` | Takes one of those back. While its session works on the message it takes back nothing and answers with what the turn did so far; asked again with the turn's `since` and whether it is to `stop` or `finish`, it does, unless another turn runs by then. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:rules` | ask | `rules.on(id, fn, onError)` | What coordinator `id` may decide without you, once, as `fn` subscribes: your words for its work, and the standing rules of each repository it works in, with their folder and when each was used ([decision 0092](../decisions/0092-standing-rules-are-yours-alone.md)). |
 | `coordinator:rules-changed` | push | `rules.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:add-rule` | ask | `rules.add(id, folder, text)` | Adds a standing rule for the repository of `folder`, one of coordinator `id`'s. Rejects with why a text can't be one, and for any other folder. Only the window may ask it; no coordinator has a tool for it. |
@@ -38,7 +42,8 @@ sending to the page, which listens with `on`.
 | `coordinator:landing` | ask | `landing.on(id, fn, onError)` | The orders the sessions of coordinator `id` land in, one for each folder it works in, once, as `fn` subscribes: each session's branch and why it stands there, and whether the order is yours ([decision 0084](../decisions/0084-the-order-to-land-in-comes-from-git.md)). Answers once git has worked the first one out. |
 | `coordinator:landing-changed` | push | `landing.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:move` | ask | `landing.move(id, session, by)` | Moves a session one place later (1) or earlier (-1), which makes the order yours. Rejects with why it couldn't be kept. Only the window may ask it; no coordinator has a tool for it. |
-| `coordinator:push` | ask | `landing.push(id, shown)` | You pressed Push in this order: pushes the branches of the sessions coordinator `id` has in `shown.folder` to `origin`, one after the other, and none of its other folders', and opens a draft pull request from each where that is in Azure DevOps and you are signed in. `shown` is the folder, order, branches, commits and address the page had, and whether it said that pull requests are opened; main refuses when any differs, or when a session isn't done ([decision 0088](../decisions/0088-moonvane-pushes-on-your-press.md)). Resolves once all are there or one failed, which its row says. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:commit` | ask | `landing.commit(id, session, files)` | You pressed Commit on a row of Landing: commits all that isn't committed in the worktree of `session`, on its branch and under its name. `files` is how many the row had; main refuses another number, a session that works or waits, and an open merge conflict. Pushes nothing. |
+| `coordinator:push` | ask | `landing.push(id, shown)` | You pressed Push in this order: pushes the branches of the sessions coordinator `id` has in `shown.folder` to `origin`, one after the other, and none of its other folders', and opens a draft pull request from each where that is in Azure DevOps and you are signed in. `shown` is the folder, order, branches, commits and address the page had, whether it said that pull requests are opened, and which sessions it leaves out; main refuses when any differs, or when a session isn't done ([decision 0088](../decisions/0088-moonvane-pushes-on-your-press.md)). Resolves once all are there or one failed, which its row says. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:notes` | ask | `notes.on(id, fn, onError)` | The notes on each repository coordinator `id` works in, with its folder, once, as `fn` subscribes, read from their files as they are then: by subject, each with the session it came from and when, and the files that can't be read. |
 | `coordinator:notes-changed` | push | `notes.on(id, fn, onError)` | The same again after each change of MoonVane's, by the coordinator's session. |
 | `coordinator:add-note` | ask | `notes.add(id, folder, subject, text)` | Writes a note of yours on the repository of `folder`. Rejects with why it can't be one. |
@@ -55,11 +60,16 @@ sending to the page, which listens with `on`.
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
-| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, the folder its repository's coordinator works in when it has one, and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). It also says whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
+| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, its repository's coordinator when it has one (the folder it works in there, the mode and model its sessions start with, and how many of them run), and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). It also says whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
 | `cloud:open` | ask | `cloud.start(cwd, task)` | Run in cloud: saves a row for the task, then opens claude.ai in the browser with the task, its brief and the folder's repository filled in, or for one on Azure DevOps how to clone it. Answers with the row's id. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin is neither on GitHub nor on Azure DevOps; where the browser doesn't open, no row is left. |
+| `tour:marks` | ask | `tour.marks(fn, onError)` | What the Tour marks features by, once, as `fn` subscribes: the day you first used each, by the feature's id, and the ids its list held when you last closed it. Null while Settings has the marks off. |
+| `tour:marks-changed` | push | `tour.marks(fn, onError)` | The same again after each change. |
+| `tour:tried` | ask | `tour.tried(id)` | You used the feature with this id; main adds the day, the first time only. Rejects anything that isn't an id: letters a to z, digits and hyphens, at most 60. |
+| `tour:closed` | ask | `tour.closed(ids)` | You closed the Tour, whose list held these ids, so none of them is new any more. Rejects as `tour:tried` does. |
+| `tour:forget` | ask | `tour.forget()` | Settings › General's Forget: removes the file. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub or Azure DevOps. |
-| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and on its list of sessions after that. |
+| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and after that on the session, or on the list of sessions when its commits don't name its page. |
 | `cloud:remove` | ask | `cloud.remove(id)` | Takes a cloud session's row away. The session on claude.ai and its branch stay. |
 | `cloud:check` | ask | `cloud.check()` | Reads GitHub or Azure DevOps for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
 | `cloud:work` | ask | `cloud.work(id)` | The files, with their lines, and the commits a cloud session's branch has over the branch it started from, read from the folder's clone as the last read of GitHub left it. Null before the first push and where the start branch isn't known. |
@@ -68,7 +78,10 @@ sending to the page, which listens with `on`.
 | `cloud:pull-open` | ask | `cloud.openPull(id, text)` | Opens a draft pull request on Azure DevOps from the cloud session's branch into the one it started from, as you, with this title and description, and saves it on the row. Refuses, with nothing sent, when the branch has one already; says so when it is open but could not be saved. |
 | `cloud:diff` | ask | `cloud.diff(id)` | What Review shows of a cloud session: its branch against where it left the branch it started from, read from the folder's clone. Refuses before the first push and where the start branch isn't known. |
 | `cloud:lines` | ask | `cloud.lines(id, blob)` | A file's lines in the cloud session's repository by blob id, for the unchanged lines between hunks. |
-| `cloud:home` | ask | `cloud.home(id)` | Bring home: makes a worktree in the profile on the cloud session's branch, starts a session in it and saves on the row where and when. Answers with that session's id and the brief to send it first; with the session that is open there already and no brief when asked again. Refuses while the folder doesn't have origin's branch, and when your branch of that name and origin's each have commits the other lacks. |
+| `cloud:folder` | ask | `cloud.findFolder(id)` | Find the folder…: asks in the system's folder picker where the session's folder is now, saves it on every row of that repository opened from the same folder, and reads them. Cancel does nothing. Refuses a folder that doesn't hold the session's repository. |
+| `cloud:home` | ask | `cloud.home(id, answer)` | Bring home: makes a worktree in the profile on the cloud session's branch, starts a session in it and saves on the row where and when. Main tells that session what the cloud session did. Answers with its id as `session`; with the session that is open there already, or on its way, when asked again. Where the cloud session isn't done or closed, or your side and origin's both moved on, it does nothing and answers with what to ask as `asks`, until `answer` is `go`, `merge` or `as-is`. Refuses while the folder doesn't have origin's branch, and when the branch is checked out elsewhere. |
+| `cloud:get` | ask | `cloud.get(id, merge, into)` | Get them: moves the worktree a cloud session was brought home to forward to what its branch has now. Where both sides moved on it does nothing and answers with how many commits each has that the other lacks; with `merge`, main has the session there merge them, the one named by `into` when its band asked. Answers null once done. Refuses while Claude works in the worktree and when no session is open there. |
+| `cloud:leave` | ask | `cloud.leave(id)` | Not now: saves the branch's newest commit on the row as one you know of, so the session here says no more of it until there is another. |
 | `cloud:image` | ask | `cloud.image(id, blob)` | A changed picture's bytes in base64, by its blob id now or before. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
@@ -79,10 +92,10 @@ sending to the page, which listens with `on`.
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
 | `look:code` | ask | `onCodeLook(fn, onError)` | Settings › Code and diffs, once. |
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
-| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key map (`keys.json`), once. |
+| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
-| `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
+| `claude:default-model` | ask | `claudeDefaultModel(cwd?)` | The model Claude Code's settings pick (respecting `cwd`'s project settings when given). |
 
 ## Needs you
 
@@ -120,7 +133,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
-| `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `work:read` | ask | `work.readNow()` | Reads your work items, discussions and failed builds now, unless a read is on its way. |
 | `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, written by Claude; its text is null when nothing is there. |
 | `work:kept` | ask | `work.onKept(fn, onError)` | The old items you said are still yours, with when each had last changed, once. |
 | `work:kept-changed` | push | `work.onKept(fn, onError)` | Them again after a change. |
@@ -168,6 +181,7 @@ sending to the page, which listens with `on`.
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
+| `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
@@ -184,8 +198,8 @@ sending to the page, which listens with `on`.
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:own` | ask | `pulls.own(pull)` | Your own pull request's session, which can edit, in a worktree of MoonVane's clone on a local branch with no remote: a new one or the one it has; its id. Null when Settings has Claude read no code there. Refused for a pull request that isn't yours. |
 | `pulls:review` | ask | `pulls.review(pull)` | Start review of a teammate's pull request: the id of its read-only session ([decision 0050](../decisions/0050-review-is-a-read-only-session.md)), the one it has or a new one in its worktree, which may still be starting; null when Settings has Claude read no code in the repository. Refused for your own. |
-| `pulls:fix-state` | ask | `pulls.fixState(pull)` | Your own pull request's fix branch against its branch on Azure DevOps, fetched afresh: the commits to push and how many it lacks; null before a fix starts. |
-| `pulls:push` | ask | `pulls.push(pull)` | Pushes the fix branch to the pull request's branch, never forced; rejects when that branch moved since. |
+| `pulls:fix-state` | ask | `pulls.fixState(pull)` | Your own pull request's fix branch against its branch on Azure DevOps, fetched afresh: the commit it is at, the commits to push and how many it lacks; null before a fix starts. |
+| `pulls:push` | ask | `pulls.push(pull, head)` | Pushes the fix branch up to `head`, the commit `pulls:fix-state` told of, to the pull request's branch, never forced; rejects when that branch moved since, or when the fix branch no longer has `head`. |
 | `pulls:target` | ask | `pulls.target(pull)` | Readies your own pull request's branch for its session to merge the target into: fetches the target, and brings in commits pushed from elsewhere. Answers the ref that has the target; rejects when it is merged there already. Sends nothing to Azure DevOps. |
 | `pulls:bring-in` | ask | `pulls.bringIn(pull)` | Merges commits pushed to the pull request's branch from elsewhere into the fix branch; a conflict is undone and rejects. |
 | `pulls:re-review` | ask | `pulls.askReReview(pull, text)` | Ask for re-review on your own pull request: one thread that mentions every reviewer, then the text; posted only on Post. |
@@ -198,12 +212,16 @@ sending to the page, which listens with `on`.
 | `pulls:read-again` | ask | `pulls.readAgain(pull)` | Claude's first read of it again, next in line, after one that failed. Refused when Settings has Claude read no code there. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
-| `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. |
+| `pulls:post` | ask | `pulls.post(pull, comments, settles, vote, at)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. `at` names the push the window shows. When there is a newer one the window hasn't told you of, nothing is posted, and the answer says what was pushed and where each comment goes. |
+| `pulls:posted` | ask | `pulls.posted()` | What of the reviews you posted is in Azure DevOps while the window may still have it as drafts, and what is unsure, after a quit or a crash; the window drops those drafts before it first shows. |
+| `pulls:posted-put-away` | ask | `pulls.postedPutAway()` | Your drafts are kept without what went out: writes the page's storage to disk and forgets the reviews that `pulls:posted` tells of. |
 | `pulls:viewed` | ask | `pulls.viewed(pull)` | The files you marked viewed in a pull request, each with the version you saw. |
 | `pulls:mark-viewed` | ask | `pulls.markViewed(pull, files, on)` | Marks files of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
 | `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
 | `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |
+| `pulls:session-target` | ask | `pulls.sessionTarget(sessionId)` | The pushed non-default Azure DevOps branch a local session can open a draft pull request from, or null when ineligible or one is already open. |
+| `pulls:session-open` | ask | `pulls.openSessionPull(sessionId, text)` | Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you; posted only on Open pull request in the sheet. |
 
 ## Handoffs
 
@@ -211,11 +229,11 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `handoff:write` | ask | `handoff.write(sessionId)` | Writes a handoff from a session into its repository's `docs/handoffs/`; resolves with it as saved. |
 | `handoff:save` | ask | `handoff.save(file, outline)` | Saves the handoff sheet's edits over the outline of a file `handoff:write` made since launch, keeping MoonVane's checks; resolves with it as saved. |
-| `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
+| `handoff:read` | ask | `handoff.read(file, live?)` | A handoff main wrote since launch or a session started from, read back for the banner's Open or Edit (`live` refreshes the uncommitted file count from disk). |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, or one a plan's phase wrote (History's Start again, outside the plan's run), linked to it; resolves with its id and the first message to send. |
 | `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
 | `plan:open` | ask | `plan.open(cwd)` | The folder's plans with a phase left to do (`docs/plan.md`, `plan.md` and `docs/plans/*.md`), each with its next phase. Only in a folder main handed out. |
-| `plan:run` | ask | `plan.run(cwd, mode, model, item, file)`, `plan.runIn(session, file)` | Run as phases: starts a session, for the work item if there is one, on the plan's first phase not done: the `file` that `plan:open` lists, one the user picks when it is null, or without it `docs/plan.md`, else `plan.md`, else one the user picks; resolves with the session and its first message, or null when the user cancels. Only in a folder main handed out. With `session` it starts none: that open session, not read-only and not stopped, runs the phase in its own folder, and the window sends it the message; refused while another open session still works on that phase. |
+| `plan:run` | ask | `plan.run(cwd, mode, model, item, file, commitEachPhase)`, `plan.runIn(session, file, commitEachPhase)` | Run as phases: starts a session, for the work item if there is one, on the plan's first phase not done: the `file` that `plan:open` lists, one the user picks when it is null, or without it `docs/plan.md`, else `plan.md`, else one the user picks; resolves with the session and its first message, or null when the user cancels. Optional `commitEachPhase` records whether Claude commits each phase's own changes locally or leaves them uncommitted (hiding the uncommitted-paths warning on Phase done). Only in a folder main handed out. With `session` it starts none: that open session, not read-only and not stopped, runs the phase in its own folder, and the window sends it the message; refused while another open session still works on that phase. |
 | `plan:save` | ask | `plan.save(cwd, draft, file)` | Saves the New plan sheet's plan as a new file in the folder's `docs/plans/`, kept out of git, or over `file` if this saved it since launch; resolves with the file. Only in a folder main handed out. |
 | `plan:ending` | ask | `plan.ending(cwd)` | What follows a phase of a plan in a folder: Settings › Sessions' At the end of a phase, and whether the folder is in a git repository, which a handoff needs. |
 | `plan:draft` | ask | `plan.draft(cwd, goal)` | Has Claude read the folder, read-only, and split the goal into a plan: a name and phases with steps, not a file yet. Resolves with null when it was cancelled or a newer draft took its place. Only in a folder main handed out. |
@@ -223,7 +241,9 @@ sending to the page, which listens with `on`.
 | `plan:draft-cancel` | ask | `plan.cancelDraft()` | Stops the draft or change under way and its Claude Code process; does nothing without one. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
-| `plan:stop` | ask | `plan.stop(id)` | Stop on the banner of a phase started on its own: drops that session's phase from its plan run, putting back the record it took over, then archives the session. Refused when the phase was run in a session that was already open. |
+| `plan:stop` | ask | `plan.stop(id, action?)` | Stop on the banner of a phase started on its own: pauses and returns files changed since the phase started when `action` is omitted and files changed, or drops that session's phase from its plan run, putting back the record it took over, and archives the session (`"keep"` keeps files, `"revert"` reverts only that phase's edits). Refused when the phase was run in a session that was already open. |
+| `plan:continue` | ask | `plan.continuePaused(id)` | Continues a plan paused on relaunch: writes the handoff from session `id` and starts the next undone phase in one press, returning its id and first message. |
+| `plan:leave-paused` | ask | `plan.leavePaused(id)` | Dismisses the paused-on-relaunch prompt for session `id` for this launch. |
 | `plan:unqueued` | ask | `plan.unqueued(id, text)` | The user deleted a message from a session's queue. When it was the message of the phase the session runs, `phase_done` counts once the next message goes to Claude. |
 | `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with MoonVane's checks, once, as `fn` subscribes; null before any. |
 | `phase:done` | push | `plan.onPhaseDone(id, fn)` | A session's phase ended (its plan file ticks it), with MoonVane's checks; null once the session runs another phase. |
@@ -242,6 +262,7 @@ sending to the page, which listens with `on`.
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place; a review session's goes to its pull request's one session, and fails once the pull request has left the inbox. |
 | `history:bring-back` | ask | `history.bringBack(sessionId)` | Puts back the worktree that archiving a session removed, before Back to CLI copies a command that goes there; does nothing for any other folder. |
+| `history:kept` | ask | `history.kept()` | Why each worktree MoonVane made is still there with no session in it, by the last session that worked there. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session; refuses a review session, since a pull request has one. |
 | `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session, tokens and handoff. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |
@@ -249,7 +270,9 @@ sending to the page, which listens with `on`.
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
 | `handoff:at` | ask | `onHandoffAt(fn, onError)` | Settings › Sessions' Suggest a handoff at, once. |
 | `handoff:at-changed` | push | `onHandoffAt(fn, onError)` | It again after each change. |
-| `drawing:ended` | push | `onDrawingEnded(fn)` | A [drawing with code](dsl-surfaces.md#drawings-with-code) ended: the host of its address, and why. Main ended it for its memory (`memory`) or for keeping a core busy (`busy`), or its process crashed (`crashed`). |
+| `drawing:ended` | push | `onDrawingEnded(fn)` | A [drawing with code](dsl-surfaces.md#drawings-with-code) ended: the host of its address, and why. Main ended it for its memory (`memory`) or for keeping a core busy (`busy`), for slowing the window (`slow`) or for a page it put inside itself (`frame`), or its process crashed (`crashed`). `{ left }` holds the address it tried to go to. |
+| `drawing:ask-frames` | push | none | Main asks, once a second while drawings with code run, how fast the window's frames come. The preload answers by itself. |
+| `drawing:frames` | tell | none | The answer: how many milliseconds a frame takes, or null when the window hasn't the focus or its page is busy itself. |
 | `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
 | `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |
@@ -259,17 +282,22 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
+| `quit:get` | ask | `quit.onChange(fn)` | What ⌘Q asks while sessions are busy, once, as `fn` subscribes; null while it asks nothing. |
+| `quit:changed` | push | `quit.onChange(fn)` | The same after each change: the busy sessions, what you allowed there that hasn't left yet, and whether MoonVane asks or waits for them. |
+| `quit:answer` | ask | `quit.answer(to)` | Your answer: `stay`, `now`, or `later`, once they are done. |
 | `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
 | `view:failed` | ask | `viewFailed(view, text)` | Puts a view that couldn't be drawn in main's log, with its error, and resolves with the id it has there. The window and the answer panel may ask it. |
 | `settings:open` | push | `settings.onOpen(fn)` | The application menu's Settings… was chosen, so the window shows Settings. Every other way there stays in the page. |
+| `tour:open` | push | `onOpenTour(fn)` | The Help menu's Tour was chosen, so the window shows the Tour. Every other way there stays in the page. |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
-| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
-| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
+| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |
+| `settings:listen-for-key` | ask | `settings.listenForKey(on)` | A row of Settings › Keyboard or Vim waits for a key, so every press goes to the page: the application menu's keys do nothing, and main lets go of the key that works from any app. It ends with `false`, or when the page loads again. |
+| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the leader, hints and command line keys first when there is no file. |
 | `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |
 | `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
@@ -29,11 +29,11 @@ import {
   upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
-import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
+import type { Builds, InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import {
@@ -63,7 +63,10 @@ import {
   utilityProcess,
 } from "electron";
 import { waitingBuilds } from "../shared/cards.js";
+import { Entries } from "../shared/entries.js";
+import { EXAMPLE_SCHEME } from "../shared/example.js";
 import { costs } from "../shared/limits.js";
+import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
@@ -71,7 +74,8 @@ import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { DrawingGuard, type RunningDrawing } from "./app/drawing-guard.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
-import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
+import { HostRegistry, QuitSequence } from "./app/quit.js";
+import { QuitAsk, READS_MS } from "./app/quit-ask.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -94,7 +98,7 @@ import { readAzurePull } from "./cloud/cloud-azure.js";
 import { draftPull } from "./cloud/cloud-pull-draft.js";
 import { openAzurePull } from "./cloud/cloud-pull-open.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
-import { CloudWatch, readOrigin } from "./cloud/cloud-watch.js";
+import { CloudWatch, originBranches, readOrigin } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -103,10 +107,10 @@ import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktrees.js";
+import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
-import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
@@ -121,7 +125,7 @@ import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
-import { Follows, followAnswerOf } from "./pulls/follows.js";
+import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -137,6 +141,7 @@ import {
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
+import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
@@ -145,9 +150,11 @@ import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
+import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { TourMarksFile } from "./settings/tour-marks.js";
 import {
   createOpenFileQueue,
   DOCK_RECENT_FOLDERS,
@@ -156,6 +163,7 @@ import {
   dockMenuFor,
   folderFromSecondInstance,
 } from "./windows/dock.js";
+import { launchBanner } from "./windows/launch-failures.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
 
@@ -192,6 +200,7 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
+const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 
 const errorBanners = new ErrorBannerQueue((list) => {
@@ -240,11 +249,19 @@ const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
 const NOTES_CHANGED = "coordinator:notes-changed";
+/** What the Tour marks features by (src/shared/ipc.ts's TourBridge; written in src/preload/preload.cts too). */
+const TOUR_MARKS = "tour:marks";
+const TOUR_CHANGED = "tour:marks-changed";
+const TOUR_TRIED = "tour:tried";
+const TOUR_CLOSED = "tour:closed";
+const TOUR_FORGET = "tour:forget";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
+const DRAWING_ASK_FRAMES = "drawing:ask-frames";
+const DRAWING_FRAMES = "drawing:frames";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -307,8 +324,6 @@ const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
-/** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
-const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
 
@@ -317,6 +332,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   // A drawing with code (decision 0095): an origin of its own, so the page may frame it and it gets nothing of the page's.
   { scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
+  // The Tour's example (decision 1750): the same, for the app itself on made-up data.
+  { scheme: EXAMPLE_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
 ]);
 
 let win: BrowserWindow | null = null;
@@ -409,7 +426,7 @@ const cloudWatch = new CloudWatch({
   sessions: () => cloudSessions.list(),
   read: (session) => readOrigin(session, (its) => readAzurePull(devOps, its)),
   saw: (id, seen) => cloudSessions.saw(id, seen),
-  failed: (id, err) => cloudSessions.failed(id, err instanceof Error ? err.message : String(err)),
+  failed: (id, err) => cloudSessions.failed(id, err),
 });
 
 /** In the profile, beside the logs' folder: the sessions open when MoonVane last ran and their workspaces (plan M2, M8). */
@@ -423,26 +440,16 @@ const workspaceStore = new WorkspaceStore({
       withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
     );
   },
-  onError: (what, err) => {
-    const id = log.error(what, err);
-    return withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id);
-  },
+  onError: (what, err) => log.error(what, err),
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
-const pullName = ({ id, title }: ReviewPull) => `!${id} ${title}`;
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   return {
-    sessionName:
-      (info?.pull && pullName(info.pull)) ??
-      info?.title ??
-      (info?.own && pullName(info.own)) ??
-      info?.item?.title ??
-      info?.task ??
-      (cwd ? basename(cwd) : `Session ${id}`),
+    sessionName: plans.planTitleFor(id) ?? (info ? nameOf(info) : `Session ${id}`),
     cwd,
     claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };
@@ -456,8 +463,16 @@ const plans = new Plans({
   folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
   yourPulls: () => yourPulls(),
   phaseEnd: () => settingsStore.current.phaseEnd,
-  onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPlanChanged: (id, view) => {
+    win?.webContents.send(PLAN_CHANGED, id, view);
+    entries.refreshPlans();
+    alerts.refreshTray();
+  },
   onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
+  onPlanTrusted: (id) => {
+    if (sessions) sendTrusted(sessions, id);
+  },
+  onNeedsChanged: (needs, quiet) => entries.onPlans(needs, quiet),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -541,16 +556,48 @@ function tellAlerts(id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "background") alerts.onBackground(id, msg.running);
   keepAwake.look();
+  quitAsk.look(msg.type === "background" && !msg.running ? READS_MS : undefined);
+}
+
+/**
+ * Whether `msg` comes when the branch of the session's folder can be another: around its turns, and as one starts
+ * beside another session's, also while no window is in front.
+ */
+const canSwitch = (all: Sessions, msg: HostMsg): boolean =>
+  msg.type === "ready" || msg.type === "idle" || (msg.type === "turn" && all.workSideBySide());
+
+/** Sends globally remembered folders and any folders trusted for session `to`'s current plan run (PL7). */
+function sendTrusted(all: Sessions, to: string): void {
+  const planFolders = plans.trustedFoldersFor(to);
+  all.send(to, {
+    type: "trusted",
+    folders: settingsStore.current.trustedFolders,
+    ...(Object.keys(planFolders).length > 0 ? { planFolders } : {}),
+  });
+}
+
+function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type: "trust" }>): void {
+  if (msg.remember === false) {
+    for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
+    return;
+  }
+  settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
+    for (const other of all.list()) sendTrusted(all, other.id);
+  });
 }
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  if (msg.type === "ready") plans.onHostReady(id);
   if (msg.type === "turn") void reviews.turnStarted(id);
+  forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
-  if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
-  if (msg.type === "sent") plans.messageSent(id, msg.text);
-  if (msg.type === "phase-done") plans.calledDone(id);
+  // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
+  if (msg.type === "trust") handleTrustMsg(all, id, msg);
+  // It may have been starting as you trusted one, with the folders from before, or as you changed a setting.
+  if (msg.type === "ready") {
+    sendTrusted(all, id);
+    all.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
+  }
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") {
@@ -561,6 +608,60 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
+}
+
+function forwardPlanHostMsg(all: Sessions, id: string, msg: HostMsg): void {
+  switch (msg.type) {
+    case "ready":
+      plans.onHostReady(id);
+      return;
+    case "turn":
+      plans.turnStarted(id);
+      return;
+    case "failed":
+      plans.turnFailed(id, msg.error);
+      return;
+    case "interrupted":
+      plans.turnInterrupted(id);
+      return;
+    case "sent":
+      plans.messageSent(id, msg.text);
+      return;
+    case "queued":
+      plans.queued(id, msg.count);
+      return;
+    case "phase-done":
+      handlePhaseDone(all, id, msg.ask);
+      return;
+    default:
+      return;
+  }
+}
+
+function handlePhaseDone(all: Sessions, id: string, ask: number | undefined): void {
+  void plans
+    .calledDone(id)
+    .then((outcome) => {
+      if (ask === undefined) return;
+      all.send(
+        id,
+        outcome.ok
+          ? { type: "phase-done-reply", ask, ok: true }
+          : {
+              type: "phase-done-reply",
+              ask,
+              ok: false,
+              phase: outcome.phase,
+              name: outcome.name,
+              file: outcome.file,
+              open: outcome.open,
+            },
+      );
+    })
+    .catch((err: unknown) => {
+      log.error(`checking phase_done for session ${id}`, err);
+      if (ask !== undefined) all.send(id, { type: "phase-done-reply", ask, ok: true });
+    });
 }
 
 function sessionsFor(host: string, extra: string[]): Sessions {
@@ -606,8 +707,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   });
   const pool = sessionPool;
   const all: Sessions = new Sessions(
-    (cwd, start, id) =>
-      pool.spawn(
+    (cwd, start, id) => {
+      const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
+      return pool.spawn(
         id,
         cwd,
         [
@@ -621,7 +723,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
-      ),
+        Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
+      );
+    },
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
@@ -642,17 +746,21 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
-        if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
+        if (canSwitch(all, msg)) void workLeft.look();
         tellPhones(id, msg);
-        if (msg.type === "idle") landings.turnEnded(id);
-        if (msg.type === "idle") doneChecks.turnEnded(id);
-        if (msg.type === "idle") looked.turnEnded(id);
-        if (msg.type === "idle") forecasts.turnEnded(id);
+        if (msg.type === "idle") {
+          plans.turnEnded(id);
+          landings.turnEnded(id);
+          doneChecks.turnEnded(id);
+          looked.turnEnded(id);
+          forecasts.turnEnded(id);
+        }
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
-      exited(id) {
+      exited(id, unexpected) {
+        plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
         wakes.exited(id);
@@ -660,6 +768,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         void workLeft.look();
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
+      isGone: (cwd) => worktrees.isGone(cwd),
+      lostFrom: ({ id, cwd }) =>
+        worktrees.lostFrom(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn }).catch((err: unknown) => {
+          log.error(`looking for the branch of ${cwd}, which is gone`, err);
+          return null;
+        }),
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -676,10 +790,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        quitAsk.look();
         entries.onSessions(list);
         coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
+        editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
@@ -742,8 +858,11 @@ const drawingGuard = new DrawingGuard({
   running: runningDrawings,
   end: (pid) => process.kill(pid, "SIGKILL"),
   onEnd: (host, why) => {
-    if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
+    if (why !== "crashed") log.warn(`ended a drawing with code: ${typeof why === "string" ? why : "left"}`);
     if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
+  },
+  askFrames: () => {
+    if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ASK_FRAMES);
   },
 });
 
@@ -755,19 +874,11 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     main: join(root, "dist", "preload", "preload.cjs"),
     panel: join(root, "dist", "preload", "preload-panel.cjs"),
   },
-  jumpKey: JUMP_KEY,
+  keys: () => settingsStore.vimKeys().keys,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
-  quitFromTray: () =>
-    void quitFromTray({
-      busySessions: () => alerts.busySessions,
-      ask: (question) => {
-        // Another app is in front when the Spark's menu is used, and a hidden window can't hold the question.
-        app.focus({ steal: true });
-        return win?.isVisible() ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question);
-      },
-      quit: () => app.quit(),
-    }).catch(showFailure("MoonVane couldn't ask before quitting", "asking to quit")),
+  mayQuit: () => quitAsk.mayQuit(),
+  quit: () => app.quit(),
   setInDock: (shown) => {
     if (!app.dock || app.dock.isVisible() === shown) return;
     if (!shown) app.dock.hide();
@@ -797,6 +908,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  registerExampleProtocol: (handler) => protocol.handle(EXAMPLE_SCHEME, handler),
   watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
@@ -816,7 +928,13 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   },
   globalShortcut: {
     isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
-    register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+    register: (accelerator, callback) =>
+      globalShortcut.register(accelerator, () => {
+        // The page never hears this key.
+        tourMarks.tried("next-card-from-any-app");
+        callback();
+      }),
+    unregister: (accelerator) => globalShortcut.unregister(accelerator),
   },
   alerts: {
     onMainWindowFocused: () => alerts.onMainWindowFocused(),
@@ -830,14 +948,29 @@ const windows = new MainWindows<BrowserWindow, Menu>({
 });
 
 const servePage = (webDist: string): void => windows.servePage(webDist);
-const createWindow = (url: string): BrowserWindow => windows.createWindow(url);
+const createWindow = (url: string): BrowserWindow => {
+  const w = windows.createWindow(url);
+  // A page in a drawing would start without MoonVane's seal on the clipboard. Its first script can't run before this:
+  // main has to answer for the page, and hears of its frame first.
+  w.webContents.on("frame-created", (_e, { frame }) => {
+    const drawing = frame?.parent;
+    if (!drawing || !isDrawing(drawing.url)) return;
+    drawingGuard.stop(new URL(drawing.url).host, drawing.osProcessId, "frame");
+  });
+  // Wherever it goes, that is stopped, and leaves Chromium's error page or nothing in its place. Not `will-frame-navigate`:
+  // that isn't told of an address that the window's own policy refuses first.
+  w.webContents.on("did-start-navigation", ({ frame, url: address, isSameDocument }) => {
+    if (isSameDocument || !frame || !isDrawing(frame.url)) return;
+    drawingGuard.left(new URL(frame.url).host, address);
+  });
+  return w;
+};
 const showWindow = (): void => windows.showWindow();
 const jumpTo = (id: string | null): void => windows.jumpTo(id);
 const showTray = (count: number, entries: readonly TrayEntry[]): void => windows.showTray(count, entries);
 const applyStatusRing = (): void => windows.applyStatusRing();
 const createPanel = (): BrowserWindow => windows.createPanel();
 const fromPanel = (e: IpcMainInvokeEvent): boolean => windows.fromPanel(e);
-const holdJump = (): boolean => windows.holdJump();
 const applyJump = (): void => windows.applyJump();
 
 /** Nobody at the computer for this long isn't looking at the window in front there. */
@@ -891,12 +1024,14 @@ const entries = new Entries(
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     phoneLink.listChanged();
     keepAwake.look();
+    quitAsk.look();
   },
   (id) => sessionMeta(id).sessionName,
   () => {
     const { countComments: comments, countMentions: mentions, countBuilds: builds } = settingsStore.current;
     return { comments, mentions, builds };
   },
+  (id) => plans.planTitleFor(id),
 );
 
 const needsYou = new NeedsYou(
@@ -972,23 +1107,42 @@ async function versionText(): Promise<string> {
   return `${version}, commit ${commit}`;
 }
 
+/** Who edited what in a folder that sessions share, for Review (SS7). */
+const editors = new FolderEditors({
+  sessions: () => sessions?.list() ?? [],
+  claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  nameOf: (s) => sessionMeta(s.id).sessionName,
+  projects: PROJECTS_ROOT,
+});
+
 /** What each session changed, for the Review tab (plan step 6). */
-const reviews = new Reviews();
+const reviews = new Reviews((id, since, committed) => editors.since(id, since, committed));
+
+/** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
+async function workedIn(): Promise<string[]> {
+  const open = sessions?.list().flatMap((s) => [s.cwd, ...(s.folders ?? []), ...(s.startedIn ? [s.startedIn] : [])]);
+  const before = await worktrees.startedIn(await listHistory());
+  return [...new Set([...(open ?? []), ...before.map((s) => s.cwd)])].filter((folder) => existsSync(folder));
+}
 
 /** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
 const workLeft = new WorkLeft({
+  before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
   read: workLeftIn,
   note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
   readBranch: branchIn,
-  noteBranch: (cwd, branch) => sessions?.noteBranch(cwd, branch),
+  noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
+  switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
   failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
   settled: () => {
     sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id));
     wakes.settled();
     void landings.look();
+    forecasts.look();
   },
-  inFront: () => !quitting && win?.isFocused() === true,
+  // Behind other windows too while sessions work side by side: one that switches the branch does it to the others.
+  inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),
 });
 
 /** Which sessions' work would conflict if merged now, for their rows (plan AW4). */
@@ -1076,6 +1230,13 @@ const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
+/** What the Tour marks features by: only its own page's channels, below, write it. */
+const tourMarks = new TourMarksFile({
+  file: join(app.getPath("userData"), "tour.json"),
+  on: () => settingsStore.current.tourMarks,
+  changed: (marks) => win?.webContents.send(TOUR_CHANGED, marks),
+  failed: showFailure("MoonVane can't keep what the Tour marks", "saving tour.json"),
+});
 /** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
 const limits = new CoordinatorLimits({
   file: join(app.getPath("userData"), "coordinator-limits.json"),
@@ -1129,6 +1290,7 @@ const coordinators = new Coordinators({
         showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
       }
   }),
+  catchUp: (id, room) => wakes.catchUp(id, room),
   tookBack: (id) => wakes.tookBack(id),
   leftQueue: (id, error) => wakes.leftQueue(id, error),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
@@ -1139,7 +1301,7 @@ const wakes = new Wakes({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
-  lastTool,
+  lastCalls,
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
@@ -1150,6 +1312,10 @@ const wakes = new Wakes({
 const landings = new Landings({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
+  titleOf: (id) => {
+    const info = sessions?.list().find((s) => s.id === id);
+    return info ? givenName(info) : `Session ${id}`;
+  },
   cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
   landed: join(app.getPath("userData"), "landed.json"),
@@ -1162,24 +1328,33 @@ const landings = new Landings({
     return claude === null ? "" : briefIn(await historyMessages(claude, undefined, Number.POSITIVE_INFINITY));
   },
   pullOpen: (id, open) => sessions?.notePullOpen(id, open),
-  pushed: (id, err) => {
-    if (err === undefined) log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
-    else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
+  pushed: (id, by, err) => {
+    if (err === undefined) {
+      log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
+      wakes.pushed(id, by);
+    } else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
     // The rows count what isn't pushed.
     void workLeft.look();
   },
+  committed: (id) => {
+    log.info(`committed what session ${id} had left, as you pressed Commit on its row`);
+    // With all of it committed the session can be done.
+    void workLeft.look();
+  },
 });
+/** Reads one of the profile's files; one that can't be read is said, with what goes on instead. */
+function load(what: { load: () => void }, file: string, title: string, instead: string): void {
+  try {
+    what.load();
+  } catch (err) {
+    const id = log.error(`reading ${file}`, err);
+    const why = err instanceof Error ? err.message : String(err);
+    reportError(title, withErrorId(`${why}\n\n${instead}`, id));
+  }
+}
+
 /** What you told coordinators and the orders you set, each from its file; one that can't be read starts empty. */
 function loadCoordinators(): void {
-  const load = (what: { load: () => void }, file: string, title: string, instead: string) => {
-    try {
-      what.load();
-    } catch (err) {
-      const id = log.error(`reading ${file}`, err);
-      const why = err instanceof Error ? err.message : String(err);
-      reportError(title, withErrorId(`${why}\n\n${instead}`, id));
-    }
-  };
   load(
     words,
     "coordinators.json",
@@ -1212,7 +1387,38 @@ const QUIT_DRAIN_MS = 3_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
 
+/** macOS and Linux say that they shut down right before they quit each app; one that was called off is over by then. */
+const SHUTDOWN_MS = 60_000;
+let shutdownAt: number | null = null;
+void app.whenReady().then(() => powerMonitor.on("shutdown", () => (shutdownAt = Date.now())));
+
+/** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
+const startingWithMessage = () =>
+  (sessions?.list() ?? [])
+    .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
+    .map(({ id }) => id);
+
+const quitAsk = new QuitAsk({
+  busy: () =>
+    [...new Set([...alerts.atWork, ...startingWithMessage()])].map((id) => {
+      const allowed = needsYou.allowed(id);
+      return { id, ...(allowed && { allowed }), ...(needsYou.waitsIn(id) && { asks: true as const }) };
+    }),
+  canAsk: () => !!win && !win.isDestroyed() && !(shutdownAt !== null && Date.now() - shutdownAt < SHUTDOWN_MS),
+  show: () => {
+    // Another app is in front when the Spark's menu is used.
+    app.focus({ steal: true });
+    showWindow();
+  },
+  changed: (quitting) => {
+    if (win && !win.isDestroyed()) win.webContents.send(QUIT_CHANGED, quitting);
+  },
+  goes: () => needsYou.takeBackAllowed(),
+  quit: () => app.quit(),
+});
+
 const quitSequence = new QuitSequence({
+  mayQuit: () => quitAsk.mayQuit(),
   hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
   // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
   // Quits anyway once it has said so: a failed send must not keep the app from quitting.
@@ -1226,6 +1432,7 @@ const quitSequence = new QuitSequence({
     quitting = true;
     looked.quit();
     workspaceStore.freezeForQuit();
+    waitingMessages.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
     devOps.stop();
@@ -1238,7 +1445,12 @@ const quitSequence = new QuitSequence({
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>
-    Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed(), phoneLink.quit()]).then(() => undefined),
+    Promise.allSettled([
+      workspaceStore.flushed(),
+      waitingMessages.flushed(),
+      settingsStore.flushed(),
+      phoneLink.quit(),
+    ]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
@@ -1307,12 +1519,15 @@ const settingsStore = new MainSettings({
   linuxExecPath: process.env.APPIMAGE ?? process.execPath,
   log,
   onError: (title, detail) => reportError(title, detail),
+  onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {
     nativeTheme.themeSource = source;
   },
   isDark: () => nativeTheme.shouldUseDarkColors,
-  holdJump,
-  unregisterJump: () => globalShortcut.unregister(JUMP_KEY),
+  holdJump: (key) => windows.holdJump(key),
+  releaseJump: (key) => windows.releaseJump(key),
+  onKeysChanged: () => windows.setMenu(),
+  keysToPage: (on) => windows.keysToPage(on),
   applyStatusRing,
   windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
   sendSettingsChanged: (snapshot) => win?.webContents.send("settings:changed", snapshot),
@@ -1329,9 +1544,13 @@ const settingsStore = new MainSettings({
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
+    codeDrawings: (on) => {
+      for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
+    },
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
   onSettingsChanged: () => {
+    tourMarks.look();
     alerts.onSettingsChanged();
     keepAwake.look();
     pushSetupChecks();
@@ -1384,6 +1603,10 @@ const phonePushes = new PhonePushes(join(app.getPath("userData"), "phone-push.js
   log.error("sending a notification to your phone", err),
 );
 const phoneFollows = new PhoneFollows(sendTo, () => phoneLink.listChanged());
+const waitingMessages = new WaitingMessages(
+  join(app.getPath("userData"), "waiting-messages.json"),
+  showFailure("MoonVane can't keep the messages that wait", "writing waiting-messages.json"),
+);
 const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-messages.json"), {
   send: sendTo,
   changed: () => phoneLink.listChanged(),
@@ -1499,6 +1722,7 @@ const devOps = new AzureDevOps({
 const follows = new Follows({
   file: join(app.getPath("userData"), "pull-follows.json"),
   sessions: () => sessions?.list() ?? null,
+  branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
   asks: () => settingsStore.current.followPulls,
   follow: (item, ask) => devOps.follow(item, ask),
   endOf: (pull) => devOps.endOf(pull),
@@ -1532,9 +1756,20 @@ devOps.onDiscussions((discussions, added) => {
   entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
+const enrichBuilds = (builds: Builds) =>
+  buildsWithSessions(builds, sessions?.list() ?? [], (s) =>
+    branchOfSession(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
+  );
+let buildSeq = 0;
 devOps.onBuilds((builds) => {
-  win?.webContents.send(BUILDS_CHANGED, builds);
-  entries.onBuilds(builds);
+  const seq = ++buildSeq;
+  void enrichBuilds(builds)
+    .catch(() => builds)
+    .then((enriched) => {
+      if (seq !== buildSeq) return;
+      win?.webContents.send(BUILDS_CHANGED, enriched);
+      entries.onBuilds(enriched);
+    });
 });
 
 const setMenu = (): void => windows.setMenu();
@@ -1553,6 +1788,10 @@ app.whenReady().then(async () => {
     handle: (channel: string, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
       ipcMain.handle(channel, listener),
   };
+  ipcMain.on(DRAWING_FRAMES, (e, ms: unknown) => {
+    if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
+    log.warn(`refused ${DRAWING_FRAMES} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
   serveSettings({
     ipcMain: ipc,
     fromSettings,
@@ -1605,6 +1844,13 @@ app.whenReady().then(async () => {
           withErrorId(`Claude won't get it. ${err instanceof Error ? err.message : String(err)}`, id),
         );
       }),
+      waitingMessages.load().catch((err: unknown) => {
+        const id = log.error("reading waiting-messages.json", err);
+        reportError(
+          "MoonVane can't read the messages that waited",
+          withErrorId(`They don't come back. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
       claudeAccount.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
@@ -1626,6 +1872,21 @@ app.whenReady().then(async () => {
       .start(settingsStore.current.phone)
       .catch((err: unknown) => log.error("taking back the phone's address", err));
     loadCoordinators();
+    load(
+      tourMarks,
+      "tour.json",
+      "MoonVane can't read what the Tour marks",
+      "Every feature counts as not tried until you use it again.",
+    );
+    // Before any session comes back: a queued one wants its branch.
+    worktrees
+      .clearUnfinished()
+      .catch(
+        showFailure(
+          "MoonVane can't clear up a start that was cut off",
+          "clearing worktrees that a start left half made",
+        ),
+      );
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
@@ -1652,18 +1913,16 @@ app.whenReady().then(async () => {
     for (const extraDir of pendingOpenFiles) {
       if (extraDir !== launchDir) openFolderInSession(extraDir);
     }
-    const showFailures = (title: string, list: string[]) => {
-      // Quitting stops the sessions still starting: that is no failure to show.
-      if (list.length === 0 || quitting) return;
-      reportError(title, [...list, "MoonVane won't try these again on the next launch."].join("\n\n"));
-    };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
     void failures.then((list) => {
-      showFailures(
-        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
-        list,
-      );
+      // Quitting stops the sessions still starting: that is no failure to show.
+      const open = all.list();
+      const banner = launchBanner(list, {
+        running: open.some((s) => s.state === "running"),
+        nameOf: (id) => (open.some((s) => s.id === id) ? sessionMeta(id).sessionName : null),
+      });
+      if (banner && !quitting) errorBanners.push(banner.title, banner.detail, banner.each);
       return wakes.opened(quitAt);
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
@@ -1694,10 +1953,12 @@ app.whenReady().then(async () => {
       landings,
       words,
       worktrees,
+      workedIn,
       first,
       workspaceStore,
       cloudSessions,
       cloudWatch,
+      originBranches,
       cloudPulls: {
         draft: (its, change) =>
           draftPull(its, (request, parse) => askHost(planHostOf("Claude's pull request"), request, parse), change),
@@ -1717,6 +1978,8 @@ app.whenReady().then(async () => {
       },
       reviews,
       looked,
+      waitingMessages,
+      quitAsk,
       plans,
       savedPlans,
       drafts,
@@ -1802,11 +2065,20 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    handle(TOUR_MARKS, () => tourMarks.now());
+    handle(TOUR_TRIED, (id) => tourMarks.tried(id));
+    handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
+    handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
-    handle(WORK_READ, () => devOps.readWorkNow());
-    handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
+    handle(WORK_READ, () => devOps.readMyWorkNow());
+    handle(WORK_STAND_UP, (since?: unknown) => {
+      if (since !== undefined && (typeof since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(since))) {
+        throw new Error("A stand-up start date must be YYYY-MM-DD");
+      }
+      return devOps.standUp(new Date(), sessionsApi.workedInSince, since);
+    });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
-    handle(BUILDS_GET, () => devOps.buildsState());
+    handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(OUTBOX_GET, () => devOps.waiting());
@@ -1820,7 +2092,12 @@ app.whenReady().then(async () => {
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
     });
     handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
-    handle(ITEM_DRAFT, (item) => devOps.draftReply(workItemKeyOf(item)));
+    handle(ITEM_DRAFT, (ask) =>
+      devOps.draftReply(
+        workItemKeyOf(ask),
+        typeof ask === "object" && ask !== null && "anyway" in ask && ask.anyway === true,
+      ),
+    );
     handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
@@ -1853,8 +2130,14 @@ app.whenReady().then(async () => {
       startOwn: (found) =>
         showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),
       reviewSent: (pull) => all.reviewSent(pull),
+      keepPageStorage: () => session.defaultSession.flushStorageData(),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
+      sessionFolder: (id) => {
+        const s = sessions?.list().find((entry) => entry.id === id);
+        if (!s || s.pull || s.own || s.coordinator || s.readOnly || s.state === "queued") return null;
+        return { cwd: s.cwd, ...(s.item?.title ? { title: s.item.title } : {}) };
+      },
       openExternal: (url) => shell.openExternal(url),
     });
     win = createWindow(PAGE_URL);

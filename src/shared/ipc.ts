@@ -27,6 +27,7 @@ import type {
   Moved,
   NewComment,
   NewTasks,
+  PostAt,
   PostComment,
   PostOutcome,
   PostReply,
@@ -41,6 +42,7 @@ import type {
   ReplyTo,
   SearchRead,
   Sent,
+  SentReview,
   SetAside,
   SprintChoice,
   SprintRead,
@@ -68,6 +70,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   EffortLevel,
+  ImageInput,
   PermissionMode,
   RecentFolder,
   SessionMatch,
@@ -76,17 +79,19 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
-import type { DrawingEnd } from "../main/app/drawing-guard.js";
+import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
+import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../main/cloud/cloud-watch.js";
-import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
+import type { Apart, WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
-import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
+import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
+import type { SessionPullTarget } from "../main/pulls/session-pull.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -96,16 +101,22 @@ import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/setting
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { Entry, PastAsk, Waiting } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
-import type { DecidedBy } from "./decided.js";
-import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
+import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
+import type { ShortcutId } from "./default-keys.js";
+import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
+import type { QuitBridge } from "./quitting.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
+import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
+
+/** How a drawing with code came to its end without the user or Claude ending it. */
+export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -136,12 +147,20 @@ export type NeedsYouBridge = {
   onEarlier(fn: (asks: PastAsk[]) => void): () => void;
 };
 
+/** Who edited a file in a folder that sessions share: this session, and the names of the others. Nobody: a command, or you. */
+export type Editors = { self: boolean; others: string[] };
+
+/** A file a session's Review shows, with who edited it where other sessions work in its folder too (SS7). */
+export type SessionDiff = FileDiff & { editors?: Editors };
+
 /** What Claude changed in a session, for the Review tab (plan step 6). */
 export type ReviewBridge = {
   /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
-  diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
+  diff(sessionId: string, scope: ReviewScope): Promise<SessionDiff[]>;
   /** The files the session has changed since it started, for a mockup's Review changes; rejects as `diff` does. */
   changed(sessionId: string): Promise<ChangedFile[]>;
+  /** How many files have changed since `diff` last read the session's folder. */
+  newer(sessionId: string): Promise<number>;
   /** The user sent a review: Since my review starts from the folder as it is now. */
   reviewed(sessionId: string): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
@@ -168,8 +187,8 @@ export type HandoffBridge = {
    * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
    */
   start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
-  /** A session's banner's Open (HO1d): a handoff main wrote or a session started from, read back from its file. */
-  read(file: string): Promise<WrittenHandoff>;
+  /** A session's banner's Open (HO1d) or Edit (PL15): a handoff main wrote or started from; `live` refreshes uncommitted count. */
+  read(file: string, live?: boolean): Promise<WrittenHandoff>;
   /**
    * Ask phase N (HO3c): asks a fork of the Claude Code session `from` one question, leaving that session as it was;
    * resolves with its answer. The folder is read from the session's own transcript.
@@ -230,6 +249,8 @@ export type HistoryBridge = {
   continueFrom(sessionId: string): Promise<string>;
   /** Puts back the worktree a past session ran in, if archiving it removed that, for a terminal to go on in. */
   bringBack(sessionId: string): Promise<void>;
+  /** Why each worktree that MoonVane made is still there with no session in it, by the last session that worked there. */
+  kept(): Promise<Record<string, string>>;
   /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
   plans(): Promise<PastPlan[]>;
 };
@@ -289,8 +310,7 @@ export type SettingKey =
   | "hintLetters"
   | "leaveField"
   | "leaderPause"
-  | "hlPanes"
-  | KeyRow;
+  | "hlPanes";
 
 /** The settings, for Settings (plan M2); main answers only the main window's page (decision 1666). */
 export type SettingsBridge = {
@@ -325,7 +345,11 @@ export type SettingsBridge = {
   clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
-  /** Puts the leader, hint and command line keys back to Space, f and :. */
+  /** Gives a shortcut another key in `keys.json`, or with null its own back. Rejects with why when it can't have it. */
+  bindKey(id: ShortcutId, key: string | null): Promise<void>;
+  /** While on, every key comes to the page, also the menu's and the one that works from any app. */
+  listenForKey(on: boolean): Promise<void>;
+  /** Puts every shortcut back on its own key. */
   resetKeyMap(): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
@@ -414,12 +438,17 @@ export type PlanBridge = {
     model?: string,
     item?: SessionItem,
     file?: string | null,
+    commitEachPhase?: boolean,
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
    * null, in its own folder. Resolves with the message to send it; null when the user cancels.
    */
-  runIn(session: string, file: string | null): Promise<{ id: string; message: string } | null>;
+  runIn(
+    session: string,
+    file: string | null,
+    commitEachPhase?: boolean,
+  ): Promise<{ id: string; message: string } | null>;
   /**
    * Saves a plan written by hand as a new file in `cwd`'s `docs/plans/`, which git doesn't see, or over `file`, one this
    * saved before; resolves with the file, for `run`.
@@ -451,11 +480,30 @@ export type PlanBridge = {
    * handoff sheet, the next phase started on its own, or why that failed; until the returned function is called.
    */
   onPhaseNext(fn: (next: PhaseNext) => void): () => void;
-  /** Stop on the banner of a phase started on its own: drops it from its plan run, then archives the session. */
-  stop(id: string): Promise<void>;
+  /** Stop on the banner of a phase started on its own: pauses for keep-or-revert if files changed, else archives (PL15). */
+  stop(id: string, action?: "keep" | "revert"): Promise<StopPhaseResult>;
+  /** Writes the handoff from a relaunch-paused phase and starts the next phase in one press (PL4). */
+  continuePaused(id: string): Promise<{ id: string; message: string }>;
+  /** Dismisses the paused-on-relaunch prompt for session `id` for this launch (PL4). */
+  leavePaused(id: string): Promise<void>;
   /** The user deleted message `text` from session `id`'s queue: it may have been a phase's, which never reaches Claude. */
   unqueued(id: string, text: string): Promise<void>;
 };
+
+/** What the Tour marks features by (plan TR15). Main keeps it in the profile and sends it nowhere. */
+interface TourBridge {
+  /**
+   * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
+   * after each change, until the returned function is called.
+   */
+  marks(fn: (marks: TourMarks | null) => void, onError: (err: Error) => void): () => void;
+  /** You used the feature with this id for real. */
+  tried(id: string): Promise<void>;
+  /** You closed the Tour, whose list held the features with these ids. */
+  closed(ids: string[]): Promise<void>;
+  /** Settings' Forget: removes the file. */
+  forget(): Promise<void>;
+}
 
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
 interface CloudBridge {
@@ -476,6 +524,11 @@ interface CloudBridge {
   remove(id: string): Promise<void>;
   /** Reads GitHub for every row now, and resolves when it has; a read that fails is on its row. */
   check(): Promise<void>;
+  /**
+   * Asks in the system's folder picker where the session's folder is now, moves every row of that folder there and
+   * reads them. Does nothing when you cancel; rejects when the folder doesn't hold the session's repository.
+   */
+  findFolder(id: string): Promise<void>;
   /**
    * The files and commits the session's branch has that the branch it started from lacks, as the last read of GitHub
    * left them in the folder's clone; null before the first push and where the start branch isn't known.
@@ -505,14 +558,20 @@ interface CloudBridge {
   image(id: string, blob: string): Promise<string>;
   /**
    * Bring home: makes a worktree on the session's branch in the profile and starts a session in it. Resolves with that
-   * session and the brief to send it first; with the session that is in the worktree already, and no brief, when there
-   * is one. Rejects with why when the branch can't be brought home.
+   * session, which main tells what the cloud session did; with the one that is in the worktree already when there is
+   * one. Where the cloud session isn't simply done, or your side and the repository's both moved on, it does nothing
+   * before you gave an `answer`, and resolves with what to ask. Rejects with why when the branch can't be brought home.
    */
-  home(id: string): Promise<CloudHome>;
+  home(id: string, answer: HomeAnswer | null): Promise<{ session: string } | { asks: HomeAsk }>;
+  /**
+   * Gets what the session's branch got after it was brought home into the worktree there. Where both sides moved on it
+   * does nothing without `merge` and resolves with what each has; with it, main has the session there merge them:
+   * `into` when that is one that asked, else one that runs. Rejects while Claude works in the worktree, and when no session is open there.
+   */
+  get(id: string, merge: boolean, into: string | null): Promise<Apart | null>;
+  /** Leaves that on GitHub: the session there says no more of it until the branch gets another commit. */
+  leave(id: string): Promise<void>;
 }
-
-/** The session on this computer that goes on with a cloud session's branch, and what to tell it first, if anything. */
-export type CloudHome = { session: string; brief: string | null };
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
 export type WorkspacesBridge = {
@@ -544,6 +603,9 @@ export type ErrorsBridge = {
 /** Window chrome actions sent by MoonVane's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
+/** A message you wrote to a session that it hasn't been sent. */
+export type UnsentMessage = { text: string; images: ImageInput[] };
+
 export type MoonVaneBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`moonvane:session-port`). */
@@ -552,8 +614,8 @@ export type MoonVaneBridge = {
   sessions(fn: (list: SessionInfo[]) => void): () => void;
   /**
    * Starts a session in a folder, in `mode` and on `model` or the user's own, from `item` if any; resolves with its id
-   * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one
-   * whose sessions start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
+   * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one,
+   * and the sessions it starts from now on start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
    * of the folder, on a branch named after that; rejects with why when there can't be one, and then nothing started.
    */
   start(
@@ -572,6 +634,14 @@ export type MoonVaneBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
+  /** What was said in a session that can't start, as Claude Code kept it: its process, which would tell, never ran. */
+  conversationOf(id: string): Promise<UIMessage[]>;
+  /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
+  unsentOf(id: string): Promise<UnsentMessage[]>;
+  /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */
+  keepUnsent(id: string, messages: readonly UnsentMessage[]): Promise<void>;
+  /** Makes the folder of a session again that was removed outside MoonVane, from its branch, and starts the session there. */
+  makeFolder(id: string): Promise<void>;
   /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
   rename(id: string, title: string): Promise<void>;
   /**
@@ -600,8 +670,12 @@ export type MoonVaneBridge = {
   raiseForToday(): Promise<void>;
   /** Calls `fn` with what every coordinator decided without you, then after each change, until the returned function is called. */
   decided(fn: (by: DecidedBy) => void, onError: (err: Error) => void): () => void;
-  /** Takes a decision back, by its id: only you can. Rejects with why when there is none. */
-  takeBack(decision: string): Promise<void>;
+  /**
+   * Takes a decision back, by its id: only you can. Without `turn` it takes back nothing while its session works with
+   * that message, and resolves with what it does: ask, and call again with the answer. It does so again when another turn
+   * runs by then. Rejects with why when there is none.
+   */
+  takeBack(decision: string, turn?: ItsTurn): Promise<AtWork | null>;
   /** What a coordinator, by its session's id, may decide without you, and the standing rules only you add and remove. */
   rules: {
     /** Calls `fn` with them, then after each change, until the returned function is called. */
@@ -622,6 +696,11 @@ export type MoonVaneBridge = {
      * rejects with why when nothing may be pushed.
      */
     push(id: string, shown: Shown): Promise<void>;
+    /**
+     * You pressed Commit on the row of `session`, which said that `files` aren't committed: commits them on its branch,
+     * and pushes nothing. Rejects with why it didn't.
+     */
+    commit(id: string, session: string, files: number): Promise<void>;
   };
   /** The notes on each of a coordinator's repositories, by its session's id, and what you write, reword and remove there. */
   notes: {
@@ -639,6 +718,7 @@ export type MoonVaneBridge = {
   folderAt(cwd: string): Promise<SessionFolder>;
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
+  tour: TourBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
@@ -662,10 +742,10 @@ export type MoonVaneBridge = {
    */
   claudeDefaultMode(cwd: string): Promise<string | null>;
   /**
-   * The model and effort a session started without either runs on, from the user's Claude Code settings, in words
-   * (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
+   * The model and effort a session started without either runs on, from the folder's and user's Claude Code settings,
+   * in words (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
    */
-  claudeDefaultModel(): Promise<string | null>;
+  claudeDefaultModel(cwd?: string): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
@@ -675,6 +755,8 @@ export type MoonVaneBridge = {
    * why. Returns an unsubscribe.
    */
   onDrawingEnded(fn: (host: string, why: DrawingEnd) => void): () => void;
+  /** Calls `fn` each time the application menu asks for the Tour, until the returned function is called. */
+  onOpenTour(fn: () => void): () => void;
   review: ReviewBridge;
   handoff: HandoffBridge;
   plan: PlanBridge;
@@ -694,6 +776,7 @@ export type MoonVaneBridge = {
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;
+  quit: QuitBridge;
   /** Puts a view that couldn't be drawn in main's log, with its error's text; resolves with the id it has there. */
   viewFailed(view: string, text: string): Promise<string>;
   settings: SettingsBridge;
@@ -731,8 +814,8 @@ export type SprintBridge = {
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
 export type WorkBridge = {
-  /** Asks Claude for your stand-up since the last working day (plan DO20); rejects with why it couldn't be written. */
-  standUp(): Promise<StandUp>;
+  /** Asks Claude for your stand-up since the last working day, or a chosen YYYY-MM-DD day (plan DO20). */
+  standUp(since?: string): Promise<StandUp>;
   /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
@@ -782,7 +865,7 @@ export type ItemsBridge = {
   /** The item's last changes, or those `before` the first one that is known. */
   history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** Has Claude draft your reply to the discussion of an item read before; rejects with why not. Nothing is sent. */
-  draft(item: WorkItemKey): Promise<ReplyDraft>;
+  draft(item: WorkItemKey, anyway?: boolean): Promise<ReplyDraft>;
   /** Has Claude sum up its discussion, up to and with the comment `upTo`; null when Settings has it read none. */
   sumUp(item: WorkItemKey, upTo: number): Promise<Summary | null>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
@@ -790,7 +873,9 @@ export type ItemsBridge = {
   /** The organizations the sign-in reaches, where an item with a number may be. */
   organizations(): Promise<string[]>;
   /** What a session from an item of the project starts with, or from a build of one of its repositories. */
-  start(at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string }): Promise<ItemStart>;
+  start(
+    at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string; repository?: string },
+  ): Promise<ItemStart>;
   /**
    * Adds the comment to the discussion of an item read before, as you: only Send on the sheet that shows it may. Rejects
    * when nothing was sent. Without network it waits, and goes out once there is one.
@@ -828,7 +913,12 @@ export type FollowsBridge = {
  * `folder`: for a build, its repository's local checkout in Settings; for an item, where a session was last started from
  * one of the same project. Null when there is none, or it is gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
  */
-export type ItemStart = { folder: string | null; discussions: boolean };
+export type ItemStart = {
+  folder: string | null;
+  discussions: boolean;
+  /** Azure DevOps MCP servers configured in the user's own Claude Code setup, when any. */
+  adoTools?: string[];
+};
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
@@ -881,8 +971,11 @@ export type PullsBridge = {
    * commits to push and how many it lacks; null when no fix has started.
    */
   fixState(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<FixState | null>;
-  /** Push (YP4): sends the fix branch to the PR's branch, never forced; rejects when that branch moved since. */
-  push(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /**
+   * Push (YP4): sends the fix branch up to `head`, the commit `fixState` told of, to the PR's branch, never forced;
+   * rejects when that branch moved since, or when the fix branch no longer has `head`.
+   */
+  push(pull: Pick<Pull, "organization" | "repositoryId" | "id">, head: string): Promise<void>;
   /**
    * Ask for re-review (plan M6, YP7): one thread on your own pull request that mentions every reviewer, then `text`;
    * sent only when you press Post. Rejects with whether it went out.
@@ -939,14 +1032,23 @@ export type PullsBridge = {
   /**
    * Posts your review of a pull request in the inbox (slice 3, T3): each comment as a thread on its line, then the
    * threads you resolved or marked won't fix (TT2), then the vote. Resolves with how many comments and states went out
-   * and why it stopped if it did; rejects when nothing was tried.
+   * and why it stopped if it did; rejects when nothing was tried. `at.read` is the push the window shows. When there is
+   * a newer one, nothing goes out and the outcome tells of it (`newer`), until `at.seen` names that one.
    */
   post(
     pull: Pick<Pull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
     vote: PostVote,
+    at: PostAt,
   ): Promise<PostOutcome>;
+  /**
+   * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
+   * came before it had the answer. Asked before the window first shows.
+   */
+  posted(): Promise<SentReview[]>;
+  /** Your drafts are kept without what went out, so main may forget it. */
+  postedPutAway(): Promise<void>;
   /** The files you marked viewed in a pull request in the inbox, each with the version you saw (PL8). */
   viewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ViewedFile[]>;
   /** Marks files of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */
@@ -965,4 +1067,11 @@ export type PullsBridge = {
    * change, `onError` if main can't be asked; returns an unsubscribe.
    */
   onRepoCheckouts(fn: (checkouts: Record<string, string>) => void, onError: (err: Error) => void): () => void;
+  /** The pushed non-default Azure DevOps branch a local session can open a draft pull request from; null when ineligible. */
+  sessionTarget(sessionId: string): Promise<SessionPullTarget | null>;
+  /** Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you. */
+  openSessionPull(
+    sessionId: string,
+    text: PullText,
+  ): Promise<{ id: number; organization: string; repositoryId: string }>;
 };

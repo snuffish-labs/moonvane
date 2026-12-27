@@ -8,22 +8,22 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { modKey } from "../keys.js";
-import { ageOf } from "../window/sessions.js";
+import { modKey, windowKey } from "../keys.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 
-/** The outline's sections, in the file's order and with its headings; lists are edited one item per line. */
-const SECTIONS: { key: keyof HandoffOutline; heading: string }[] = [
-  { key: "goal", heading: "Goal of the plan" },
-  { key: "done", heading: "Done in this phase" },
-  { key: "decisions", heading: "Decisions and why" },
-  { key: "didntWork", heading: "What didn't work" },
-  { key: "next", heading: "Next steps" },
-  { key: "readFirst", heading: "Read first" },
-  { key: "questions", heading: "Open questions" },
+/** The outline's sections, in the file's order and with plan or standalone headings; lists are edited one item per line. */
+const SECTIONS: { key: keyof HandoffOutline; plan: string; standalone: string }[] = [
+  { key: "goal", plan: "Goal of the plan", standalone: "Goal" },
+  { key: "done", plan: "Done in this phase", standalone: "Done" },
+  { key: "decisions", plan: "Decisions and why", standalone: "Decisions and why" },
+  { key: "didntWork", plan: "What didn't work", standalone: "What didn't work" },
+  { key: "next", plan: "Next steps", standalone: "Next steps" },
+  { key: "readFirst", plan: "Read first", standalone: "Read first" },
+  { key: "questions", plan: "Open questions", standalone: "Open questions" },
 ];
 
 type Draft = Record<keyof HandoffOutline, string>;
@@ -92,13 +92,17 @@ function pullRow(pull: HandoffChecks["pull"]): [string, string][] {
 
 function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
   const c = handoff.checks;
+  const inPlan = handoff.from !== null;
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
     ["Last commit", c.commit ?? "none"],
     ["Uncommitted", c.uncommitted === 0 ? "none" : `${c.uncommitted} ${c.uncommitted === 1 ? "file" : "files"}`],
     ["Tests", testsText(c.tests)],
     ...pullRow(c.pull),
-    [`Phase ${handoff.from} used`, c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
+    [
+      inPlan ? `Phase ${handoff.from} used` : "Earlier session used",
+      c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`,
+    ],
   ];
   return (
     <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
@@ -114,7 +118,9 @@ function Checks({ handoff, children }: { handoff: WrittenHandoff; children: Reac
         ))}
       </dl>
       <p className="kd-sheet-note">
-        CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out.
+        {inPlan
+          ? "CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out."
+          : "CLAUDE.md and your settings load in every session anyway, so the handoff leaves them out."}
       </p>
       {children}
     </aside>
@@ -133,6 +139,7 @@ function Foot(props: {
   onClose: () => void;
 }) {
   const { mac, readOnly, failed, ready } = props;
+  const chips = useKeys(mac);
   return (
     <footer className="kd-handoff-foot">
       <p className="kd-sheet-note">
@@ -147,7 +154,7 @@ function Foot(props: {
         </Button>
       ) : (
         <>
-          <Button variant="secondary" kbd={modKey(mac, "S")} disabled={!ready} onClick={props.saveOnly}>
+          <Button variant="secondary" kbd={chips("handoff.save")} disabled={!ready} onClick={props.saveOnly}>
             Save only
           </Button>
           <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!ready} onClick={props.startNext}>
@@ -184,8 +191,9 @@ export function HandoffSheet(props: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [next, setNext] = useState<Next>({ model: null, mode: null });
-  // A second ⌘↵ while the first starts would start a second session.
+  // A second ⌘↵ or ⌘S while the first runs would start a second session or save twice.
   const [starting, setStarting] = useState(false);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     let gone = false;
     setError(null);
@@ -195,24 +203,31 @@ export function HandoffSheet(props: {
         setHandoff(h);
         setDraft(draftOf(h.outline));
       },
-      (err: unknown) => !gone && setError(`Claude couldn't write the handoff: ${errorText(err)}`),
+      (err: unknown) =>
+        !gone &&
+        setError(`${readOnly ? "Couldn't read the handoff" : "Claude couldn't write the handoff"}: ${errorText(err)}`),
     );
     return () => {
       gone = true;
     };
-  }, [pending]);
+  }, [pending, readOnly]);
   const saveOnly = () => {
-    if (!handoff || !draft || readOnly) return;
+    if (!handoff || !draft || saving || starting || readOnly) return;
+    setSaving(true);
+    setError(null);
     save(handoff.file, outlineOfDraft(draft)).then(
       (saved) => {
         onSaved(`Saved the handoff to ${inRepo(saved.file)}`);
         onClose();
       },
-      (err: unknown) => setError(`Couldn't save the handoff: ${errorText(err)}`),
+      (err: unknown) => {
+        setSaving(false);
+        setError(`Couldn't save the handoff: ${errorText(err)}`);
+      },
     );
   };
   const startNext = () => {
-    if (!handoff || !draft || starting || readOnly) return;
+    if (!handoff || !draft || saving || starting || readOnly) return;
     setStarting(true);
     save(handoff.file, outlineOfDraft(draft))
       .then(() => start(handoff.file, next.mode, next.model))
@@ -228,10 +243,8 @@ export function HandoffSheet(props: {
       );
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-    if (!mod || e.shiftKey || e.altKey) return;
-    if (e.key.toLowerCase() === "s") saveOnly();
-    else if (e.key === "Enter") startNext();
+    if (isKey(e.nativeEvent, "handoff.save", mac)) saveOnly();
+    else if (windowKey(e.nativeEvent, mac) === "enter") startNext();
     else return;
     e.preventDefault();
   };
@@ -256,9 +269,9 @@ export function HandoffSheet(props: {
                 : "Claude wrote this from this session. Edit anything; the new session reads it as its first message."}
             </p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={onClose}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" onClick={onClose}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" tabIndex={-1}>
@@ -269,9 +282,9 @@ export function HandoffSheet(props: {
                   <span>{tokensAbout(draft)}</span>
                 </p>
                 <div className="kd-handoff-outline">
-                  {SECTIONS.map(({ key, heading }) => (
+                  {SECTIONS.map(({ key, plan, standalone }) => (
                     <label key={key} className="kd-handoff-section">
-                      <span className="kd-handoff-caps">{heading}</span>
+                      <span className="kd-handoff-caps">{handoff.from !== null ? plan : standalone}</span>
                       <textarea
                         className="kd-handoff-text"
                         readOnly={readOnly}
@@ -283,7 +296,7 @@ export function HandoffSheet(props: {
                 </div>
               </>
             ) : (
-              !error && <Writing />
+              !error && (readOnly ? <p className="kd-sheet-note">Reading the handoff…</p> : <Writing />)
             )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
@@ -311,7 +324,7 @@ export function HandoffSheet(props: {
           mac={mac}
           readOnly={readOnly}
           failed={error !== null && !handoff}
-          ready={draft !== null && !starting}
+          ready={draft !== null && !saving && !starting}
           retry={retry}
           saveOnly={saveOnly}
           startNext={startNext}

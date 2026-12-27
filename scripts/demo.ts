@@ -10,10 +10,7 @@ import { promisify } from "node:util";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import type { SessionInfo } from "../src/main/sessions/sessions.ts";
-import type { Waiting } from "../src/shared/cards.ts";
-import type { MoonVaneBridge } from "../src/shared/ipc.ts";
-import type { Workspace } from "../src/shared/workspaces.ts";
-import { installBridge, windowReady } from "../tests/visual/bridge.ts";
+import { installBridge } from "../src/renderer/example/bridge.ts";
 import {
   closeSwitch,
   FOLDER,
@@ -25,7 +22,11 @@ import {
   switchWaits,
   TASK,
   waiting,
-} from "./demo-data.ts";
+} from "../src/renderer/example/demo-data.ts";
+import type { Waiting } from "../src/shared/cards.ts";
+import type { MoonVaneBridge } from "../src/shared/ipc.ts";
+import type { Workspace } from "../src/shared/workspaces.ts";
+import { windowReady } from "../tests/visual/window-ready.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const frames = resolve(root, "dist", "demo");

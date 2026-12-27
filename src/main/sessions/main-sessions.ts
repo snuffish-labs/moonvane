@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
-import { claudeSources, defaultModel } from "@moonvane/core/default-model";
+import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvane/core/default-model";
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
@@ -22,40 +22,46 @@ import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
-import type {
-  CloudHome,
-  ItemStart,
-  PastDecision,
-  PastScreen,
-  PastSession,
-  WindowControlAction,
-} from "../../shared/ipc.js";
+import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
+import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
+import type { QuitAsk } from "../app/quit-ask.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { homeBrief } from "../cloud/cloud-home.js";
+import {
+  type HomeAnswer,
+  type HomeAsk,
+  homeAnswerOf,
+  homeAsk,
+  homeBrief,
+  mergeWords,
+  questionOf,
+} from "../cloud/cloud-home.js";
 import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
-import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
-import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
+import { readCloudStart } from "../cloud/cloud-start.js";
+import { type CloudWatch, type originBranches, readBefore, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
 import type { Words } from "../coordinator/words.js";
-import type { Worktrees } from "../coordinator/worktrees.js";
+import type { Apart, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
+import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
+import { adoMcpServers } from "./ado-tools.js";
 import type { Looked } from "./looked.js";
-import { checkoutOf, onDisk, repositoryIn, repositoryOf } from "./repository.js";
+import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
+import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
 
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload/preload.cts). */
 const SESSION_CONNECT = "session:connect";
@@ -66,6 +72,13 @@ const SESSION_START = "session:start";
 const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
+const SESSION_CONVERSATION = "session:conversation";
+/** What ⌘Q asks while sessions are busy. */
+const QUIT_GET = "quit:get";
+const QUIT_ANSWER = "quit:answer";
+const SESSION_UNSENT = "session:unsent";
+const SESSION_KEEP_UNSENT = "session:keep-unsent";
+const SESSION_MAKE_FOLDER = "session:make-folder";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
@@ -85,6 +98,7 @@ const COORDINATOR_ADD_RULE = "coordinator:add-rule";
 const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
 /** The order a coordinator's sessions land in, and moving one in it (main.ts pushes the changes). */
 const COORDINATOR_PUSH = "coordinator:push";
+const COORDINATOR_COMMIT = "coordinator:commit";
 const COORDINATOR_LANDING = "coordinator:landing";
 const COORDINATOR_MOVE = "coordinator:move";
 /** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
@@ -110,6 +124,7 @@ const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
 const CLOUD_REMOVE = "cloud:remove";
 const CLOUD_CHECK = "cloud:check";
+const CLOUD_FOLDER = "cloud:folder";
 const CLOUD_WORK = "cloud:work";
 const CLOUD_PULL = "cloud:pull";
 const CLOUD_PULL_DRAFT = "cloud:pull-draft";
@@ -118,6 +133,8 @@ const CLOUD_DIFF = "cloud:diff";
 const CLOUD_LINES = "cloud:lines";
 const CLOUD_IMAGE = "cloud:image";
 const CLOUD_HOME = "cloud:home";
+const CLOUD_GET = "cloud:get";
+const CLOUD_LEAVE = "cloud:leave";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -130,6 +147,7 @@ const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
+const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
@@ -142,6 +160,7 @@ const WINDOW_CONTROL = "window:control";
 /** The Review tab's diffs (src/shared/ipc.ts's ReviewBridge). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_CHANGED = "review:changed";
+const REVIEW_NEWER = "review:newer";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
@@ -157,6 +176,8 @@ const PLAN_CHANGE = "plan:change";
 const PLAN_DRAFT_CANCEL = "plan:draft-cancel";
 const PLAN_GET = "plan:get";
 const PLAN_STOP = "plan:stop";
+const PLAN_CONTINUE = "plan:continue";
+const PLAN_LEAVE_PAUSED = "plan:leave-paused";
 const PLAN_UNQUEUED = "plan:unqueued";
 const PHASE_GET = "phase:get";
 const HANDOFF_WRITE = "handoff:write";
@@ -208,15 +229,17 @@ function itsFolderOf(folder: unknown): string {
 
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { folder, onto, to, pulls, rows } = recordOf(arg);
+  const { folder, onto, to, pulls, leaves, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
     const { session, branch, tip, opens } = recordOf(row);
     return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
-  if (!isWhere || !Array.isArray(rows) || !rows.every(isRow)) throw new Error("A push takes the order the page had");
+  const isIds = (all: unknown): all is string[] => Array.isArray(all) && all.every((one) => typeof one === "string");
+  if (!isWhere || !isIds(leaves) || !Array.isArray(rows) || !rows.every(isRow))
+    throw new Error("A push takes the order the page had");
   return {
-    ...{ folder: itsFolderOf(folder), onto, to, pulls },
+    ...{ folder: itsFolderOf(folder), onto, to, pulls, leaves },
     rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
   };
 }
@@ -291,20 +314,40 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "addFolder" | "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
+  coordinators: Pick<
+    Coordinators,
+    "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
+  > &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
-  landings: Pick<Landings, "of" | "move" | "push">;
+  landings: Pick<Landings, "of" | "move" | "push" | "commit">;
   worktrees: Pick<
     Worktrees,
-    "makeFor" | "makeOn" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn"
+    | "makeFor"
+    | "makeOn"
+    | "apart"
+    | "offer"
+    | "isOne"
+    | "remove"
+    | "bringBack"
+    | "removedOf"
+    | "keptFor"
+    | "startedIn"
+    | "makeAgain"
+    | "takeBack"
   >;
+  /** The folders you work or worked in, for the repository of a worktree that is gone. */
+  workedIn: () => Promise<string[]>;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
-  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
+  cloudSessions: Pick<
+    CloudSessions,
+    "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved" | "caughtUp"
+  >;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
+  originBranches: typeof originBranches;
   /** The pull request of a cloud session's branch: Claude's words for it, and opening it with yours. */
   cloudPulls: {
     draft: (session: CloudSession, change: PullChange | null) => Promise<PullText>;
@@ -317,8 +360,10 @@ export interface MainSessionsDeps<
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
-  reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
+  reviews: Pick<Reviews, "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
   looked: Pick<Looked, "look">;
+  waitingMessages: Pick<WaitingMessages, "of" | "keep">;
+  quitAsk: Pick<QuitAsk, "quitting" | "answer">;
   plans: Pick<
     Plans,
     | "open"
@@ -327,6 +372,9 @@ export interface MainSessionsDeps<
     | "phaseChecks"
     | "phasesBefore"
     | "stop"
+    | "continuePaused"
+    | "leavePaused"
+    | "lookingAt"
     | "unqueued"
     | "writeHandoff"
     | "saveHandoff"
@@ -375,7 +423,7 @@ export interface MainSessionsDeps<
   historyMessages?: typeof historyMessages;
   folderHistory?: typeof folderHistory;
   historySession?: typeof historySession;
-  readDefaultModel?: () => Promise<string | null>;
+  readDefaultModel?: (cwd?: string) => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
 
@@ -409,10 +457,12 @@ export function serveSessions<
     words,
     landings,
     worktrees,
+    workedIn,
     first,
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    originBranches,
     cloudPulls,
     knownFolders,
     isTeammates,
@@ -420,6 +470,8 @@ export function serveSessions<
     reopenReview,
     reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
@@ -454,11 +506,11 @@ export function serveSessions<
    * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
    */
   let modelLabel: { at: number; label: Promise<string | null> } | null = null;
-  const readModelLabel = async (): Promise<string | null> => {
+  const folderModelLabels = new Map<string, { at: number; key: string; label: Promise<string | null> }>();
+  const readModelLabel = async (cwd?: string, project?: ProjectModelSettings): Promise<string | null> => {
     try {
-      return deps.readDefaultModel
-        ? await deps.readDefaultModel()
-        : await defaultModel(claudeSources(buildSdkEnv(env, readToken())));
+      if (deps.readDefaultModel) return await deps.readDefaultModel(cwd);
+      return await defaultModel(claudeSources(buildSdkEnv(env, readToken())), project);
     } catch (err) {
       log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -552,21 +604,72 @@ export function serveSessions<
     if (from) settings.rememberItemFolder(from, folder);
     return id;
   });
-  handle(ITEM_START, (at): ItemStart => {
-    const { organization, project, repositoryId } = recordOf(at);
-    if (typeof organization !== "string" || typeof project !== "string")
-      throw new Error("A project has an organization and a name");
+  const itemStartFolder = (
+    organization: string,
+    project: string,
+    repositoryId: unknown,
+    repository: unknown,
+  ): string | null => {
     // A project can have many repositories, so its last folder may hold another one than the build's.
-    const last =
+    const configured =
       typeof repositoryId === "string"
         ? settings.checkoutOf(`${organization}/${repositoryId}`)
         : settings.itemFolder({ organization, project });
-    const folder = last !== null && existsSync(last) ? last : null;
+    if (configured !== null && existsSync(configured)) return configured;
+    if (typeof repositoryId !== "string") return null;
+    const fromOpen = openSessionFolder(
+      sessions.list(),
+      { organization, repositoryId, repository: typeof repository === "string" ? repository : null },
+      isTeammates,
+    );
+    return fromOpen !== null && existsSync(fromOpen) ? fromOpen : null;
+  };
+  handle(ITEM_START, (at): ItemStart => {
+    const { organization, project, repositoryId, repository } = recordOf(at);
+    if (typeof organization !== "string" || typeof project !== "string")
+      throw new Error("A project has an organization and a name");
+    const folder = itemStartFolder(organization, project, repositoryId, repository);
     if (folder !== null) knownFolders.hand([folder]);
-    return { folder, discussions: settings.readDiscussions() };
+    const adoTools = adoMcpServers(home, folder);
+    return { folder, discussions: settings.readDiscussions(), ...(adoTools.length > 0 && { adoTools }) };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
-  handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
+  handle(SESSION_RESTART, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (session?.folderGone) await worktrees.takeBack(session.cwd);
+    await sessions.restart(id);
+  });
+  handle(SESSION_CONVERSATION, async (id) => {
+    const claude = sessions.claudeSession(idOf(id));
+    return claude === null ? [] : readPast(claude);
+  });
+  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
+  handle(SESSION_UNSENT, (arg) => {
+    const link = linkOf(idOf(arg));
+    return link === undefined ? [] : waitingMessages.of(link);
+  });
+  handle(SESSION_KEEP_UNSENT, (arg) => {
+    const { id, messages } = recordOf(arg);
+    const unsent = unsentOf(messages);
+    const link = linkOf(idOf(id));
+    // Archiving ends the turn, so the window can still tell of one that is no longer listed.
+    if (link === undefined) return;
+    waitingMessages.keep(link, unsent, new Set(sessions.list().flatMap((s) => s.link ?? [])));
+  });
+  handle(QUIT_GET, () => quitAsk.quitting);
+  handle(QUIT_ANSWER, (arg) => {
+    const to = QUIT_ANSWERS.find((a) => a === arg);
+    if (to === undefined) throw new Error("Quitting is answered with stay, now or later");
+    quitAsk.answer(to);
+  });
+  handle(SESSION_MAKE_FOLDER, async (arg) => {
+    const id = idOf(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id}`);
+    await worktrees.makeAgain(session.cwd, { checkout: sessions.checkoutOf(id), folders: workedIn });
+    await sessions.restart(id);
+  });
   handle(SESSION_RENAME, (arg) => {
     const { id, title } = parseRenameArg(arg);
     sessions.rename(id, title);
@@ -578,6 +681,7 @@ export function serveSessions<
   handle(SESSION_LOOK, (arg) => {
     const id = arg === null ? null : idOf(arg);
     looked.look(id);
+    plans.lookingAt(id);
     if (id !== null) sessions.seePush(id);
   });
   const readAt = (cwd: string) => {
@@ -624,9 +728,16 @@ export function serveSessions<
   handle(COORDINATOR_LIMITS, () => limits.now());
   handle(COORDINATOR_RAISE, () => limits.raise());
   handle(COORDINATOR_DECIDED, () => words.decided());
-  handle(COORDINATOR_TAKE_BACK, (decision) => {
+  handle(COORDINATOR_TAKE_BACK, async (arg) => {
+    const { decision, turn } = recordOf(arg);
     if (typeof decision !== "string") throw new Error("A decision's id must be a string");
-    coordinators.takeBack(decision);
+    const { since, end } = recordOf(turn);
+    if (turn !== undefined && end !== "stop" && end !== "finish") throw new Error("A turn stops or finishes");
+    const atWork = await coordinators.atWork(decision);
+    // What you said was of the turn you were asked about, not of one that began since.
+    if (atWork && atWork.since !== since) return atWork;
+    coordinators.takeBack(decision, end === "stop");
+    return null;
   });
   handle(COORDINATOR_RULES, (id) => coordinators.rules(idOf(id)));
   handle(COORDINATOR_ADD_RULE, (arg) => {
@@ -665,6 +776,11 @@ export function serveSessions<
     const { id, shown } = recordOf(arg);
     return landings.push(idOf(id), shownOf(shown));
   });
+  handle(COORDINATOR_COMMIT, (arg) => {
+    const { id, session, files } = recordOf(arg);
+    if (typeof files !== "number") throw new Error("A commit takes how many files the page had");
+    return landings.commit(idOf(id), idOf(session), files);
+  });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);
     const read = await readAt(session.cwd);
@@ -678,7 +794,10 @@ export function serveSessions<
     const coordinator = coordinators.of(folder);
     if (!coordinator) return { ...read, cloud };
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
-    return { ...read, cloud, coordinator: its ?? coordinator.cwd };
+    const running = sessions
+      .list()
+      .filter((s) => s.startedBy === coordinator.id && (s.state === "starting" || s.state === "running")).length;
+    return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);
@@ -688,8 +807,9 @@ export function serveSessions<
     const cloud = await readCloudStart(folder);
     if ("refused" in cloud) throw new Error(cloud.refused);
     // The row first: once the browser has the task, nothing tells MoonVane whether it was sent.
-    const start = { repository: cloud.repository, folder, from: cloud.from?.branch ?? null };
-    const session = await cloudSessions.add(start, task, await claudeBranches(folder));
+    const origin = await originBranches(folder);
+    const start = { repository: cloud.repository, folder, from: origin.start ?? cloud.from?.branch ?? null };
+    const session = await cloudSessions.add(start, task, origin.claude);
     try {
       await openExternal(cloudSessionLink(session));
     } catch (err) {
@@ -704,6 +824,21 @@ export function serveSessions<
   handle(CLOUD_SHOW, (id) => openExternal(cloudSessionLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_REMOVE, (id) => cloudSessions.remove(idOf(id)));
   handle(CLOUD_CHECK, () => cloudWatch.look());
+  handle(CLOUD_FOLDER, async (arg) => {
+    const { id, folder, repository } = cloudSessions.get(idOf(arg));
+    const picked = await pickFolder(`Find ${basename(folder)}`);
+    if (picked === null) return;
+    const cloud = await readCloudStart(picked);
+    if ("refused" in cloud) throw new Error(cloud.refused);
+    // GitHub and Azure DevOps take a name in either case, and a clone keeps the one it was given.
+    if (cloud.repository.toLowerCase() !== repository.toLowerCase())
+      throw new Error(
+        `${picked} has ${cloud.repository}, and this session works on ${repository}. Pick the folder that has that one.`,
+      );
+    await cloudSessions.moved(id, picked);
+    knownFolders.hand([picked]);
+    await cloudWatch.look();
+  });
   handle(CLOUD_WORK, (id) => readWork(cloudSessions.get(idOf(id))));
   handle(CLOUD_PULL, (id) => openExternal(cloudPullLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_PULL_DRAFT, (id, change) => {
@@ -736,29 +871,88 @@ export function serveSessions<
     if (typeof blob !== "string") throw new Error("MoonVane got an image request it can't read.");
     return blobBase64(cloudSessions.get(idOf(id)).folder, blob);
   });
-  handle(CLOUD_HOME, async (id): Promise<CloudHome> => {
-    const session = cloudSessions.get(idOf(id));
+  const comingHome = new Map<string, Promise<{ session: string } | { asks: HomeAsk }>>();
+  const bringHome = async (session: CloudSession, answer: HomeAnswer | null) => {
     // Asked again: the session that is in its worktree goes on as it is, and is told nothing twice.
     const there = sessions.list().find((s) => s.cwd === session.home?.cwd);
-    if (there) return { session: there.id, brief: null };
-    const cwd = await worktrees.makeOn(session.folder, session.branch);
+    if (there) return { session: there.id };
+    const apart = await worktrees.apart(session.folder, session.branch, session.pushed?.sha);
+    const asks = homeAsk(session, apart, answer);
+    if (asks) return { asks };
+    const sha = session.pushed?.sha;
+    const cwd = await worktrees.makeOn(session.folder, session.branch, { ...(sha && { sha }), asItIs: apart !== null });
     // Before the session starts, so nothing that fails leaves one that was never told. The commits are only part of
     // the brief: where they can't be listed, it says so.
     const work = await readWork(session).catch((err: unknown) => ({
       failed: err instanceof Error ? err.message : String(err),
     }));
-    const brief = homeBrief(session, work);
-    const started = await sessions.start(cwd, null, null, session.name);
-    await cloudSessions.broughtHome(session.id, cwd);
-    return { session: started, brief };
+    // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
+    await cloudSessions.broughtHome(session.id, { cwd, took: questionOf(session), sha, got: apart === null });
+    const brief = homeBrief(session, work, await readBefore(session), apart && { ...apart, merge: answer === "merge" });
+    return { session: await sessions.startWith(cwd, session.name, brief) };
+  };
+  handle(CLOUD_HOME, (arg, said) => {
+    const answer = homeAnswerOf(said);
+    const session = cloudSessions.get(idOf(arg));
+    // Pressed again while it is on its way: both get the one session.
+    const coming =
+      comingHome.get(session.id) ?? bringHome(session, answer).finally(() => comingHome.delete(session.id));
+    comingHome.set(session.id, coming);
+    return coming;
+  });
+  const getting = new Map<string, Promise<Apart | null>>();
+  /** Gets what the branch got since; `into` is the session that is to merge it where one asked, by its id. */
+  const getSince = async (session: CloudSession, merge: boolean, into: string | null) => {
+    const { folder, branch, pushed, home } = session;
+    const there = sessions.list().filter((s) => s.cwd === home?.cwd);
+    const cwd = there[0]?.cwd;
+    if (!pushed || cwd === undefined)
+      throw new Error("The session it was brought home to isn't open. Bring it home again.");
+    // New files under a turn that runs aren't the ones Claude has read.
+    const still = () => {
+      if (sessions.worksIn(cwd)) throw new Error("Claude is at work in that worktree. Get them when it is done.");
+    };
+    still();
+    const apart = await worktrees.apart(folder, branch, pushed.sha);
+    if (apart && !merge) return apart;
+    // Apart it moves nothing, and has origin's branch there to merge.
+    await worktrees.makeOn(folder, branch, { sha: pushed.sha, asItIs: apart !== null, still });
+    if (apart) {
+      const words = mergeWords(session, apart);
+      const asked = there.filter((s) => into === null || s.id === into);
+      if (!asked.some((s) => sessions.say(s.id, words, { who: "moonvane", label: "from the cloud" })))
+        throw new Error("The session it was brought home to isn't running. Start it again first.");
+    }
+    await cloudSessions.caughtUp(session.id, pushed.sha, apart === null);
+    // A read that was under way may have listed them from before.
+    void cloudWatch.look();
+    return null;
+  };
+  handle(CLOUD_GET, (arg, merge, into) => {
+    if (typeof merge !== "boolean" || (into !== null && typeof into !== "string"))
+      throw new Error("MoonVane got a cloud session's commits asked for in a way it can't read.");
+    const session = cloudSessions.get(idOf(arg));
+    // Pressed twice, it is told once.
+    const get = getting.get(session.id) ?? getSince(session, merge, into).finally(() => getting.delete(session.id));
+    getting.set(session.id, get);
+    return get;
+  });
+  handle(CLOUD_LEAVE, (arg) => {
+    const { id, pushed } = cloudSessions.get(idOf(arg));
+    if (!pushed) throw new Error("This cloud session has pushed nothing yet");
+    return cloudSessions.caughtUp(id, pushed.sha, false);
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
+    const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
-    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, openFolders);
+    if (cwd === undefined || goesOn === true) return null;
+    const end = await worktrees.remove(cwd, openFolders);
+    // One that waited in the queue, or never started, may not have had a worktree to miss.
+    return end !== null && "gone" in end && !hasRun ? null : end;
   });
 
   // --- Workspaces ---
@@ -818,10 +1012,34 @@ export function serveSessions<
   handle(WINDOW_CONTROL, (action) => controlWindow(parseWindowControl(action)));
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => settings.defaultMode(knownFolders.check(cwd, home)));
-  handle(CLAUDE_MODEL, () => {
+  const globalModelLabel = () => {
     const t = now();
     if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: t, label: readModelLabel() };
     return modelLabel.label;
+  };
+  handle(CLAUDE_MODEL, async (cwd) => {
+    if (cwd === undefined || cwd === null) return globalModelLabel();
+    const folder = knownFolders.check(cwd, home);
+    if (deps.readDefaultModel) return readModelLabel(folder);
+    let project: ProjectModelSettings | null;
+    try {
+      project = await readProjectModelSettings(folder);
+    } catch (err) {
+      log.warn(
+        `couldn't read project model settings in ${folder}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return globalModelLabel();
+    }
+    if (!project) return globalModelLabel();
+    const key = JSON.stringify(project);
+    const t = now();
+    const cached = folderModelLabels.get(folder);
+    if (!cached || cached.key !== key || t - cached.at > MODEL_LABEL_MS) {
+      const entry = { at: t, key, label: readModelLabel(folder, project) };
+      folderModelLabels.set(folder, entry);
+      return entry.label;
+    }
+    return cached.label;
   });
 
   // --- History ---
@@ -864,6 +1082,7 @@ export function serveSessions<
     return sessions.continueFrom(await folderAgain(past.cwd), past.sessionId);
   });
 
+  handle(HISTORY_KEPT, async () => worktrees.keptFor(await readHistory(), openFolders()));
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
   handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
@@ -881,6 +1100,10 @@ export function serveSessions<
   handle(REVIEW_CHANGED, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
     return reviews.changed(sessionId);
+  });
+  handle(REVIEW_NEWER, (sessionId) => {
+    if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
+    return reviews.newer(sessionId);
   });
   handle(REVIEW_DONE, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review it can't read.");
@@ -922,12 +1145,14 @@ export function serveSessions<
   handle(PLAN_DRAFT_CANCEL, () => drafts.cancel());
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
-  handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(PLAN_STOP, (id, action) => (action === undefined ? plans.stop(id) : plans.stop(id, action)));
+  handle(PLAN_CONTINUE, (id) => plans.continuePaused(id));
+  handle(PLAN_LEAVE_PAUSED, (id) => plans.leavePaused(id));
   handle(PLAN_UNQUEUED, (id, text) => plans.unqueued(id, text));
   handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
-  handle(HANDOFF_READ, (file) => plans.readHandoff(file));
+  handle(HANDOFF_READ, (file, live) => (live === true ? plans.readHandoff(file, true) : plans.readHandoff(file)));
   handle(HANDOFF_ASK, async (from, question) => {
     // It is asked in the folder it ran in, which no session keeps after that.
     const past = typeof from === "string" && SESSION_ID.test(from) ? await findPast(from) : null;
@@ -950,6 +1175,7 @@ export function serveSessions<
     currentSetupChecks,
     invalidateModelLabel: () => {
       modelLabel = null;
+      folderModelLabels.clear();
     },
   };
 }

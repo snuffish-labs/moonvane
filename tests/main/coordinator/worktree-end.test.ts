@@ -57,6 +57,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const child of running) {
     const gone = once(child, "exit");
     child.kill("SIGKILL");
@@ -73,6 +74,119 @@ async function run(cwd: string): Promise<ChildProcess> {
   await once(child.stdout, "data");
   return child;
 }
+
+describe("a worktree that was removed outside MoonVane", () => {
+  const folders = { checkout: undefined, folders: async () => [top, web] };
+
+  it("comes back from its branch, by the folder's name once git has forgotten it", async () => {
+    writeFileSync(join(web, ".worktreeinclude"), ".env\n");
+    writeFileSync(join(web, ".env"), "PORT=3000\n");
+    commit(tree, "dates.ts");
+    git(web, "worktree", "remove", "--force", tree);
+    expect(worktrees.isGone(tree)).toBe(true);
+    expect(await worktrees.lostFrom(tree, folders)).toMatchObject({
+      ...{ commits: 1, branch: { name: BRANCH, pushed: false }, worktreeOf: { checkout: web, folder: web } },
+    });
+    await worktrees.makeAgain(tree, folders);
+    expect(worktrees.isGone(tree)).toBe(false);
+    expect(worktreeRepository(root, tree)).toBe(web);
+    expect([git(tree, "branch", "--show-current"), git(tree, "status", "--porcelain")]).toEqual([BRANCH, ""]);
+    expect(readFileSync(join(tree, ".env"), "utf8")).toBe("PORT=3000\n");
+    expect(await worktrees.removedOf(tree)).toBeNull();
+  });
+
+  it("comes back on the branch it was on when only its folder was deleted", async () => {
+    git(tree, "checkout", "-qb", "fix/zones");
+    commit(tree, "zones.ts");
+    rmSync(tree, { recursive: true });
+    await worktrees.makeAgain(tree, folders);
+    expect(git(tree, "branch", "--show-current")).toBe("fix/zones");
+  });
+
+  it("can't without its branch or its repository, nor for a folder that is no worktree of MoonVane's", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    expect(await worktrees.lostFrom(tree, { checkout: undefined, folders: async () => [top] })).toBeNull();
+    git(web, "branch", "-D", BRANCH);
+    expect(await worktrees.lostFrom(tree, folders)).toBeNull();
+    await expect(worktrees.makeAgain(tree, folders)).rejects.toThrow("found no branch");
+    const plain = join(top, "code", "gone");
+    expect(worktrees.isGone(plain)).toBe(true);
+    expect(await worktrees.lostFrom(plain, folders)).toBeNull();
+    await worktrees.makeAgain(plain, folders);
+    expect(existsSync(plain)).toBe(false);
+  });
+
+  it("comes back from the checkout it was made from, which has its own files", async () => {
+    const second = join(top, "code", "shop-web-2");
+    git(web, "worktree", "add", "-q", second);
+    writeFileSync(join(second, ".worktreeinclude"), ".env\n");
+    writeFileSync(join(second, ".env"), "PORT=4000\n");
+    git(web, "worktree", "remove", "--force", tree);
+    const made = { checkout: second, folders: async () => [] };
+    expect(await worktrees.lostFrom(tree, made)).toMatchObject({ worktreeOf: { checkout: second } });
+    await worktrees.makeAgain(tree, made);
+    expect(readFileSync(join(tree, ".env"), "utf8")).toBe("PORT=4000\n");
+  });
+
+  it("stays as it is while only a folder in it is gone, with the work in the rest", async () => {
+    mkdirSync(join(tree, "api"));
+    commit(tree, "api/a.ts");
+    writeFileSync(join(tree, "notes.md"), "mine");
+    rmSync(join(tree, "api"), { recursive: true });
+    expect(worktrees.isGone(join(tree, "api"))).toBe(true);
+    expect(await worktrees.lostFrom(join(tree, "api"), folders)).toBeNull();
+    await expect(worktrees.makeAgain(join(tree, "api"), folders)).rejects.toThrow("found no branch");
+    expect(readFileSync(join(tree, "notes.md"), "utf8")).toBe("mine");
+  });
+
+  it("isn't made again over commits that are on no branch", async () => {
+    git(tree, "checkout", "-q", "--detach");
+    commit(tree, "dates.ts");
+    const head = git(tree, "rev-parse", "HEAD");
+    rmSync(tree, { recursive: true });
+    expect(await worktrees.lostFrom(tree, folders)).toBeNull();
+    await expect(worktrees.makeAgain(tree, folders)).rejects.toThrow("found no branch");
+    expect(git(web, "worktree", "list", "--porcelain")).toContain(head);
+  });
+
+  it("is made once when two of its sessions ask", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    await Promise.all([
+      worktrees.makeAgain(tree, folders).then(() => writeFileSync(join(tree, "new.md"), "mine")),
+      worktrees.makeAgain(tree, folders),
+    ]);
+    expect(readFileSync(join(tree, "new.md"), "utf8")).toBe("mine");
+    expect(readdirSync(dirname(tree)).filter((name) => name.includes(".left-"))).toEqual([]);
+  });
+
+  it("says why it couldn't come back, and can be tried again", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    const other = join(top, "code", "other");
+    git(web, "worktree", "add", "-q", other, BRANCH);
+    await expect(worktrees.makeAgain(tree, folders)).rejects.toThrow(
+      /^Its folder was removed outside MoonVane, and can't come back: .*other/s,
+    );
+    expect(worktrees.isGone(tree)).toBe(true);
+    git(web, "worktree", "remove", "--force", other);
+    await worktrees.makeAgain(tree, folders);
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
+  });
+
+  it("is there again once you put it back yourself, after it couldn't be made again and its branch went", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    const other = join(top, "code", "other");
+    git(web, "worktree", "add", "-q", other, BRANCH);
+    await expect(worktrees.makeAgain(tree, folders)).rejects.toThrow("can't come back");
+    git(web, "worktree", "remove", "--force", other);
+    git(web, "branch", "-D", BRANCH);
+    await worktrees.takeBack(tree);
+    expect(worktrees.isGone(tree)).toBe(true);
+    git(web, "worktree", "add", "-q", "-b", "fix/zones", tree);
+    await worktrees.takeBack(tree);
+    expect(worktrees.isGone(tree)).toBe(false);
+    expect(git(tree, "branch", "--show-current")).toBe("fix/zones");
+  });
+});
 
 describe("removing an archived session's worktree", () => {
   it("removes one with everything committed and pushed, and leaves its branch", async () => {
@@ -171,6 +285,31 @@ describe("removing an archived session's worktree", () => {
     running = [];
   }, 15_000);
 
+  it("names what would be lost before a program that still runs", async () => {
+    await run(tree);
+    writeFileSync(join(tree, "draft.ts"), "export {};");
+    expect(await archive()).toEqual({ stays: "1 file not committed" });
+  }, 15_000);
+
+  it("says when something else had removed it already, but not when MoonVane had", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    expect(await archive()).toEqual({ gone: true });
+    tree = await make("lanes/4212-tidy");
+    expect(await archive()).toEqual({ branch: "lanes/4212-tidy" });
+    expect(await archive()).toBeNull();
+    expect(await archive(join(top, "code", "gone"))).toBeNull();
+  });
+
+  it("says when something else removes it while git is asked", async () => {
+    const open = vi
+      .fn((): string[] => [])
+      .mockImplementationOnce(() => {
+        git(web, "worktree", "remove", "--force", tree);
+        return [];
+      });
+    expect(await worktrees.remove(tree, open)).toEqual({ gone: true });
+  });
+
   it.skipIf(!existsSync("/usr/bin/lsof") && !existsSync("/usr/sbin/lsof"))(
     "asks lsof what runs there where there is no /proc, as on a Mac",
     async () => {
@@ -190,6 +329,17 @@ describe("removing an archived session's worktree", () => {
     for (const folder of [web, yours, moved, dirname(tree), root, dirname(root), join(top, "gone")])
       expect(await archive(folder)).toBeNull();
     for (const folder of [web, yours, moved, tree]) expect(existsSync(folder)).toBe(true);
+  });
+
+  it("says that one is gone that something else deletes while git looks in it", async () => {
+    // A git that finds the folder gone, as when a clean-up script was first.
+    const bin = join(top, "bin");
+    mkdirSync(bin);
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nrm -rf '${tree}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    expect(await archive()).toEqual({ gone: true });
+    expect(existsSync(tree)).toBe(false);
   });
 
   it("says why when git won't, as for a worktree you locked, and has nothing to bring back then", async () => {
@@ -317,5 +467,30 @@ describe("bringing a worktree back", () => {
     expect(await worktrees.removedOf(src)).toBe(web);
     await worktrees.bringBack(src);
     expect(existsSync(join(src, "dates.ts"))).toBe(true);
+  });
+});
+
+describe("the worktrees that stayed, for History (SS12)", () => {
+  const past = (sessionId: string, cwd: string) => ({ sessionId, cwd, title: "", lastModified: 0, gitBranch: null });
+
+  it("says why each is still there, by the newest session that worked in it", async () => {
+    writeFileSync(join(tree, "notes.md"), "not committed");
+    const empty = await make("lanes/2-export");
+    expect(
+      await worktrees.keptFor([past("new", tree), past("old", tree), past("done", empty), past("own", web)], []),
+    ).toEqual({
+      new: "1 file not committed",
+      done: "nothing in it would be lost. Reopen the session and archive it to remove it",
+    });
+  });
+
+  it("names what still runs in one, and leaves out one that a session is in and one that is gone", async () => {
+    const child = await run(tree);
+    expect(await worktrees.keptFor([past("a", tree)], [])).toEqual({
+      a: expect.stringMatching(new RegExp(`\\(${child.pid}\\) still runs in it$`)),
+    });
+    expect(await worktrees.keptFor([past("a", tree)], [join(tree, "src")])).toEqual({});
+    git(web, "worktree", "remove", "--force", tree);
+    expect(await worktrees.keptFor([past("a", tree)], [])).toEqual({});
   });
 });

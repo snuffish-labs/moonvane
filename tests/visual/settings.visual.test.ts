@@ -100,4 +100,36 @@ describe.each([
     await page.screenshot({ path: resolve(shots, `settings-text-size-custom-${mode}.png`) });
     await page.close();
   });
+
+  it("renders Settings Appearance cleanly at 800×800 without horizontal overflow", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 800, height: 800 },
+      colorScheme,
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await showSettings(page, url, "Appearance");
+    const overflow = await page.evaluate(() => {
+      const main = document.querySelector(".kd-settings-main");
+      const nav = document.querySelector(".kd-settings-nav");
+      return {
+        navWidth: nav ? Math.round(nav.getBoundingClientRect().width) : 0,
+        mainOverflow: main ? main.scrollWidth > main.clientWidth : true,
+        docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    expect(overflow.navWidth).toBe(200);
+    expect(overflow.mainOverflow).toBe(false);
+    expect(overflow.docOverflow).toBe(false);
+    await page.screenshot({ path: resolve(shots, `settings-appearance-narrow-${mode}.png`) });
+    await page.getByRole("button", { name: "Sessions", exact: true }).click();
+    await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
+    const sessionsOverflow = await page.evaluate(() => {
+      const main = document.querySelector(".kd-settings-main");
+      return main ? main.scrollWidth > main.clientWidth : true;
+    });
+    expect(sessionsOverflow).toBe(false);
+    await page.screenshot({ path: resolve(shots, `settings-sessions-narrow-${mode}.png`) });
+    await page.close();
+  });
 });

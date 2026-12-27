@@ -20,12 +20,15 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -299,13 +302,16 @@ it("keeps every item on one row: nothing opens under it, and L and H are the boa
   expect(screen.queryByRole("button", { name: /here$/ })).toBeNull();
 });
 
-it("opens a task's page from the panel beside the list, and comes back to the sprint as it was with Esc", async () => {
+it("opens a task's page from the panel beside the list, and steps back through its parent item to the sprint", async () => {
   vi.stubGlobal("matchMedia", windowAt(1300));
   const { items, read } = await show(readOf(sprint()));
   items.read.mockImplementation(async ({ id }) => withTasks(id));
   const panel = screen.getByRole("complementary", { name: "#1" });
   fireEvent.click(await within(panel).findByRole("button", { name: /Alert rule/ }));
   expect(screen.queryByRole("heading", { name: "Payments" })).toBeNull();
+  expect(screen.getByRole("button", { name: /#1/ })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  expect(screen.getByRole("heading", { name: "Item 1" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Sprint 51/ })).toBeTruthy();
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 1" }));
@@ -1079,4 +1085,173 @@ it("has Claude suggest the tasks of an item that has none, with T or its button,
   await waitFor(() => expect(document.activeElement).toBe(row));
   fireEvent.click(screen.getByRole("button", { name: /^Tasks\s+for Item 4/ }));
   expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+});
+
+it("stops M on .kd-board-bare from opening Move in the ItemPanel beside the board", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const bare = item(9, 1, { category: "proposed", state: "New", tasks: [] });
+  const baseSprint = boardSprint();
+  const { items } = await show(readOf({ ...baseSprint, items: [...baseSprint.items, bare] }));
+  items.read.mockResolvedValue(details(1));
+  await press("b");
+  const readyCol = await screen.findByRole("region", { name: "Ready" });
+  const line = within(readyCol).getByRole("button", { name: /1 item without tasks/ });
+  line.focus();
+  fireEvent.keyDown(line, { key: "m" });
+  expect(screen.queryByRole("menu", { name: "Move to" })).toBeNull();
+});
+
+it("preserves the parent item in the back-stack when opening a task from Sprint's ItemPanel", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items } = await show(readOf(sprint()));
+  items.read.mockResolvedValue(
+    details(1, {
+      related: {
+        parent: null,
+        children: [
+          {
+            organization: "shop",
+            id: 50,
+            type: "Task",
+            title: "Sub task",
+            state: "Doing",
+            category: "inProgress",
+            assigned: null,
+          },
+        ],
+      },
+    }),
+  );
+  const panel = await screen.findByRole("complementary", { name: "#1" });
+  fireEvent.click(await within(panel).findByRole("button", { name: /Sub task/ }));
+  expect(await screen.findByRole("button", { name: /^#1/ })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  expect(await screen.findByRole("heading", { name: "Item 1" })).toBeTruthy();
+});
+
+it("opens a right-click context menu on Sprint rows with Open, Start with Claude, Move, and Copy link", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { items } = await show(readOf(sprint()));
+  items.read.mockResolvedValue(details(1));
+  items.states.mockResolvedValue([{ name: "Active", category: "inProgress" }]);
+  items.sprints.mockResolvedValue([]);
+  const row = screen.getByRole("button", { name: "Item 1" });
+  fireEvent.contextMenu(row);
+  const menu = await screen.findByRole("menu", { name: /#1/ });
+  expect(within(menu).getByRole("menuitem", { name: /Open/ })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: /Start with Claude/ })).toBeTruthy();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
+  expect(writeText).toHaveBeenCalledWith(ITEMS[0]?.url);
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
+  expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
+});
+
+it("places items without tasks in the column mapped to their state when column names differ from states", async () => {
+  const { boardOf } = await import("../../../src/renderer/devops/sprint/board-columns.js");
+  const columns = [
+    { name: "Ready", done: false, states: ["New"] },
+    { name: "Building", done: false, states: ["Active"] },
+    { name: "Code review", done: false, states: ["Ready for test"] },
+    { name: "Released", done: true, states: ["Closed"] },
+  ];
+  const base = ITEMS[1];
+  if (!base) throw new Error("expected fixture item");
+  const bare = (id: number, state: string, category: "proposed" | "inProgress" | "finished") => ({
+    ...base,
+    id,
+    title: `Story ${id}`,
+    state,
+    category,
+    column: null,
+    tasks: [],
+  });
+  const board = boardOf(
+    columns,
+    [bare(10, "Active", "inProgress"), bare(11, "Ready for test", "inProgress"), bare(12, "Closed", "finished")],
+    { mine: false, group: "item" },
+  );
+  expect(board.open.map((c) => [c.name, c.bare.map((i) => i.id)])).toEqual([
+    ["Ready", []],
+    ["Building", [10]],
+    ["Code review", [11]],
+  ]);
+  expect(board.done.map((c) => [c.name, c.bare.map((i) => i.id)])).toEqual([["Released", [12]]]);
+});
+
+describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
+  // jsdom is no Mac.
+  const chip = keyText(key, false);
+  const pressNew = (on: Element = document.body) => pressKey(key, on, { mac: false });
+  const foot = () => document.querySelector(".kd-work-foot")?.textContent;
+
+  it("opens the View menu", async () => {
+    bindKeys({ "devops.sprintView": key });
+    await show(readOf(sprint()));
+    expect(document.querySelector(".kd-sprint-look")?.textContent).toContain(chip);
+    expect(foot()).toContain(`${chip}group, filter`);
+    await press("v");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew());
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("goes between the list and the board", async () => {
+    bindKeys({ "devops.board": key });
+    const { look } = await show(readOf(boardSprint()));
+    expect(document.querySelector(".kd-sprint-mode")?.parentElement?.textContent).toContain(chip);
+    await press("b");
+    expect(look).not.toHaveBeenCalled();
+    await act(async () => pressNew());
+    expect(look).toHaveBeenLastCalledWith("shop/t1", expect.objectContaining({ mode: "board" }));
+  });
+
+  it("moves the board's picked item", async () => {
+    bindKeys({ "devops.move": key });
+    const { items } = await show(readOf(boardSprint()));
+    items.read.mockResolvedValue(details(11));
+    items.states.mockResolvedValue([]);
+    await press("b");
+    expect(foot()).toContain(`${chip}move`);
+    await press("m");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    await act(async () => pressNew(document.activeElement ?? document.body));
+    expect(screen.getByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("finds items to add to an empty sprint", async () => {
+    bindKeys({ "devops.find": key });
+    await show(readOf(sprint({ items: [] })));
+    expect(screen.getByRole("button", { name: /^Find items to add/ }).textContent).toBe(`Find items to add${chip}`);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(screen.queryByRole("textbox", { name: "Find by words or number" })).toBeNull();
+    pressNew();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Find by words or number" }));
+  });
+
+  it("has Claude suggest an item's tasks", async () => {
+    bindKeys({ "devops.tasks": key });
+    const waits = item(4, 0, { category: "proposed", state: "New", missing: "tasks" });
+    const { items } = await show(readOf(sprint({ items: [waits] })));
+    items.read.mockResolvedValue(details(4, { sprint: "shop\\Sprint 51" }));
+    items.split.mockReturnValue(new Promise(() => {}));
+    expect(row("Item 4").textContent).toContain(chip);
+    const button = screen.getByRole("button", { name: "Item 4" });
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "t" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => pressNew(button));
+    expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+  });
+
+  it("reads the sprint again", async () => {
+    bindKeys({ "devops.refresh": key });
+    const { read } = await show(new Error("Azure DevOps answered 503."));
+    expect(screen.getByRole("button", { name: /^Try again/ }).textContent).toBe(`Try again${chip}`);
+    fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+    expect(read).toHaveBeenCalledOnce();
+    await act(async () => pressNew());
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 });

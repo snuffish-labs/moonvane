@@ -12,7 +12,6 @@ import {
 } from "../../../src/renderer/window/messages.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { Window as Bare } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import "../../helpers/setup-ui-sdk.js";
 import { routeTo } from "../../helpers/routes.js";
@@ -63,12 +62,15 @@ function win(messages: readonly StatusMessage[] = said) {
       banner={null}
       onPick={vi.fn()}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
       onNotice={vi.fn()}
-      vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
+      vim={vimOf(DEFAULT_SETTINGS)}
       messages={messages}
     >
       <p>stage</p>
@@ -157,6 +159,7 @@ describe("the status bar's earlier messages", () => {
       startItem: vi.fn(),
       openPull: vi.fn(),
       session: null,
+      reviewable: false,
       sessionName: () => "",
       openCard: vi.fn(),
       go: vi.fn(),
@@ -167,8 +170,12 @@ describe("the status bar's earlier messages", () => {
       next: vi.fn(),
       review: vi.fn(),
       shortcuts: vi.fn(),
+      feedback: vi.fn(),
+      theme: vi.fn(),
       zoom: vi.fn(),
       settings: vi.fn(),
+      tour: vi.fn(),
+      vimKeys: true,
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());
     expect(list()).not.toBeNull();

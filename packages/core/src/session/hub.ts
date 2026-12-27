@@ -213,6 +213,9 @@ export class SessionHub {
   /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
   private keptStage: string | null = null;
   private pendingSurfaceRecords: Omit<SurfaceHistoryRecord, "sessionId">[] = [];
+  /** Queued user messages reported by each connected tab; cleared when a tab disconnects. */
+  private clientQueued = new Map<SessionClient<SessionServerMsg>, number>();
+  private lastQueued = 0;
   private clock: Clock;
 
   constructor(private opts: SessionHubOptions) {
@@ -232,6 +235,7 @@ export class SessionHub {
         onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
+      this.opts.context.cwd,
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,
@@ -290,6 +294,11 @@ export class SessionHub {
     return this.settings.current();
   }
 
+  /** The model a resumed conversation ran on last: Claude Code goes on with it. */
+  goesOnWith(model: string | null): void {
+    this.settings.goesOnWith(model);
+  }
+
   /** Resolves once Claude Code has answered every settings change asked for so far. */
   settingsSettled(): Promise<void> {
     return this.settings.settled();
@@ -306,6 +315,15 @@ export class SessionHub {
 
   disconnect(client: SessionClient<SessionServerMsg>): void {
     this.tabs.disconnect(client);
+    if (this.clientQueued.delete(client)) this.tellQueued();
+  }
+
+  private tellQueued(): void {
+    let total = this.unsaid.filter((m) => !m.by).length;
+    for (const n of this.clientQueued.values()) total += n;
+    if (total === this.lastQueued) return;
+    this.lastQueued = total;
+    this.opts.onHostMsg?.({ type: "queued", count: total });
   }
 
   private hello(): SessionServerMsg {
@@ -553,6 +571,8 @@ export class SessionHub {
     this.steered = [];
     this.openCalls.clear();
     this.doing.clear();
+    this.clientQueued.clear();
+    this.tellQueued();
     this.setBackgroundTasks([]);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
@@ -582,6 +602,9 @@ export class SessionHub {
     switch (msg.type) {
       case "send":
         this.handleSend(client, msg);
+        return true;
+      case "queued":
+        this.handleQueued(client, msg);
         return true;
       case "bash":
         this.handleBash(client, msg);
@@ -623,6 +646,13 @@ export class SessionHub {
     }
   }
 
+  private handleQueued(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    if (typeof msg.count !== "number" || !Number.isInteger(msg.count) || msg.count < 0) return;
+    if (msg.count === 0) this.clientQueued.delete(client);
+    else this.clientQueued.set(client, msg.count);
+    this.tellQueued();
+  }
+
   private handleSetting(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
     let settingsMsg: SettingsMsg | null = null;
     if (msg.type === "set-model" && (msg.model === null || typeof msg.model === "string")) {
@@ -659,27 +689,25 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send. So is one the
-    // window sent as its turn ended, when MoonVane was first and its turn now runs.
-    const now = msg.now === true || this.openTurns[0] === this.saidTurn;
-    if (now && this.busy && this.agent.steer) {
+    this.submitSent(checked.value, runId, images.value, msg.now === true);
+  }
+
+  /**
+   * Gives Claude a message the user sent, and tells main it went. It goes into a turn that runs, as Claude Code takes it
+   * there however it is sent: with a turn of its own, the rest of the running one would stand under it as over. The window
+   * holds one back until the turn ends (`now`: Send now), but in a turn's first seconds it hasn't heard of that yet.
+   */
+  private submitSent(text: string, runId: string | undefined, images: ImageInput[], now = false): void {
+    if ((now || this.openTurns.length > 0) && this.busy && this.agent?.steer) {
       const id = randomUUID();
       this.surfaces.broker.checkpoint(id);
       // While only a `! <cmd>` runs, Claude reads it at once.
       if (this.openTurns.length > 0) this.steered.push(id);
-      this.agent.steer(checked.value, images.value, id);
+      this.agent.steer(text, images, id);
       this.opts.onHostMsg?.({ type: "work" });
-      this.opts.onHostMsg?.({ type: "sent", text: checked.value });
-      this.transcript.addSteered(checked.value, images.value, id);
+      this.transcript.addSteered(text, images, id);
       this.broadcastSnapshot();
-      return;
-    }
-    this.submitSent(checked.value, runId, images.value);
-  }
-
-  /** Gives Claude a message the user sent, and tells main it went. */
-  private submitSent(text: string, runId: string | undefined, images: ImageInput[]): void {
-    this.submit(text, runId, images);
+    } else this.submit(text, runId, images);
     this.opts.onHostMsg?.({ type: "sent", text });
   }
 
@@ -722,6 +750,12 @@ export class SessionHub {
       this.bashRun.abort();
       return;
     }
+    this.stopTurn();
+  }
+
+  /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
+  private stopTurn(): void {
+    if (this.openTurns.length > 0) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
@@ -782,9 +816,11 @@ export class SessionHub {
   }
 
   /** Takes message `id` out of what waits. Claude has it otherwise, and is told `instead` as soon as nothing runs. */
-  unsay({ id, instead }: Omit<UnsayMsg, "type">): void {
+  unsay({ id, instead, stop }: Omit<UnsayMsg, "type">): void {
     const waits = this.unsaid.some((m) => m.id === id);
     if (!waits) {
+      // First, or it would end the turn on `instead` where the other one is over already.
+      if (stop) this.stopTurn();
       this.say(instead);
       return;
     }
@@ -811,6 +847,7 @@ export class SessionHub {
     if (next?.by) this.submit(next.text, undefined, [], next);
     else if (next) {
       this.submitSent(next.text, undefined, []);
+      this.tellQueued();
       this.opts.onHostMsg?.({ type: "wrote", id: next.id });
     }
   }
@@ -818,6 +855,7 @@ export class SessionHub {
   /** A message of the user's from a phone, which can't hold it until the turn ends as the window does. */
   write({ id, text }: Omit<WriteMsg, "type">): void {
     this.unsaid.push({ id, text });
+    this.tellQueued();
     this.sayNext();
   }
 

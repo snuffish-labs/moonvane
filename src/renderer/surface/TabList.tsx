@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
 import "./tabs.css";
 
 /** The app's tab list: the arrows, Home and End go between the tabs and show each, a click too. */
@@ -8,9 +9,11 @@ export function TabList<T extends string>(props: {
   /** None of `items` when no tab is shown. */
   shown: string;
   onShow: (item: T) => void;
+  variant?: "pills" | "underline";
+  kbd?: string;
   attrs?: Record<`data-${string}`, string | undefined>;
 }) {
-  const { label, items, shown, onShow, attrs } = props;
+  const { label, items, shown, onShow, variant, kbd, attrs } = props;
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
     const at = tabs.findIndex((tab) => tab === e.target);
@@ -23,7 +26,14 @@ export function TabList<T extends string>(props: {
     onShow(item);
   };
   return (
-    <div className="kd-surf-tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown} {...attrs}>
+    <div
+      className="kd-surf-tabs"
+      data-variant={variant === "underline" ? "underline" : undefined}
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      {...attrs}
+    >
       {items.map((item) => (
         <button
           key={item}
@@ -38,6 +48,7 @@ export function TabList<T extends string>(props: {
           {item}
         </button>
       ))}
+      {kbd && <Kbd keys={kbd} />}
     </div>
   );
 }

@@ -5,11 +5,13 @@ import {
   coordinatedMsgOf,
   feedMsgOf,
   hostMsgOf,
+  phaseDoneReplyMsgOf,
   poolHostMsgOf,
   poolMainMsgOf,
   proposedMsgOf,
   sayMsgOf,
   startedMsgOf,
+  trustedMsgOf,
   unsayMsgOf,
 } from "../src/protocol.js";
 
@@ -27,9 +29,35 @@ describe("protocol edge parsers", () => {
     const call = { name: "Bash", description: "Run the tests" };
     expect(hostMsgOf({ type: "doing", call })).toEqual({ type: "doing", call });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
+    expect(hostMsgOf({ type: "phase-done", ask: 3 })).toEqual({ type: "phase-done", ask: 3 });
+    expect(hostMsgOf({ type: "phase-done", ask: "3" })).toBeNull();
+    expect(phaseDoneReplyMsgOf({ type: "phase-done-reply", ask: 1, ok: true })).toEqual({
+      type: "phase-done-reply",
+      ask: 1,
+      ok: true,
+    });
+    const refused = {
+      type: "phase-done-reply",
+      ask: 2,
+      ok: false,
+      phase: 2,
+      name: "Checkout screens",
+      file: "docs/plan.md",
+      open: ["Cart", "Pay"],
+    };
+    expect(phaseDoneReplyMsgOf({ ...refused, extra: 1 })).toEqual(refused);
+    for (const bad of [
+      null,
+      { type: "phase-done-reply", ask: "1", ok: true },
+      { ...refused, open: [1] },
+      { ...refused, phase: "2" },
+    ]) {
+      expect(phaseDoneReplyMsgOf(bad)).toBeNull();
+    }
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
+    expect(hostMsgOf({ type: "interrupted" })).toEqual({ type: "interrupted" });
     const report = { type: "report", done: "The export", left: "", learned: "" };
     expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
     expect(hostMsgOf({ ...report, done: " " })).toBeNull();
@@ -173,6 +201,8 @@ describe("protocol edge parsers", () => {
     const session = { name: "#4211 Date filter", brief: "Fix it.", folder: "/shop-web", branch: "4211", owns: "a" };
     const ask = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [session] } };
     expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions: [{ ...session, extra: 1 }] } })).toEqual(ask);
+    const kept = { ...ask.call, sessions: [{ ...session, uncommitted: true }] };
+    expect(hostMsgOf({ ...ask, call: kept })).toEqual({ ...ask, call: kept });
     for (const sessions of [undefined, "all", [null], [session, { ...session, brief: 1 }]]) {
       expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions } })).toBeNull();
     }
@@ -313,5 +343,79 @@ describe("protocol edge parsers", () => {
     ]) {
       expect(poolHostMsgOf(bad)).toBeNull();
     }
+  });
+
+  it("parses queued HostMsg counts and rejects invalid counts", () => {
+    expect(hostMsgOf({ type: "queued", count: 0 })).toEqual({ type: "queued", count: 0 });
+    expect(hostMsgOf({ type: "queued", count: 3, extra: true })).toEqual({ type: "queued", count: 3 });
+    for (const bad of [
+      { type: "queued" },
+      { type: "queued", count: -1 },
+      { type: "queued", count: 1.5 },
+      { type: "queued", count: "2" },
+    ]) {
+      expect(hostMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses plan-scoped trust fields on trust, trusted, and spawn messages (PL7)", () => {
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1" })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: true })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+      remember: true,
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: false })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+      remember: false,
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: "yes" })).toBeNull();
+
+    expect(trustedMsgOf({ type: "trusted", folders: { "/a": "fp1" } })).toEqual({
+      type: "trusted",
+      folders: { "/a": "fp1" },
+    });
+    expect(trustedMsgOf({ type: "trusted", folders: {}, planFolders: { "/b": "fp2" } })).toEqual({
+      type: "trusted",
+      folders: {},
+      planFolders: { "/b": "fp2" },
+    });
+    for (const bad of [
+      { type: "trusted", folders: [] },
+      { type: "trusted", folders: {}, planFolders: null },
+      { type: "trusted", folders: {}, planFolders: [] },
+      { type: "trusted", folders: {}, planFolders: { "/b": 123 } },
+      { type: "trusted", folders: {}, planFolders: { "/b": null } },
+    ]) {
+      expect(trustedMsgOf(bad)).toBeNull();
+    }
+
+    expect(
+      poolMainMsgOf({
+        type: "spawn",
+        id: "3",
+        cwd: "/repo",
+        args: [],
+        trusted: "{}",
+        planTrusted: '{"/repo":"fp1"}',
+      }),
+    ).toEqual({
+      type: "spawn",
+      id: "3",
+      cwd: "/repo",
+      args: [],
+      trusted: "{}",
+      planTrusted: '{"/repo":"fp1"}',
+    });
+    expect(
+      poolMainMsgOf({ type: "spawn", id: "3", cwd: "/repo", args: [], trusted: "{}", planTrusted: 42 }),
+    ).toBeNull();
   });
 });

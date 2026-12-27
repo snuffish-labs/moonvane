@@ -61,15 +61,25 @@ function clashWords({ why }: LandingRow, onto: string | null, places: Places): s
   return by.length === 0 ? "would conflict here" : `would conflict with ${listed(by)}`;
 }
 
-/** What keeps it from being pushed as it is, the plainest first. */
+/** Its work is finished, also while only what isn't committed keeps it from being done. */
+const isThrough = (session: SessionSnapshot) => saysDone(session) || session.info.finished === true;
+
+/** The files you can commit from its row: all that aren't committed, while nothing works on them. 0 for none. */
+function toCommit({ branch, strayed }: LandingRow, { info, ring }: SessionSnapshot): number {
+  if (branch === null || strayed || ring === "working" || ring === "waiting") return 0;
+  return info.workLeft?.files ?? 0;
+}
+
+/** What keeps it from being pushed as it is, the plainest first, beside what its Commit button says. */
 function blocksOf(row: LandingRow, session: SessionSnapshot, landing: Landing, places: Places): RowBadge[] {
   const badges: RowBadge[] = [];
   if (session.status === "Stopped") badges.push({ tone: "danger", text: "stopped" });
-  else if (!saysDone(session)) badges.push({ tone: "warn", text: "not done" });
+  else if (!isThrough(session)) badges.push({ tone: "warn", text: "not done" });
   if (row.why?.is === "gone") return [...badges, { tone: "danger", text: "no worktree" }];
   if (row.why?.is === "unread" || session.info.workLeft === null)
     return [...badges, { tone: "warn", text: "couldn't be read" }];
-  if (saysDone(session) && !isCommitted(session.info)) badges.push({ tone: "warn", text: "not committed" });
+  if (isThrough(session) && !isCommitted(session.info) && toCommit(row, session) === 0)
+    badges.push({ tone: "warn", text: "not committed" });
   const clash = clashWords(row, landing.onto, places);
   if (clash) badges.push({ tone: "danger", text: clash });
   const left = leftOf(row, landing);
@@ -108,8 +118,14 @@ export type LandingLine = {
   now: SessionSnapshot;
   why: string;
   badges: RowBadge[];
-  /** Something keeps it, and so all of them, from being pushed; `done` when its session isn't. */
-  held: "done" | "other" | null;
+  /** The files its Commit button commits; 0 for no button. */
+  files: number;
+  /**
+   * Something keeps it from being pushed. `files`: only that its work isn't committed, or, with `base`, that it is
+   * built on such work, and the others can go without it. `done`: its session isn't, and that keeps them all, as
+   * `other` does.
+   */
+  held: "files" | "base" | "done" | "other" | null;
   /** The button pushes its branch. */
   toPush: boolean;
   /** The button opens its pull request. */
@@ -138,10 +154,25 @@ export function linesOf(landing: Landing, sessions: readonly SessionSnapshot[]):
   const places = placesIn(there.map(({ row }) => row));
   // Until main has the order without one that closed, what a row says of it no longer holds.
   const lasting = (row: LandingRow) => (namedIn(row.why).every((id) => here.has(id)) ? row : { ...row, why: null });
-  return there.map(({ row, own, session }) => ({
+  const lines = there.map(({ row, own, session }) => ({
     ...lineOf(lasting(row), session, landing, places),
     session: own,
   }));
+  return waitingOnBase(
+    lines,
+    there.map(({ row }) => row),
+    places,
+  );
+}
+
+/** The lines, where one whose branch holds work of a session that can't go yet waits for that, unless that work is pushed. */
+function waitingOnBase(lines: LandingLine[], rows: readonly LandingRow[], places: Places): LandingLine[] {
+  const left = new Set(lines.flatMap((l, i) => (l.held === "files" && !rows[i]?.pushed ? [l.session.info.id] : [])));
+  return lines.map((line, i) => {
+    const on = (rows[i]?.holds ?? []).filter((id) => left.has(id));
+    if (line.held !== null || on.length === 0 || !(line.toPush || line.toOpen)) return line;
+    return { ...line, held: "base", badges: [{ tone: "warn", text: `waits for ${places(on)}` }] };
+  });
 }
 
 function lineOf(
@@ -151,19 +182,44 @@ function lineOf(
   places: Places,
 ): Omit<LandingLine, "session"> {
   const blocks = blocksOf(row, session, landing, places);
-  const done = saysDone(session);
-  // One that isn't done has nothing to push only for now.
-  const left = leftOf(row.why?.is === "nothing" && !done ? { ...row, why: null } : row, landing);
-  const held = blocks.length > 0 || row.why === null ? "other" : null;
+  const done = isThrough(session);
+  const files = toCommit(row, session);
+  const left = leftOf(row.why?.is === "nothing" && (!done || files > 0) ? { ...row, why: null } : row, landing);
+  const why = row.why?.is === "nothing" && files > 0 ? null : whyWords(row, places);
+  const clear = files > 0 ? "files" : null;
+  const held = blocks.length > 0 || row.why === null ? "other" : clear;
   return {
     now: session,
-    why: [done ? null : taskOf(session.info), whyWords(row, places)].filter(Boolean).join(" · "),
-    badges: badgesOf(row, blocks, landing),
+    why: [done ? null : taskOf(session.info), files > 0 && `${counted(files, "file")} not committed`, why]
+      .filter(Boolean)
+      .join(" · "),
+    badges: files > 0 ? blocks : badgesOf(row, blocks, landing),
+    files,
     held: done ? held : "done",
     ...{ toPush: left.push, toOpen: left.open },
     ...{ pushedAt: row.pushed?.at ?? null, openedAt: row.pull?.at ?? null },
     failed: row.failed,
   };
+}
+
+/** The sessions a push leaves out, and how many it sends; null while something keeps all of them. */
+export function readyIn(lines: readonly LandingLine[]): { leaves: string[]; ready: number } | null {
+  if (lines.some((l) => l.held === "done" || l.held === "other")) return null;
+  const leaves = lines.flatMap((l) => (l.held === null ? [] : [l.session.info.id]));
+  return { leaves, ready: lines.filter((l) => l.held === null && (l.toPush || l.toOpen)).length };
+}
+
+/** Whose work isn't committed, and what you can do about it; null when all of it is, or something else is in the way. */
+function uncommittedWords(lines: readonly LandingLine[]): string | null {
+  const now = readyIn(lines);
+  const n = lines.filter((l) => l.files > 0).length;
+  if (!now || n === 0) return null;
+  const all = lines.length === 1 ? "It has" : n === lines.length ? `All ${n} have` : null;
+  const has = all ?? `${n} of ${lines.length} ${n === 1 ? "has" : "have"}`;
+  if (now.ready === 0) return `${has} work that isn't committed. Commit it here to push it.`;
+  const opens = lines.filter((l) => l.held === null && l.toOpen).length;
+  const ready = `the ${now.ready} that ${now.ready === 1 ? "is" : "are"} ready`;
+  return `${has} work that isn't committed. Commit it here, or push ${ready}${opens > 0 ? `, which opens ${pullRequests(opens)}` : ""}.`;
 }
 
 const branches = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
@@ -189,6 +245,8 @@ export function pushWords({ to, pushing, problem }: Landing, lines: readonly Lan
   if (pushing !== undefined) return "Pushing in this order.";
   if (problem !== undefined) return "Nothing can be pushed until git can tell the order.";
   if (to === null) return "There is nowhere to push to: the repository has no remote named origin.";
+  const uncommitted = uncommittedWords(lines);
+  if (uncommitted) return uncommitted;
   const toPush = lines.filter((l) => l.toPush).length;
   const toOpen = lines.filter((l) => l.toOpen).length;
   const left = lines.filter((l) => l.toPush || l.toOpen).length;

@@ -18,15 +18,17 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { actOf, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
 import { clicks } from "../../list/clicks.js";
+import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
+import { TypeIcon } from "../../parts/TypeIcon.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
-import { isOurs } from "../ours.js";
+import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
-import { TypeIcon } from "../TypeIcon.js";
 import { ageSince, agoSince } from "../when.js";
 import { Earlier, foldedCount } from "./Earlier.js";
 import { dayOf, groupThreads, itemOf, standing, threadLead, waitsForYou } from "./words.js";
@@ -109,6 +111,7 @@ function Waiting(props: {
   onNotNow: (() => void) | null;
 }) {
   const { thread, comment, now, onNotNow } = props;
+  const chips = useKeys();
   return (
     <li className="kd-thread-waits">
       <p className="kd-item-said-head">
@@ -121,7 +124,7 @@ function Waiting(props: {
       </p>
       <RichText text={comment.text} />
       {onNotNow && (
-        <Button variant="secondary" kbd="X" onClick={onNotNow}>
+        <Button variant="secondary" kbd={chips("devops.notNow")} onClick={onNotNow}>
           Not now
         </Button>
       )}
@@ -194,6 +197,7 @@ function Picked(props: {
   gone: boolean;
 }) {
   const { thread, now, onSetAside, onRest, said, items, gone } = props;
+  const chips = useKeys();
   const { toStart, onScroll } = useEnd(said, thread.comments);
   // Its people, whom a reply can name, and whether you may write to it.
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
@@ -209,18 +213,9 @@ function Picked(props: {
     // What you asked for starts at the top.
     if (!open) toStart();
   };
+  const onMouseDown = useRestFocus(onRest);
   return (
-    // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
-    <section
-      className="kd-thread"
-      aria-label={thread.title}
-      onMouseDown={(e) => {
-        // The field keeps its focus, and so does the sheet, which is drawn outside this section.
-        const { target, currentTarget } = e;
-        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(".kd-write")) return;
-        window.addEventListener("mouseup", onRest, { once: true });
-      }}
-    >
+    <section className="kd-thread" aria-label={thread.title} onMouseDown={onMouseDown}>
       <header className="kd-thread-head">
         <div>
           <TypeIcon type={thread.type} />
@@ -229,7 +224,7 @@ function Picked(props: {
             {item && ` · ${item.state}`}
           </span>
           {thread.mention === "aside" && (
-            <Button variant="quiet" kbd="X" onClick={onSetAside}>
+            <Button variant="quiet" kbd={chips("devops.notNow")} onClick={onSetAside}>
               Put back
             </Button>
           )}
@@ -298,8 +293,8 @@ function Picked(props: {
 
 const PAGES: Record<string, number> = { PageDown: 0.8, PageUp: -0.8 };
 
-/** N, X, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
-function useKeys(
+/** The next that waits, Not now, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
+function useThreadKeys(
   root: RefObject<HTMLElement | null>,
   said: RefObject<HTMLElement | null>,
   at: number,
@@ -308,20 +303,22 @@ function useKeys(
 ) {
   // On the window: the focus can be in the discussion, which scrolls.
   useEffect(() => {
-    const keys: Record<string, (() => void) | null> = {
+    const acts = {
       // The ones that wait for you are the first rows.
-      n: () => {
+      "devops.nextDiscussion": () => {
         if (waiting > 0) root.current?.querySelectorAll<HTMLElement>(".kd-thread-title")[(at + 1) % waiting]?.focus();
       },
-      x: onSetAside,
+      "devops.notNow": onSetAside,
     };
     const onKey = (e: KeyboardEvent) => {
-      const page = PAGES[e.key];
-      const act = page ? () => said.current?.scrollBy({ top: page * said.current.clientHeight }) : keys[e.key];
-      if (!act || !isOurs(e, root.current)) return;
+      const page = isOurs(e, root.current) && PAGES[e.key];
+      const act = page
+        ? () => said.current?.scrollBy({ top: page * said.current.clientHeight })
+        : pressedIn(e, root.current) && actOf(e, acts);
+      if (!act) return;
       e.preventDefault();
-      // The next one takes the place of the one set aside, so X held down would set them all aside.
-      if (e.repeat && e.key === "x") return;
+      // The next one takes the place of the one set aside, so its key held down would set them all aside.
+      if (e.repeat && act === onSetAside) return;
       act();
     };
     window.addEventListener("keydown", onKey);
@@ -409,7 +406,7 @@ export function Threads(
     if (at >= 0 && next) onPick(threadKey(next));
     onSetAside(shown, at >= 0);
   };
-  useKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
+  useThreadKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
   const rowOf = (d: Discussion) => (
     <Row
       key={threadKey(d)}

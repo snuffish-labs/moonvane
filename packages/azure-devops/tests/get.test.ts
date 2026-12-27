@@ -112,7 +112,7 @@ describe("Azure DevOps HTTP helpers", () => {
       if (skip === "0") {
         return json({
           changeEntries: [
-            { changeType: "add", item: { path: "/src/a.ts", objectId: "111" } },
+            { changeType: "add", changeTrackingId: 7, item: { path: "/src/a.ts", objectId: "111" } },
             { changeType: "edit", item: { gitObjectType: "tree", path: "/src" } },
             { changeType: "edit", item: { isFolder: true, path: "/docs" } },
             { changeType: "edit", item: { gitObjectType: "commit", path: "/sub" } },
@@ -136,14 +136,42 @@ describe("Azure DevOps HTTP helpers", () => {
     const changes = await iterationChanges(REF, 3, 1, "Bearer t", fetcher);
     expect(skips).toEqual(["0", "4"]);
     expect(changes).toEqual([
-      { path: "/src/a.ts", originalPath: "/src/a.ts", changeType: "add", objectId: "111", originalObjectId: null },
+      {
+        path: "/src/a.ts",
+        originalPath: "/src/a.ts",
+        changeType: "add",
+        objectId: "111",
+        originalObjectId: null,
+        trackingId: 7,
+      },
       {
         path: "/src/b.ts",
         originalPath: "/src/old.ts",
         changeType: "rename",
         objectId: "222",
         originalObjectId: "111",
+        trackingId: null,
       },
+    ]);
+  });
+
+  it("keeps a deleted file, which has only its original path, and one entry for a renamed one", async () => {
+    const fetcher = (async () =>
+      json({
+        changeEntries: [
+          { changeType: "delete", originalPath: "/src/old.ts", item: { path: null, originalObjectId: "111" } },
+          { changeType: "delete, sourceRename", originalPath: "/a.ts", item: { path: null, originalObjectId: "222" } },
+          {
+            changeType: "rename",
+            originalPath: "/a.ts",
+            item: { path: "/b.ts", objectId: "222", originalObjectId: "222" },
+          },
+        ],
+      })) as typeof fetch;
+    const changes = await iterationChanges(REF, 1, 0, "Bearer t", fetcher);
+    expect(changes.map((c) => [c.changeType, c.path, c.originalPath, c.originalObjectId])).toEqual([
+      ["delete", "/src/old.ts", "/src/old.ts", "111"],
+      ["rename", "/b.ts", "/a.ts", "222"],
     ]);
   });
 

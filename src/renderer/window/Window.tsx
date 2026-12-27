@@ -1,8 +1,19 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type CSSProperties, type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { WindowControlAction } from "../../shared/ipc.js";
-import type { VimKeys } from "../../shared/key-map.js";
-import type { VimSettings } from "../../shared/settings.js";
+import type { VimSettings, Zoom } from "../../shared/settings.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
@@ -10,40 +21,45 @@ import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { layerOpen } from "../../ui/sheet-open.js";
+import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
+import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import {
-  keyLabel,
-  type LeaderGroup,
-  leaderGroups,
-  modKey,
-  opensShortcuts,
-  paneGroups,
-  startsHere,
-  typing,
-  windowKey,
-} from "../keys.js";
+import { modKey, pressed, windowKey } from "../keys.js";
+import { lazyView } from "../lazy-view.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
-import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { partOfSettings } from "../settings/place.js";
+import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
-import { LeaderPanel, useLeader } from "./leader.js";
+import { useLeader } from "./leader.js";
+import { MoreMenu } from "./MoreMenu.js";
 import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import { useRailWords } from "./rail-words.js";
-import { type Go, overOf, type Route, rowOf, type SessionAt, sessionOf, type View } from "./route.js";
+import {
+  backFrom,
+  type Go,
+  isCover,
+  overOf,
+  type Route,
+  rowOf,
+  type SessionAt,
+  sessionOf,
+  type View,
+} from "./route.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
 import { stageOf, waitsAloud } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
+
+const LeaderPanel = lazyView(async () => (await import("./LeaderPanel.js")).LeaderPanel);
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -68,6 +84,8 @@ export interface SessionEntry {
   since?: Since & { at: number };
   /** The sessions its work would conflict with if merged now; absent for none. */
   clashes?: readonly Clash[];
+  /** What happens to its folder's branch, a line each. */
+  branch?: readonly string[];
   /** How its work was checked, on a row that says Done. */
   checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */
@@ -90,6 +108,8 @@ export interface SessionEntry {
   own?: true;
   /** A cloud session (decision 1546): claude.ai runs it, so it is in no pane and has only its row to remove. */
   cloud?: true;
+  /** A cloud session with work to bring home: it pushed, and that wasn't merged. */
+  bringsHome?: true;
   /** What a cloud session that is done pushed, for a line under its status. */
   pushed?: Ahead;
   /** When a cloud session was brought home, for a line under that. */
@@ -132,6 +152,8 @@ export interface WorkspaceEntry {
   focus: SessionEntry;
   /** Its place among the pinned ones, lowest first; absent while it isn't pinned. */
   pinned?: number;
+  /** The row of the cloud session it goes on from, which it stands right under, and what it is called there. */
+  under?: { row: string; name: string };
 }
 
 interface WindowProps {
@@ -162,7 +184,7 @@ interface WindowProps {
   zen: boolean | null;
   /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
   route: Route;
-  /** What Settings goes back to; the same as `route` in every other view. */
+  /** What Settings and the Tour go back to; the same as `route` in every other view. */
   behind: Route;
   go: Go;
   /** Shows a session: a click on its row, ⌘1–9 or its name on the command line. */
@@ -179,12 +201,18 @@ interface WindowProps {
   onPalette: () => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
+  /** Zooms every window, as ⌘+ and ⌘− do (:zoom-in, :zoom-out, :zoom-reset). */
+  onZoom: (zoom: Zoom) => void;
   /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
   onWindowControl?: (action: WindowControlAction) => void;
   /** ⌘, and Space ,: Settings. */
   onSettings: () => void;
+  /** The sidebar's Tour and :tour. F1 is the application menu's. */
+  onTour: () => void;
+  /** The feature the Tour shows, by its name; empty until its list has loaded. */
+  tourCrumb: string;
   /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
-  vim: VimKeys;
+  vim: VimSettings;
   /** Space f: Send feedback, as ⇧⌘F does. */
   onFeedback: () => void;
   /** ⌘R: rename the selected session. */
@@ -197,6 +225,8 @@ interface WindowProps {
   onHandOff: () => void;
   /** A pane key: Space w and a key, or v, s or t on a sidebar row (plan M8 WS5). */
   onPanes: (intent: PaneIntent) => void;
+  /** Opens the draft pull request sheet when the shown session has a pushed Azure DevOps branch with no PR yet. */
+  onOpenPull?: (() => void) | undefined;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** Says something of the window's own at the status bar, as `notice`. */
@@ -219,9 +249,27 @@ interface WindowProps {
   children: ReactNode;
 }
 
-/** Whether a key went to a sheet or popover, which covers the session the window's keys act on. */
+/** Whether a key went to a sheet or popover, or any dialog is open over the window. */
 const inDialog = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="dialog"]') !== null;
+const underDialog = (target: EventTarget | null) => inDialog(target) || sheetOpen();
+// The palette's key still opens it once focus has left an open sheet; other shortcuts wait for it to close.
+const skipsKey = (e: KeyboardEvent, mac: boolean) =>
+  inDialog(e.target) || (sheetOpen() && !isKey(e, "window.palette", mac));
+const onMainTab = (main: HTMLElement | null) => {
+  const active = document.activeElement;
+  return active instanceof Element && main?.contains(active) === true && active.closest('[role="tab"]') !== null;
+};
+/** Keeps focus on the tablist when switching Coordinator tabs by click or arrow keys. */
+function useRouteFocus(main: RefObject<HTMLElement | null>, viewKey: string, tabKey: string): void {
+  const at = useRef({ viewKey, tabKey, n: 0 });
+  if (at.current.viewKey !== viewKey) {
+    at.current = { viewKey, tabKey, n: at.current.n + 1 };
+  } else if (at.current.tabKey !== tabKey) {
+    at.current = { viewKey, tabKey, n: onMainTab(main.current) ? at.current.n : at.current.n + 1 };
+  }
+  useViewFocus(main, String(at.current.n));
+}
 
 type Over = SessionAt["over"];
 
@@ -242,109 +290,165 @@ type KeyProps = OnShown &
     | "onArchive"
     | "onHandOff"
     | "onPanes"
+    | "onSettings"
+    | "onTour"
+    | "onFeedback"
+    | "onShortcuts"
   > & {
     /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
     pull: boolean;
     /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
     coordinator: boolean;
+    /** The selected session waits to start, so Mark done doesn't act on it. */
+    queued: boolean;
+    /** Removes the shown cloud session row on ⌘⌫; null outside a cloud view. */
+    onRemoveCloud: (() => void) | null;
     /** ⇧⌘B: the sidebar's rail, or its full width. */
     onSidebar: () => void;
   };
 
-/** Keys that must not act on repeat, while typing, or while a layer covers the window. */
-const blockedKey = (key: string, e: KeyboardEvent) =>
-  (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target))) ||
-  (key === "⇧s" && (e.repeat || inDialog(e.target) || layerOpen()));
+/** The shortcuts that act on the selected session. */
+const SESSION_KEYS = [
+  "session.review",
+  "session.maximize",
+  "session.rename",
+  "session.done",
+  "session.archive",
+  "session.handoff",
+] as const satisfies readonly ShortcutId[];
+type SessionKey = (typeof SESSION_KEYS)[number];
 
-/** The keys that act on the selected session: ⇧⌘R the Review tab, ⇧⌘S maximize, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
-function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
-  if (p.session === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
-  if (key === "⇧s" && p.over === null) return () => p.onPanes({ maximize: "beside" });
-  if (p.coordinator && (key === "⇧r" || key === "⇧h")) return undefined;
-  // There it asks for re-review.
-  if (key === "⇧r" && p.over !== "pull") return () => p.onOver(p.over ? null : "review");
-  return { r: p.onRename, d: p.onMarkDone, backspace: p.onArchive, "⇧h": p.onHandOff }[key];
+const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
+  (p.pull && id !== "session.done" && id !== "session.archive") ||
+  (p.coordinator && (id === "session.review" || id === "session.handoff")) ||
+  (p.queued && id === "session.done") ||
+  (p.over !== null && id === "session.maximize");
+
+/** What one of them does; undefined when it can't act on what is selected. */
+function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
+  if (p.session === null) return id === "session.archive" && p.onRemoveCloud ? p.onRemoveCloud : undefined;
+  if (blockedSessionKey(id, p)) return undefined;
+  // There the key asks for re-review.
+  if (id === "session.review") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
+  const acts = {
+    "session.maximize": () => p.onPanes({ maximize: "beside" }),
+    "session.rename": p.onRename,
+    "session.done": p.onMarkDone,
+    "session.archive": p.onArchive,
+    "session.handoff": p.onHandOff,
+  };
+  return acts[id];
 }
 
-/**
- * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⇧⌘D DevOps, ⌘Y History, ⌘J the next card, ⌘N a new
- * session in the sheet, ⇧⌘N home's composer, ⇧⌘B the sidebar's rail, ⌘1–9 a session.
- */
-function keyAction(key: string, p: KeyProps): (() => void) | undefined {
-  if (key === "0") return () => p.go({ view: "needs-you" });
-  if (key === "⇧p") return () => p.go({ view: "pulls" });
-  if (key === "⇧d") return () => p.go({ view: "devops" });
-  if (key === "y") return () => p.go({ view: "history" });
-  if (key === "j") return p.onNext;
-  if (key === "n" || key === "⇧n") return p.onNew;
-  if (key === "k") return p.onPalette;
-  if (key === "⇧b") return p.onSidebar;
-  const row = /^[1-9]$/.test(key) ? p.rows[Number(key) - 1] : undefined;
-  return row ? () => p.onPick(row.focus.id) : sessionKey(key, p);
+/** What each of the window's own shortcuts does. */
+const WINDOW_ACTS = {
+  "window.palette": (p) => p.onPalette(),
+  "window.needsYou": (p) => p.go({ view: "needs-you" }),
+  "window.nextCard": (p) => p.onNext(),
+  "window.newSession": (p) => p.onNew(),
+  "window.home": (p) => p.onNew(),
+  "window.pulls": (p) => p.go({ view: "pulls" }),
+  "window.devops": (p) => p.go({ view: "devops" }),
+  "window.history": (p) => p.go({ view: "history" }),
+  "window.sidebar": (p) => p.onSidebar(),
+  "window.settings": (p) => p.onSettings(),
+  "window.tour": (p) => p.onTour(),
+  "window.feedback": (p) => p.onFeedback(),
+  "window.shortcuts": (p) => p.onShortcuts(),
+} satisfies Partial<Record<ShortcutId, (p: KeyProps) => void>>;
+type WindowKey = keyof typeof WINDOW_ACTS;
+const WINDOW_KEYS = Object.keys(WINDOW_ACTS) as WindowKey[];
+
+/** The application menu has these too. */
+const IN_MENU: readonly WindowKey[] = ["window.settings", "window.tour", "window.feedback"];
+
+const windowShortcut = (e: KeyboardEvent, mac: boolean): WindowKey | undefined =>
+  WINDOW_KEYS.find((id) => (IN_MENU.includes(id) ? isMenuKey(e, id, mac) : isKey(e, id, mac)));
+
+/** What ⌘1–9 does, by its digit: shows that row of the sidebar. */
+function workspaceAct(digit: string | null, p: KeyProps): (() => void) | undefined {
+  const row = digit && /^[1-9]$/.test(digit) ? p.rows[Number(digit) - 1] : undefined;
+  return row && (() => p.onPick(row.focus.id));
 }
 
-/** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
-const LEADER_AS: Record<string, string> = {
-  n: "0",
-  j: "j",
-  p: "⇧p",
-  d: "⇧d",
-  y: "y",
-  o: "⇧n",
-  s: "n",
-  r: "⇧r",
-  b: "⇧b",
-};
+/** What a press does in the window. */
+function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | undefined {
+  const id = windowShortcut(e, mac);
+  if (id) return () => WINDOW_ACTS[id](p);
+  const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
+  if (!own) return workspaceAct(windowKey(e, mac), p);
+  // Held down, it would go on to archive the session shown next, or maximize and restore in turn.
+  if (e.repeat && (own === "session.archive" || own === "session.maximize")) return undefined;
+  // An open menu or list keeps its place over what it was opened from.
+  if (own === "session.maximize" && layerOpen()) return undefined;
+  return sessionAct(own, p);
+}
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts" | "zen"> & {
+  Pick<WindowProps, "mac" | "onTheme" | "onZoom" | "onPanes" | "zen"> & {
     onCommandLine: () => void;
     onMessages: () => void;
   };
 
-/** What the key after Space does (board *Space leader*); undefined for a key the panel doesn't list. */
-function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
-  const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
-  if (as) return keyAction(as, p);
-  if (key === "a" && p.session !== null && !p.pull && !p.coordinator)
-    return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
-  if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
-  if (key === "m" && main)
-    return () => {
-      uncoverChat();
-      focusMessageBox(main);
-    };
-  if ((key === "h" || key === "l") && main) return () => focusPane(main, key === "h" ? -1 : 1);
-  const rest: Record<string, (() => void) | undefined> = {
-    t: p.onTheme,
-    ",": p.onSettings,
-    f: p.onFeedback,
-    "?": p.onShortcuts,
-    ":": p.onCommandLine,
-    e: p.onMessages,
-  };
-  return rest[key];
+/** What each key after Space does (board *Space leader*); nothing for one that has nothing to act on. */
+const SPACE_ACTS = {
+  "space.needsYou": WINDOW_ACTS["window.needsYou"],
+  "space.nextCard": WINDOW_ACTS["window.nextCard"],
+  "space.pulls": WINDOW_ACTS["window.pulls"],
+  "space.devops": WINDOW_ACTS["window.devops"],
+  "space.history": WINDOW_ACTS["window.history"],
+  "space.home": WINDOW_ACTS["window.home"],
+  "space.newSession": WINDOW_ACTS["window.newSession"],
+  "space.review": (p) => sessionAct("session.review", p)?.(),
+  "space.subagents": (p) => {
+    if (p.session !== null && !p.pull && !p.coordinator) window.dispatchEvent(new Event(OPEN_SUBAGENTS));
+  },
+  "space.message": (_, main) => {
+    uncoverChat();
+    focusMessageBox(main);
+  },
+  "space.paneLeft": (_, main) => focusPane(main, -1),
+  "space.paneRight": (_, main) => focusPane(main, 1),
+  "space.zen": (p) => {
+    if (p.zen !== null) window.dispatchEvent(new Event(TOGGLE_ZEN));
+  },
+  "space.sidebar": WINDOW_ACTS["window.sidebar"],
+  "space.theme": (p) => p.onTheme(),
+  "space.settings": WINDOW_ACTS["window.settings"],
+  "space.command": (p) => p.onCommandLine(),
+  "space.earlier": (p) => p.onMessages(),
+  "space.feedback": WINDOW_ACTS["window.feedback"],
+  "space.shortcuts": WINDOW_ACTS["window.shortcuts"],
+} satisfies Partial<Record<ShortcutId, (p: LeaderProps, main: HTMLElement) => void>>;
+const SPACE_KEYS = Object.keys(SPACE_ACTS) as (keyof typeof SPACE_ACTS)[];
+
+/** The shortcut that a key after Space is, also with ⇧ or ⌘ still down when no other key after Space is that. */
+const spaceShortcut = (e: KeyboardEvent, mac: boolean) =>
+  SPACE_KEYS.find((id) => isKey(e, id, mac)) ?? SPACE_KEYS.find((id) => boundKeys()[id] === e.key.toUpperCase());
+
+/** What the first key after Space does; true for w, which leads on to the pane keys of `shown`. */
+function firstAfterLeader(e: KeyboardEvent, p: LeaderProps, shown: string | null, main: HTMLElement | null): boolean {
+  const id = spaceShortcut(e, p.mac);
+  if (id && main) SPACE_ACTS[id](p, main);
+  else workspaceAct(e.key, p)?.();
+  return !id && pressed(e, "w") && shown !== null;
 }
 
 /**
- * The keys typed after Space: Space w and Space w m lead on to the pane keys (true), for `shown`, the session they act
- * on; any other key acts, if it is one, and closes the panel. Shift picks H over h after Space w; right after Space a
- * capital is the same as its small letter.
+ * A key typed after Space and the keys `typed` since: Space w and Space w m lead on to the pane keys (true), for
+ * `shown`, the session they act on; any other key acts, if it is one, and closes the panel. Shift picks H over h after
+ * Space w.
  */
 function afterLeader(
   typed: string,
+  key: string,
   p: LeaderProps,
-  shown: string | null,
+  shown: string,
   onPanes: (intent: PaneIntent) => void,
-  main: HTMLElement | null,
 ): boolean {
-  const keys = typed.charAt(0).toLowerCase() + typed.slice(1);
-  if (!keys.startsWith("w") || shown === null) {
-    leaderAction(keys, p, main)?.();
-    return false;
-  }
-  if (keys === "w" || keys === "wm") return true;
-  const intent = paneKeys(keys.slice(1), p.rows, shown);
+  const keys = typed.slice(1) + key;
+  if (keys === "m") return true;
+  const intent = paneKeys(keys, p.rows, shown);
   if (intent) onPanes(intent);
   return false;
 }
@@ -360,42 +464,53 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   const shown = all.find((s) => s.id === rowOf(route));
   const pull = shown?.pull === true;
   const coordinator = shown?.coordinator === true || shown?.queued === true;
+  const queued = shown?.queued === true;
   const ordinary = sessionOf(route) !== null && !pull;
-  return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
+  const messageReady = route.view === "home" || (ordinary && !queued);
+  return {
+    sessions,
+    all,
+    shown,
+    pull,
+    coordinator,
+    queued,
+    ordinary,
+    reviewable: ordinary && !coordinator,
+    messageReady,
+  };
 }
 
-/** What Settings' Esc goes back to: the session by its name, or the view. */
+/** The views in the sidebar's place, by name. */
+const COVERS = { settings: "Settings", tour: "Tour" };
+
+/** What has the sidebar's place, as a sentence names it; false while it is the sidebar's own. */
+const inItsPlace = (view: View) => (view === "tour" ? "the Tour" : view === "settings" && "Settings");
+
+/** The part of Settings or the Tour that shows, for the title bar. */
+const partShown = ({ route, tourCrumb }: WindowProps) =>
+  route.view === "tour" ? tourCrumb : partOfSettings(route.settings);
+
+/** What Esc in Settings and the Tour goes back to: the session by its name, or the view. */
 function nameOfBack(p: WindowProps, all: readonly SessionEntry[]): string {
   const { behind } = p;
+  const { view } = backFrom(p.route);
+  if (isCover(view)) return COVERS[view];
   const session = all.find((s) => s.id === rowOf(behind));
   return session?.name ?? ownView(behind.view, p.pullsCrumb, p.workCrumb) ?? "New session";
 }
 
-/** The status bar's words for a view that says its own: Settings, the item home starts from, your work, the inbox, or the open review. */
+/** The status bar's words for a view that says its own: Settings, the Tour, the item home starts from, your work, the inbox, or the open review. */
 const viewWordsOf = (p: WindowProps, shown: SessionEntry | undefined, all: readonly SessionEntry[]) => {
   const { view } = p.route;
-  if (view === "settings") return `Esc goes back to ${nameOfBack(p, all)}`;
+  if (isCover(view)) return `Esc goes back to ${nameOfBack(p, all)}`;
   if (view === "home") return p.homeStatus ?? null;
   if (view === "devops") return p.workStatus;
   return view === "pulls" || shown?.pull || overOf(p.route) === "pull" ? p.pullsStatus : null;
 };
 
-/** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
-function leaderPanelOf(
-  typed: string,
-  mac: boolean,
-  session: boolean,
-  panes: boolean,
-  review: boolean,
-): { title: string; groups: LeaderGroup[] } {
-  if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
-  if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
-  return { title: "What next?", groups: leaderGroups(mac, session, panes, review) };
-}
-
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
-function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
-  const { session: sessionId, over } = p;
+export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
+  const { session: sessionId, over, mac } = p;
   const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
@@ -405,101 +520,104 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     if (name && found) return void p.onPick(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
+  const hist = {
+    detail: "History, by title and transcript",
+    keys: chips("window.history"),
+    run: done(() => p.go({ view: "history" })),
+  };
+  const cmd = (name: string, detail: string, run: () => void, keys?: string): LineCommand => ({
+    name,
+    detail,
+    ...(keys ? { keys } : {}),
+    run: done(run),
+  });
+  const beside = () => p.onPanes({ maximize: "beside" });
+  const besideCmds: LineCommand[] =
+    p.pull || over !== null
+      ? []
+      : ["maximize-beside", "maximize"].map((name) =>
+          cmd(name, "Maximize or restore the stage or the plan", beside, chips("session.maximize")),
+        );
+  const maximizeCmds: LineCommand[] =
+    sessionId === null
+      ? []
+      : [cmd("maximize-pane", "Maximize or restore the pane", () => p.onPanes({ maximize: "pane" })), ...besideCmds];
   const surfaceCmds: LineCommand[] =
     sessionId === null || p.pull || p.coordinator
       ? []
       : [
-          {
-            name: "review",
-            detail: "Show the Review tab or the session",
-            keys: modKey(mac, "R", true),
-            run: done(() => p.onOver(over === "review" ? null : "review")),
-          },
-          {
-            name: "stage",
-            detail: "Show or hide the surface stage",
-            run: done(() => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId)),
-          },
-          {
-            name: "surface-next",
-            detail: "Switch to the next open surface",
-            run: done(() => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId)),
-          },
-          {
-            name: "surface-comment",
-            detail: "Toggle comment mode on the active surface",
-            run: done(() => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId)),
-          },
-          {
-            name: "surface-diff",
-            detail: "Switch between Previous, Current and Diff surface views",
-            run: done(() => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId)),
-          },
-          {
-            name: "surface-accept",
-            detail: "Accept the recommended surface option",
-            keys: "⇧R",
-            run: done(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId)),
-          },
-          {
-            name: "surface-copy",
-            detail: "Copy the current surface reply DSL",
-            run: done(() => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId)),
-          },
-        ];
-  const maximizeCmd: LineCommand[] =
-    sessionId === null || p.pull || over !== null
-      ? []
-      : [
-          {
-            name: "maximize",
-            detail: "Maximize or restore the stage or the plan",
-            keys: modKey(mac, "S", true),
-            run: done(() => p.onPanes({ maximize: "beside" })),
-          },
+          cmd(
+            "review",
+            "Show the Review tab or the session",
+            () => p.onOver(over === "review" ? null : "review"),
+            chips("session.review"),
+          ),
+          cmd("stage", "Show or hide the surface stage", () =>
+            dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
+          ),
+          cmd("surface-next", "Switch to the next open surface", () =>
+            dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
+          ),
+          cmd("surface-pin", "Pin the active surface", () => dispatchSurfaceCommand({ kind: "pin" }, sessionId)),
+          cmd("surface-unpin", "Unpin the pinned surface", () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId)),
+          cmd("surface-comment", "Toggle comment mode on the active surface", () =>
+            dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
+          ),
+          cmd("surface-diff", "Switch between Previous, Current and Diff surface views", () =>
+            dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
+          ),
+          cmd(
+            "surface-accept",
+            "Accept the recommended surface option",
+            () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
+            chips("question.recommended"),
+          ),
+          cmd("surface-copy", "Copy the current surface reply DSL", () =>
+            dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
+          ),
         ];
   return [
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
-    { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
-    {
-      name: "search",
-      detail: "History, by title and transcript",
-      keys: modKey(mac, "Y"),
-      run: done(() => p.go({ view: "history" })),
-    },
+    { name: "settings", detail: "Open Settings", keys: chips("window.settings"), run: done(p.onSettings) },
+    { name: "tour", detail: "Every feature, and where to find it", keys: chips("window.tour"), run: done(p.onTour) },
+    { name: "search", ...hist },
+    { name: "history", ...hist },
     {
       name: "send-feedback",
       detail: "Mark the window and file an issue",
-      keys: modKey(mac, "F", true),
+      keys: chips("window.feedback"),
       run: done(p.onFeedback),
     },
     { name: "theme", detail: "Light or dark", run: done(p.onTheme) },
+    { name: "zoom-in", detail: "Zoom in", keys: modKey(mac, "+"), run: done(() => p.onZoom("in")) },
+    { name: "zoom-out", detail: "Zoom out", keys: modKey(mac, "−"), run: done(() => p.onZoom("out")) },
+    { name: "zoom-reset", detail: "Zoom to actual size", run: done(() => p.onZoom("reset")) },
     {
       name: "sidebar",
       detail: "Fold the sidebar to a rail, or unfold it",
-      keys: modKey(mac, "B", true),
+      keys: chips("window.sidebar"),
       run: done(p.onSidebar),
     },
     { name: "messages", detail: "What the status bar said before", run: done(p.onMessages) },
     {
       name: "needs-you",
       detail: "Show Needs you",
-      keys: modKey(mac, "0"),
+      keys: chips("window.needsYou"),
       run: done(() => p.go({ view: "needs-you" })),
     },
-    { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
-    { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
+    { name: "next", detail: "Go to the next card that waits", keys: chips("window.nextCard"), run: done(p.onNext) },
+    { name: "new", detail: "Start a session", keys: chips("window.newSession"), run: done(p.onNew) },
     {
       name: "pulls",
       detail: "Show Pull requests",
-      keys: modKey(mac, "P", true),
+      keys: chips("window.pulls"),
       run: done(() => p.go({ view: "pulls" })),
     },
-    { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.go({ view: "devops" })) },
-    { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(p.onNew) },
-    ...maximizeCmd,
+    { name: "devops", detail: "Show DevOps", keys: chips("window.devops"), run: done(() => p.go({ view: "devops" })) },
+    { name: "home", detail: "Show home", keys: chips("window.home"), run: done(p.onNew) },
+    ...maximizeCmds,
     ...surfaceCmds,
-    { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
+    { name: "shortcuts", detail: "Show keyboard shortcuts", keys: chips("window.shortcuts"), run: done(p.onShortcuts) },
   ];
 }
 
@@ -552,18 +670,19 @@ function StatusWords(p: {
  * The pane keys at the status bar (board *Workspace · A*): Space w, and v, s and t in the sidebar, while `shown`'s
  * workspace shows its panes and the Vim keys are on.
  */
-function PaneHint({ vim, rows, shown }: { vim: VimKeys; rows: readonly WorkspaceEntry[]; shown: string | null }) {
+function PaneHint(props: { mac: boolean; vim: VimSettings; rows: readonly WorkspaceEntry[]; shown: string | null }) {
+  const { mac, vim, rows, shown } = props;
+  const chips = useKeys(mac);
   if (!vim.vimKeys || !stageOf(rows, shown)) return null;
-  const leader = vim.keys.leader;
   return (
     <span className="kd-window-hint">
-      <Kbd keys={keyLabel(leader)} />
-      <Kbd keys="w" />
+      <Kbd keys={chips("leader")} />
+      <Kbd keys="W" />
       <span>pane keys</span>
       <span className="kd-window-hint-list">In the list:</span>
-      <Kbd keys="v" />
-      <Kbd keys="s" />
-      <Kbd keys="t" />
+      <Kbd keys="V" />
+      <Kbd keys="S" />
+      <Kbd keys="T" />
       <span>place beside, below, as a tab</span>
     </span>
   );
@@ -701,13 +820,13 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     devops: item ?? "My work",
     history: "History",
   };
-  return view === "session" || view === "home" || view === "cloud" || view === "settings" ? null : names[view];
+  return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
 }
 
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(view: View, shown: SessionEntry | undefined): string {
   if (view === "devops") return "DevOps";
-  if (view === "settings") return "Settings";
+  if (isCover(view)) return COVERS[view];
   return shown?.pull || view === "pulls" ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
 }
 
@@ -715,7 +834,14 @@ function placeOf(view: View, shown: SessionEntry | undefined): string {
 const OVER = { review: "Review", pull: "Pull request" };
 
 /** The breadcrumb's end: what stands over the shown session's chat, and the buttons to what else can. */
-function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry }) {
+function CrumbTabs({
+  mac,
+  shown,
+  over,
+  onOver,
+  onOpenPull,
+}: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry; onOpenPull?: (() => void) | undefined }) {
+  const chips = useKeys(mac);
   return (
     <>
       {over && (
@@ -730,8 +856,13 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
         </Button>
       )}
       {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
-        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onOver("review")}>
+        <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
           Review
+        </Button>
+      )}
+      {onOpenPull && !shown.pull && !shown.own && !shown.coordinator && !shown.queued && !shown.cloud && (
+        <Button variant="quiet" onClick={onOpenPull}>
+          Open PR
         </Button>
       )}
     </>
@@ -753,12 +884,13 @@ function Breadcrumb(
     pull: string | null;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
-    /** The part of Settings that shows. */
-    settings: string;
+    /** The part of Settings or the Tour that shows. */
+    part: string;
+    onOpenPull?: (() => void) | undefined;
   },
 ) {
-  const { mac, view, shown, waiting, over, onOver } = props;
-  const own = view === "settings" ? props.settings : ownView(view, props.pull, props.item);
+  const { mac, view, shown, waiting, over, onOver, onOpenPull } = props;
+  const own = isCover(view) ? props.part : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
@@ -777,13 +909,13 @@ function Breadcrumb(
       ) : (
         <span className="kd-crumb-title">{own ?? shown?.name}</span>
       )}
-      {shown && <CrumbTabs {...{ mac, shown, over, onOver }} />}
+      {shown && <CrumbTabs {...{ mac, shown, over, onOver, onOpenPull }} />}
     </nav>
   );
 }
 
 /** A sidebar entry's name, count and key, after its icon. On the rail they are its card, where a count in words has a line. */
-function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys: string }) {
+function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys?: string }) {
   return (
     <span className="kd-sidebar-words">
       <span className="kd-sidebar-entry-name">{name}</span>
@@ -792,7 +924,7 @@ function EntryWords({ name, count, keys }: { name: string; count?: number | stri
           {count}
         </span>
       )}
-      <Kbd keys={keys} />
+      {keys && <Kbd keys={keys} />}
     </span>
   );
 }
@@ -816,34 +948,42 @@ function NeedsYouEntry(props: { waiting: number; rail: boolean; view: View; mac:
       <EntryWords
         name="Needs you"
         count={rail ? `${waiting} ${waiting === 1 ? "waits" : "wait"}` : waiting}
-        keys={modKey(mac, "0")}
+        keys={useKeys(mac)("window.needsYou")}
       />
     </button>
   );
 }
 
-/** The sidebar's New session, marked while home shows. */
-function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; onNew: () => void }) {
+/** The + at the list's heading that starts a session, marked while home shows. On the rail it is an entry like the others. */
+function NewSessionEntry(props: { shown: boolean; rail: boolean; mac: boolean; onNew: () => void }) {
+  const { shown, rail, mac, onNew } = props;
   return (
-    <button type="button" className="kd-sidebar-entry" aria-current={shown || undefined} onClick={onNew}>
-      {/* The same 14px box as Needs you's ring, so the two names line up. */}
+    <button
+      type="button"
+      className="kd-sidebar-entry kd-sidebar-new"
+      title={rail ? undefined : "New session"}
+      aria-current={shown || undefined}
+      onClick={onNew}
+    >
       <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
         <path d="M7 2v10M2 7h10" />
       </svg>
-      <EntryWords name="New session" keys={modKey(mac, "N")} />
+      <EntryWords name="New session" keys={useKeys(mac)("window.newSession")} />
     </button>
   );
 }
 
-/** The list's heading and its sort, with how many sessions moved since you looked beside it, or under it in a narrow sidebar. */
-function ListHead({ moved, order }: { moved: string | null | undefined; order: WindowProps["order"] }) {
+/** The list's heading, its sort and New session, with how many sessions moved since you looked under them. */
+function ListHead(props: { moved: string | null | undefined; order: WindowProps["order"]; children: ReactNode }) {
+  const { moved, order, children } = props;
   return (
     <div className="kd-sidebar-head">
       <div className="kd-sidebar-title">
         <h2 className="kd-sidebar-caps">Workspaces</h2>
         <SortMenu sort={order.sort} onSort={order.onSort} />
       </div>
-      {moved && <p className="kd-sidebar-caps">{moved}</p>}
+      {children}
+      {moved && <p className="kd-sidebar-caps kd-sidebar-moved">{moved}</p>}
     </div>
   );
 }
@@ -862,30 +1002,12 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
         <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" fill="none" />
         <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
       </svg>
-      <EntryWords name="DevOps" {...(work > 0 && { count: work })} keys={modKey(mac, "D", true)} />
+      <EntryWords name="DevOps" {...(work > 0 && { count: work })} keys={useKeys(mac)("window.devops")} />
     </button>
   );
 }
 
 type Sidebar = ReturnType<typeof useSidebar>;
-
-/**
- * At the sidebar's foot, folds it to the rail or unfolds it, where the window has room for both. One button does both,
- * so the focus stays on it. It shows no view, so j and k pass it.
- */
-function SidebarSwitch({ sidebar: { rail, divider, toggle }, mac }: { sidebar: Sidebar; mac: boolean }) {
-  if (!divider) return null;
-  return (
-    <button type="button" className="kd-sidebar-entry kd-sidebar-switch" onClick={toggle}>
-      {/* The window with its sidebar, and which way the edge goes, in the same 14px box as Needs you's ring. */}
-      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-        <rect x="1.5" y="2" width="11" height="10" rx="1.5" fill="none" />
-        <path d={rail ? "M5 2v10M7.8 5.2 9.6 7 7.8 8.8" : "M5 2v10M9.6 5.2 7.8 7 9.6 8.8"} fill="none" />
-      </svg>
-      <EntryWords name={rail ? "Unfold sidebar" : "Fold sidebar"} keys={modKey(mac, "B", true)} />
-    </button>
-  );
-}
 
 const SidebarEdge = ({ divider }: Sidebar) =>
   divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
@@ -904,7 +1026,7 @@ export function Window(props: WindowProps) {
     pulls,
     work,
     route,
-    go,
+    go: goRoute,
     onPick,
     onNext,
     onNew,
@@ -915,7 +1037,9 @@ export function Window(props: WindowProps) {
     onArchive,
     onHandOff,
     onTheme,
+    onZoom,
     onSettings,
+    onTour,
     onFeedback,
     vim,
     onPanes,
@@ -930,22 +1054,40 @@ export function Window(props: WindowProps) {
   const main = useRef<HTMLElement>(null);
   const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
-  const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
+  const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, mac);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const { view } = route;
+  const [visit, setVisit] = useState(0);
+  const go: Go = useCallback(
+    (to) => {
+      const next = typeof to === "function" ? to(route) : to;
+      if (next && next.view === route.view && next.view !== "session") setVisit((n) => n + 1);
+      goRoute(to);
+    },
+    [goRoute, route],
+  );
   const session = sessionOf(route);
+  const cloud = route.view === "cloud" ? route.cloud.id : null;
+  const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
   const over = overOf(route);
   const onOver = useCallback(
     (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
     [session, go],
   );
-  const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, route);
-  const sidebar = useSidebar(props.onNotice, view === "settings");
+  const { sessions, all, shown, pull, coordinator, queued, ordinary, reviewable, messageReady } = sessionsIn(
+    rows,
+    route,
+  );
+  const sidebar = useSidebar(props.onNotice, inItsPlace(view));
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
+  const chips = useKeys(mac);
   const acts: LeaderProps = {
+    mac,
     pull,
     coordinator,
+    queued,
+    onRemoveCloud,
     ...{ session, over, onOver, rows, go, onPick },
     onNext,
     onNew,
@@ -955,7 +1097,9 @@ export function Window(props: WindowProps) {
     onArchive,
     onHandOff,
     onTheme,
+    onZoom,
     onSettings,
+    onTour,
     onFeedback,
     onShortcuts,
     onSidebar,
@@ -965,7 +1109,7 @@ export function Window(props: WindowProps) {
     onMessages: openMessages,
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
-  const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, vim.keys.hints);
+  const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, mac);
   const hinting = hints !== null;
   const { onHints } = order;
   useEffect(() => onHints(hinting), [onHints, hinting]);
@@ -973,28 +1117,26 @@ export function Window(props: WindowProps) {
   const paneSession = over === null ? session : null;
   const [leader, leaderPanel, closeLeader, leaderTyped] = useLeader(
     main,
-    (typed) => afterLeader(typed, acts, paneSession, onPanes, main.current),
+    (typed, key, press) =>
+      typed === "" || paneSession === null
+        ? firstAfterLeader(press, acts, paneSession, main.current)
+        : afterLeader(typed, key, acts, paneSession, onPanes),
     vim.vimKeys,
     vim.leaderPause,
-    vim.keys.leader,
+    mac,
   );
   const typedKeys = leaderTyped.toLowerCase();
-  useViewFocus(main, `${view}:${rowOf(route)}:${over}`);
+  useRouteFocus(main, `${view}:${rowOf(route)}:${over}:${visit}`, route.session.page.tab);
   useEffect(keepFocus, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, keys.current, vim)) return;
-      if (opensShortcuts(e)) {
-        e.preventDefault();
-        return onShortcuts();
-      }
-      const key = windowKey(e, mac);
-      // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
-      // Held, it would go on to the session shown next.
-      if (key === null || blockedKey(key, e)) return;
-      const act = keyAction(key, {
+      if (skipsKey(e, mac)) return;
+      const act = keyAction(e, mac, {
         pull,
         coordinator,
+        queued,
+        onRemoveCloud,
         ...{ session, over, onOver, rows, go, onPick },
         onNext,
         onNew,
@@ -1003,6 +1145,10 @@ export function Window(props: WindowProps) {
         onMarkDone,
         onArchive,
         onHandOff,
+        onSettings,
+        onTour,
+        onFeedback,
+        onShortcuts,
         onSidebar,
         onPanes,
       });
@@ -1015,6 +1161,8 @@ export function Window(props: WindowProps) {
   }, [
     pull,
     coordinator,
+    queued,
+    onRemoveCloud,
     mac,
     rows,
     session,
@@ -1030,24 +1178,28 @@ export function Window(props: WindowProps) {
     onMarkDone,
     onArchive,
     onHandOff,
+    onSettings,
+    onTour,
+    onFeedback,
     onSidebar,
     onPanes,
     vim,
   ]);
-  // The row menu's keys for the shown session: ⌥⌘N, which windowKey leaves alone, a session in its folder, and ⇧⌘E Back
-  // to CLI, which ends it here, so never from under a sheet.
+  // The row menu's keys for the shown session: a session in its folder, and Back to CLI, which ends it here, so never from
+  // under a sheet or on a coordinator.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (underDialog(e.target)) return;
       // Held down, it would go on to end the session shown next.
-      const back = windowKey(e, mac) === "⇧e" && !e.repeat && !inDialog(e.target);
-      if (!(back || startsHere(e, mac)) || !ordinary || session === null) return;
+      const back = isKey(e, "session.terminal", mac) && !e.repeat && !coordinator;
+      if (!(back || isKey(e, "window.sessionHere", mac)) || !ordinary || session === null) return;
       e.preventDefault();
       if (back) rowActions.backToCli(session);
       else rowActions.newIn(session);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, ordinary, session, rowActions]);
+  }, [mac, ordinary, coordinator, session, rowActions]);
 
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
@@ -1064,15 +1216,16 @@ export function Window(props: WindowProps) {
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}
           item={props.workCrumb}
-          settings={partOfSettings(route.settings)}
+          part={partShown(props)}
+          onOpenPull={props.onOpenPull}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" />
             <path d="M10.5 10.5 14 14" />
           </svg>
-          <span>Search sessions, screens, commands</span>
-          <Kbd keys={modKey(mac, "K")} />
+          <span>Search sessions, surfaces, commands</span>
+          <Kbd keys={chips("window.palette")} />
         </button>
         <div className="kd-titlebar-end">
           <DragHint drag={drag} />
@@ -1093,10 +1246,9 @@ export function Window(props: WindowProps) {
       <nav
         className="kd-sidebar"
         aria-label="Sessions"
-        data-nav-list=".kd-sidebar-entry:not(.kd-sidebar-switch), .kd-workspace > .kd-session, .kd-workspace-main"
+        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main"
       >
         <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
-        <NewSessionEntry shown={view === "home"} mac={mac} onNew={onNew} />
         <button
           type="button"
           className="kd-sidebar-entry"
@@ -1110,10 +1262,12 @@ export function Window(props: WindowProps) {
             <circle cx="10.5" cy="11" r="1.5" fill="none" />
             <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" fill="none" />
           </svg>
-          <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={modKey(mac, "P", true)} />
+          <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={chips("window.pulls")} />
         </button>
         <DevOpsEntry {...{ view, work, mac, go }} />
-        <ListHead moved={props.moved} order={order} />
+        <ListHead moved={props.moved} order={order}>
+          <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
+        </ListHead>
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           {rows.map((row, i) => (
@@ -1133,30 +1287,17 @@ export function Window(props: WindowProps) {
           ))}
           <OwnRow drag={drag} />
         </div>
-        <button
-          type="button"
-          className="kd-sidebar-entry kd-sidebar-history"
-          aria-current={view === "history" || undefined}
-          onClick={() => go({ view: "history" })}
-        >
-          {/* A clock in the same 14px box as Needs you's ring. */}
-          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-            <circle cx="7" cy="7" r="5.5" fill="none" />
-            <path d="M7 4v3l2 1.5" fill="none" />
-          </svg>
-          <EntryWords name="History" keys={modKey(mac, "Y")} />
-        </button>
-        <button type="button" className="kd-sidebar-entry kd-sidebar-settings" onClick={onSettings}>
-          {/* Settings' own mark, in the same 14px box as Needs you's ring. */}
-          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-sidebar-plus">
-            <circle cx="8" cy="8" r="2.5" fill="none" />
-            <circle cx="8" cy="8" r="5.5" fill="none" strokeDasharray="2 1.5" />
-          </svg>
-          <EntryWords name="Settings" keys={modKey(mac, ",")} />
-        </button>
-        <SidebarSwitch sidebar={sidebar} mac={mac} />
         {setup}
-        <div className="kd-sidebar-foot">{meters}</div>
+        <div className="kd-sidebar-foot">
+          {meters}
+          <MoreMenu
+            {...{ mac, onSettings, onTour }}
+            view={view}
+            onHistory={() => go({ view: "history" })}
+            onFold={sidebar.divider && sidebar.toggle}
+            rail={sidebar.rail}
+          />
+        </div>
       </nav>
       <SidebarEdge {...sidebar} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
@@ -1165,18 +1306,25 @@ export function Window(props: WindowProps) {
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (
-        <LeaderPanel
-          leader={vim.keys.leader}
-          typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, reviewable, paneSession !== null, props.zen !== null)}
-          onClose={closeLeader}
-        />
+        <Suspense fallback={null}>
+          <LeaderPanel
+            mac={mac}
+            typed={typedKeys}
+            has={{
+              session: reviewable,
+              panes: paneSession !== null,
+              review: props.zen !== null,
+              message: messageReady,
+            }}
+            onClose={closeLeader}
+          />
+        </Suspense>
       )}
       <footer className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
         {command ? (
           <CommandLine
-            commands={lineCommands(acts, mac)}
+            commands={lineCommands(acts, chips)}
             sessions={sessions.map((s) => s.name)}
             wrap={vim.listWrap}
             onClose={closeCommand}
@@ -1188,7 +1336,7 @@ export function Window(props: WindowProps) {
             pulls={viewWordsOf(props, shown, all)}
             notice={notice}
             sessionMenu={props.sessionMenu}
-            hint={<PaneHint vim={vim} rows={rows} shown={paneSession} />}
+            hint={<PaneHint mac={mac} vim={vim} rows={rows} shown={paneSession} />}
             messages={props.messages}
             listing={listing}
             onMessages={toggleMessages}

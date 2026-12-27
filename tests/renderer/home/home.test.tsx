@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { OpenPlan } from "../../../src/main/plans/plans.js";
-import type { SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
+import type { CoordinatorHere, SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
+import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -21,8 +23,10 @@ const folderWith = (title: string): SessionFolder => ({
   last: { sessionId: `past-${title}`, title, at: NOW, result: null, end: "done" },
 });
 
-function Held(props: Omit<HomeProps, "draft">) {
-  return <Home {...props} draft={useHomeDraft()} />;
+function Held({ onClear, ...props }: Omit<HomeProps, "draft"> & { onClear?: (clear: () => void) => void }) {
+  const draft = useHomeDraft();
+  onClear?.(draft.clear);
+  return <Home {...props} draft={draft} />;
 }
 
 async function home(changes: Partial<HomeProps> = {}) {
@@ -57,6 +61,14 @@ async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
 }
+/** The menu of the mode, or of the model. */
+function menuOf(name: "Mode" | "Model") {
+  fireEvent.click(button(new RegExp(`^${name}:`)));
+  return screen.getByRole("menu", { name });
+}
+const models = () => menuOf("Model");
+const pickMode = (key: string) => fireEvent.keyDown(menuOf("Mode"), { key });
+const pickModel = (key: string) => fireEvent.keyDown(models(), { key });
 /** The menu of where the message goes. */
 async function where() {
   fireEvent.click(button(/^Where it runs/));
@@ -108,8 +120,8 @@ describe("home", () => {
     const { onStart } = await home();
     expect(button(/^Send/).disabled).toBe(true);
     write("  Plan the release  ");
-    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+    pickMode("4");
+    pickModel("3");
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() =>
@@ -124,7 +136,7 @@ describe("home", () => {
   it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
-      ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
+      ...(cwd === DOTFILES ? { coordinator: { folder: DOTFILES, running: 0, mode: null, model: null } } : {}),
     });
     const { onStart } = await home({ readFolder });
     write("Do #4211 and #4215");
@@ -150,6 +162,71 @@ describe("home", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     const first = { text: "Do #4211 and #4215", images: [] };
     await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, "coordinate"));
+  });
+
+  describe("a repository with a coordinator", () => {
+    const its = { folder: KLADLER, running: 2, mode: "auto", model: "opus" } as const;
+    const reads = (coordinator: CoordinatorHere) => async () => ({ ...folderWith("Old work"), coordinator });
+    const coordinate = async () => {
+      write("Do #4211");
+      await act(async () => void fireEvent.keyDown(await where(), { key: "2" }));
+    };
+    const shown = () => [button(/^Mode:/).textContent, button(/^Model:/).textContent];
+    const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    const sent = { text: "Do #4211", images: [] };
+
+    it("shows the mode and model of its sessions, and leaves them as they are unless you pick", async () => {
+      const { onStart } = await home({ readFolder: reads(its) });
+      expect(shown()).toEqual(["Default mode▾", "Opus 5.5 · high▾"]);
+      await coordinate();
+      expect(shown()).toEqual(["Auto▾", "Opus▾"]);
+      expect(screen.queryByText(/^The coordinator of/)).toBeNull();
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "opus"), sent, "coordinate");
+    });
+
+    it("gives them to no session of your own, such as one that reviews the folder", async () => {
+      const { onReview } = await home({ readFolder: reads(its) });
+      await coordinate();
+      await act(async () => void fireEvent.click(button(/^Review/)));
+      expect(onReview).toHaveBeenCalledExactlyOnceWith(at(KLADLER));
+    });
+
+    it("leaves them as they are for a message sent before the folder was read", async () => {
+      let answer = () => {};
+      const read = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const readFolder = async () => {
+        await read;
+        return reads(its)();
+      };
+      const { onStart } = await home({ readFolder });
+      await coordinate();
+      pickModel("4");
+      await send();
+      expect(onStart).not.toHaveBeenCalled();
+      await act(async () => answer());
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "haiku"), sent, "coordinate");
+    });
+
+    it.each([
+      [0, ""],
+      [1, " The one that runs keeps its own."],
+      [2, " The 2 that run keep theirs."],
+    ])("says what another pick changes, with %i running", async (running, keeps) => {
+      const { onStart } = await home({ readFolder: reads({ ...its, running }) });
+      await coordinate();
+      pickMode("1");
+      const note = await screen.findByText(/^The coordinator of kladler takes this/);
+      const says = "The coordinator of kladler takes this. The sessions it starts from now on use";
+      expect(note.textContent).toBe(`${says} Default mode and Opus.${keeps}`);
+      pickMode("4");
+      pickModel("1");
+      expect(note.textContent).toBe(`${says} Plan and Opus 5.5 · high.${keeps}`);
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "plan"), sent, "coordinate");
+    });
   });
 
   describe("New worktree", () => {
@@ -455,11 +532,41 @@ describe("home", () => {
 
   it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
     await home();
-    const options = (name: string) => [...screen.getByRole<HTMLSelectElement>("combobox", { name }).options];
-    expect(options("Model")[0]?.textContent).toBe("Opus 5.5 · high");
-    expect(options("Mode").map((o) => o.textContent)).toEqual([
-      ...["Default mode", "Ask first", "Accept edits", "Plan", "Auto"],
+    const modes = within(menuOf("Mode")).getAllByRole("menuitem");
+    expect(modes.map((r) => r.textContent)).toEqual([
+      ...["Default modefrom your Claude Code settings1", "Ask firstan approval card for each change2"],
+      ...["Accept editsfile edits run, other tools still ask3", "Planplans, and changes no files4"],
+      "Autoonly risky tools ask5",
     ]);
+    expect(modes.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null, null]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "5" });
+    expect(button("Mode: Auto")).toBeTruthy();
+    const rows = within(models()).getAllByRole("menuitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Opus 5.5 · highfrom your Claude Code settings1",
+      ...["Opusfor complex work2", "Sonnetfaster3", "Haikufastest4"],
+    ]);
+    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null]);
+  });
+
+  it("goes back to the message once a model is picked, and to its button with Esc", async () => {
+    await home();
+    fireEvent.click(within(models()).getByRole("menuitem", { name: /^Haiku/ }));
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(screen.queryByRole("menu")).toBeNull();
+    // A real click focuses the button.
+    button("Model: Haiku").focus();
+    const menu = models();
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    await press("Escape");
+    await waitFor(() => expect(document.activeElement).toBe(button("Model: Haiku")));
+  });
+
+  it("hears a model's number pressed before its menu has the focus", async () => {
+    await home();
+    models();
+    fireEvent.keyDown(document.querySelector("button[aria-label^='Model']") as HTMLElement, { key: "3" });
+    expect(button("Model: Sonnet")).toBeTruthy();
   });
 
   it("waits for a folder when there is none, keeping what is written", async () => {
@@ -516,6 +623,32 @@ describe("home", () => {
     await act(async () => void fireEvent.keyDown(await folders(), { key: "O", ctrlKey: true, shiftKey: true }));
     await press("O", { ctrlKey: true, shiftKey: true });
     expect(onResume).toHaveBeenCalledTimes(2);
+  });
+
+  it("acts on its shortcuts' changed keys alone, and shows them", async () => {
+    bindKeys({ "home.folder": "%", "home.resume": "F2", "home.worktree": "Mod+Alt+U" });
+    const none = { names: [], more: 0 };
+    const worktree: WorktreeOffer = { always: false, beside: [], brings: none, misses: none };
+    const { onResume } = await home({ readFolder: async () => ({ ...folderWith("Old work"), worktree }) });
+    const where = () => button(/^Where it runs/).textContent;
+    const before = where();
+    await press("o", { ctrlKey: true });
+    await press("O", { ctrlKey: true, shiftKey: true });
+    await press("t", { ctrlKey: true });
+    expect([screen.queryByRole("menu"), where()]).toEqual([null, before]);
+    expect(onResume).not.toHaveBeenCalled();
+    await press("u", { ctrlKey: true, altKey: true, code: "KeyU" });
+    expect(where()).toBe("New worktree▾");
+    await press("F2");
+    expect(onResume).toHaveBeenCalledOnce();
+    // A key with no Ctrl or Alt never acts while you type.
+    await press("%");
+    expect(screen.queryByRole("menu")).toBeNull();
+    button(/^kladler/).focus();
+    await press("%");
+    const menu = await screen.findByRole("menu", { name: "Folder" });
+    expect(within(menu).getByRole("menuitem", { name: /^Choose another/ }).textContent).toBe("Choose another folder…%");
+    expect(within(menu).getByRole("menuitem", { name: /^Resume a CLI/ }).textContent).toBe("Resume a CLI session…F2");
   });
 
   it("leaves its keys to a sheet that covers it", async () => {
@@ -621,7 +754,7 @@ describe("home", () => {
     it("opens the New plan sheet with N for the folder, the picks and the message, and leaves home as it was", async () => {
       const { onNewPlan, onRunPlan } = await home({ openPlans });
       write(" Keep the old API working. ");
-      fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+      pickModel("3");
       fireEvent.keyDown(await menu(), { key: "n" });
       // The message is the plan's goal, so phase 1 doesn't get it a second time.
       const first = { text: "", images: [] };
@@ -638,7 +771,7 @@ describe("home", () => {
       const { onNewPlan } = await home({ openPlans: later });
       await where();
       // The menu's button still has the focus when P comes, and N is one of the plans' keys.
-      fireEvent.keyDown(document.querySelector(".kd-home-where") as HTMLElement, { key: "p" });
+      fireEvent.keyDown(document.querySelector("button[aria-label^='Where it runs']") as HTMLElement, { key: "p" });
       expect(later).toHaveBeenCalledTimes(1);
       fireEvent.keyDown(screen.getByRole("menu"), { key: "n" });
       expect(onNewPlan).not.toHaveBeenCalled();
@@ -663,6 +796,137 @@ describe("home", () => {
       fireEvent.keyDown(await where(), { key: "p" });
       expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the folder's plans: EACCES");
       expect(screen.queryByRole("menu")).toBeNull();
+    });
+  });
+
+  describe("file attachments, FolderDrop routing, and layerOpen guards", () => {
+    it("attaches files from the paperclip button, sends their paths, refuses them in cloud, and clears them on clear()", async () => {
+      vi.stubGlobal("moonvane", { filePath: (file: File) => `/work/${file.name}` });
+      try {
+        let clear = () => {};
+        const onStart = vi.fn<HomeProps["onStart"]>(async () => undefined);
+        const onOpenCloud = vi.fn<HomeProps["onOpenCloud"]>(async () => undefined);
+        const readFolder = async () => ({
+          ...folderWith("Old work"),
+          cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 2 } },
+        });
+        render(
+          <Held
+            mac={false}
+            lastFolder={null}
+            recent={recent}
+            now={NOW}
+            defaultModel="Opus 5.5 · high"
+            covered={false}
+            pickFolder={vi.fn(async () => null)}
+            readFolder={readFolder}
+            busy={[]}
+            onStart={onStart}
+            onOpenCloud={onOpenCloud}
+            openPlans={vi.fn(async () => [])}
+            onRunPlan={vi.fn(async () => undefined)}
+            onNewPlan={vi.fn()}
+            onReview={vi.fn(async () => undefined)}
+            onContinue={vi.fn(async () => undefined)}
+            onResume={vi.fn()}
+            onClear={(fn) => (clear = fn)}
+          />,
+        );
+        await act(async () => undefined);
+        const attach = screen.getByRole("button", { name: "Attach files" });
+        expect(attach.textContent).toBe("");
+        expect(attach.closest(".kd-composer-lead")).not.toBeNull();
+
+        const picker = screen.getByLabelText("Files to attach") as HTMLInputElement;
+        const doc = new File(["hello"], "report.pdf", { type: "application/pdf" });
+        fireEvent.change(picker, { target: { files: [doc] } });
+        expect(await screen.findByText("report.pdf")).toBeTruthy();
+
+        // Cloud session refuses attached files.
+        await pickCloud();
+        fireEvent.click(button(/^Open on claude\.ai/));
+        expect((await screen.findByRole("alert")).textContent).toContain("Remove the attached files");
+        expect(onOpenCloud).not.toHaveBeenCalled();
+
+        // Pick This folder and send a ! line with the attached file: goes as a message with its path.
+        fireEvent.click(within(await where()).getByRole("menuitem", { name: /^This folder/ }));
+        write("! check this");
+        await act(async () => void fireEvent.click(button(/^Send/)));
+        expect(onStart).toHaveBeenCalledTimes(1);
+        const first = onStart.mock.calls[0]?.[1];
+        expect(first?.text).toContain("! check this");
+        expect(first?.text).toContain("- /work/report.pdf");
+        await act(async () => clear());
+        expect(screen.queryByText("report.pdf")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("keeps FolderDrop quiet over Composer on file drags and routes folder drops to FolderDrop", async () => {
+      vi.stubGlobal("moonvane", { filePath: (file: File) => `/work/${file.name}` });
+      const onDropFolder = vi.fn();
+      try {
+        render(
+          <FolderDrop onDropFolder={onDropFolder}>
+            <Held
+              mac={false}
+              lastFolder={null}
+              recent={recent}
+              now={NOW}
+              defaultModel="Opus"
+              covered={false}
+              pickFolder={vi.fn(async () => null)}
+              readFolder={vi.fn(async (cwd) => folderWith(cwd))}
+              busy={[]}
+              onStart={vi.fn(async () => undefined)}
+              onOpenCloud={vi.fn(async () => undefined)}
+              openPlans={vi.fn(async () => [])}
+              onRunPlan={vi.fn(async () => undefined)}
+              onNewPlan={vi.fn()}
+              onReview={vi.fn(async () => undefined)}
+              onContinue={vi.fn(async () => undefined)}
+              onResume={vi.fn()}
+            />
+          </FolderDrop>,
+        );
+        await act(async () => undefined);
+        const composer = document.querySelector(".kd-composer") as HTMLElement;
+        const dropZone = document.querySelector(".kd-folder-drop") as HTMLElement;
+
+        const file = new File(["log"], "app.log", { type: "text/plain" });
+        fireEvent.dragEnter(composer, {
+          dataTransfer: { types: ["Files"], items: [{ kind: "file", type: "text/plain" }], files: [file] },
+        });
+        expect(dropZone.hasAttribute("data-folder-over")).toBe(false);
+
+        const folder = new File([""], "my-repo", { type: "" });
+        fireEvent.drop(composer, {
+          dataTransfer: {
+            types: ["Files"],
+            items: [{ kind: "file", type: "", webkitGetAsEntry: () => ({ isDirectory: true }) }],
+            files: [folder],
+          },
+        });
+        expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);
+        expect(screen.queryByRole("alert")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("guards Home shortcuts against open menus and dialogs via layerOpen", async () => {
+      const { onResume } = await home();
+      const menu = document.body.appendChild(document.createElement("div"));
+      menu.setAttribute("role", "menu");
+      fireEvent.keyDown(document.body, { key: "O", ctrlKey: true, shiftKey: true });
+      fireEvent.keyDown(document.body, { key: "l", ctrlKey: true });
+      menu.remove();
+      expect(onResume).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(box());
+
+      fireEvent.keyDown(document.body, { key: "l", ctrlKey: true });
+      expect(document.activeElement).toBe(box());
     });
   });
 });

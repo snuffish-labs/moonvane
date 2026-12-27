@@ -13,10 +13,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { StoredSession } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
-import { CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
+import { type CloudRow, CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
+import type { WorktreeEnd } from "../../../src/main/coordinator/worktrees.js";
 import {
   foldersOf,
   idOf,
@@ -31,7 +33,7 @@ import {
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
-import type { CloudHome } from "../../../src/shared/ipc.js";
+import type { AtWork } from "../../../src/shared/decided.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -76,9 +78,10 @@ function createHarness(
     /** Sessions Claude Code kept that History's list no longer reaches. */
     kept?: StoredSession[];
     history?: StoredSession[];
-    readDefaultModel?: () => Promise<string | null>;
+    readDefaultModel?: (cwd?: string) => Promise<string | null>;
     pickedFolder?: string | null;
     reviews?: Reviews;
+    historyMessages?: () => Promise<UIMessage[]>;
   } = {},
 ) {
   const root = tempDir("kladler-main-sessions-");
@@ -110,9 +113,12 @@ function createHarness(
     },
   ];
   const sessions = {
-    list: vi.fn((): { cwd: string }[] => sessionList),
+    list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
+    startWith: vi.fn(async () => "2"),
+    say: vi.fn((_id: string, _text: string, _by: object) => true),
+    worksIn: vi.fn((_cwd: string) => false),
     stop: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
     rename: vi.fn(),
@@ -124,9 +130,12 @@ function createHarness(
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
     open: vi.fn(() => [{ resume: OPEN }]),
+    checkoutOf: vi.fn(() => "/work/web"),
+    claudeSession: vi.fn((_id: string): string | null => OPEN),
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
+    atWork: vi.fn(async (): Promise<AtWork | null> => null),
     addFolder: vi.fn(),
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
     ...{
@@ -146,18 +155,24 @@ function createHarness(
     ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
+    commit: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
-    remove: vi.fn(async (cwd: string, open: () => readonly string[]) => {
+    remove: vi.fn(async (cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> => {
       callOrder.push(`remove:${cwd}:${open().length}`);
       return { branch: "lanes/4211" };
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
+    keptFor: vi.fn(async () => ({ [PAST]: "2 files not committed" })),
+    makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
+    takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
+    apart: vi.fn(async (_folder: string, _branch: string): Promise<{ mine: number; theirs: number } | null> => null),
     makeOn: vi.fn(
-      async (folder: string, branch: string) => `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
+      async (folder: string, branch: string, _how?: { sha?: string; asItIs?: boolean; still?: () => void }) =>
+        `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
     ),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
     offer: vi.fn(
@@ -177,6 +192,10 @@ function createHarness(
     pin: vi.fn(),
   };
   let cloudIds = 0;
+  const pickFolder = vi.fn(
+    async (_title: string): Promise<string | null> =>
+      overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder,
+  );
   const cloudSessions = new CloudSessions({
     file: join(root, "cloud-sessions.json"),
     newId: () => `cloud-${++cloudIds}`,
@@ -184,6 +203,9 @@ function createHarness(
     onChange: () => undefined,
   });
   const cloudWatch = { look: vi.fn(async () => undefined) };
+  const originBranches = vi.fn(
+    async (): Promise<{ start: string | null; claude: string[] }> => ({ start: null, claude: [] }),
+  );
   const cloudPulls = {
     draft: vi.fn(async () => ({ title: "Export the list", description: "It exports." })),
     open: vi.fn(async () => ({
@@ -195,6 +217,7 @@ function createHarness(
   const reviews = {
     diff: vi.fn(async () => []),
     changed: vi.fn(async () => []),
+    newer: vi.fn(async () => 0),
     reviewed: vi.fn(async () => {}),
     lines: vi.fn(async () => ["a"]),
     image: vi.fn(async () => "iVBO"),
@@ -202,13 +225,18 @@ function createHarness(
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
   const looked = { look: vi.fn() };
+  const quitAsk = { quitting: { phase: "asks" as const, sessions: [{ id: "1" }] }, answer: vi.fn() };
+  const waitingMessages = { of: vi.fn(() => [{ text: "Then the tests", images: [] }]), keep: vi.fn() };
   const plans = {
     phasesBefore: vi.fn(() => []),
     open: vi.fn(async () => []),
     run: vi.fn(async () => null),
     view: vi.fn(() => null),
     phaseChecks: vi.fn(() => null),
-    stop: vi.fn(async () => {}),
+    stop: vi.fn(async () => ({ archived: true as const, files: [] as string[], reverted: false })),
+    continuePaused: vi.fn(async () => ({ id: "5", message: "go" })),
+    leavePaused: vi.fn(),
+    lookingAt: vi.fn(),
     unqueued: vi.fn(),
     writeHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
     saveHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
@@ -307,10 +335,12 @@ function createHarness(
     words: { decided: () => decided },
     landings,
     worktrees,
+    workedIn: async () => [repoA],
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    originBranches,
     cloudPulls,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
@@ -319,11 +349,13 @@ function createHarness(
     reopenReview,
     reviews: overrides.reviews ?? reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
     flushNeedsYou,
-    pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
+    pickFolder,
     controlWindow,
     openExternal,
     settings,
@@ -340,7 +372,7 @@ function createHarness(
     listHistory: async () => historyList,
     folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
-    historyMessages: async () => [],
+    historyMessages: overrides.historyMessages ?? (async () => []),
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -380,10 +412,14 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    pickFolder,
+    originBranches,
     cloudPulls,
     knownFolders,
     reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
@@ -499,6 +535,16 @@ describe("serveSessions IPC handlers", () => {
     expect(h.callOrder).toEqual(["flush:1", "archive:1", `remove:${listed[0]?.cwd}:0`]);
   });
 
+  it("says that a session's worktree is gone only when Claude ever worked in it", async () => {
+    const h = createHarness();
+    h.worktrees.remove.mockResolvedValue({ gone: true });
+    h.sessions.claudeSession.mockReturnValueOnce("c0ffee");
+    expect(await h.invoke("session:archive", "1")).toEqual({ gone: true });
+    // Such as one that is still in a coordinator's queue.
+    h.sessions.claudeSession.mockReturnValueOnce(null);
+    expect(await h.invoke("session:archive", "1")).toBeNull();
+  });
+
   it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {
     const h = createHarness();
     // Arbitrary unknown folder is rejected before sessions.start runs.
@@ -596,17 +642,18 @@ describe("serveSessions IPC handlers", () => {
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 
     expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
-    h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
+    const its = { id: "7", state: "running", startedAt: 0, coordinator: { mode: "auto", model: "opus" } } as const;
+    h.coordinators.of.mockReturnValue({ ...its, cwd: h.repoA });
+    h.sessions.list.mockReturnValue([
+      { id: "8", cwd: h.repoA, state: "running", startedAt: 0, startedBy: "7" },
+      { id: "9", cwd: h.repoA, state: "queued", startedAt: 0, startedBy: "7" },
+      { id: "10", cwd: h.repoA, state: "running", startedAt: 0 },
+    ]);
+    const coordinator = { folder: h.repoA, running: 1, mode: "auto", model: "opus" };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator });
     // For one that came to work here too it is this repository's folder, not the one it runs in.
-    h.coordinators.of.mockReturnValue({
-      id: "7",
-      cwd: "/work/web",
-      folders: [h.repoA],
-      state: "running",
-      startedAt: 0,
-    });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
+    h.coordinators.of.mockReturnValue({ ...its, cwd: "/work/web", folders: [h.repoA] });
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator });
   });
 
   it("says of a new worktree what it misses, whether the project wants one, and who works in the folder", async () => {
@@ -708,11 +755,9 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("cloud:list")).toEqual([]);
     h.openExternal.mockClear();
     // The removed row's session pushed its branch: the next one gets a name of its own.
-    const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty"];
-    execFileSync("git", ["-C", h.repoA, ...commit, "-m", "First"]);
-    execFileSync("git", ["-C", h.repoA, "update-ref", "refs/remotes/origin/claude/add-a-csv-export-tests", "HEAD"]);
+    h.originBranches.mockResolvedValueOnce({ start: "main", claude: ["claude/add-a-csv-export-tests"] });
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
-    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2" }]);
+    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2", from: "main" }]);
 
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
     await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(
@@ -723,6 +768,38 @@ describe("serveSessions IPC handlers", () => {
       "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.",
     );
     expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it("points a cloud session at its folder's new place, once it is the same repository (plan CF14)", async () => {
+    const h = createHarness();
+    const origin = (folder: string, address: string) => {
+      execFileSync("git", ["-C", folder, "init", "-q", "-b", "main"]);
+      execFileSync("git", ["-C", folder, "remote", "add", "origin", address]);
+    };
+    origin(h.repoA, "git@github.com:acme/shop-web.git");
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
+    const folder = async () => ((await h.invoke("cloud:list")) as CloudRow[])[0]?.folder;
+    h.cloudWatch.look.mockClear();
+
+    h.pickFolder.mockResolvedValueOnce(null);
+    await h.invoke("cloud:folder", "cloud-1");
+    expect(h.pickFolder).toHaveBeenLastCalledWith("Find repo-a");
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await expect(h.invoke("cloud:folder", "cloud-1")).rejects.toThrow("this folder isn't a git repository");
+    origin(h.repoB, "https://github.com/acme/shop-api.git");
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await expect(h.invoke("cloud:folder", "cloud-1")).rejects.toThrow(
+      `${h.repoB} has acme/shop-api, and this session works on acme/shop-web. Pick the folder that has that one.`,
+    );
+    expect(await folder()).toBe(h.repoA);
+    expect(h.cloudWatch.look).not.toHaveBeenCalled();
+
+    // GitHub takes a name in either case.
+    execFileSync("git", ["-C", h.repoB, "remote", "set-url", "origin", "https://github.com/Acme/Shop-Web.git"]);
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await h.invoke("cloud:folder", "cloud-1");
+    expect(await folder()).toBe(h.repoB);
+    expect(h.cloudWatch.look).toHaveBeenCalledOnce();
   });
 
   it("opens a cloud session's pull request with the sheet's words, and has it on the row at once", async () => {
@@ -764,37 +841,162 @@ describe("serveSessions IPC handlers", () => {
     execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
     const cwd = `/profile/worktrees/claude-add-a-csv-export${h.repoA}`;
-    const { session, brief } = (await h.invoke("cloud:home", "cloud-1")) as CloudHome;
-    expect(session).toBe("2");
-    expect(brief).toMatch(/^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/);
-    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export");
-    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(cwd, null, null, "Add a CSV export");
+    // Pressed twice, as from the row's menu: both get the one session.
+    const both = [h.invoke("cloud:home", "cloud-1", "go"), h.invoke("cloud:home", "cloud-1", "go")];
+    expect(await Promise.all(both)).toEqual([{ session: "2" }, { session: "2" }]);
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export", { asItIs: false });
+    const brief = expect.stringMatching(
+      /^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/,
+    );
+    expect(h.sessions.startWith).toHaveBeenCalledExactlyOnceWith(cwd, "Add a CSV export", brief);
     expect(await h.invoke("cloud:list")).toMatchObject([{ home: { cwd, at: 1_000 } }]);
 
     // Asked again while that session is open: the same one, and nothing is said to it twice.
     const open: { id: string; cwd: string }[] = [{ id: "2", cwd }];
     h.sessions.list.mockReturnValue(open);
-    expect(await h.invoke("cloud:home", "cloud-1")).toEqual({ session: "2", brief: null });
-    expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(await h.invoke("cloud:home", "cloud-1", "go")).toEqual({ session: "2" });
+    expect(h.sessions.startWith).toHaveBeenCalledOnce();
 
     // Without a worktree there is no session, and the row isn't said to be home.
     h.sessions.list.mockReturnValue([]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" });
     h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have origin's claude/another-task yet."));
-    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have origin's claude/another-task yet");
-    expect(h.sessions.start).toHaveBeenCalledOnce();
+    await expect(h.invoke("cloud:home", "cloud-2", "go")).rejects.toThrow(
+      "doesn't have origin's claude/another-task yet",
+    );
+    expect(h.sessions.startWith).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
-    await expect(h.invoke("cloud:home", "cloud-9")).rejects.toThrow("No cloud session cloud-9");
+    // Its session is listed but couldn't start, as when MoonVane quits by then: the next ask gives that one, not a second.
+    const slow = { id: "5", cwd: `/profile/worktrees/claude-another-task${h.repoA}` };
+    h.sessions.startWith.mockImplementationOnce(async () => {
+      h.sessions.list.mockReturnValue([slow]);
+      throw new Error("Session 5 wasn't ready within 30 seconds");
+    });
+    await expect(h.invoke("cloud:home", "cloud-2", "go")).rejects.toThrow("wasn't ready");
+    expect(await h.invoke("cloud:home", "cloud-2", "go")).toEqual({ session: "5" });
+    expect(h.sessions.startWith).toHaveBeenCalledTimes(2);
+    h.sessions.list.mockReturnValue([]);
+    expect(() => h.invoke("cloud:home", "cloud-9", null)).toThrow("No cloud session cloud-9");
 
     // What it pushed can't be listed in this folder: it comes home all the same, and the brief says why.
     const start = { repository: "acme/shop-web", folder: h.repoA, from: "main" };
     const lost = await h.cloudSessions.add(start, "Translate the error texts", []);
     const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
     await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
-    const told = (await h.invoke("cloud:home", lost.id)) as CloudHome;
-    // Two git commands read it at once, and either may be the first to fail.
-    expect(told.brief).toMatch(/\n\nMoonVane couldn't list what it pushed: git (diff|log) failed/);
-    expect(h.sessions.start).toHaveBeenCalledTimes(2);
+    await h.invoke("cloud:home", lost.id, "go");
+    const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git rev-list failed/);
+    expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Translate the error texts", told);
+  });
+
+  it("gets what the cloud session pushed after it was brought home, or leaves it (plan CF12)", async () => {
+    const h = createHarness();
+    const start = { repository: "acme/shop-web", folder: h.repoA, from: null };
+    const { id, branch } = await h.cloudSessions.add(start, "Add a CSV export", []);
+    const saw = (sha: string, lacks: string[]) =>
+      h.cloudSessions.saw(id, {
+        ...{ pushed: { sha, subject: "Quote the header row", at: 900, ahead: null }, pull: { pull: null }, lacks },
+      });
+    await saw("aaa1111", []);
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("isn't open");
+    await h.cloudSessions.broughtHome(id, { cwd: "/worktrees/csv", took: null, sha: "aaa1111", got: true });
+    h.sessions.list.mockReturnValue([{ id: "2", cwd: "/worktrees/csv" }]);
+    await saw("bbb2222", ["Quote the header row"]);
+    const row = async () => ((await h.invoke("cloud:list")) as CloudRow[])[0];
+
+    // New files under a turn that runs are not what Claude read.
+    h.sessions.worksIn.mockReturnValueOnce(true);
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("Claude is at work in that worktree");
+    expect(h.worktrees.makeOn).not.toHaveBeenCalled();
+    expect(await h.invoke("cloud:get", id, false, null)).toBeNull();
+    const still = expect.any(Function);
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, branch, {
+      ...{ sha: "bbb2222", asItIs: false, still },
+    });
+    expect(await row()).toMatchObject({ home: { left: "bbb2222" } });
+    expect((await row())?.lacks).toBeUndefined();
+    expect(h.sessions.say).not.toHaveBeenCalled();
+
+    // Both sides have commits: it asks, then has the session merge them.
+    await saw("ccc3333", ["Escape line breaks"]);
+    h.worktrees.apart.mockResolvedValue({ mine: 1, theirs: 1 });
+    expect(await h.invoke("cloud:get", id, false, null)).toEqual({ mine: 1, theirs: 1 });
+    expect(await row()).toMatchObject({ home: { left: "bbb2222" }, lacks: ["Escape line breaks"] });
+    h.sessions.say.mockReturnValueOnce(false);
+    await expect(h.invoke("cloud:get", id, true, null)).rejects.toThrow("isn't running");
+    expect(await h.invoke("cloud:get", id, true, null)).toBeNull();
+    const told = expect.stringMatching(
+      /after it was brought home[\s\S]*Merge origin\/claude\/add-a-csv-export into it/,
+    );
+    expect(h.sessions.say).toHaveBeenLastCalledWith("2", told, { who: "moonvane", label: "from the cloud" });
+    expect(await row()).toMatchObject({ home: { left: "ccc3333" } });
+    // Not moved, but with GitHub's branch there to merge.
+    expect(h.worktrees.makeOn).toHaveBeenLastCalledWith(h.repoA, branch, { sha: "ccc3333", asItIs: true, still });
+
+    // Two sessions in that worktree: the one whose band asked, else the one that runs.
+    h.sessions.list.mockReturnValue(["2", "3"].map((s) => ({ id: s, cwd: "/worktrees/csv" })));
+    await h.invoke("cloud:get", id, true, "3");
+    expect(h.sessions.say).toHaveBeenLastCalledWith("3", told, expect.anything());
+    h.sessions.say.mockReturnValueOnce(false);
+    await h.invoke("cloud:get", id, true, null);
+    expect(h.sessions.say).toHaveBeenLastCalledWith("3", told, expect.anything());
+    // Pressed twice, it is told once.
+    h.sessions.say.mockClear();
+    await Promise.all([h.invoke("cloud:get", id, true, null), h.invoke("cloud:get", id, true, null)]);
+    expect(h.sessions.say).toHaveBeenCalledOnce();
+
+    // A turn that starts while other work in worktrees goes first.
+    h.worktrees.apart.mockResolvedValue(null);
+    h.worktrees.makeOn.mockImplementationOnce(async (_folder, _branch, how) => {
+      h.sessions.worksIn.mockReturnValueOnce(true);
+      how?.still?.();
+      return "/worktrees/csv";
+    });
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("Claude is at work in that worktree");
+
+    await saw("ddd4444", ["Escape line breaks", "One more"]);
+    await h.invoke("cloud:leave", id);
+    expect(await row()).toMatchObject({ home: { left: "ddd4444" }, lacks: ["Escape line breaks", "One more"] });
+    expect(() => h.invoke("cloud:get", id, "yes", null)).toThrow("can't read");
+    expect(() => h.invoke("cloud:get", id, true, 3)).toThrow("can't read");
+  });
+
+  it("asks before it brings a session home that isn't simply done, once, and does what you answer", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    const start = { repository: "acme/shop-web", folder: h.repoA, from: null };
+    const { id } = await h.cloudSessions.add(start, "Add a CSV export", []);
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const says = (what: "asks" | "done") => ({
+      pull: { ...pull, said: { what, text: "Archived ones too?", at: 950 } },
+    });
+    const saw = (seen: { pull: object }) => h.cloudSessions.saw(id, { pushed, pull: seen as never });
+    await saw({ pull });
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: null, apart: null } });
+    await saw(says("asks"));
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: "asks", apart: null } });
+    // Both sides have commits: that asks too, and is one question with the other.
+    h.worktrees.apart.mockResolvedValue({ mine: 1, theirs: 2 });
+    expect(await h.invoke("cloud:home", id, "go")).toEqual({ asks: { said: "asks", apart: { mine: 1, theirs: 2 } } });
+    await saw(says("done"));
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } });
+    expect(h.worktrees.makeOn).not.toHaveBeenCalled();
+
+    expect(await h.invoke("cloud:home", id, "merge")).toEqual({ session: "2" });
+    const branch = "claude/add-a-csv-export";
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, branch, { sha: "3f9c2a1", asItIs: true });
+    const merges = expect.stringContaining(`Merge origin/${branch} into it first`);
+    expect(h.sessions.startWith).toHaveBeenCalledExactlyOnceWith(expect.any(String), "Add a CSV export", merges);
+    await h.invoke("cloud:home", id, "as-is");
+    const leaves = expect.stringContaining("Leave them as they are until I say what to do.");
+    expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Add a CSV export", leaves);
+
+    // Done, or closed, and nothing apart: there is nothing to ask.
+    h.worktrees.apart.mockResolvedValue(null);
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ session: "2" });
+    await saw({ pull: { ...pull, ended: { how: "closed", at: 990, into: "main" } } });
+    expect(await h.invoke("cloud:home", id, null)).toEqual({ session: "2" });
+    expect(() => h.invoke("cloud:home", id, "maybe")).toThrow("maybe");
   });
 
   it("says where a listed session works", async () => {
@@ -892,6 +1094,15 @@ describe("serveSessions IPC handlers", () => {
     expect(h.readDefaultModel).toHaveBeenCalledTimes(2);
   });
 
+  it("resolves claude:default-model for a folder from its own .claude/settings.json override (PL15)", async () => {
+    const h = createHarness({
+      readDefaultModel: async (cwd?: string) => (cwd === h.repoA ? "Sonnet 4.6" : "Opus 4.6 · high"),
+    });
+    expect(await h.invoke("claude:default-model")).toBe("Opus 4.6 · high");
+    expect(await h.invoke("claude:default-model", h.repoA)).toBe("Sonnet 4.6");
+    await expect(h.invoke("claude:default-model", "/etc/untrusted-folder")).rejects.toThrow(/folder/i);
+  });
+
   it("routes history, review, workspaces, and window IPC handlers with edge validation", async () => {
     const h = createHarness();
 
@@ -946,6 +1157,53 @@ describe("serveSessions IPC handlers", () => {
 });
 
 describe("what the page asks of main", () => {
+  it("tells the page what quitting asks, and takes only its answers", async () => {
+    const h = createHarness();
+    expect(h.invoke("quit:get")).toBe(h.quitAsk.quitting);
+    h.invoke("quit:answer", "later");
+    expect(h.quitAsk.answer).toHaveBeenCalledExactlyOnceWith("later");
+    expect(() => h.invoke("quit:answer", "yes")).toThrow("stay, now or later");
+  });
+
+  it("keeps what a session hasn't been sent by its link, and leaves out one that was just archived", async () => {
+    const h = createHarness();
+    const listed = h.sessions.list().map((s, i) => ({ ...s, id: String(s.id), link: `link-${i}` }));
+    h.sessions.list.mockReturnValue(listed);
+    const [session] = listed;
+    const links = new Set(listed.map((s) => s.link));
+    const messages = [{ text: "Then the tests", images: [] }];
+    expect(h.invoke("session:unsent", session?.id)).toEqual(messages);
+    expect(h.waitingMessages.of).toHaveBeenCalledExactlyOnceWith(session?.link);
+    h.invoke("session:keep-unsent", { id: session?.id, messages });
+    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, links);
+    h.invoke("session:keep-unsent", { id: "gone", messages });
+    expect(h.waitingMessages.keep).toHaveBeenCalledTimes(1);
+    expect(() => h.invoke("session:keep-unsent", { id: session?.id, messages: "x" })).toThrow("Not a list");
+  });
+
+  it("makes a session's folder again before it starts the session there, and doesn't start it when that fails", async () => {
+    const h = createHarness();
+    const [session] = h.sessions.list();
+    await h.invoke("session:make-folder", session?.id);
+    expect(h.worktrees.makeAgain.mock.calls[0]).toMatchObject([session?.cwd, { checkout: "/work/web" }]);
+    expect(h.sessions.restart).toHaveBeenCalledExactlyOnceWith(session?.id);
+    h.worktrees.makeAgain.mockRejectedValueOnce(new Error("Its branch is checked out in ~/code/other"));
+    await expect(h.invoke("session:make-folder", session?.id)).rejects.toThrow("checked out in");
+    expect(h.sessions.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks whether you put a session's folder back before it starts the session again", async () => {
+    const h = createHarness();
+    const [session] = h.sessions.list();
+    if (!session) throw new Error("no session");
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).not.toHaveBeenCalled();
+    h.sessions.list.mockReturnValueOnce([{ ...session, folderGone: {} }]);
+    await h.invoke("session:restart", session.id);
+    expect(h.worktrees.takeBack).toHaveBeenCalledExactlyOnceWith(session.cwd);
+    expect(h.sessions.restart).toHaveBeenCalledTimes(2);
+  });
+
   it.each<[string, unknown[], (h: ReturnType<typeof createHarness>) => unknown, unknown[]]>([
     ["session:stop", ["1"], (h) => h.sessions.stop, ["1"]],
     ["session:restart", ["1"], (h) => h.sessions.restart, ["1"]],
@@ -965,6 +1223,15 @@ describe("what the page asks of main", () => {
     const h = createHarness();
     await h.invoke(channel, ...args);
     expect(does(h)).toHaveBeenCalledExactlyOnceWith(...told);
+  });
+
+  it("reads what was said in a session from Claude Code's own store, and nothing of one without a conversation", async () => {
+    const historyMessages = vi.fn(async () => [{ id: "u", role: "user" as const, parts: [] }]);
+    const h = createHarness({ historyMessages });
+    expect(await h.invoke("session:conversation", "1")).toHaveLength(1);
+    expect(historyMessages).toHaveBeenCalledExactlyOnceWith(OPEN);
+    h.sessions.claudeSession.mockReturnValueOnce(null);
+    expect(await h.invoke("session:conversation", "1")).toEqual([]);
   });
 
   it("refuses an id that isn't one before anything is asked", () => {
@@ -991,10 +1258,28 @@ describe("what coordinators decided", () => {
     await h.invoke("coordinator:raise");
     expect(h.limits.raise).toHaveBeenCalledExactlyOnceWith();
     expect(await h.invoke("coordinator:decided")).toEqual(h.decided);
-    await h.invoke("coordinator:take-back", "d1");
-    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1");
-    expect(() => h.invoke("coordinator:take-back", { id: "d1" })).toThrow("must be a string");
+    expect(await h.invoke("coordinator:take-back", { decision: "d1" })).toBeNull();
+    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1", false);
+    await expect(h.invoke("coordinator:take-back", { id: "d1" })).rejects.toThrow("must be a string");
+    await expect(
+      h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 1, end: "pause" } }),
+    ).rejects.toThrow("stops or");
     expect(h.coordinators.takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("takes back nothing while the session works on it, until you say what happens to its turn", async () => {
+    const h = createHarness();
+    const atWork = { since: 1, first: true, commits: 2 };
+    h.coordinators.atWork.mockResolvedValue(atWork);
+    expect(await h.invoke("coordinator:take-back", { decision: "d1" })).toEqual(atWork);
+    expect(h.coordinators.takeBack).not.toHaveBeenCalled();
+    // Another turn than the one you were asked about.
+    expect(await h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 0, end: "stop" } })).toEqual(
+      atWork,
+    );
+    expect(h.coordinators.takeBack).not.toHaveBeenCalled();
+    expect(await h.invoke("coordinator:take-back", { decision: "d1", turn: { since: 1, end: "stop" } })).toBeNull();
+    expect(h.coordinators.takeBack).toHaveBeenCalledExactlyOnceWith("d1", true);
   });
 
   it("gives the window a coordinator's rules, and adds and removes one", async () => {
@@ -1021,7 +1306,7 @@ describe("what coordinators decided", () => {
   it("pushes the order the page had, as the page's button asks", async () => {
     const h = createHarness();
     const shown = {
-      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, leaves: ["3"] },
       rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee", opens: false }],
     };
     await h.invoke("coordinator:push", { id: "1", shown });
@@ -1030,12 +1315,20 @@ describe("what coordinators decided", () => {
       undefined,
       { ...shown, to: 1 },
       { ...shown, pulls: 1 },
+      { ...shown, leaves: undefined },
       { ...shown, rows: [{ session: "2", branch: "lanes/a" }] },
     ])
       expect(() => h.invoke("coordinator:push", { id: "1", shown: not })).toThrow("takes the order the page had");
     expect(() => h.invoke("coordinator:push", { id: "1", shown: { ...shown, folder: null } })).toThrow(
       "folder must be a string",
     );
+  });
+
+  it("commits what a session has left, as its row's button asks", async () => {
+    const h = createHarness();
+    await h.invoke("coordinator:commit", { id: "1", session: "2", files: 3 });
+    expect(h.landings.commit).toHaveBeenCalledExactlyOnceWith("1", "2", 3);
+    expect(() => h.invoke("coordinator:commit", { id: "1", session: "2" })).toThrow("how many files");
   });
 });
 
@@ -1127,6 +1420,7 @@ describe("serveSessions History channels", () => {
     h.worktrees.removedOf.mockResolvedValueOnce("/code/shop-web").mockRejectedValueOnce(new Error("bad file"));
     expect(await h.invoke("history:list")).toMatchObject([{ repository: "/code/shop-web" }]);
     expect(await h.invoke("history:list")).toMatchObject([{ repository: h.repoB }]);
+    expect(await h.invoke("history:kept")).toEqual({ [PAST]: "2 files not committed" });
     await h.invoke("history:bring-back", PAST);
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
   });
@@ -1314,6 +1608,8 @@ describe("serveSessions Plans and Handoffs channels", () => {
     ["plan:get", "view", ["1"]],
     ["phase:get", "phaseChecks", ["1"]],
     ["plan:stop", "stop", ["1"]],
+    ["plan:continue", "continuePaused", ["1"]],
+    ["plan:leave-paused", "leavePaused", ["1"]],
     ["plan:unqueued", "unqueued", ["1", "Do phase 2"]],
     ["handoff:write", "writeHandoff", ["1"]],
     ["handoff:save", "saveHandoff", ["h.md", { goal: "ship" }]],

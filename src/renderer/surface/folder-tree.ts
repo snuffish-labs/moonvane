@@ -1,7 +1,7 @@
 // Finds a folder listing in plain text, by its indents or its box-drawing characters. What isn't clearly one is null,
 // so prose, YAML, logs and a package or component tree stay the text they are. A listing Claude says is one (`lang=tree`)
 // is taken at its word, and can mark what is new, moved and removed.
-import { languageOf } from "../review/highlight-lang.js";
+import { languageOf } from "../code/highlight-lang.js";
 
 /** What a line's first column says happens to its entry. */
 export const MARKS = { ">": "moved", "+": "new", "-": "removed" } as const;

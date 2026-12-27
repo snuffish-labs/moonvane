@@ -12,6 +12,7 @@ import {
   StatusLine,
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
 import type { Words as RailWords } from "./rail-words.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -63,11 +64,9 @@ function placeKeyOf(e: KeyboardEvent): "v" | "s" | "t" | null {
   return bare(e) && !e.shiftKey && (e.key === "v" || e.key === "s" || e.key === "t") ? e.key : null;
 }
 
-/** d with no modifier, on a row that counts what changed since you looked. */
-const diffKey = (s: SessionEntry, e: KeyboardEvent) => s.since !== undefined && bare(e) && !e.shiftKey && e.key === "d";
-
 interface UnderProps {
   session: SessionEntry;
+  mac: boolean;
   shown: boolean;
   vimKeys: boolean;
   actions: RowActions;
@@ -78,14 +77,19 @@ interface UnderProps {
  * Diff since I looked on the shown row (board 3C). The rail has no room under a row, so the row holds the lines as
  * words too, and the styles show one of the two.
  */
-function Under({ session, shown, vimKeys, actions }: UnderProps) {
+function Under({ session, mac, shown, vimKeys, actions }: UnderProps) {
+  const chips = useKeys(mac);
   const diff = shown && session.since !== undefined;
   if (!session.clashes && !diff) return null;
   return (
     <div className="kd-workspace-under">
       <ClashLines clashes={session.clashes} onPick={(clash) => actions.reviewFile(session.id, clash.path)} />
       {diff && (
-        <Button variant="secondary" {...(vimKeys ? { kbd: "D" } : {})} onClick={() => actions.diffSince(session.id)}>
+        <Button
+          variant="secondary"
+          {...(vimKeys ? { kbd: chips("sidebar.diff") } : {})}
+          onClick={() => actions.diffSince(session.id)}
+        >
           Diff since I looked
         </Button>
       )}
@@ -93,7 +97,7 @@ function Under({ session, shown, vimKeys, actions }: UnderProps) {
   );
 }
 
-type KeyContext = Pick<WorkspaceRowProps, "vimKeys" | "actions" | "onPlace">;
+type KeyContext = Pick<WorkspaceRowProps, "mac" | "vimKeys" | "actions" | "onPlace">;
 
 /**
  * Whether the key was v, s or t, which places the row's session. Ahead of the window's listeners, so a view's own s
@@ -109,9 +113,10 @@ function places(session: string | null, e: KeyboardEvent, { vimKeys, onPlace }: 
   return true;
 }
 
-/** Whether the key was d, which opens what changed. A single letter, so it acts only with Vim keys on, as v, s and t do. */
-function diffs(s: SessionEntry, e: KeyboardEvent, { vimKeys, actions }: KeyContext): boolean {
-  if (!vimKeys || !diffKey(s, e)) return false;
+/** Whether the key was d, or what is bound to it, on a row that counts what changed since you looked: it opens that. */
+function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: KeyContext): boolean {
+  // Only with Vim keys on, as v, s and t.
+  if (!vimKeys || s.since === undefined || !isKey(e.nativeEvent, "sidebar.diff", mac)) return false;
   e.preventDefault();
   e.stopPropagation();
   actions.diffSince(s.id);
@@ -121,16 +126,18 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { vimKeys, actions }: KeyConte
 interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
   session: SessionEntry;
   kbd: string | undefined;
-  /** It stands under its coordinator's row. */
+  /** It stands under its coordinator's row, or the cloud session's it goes on from. */
   listed?: boolean;
+  /** What its row calls it in place of its name. */
+  called?: string | undefined;
   /** Whether its workspace is pinned. */
   pinned: boolean;
-  /** What makes the row take a dropped session. */
+  /** What makes the row take a dropped session; absent under a cloud session, where it isn't dragged either. */
   takes?: ReturnType<SessionDrag["target"]> & { "data-drop": boolean | undefined };
 }
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) {
+function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
@@ -143,10 +150,10 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
       actions={actions}
       onPlace={onPlace}
       {...takes}
-      {...drag.source(session.id)}
+      {...(called === undefined && drag.source(session.id))}
     >
       <SessionRow
-        name={session.name}
+        name={called ?? session.name}
         word={words?.get(session.id)?.word}
         state={session.ring}
         status={session.status}
@@ -156,18 +163,19 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
         checked={session.checked}
         since={session.since}
         clashes={session.clashes}
+        branch={session.branch}
         workLeft={session.workLeft}
         plan={session.earlierPhases !== undefined}
         pull={session.pull === true}
         own={session.own === true}
         // The pin is the workspace's, so its first row says it for all of them.
-        pinned={pinned && !listed}
+        pinned={pinned && (!listed || called !== undefined)}
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
         onKeyDown={(e) => diffs(session, e, p) || places(session.id, e, p)}
       />
-      <Under session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
+      <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
     </RowMenu>
   );
 }
@@ -182,7 +190,7 @@ function CloudRow(
   const { session, kbd } = p;
   return (
     <RowMenu
-      className="kd-workspace"
+      className="kd-workspace kd-workspace-cloud"
       session={session}
       mac={p.mac}
       vimKeys={p.vimKeys}
@@ -217,7 +225,12 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
       <span className="kd-session-status">{summaryOf(row.sessions)}</span>
-      <PathLine path={row.focus.path} folder={row.focus.folder} workLeft={row.focus.workLeft} />
+      <PathLine
+        path={row.focus.path}
+        folder={row.focus.folder}
+        workLeft={row.focus.workLeft}
+        branch={row.focus.branch}
+      />
     </span>
   );
 }
@@ -278,6 +291,7 @@ export function WorkspaceRow({
   };
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
+  if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
   if (isLed(row)) {
     return (
@@ -380,7 +394,7 @@ export function WorkspaceRow({
               <StatusLine status={s.status} age={s.age} pull={s.pull} own={s.own} checked={s.checked} />
               <SinceLine since={s.since} />
               <ClashLines clashes={s.clashes} />
-              <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} />
+              <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
             </span>
             {/* The rail's row has no room for the key, which opens the session the row focuses. */}
             {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}

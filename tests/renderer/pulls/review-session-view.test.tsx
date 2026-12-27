@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
-import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
+import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type ComponentProps, useRef } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
 import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../../../src/renderer/pulls/drafts.js";
@@ -14,8 +13,13 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
-import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
+import { openFiles } from "../../helpers/open-files.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // As the window does for every view.
@@ -109,71 +113,18 @@ const base = (id: number): Props => ({
   post: () => Promise.reject(new Error("No post")),
 });
 
-/** A review session's real client on a real hub, with what it said before; only its agent is a fake. */
-function running(before: UIMessage[] = []) {
-  const hub = new SessionHub({ context: { cwd: "/tmp/clone", sessionId: null, forkOf: null } });
-  if (before.length > 0) hub.reset({ cwd: "/tmp/clone", sessionId: "s", forkOf: null }, before);
-  const agent = {
-    isClosed: false,
-    sessionId: null,
-    send: vi.fn(),
-    steer: vi.fn(),
-    interrupt: vi.fn(async () => undefined),
-    stopTask: vi.fn(async () => undefined),
-    close: () => undefined,
-  };
-  hub.setAuth("subscription");
-  hub.attachAgent(agent);
-  const tab = new EventEmitter();
-  const socket: ReturnType<ConstructorParameters<typeof SessionClient>[0] & object> = {
-    readyState: 1,
-    send: (text) => void tab.emit("message", { data: text }),
-    close: () => undefined,
-    onopen: null,
-    onmessage: null,
-    onclose: null,
-    onerror: null,
-  };
-  const claude = new SessionClient(() => socket);
-  claude.open();
-  socket.onopen?.();
-  connectTab(hub, {
-    postMessage: (data) => socket.onmessage?.({ data }),
-    on: (event, fn) => tab.on(event, fn),
-    start: () => undefined,
-  });
-  const card = (kind: "approval") =>
-    act(() => hub.broadcast({ type: "card", card: { id: "c1", kind, tool: "Bash", detail: "npm test", rule: null } }));
-  const say = (...chunks: Record<string, unknown>[]) =>
-    act(() => {
-      for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);
-    });
-  let n = 0;
-  return {
-    claude,
-    agent,
-    say,
-    card,
-    /** Main tells the session of something, as of a push. */
-    told: (text: string) => act(() => hub.addContext({ append: vi.fn() }, text)),
-    /** What a restart would bring back. */
-    kept: () => [...claude.getSnapshot().messages],
-    starts: () => say({ type: "RUN_STARTED" }),
-    writes: (delta: string) => {
-      const messageId = `a${++n}`;
-      say(
-        { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
-        { type: "TEXT_MESSAGE_CONTENT", messageId, delta },
-      );
-    },
-    ends: () => {
-      say({ type: "TEXT_MESSAGE_END", messageId: `a${n}` }, { type: "RUN_FINISHED" });
-      act(() => hub.setBusy(false));
-    },
-  };
-}
-
 const review = (id: number) => screen.findByRole("region", { name: `Review !${id}` });
+
+/** The window over a review and a chat, which moves the focus into the one shown. */
+function Page({ shown }: { shown: string }) {
+  const main = useRef<HTMLElement>(null);
+  useViewFocus(main, shown);
+  return (
+    <main ref={main} tabIndex={-1}>
+      <ReviewSession {...base(1)} shown={shown === "review"} />
+    </main>
+  );
+}
 
 describe("a review session's view", () => {
   it("goes to a file and to Ask Claude in its own review, not in another one in the page", async () => {
@@ -184,12 +135,14 @@ describe("a review session's view", () => {
       </>,
     );
     const mine = await review(2);
+    openFiles(await review(1));
+    openFiles(mine);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const file = await within(mine).findByRole("article", { name: "package.json" });
     fireEvent.click(within(mine).getByTitle("package.json"));
     expect(file.contains(document.activeElement)).toBe(true);
     expect(focusedFile()).toBe("package.json");
-    fireEvent.keyDown(mine, { key: "l", metaKey: true });
+    fireEvent.keyDown(mine, { key: "l", ctrlKey: true });
     fireEvent.keyDown(mine, { key: "l", ctrlKey: true });
     expect(mine.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.className).toContain("kd-ask-input");
@@ -242,6 +195,7 @@ describe("a review session's view", () => {
     it("waits until the comment you are writing is done, so its text stays", async () => {
       const { diff, props } = setup();
       const view = render(<ReviewSession {...props} />);
+      openFiles();
       await waitFor(() => expect(codeLine(1)).toBeTruthy());
       commentOnLine(1);
       const box = await screen.findByRole("textbox", { name: /^Comment on/ });
@@ -290,6 +244,7 @@ describe("a review session's view", () => {
       expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
       view.rerender(<ReviewSession {...props} asked={{ part: "whole" }} />);
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      openFiles();
       await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
       commentOnLine(1, { removed: true });
       expect(await screen.findByRole("textbox", { name: /^Comment on/ })).toBeTruthy();
@@ -331,6 +286,8 @@ describe("a review session's view", () => {
         expect(marks()).toEqual([]);
 
         whole();
+        await screen.findByRole("region", { name: "Overview tab" });
+        openFiles();
         const inFile = () => within(screen.getByRole("article", { name: "package.json" }));
         expect(await inFile().findByRole("region", { name: "Thread 5" })).toBeTruthy();
         expect(inFile().getByText("Keep it")).toBeTruthy();
@@ -372,6 +329,7 @@ describe("a review session's view", () => {
 
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {
     const view = render(<ReviewSession {...base(1)} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const box = screen.getByPlaceholderText(/^Ask Claude about this PR/);
     fireEvent.change(box, { target: { value: "Why this?" } });
@@ -458,10 +416,10 @@ describe("a review session's view", () => {
   });
 
   it("takes the focus as it opens, but not from what you type in meanwhile", async () => {
-    const page = (inbox: Inbox) => (
+    const page = (inbox: Inbox, shown = true) => (
       <>
         <input aria-label="Palette" />
-        <ReviewSession {...base(1)} inbox={inbox} />
+        <ReviewSession {...base(1)} inbox={inbox} shown={shown} />
       </>
     );
     const view = render(page({ state: "syncing" }));
@@ -469,12 +427,29 @@ describe("a review session's view", () => {
     const typed = screen.getByRole("textbox", { name: "Palette" });
     typed.focus();
     view.rerender(page(synced([pull(1)])));
-    await screen.findByRole("article", { name: "package.json" });
+    await screen.findByRole("region", { name: "Overview tab" });
     expect(document.activeElement).toBe(typed);
+    // Nor does one in a pane you aren't in, wherever the focus is.
+    cleanup();
+    render(page(synced([pull(1)]), false));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives Overview the focus when you come back to it, so its keys work, and the review on the other tabs", async () => {
+    const view = render(<Page shown="chat" />);
+    const overview = await screen.findByRole("region", { name: "Overview tab" });
+    act(() => (document.activeElement as HTMLElement).blur());
+    view.rerender(<Page shown="review" />);
+    expect(overview.contains(document.activeElement)).toBe(true);
+    openFiles();
+    view.rerender(<Page shown="chat" />);
+    view.rerender(<Page shown="review" />);
+    expect(document.activeElement).toBe(await review(1));
   });
 
   it("puts Finish review away while another view is shown", async () => {
     const view = render(<ReviewSession {...base(1)} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
     const sheet = () => screen.queryByRole("dialog", { name: /^Finish review/ });
@@ -504,7 +479,7 @@ describe("Ask Claude about picked lines", () => {
     act(() => void fireEvent.keyDown(document.activeElement as Element, { key, ...over }));
   const askLines = () => {
     selectTwo(file());
-    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", ctrlKey: true });
   };
   const ask = (question: string) => {
     fireEvent.change(box(), { target: { value: question } });
@@ -512,12 +487,13 @@ describe("Ask Claude about picked lines", () => {
   };
   const open = async (over: Partial<Props>) => {
     render(<ReviewSession {...base(1)} {...over} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
   };
   /** Asks and is answered, with the file Claude read. */
-  const answered = async () => {
+  const answered = async (over: Partial<InboxPull> = {}) => {
     const session = running();
-    await open({ claude: session.claude });
+    await open({ claude: session.claude, inbox: synced([{ ...pull(1), ...over }]) });
     askLines();
     ask("Why this name?");
     session.starts();
@@ -546,6 +522,19 @@ describe("Ask Claude about picked lines", () => {
     expect(chat.getByText("Why this name?")).toBeTruthy();
   });
 
+  it("opens with the mouse too: Ask at a selection, and a line's menu", async () => {
+    Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
+    await open({ claude: running().claude });
+    selectTwo(file());
+    fireEvent.mouseUp(document);
+    fireEvent.click(screen.getByRole("button", { name: /^Ask ?Ctrl.?L$/ }));
+    expect(under()).toBeTruthy();
+    press("Escape");
+    fireEvent.contextMenu(codeLine(3)?.querySelector(".kd-diff-code") as Element, { button: 2 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Ask Claude about this line/ }));
+    expect(screen.getByRole("region", { name: "Ask Claude about line 3" })).toBeTruthy();
+  });
+
   it("says that Claude waits for you, as in the conversation", async () => {
     const { claude, starts, card } = running();
     await open({ claude });
@@ -566,7 +555,7 @@ describe("Ask Claude about picked lines", () => {
 
   it("asks more with ⌘L, where C is a letter, and closes with Esc, keeping its turns", async () => {
     const { agent } = await answered();
-    press("l", { metaKey: true });
+    press("l", { ctrlKey: true });
     expect(document.activeElement).toBe(box());
     press("c");
     expect(within(file()).queryByText(/^You · draft/)).toBeNull();
@@ -579,6 +568,80 @@ describe("Ask Claude about picked lines", () => {
     askLines();
     expect(within(under()).getByText("Why this name?")).toBeTruthy();
     expect(document.activeElement).toBe(box());
+  });
+
+  describe.each(NEW_KEYS)("with its keys changed to %s", (key) => {
+    const chip = keyText(key, false);
+    const to = (id: "pull.ask" | "pull.commentAnswer") => bindKeys({ [id]: key });
+    const chipOf = (name: RegExp) => screen.getByRole("button", { name }).querySelector(".kd-kbd")?.textContent;
+    const press = (key: string, on?: Element) => act(() => pressKey(key, on, { mac: false }));
+
+    it("asks about the lines, and asks more", async () => {
+      to("pull.ask");
+      const { claude, starts, writes, ends } = running();
+      await open({ claude });
+      const foot = screen.getByRole("contentinfo");
+      expect(foot.textContent).toContain(`${chip}ask Claude`);
+      const chat = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+      expect(chat.parentElement?.querySelector(".kd-kbd")?.textContent).toBe(chip);
+      selectTwo(file());
+      const review = screen.getByRole("region", { name: "Review !1" });
+      press("Mod+L", review);
+      expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+      press(key, review);
+      ask("Why this name?");
+      starts();
+      writes("The name is taken.");
+      ends();
+      expect(chipOf(/^Ask more/)).toBe(chip);
+      press("Mod+L", under());
+      expect(within(under()).queryByRole("textbox")).toBeNull();
+      press(key, under());
+      expect(document.activeElement).toBe(box());
+    });
+
+    it("turns the answer into a draft", async () => {
+      to("pull.commentAnswer");
+      await answered();
+      expect(chipOf(/^Turn into comment/)).toBe(chip);
+      press("C");
+      expect(within(file()).queryByText(/^You · draft/)).toBeNull();
+      press(key);
+      expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+    });
+  });
+
+  it("takes its changed key before Claude's suggestions, which have it in the review around it", async () => {
+    bindKeys({ "pull.commentAnswer": "A" });
+    const comment = { path: "package.json", line: 2, text: "Is this name free?" };
+    const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, walk: null };
+    await answered({ firstRead: { state: "read", read } });
+    const offered = () => screen.queryAllByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(offered()).toHaveLength(1);
+    act(() => pressKey("A", undefined, { mac: false }));
+    expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+    expect(offered()).toHaveLength(1);
+  });
+
+  it("lets a shortcut's key through from its box, and none that types", async () => {
+    bindKeys({ "pull.zen": "F2", "review.viewed": "Q" });
+    const { claude } = running();
+    await open({ claude });
+    askLines();
+    pressKey("Q", box());
+    expect(within(file()).getByRole<HTMLInputElement>("checkbox", { name: /^Viewed/ }).checked).toBe(false);
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    onTestFinished(() => window.removeEventListener("keydown", heard));
+    pressKey("F3", box());
+    expect(heard).not.toHaveBeenCalled();
+    pressKey("F2", box());
+    expect(heard).toHaveBeenCalledOnce();
+    const chat = screen.getByRole("textbox", { name: "Ask Claude about this PR" });
+    pressKey("F3", chat);
+    expect(heard).toHaveBeenCalledOnce();
+    pressKey("F2", chat);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("leaves ]c to the motions, and takes a C of its own after it", async () => {
@@ -616,7 +679,7 @@ describe("Ask Claude about picked lines", () => {
     askLines();
     ask("Why this name?");
     starts();
-    fireEvent.keyDown(under(), { key: "l", metaKey: true });
+    fireEvent.keyDown(under(), { key: "l", ctrlKey: true });
     ask("Is it taken?");
     const waits = within(under());
     expect(waits.getByText("Is it taken?")).toBeTruthy();
@@ -660,14 +723,14 @@ describe("Ask Claude about picked lines", () => {
     await open({ claude });
     askLines();
     screen.getByRole("region", { name: "Review !1" }).focus();
-    press("l", { metaKey: true });
+    press("l", { ctrlKey: true });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Ask Claude about this PR" }));
     expect(under()).toBeTruthy();
   });
 
   it("keeps the focus in the box when the rail hides, and gives it to the file when V folds it", async () => {
     await answered();
-    press("\\", { metaKey: true });
+    press("\\", { ctrlKey: true });
     expect(document.activeElement).toBe(under());
     expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
     press("v");
@@ -692,6 +755,7 @@ describe("Ask Claude about picked lines", () => {
   it("closes when a push changes what the lines read", async () => {
     const { claude } = running();
     const view = render(<ReviewSession {...base(1)} claude={claude} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     askLines();
     expect(under()).toBeTruthy();
@@ -763,6 +827,7 @@ describe("Ask Claude in a review session", () => {
   };
   const open = async (over: Partial<Props>) => {
     const view = render(<ReviewSession {...base(1)} {...over} />);
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     return view;
   };
@@ -821,6 +886,17 @@ describe("Ask Claude in a review session", () => {
     expect(chat().queryByText(/Adds a name/)).toBeNull();
     ask("And the version?");
     expect(again.agent.send.mock.calls.map(([text]) => text)).toEqual(["And the version?"]);
+  });
+
+  it("says that quitting stopped an answer, and not that you did", async () => {
+    const turn = { startedAt: 1, endedAt: 2, end: "stopped", cut: "quit" };
+    const asked: UIMessage = {
+      ...{ id: "q", role: "user", parts: [{ type: "text", content: "Is it safe?" }] },
+      metadata: { [TURN_FLAG]: turn },
+    };
+    await open({ claude: running([asked]).claude });
+    expect(chat().getByText("Stopped by quit.")).toBeTruthy();
+    expect(chat().queryByText("You stopped it.")).toBeNull();
   });
 
   it("shows a push that came as what Claude says of it, with its threads' lines as links", async () => {
@@ -926,7 +1002,7 @@ describe("Ask Claude in a review session", () => {
 
   const made = { content: `A draft for the reviewer at package.json:2, commit ${HEAD}. It isn't posted.` };
 
-  it("keeps a suggestion from before a push above the files, and a draft made of it out of Post", async () => {
+  it("keeps a suggestion from before a push above the files, and has Post send a draft made of it", async () => {
     const { claude, starts, say, ends } = running();
     await open({ claude, inbox: synced([{ ...pull(1), head: "b".repeat(40) }]) });
     ask("Worth a comment?");
@@ -938,7 +1014,7 @@ describe("Ask Claude in a review session", () => {
     fireEvent.click(above.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText(/written before the latest push/)).toBeTruthy();
     // Finish review counts what it would post.
-    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).not.toMatch(/1/);
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1 draft");
   });
 
   it("shows a suggestion on a file the pull request doesn't change only in the conversation, in words", async () => {
@@ -1050,7 +1126,7 @@ describe("Ask Claude in a review session", () => {
     await open({ claude });
     box().focus();
     fireEvent.change(box(), { target: { value: "Why this?" } });
-    fireEvent.keyDown(box(), { key: "\\", metaKey: true });
+    fireEvent.keyDown(box(), { key: "\\", ctrlKey: true });
     const sheet = screen.getByRole("region", { name: "Ask Claude about this PR" });
     expect(sheet.contains(box())).toBe(true);
     expect(box().value).toBe("Why this?");
@@ -1079,7 +1155,7 @@ describe("Ask Claude in a review session", () => {
     const { claude, agent } = running();
     render(<ReviewSession {...base(1)} claude={claude} diff={() => Promise.reject(new Error("Other content"))} />);
     await screen.findByText(/Couldn't read the changes/);
-    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    fireEvent.keyDown(await review(1), { key: "l", ctrlKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("What does it do?");
     expect(agent.send).toHaveBeenCalled();
@@ -1100,11 +1176,50 @@ describe("Ask Claude in a review session", () => {
     expect(chat().getByText("A picture")).toBeTruthy();
   });
 
+  it("lists what its session committed once the turn ends, and pushes up to the commit it lists", async () => {
+    const { claude, starts, writes, ends } = running();
+    const { onStart, ...rest } = base(1);
+    const nope = () => Promise.reject(new Error("not part of this test"));
+    let fix = { head: "c1", ahead: ["Widen the column"], behind: 0 };
+    const push = vi.fn(async () => undefined);
+    render(
+      <OwnPull
+        {...rest}
+        unpushed={null}
+        times={1}
+        onArchive={vi.fn()}
+        inbox={synced([{ ...pull(1), group: "yours" }])}
+        claude={claude}
+        stopped={null}
+        onStart={onStart}
+        asReviewer={false}
+        thread={null}
+        yours={{
+          ...{ fix: nope, reply: nope, push, bringIn: nope, askReReview: nope, suggest: async () => [] },
+          fixState: async () => fix,
+          seen: async () => undefined,
+          read: async () => undefined,
+          ringOf: () => null,
+          onOpenSession: vi.fn(),
+        }}
+      />,
+    );
+    const side = within(await screen.findByRole("region", { name: "Push" }));
+    expect(await side.findByRole("button", { name: "Push 1 commit" })).toBeTruthy();
+    act(() => claude.sendChat("Fix the typo too"));
+    starts();
+    writes("It is fixed.");
+    fix = { head: "c2", ahead: ["Widen the column", "Fix the typo"], behind: 0 };
+    ends();
+    fireEvent.click(await side.findByRole("button", { name: "Push 2 commits" }));
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), "c2");
+  });
+
   it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
     const { claude, agent, starts, say, card } = running();
     const { onStart, ...rest } = base(1);
     const nope = () => Promise.reject(new Error("not part of this test"));
-    const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
+    const fixState = vi.fn(async () => ({ head: "c1", ahead: ["Widen the column"], behind: 0 }));
     const onArchive = vi.fn();
     const own = (stopped: string | null, over: Partial<ComponentProps<typeof OwnPull>> = {}) => (
       <OwnPull
@@ -1130,11 +1245,12 @@ describe("Ask Claude in a review session", () => {
       />
     );
     const view = render(own(null));
+    openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
-    expect(document.querySelector(".kd-pull-keys")?.textContent).toContain("ask Claude");
+    expect(document.querySelector(".kd-keys-bar")?.textContent).toContain("ask Claude");
     // Files shows the pushed commit, and Claude reads its own.
     expect(await screen.findByText("Its session has 1 commit you haven't pushed.")).toBeTruthy();
-    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    fireEvent.keyDown(await review(1), { key: "l", ctrlKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("Rename it?");
     expect(agent.send).toHaveBeenCalled();
@@ -1155,7 +1271,10 @@ describe("Ask Claude in a review session", () => {
     view.rerender(own(null, { inbox: synced([]), ended: "completed", unpushed: { commits: 2, files: 1 } }));
     expect(screen.getByText(/^It was completed/)).toBeTruthy();
     expect(screen.getByText(/2 commits not pushed, 1 changed file not committed/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
+    bindKeys({ "session.archive": "F2" });
+    const archive = screen.getByRole("button", { name: /^Archive/ });
+    expect(archive.textContent).toBe("ArchiveF2");
+    fireEvent.click(archive);
     expect(onArchive).toHaveBeenCalledWith("1");
   });
 });

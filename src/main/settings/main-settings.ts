@@ -7,9 +7,11 @@ import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
 import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
+import { isObject } from "@moonvane/core/json-file";
 import type { StoredSession } from "@moonvane/core/protocol";
+import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
-import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
+import { type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
   type CodeLook,
@@ -42,7 +44,7 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { editorLink } from "./editor.js";
-import { readKeyMap, rebind, watchKeyMap, writeKeyMap } from "./key-map.js";
+import { type KeysFile, keysIn, readKeysFile, watchKeyMap, withKey, writeKeysFile } from "./key-map.js";
 import { setAutostart } from "./login-item.js";
 
 /** The settings that change what Needs you lists, or its order. */
@@ -59,7 +61,8 @@ export interface LookTarget {
   readonly debugger: {
     isAttached(): boolean;
     attach(version?: string): void;
-    sendCommand(method: string, params?: Record<string, unknown>): Promise<unknown>;
+    sendCommand(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
+    on(event: "message", listener: (e: unknown, method: string, params: unknown) => void): unknown;
   };
 }
 
@@ -74,10 +77,17 @@ export interface MainSettingsDeps {
   linuxExecPath: string;
   log: Log;
   onError: (title: string, detail: string) => void;
+  /** What an error titled `title` said is no longer so. */
+  onErrorGone: (title: string) => void;
   setThemeSource: (source: "system" | "dark" | "light") => void;
   isDark: () => boolean;
-  holdJump: () => boolean;
-  unregisterJump: () => void;
+  /** Holds a key for the whole system, for the next waiting card; false when another app has it. */
+  holdJump: (key: string) => boolean;
+  releaseJump: (key: string) => boolean;
+  /** Whether the menu's keys and the zoom's go to the page instead. */
+  keysToPage: (on: boolean) => void;
+  /** The keys are others than before, for what doesn't ask for them each time. */
+  onKeysChanged: () => void;
   applyStatusRing: () => void;
   windows: () => readonly LookTarget[];
   sendSettingsChanged: (snapshot: SettingsSnapshot) => void;
@@ -86,6 +96,7 @@ export interface MainSettingsDeps {
     handoffAt: (percent: number) => void;
     workingSpinner: (spinner: WorkingSpinner) => void;
     codeLook: (look: CodeLook) => void;
+    codeDrawings: (on: boolean) => void;
     vimKeys: (vim: VimKeys) => void;
     repoCheckouts: (checkouts: Record<string, string>) => void;
     team: (team: Team | null) => void;
@@ -120,6 +131,15 @@ export interface MainSettingsDeps {
 /** What a project is kept by in `itemFolders`. */
 const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${item.organization}/${item.project}`;
 
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const KEYS_ERROR = "MoonVane could not use your key map";
+
+const sameKeys = (a: KeyMap, b: KeyMap) => (Object.keys(a) as ShortcutId[]).every((id) => a[id] === b[id]);
+
+/** The one shortcut that works in every app. */
+const ANYWHERE = "window.nextCardAnywhere" satisfies ShortcutId;
+
 /**
  * Owns MoonVane's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
  * per-window look/zoom/reduced-motion state.
@@ -127,14 +147,23 @@ const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${it
 export class MainSettings {
   private readonly deps: MainSettingsDeps;
   private settings: Settings = DEFAULT_SETTINGS;
-  private keyMap: KeyMap = DEFAULT_KEY_MAP;
-  /** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
-  private keysBroken: string | null = null;
+  private keyMap: KeyMap = DEFAULT_KEYS;
+  /** Whether Settings waits for a new key. */
+  private listening = false;
+  /** Whether MoonVane held the key for every app when that wait began. */
+  private hadJump = false;
+  /** What was wrong with keys.json when it was last read, as you were told; "" when nothing was. */
+  private keysWrong = "";
   private stopKeyWatch: (() => void) | null = null;
   // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
   private queue: Promise<unknown> = Promise.resolve();
   /** The model whose effort Settings last showed, so a pick there is never saved for another one. */
   private effortShownFor: string | null = null;
+  /**
+   * The debugger's sessions for a window's frames that have a process of their own, which its page's doesn't reach, by the
+   * frame's target.
+   */
+  private readonly frameSessions = new WeakMap<LookTarget, Map<string, string>>();
   /** Inserted CSS key per window for Settings' Density, Code font, Accent and Text size, removed on the next change. */
   private readonly lookStyles = new WeakMap<LookTarget, Promise<string | null>>();
 
@@ -202,31 +231,57 @@ export class MainSettings {
     this.deps.setThemeSource(themeSource(this.settings.theme));
   }
 
-  /** Reads the key map; one that can't be read, or gives a key something else holds, is reported and the last holds. */
-  async loadKeyMap(): Promise<void> {
+  /** The keys that keys.json comes to, null when it can't be read, and what is wrong with it. */
+  private async readKeyMap(): Promise<{ keys: KeyMap | null; wrong: string[] }> {
     try {
-      this.keyMap = await readKeyMap(this.keysFile());
-      this.keysBroken = null;
+      const { keys, wrong } = keysIn(await readKeysFile(this.keysFile()), this.isMac());
+      return { keys, wrong: [...wrong.values()] };
     } catch (err) {
-      this.keysBroken = err instanceof Error ? err.message : String(err);
-      const id = this.deps.log.error("reading the key map", err);
-      const keys = Object.values(this.keyMap).join(", ");
-      this.deps.onError(
-        "MoonVane could not use your key map",
-        withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
-      );
+      return { keys: null, wrong: [reasonOf(err)] };
     }
+  }
+
+  /**
+   * Reads the key map. At launch a shortcut whose entry can't be used keeps its own key; a file saved since that has one
+   * changes nothing until it is fixed. Either way you are told what is wrong, once.
+   */
+  async loadKeyMap(at: "launch" | "save"): Promise<void> {
+    const { keys, wrong } = await this.readKeyMap();
+    const told = this.keysWrong;
+    if (keys && at === "launch") {
+      // Nothing holds the key for every app yet: `applyJump` does, once the window is there.
+      this.keyMap = keys;
+      this.deps.onKeysChanged();
+    } else if (keys && wrong.length === 0) {
+      try {
+        this.bindKeys(keys);
+      } catch (err) {
+        wrong.push(`"${ANYWHERE}" can't change: ${reasonOf(err)}`);
+      }
+    }
+    this.keysWrong = wrong.join("; ");
+    // MoonVane's own change to such a file is read back too, and has nothing in it that isn't in use.
+    if (this.keysWrong === told && keys && sameKeys(keys, this.keyMap)) return;
+    this.deps.onErrorGone(KEYS_ERROR);
+    const atLaunch = keys ? "A shortcut it can't use is on its own key." : "Every shortcut is on its own key.";
+    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : atLaunch);
+  }
+
+  private tellKeysWrong(so: string): void {
+    if (!this.keysWrong) return;
+    const id = this.deps.log.error("reading the key map", new Error(this.keysWrong));
+    this.deps.onError(KEYS_ERROR, withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
   }
 
   /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
   async followKeyMap(): Promise<void> {
-    await this.loadKeyMap();
+    await this.loadKeyMap("launch");
     try {
       this.stopKeyWatch?.();
       this.stopKeyWatch = watchKeyMap(
         this.keysFile(),
         () =>
-          void this.loadKeyMap().then(() => {
+          void this.loadKeyMap("save").then(() => {
             this.deps.notifyMain.vimKeys(this.vimKeys());
             return this.pushSettings();
           }),
@@ -255,6 +310,9 @@ export class MainSettings {
       pending.then(() => null),
     );
     this.applyLook(target);
+    if (this.listening) {
+      this.listenForKey(false).catch((err: unknown) => this.deps.log.error("ending the wait for a new key", err));
+    }
   }
 
   /** Chained per window, so a quick change and change back never leaves the first insert behind. */
@@ -276,37 +334,70 @@ export class MainSettings {
   }
 
   /**
-   * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window through Chromium's media
-   * emulation; System clears it.
+   * Settings' Reduce motion: On makes `prefers-reduced-motion: reduce` true in the window and its frames through
+   * Chromium's media emulation; System clears it.
    */
   reduceMotion(target: LookTarget): void {
     const on = this.settings.reduceMotion === "on";
     if (!on && !target.debugger.isAttached()) return;
     try {
-      if (!target.debugger.isAttached()) target.debugger.attach("1.3");
+      if (!target.debugger.isAttached()) {
+        target.debugger.attach("1.3");
+        this.watchFrames(target);
+      }
     } catch (err) {
       // Another DevTools client can hold the window; motion then follows the system there.
       this.deps.log.error("attaching for reduced motion", err);
       return;
     }
+    this.emulateMotion(target);
+    for (const frame of this.frameSessions.get(target)?.values() ?? []) this.emulateMotion(target, frame);
+  }
+
+  /** Sets reduced motion in the page of `target`, or in the frame the debugger's session `frame` is for. */
+  private emulateMotion(target: LookTarget, frame?: string): void {
+    const value = this.settings.reduceMotion === "on" ? "reduce" : "";
     target.debugger
-      .sendCommand("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "" }],
-      })
+      .sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] }, frame)
       .catch((err: unknown) => this.deps.log.error("setting reduced motion", err));
+  }
+
+  /** Has the debugger tell of each frame with a process of its own as it comes: a drawing with code, the Tour's example. */
+  private watchFrames(target: LookTarget): void {
+    const known = this.frameSessions.get(target);
+    const frames = known ?? new Map<string, string>();
+    frames.clear();
+    this.frameSessions.set(target, frames);
+    if (!known) target.debugger.on("message", (_e, method, params) => this.onFrame(target, frames, method, params));
+    target.debugger
+      .sendCommand("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
+      .catch((err: unknown) => this.deps.log.error("watching the frames for reduced motion", err));
+  }
+
+  private onFrame(target: LookTarget, frames: Map<string, string>, method: string, params: unknown): void {
+    const { sessionId, targetInfo } = params as { sessionId?: string; targetInfo?: { type: string; targetId: string } };
+    if (method === "Target.detachedFromTarget") {
+      for (const [id, session] of frames) if (session === sessionId) frames.delete(id);
+      return;
+    }
+    if (targetInfo?.type !== "iframe") return;
+    if (method === "Target.attachedToTarget" && sessionId) frames.set(targetInfo.targetId, sessionId);
+    const session = frames.get(targetInfo.targetId);
+    // Also when its page has come (`targetInfoChanged`): that has a process of its own, where nothing was set yet.
+    if (session) this.emulateMotion(target, session);
   }
 
   /** Writes MoonVane's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */
   private async saveSettings(change: Partial<Settings>): Promise<void> {
     const next = { ...this.settings, ...change };
     // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
-    if (change.systemJump === true && !this.deps.holdJump()) {
+    if (change.systemJump === true && !this.deps.holdJump(this.keyMap[ANYWHERE])) {
       throw new Error("Another app holds this key, so MoonVane can't take it. Free it there, then turn this on again.");
     }
     await writeSettings(this.settingsFile(), next);
     this.settings = next;
     this.deps.setThemeSource(themeSource(this.settings.theme));
-    if (change.systemJump === false) this.deps.unregisterJump();
+    if (change.systemJump === false) this.deps.releaseJump(this.keyMap[ANYWHERE]);
     if (change.statusRing !== undefined) this.deps.applyStatusRing();
     this.deps.onSettingsChanged();
     this.applyToWindows(change);
@@ -326,6 +417,7 @@ export class MainSettings {
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
     if (Object.keys(change).some((key) => key.startsWith("coordinator"))) this.deps.notifyMain.limits();
     if ("followPulls" in change) this.deps.notifyMain.followPulls();
+    if ("codeDrawings" in change) this.deps.notifyMain.codeDrawings(this.settings.codeDrawings);
     if ("phone" in change) this.deps.notifyMain.phone(this.settings.phone);
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
@@ -342,22 +434,70 @@ export class MainSettings {
     if (change.textSize) this.deps.onZoomed(zoomFactor(this.settings.textSize));
   }
 
-  /** Saves a key map Settings › Vim changed, and tells the window at once rather than waiting for the watcher. */
-  private async saveKeyMap(map: KeyMap): Promise<void> {
-    await writeKeyMap(this.keysFile(), map);
-    this.keyMap = map;
-    this.keysBroken = null;
+  /** Saves keys.json as Settings changed it, and tells the window at once rather than waiting for the watcher. */
+  private async saveKeys(file: KeysFile): Promise<void> {
+    const before = this.keyMap;
+    this.bindKeys(keysIn(file, this.isMac()).keys);
+    try {
+      await writeKeysFile(this.keysFile(), file);
+    } catch (err) {
+      this.bindKeys(before);
+      throw err;
+    }
     this.deps.notifyMain.vimKeys(this.vimKeys());
   }
 
-  /** The key map a Settings change asks for: a key rebound, or the defaults back; null for any other setting. */
-  private keyMapChange(key: unknown, value: unknown): KeyMap | null {
-    const row = (Object.keys(KEY_ROWS) as (keyof typeof KEY_ROWS)[]).find((k) => k === key);
-    // Writing the older map in use over a file that can't be read would lose the edit in it; Reset is meant to.
-    if (row && this.keysBroken)
-      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${this.keysBroken}`);
-    if (row) return rebind(this.keyMap, row, value);
-    return key === "resetKeys" ? DEFAULT_KEY_MAP : null;
+  /** Puts `keys` to use. Throws, with the keys as they were, when another app has the one for every app. */
+  private bindKeys(keys: KeyMap): void {
+    const [was, next] = [this.keyMap[ANYWHERE], keys[ANYWHERE]];
+    if (next !== was && this.settings.systemJump) {
+      if (!this.deps.holdJump(next)) {
+        throw new Error(`Another app has ${keyText(next, this.isMac())}`);
+      }
+      this.deps.releaseJump(was);
+    }
+    this.keyMap = keys;
+    this.deps.onKeysChanged();
+  }
+
+  /** keys.json as a Settings change asks for it: a key rebound, or the defaults back; null for any other setting. */
+  private async keysChange(key: unknown, value: unknown): Promise<KeysFile | null> {
+    if (key === "resetKeys") return {};
+    if (key !== "bindKey") return null;
+    if (!isObject(value) || typeof value.id !== "string") throw new Error("bindKey needs a shortcut's id and a key");
+    return withKey(await this.keysToChange(), value.id, value.key, this.isMac());
+  }
+
+  /** While Settings waits for a new key, every key comes to the page, also the menu's and the one for every app. */
+  listenForKey(on: boolean): Promise<void> {
+    return this.inTurn(async () => {
+      this.listening = on;
+      this.deps.keysToPage(on);
+      const key = this.keyMap[ANYWHERE];
+      if (!this.settings.systemJump) return;
+      if (on) this.hadJump = this.deps.releaseJump(key);
+      else if (!this.deps.holdJump(key) && this.hadJump) {
+        throw new Error(`Another app took ${keyText(key, this.isMac())} meanwhile, so it no longer works from there`);
+      }
+    });
+  }
+
+  /**
+   * What keys.json says now. Throws while your last edit of it isn't in use, since something is wrong there: a change on
+   * top of it would lose the edit, or put it to use in part. Reset is meant to.
+   */
+  private async keysToChange(): Promise<KeysFile> {
+    const first = "Fix keys.json or reset it first, so your edit there isn't lost";
+    const file = await readKeysFile(this.keysFile()).catch((err: unknown) => {
+      throw new Error(`${first}: ${reasonOf(err)}`);
+    });
+    const { keys, wrong } = keysIn(file, this.isMac());
+    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join("; ")}`);
+    return file;
+  }
+
+  private isMac(): boolean {
+    return this.deps.platform === "darwin";
   }
 
   /** Settings › General's Launch at login, as the system has it now. */
@@ -447,10 +587,11 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
-  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. */
-  rememberTrust(cwd: string, fingerprint: string): void {
+  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
+  rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
     this.inTurn(async () => {
       await this.saveSettings({ trustedFolders: { ...this.settings.trustedFolders, [cwd]: fingerprint } });
+      then();
       await this.pushSettings();
     }).catch((err: unknown) => {
       const id = this.deps.log.error(`remembering trust in ${cwd}`, err);
@@ -492,7 +633,8 @@ export class MainSettings {
   /** Opens `keys.json` in the system's editor, writing the current keys first if the file doesn't exist yet. */
   async openKeyMap(): Promise<void> {
     await this.inTurn(async () => {
-      if (!existsSync(this.keysFile())) await writeKeyMap(this.keysFile(), this.keyMap);
+      const { leader, hints, command } = this.keyMap;
+      if (!existsSync(this.keysFile())) await writeKeysFile(this.keysFile(), { leader, hints, command });
     });
     const failed = await this.deps.openPath(this.keysFile());
     if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
@@ -598,13 +740,13 @@ export class MainSettings {
     const claude = claudeChangeOf(key, value);
     return this.inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
-      const keys = this.keyMapChange(key, value);
+      const keys = await this.keysChange(key, value);
       if (claude) {
         await writeClaudeDefault(this.claudeSettingsFile(), claude);
         this.deps.onClaudeDefaultsChanged();
       } else if (key === "effort") await this.setDefaultEffort(value);
       else if (key === "launchAtLogin") await this.setLaunchAtLogin(value);
-      else if (keys) await this.saveKeyMap(keys);
+      else if (keys) await this.saveKeys(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
       } else {

@@ -667,8 +667,9 @@ first.
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish-labs/moonvane/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
 
-  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
-    only ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
+  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) in the session menu (on the strip too, until
+    Snuffish had it taken off on 2026-12-26): review, edit, Save only
+    ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
 
   - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish-labs/moonvane/issues/297)).
 
@@ -1134,6 +1135,9 @@ The Pull requests view left large parts of an open row empty and was hard to fol
 - ✓ **PV3.** Every state against its board, a visual test with a crowded list, and the guide's pictures
   ([#1707](https://github.com/snuffish-labs/moonvane/issues/1707)).
 
+- ✓ **PV4.** Pull requests and work items open each other in MoonVane, and Esc comes back (boards *LK-item* and *LK-pull*)
+  ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
@@ -1585,6 +1589,57 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
 
+## CT · What using the coordinator for real found
+
+The coordinator was used for real on 2026-12-26, with real Claude sessions, and these are the gaps the tests don't cover.
+Tracked in [#1771](https://github.com/snuffish-labs/moonvane/issues/1771). Snuffish picked
+the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
+
+- ✓ **CT1.** Take back and a session that is already working on the message
+  ([#1772](https://github.com/snuffish-labs/moonvane/issues/1772)).
+
+- ✓ **CT2.** A session that gets one more message can be done again
+  ([#1773](https://github.com/snuffish-labs/moonvane/issues/1773)).
+
+- ✓ **CT3.** What a session does about commits when you didn't say
+  ([#1774](https://github.com/snuffish-labs/moonvane/issues/1774)).
+
+- ✓ **CT4.** The coordinator hears what you pushed from Landing
+  ([#1775](https://github.com/snuffish-labs/moonvane/issues/1775)).
+
+- ✓ **CT5.** A session whose folder is gone says so
+  ([#1776](https://github.com/snuffish-labs/moonvane/issues/1776)).
+
+- ✓ **CT6.** A test run with options, or sent with the edit, counts
+  ([#1777](https://github.com/snuffish-labs/moonvane/issues/1777)).
+
+- ✓ **CT7.** A follow-up for a session you marked done
+  ([#1778](https://github.com/snuffish-labs/moonvane/issues/1778)).
+
+- ✓ **CT8.** "Where are we?" is answered from how things are now
+  ([#1779](https://github.com/snuffish-labs/moonvane/issues/1779)).
+
+- ✓ **CT9.** A brief says what is a guess
+  ([#1780](https://github.com/snuffish-labs/moonvane/issues/1780)).
+
+- ✓ **CT10.** A crash while worktrees are made leaves nothing in the way
+  ([#1781](https://github.com/snuffish-labs/moonvane/issues/1781)).
+
+- ✓ **CT11.** A question or proposal that a crash took is told
+  ([#1782](https://github.com/snuffish-labs/moonvane/issues/1782)).
+
+- ✓ **CT12.** A session that is stuck reaches you
+  ([#1783](https://github.com/snuffish-labs/moonvane/issues/1783)).
+
+- ✓ **CT13.** No wake for a card you already answered
+  ([#1784](https://github.com/snuffish-labs/moonvane/issues/1784)).
+
+- ✓ **CT14.** Small things in the coordinator's words
+  ([#1785](https://github.com/snuffish-labs/moonvane/issues/1785)).
+
+- ✓ **CT15.** Archiving a session in the middle of a turn asks first
+  ([#1798](https://github.com/snuffish-labs/moonvane/issues/1798)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
@@ -1599,6 +1654,9 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 
 - ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
+
+- ✓ **WL4.** More room for the list: the entries you rarely open move into a menu at the sidebar's foot, boards `SM-foot`,
+  `SM-menu` and `SM-rail` ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)).
 
 ## AR · After the architecture review
 
@@ -1728,6 +1786,42 @@ issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
 
 - ✓ **QT2.** Write a note on a selection in the chat, and attach it to the message
   ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
+
+## AQ · Ask Claude about code in Review
+
+In a session's Review, ask Claude about the code selected, or about the cursor's line, in a box under it, as a pull
+request's review does. The question is a turn in the session's own chat
+([decision 2008](../decisions/2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md)). Snuffish picked *Under the
+lines, and the session answers* from three drawn directions on 2026-12-26; the boards are `AQ-select`, `AQ-line`,
+`AQ-menu`, `AQ-answer` and `AQ-waits` in [`boards`](boards). How the chat shows a question, board `AQ-chat`, Snuffish
+picked from three more the same day. The tracking issue is
+[#1999](https://github.com/snuffish-labs/moonvane/issues/1999). In order; AQ3 to AQ5 wait for
+[#1936](https://github.com/snuffish-labs/moonvane/issues/1936), which changes the same files.
+
+- ✓ **AQ0.** The boards, this section and the decision record
+  ([#2000](https://github.com/snuffish-labs/moonvane/issues/2000)).
+
+- ✓ **AQ1.** The ask box moves out of `pulls`, so both reviews can use it
+  ([#2001](https://github.com/snuffish-labs/moonvane/issues/2001)).
+
+- ✓ **AQ2.** The session's chat shows a question about lines as the place and the words asked, boards
+  `AQ-chat` and `AQ-chat-open` ([#2002](https://github.com/snuffish-labs/moonvane/issues/2002)).
+
+- ✓ **AQ3.** ⌘L asks about the selection or the cursor's line, in a box under them, boards `AQ-line`, `AQ-answer` and
+  `AQ-waits` ([#2003](https://github.com/snuffish-labs/moonvane/issues/2003)).
+
+- ✓ **AQ4.** Start with the mouse: Ask beside Comment and the line's menu, in both reviews, boards `AQ-select` and
+  `AQ-menu` ([#2004](https://github.com/snuffish-labs/moonvane/issues/2004)).
+
+- ✓ **AQ5.** Turn into comment, and a box that stays with its code
+  ([#2005](https://github.com/snuffish-labs/moonvane/issues/2005)).
+
+- ✓ **AQ6.** The guide page, its pictures and the Tour
+  ([#2006](https://github.com/snuffish-labs/moonvane/issues/2006)).
+
+- ✓ **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines, with a fake Claude
+  Code. Snuffish chose to try a real session in their own use
+  ([#2007](https://github.com/snuffish-labs/moonvane/issues/2007)).
 
 ## CL · Cloud sessions
 
@@ -1888,6 +1982,174 @@ tracking issue is [#1711](https://github.com/snuffish-labs/moonvane/issues/1711)
 - ✓ **FN3.** Find in the other views, and the guide
   ([#1714](https://github.com/snuffish-labs/moonvane/issues/1714)).
 
+## TR · Tour
+
+A place inside MoonVane that lists every feature and demonstrates each one on example data, for finding features you
+don't know you have. Snuffish asked for it and picked *The real window, playing on example data* from three drawn
+directions on 2026-12-25, with the Tour in the sidebar's place as Settings is. A demonstration plays the app itself in a
+sealed frame, so it can't reach your sessions, files or settings; why and how is in
+[decision 1750](../decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md). The tracking issue is
+[#1748](https://github.com/snuffish-labs/moonvane/issues/1748), and it says what the Tour does. TR1 lands alone, TR2 to
+TR4 as one pull request, TR5 and TR6 as one, then TR7. TR8 to TR15 don't depend on each other and land side by side. TR16
+is last.
+
+- ✓ **TR1.** The decision, this plan and the boards `TR-*`
+  ([#1749](https://github.com/snuffish-labs/moonvane/issues/1749)).
+
+- ✓ **TR2.** The list of features, and the tests that keep it complete
+  ([#1752](https://github.com/snuffish-labs/moonvane/issues/1752)).
+
+- ✓ **TR3.** The Tour in the sidebar's place, with every feature listed, boards `TR-listed` and `TR-entry`
+  ([#1753](https://github.com/snuffish-labs/moonvane/issues/1753)).
+
+- ✓ **TR4.** Find in the Tour, and every feature in ⌘K, board `TR-find`
+  ([#1754](https://github.com/snuffish-labs/moonvane/issues/1754)).
+
+- ✓ **TR5.** Example data the app can load
+  ([#1755](https://github.com/snuffish-labs/moonvane/issues/1755)).
+
+- ✓ **TR6.** The example frame, sealed off from your work
+  ([#1756](https://github.com/snuffish-labs/moonvane/issues/1756)).
+
+- ✓ **TR7.** Play a demonstration, and the demonstrations of Needs you, board `TR-play`
+  ([#1757](https://github.com/snuffish-labs/moonvane/issues/1757)).
+
+- ✓ **TR8.** Demonstrations of starting a session and working in one
+  ([#1758](https://github.com/snuffish-labs/moonvane/issues/1758)).
+
+- ✓ **TR9.** Demonstrations of answers on the stage and reviewing Claude's changes
+  ([#1759](https://github.com/snuffish-labs/moonvane/issues/1759)).
+
+- ✓ **TR10.** Demonstrations of the sidebar, workspaces, plans and handoffs
+  ([#1760](https://github.com/snuffish-labs/moonvane/issues/1760)).
+
+- ✓ **TR11.** Demonstrations of the coordinator and cloud sessions, board `TR-coordinator`
+  ([#1761](https://github.com/snuffish-labs/moonvane/issues/1761)).
+
+- ✓ **TR12.** Demonstrations of pull requests
+  ([#1762](https://github.com/snuffish-labs/moonvane/issues/1762)).
+
+- ✓ **TR13.** Demonstrations of work items
+  ([#1763](https://github.com/snuffish-labs/moonvane/issues/1763)).
+
+- ✓ **TR14.** Demonstrations of finding things, Settings and your iPhone
+  ([#1764](https://github.com/snuffish-labs/moonvane/issues/1764)).
+
+- ✓ **TR15.** Mark what you haven't tried and what is new, board `TR-marks`
+  ([#1765](https://github.com/snuffish-labs/moonvane/issues/1765)).
+
+- ✓ **TR17.** A pointer plays the demonstrations, boards `TR-pointer` and `TR-paused`
+  ([#1808](https://github.com/snuffish-labs/moonvane/issues/1808)).
+
+- ✓ **TR16.** Every feature demonstrated or explained, and the guide
+  ([#1766](https://github.com/snuffish-labs/moonvane/issues/1766)).
+
+## CS · Consistency sweep
+
+The same thing looks, reads and answers to the same key in every view. Snuffish picked the directions (D1 to D13 in the
+tracking issue, [#1730](https://github.com/snuffish-labs/moonvane/issues/1730)) on 2026-12-25.
+
+- ✓ **CS1.** Open sessions on your iPhone, and the panel's and phone's accessibility
+  ([#1731](https://github.com/snuffish-labs/moonvane/issues/1731)).
+
+- ✓ **CS2.** Keep the window's keys and Vim's hints away from an open sheet or menu
+  ([#1732](https://github.com/snuffish-labs/moonvane/issues/1732)).
+
+- ✓ **CS3.** The same guards and menus in ⌘K, the command line and a cloud session's row
+  ([#1733](https://github.com/snuffish-labs/moonvane/issues/1733)).
+
+- ✓ **CS4.** The `?` sheet by scope, and *Surface* for *Screen*
+  ([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)).
+
+- ✓ **CS5.** Settings' keyboard, search and narrow window
+  ([#1734](https://github.com/snuffish-labs/moonvane/issues/1734)).
+
+- ✓ **CS6.** Files on home's message box, and fixes in the session, chat and handoff
+  ([#1735](https://github.com/snuffish-labs/moonvane/issues/1735)).
+
+- ✓ **CS7.** ⌘F and tabs in the coordinator, cloud sessions and the plan
+  ([#1736](https://github.com/snuffish-labs/moonvane/issues/1736)).
+
+- ✓ **CS8.** Needs you's keys, chips and empty states
+  ([#1738](https://github.com/snuffish-labs/moonvane/issues/1738)).
+
+- ✓ **CS9.** One keys bar and list group for every list, and DevOps' tabs and menus
+  ([#1737](https://github.com/snuffish-labs/moonvane/issues/1737)).
+
+- ✓ **CS10.** A summary beside a folded group of pull requests
+  ([#1740](https://github.com/snuffish-labs/moonvane/issues/1740)).
+
+- ✓ **CS11.** Bugs, focus and contrast in a pull request's review
+  ([#1741](https://github.com/snuffish-labs/moonvane/issues/1741)).
+
+- ✓ **CS12.** One review shell for a session, a cloud session and your own pull request
+  ([#1742](https://github.com/snuffish-labs/moonvane/issues/1742)).
+
+- ✓ **CS13.** History as a list and panel
+  ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)).
+
+- ✓ **CS14.** The last of vc's words, and docs that had drifted
+  ([#1744](https://github.com/snuffish-labs/moonvane/issues/1744)).
+
+- ✓ **CS15.** The guide's pictures, and the design docs against the picks
+  ([#1745](https://github.com/snuffish-labs/moonvane/issues/1745)).
+
+- ✓ **CS16.** What the other steps left: the rest of the rename, and keys the `?` sheet didn't name
+  ([#1816](https://github.com/snuffish-labs/moonvane/issues/1816)).
+
+## BV · Boundaries between views
+
+Each view's code depends only on what is shared, so one can change without another. The files stay where they are:
+Snuffish picked *Untangle and enforce* over new packages on 2026-12-26, after
+[a trial](https://claude.ai/artifact/56vK3p1eALTWabZGpyeZKD). The tracking issue is
+[#1846](https://github.com/snuffish-labs/moonvane/issues/1846). In order.
+
+- ✓ **BV1.** A surface asks the app through a context
+  ([#1847](https://github.com/snuffish-labs/moonvane/issues/1847)).
+
+- ✓ **BV2.** Shared helpers get a shared home
+  ([#1848](https://github.com/snuffish-labs/moonvane/issues/1848)).
+
+- ✓ **BV3.** A boundary test and a decision record
+  ([#1849](https://github.com/snuffish-labs/moonvane/issues/1849)).
+
+## KB · Change any shortcut
+
+Every shortcut that is one key for one thing can be changed in Settings › Keyboard, in the same tabs as the `?` sheet.
+Snuffish asked for it on 2026-12-26 and picked *The key is the button* from
+[three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq). The tracking issue, with what was found first,
+is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, landed in three groups: KB1–KB3, KB4–KB7 and KB8–KB10.
+
+- ✓ **KB1.** One list of shortcuts, with an id, a place and a reason for each
+  ([#1987](https://github.com/snuffish-labs/moonvane/issues/1987)).
+
+- ✓ **KB2.** `keys.json` binds any shortcut, and one lookup reads it
+  ([#1988](https://github.com/snuffish-labs/moonvane/issues/1988)).
+
+- ✓ **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
+  ([#1989](https://github.com/snuffish-labs/moonvane/issues/1989)).
+
+- ✓ **KB4.** Needs you and PRs read the map
+  ([#1990](https://github.com/snuffish-labs/moonvane/issues/1990)).
+
+- ✓ **KB5.** Session, Coordinator and Surface read the map
+  ([#1991](https://github.com/snuffish-labs/moonvane/issues/1991)).
+
+- ✓ **KB6.** Review reads the map
+  ([#1992](https://github.com/snuffish-labs/moonvane/issues/1992)).
+
+- ✓ **KB7.** DevOps reads the map
+  ([#1993](https://github.com/snuffish-labs/moonvane/issues/1993)).
+
+- ✓ **KB8.** Change a key in Settings › Keyboard
+  ([#1994](https://github.com/snuffish-labs/moonvane/issues/1994)).
+
+- ✓ **KB9.** The guide, its pictures and the Tour
+  ([#1995](https://github.com/snuffish-labs/moonvane/issues/1995)).
+
+- ✓ **KB10.** Test changed keys for real in the built app
+  ([#1996](https://github.com/snuffish-labs/moonvane/issues/1996)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -1967,6 +2229,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
 
+- **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
+  points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.
+
 - **Klådler lays out vc's panes** (was M1 3b2 and 3b3): vc's session view tells Klådler its panes (id, title, key:
   screens, compare, Live, surfaces, decisions), and Klådler lays them out beside the chat in place of vc's own top bar
   and body layout. vc keeps its shell layout (rail, drawer, stage) until then.
@@ -1990,8 +2255,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Layout:** breakpoints (inspector sheet below 1200, rail below 960). (The docked inspector moved into MM3; split
   view moved into M8 as workspaces.)
-
-- **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
 
 - **Update notice.** (About moved into MM6a.)
 

@@ -38,6 +38,11 @@
 .kd-keys-scopes > .kd-kbd {
   margin-left: auto;
 }
+.kd-keys-scopes .kd-segment {
+  padding: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
 .kd-keys {
   flex: 1;
   min-height: 0;
@@ -66,6 +71,13 @@
 }
 .kd-keys-title {
   margin: 0 0 var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 600;
+}
+.kd-keys-sub {
+  margin: var(--space-3) 0 var(--space-1);
   color: var(--fg-2);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);

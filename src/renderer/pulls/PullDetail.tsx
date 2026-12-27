@@ -1,13 +1,17 @@
 // What is said of the picked pull request (plan PV): in a panel beside the list, or under its row in a narrow view.
 
-import type { InboxPull, Remark, Step, WorkItem } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { Check, ExternalLink, Users, X } from "lucide-react";
+import { Book, Check, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
+import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { Avatar } from "./Avatar.js";
+import { useRestFocus } from "../list/rest-focus.js";
+import { Avatar } from "../parts/Avatar.js";
+import { WorkItemLink } from "./About.js";
 import {
   branchLine,
   isToReview,
@@ -36,26 +40,27 @@ function opens({ pull, group }: NextPull): string {
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
 
-type Acts = {
+export type Acts = {
   onReview: () => void;
   onWhole: () => void;
   onSelfReview: () => void;
   /** Has Claude read it once more; undefined where nothing can. */
   onReadAgain: (() => Promise<void>) | undefined;
-  /** Whether R is Read again's: not while the list offers Try again, whose key it is. */
+  /** Whether the key that syncs is Read again's: not while the list offers Try again, whose key it is. */
   readKey: boolean;
   step: NextStep;
 };
 
 /** Has Claude read a pull request again whose first read failed, and says why when it can't. */
 function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => Promise<void> }) {
+  const chips = useKeys(mac);
   const [refused, setRefused] = useState<string | null>(null);
   return (
     <>
       <Button
         variant="secondary"
-        // The list's R presses it.
-        {...(keyed ? { kbd: "R", "data-read-again": "" } : {})}
+        // The list's own key presses it.
+        {...(keyed ? { kbd: chips("pulls.sync"), "data-read-again": "" } : {})}
         onClick={() => {
           setRefused(null);
           onReadAgain().catch((err: unknown) => setRefused(errorText(err)));
@@ -89,13 +94,14 @@ function Does({ pull }: { pull: InboxPull }) {
 function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
   const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
   const { pull } = entry;
+  const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
   const first = typeof step === "string" ? null : step;
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
         {first && (
-          <Button variant="primary" {...(picked ? { kbd: first.kbd } : {})} onClick={first.run}>
+          <Button variant="primary" {...(picked ? { kbd: chips(first.shortcut) } : {})} onClick={first.run}>
             {first.label}
           </Button>
         )}
@@ -103,7 +109,7 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
           {opens(entry)}
         </Button>
         {hasNews(pull) && (
-          <Button variant="secondary" {...(picked ? { kbd: "A" } : {})} onClick={onWhole}>
+          <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
           </Button>
         )}
@@ -178,14 +184,21 @@ const News = ({ what, more }: { what: string; more: string | null }) => (
   </>
 );
 
-/** A linked work item in Azure DevOps; its number alone when its title couldn't be read. */
-function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
-  const project = `https://dev.azure.com/${encodeURIComponent(pull.organization)}/${encodeURIComponent(pull.project)}`;
-  const words = `#${item.id}${item.title ? ` ${item.title}` : ""}`;
+/** The work items it is for, a line each. */
+function Tasks({ pull }: { pull: InboxPull }) {
+  const items = "error" in pull.about ? [] : pull.about.workItems;
+  if (items.length === 0) return null;
   return (
-    <a href={`${project}/_workitems/edit/${item.id}`} target="_blank" rel="noreferrer" title={words}>
-      {words}
-    </a>
+    <ul className="kd-pull-lines" aria-label="Work items">
+      {items.map((item) => (
+        <li key={item.id}>
+          <Book aria-hidden="true" />
+          <span>
+            <WorkItemLink pull={pull} item={item} />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -197,6 +210,7 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
   return (
     <div className="kd-pull-body">
       <Does pull={pull} />
+      <Tasks pull={pull} />
       <Stands entry={entry}>
         {/* The row says why it is yours already, but not what Claude's read or a push brings. */}
         {isToReview(entry) && news.more && (
@@ -292,13 +306,10 @@ function Reading({ pull, wide, diff, lines }: { pull: InboxPull; wide: boolean }
   );
 }
 
-function TaskAndBranch({ pull, now }: { pull: InboxPull; now: number }) {
+function Branch({ pull, now }: { pull: InboxPull; now: number }) {
   const items = "error" in pull.about ? [] : pull.about.workItems;
   return (
-    <Part title="Task and branch">
-      {items.map((item) => (
-        <WorkItemLink key={item.id} pull={pull} item={item} />
-      ))}
+    <Part title="Branch">
       {/* Said only when there is little else to go by. */}
       {items.length === 0 && pull.firstRead?.state === "failed" && !("error" in pull.about) && (
         <span className="kd-pulls-note">No linked task</span>
@@ -339,26 +350,12 @@ export function PullPanel(
       </Part>
       <Do entry={entry} picked={picked} {...acts} />
       {!wide && reading}
-      <TaskAndBranch pull={pull} now={now} />
+      <Branch pull={pull} now={now} />
     </>
   );
+  const onMouseDown = useRestFocus(onRest);
   return (
-    <aside
-      className="kd-pull-panel"
-      aria-label={pull.title}
-      tabIndex={-1}
-      // A click on its text gives the focus back to the list once the press is over, wherever it ends: focus that moves
-      // as it starts would undo the marking of text.
-      onMouseDown={({ button, target }) => {
-        if (button !== 0 || !(target instanceof Element) || target.closest("a, button")) return;
-        const press = new AbortController();
-        const over = () => press.abort();
-        window.addEventListener("mouseup", onRest, { signal: press.signal });
-        window.addEventListener("mouseup", over, { signal: press.signal });
-        // Dragging marked text ends the press without a mouseup.
-        window.addEventListener("dragend", over, { signal: press.signal });
-      }}
-    >
+    <aside className="kd-pull-panel" aria-label={pull.title} tabIndex={-1} onMouseDown={onMouseDown}>
       <header>
         <span className="kd-pull-author" data-you={pull.group === "yours" || undefined}>
           <Avatar name={pull.author.name} avatar={pull.author.avatar} />
@@ -368,14 +365,14 @@ export function PullPanel(
           !{pull.id} · {pull.repository}
         </span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Azure DevOps
-          <ExternalLink aria-hidden="true" />
+          Azure DevOps ↗
         </a>
       </header>
       <div className="kd-pull-part">
         <h2>{pull.title}</h2>
         <Does pull={pull} />
       </div>
+      <Tasks pull={pull} />
       {wide ? (
         <div className="kd-pull-columns">
           <div>{parts}</div>
@@ -384,6 +381,58 @@ export function PullPanel(
       ) : (
         parts
       )}
+    </aside>
+  );
+}
+
+/** The panel while no pull request is picked but a line that stands for several: what they are, and its button. */
+export function GroupPanel(props: {
+  /** The group's name on the list. */
+  over: string;
+  title: string;
+  note: string;
+  pulls: readonly InboxPull[];
+  now: number;
+  onRest: () => void;
+  /** Its primary button, which ↵ on the line does too. */
+  action: string;
+  onAction: () => void;
+}) {
+  const { over, title, note, pulls, now, onRest, action, onAction } = props;
+  const onMouseDown = useRestFocus(onRest);
+  const age = (created: string) => {
+    const span = ageOf(Math.max(0, now - Date.parse(created)));
+    return span === "now" ? "just opened" : `opened ${span} ago`;
+  };
+  return (
+    <aside className="kd-pull-panel" aria-label={title} tabIndex={-1} onMouseDown={onMouseDown}>
+      <header>
+        <h3 className="kd-pulls-caps">{over}</h3>
+      </header>
+      <div className="kd-pull-part">
+        <h2>{title}</h2>
+        <p className="kd-pulls-note">{note}</p>
+      </div>
+      <div className="kd-pull-part">
+        <Button variant="primary" kbd="↵" onClick={onAction}>
+          {action}
+        </Button>
+      </div>
+      <Part title={`Pull requests, ${pulls.length}`}>
+        <ul className="kd-pull-group-list">
+          {pulls.map((pull) => (
+            <li key={keyOf(pull)}>
+              <span className="kd-pull-group-row">
+                <span className="kd-pull-group-title">{pull.title}</span>
+                <span className="kd-list-number">!{pull.id}</span>
+              </span>
+              <span className="kd-pulls-note">
+                {shortName(pull.author.name)} · {pull.repository} · {age(pull.created)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Part>
     </aside>
   );
 }

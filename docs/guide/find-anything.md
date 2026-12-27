@@ -10,16 +10,25 @@ History finds what ran before, and ⌘F finds text in what you are looking at.
    Start a session ([decision 0018](../decisions/0018-fuzzy-search.md)). The best match comes first.
 3. Press ↵ to open it.
 
-The palette searches the cards in Needs you, the sessions, the screens and decisions, your pull requests, your
-work items, the commands and every row in Settings. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
+The palette searches the cards in Needs you, the sessions, the surfaces and decisions, your pull requests, your
+work items, the commands, every row in Settings and every feature. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. `#` does the same for
 your work items, and `#9012` finds item 9012 in Azure DevOps even when it isn't yours. ⌘↵ on a work item
 [starts a session from it](see-your-work-in-azure-devops.md#start-a-session-from-an-item). Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
-A past screen reopens its session. A past decision opens History with that decision picked, and the preview shows what
+A past surface reopens its session. A past decision opens History with that decision picked, and the preview shows what
 you picked and the surface as it was. Type a word from the options, the reason, the cost or your note to find it. The
 decisions of the repository you were last in come first. Archived sessions' decisions are not listed.
+
+## Find a feature
+
+To find out whether MoonVane can do something, press ⌘K and type what it is about, such as `undo`. Under **Features**,
+after the other results, each feature has its group and keys, and ↵ opens the Tour on it: what it does, where to find it
+and what it needs. A feature that is a command has only the command's row, and ↵ runs it.
+
+The Tour (F1) lists every feature. Press ⌘F there and type to keep only those whose name, group, keys or way in match.
+Esc empties the field, a second Esc leaves it, and a third leaves the Tour.
 
 ## Go to a file, symbol or line of a pull request
 
@@ -47,13 +56,14 @@ other languages the list may be short or empty, or name something that isn't a d
 3. Press ↵ for the next match and ⇧↵ for the previous one.
 4. Press Esc to close the box. The marks go, and you are back where you were.
 
-It works in a review's diffs, a session's chat and stage, Needs you, DevOps, a pull request's tabs and a file opened
-large. A diff is searched whole, also the files you haven't scrolled to and those that are folded. So are folded
-turns in a chat and folded parts of a description. Going to a match opens what hides it.
+It works in a review's diffs, a session's chat, stage and Plan pane, a coordinator's Landing, Notes and Rules tabs, a cloud
+session view, Needs you, DevOps, a pull request's tabs and a file opened large. A diff is searched whole, also the files
+you haven't scrolled to and those that are folded. So are folded turns in a chat and folded parts of a description. Going
+to a match opens what hides it.
 
 What the box can't search it says under the field, such as unchanged lines that a diff hides. Open those lines, and they
-are searched too. In the list of pull requests, DevOps' **All items**, History and Settings, ⌘F goes to the view's own
-search field.
+are searched too. In the list of pull requests, DevOps' **All items**, History, Settings and the Tour, ⌘F goes to the
+view's own search field.
 
 ## Go there without the palette
 
@@ -62,15 +72,18 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 
 ## Find a past session
 
-![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
-![History: past sessions newest first with their project, age and screens, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
+![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
+![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
 
 1. Press ⌘Y for History.
-2. Type to search titles, transcripts, handoffs and screens. Filter with **Sessions**, **Plans**, **Screens**,
-   **Decisions** or **This project** (the repository you were last in, its worktrees included); a filter shows once
-   there is something under it.
-3. Pick a row with J and K. The preview shows how the session started and how it ended.
-4. Press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
+2. Press / or ⌘F and type to search titles, transcripts, handoffs and surfaces. ↓ or ↵ goes to what it found. Esc empties
+   the search, and a second Esc goes back to the list.
+3. Step through the filters with ⇥: **Sessions**, **Plans**, **Surfaces**, **Decisions**, **This project** (the repository
+   you were last in, its worktrees included) and **Archived**. Each says how many it lists, and shows once there is
+   something under it.
+4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
+   preview, where ⇥ steps through its buttons, and H goes back.
+5. Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
    from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
    session in a terminal instead.
 
@@ -81,7 +94,7 @@ Search finds one by its topic, an option, the reason, the cost or the note you w
 as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
 the folder where your repository keeps its decisions. It has no number: give it the next one there.
 
-Under a decision's or a screen's surface, **Open in a new session** has Claude show it again in a new session, to go on
+Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
 refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
 to paste anywhere else. **Save as template** keeps the surface in the folder's `.moonvane/surfaces/`, where Claude finds
 it in new sessions.
@@ -90,6 +103,8 @@ Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
 preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
 or archives: a pull request has one review, and Claude can't write in it.
+
+**Worktrees kept** lists the sessions whose worktree is still there with nobody in it, and the preview says why.
 
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.

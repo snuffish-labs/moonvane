@@ -23,7 +23,7 @@ MoonVane's own clone until you push them.
 A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. New comments on the
 same pull request share a card that lists them. Press ↵ there to open the pull request on the first one's thread.
 
-You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
+You can also press ⇧⌘P, pick **Yours**, pick the pull request and press **Work through comments** (↵).
 
 Your pull request has one session, which MoonVane starts on its branch the first time you open it. It has a row in the
 sidebar, named for the pull request. Click its name in the title bar to go to the chat with Claude, and **Pull request**
@@ -40,13 +40,15 @@ Press ⌘L there to ask the pull request's session about it. It is the conversat
 session's name at the top opens; answer there what Claude waits on, and **Pull request** brings the review back as you
 left it.
 
-**Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
-Files when no comment is left to work through. To change code, fix it in a session.
+**Files**, beside **Comments**, shows what the pull request changes, with the file list, the viewed marks,
+**Unified** and **Split** and the keys of [a session's review](review-changes.md#read-the-files). It opens on Files when no comment is left to work through; Tab, ⇧Tab, ←/→, Home and End step between the two tabs. To change code,
+fix it in a session.
 
 ## Go through the comments
 
 Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how
-many comments there are to work through and how many are resolved. Press N or J for the next card, and K to go back.
+many comments there are to work through and how many are resolved. Press N, J or ↓ for the next card, K or ↑ to go
+back, and gg/G (or Home/End) for the ends. The footer lists the active shortcuts and ends with `?` for all keys.
 
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)
@@ -91,7 +93,8 @@ If posting fails, the box keeps your text and says whether the reply went out.
 
 Under the reviewers, *When you are done* lists the commits the session made.
 
-1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force.
+1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force. Only the commits in the list
+   go: one the session makes in the meantime is listed for the next push.
 2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press
    **Bring them in** to merge them, then push. A merge that conflicts is undone, and the branch stays as it was.
 

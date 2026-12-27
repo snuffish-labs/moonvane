@@ -17,12 +17,14 @@ flowchart LR
     Main["Main process<br/>src/main/main.ts"]
     Win["Main window<br/>app://kladler"]
     Panel["Answer panel<br/>panel.html"]
+    Example["Tour's example<br/>example://"]
   end
   Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
   Main --> Win
   Main --> Panel
+  Win <-->|"one typed message each way"| Example
   Main -->|"utilityProcess.fork"| Host
   Main -->|"utilityProcess.fork"| Sync
   Main -->|"utilityProcess.fork, one query each"| Ask
@@ -35,6 +37,7 @@ flowchart LR
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
 | Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Tour's example | While the Tour shows one | A frame in the main window that draws the same app on made-up data. It gets no preload, so it has no way to main ([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
@@ -63,19 +66,27 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
+- **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
+
+- **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
+
+- **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
+
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, app menu and the native right-click menu. [The window](#the-window)
 
-- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/main/needs-you/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you: the cards, then what comes from Azure DevOps. [Needs you](#needs-you)
+- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/shared/entries.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces, with answers, undo and the Earlier list; and the one list of what waits on you: the cards, then what comes from Azure DevOps. [Needs you](#needs-you)
 
 - **Notifications.** `src/main/needs-you/alerts.ts`, `src/shared/settings.ts`, `src/preload/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
 
-- **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
+- **Review.** `src/main/sessions/review.ts`, `src/main/sessions/editors.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
-- **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its keys, header, file list and panels. [Review](#review)
+- **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
+
+- **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
 
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
@@ -83,7 +94,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -136,8 +147,8 @@ Code's turn, but only while one runs, then ends the CLI: a CLI still starting ne
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
-opens it again. Quit in the Spark's menu asks first when a session is in a turn, has background work or a card waits for
-an answer ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits.
+opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
+quit asks first while a session is busy (*Quitting while sessions are busy*, below).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -161,11 +172,19 @@ resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`,
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
+With each message Claude gets, yours or a wake, a `UserPromptSubmit` hook asks main for `catch_up`, which is no tool, and
+adds the answer to what Claude reads ([decision 1791](decisions/1791-a-coordinator-gets-how-its-sessions-stand.md)): what
+`list_sessions` returns then, and the facts no wake has told yet (`Wakes.catchUp`). The chat doesn't show it. When main
+can't answer, Claude is told so. Claude Code cuts what a hook adds at 10,000 characters, so main gives at most 9,000: a
+list over half of that is left for Claude to ask for, and the facts that don't fit wait for the wake. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
+next wake.
+
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
 with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
 `Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
 a coordinator of its own repository's sessions and refuses every other session that asks. A waiting card goes to it only as
-"card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with. Where
+"card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with,
+which a later `start` changes (`setStartsWith`). Where
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
@@ -181,7 +200,9 @@ again with the problem. When it worked, `started` closes the card and the tool r
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
-the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
+the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts.
+While it makes one, a `.<branch>.starting.json` beside it says so. After a crash the next launch finds that and takes
+back the branch and worktree before any session starts (`clearUnfinished`). A branch that moved since stays. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
 `open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
 one whose host failed gets its brief when it is restarted, or on the next launch.
@@ -251,12 +272,27 @@ what a build makes again. It reads names, never a file's contents. `src/main/coo
 `bringBack` to copy again. The window counts which of the sessions beside it are in
 a turn or wait for you, as their states change after the read.
 
+**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
+subagent works on after one. The window keeps the
+answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
+(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
+hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after a subagent, since
+Claude then takes a turn that shows only with its first word.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
 work that isn't committed or pushed, ignored files that are only there, files git was told not to look at, and programs that run in it, from `/proc` or
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
+
+**A session whose folder is gone.** `Sessions` asks `Worktrees.isGone` before each start, and `WorkLeft` has
+`Sessions.stopGone` stop the running ones before it reads their folders, once one has been gone for two seconds. `SessionInfo.folderGone` then says so, and
+`Worktrees.lostFrom` finds what can be put back: the repository of the checkout in `open-sessions.json`, or else the one among the folders you
+work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
+forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
+the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
+it with `session:conversation`.
 
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
@@ -294,15 +330,20 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
-  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
+  question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
 
-- `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't over: marked done by you,
-  or by Claude's word with nothing left to push. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
+- `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
+  you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
+  `doneByClaude`), never under a standing rule; `Sessions.openAgain` then takes the mark off, and puts it back
+  when Claude never gets the message ([decision 1814](decisions/1814-a-session-is-done-again-and-your-word-opens-one.md)). Until Claude has it, what follows needs a word as
+  new. When the process took the message with it, the session lists it as `unheard`: the decision loses `opened`, and the
+  coordinator's words don't end, so it can be sent again. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
   calls `Sessions.say`. Nothing in between waits. When the session isn't running the decision is taken out again and the
   tool gets an error.
 
@@ -375,7 +416,7 @@ don't cross.
 
 - A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
-**Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
+**Taking back a message** ([decision 1804](decisions/1804-take-back-asks-about-a-running-turn.md))**.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
 before anything is said, so a quit at any point leaves something to go on from.
 
@@ -385,6 +426,11 @@ before anything is said, so a quit at any point leaves something to go on from.
 - Main posts `unsay` with that id and what to say `instead`. The host alone knows whether the message still waits, so it
   decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
   from `waits` to `never` or `told` by its answer.
+
+- While the session is in a turn and has the message, `takeBack` without a `turn` changes nothing and answers with `AtWork`,
+  so the window asks. With `stop`, `unsay` has `stop` too and `back` has `stopped`: the host interrupts the turn before it
+  queues the other text. `AtWork.since` is the session's `activeAt`, which changes when the turn ends, so the window drops
+  the question then, and an answer for a turn that is over is asked again.
 
 - On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
   started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is
@@ -422,6 +468,12 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
+  `shown.leaves` names the sessions a press leaves out, since their work isn't committed or is built on such work.
+
+- `Landings.commit` commits what one session left, when the window asks over `coordinator:commit`. `commitAll`
+  (`landing-commit.ts`) first checks that the branch and the number of files are what the row had and that no merge
+  conflict is open, and runs no hooks. `SessionInfo.finished` tells the page that Claude's work is over and only files that
+  aren't committed keep the session from being done. Such a session holds no place in the queue (`openOf`).
 
 - `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
   which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)
@@ -442,7 +494,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
 
-- your answer to one, and for a question what you picked;
+- your answer to one, and for a question what you picked. A card you answer before the wake that would tell of it wakes
+  nobody, and neither does your answer to an approval: both go with the next wake (`aside`);
 
 - a message you sent the session;
 
@@ -463,6 +516,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
+- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either;
+
 - what you took back (`Wakes.tookBack`);
 
 - MoonVane having opened again, and each session that was cut off (below).
@@ -475,6 +530,10 @@ it; when the process ends before that, the facts are held again. A wake lists at
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
+
+A fact that went with a message of yours counts as heard once that turn ends, and wakes nobody any more. The next wake
+lists it again, since the window reads there what came of an earlier turn. When the turn fails, or you rewind, it is news
+as before. Right after MoonVane opened nothing goes with your message, as the wake that says so is about to come.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
 the wake was sent.
@@ -490,12 +549,18 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
 
-- `open-sessions.json` has `cut` on each session a coordinator started that Claude is in a turn in. `Sessions` has it saved
-  as a turn starts and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
+- `open-sessions.json` has `cut` on each session that Claude is in a turn in, or that no coordinator has a part in and
+  still runs something beside its turns (`cutBeside` when only that was cut off). `Sessions` has it saved as either starts
+  and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
   time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
-- `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
-  `Sessions.wasCut`, and core's `lastTool` for the tool called last in the stored conversation.
+- `cut` stays until Claude has work in the session again or you rewind it. `SessionInfo` has it as `quit` or `crash`, by
+  whether the file had a `quitAt`. The window says so in the row, and `withCut` (`src/renderer/session/cut-turn.ts`) in the
+  turn, since Claude Code stores that one as stopped by you, or as done after a crash. `Wakes` asks
+  `Sessions.wasCut`, and core's `lastCalls` for the tool called last in the stored conversation.
+
+- A coordinator has `cut` too. Its own `ask_user` or `start_sessions` that the last turn left `open` was a card that
+  closed with MoonVane (`#lostCards`): after a crash it has no result, and after a quit an error. Its wake says what the card asked, and the coordinator puts it up again. It gets this wake without a session too.
 
 - A session that couldn't start again is in the wake too, with its error.
 
@@ -503,6 +568,20 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
   "yesterday" is right on the day it is read.
 
 - Main sends no session on. The coordinator does so with `message_session`, which `Words.good` checks as it does any other.
+
+**Quitting while sessions are busy.** `QuitAsk` (`src/main/app/quit-ask.ts`) decides on each `before-quit` whether
+`QuitSequence` may go on. While `Alerts.atWork` has sessions it asks in the window (`quit:changed`, `QuitView.tsx`), and a
+second quit while it asks goes ahead, so a window that doesn't answer can't keep the app open. When you let them finish, it
+quits once none is busy, and none still starts that a first message waits for, and that has held for a moment. Where
+closing the window quits, its `close` asks `mayQuit` first, since a closed window can't ask. `NeedsYou.takeBackAllowed` then takes back the held answers that
+would start work, and the others are sent as before.
+
+**Messages that wait.** Only the window has the messages that wait for a turn to end, so `src/renderer/session/unsent.ts` has
+main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
+message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
+wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
+starting is kept too. The file is frozen as MoonVane quits: stopping a
+session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
 turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
@@ -589,7 +668,8 @@ the pull request it reviews or works on, with the commit it knows and a push you
 one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
 the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
-disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
+disk. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
+(`src/main/windows/launch-failures.ts`) counts them and hands the window each by its name, why and error id. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
@@ -619,6 +699,13 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
+**One folder, several sessions.** `WorkLeft` also reads the branch of a folder that sessions share, on the same poll and
+behind other windows too while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
+session but the one that did it, tells their Claude at once with a `context` message, and takes it off at the next turn's
+start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
+(a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
+Nothing of it is saved. The number after a name that two sessions have is `sameName`, which `Sessions.list` gives.
+
 **Marking itself done.** Claude calls core's `work_done` tool when everything you asked for is finished, and the host posts
 `work-done`. `Sessions` keeps that word until the host posts `work`: Claude itself got something to do, which a `! <cmd>`
 isn't. Each time `WorkLeft` has read the folders,
@@ -626,6 +713,11 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. For a session a coordinator started, commits that aren't pushed
 don't count, nor for one that goes on in its worktree ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
+A session a coordinator started keeps through that work, and across launches, that it was done (`wasDone`,
+`src/main/sessions/done-again.ts`), and `markFinished` marks it done again, with `doneAgain`, when a turn has ended by
+itself, nothing runs beside it and it asks nothing in its chat. A turn that failed or that you stopped (the host posts
+`interrupted`) and a newest `report` of something left don't count. Once it was told that you took a message back, it waits for
+you.
 
 **Since you looked.** The page tells main which session it shows while it has the focus (`session:look`), and `Looked`
 (`src/main/sessions/looked.ts`) takes that session and the active tab of each other pane of its workspace as looked at.
@@ -642,7 +734,8 @@ list, for Needs you's quiet row (`src/renderer/needs-you/Quiet.tsx`) and the coo
 session, whose chat opens the newest turn that holds a decision it counts, once those are read, and scrolls to the turn's
 list.
 
-**Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+**Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
+the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
@@ -703,11 +796,22 @@ page reload never ends the user's open cards or blocking surfaces.
 ## The window
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
-(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing:`, with no
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing: example:`, with no
 loopback iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
 History, the palette and the sheets. Inside each session `SessionView` (`src/renderer/session/SessionView.tsx`) draws
 the session view, with `ChatColumn` and `SurfaceStage`.
+
+A surface doesn't call the bridge itself. What it asks of the app, saving a template and hearing that a drawing ended,
+comes through `SurfaceHostContext` (`src/renderer/surface/host.ts`), which `main.tsx` fills in. Without it, a surface
+that needs the app fails instead of missing the answer.
+
+What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
+`ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
+grouped lists, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+`clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
+`devops` and `pulls` never import each other, and what is shared imports no view
+([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
 
 The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
 gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its
@@ -726,6 +830,22 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 `Window`, with the sidebar, the title bar and the keys, takes the route and `go` rather than a prop for each way in. A
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
+
+A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
+back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
+way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
+
+Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
+them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
+`behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain
+data that [`reference/features.md`](reference/features.md) is compared with, and `open-place.ts` takes you from a feature
+to its view.
+
+Once the window stands, `noticing.ts` loads beside it and listens to its keys and clicks, before the app hears them. `uses.ts` has each
+feature's keys and controls, and a command or a row of Settings counts for the feature that claims it in `features/`. A key counts only when the
+app acted on it. The page hands main the feature's id the first time and nothing else; `TourMarksFile` takes only what an id
+can be, adds the day and keeps it in `tour.json`. With the setting `tourMarks` off nobody listens and there is no file. The
+Tour's own keys don't count, and the example is a page of its own whose bridge has the marks off.
 
 Of a session the route says what stands over its chat (its Review tab, or your own pull request), a coordinator's page,
 and what to do on the way in, `land`: put the caret in the message box, go to what was decided, or have the review show
@@ -759,12 +879,37 @@ itself. A link of any other scheme isn't opened, and main logs it. Every window 
 links and images (`src/main/windows/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
-doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
+doesn't interrupt marking. A right-click in a drawing with code offers only what changes the drawing. Every web permission is denied except copying text from MoonVane's own pages.
 A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
+Nothing in a drawing reaches the clipboard: the frame's first script takes the old ways to copy away, main ends a drawing
+that makes a frame, where a page could find them again, and Trusted Types refuse a `javascript:` address, which would run
+before that.
+A drawing makes no sound: its policy lets no sound or video in, and the frame's first script takes the ways that need no
+address. When it starts to go to another address, main tells the page which (`did-start-navigation`, since
+`will-frame-navigate` isn't told of an address that the window's own policy refuses first), and the page takes the frame away.
 Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
-on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+on, so the window's `enableBlinkFeatures` does), nor scroll the stage around it (`vertical-scroll`, one of Chromium's
+`ExperimentalPolicies`, switched on the same way). That stops Chromium from following Tab in a drawing too, so the frame says
+where the focus went and the page scrolls there, only while a press or a key there still counts. `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
+Work on the graphics process, which the whole window shares, shows in no drawing's numbers. So the frame's first script keeps
+canvases in the drawing's own process and leaves WebGL out, and while a drawing works main asks the preload how fast the
+window's frames come (`drawing:ask-frames`): after 10 slow seconds the drawing that worked the most is ended.
+
+The Tour's example is the app's own build in a frame, on made-up data, and gets the same wall
+([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). Main serves `example.html` and the built
+assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, which names only that scheme, lets only the
+window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
+for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
+storage starts empty; it empties that again as it goes. The window posts what to show, at what pace and how it looks (`Show`), and the
+example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
+example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
+itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
+nothing. A demonstration is acted by a pointer in the example (`pointer.ts`, at the pace `pace.ts` keeps), and the
+page covers the frame until you ask to try it yourself ([decision 1813](decisions/1813-a-pointer-plays-each-demonstration.md)). Text size and reduced motion reach it from main, as they do the window. A drawing with code can't show inside
+an example: its policy frames nothing, and neither `EXAMPLE_CSP` nor `staysInSubframe` lets it.
+
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
@@ -779,7 +924,11 @@ them apart), the default branch as the clone last saw it and how many commits he
 sentence that says why the folder can't go. Send then asks `cloud:open` with the folder and the task. Main reads the
 folder again, so the page never names the repository. `CloudSessions` in `src/main/cloud/cloud-sessions.ts` picks a
 branch under `claude/` from the task's first words and saves the row in `cloud-sessions.json` before anything opens,
-since nothing tells MoonVane whether the task was sent. Main then builds the documented `claude.ai/code` link with the
+since nothing tells MoonVane whether the task was sent. No other row and no branch on `origin` has that name:
+`originBranches` in `src/main/cloud/cloud-watch.ts` asks `origin` itself, since the clone may not have fetched the newest.
+It adds the clone's own, which can hold the work of a branch that is gone there, and goes by those alone where `origin`
+can't be asked. The same answer names the default branch, which the row keeps as the one the session starts from: a clone
+of a repository that was made here and pushed was never told. Main then builds the documented `claude.ai/code` link with the
 repository and the task, which ends with a brief: work on that branch, open a draft pull request with the first push,
 and comment there before waiting and when done. It opens the link in the browser, and takes the row back if that
 fails. The window hears of the rows over `cloud:changed` and lists them before the workspaces (`cloudRows` in
@@ -789,34 +938,54 @@ claude.ai login and calls no claude.ai address itself.
 
 **What a cloud session pushed.** `CloudWatch` in `src/main/cloud/cloud-watch.ts` reads GitHub for every row: at
 launch, when a row is added, when a window comes to the front, when the view's Check again asks (`cloud:check`), and
-a minute after each read for as long as there is a row. `readPushed` runs git in the folder the session was opened
+a minute after each read for as long as there is a row. Clones are read side by side, and the rows of one
+after each other, since two fetches in it would fight over the start branch. When `git ls-remote` gets no answer in 30
+seconds, the clone's other rows say so too and aren't asked for in that round. `readPushed` runs git in the folder the session was opened
 from, with the sign-in that clone has and no prompt. `git ls-remote origin` says whether the branch is there and at
 which commit. Only when that commit is new does it fetch the branch and the start branch into the clone's
 `refs/remotes/origin/`, since the cloud started from GitHub's start branch and not from the clone's copy, and count
-the commits the start branch lacks. It touches no branch of yours and no file. `CloudSessions` saves what the branch
+the commits the start branch lacks. A branch pushed before its first commit has none, and counts as not pushed yet: its
+newest commit is the start branch's. It touches no branch of yours and no file. `CloudSessions` saves what the branch
 had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
-last answered and why the last read failed. A branch that is gone from GitHub keeps what it had. The row says
+last answered and why the last read failed. A folder that is gone is told apart (`FolderGone`), and `cloud:folder` asks for its new
+place: the folder there must have the same repository as `origin`, and all rows of the old one move to it. A commit is yours when the clone's `user.email` committed it, or GitHub's
+own pages did, and it doesn't name a session on claude.ai (`newestOwn`). The row also saves when the session made its own
+newest commit, when yours are newer or you rebased it, so a push from here isn't taken for its work. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
 GitHub** while a read fails; the view then has git's own words.
 
-**What a cloud session says.** Once the branch is pushed, the same read asks for its pull request: `readPull` in
+**What a cloud session says.** The same read asks for its pull request: `readPull` in
 `src/main/cloud/cloud-pull.ts` runs `gh pr view <branch> --repo <owner/name> --json …` with the sign-in the CLI has,
 as feedback does ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)); MoonVane keeps no token.
-The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
+`gh` answers with the newest pull request of that branch name, open or not, so one opened before the row is left out,
+with ten minutes for clocks that differ: it is an earlier branch's. The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
 that asks for them and `saidIn` that reads them can't drift apart. Only the newest comment of the pull request's
-author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. The
-row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
-comment is newer than the branch's newest commit (`cloudSaid` in `src/shared/cards.ts`), since a push
-after it means the work went on. Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
-had, stops at Pushed and says which, and the view has the CLI's words with Check again.
+author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. You
+often are that author too, so an ordinary comment after the one that says it is done leaves that one standing, while one
+after a question answers it. The row saves the pull request with what that comment says. `cloudSaid` in
+`src/shared/cards.ts` tells how long it stands: **Done** until the session commits again, and **Asks you** until anyone
+does, since a commit of yours after a question answers it.
+
+Once the pull request is merged or closed, `cloudEnded` there says so in place of either: the row says **Merged** or
+**Closed**, and leaves Needs you. A commit or a question from after that shows as before it, whoever made the commit,
+since no other branch has it. A branch that was merged and deleted before MoonVane saw a push is read from the pull
+request's own commits, which GitHub keeps as `refs/pull/<number>/head`. That is why `gh` is asked before the first
+push too; what fails then is not shown, since the session may not have pushed. On Azure DevOps the pull request is
+asked for only once the branch was seen.
+
+Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it had, stops at Pushed and says
+which, and the view has the CLI's words with Check again. A row that said Asks you or Done goes on saying it, and the
+view then says that this is what GitHub had. `saidIn` leaves out the signature that Claude Code puts under its
+comments.
 
 **A cloud session that asks you.** `cloudEntries` in `src/shared/cards.ts` picks the rows whose comment asks and
-still stands, and `Entries.onCloud` (`src/main/needs-you/entries.ts`) puts them in the one list of what waits on you,
+still stands, and `Entries.onCloud` (`src/shared/entries.ts`) puts them in the one list of what waits on you,
 after the failed builds. From there each is a card in Needs you (`src/renderer/needs-you/Cloud.tsx`), counts in the
 sidebar, the title bar, the Dock badge and the menu bar, and notifies once, known by the session and the comment's
 time; what the first read after a launch finds is no news. Nothing is answered from MoonVane: the card's button calls
-`cloud:show`, which opens `https://claude.ai/code` once the session has pushed, since MoonVane doesn't know the
-session's address there, and the prefilled task before that.
+`cloud:show`, which opens the prefilled task until the session has pushed, and its own page on claude.ai after that.
+Claude Code signs its commits there with that page's address (`Claude-Session:`), which `pageInCommits` in
+`src/main/cloud/cloud-pull.ts` finds in those made since the session was opened, and the row saves; where no commit has one it opens `https://claude.ai/code`.
 
 **A cloud session on Azure DevOps.** claude.ai's link takes repositories on GitHub alone, so `cloudLink` leaves the
 repository out and `azureTask` in `src/main/cloud/cloud-sessions.ts` says in the task where to clone it, how to sign in
@@ -825,9 +994,9 @@ with the token of the claude.ai environment, and where the REST API is
 token. The branch is read as for GitHub, with git and the sign-in the folder's clone has, and `gh` isn't asked. The task
 has Claude end a commit's message with one of the brief's two lines: `readPushed` reads the newest commit's message,
 `saidInCommit` in `src/main/cloud/cloud-pull.ts` finds the line, and the row saves what stood before it. `cloudSaid` takes a comment
-newer than the newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
+newer than the session's newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
 asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
-in `packages/azure-devops/src/branch-pull.ts`). It reads no comments, since the commits have Claude's word.
+in `packages/azure-devops/src/branch-pull.ts`). Completed counts as merged and abandoned as closed. It reads no comments, since the commits have Claude's word.
 
 **Opening its pull request.** On Azure DevOps, `src/renderer/cloud/OpenPullSheet.tsx` opens the pull request of a
 session's branch. As it opens it asks `cloud:pull-draft`: `draftPull` in `src/main/cloud/cloud-pull-draft.ts` reads the
@@ -855,17 +1024,41 @@ marks are kept under the row's id, which the row keeps across launches.
 **Bring home.** `cloud:home` takes a cloud session's work to this computer. `Worktrees.makeOn` in
 `src/main/coordinator/worktrees.ts` makes a worktree in the profile on the session's own branch, where every other
 worktree MoonVane makes is on a new one: it makes the local branch from `origin`'s and has it follow that, or moves
-yours forward when it is only behind, and refuses when each has commits the other lacks or the branch is checked out
-elsewhere. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
+yours forward when it is only behind. It refuses a branch that is checked out elsewhere, and says where. A branch that
+is gone from `origin` and from the clone is made from the newest commit the row saw. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
 refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
 brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
-`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then starts a session in the worktree,
-saves the worktree's folder and the time on the row (`broughtHome`), and answers with the session's id and the brief.
-The page sends that as it does a new session's first message. The row keeps the folder and not the session's id, which lasts one launch: the view finds the open
-session by its folder, and a second ask while one is open there answers with that session and no brief.
+`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub, with your task between `<task>` tags
+(`src/shared/home-task.ts`), by which the chat finds it and shows it on top. Main then saves the worktree's folder and the
+time on the row (`broughtHome`), with the branch's newest commit the first time, so a later brief can tell the cloud
+session's own commits from those that may be yours. It then starts a session in the worktree with that brief
+(`Sessions.startWith`), and answers with the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
+as your own message each time the session is ready, until Claude Code has a conversation for it. So a quit, a crash or an
+unanswered trust question loses nothing, and nothing is said twice. The row keeps the folder and not the session's id,
+which lasts one launch: the view finds the open session by its folder, and so does the sidebar (`underCloud`), which puts
+its row under the cloud session's. A second ask answers with the session that is open
+there, or waits for the one on its way.
+
+Before any of it, `homeAsk` in `src/main/cloud/cloud-home.ts` says what to ask you, and `cloud:home` answers with that
+and does nothing until it is asked again with your answer. It asks where the session isn't done or closed, since Claude
+may still be at work or waits for an answer, and where `Worktrees.apart` finds that your side and `origin`'s both moved
+on: each has commits the other lacks, or a file you didn't commit is one that `origin` has changed since. It is one
+question for all of them. Neither side is moved then. The worktree opens as it is, and the brief tells its session to
+merge `origin`'s branch first, or to leave both, as you chose. `src/renderer/cloud/HomeAsks.tsx` asks in the session's
+view, also when you pressed Bring home in the row's menu. A question Claude had is answered in the session here from
+then on: the row saves when Claude asked it (`took`), and `cloudSaid` leaves that one out.
+
+**What the cloud pushed since.** For a row that was brought home, each read also lists the commits that the local branch
+lacks (`lacks`, of this launch only). `pushedSince` in `src/shared/cards.ts` says whether to offer them: not when the
+newest is the one you know of (`left` on the saved row), nor once the work is merged. `cloud:get` moves the worktree
+forward with `Worktrees.makeOn`. Where `Worktrees.apart` finds that both sides moved on, it answers with what each has
+and does nothing until it is asked again to merge; then it has the session there merge them, with a message of
+MoonVane's marked *from the cloud*. It refuses while Claude works in that worktree. `cloud:leave` is Not now.
+`src/renderer/cloud/FromCloud.tsx` is the band in the session here.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
-`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
+`VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;
+sessions find it the same way, by `claudePath` in `packages/core/src/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
@@ -897,12 +1090,12 @@ stops. With Screens to review off, surfaces are followed but left out of the que
 A card closes with its outcome: core's `CardBroker` reports the answer the session took, or why it was cancelled, and
 the host passes it on in `card-closed`, as `SurfaceBroker` does a surface's status and picks in `surface-closed`. When
 a card that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list:
-what it asked (an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's
+what it asked (an approval's tool; its command is on the list in memory and never in the file), the outcome, the answer cut to 200 characters, the session's
 name, folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-`Entries` (`src/main/needs-you/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
+`Entries` (`src/shared/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
 you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, your own that
 reviewers wrote new comments on ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says
 (`QUIET` in `src/shared/cards.ts`): a quiet one is in Needs you alone, and `counted` leaves it out of everything else. Each source hands it all it has, and says which are news: a card
@@ -944,7 +1137,8 @@ from main:
   Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/shared/settings.ts`) only the badge changes.
 
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
-  on the next card.
+  on the next card. When `window.nextCardAnywhere` has another key, main holds the new one before it lets go of the old,
+  so a key that another app has costs nothing.
 
 ## Review
 
@@ -965,6 +1159,12 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
 core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
 commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
+
+What Review shows stands still: every 5 s while it is on screen, `Reviews.newer` counts the files that have changed since
+the last read, and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
+(`src/main/sessions/editors.ts`) says who edited each file, from the edit calls that succeeded in the sessions'
+transcripts and their subagents' since the scope began; nobody's name is on what a command changed. The row's count leaves
+out the files only others edited.
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
@@ -1014,13 +1214,8 @@ file is really in ([decision 0069](decisions/0069-where-written-plans-are-kept.m
 saved that file itself since launch. `plan.run` starts phase 1 from it. `moonvane.plan.ending(cwd)` tells the sheet what
 `phaseEnd` is and whether the folder is in git, without which no handoff can be kept.
 
-**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool. `Plans` then
-runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
-Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open
-from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill
-the Phase done card, and it acts on Settings › Sessions' `phaseEnd` once per phase (nothing, the handoff sheet, or the
-handoff written and the next phase started). A phase where `phase_done` arrives before the file ticks re-runs its
-checks when the tick lands so the card catches up, while next-step progression still runs once.
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool once its boxes are ticked.
+In a plan session, `phase_done` sends `phase-done` with an `ask` id to main and waits for `phase-done-reply`: `Plans` reads the plan file through its serialized queue, and if the phase still has open checkboxes it refuses the call without ending the phase, returning those open checkboxes so Claude finishes and ticks them first. Each renderer `SessionClient` reports its queued user message count to `SessionHub`, which aggregates counts across connected tabs and sends `queued` to main; if messages are queued when a phase finishes, `Plans` holds checks and handoff until those turns finish (giving Claude a context note not to start the next phase) or the queue is cleared. Once the phase ends and Claude's turn finishes with no queued messages remaining, `Plans` runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill the Phase done card, and it acts on Settings › Sessions' `phaseEnd` once per phase (nothing, the handoff sheet, or the handoff written and the next phase started).
 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
@@ -1088,8 +1283,17 @@ At each start main asks `worktreeRepository` whether the session's folder is one
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
 
-The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
-and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
+drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
+A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
+
+The key map lives in `keys.json`, by each shortcut's id
+([decision 1997](decisions/1997-any-shortcut-can-change.md)), checked against the list of every shortcut; what is wrong
+with it is shown in an inline error banner. Main gives a new window its keys as an argument, which the preload exposes as
+`window.moonvaneKeys`, and pushes them again when one changes. Settings, Tour and Send feedback are in the application
+menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
+it, and the window answers to that one itself. While a row in Settings waits for a new key, main sends the page every
+press, those of the menu too, and lets go of the key that works from any app. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
@@ -1318,7 +1522,9 @@ you have answered. A draft waits until it is ready, and an abandoned pull reques
 offers off (`followPulls`).
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
-(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Only a change that
+(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
+are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before
+an answer comes holds them as unsure too. Only a change that
 surely wasn't sent waits: one that got no answer is unsure, as above. Before each one the item is read again. When it
 isn't as you saw it, the change is held with what changed, and so are those after it to the same item; your own earlier
 change to it doesn't count, and what you approve while one still waits goes after it. An item that Azure DevOps fails on
@@ -1345,7 +1551,9 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
-and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. How Files
+and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. While a review is
+posted, `pull-posting.json` says after each answer what is in Azure DevOps, and the window drops those drafts at the next
+launch when it closed before it had the outcome. How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or

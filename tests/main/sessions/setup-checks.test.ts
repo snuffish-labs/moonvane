@@ -29,7 +29,8 @@ describe("home's setup checks", () => {
     ]);
   });
 
-  it("finds Claude Code on PATH, or only where VC_CLAUDE points", () => {
+  it("finds Claude Code on PATH or in Homebrew's folder, or only where VC_CLAUDE points", () => {
+    expect(labels(facts({}, ["/opt/homebrew/bin/claude"]))[0]).toBe("✓ Claude Code found, signed in");
     expect(labels(facts({}, ["/bin/claude"]))[0]).toBe("✓ Claude Code found, signed in");
     expect(labels(facts({ env: { VC_CLAUDE: "/opt/claude" } }))[0]).toBe("○ Claude Code not found");
     expect(

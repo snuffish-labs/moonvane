@@ -3,10 +3,11 @@
 
 import type { DiffLine as Line } from "@moonvane/core";
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
+import { isKey } from "../bound-keys.js";
+import { cursorRow, inCode, OPEN_ROW, takesComment } from "../code/code-field.js";
+import { pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
-import { cursorRow, inCode, OPEN_ROW, takesComment } from "./code-field.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
-import { pathAt } from "./file-at.js";
 
 const ROW = ".kd-review-row[data-at]";
 /** What a press on a line's numbers or + is on: they are drawn on the row, whose code is an element of its own. */
@@ -214,13 +215,23 @@ export function selectedLines(review: Element | null): Spot | null {
   return selected && wholeLines(selected);
 }
 
+/** What its key asks Claude about in a session's review: the lines selected, else the cursor's; null outside the code. */
+export const linesToAsk = (review: Element | null): Spot | null =>
+  selectedLines(review) ?? spotOfRow(takesComment(cursorRow()));
+
 /**
- * C, and ↵ in code: a comment on the code selected in `diffs`, or with none, on the cursor's line. False when the key is
+ * Its key, and ↵ in code: a comment on the code selected in `diffs`, or with none, on the cursor's line. False when the key is
  * another or there is neither.
  */
-export function commentOnSelection(e: KeyboardEvent, diffs: HTMLElement | null, write: (spot: Spot) => void): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
-  if (e.key !== "c" && !(e.key === "Enter" && !e.shiftKey && inCode(e.target))) return false;
+export function commentOnSelection(
+  e: KeyboardEvent,
+  diffs: HTMLElement | null,
+  write: (spot: Spot) => void,
+  mac: boolean,
+): boolean {
+  if (typing(e.target)) return false;
+  const enter = e.key === "Enter" && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) && inCode(e.target);
+  if (!enter && !isKey(e.nativeEvent, "review.comment", mac)) return false;
   const on = (diffs && selectedRange(diffs)) ?? spotOfRow(takesComment(cursorRow()));
   if (!on) return false;
   e.preventDefault();

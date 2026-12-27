@@ -1,6 +1,13 @@
 /* Needs you (docs/design/README.md, "Needs you"). Role tokens only. */
 
+/* The page scrolls over the keys at the view's foot. */
 .kd-needs {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+}
+.kd-needs-page {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -21,16 +28,9 @@
   margin: 0;
   font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
 }
-.kd-needs-order,
-.kd-needs-legend {
+.kd-needs-order {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-needs-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: var(--space-2) 0 0;
 }
 /* Board C-queue: the filters are pill chips, the picked one filled. */
 .kd-needs-chips {
@@ -90,6 +90,44 @@
   border-radius: var(--radius-2);
   background: var(--surface-raised);
 }
+/* Board PL8-needs-you-plans: plan stops, Ask handoffs, and failed final tests carry a left bar and status pill. */
+.kd-needs-open[data-plan-state="handoff"] {
+  border-left: var(--focus-width) solid var(--waiting);
+}
+.kd-needs-open[data-plan-state="stopped"],
+.kd-needs-open[data-plan-state="tests-failed"] {
+  border-left: var(--focus-width) solid var(--error);
+}
+.kd-needs-plan-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-needs-plan-badge {
+  flex: none;
+  padding: var(--space-half) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-needs-plan-badge[data-tone="error"] {
+  background: var(--error-surface);
+  color: var(--error);
+}
+.kd-needs-plan-body {
+  margin: 0;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-needs-kind[data-tone="error"] {
+  color: var(--error);
+}
 .kd-needs-session,
 .kd-needs-row-session {
   color: var(--fg-2);
@@ -98,6 +136,7 @@
 .kd-needs-actions {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 /* Board needs-you: the way to the item at the start, what moves on at the end. */
 .kd-needs-actions[data-spread] {
@@ -157,6 +196,10 @@
 .kd-needs-row:hover {
   background: var(--surface-high);
 }
+/* --waiting falls under AA on --surface-high in Latte. What doesn't wait keeps its quiet tone. */
+button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
+  color: var(--fg);
+}
 .kd-needs-row:focus-visible,
 .kd-needs-open:focus-visible {
   outline: var(--focus-width) solid var(--focus);
@@ -178,6 +221,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* An approval's row is the command it would run (SS12), as tall as the rows with words. */
+.kd-needs-row-command {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
 /* A long name or title leaves the entry's own words half the row, and is cut before how long it has waited. */
 .kd-needs-row-about {
   display: flex;
@@ -197,11 +245,6 @@
 .kd-needs-count {
   color: var(--fg-2);
   font-variant-numeric: tabular-nums;
-}
-.kd-needs-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
 }
 /* Board C-queue: the open card is one card, so the card inside it drops its frame and its label reads as the ask. */
 .kd-needs-open .kd-card {
@@ -226,9 +269,11 @@
 }
 /* How long the open card has waited, at the end of its head as on board C-queue. */
 .kd-needs-age {
+  flex: none;
   margin-left: auto;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
 }
 
 /* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8), below the cards. */
@@ -282,16 +327,13 @@
   white-space: nowrap;
 }
 
-/* A cloud session's question (board CL-asks): the rest of Claude's comment, and where the answer goes. */
-.kd-needs-cloud-more {
-  margin: 0;
-  color: var(--fg-2);
-  white-space: pre-wrap;
-}
-/* Set off from the comment over it and from the buttons under it. */
+/* Where a cloud session's question comes from (board CL-asks), set off from the comment over it and from the buttons under it. */
 .kd-needs-cloud-from {
   max-width: none;
   margin: var(--space-1) 0 var(--space-3);
+}
+.kd-cloud-words:has(+ .kd-needs-cloud-from) > .kd-md > :last-child {
+  margin-bottom: 0;
 }
 .kd-needs-cloud-where {
   align-self: center;

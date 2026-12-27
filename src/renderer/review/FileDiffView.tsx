@@ -20,20 +20,22 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { goToTop, useCodeField } from "../code/code-field.js";
+import { type EnclosingLine, languageOf, useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { isMac, typing } from "../keys.js";
-import { goToTop, useCodeField } from "./code-field.js";
+import type { AskAct } from "./ask-lines.js";
 import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
-import { type Gap, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
+import { type Gap, gapLines, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
-import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, indentOf } from "./indent.js";
-import { LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { copyCode, selectFrom, usePickRange } from "./range.js";
@@ -74,6 +76,8 @@ type FileDiffProps = {
   shut?: ReadonlySet<number> | undefined;
   /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
+  /** Asks Claude about lines; none without a session to ask. */
+  ask?: AskAct;
   /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -83,6 +87,8 @@ type FileDiffProps = {
 /** What a file's diff tells the review it is in. */
 /** A review that only reads has none of the three that write comments. */
 export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDiscard">> & {
+  /** Asks Claude about lines; none without a session to ask. */
+  ask?: AskAct | undefined;
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
@@ -139,6 +145,9 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
           ...(suggestedNote !== undefined && { suggestedNote }),
         },
       })}
+      {...(acts.current.ask && {
+        ask: { key: acts.current.ask.key, open: (lines: Spot) => acts.current.ask?.open(lines) },
+      })}
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
       onGaps={(opened) => acts.current.onGaps(file, opened)}
@@ -174,12 +183,6 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 /** How far a line's wrapped rows sit in: 4ch past its own indentation. */
 export const hangOf = (text: string, tab: number): string => `${indentOf(text, tab) + 4}ch`;
 
-/** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
-function isWrapKey(e: KeyboardEvent): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "w") return false;
-  return !typing(e.target);
-}
-
 /**
  * ← and → scroll an unwrapped file's lines from its header or the file itself, where ]f and Wrap leave the focus; from
  * inside the lines, the browser scrolls them.
@@ -197,7 +200,7 @@ function scrollLines(e: KeyboardEvent): boolean {
  * A file's Wrap: its unified lines wrap as Settings says until W or the header's Wrap switches them here; split lines always wrap, and a file
  * that shows no lines (folded, or binary) shows no Wrap.
  */
-function useWrap(split: boolean, folded: boolean, binary: boolean) {
+function useWrap(split: boolean, folded: boolean, binary: boolean, mac: boolean) {
   const { wrapLines } = useContext(CodeLooks);
   const [picked, setPicked] = useState<boolean | null>(null);
   const wrap = picked ?? wrapLines;
@@ -212,7 +215,7 @@ function useWrap(split: boolean, folded: boolean, binary: boolean) {
         e.preventDefault();
         return;
       }
-      if (!isWrapKey(e)) return;
+      if (typing(e.target) || !isKey(e.nativeEvent, "review.wrap", mac)) return;
       e.preventDefault();
       e.stopPropagation();
       toggle();
@@ -382,32 +385,34 @@ function useRangeGaps(
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 /**
  * The new side's lines from one line to another, from the diff or the whole file once read; null where neither holds
- * them all. `picked` is those of the comment being written on new lines, for a suggested change (RX17). A range can run
- * over lines the diff folds away, so then it reads the whole file.
+ * them all. `picked` is those of the comment being written, on the side it is on, to quote them and for a suggested change
+ * (RX17). A range can run over lines the diff folds away, so then it reads the whole file.
  */
 function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefined, readWhole: () => void) {
-  const newLines = useMemo(
-    () => new Map(file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new === undefined ? [] : [[l.new, l.text]])))),
-    [file],
-  );
-  const linesAt = (from: number, to: number): string[] | null => {
-    const read = whole.state === "read" ? whole.lines : [];
+  const read = whole.state === "read" ? whole.lines : null;
+  const { olds, news } = useMemo(() => {
+    const folded = read ? gapsOf(file).flatMap((g) => gapLines(g, read)) : [];
+    const all = [...file.hunks.flatMap((h) => h.lines), ...folded];
+    const by = (side: "old" | "new") =>
+      new Map(all.flatMap((l) => (l[side] === undefined ? [] : [[l[side], l.text] as const])));
+    return { olds: by("old"), news: by("new") };
+  }, [file, read]);
+  const linesIn = (side: ReadonlyMap<number, string>, from: number, to: number): string[] | null => {
     const at: string[] = [];
     for (let n = from; n <= to; n++) {
-      const text = newLines.get(n) ?? read[n - 1];
+      const text = side.get(n);
       if (text === undefined) return null;
       at.push(text);
     }
     return at;
   };
-  const onNew = writing && !writing.removed ? writing : null;
-  const picked = onNew ? linesAt(onNew.line, lastLine(onNew)) : null;
-  const missing = onNew !== null && picked === null;
+  const picked = writing ? linesIn(writing.removed ? olds : news, writing.line, lastLine(writing)) : null;
+  const missing = !!writing && picked === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: readWhole reads the file once, however often it's called.
   useEffect(() => {
     if (missing) readWhole();
   }, [missing]);
-  return { linesAt, picked };
+  return { linesAt: (from: number, to: number) => linesIn(news, from, to), picked };
 }
 
 /** The highest line number the file shows, on either side: its last hunk's, or its last line's once that gap is open. */
@@ -438,9 +443,11 @@ export function FileDiffView(props: FileDiffProps) {
     split,
     shut,
     viewed,
+    ask,
     onOpen,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const { note, copy, open: opening } = useNote();
   // The file opens where its first change is.
   const firstLine = file.hunks[0]?.newStart ?? null;
@@ -456,14 +463,12 @@ export function FileDiffView(props: FileDiffProps) {
   );
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [reverting, setReverting] = useState<Reverting>(null);
-  // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
-  const revertable = revert && (file.status === "modified" || file.status === "renamed");
   // A new or deleted file is all one kind of line, so a tint would say nothing: the bar and the gutter mark its rows.
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
   const { tabWidth } = useContext(CodeLooks);
-  const wrap = useWrap(split, folded, file.binary);
+  const wrap = useWrap(split, folded, file.binary, mac);
   useStayOnFold(article, folded);
   useHoveredName(article);
   useNameUses(article);
@@ -672,7 +677,7 @@ export function FileDiffView(props: FileDiffProps) {
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
       {!folded && large && (
-        <p className="kd-review-note" data-large="">
+        <p className="kd-review-note">
           {foldedAs}{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show
@@ -697,9 +702,10 @@ export function FileDiffView(props: FileDiffProps) {
           spotOf={spotOf}
           actions={{
             comment: comments?.onWrite,
+            ask: ask && { act: ask.open, keys: chips(ask.key) },
             open: openAt,
             copy: (text) => void copy(text, "the line"),
-            revert: revertable ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
+            revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
           }}
         >
           {file.hunks.map((h, i) => (
@@ -714,7 +720,7 @@ export function FileDiffView(props: FileDiffProps) {
                 <span className="kd-review-hunk-range">
                   @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
                 </span>
-                {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
+                {revert && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
                 <span className="kd-review-hunk-count">
                   hunk {i + 1} of {file.hunks.length}
                   {shut?.has(i) && " · folded"}
@@ -791,6 +797,7 @@ function FileHeader(props: {
   onGoTo: (line: number) => void;
 }) {
   const { file, onTop, onOpen, wrap, viewed, enclosing, onGoTo } = props;
+  const chips = useKeys();
   const named = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
   const folders = file.path.split("/");
   const name = folders.pop();
@@ -823,14 +830,14 @@ function FileHeader(props: {
         </Button>
       )}
       {wrap && (
-        <Button variant="quiet" kbd="W" aria-pressed={wrap.on} onClick={wrap.toggle}>
+        <Button variant="quiet" kbd={chips("review.wrap")} aria-pressed={wrap.on} onClick={wrap.toggle}>
           Wrap
         </Button>
       )}
       {viewed && (
         <label className="kd-review-viewed">
           <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed.on} onChange={viewed.onToggle} />
-          Viewed <Kbd keys="V" />
+          Viewed <Kbd keys={chips("review.viewed")} />
         </label>
       )}
       {enclosing.length > 0 && <StickyScroll enclosing={enclosing} onGoTo={onGoTo} />}
@@ -886,7 +893,7 @@ function FileState({ file }: { file: FileDiff }) {
   );
 }
 
-/** A hunk's Revert: asks once, then takes the hunk out of the file. */
+/** A hunk's Revert: asks once, then takes the hunk out of the file, or undoes the whole file it is. */
 function RevertHunk({
   hunk,
   reverting,
@@ -898,6 +905,7 @@ function RevertHunk({
   onChange: (r: Reverting) => void;
   revert: (hunk: Hunk) => Promise<void>;
 }) {
+  const words = undoWords(hunk);
   const mine = reverting?.hunk === hunk ? reverting.state : null;
   const go = () => {
     onChange({ hunk, state: "reverting" });
@@ -906,19 +914,19 @@ function RevertHunk({
   if (mine === "asking" || mine === "reverting")
     return (
       <span className="kd-review-hunk-actions">
-        <span>Revert this change?</span>
+        <span>{words.asks}</span>
         <Button variant="quiet" disabled={mine === "reverting"} onClick={() => onChange(null)}>
           Cancel
         </Button>
         <Button variant="secondary" disabled={mine === "reverting"} onClick={go}>
-          Revert
+          {words.does}
         </Button>
       </span>
     );
   return (
     <span className="kd-review-hunk-actions">
       <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
-        Revert hunk
+        {words.offers}
       </Button>
     </span>
   );

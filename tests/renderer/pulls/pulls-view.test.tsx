@@ -6,6 +6,7 @@ import type {
   Inbox,
   InboxPull,
   PostOutcome,
+  PullIteration,
   PullThread,
   Remark,
 } from "@moonvane/azure-devops/protocol";
@@ -13,11 +14,17 @@ import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { pointAt } from "../../../src/renderer/code/code-field.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
-import { pointAt } from "../../../src/renderer/review/code-field.js";
+import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import {
   BOX,
   clickInLine,
@@ -28,6 +35,8 @@ import {
   selectLines,
 } from "../../helpers/code-lines.js";
 import { findWord } from "../../helpers/find.js";
+import { openFiles } from "../../helpers/open-files.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 
@@ -85,7 +94,7 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
 
 /** Read this chapter, in the context rail, which starts hidden here. */
 const readChapter = () => {
-  fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", metaKey: true });
+  fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", ctrlKey: true });
   fireEvent.click(screen.getByRole("button", { name: "Read this chapter" }));
 };
 
@@ -293,7 +302,14 @@ describe("the pull request inbox", () => {
     asked(2);
   });
 
-  it("shows only the pushes since your review in Files, or every change", async () => {
+  it("opens a review on Overview, with the focus there so its keys work at once", async () => {
+    view(synced([pull(1, "waiting")]));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Overview");
+    expect(screen.getByRole("region", { name: "Overview tab" }).contains(document.activeElement)).toBe(true);
+  });
+
+  it("shows only the pushes since your review in Files, or the whole pull request on Overview", async () => {
     const push = (id: number, reviewed: boolean) => ({
       id,
       author: "Anna L.",
@@ -309,11 +325,15 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(1, "updated")]);
     render(<PullsView {...props()} inbox={inbox} diff={diff} iterations={iterations} />);
     fireEvent.click(screen.getByRole("button", { name: /^Review what's new/ }));
+    // Files from the start, not Overview until the pushes are read.
+    expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(/^Files/);
     const walk = () => screen.findByRole("navigation", { name: "Changed files" });
     await waitFor(async () => expect((await walk()).textContent).toContain("Iteration 2 → 4"));
     expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 2, to: 4 });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Escape" });
     fireEvent.click(await screen.findByRole("button", { name: /^Whole pull request/ }));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Overview");
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 1" }));
     expect((await walk()).textContent).not.toContain("Iteration");
     await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
   });
@@ -383,9 +403,9 @@ describe("the pull request inbox", () => {
     ]);
     const drafts = within(screen.getByRole("region", { name: "Your drafts, 1" }));
     expect(drafts.getByRole("listitem").querySelector(".kd-pull-why")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 3" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 3" }));
     expect(groups()).toEqual(["Yours, needs you, 1", "Yours, ready to merge, 1", "Your drafts, 1"]);
-    fireEvent.click(screen.getByRole("radio", { name: "To review, 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "To review · 2" }));
     expect(groups()).toEqual(["Review now, 2"]);
     fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
     expect(groups()).toEqual(all);
@@ -419,17 +439,17 @@ describe("the pull request inbox", () => {
     const named = (name: string) => screen.getByRole("radio", { name });
     act(() => screen.getByRole("button", { name: "Change 4" }).focus());
     press();
-    expect(tab()).toBe(named("To review, 1"));
+    expect(tab()).toBe(named("To review · 1"));
     // The row that had focus is gone; the first of this tab takes it, so the next Tab still steps.
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
     press();
-    expect(tab()).toBe(named("Yours, 1"));
+    expect(tab()).toBe(named("Yours · 1"));
     press();
     expect(tab()).toBe(named("Everything"));
     press(true);
-    expect(tab()).toBe(named("Yours, 1"));
+    expect(tab()).toBe(named("Yours · 1"));
     cleanup();
-    // A tab with no pull request leaves the focus on the view.
+    // A tab with no pull request leaves the focus on the view and offers Show all in an EmptyState.
     view(synced([pull(1, "waiting")]));
     act(() => screen.getByRole("button", { name: "Change 1" }).focus());
     press(true);
@@ -437,6 +457,83 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Pull requests" }));
     press();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    press(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(tab()).toBe(named("Everything"));
+  });
+
+  it("shows GroupPanel for folded Later and batch rows instead of falling back to the first PR", () => {
+    const prev = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("min-width: 1040") || q.includes("min-width: 1280"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const onTogether = vi.fn();
+    const bot = { author: { id: "bot", name: "Renovate" } };
+    const update = (id: number) =>
+      pull(id, "waiting", {
+        ...bot,
+        checks: {
+          build: "passed",
+          policies: { passed: 0, required: 1 },
+          list: [{ id: "CI", name: "CI", about: "build", state: "passed", blocking: true }],
+        },
+      });
+    try {
+      view(synced([...long(), update(11), update(13)]), undefined, onTogether);
+      const fold = screen.getByRole("button", { name: "2 dependency updates" });
+      fireEvent.focus(fold);
+      const panel = screen.getByRole("complementary", { name: "2 dependency updates" });
+      expect(within(panel).getByText("Change 11")).toBeTruthy();
+      expect(within(panel).getByText("Change 13")).toBeTruthy();
+      expect(within(panel).queryByText("Change 1")).toBeNull();
+      // Footer hides S on folded group rows.
+      const foot = screen.getByText("all keys").closest("footer");
+      expect(foot?.textContent).not.toContain("start with Claude");
+      expect(foot?.textContent).toContain("unfold group");
+      expect(within(panel).getByRole("button", { name: /^Unfold group/ })).toBeTruthy();
+      fireEvent.keyDown(fold, { key: "Enter" });
+      const batchLine = screen.getByRole("button", { name: "2 passed and can be reviewed in one go" });
+      fireEvent.focus(batchLine);
+      const batchPanel = screen.getByRole("complementary", { name: "2 passed and can be reviewed in one go" });
+      fireEvent.click(within(batchPanel).getByRole("button", { name: /^Review 2 together/ }));
+      expect(onTogether.mock.calls[0]?.[0].map((p: InboxPull) => p.id)).toEqual([11, 13]);
+    } finally {
+      vi.stubGlobal("matchMedia", prev);
+    }
+  });
+
+  it("shows S in KeysFooter only where it starts Claude, and normalizes Azure DevOps ↗ link", () => {
+    const prev = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("min-width: 1040") || q.includes("min-width: 1280"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const me = { author: { id: "me", name: "Sam K" } };
+      view(
+        synced([
+          pull(1, "waiting"),
+          pull(2, "yours", { ...me, conflicts: true }),
+          pull(3, "yours", { ...me, draft: true }),
+        ]),
+      );
+      const tabs = screen.getByRole("radiogroup", { name: "Show" }).parentElement;
+      expect(tabs?.querySelector("kbd")?.textContent).toBe("⇥");
+      const link = screen.getByRole("link", { name: "Azure DevOps ↗" });
+      expect(link.querySelector("svg")).toBeNull();
+      const foot = () => screen.getByText("all keys").closest("footer")?.textContent ?? "";
+      expect(foot()).not.toContain("start with Claude");
+      fireEvent.focus(screen.getByRole("button", { name: "Change 2" }));
+      expect(foot()).toContain("start with Claude");
+      // Your own draft has no next step for Claude.
+      fireEvent.focus(screen.getByRole("button", { name: "Change 3" }));
+      expect(foot()).not.toContain("start with Claude");
+    } finally {
+      vi.stubGlobal("matchMedia", prev);
+    }
   });
 
   /** Seven that need nothing from you but one: enough for the rest to fold. */
@@ -538,7 +635,7 @@ describe("the pull request inbox", () => {
     await click(await screen.findByRole("menuitem", { name: /^Only one repository/ }));
     await click(await screen.findByRole("menuitem", { name: "shop-api" }));
     expect(row("Change 7")).toBeNull();
-    expect(screen.getByRole("radio", { name: "To review, 1" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "To review · 1" })).toBeTruthy();
     await click(screen.getByRole("button", { name: /^Group by person/ }));
     await press(await menu(), "Backspace");
     await press(await menu(), "Escape");
@@ -681,7 +778,7 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
     press();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 0" }));
     fireEvent.keyDown(screen.getByRole("region", { name: "Pull requests" }), { key: "n" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
   });
@@ -941,6 +1038,125 @@ describe("the pull request inbox", () => {
       fireEvent.keyDown(title("Change 4"), { key: "m" });
       shown.rerender(at([pull(1, "waiting")]));
       expect(dialog()).not.toBeNull();
+    });
+  });
+
+  describe("a changed key of the list", () => {
+    const title = (id: number) => screen.getByRole("button", { name: `Change ${id}` });
+    const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((h) => h.textContent);
+    /** Draws the list beside the picked one, with the first row in focus, and says what it asks of the window. */
+    const show = (pulls: InboxPull[], more: Partial<ComponentProps<typeof PullsView>> = {}) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        ...windowOf(false)(query),
+        matches: query.includes("min-width"),
+      }));
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const calls = { onOpen: vi.fn(), startStep: vi.fn(), onSyncNow: vi.fn(), readAgain: vi.fn(async () => {}) };
+      render(<PullsView {...props()} inbox={synced(pulls)} {...calls} {...more} />);
+      act(() => title(pulls[0]?.id ?? 0).focus());
+      return calls;
+    };
+    const own = (over: Partial<InboxPull>) => pull(4, "yours", { toWorkThrough: 0, ...over });
+    const approved = [{ id: "jonas", name: "Jonas B", vote: 10 as const, required: false }];
+    const failed = pull(1, "waiting", { firstRead: { state: "failed", error: "the clone took too long." } });
+    /** What each shortcut acts on, whether it acted, and the words of its button and of its hint at the foot. */
+    const ACTS: [ShortcutId, () => () => boolean, button: string | null, hint: string | null][] = [
+      [
+        "pulls.whole",
+        () => {
+          const { onOpen } = show([pull(1, "updated", { viewed: { seen: 1, files: 3 } })]);
+          return () => onOpen.mock.calls.length > 0;
+        },
+        ...(["Whole pull request", null] as const),
+      ],
+      [
+        "pulls.next",
+        () => {
+          show([pull(1, "waiting"), pull(2, "waiting")]);
+          return () => document.activeElement === title(2);
+        },
+        ...([null, "next to review"] as const),
+      ],
+      [
+        "pulls.view",
+        () => {
+          show([pull(1, "waiting")]);
+          return () => screen.queryByRole("menu", { name: "View" }) !== null;
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.find",
+        () => {
+          show([pull(1, "waiting")]);
+          return () => document.activeElement === screen.getByRole("textbox", { name: "Find a pull request" });
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.sync",
+        () => {
+          const { onSyncNow } = show([pull(1, "waiting")]);
+          return () => onSyncNow.mock.calls.length > 0;
+        },
+        ...([null, null] as const),
+      ],
+      [
+        "pulls.sync",
+        () => {
+          const { readAgain } = show([failed]);
+          return () => readAgain.mock.calls.length > 0;
+        },
+        ...(["Read again", null] as const),
+      ],
+      [
+        "pulls.start",
+        () => {
+          const { startStep } = show([own({ conflicts: true })]);
+          return () => startStep.mock.calls.length > 0;
+        },
+        ...(["Solve with Claude", "start with Claude"] as const),
+      ],
+      [
+        "pulls.merge",
+        () => {
+          show([own({ reviewers: approved })]);
+          return () => screen.queryByRole("dialog", { name: /^Merge !4/ }) !== null;
+        },
+        ...(["Merge…", null] as const),
+      ],
+    ];
+    const cases = ACTS.flatMap(([id, ...rest]) => NEW_KEYS.map((key) => [id, key, ...rest] as const));
+
+    it.each(cases)("%s acts on %s alone, and its button and the foot show it", (id, key, open, button, hint) => {
+      bindKeys({ [id]: key });
+      const acted = open();
+      const chip = keyText(key, false);
+      if (button) expect(screen.getByText(button, { selector: ".kd-button" }).textContent).toBe(button + chip);
+      if (hint) expect(foot()).toContain(chip + hint);
+      pressKey(DEFAULT_KEYS[id], undefined, { mac: false });
+      expect(acted()).toBe(false);
+      pressKey(key, undefined, { mac: false });
+      expect(acted()).toBe(true);
+    });
+
+    it("shows on View, in the find field, in a row's menu and on Try again", () => {
+      bindKeys({ "pulls.view": "F2", "pulls.find": "%", "pulls.start": "F3", "pulls.whole": "F4", "pulls.sync": "F6" });
+      const news = pull(1, "updated", { viewed: { seen: 1, files: 3 } });
+      show([own({ conflicts: true }), news], { inbox: synced([own({ conflicts: true }), news], { error: "503" }) });
+      const chip = (el: Element) => el.querySelector("kbd")?.textContent;
+      expect(chip(document.querySelector(".kd-view-button") as Element)).toBe("F2");
+      expect(chip(screen.getByRole("textbox", { name: "Find a pull request" }).parentElement as Element)).toBe("%");
+      expect(chip(screen.getByRole("button", { name: /^Try again/ }))).toBe("F6");
+      act(() => title(1).focus());
+      fireEvent.contextMenu(title(1), { button: 2, clientX: 10, clientY: 10 });
+      expect(screen.getByRole("menuitem", { name: /^Whole pull request/ }).textContent).toBe("Whole pull requestF4");
+    });
+
+    it("says at the foot what tries again when nothing could be read", () => {
+      bindKeys({ "pulls.sync": "%" });
+      view({ state: "failed", error: "503", offline: false, signInRefused: false });
+      expect(foot()).toEqual(["%try again"]);
     });
   });
 
@@ -1302,7 +1518,7 @@ describe("the pull request inbox", () => {
     expect(sourceOf([pull(1, "waiting"), pull(2, "yours", { project: "Infra" })])).toBe("2 projects");
     expect(sourceOf([])).toBeNull();
     view(synced([pull(1, "waiting")]));
-    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours · 0" }));
     expect(screen.getByText("You have no pull request open.")).toBeTruthy();
   });
 
@@ -1477,6 +1693,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
 
     const review = screen.getByRole("region", { name: "Review !2" });
     expect(diff).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 2 });
@@ -1536,8 +1753,8 @@ describe("the pull request inbox", () => {
     );
     expect(diff).toHaveBeenCalledTimes(2);
 
-    // The review takes the focus, so its Esc works without a click into it first.
-    expect(document.activeElement).toBe(review);
+    // The focus is in the review, so its Esc works without a click into it first.
+    expect(review.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
     // Back on the row it came from, so J/K move through the list again.
@@ -1657,6 +1874,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     // A row per file in Claude's order, under its folder: its status, name and lines; the path and why on hover.
     expect(
@@ -1705,6 +1923,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     const boxes = () => within(walk).getAllByRole("checkbox", { name: /^Viewed / });
     expect(boxes().map((c) => c.getAttribute("aria-label"))).toEqual(["Viewed src/pay.ts", "Viewed b.ts"]);
@@ -1720,7 +1939,7 @@ describe("the pull request inbox", () => {
     const yours = within(screen.getByRole("region", { name: "Overview tab" })).getByRole("complementary", {
       name: "Your review",
     });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
@@ -1773,6 +1992,7 @@ describe("the pull request inbox", () => {
     );
     const { unmount } = render(view(41, firstRead));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
     // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
     expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
@@ -1785,6 +2005,7 @@ describe("the pull request inbox", () => {
     // Without a first read there are no chapters to time: the count alone.
     render(view(42, null));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const bare = (await screen.findByRole("region", { name: "Review !42" })).querySelector("header") as HTMLElement;
     expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
   });
@@ -1824,6 +2045,7 @@ describe("the pull request inbox", () => {
       );
       const { rerender } = render(view());
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const review = await screen.findByRole("region", { name: "Review !43" });
       const walk = within(await within(review).findByRole("navigation", { name: "Changed files" }));
       expect(await walk.findByText("1 of 2 viewed")).toBeTruthy();
@@ -1840,6 +2062,7 @@ describe("the pull request inbox", () => {
       // Another pull request with the same files, opened from the palette over this one.
       rerender(view({ open: { key: "contoso/44", asReviewer: true, thread: null } }));
       const other = await screen.findByRole("region", { name: "Review !44" });
+      openFiles(other);
       expect(await within(other).findAllByText("0 of 2 viewed")).toHaveLength(2);
       expect(within(other).queryByText(/changed since/i)).toBeNull();
     } finally {
@@ -1898,6 +2121,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     const head = (await screen.findByRole("region", { name: "Review !43" })).querySelector("header") as HTMLElement;
     expect(await within(head).findByText("0 of 2 viewed · ~8 min left")).toBeTruthy();
     const openRange = async () => {
@@ -1962,6 +2186,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !7" });
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     const rows = () =>
@@ -2002,12 +2227,12 @@ describe("the pull request inbox", () => {
     // ⌘B from a row hides the walkthrough and leaves the focus in the review, so ⌘B shows it again.
     const row = within(walk).getByRole("button", { name: /Scanner\.cs/ });
     row.focus();
-    fireEvent.keyDown(row, { key: "b", metaKey: true });
+    fireEvent.keyDown(row, { key: "b", ctrlKey: true });
     expect(document.activeElement).toBe(review);
-    fireEvent.keyDown(document.activeElement as Element, { key: "b", metaKey: true });
+    fireEvent.keyDown(document.activeElement as Element, { key: "b", ctrlKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
     // ⌘B hides the walkthrough, so the diffs take its width, and shows it again.
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
@@ -2047,6 +2272,7 @@ describe("the pull request inbox", () => {
     const open = async (firstRead: InboxPull["firstRead"]) => {
       render(view(firstRead));
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       return within(await screen.findByRole("navigation", { name: "Changed files" }));
     };
     const diffs = () =>
@@ -2055,7 +2281,7 @@ describe("the pull request inbox", () => {
         .map((a) => a.getAttribute("aria-label"));
     const walk = await open({ state: "read", read });
     const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
-    expect(pressed()).toEqual(["Suggested⇧C", "Unified"]);
+    expect(pressed()).toEqual(["Suggested⇧C"]);
     expect(diffs()).toEqual([
       "src/web/pay.ts",
       "src/api/pay.ts",
@@ -2065,7 +2291,7 @@ describe("the pull request inbox", () => {
     ]);
 
     fireEvent.click(walk.getByRole("button", { name: "Folders" }));
-    expect(pressed()).toEqual(["Folders", "Unified"]);
+    expect(pressed()).toEqual(["Folders"]);
     expect(walk.queryByRole("button", { name: /Paying/ })).toBeNull();
     // The generated file stays last, under its own row.
     fireEvent.click(walk.getByRole("button", { name: /^Generated/ }));
@@ -2085,8 +2311,8 @@ describe("the pull request inbox", () => {
     expect(walk.getByRole("checkbox", { name: "Viewed src/web/package-lock.json" })).toBeTruthy();
     expect(diffs()).toEqual(inFolders);
     const review = screen.getByRole("region", { name: "Review !7" });
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
-    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
+    fireEvent.keyDown(review, { key: "b", ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^web/, expanded: false }));
     expect(screen.getByRole("button", { name: "web", expanded: true })).toBeTruthy();
 
@@ -2180,6 +2406,7 @@ describe("the pull request inbox", () => {
     });
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !7" });
     await screen.findByRole("article", { name: "src/Program.cs" });
     let rail = screen.getByRole("complementary", { name: "Context" });
@@ -2225,18 +2452,15 @@ describe("the pull request inbox", () => {
     const marked = () => [...review.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title"));
     expect(marked()).toEqual(["change 1 · line 41", "thread · line 41"]);
     // ⌘\ hides the rail and shows it again.
-    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
     expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
     fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
     rail = screen.getByRole("complementary", { name: "Context" });
-    // A Swedish Mac types \\ with ⌥⇧7, so ⌘⌥⇧\\ counts too.
-    fireEvent.keyDown(review, { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true });
-    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
-    fireEvent.keyDown(review, { key: "\\", metaKey: true });
     // The tick is kept with the pull request's drafts, so a new window shows it ticked.
     unmount();
     render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/Program.cs" });
     rail = screen.getByRole("complementary", { name: "Context" });
     expect(
@@ -2272,10 +2496,11 @@ describe("the pull request inbox", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const review = await screen.findByRole("region", { name: "Review !7" });
       await screen.findByRole("article", { name: "src/pay.ts" });
       expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
-      fireEvent.keyDown(review, { key: "\\", metaKey: true });
+      fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
       expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
       // From a divider that goes away, the review keeps the focus, so its keys still work.
       const from = (what: RegExp, key: Partial<KeyboardEvent>) => {
@@ -2285,10 +2510,10 @@ describe("the pull request inbox", () => {
         expect(divider.isConnected).toBe(false);
         expect(document.activeElement).toBe(review);
       };
-      from(/^Resize context/, { key: "\\", metaKey: true });
+      from(/^Resize context/, { key: "\\", ctrlKey: true });
       from(/^Resize file list/, { key: "Z", shiftKey: true });
       fireEvent.keyDown(review, { key: "Escape" });
-      from(/^Resize file list/, { key: "b", metaKey: true });
+      from(/^Resize file list/, { key: "b", ctrlKey: true });
     } finally {
       window.matchMedia = wide;
     }
@@ -2334,6 +2559,7 @@ describe("the pull request inbox", () => {
     });
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     let review = await screen.findByRole("region", { name: "Review !759" });
     await screen.findByRole("article", { name: "src/card.ts" });
     const panels = () =>
@@ -2355,7 +2581,7 @@ describe("the pull request inbox", () => {
     const head = within(review).getByRole("heading", { name: "Change 759" }).closest("header") as HTMLElement;
     expect([panels(), zen()]).toEqual([[false, false, false], true]);
     expect(head.textContent).toBe("!759Change 759zen · 0 of 2 viewed · chapter 1/1Leave zen⇧Z");
-    expect(screen.getByRole("contentinfo").textContent).toContain("Esc leave zen");
+    expect(screen.getByRole("contentinfo").textContent).toContain("Escleave zen");
     // A z alone still starts zc and zo, and doesn't leave zen.
     fireEvent.keyDown(review, { key: "z" });
     fireEvent.keyDown(review, { key: "c" });
@@ -2378,6 +2604,8 @@ describe("the pull request inbox", () => {
     render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     review = await screen.findByRole("region", { name: "Review !759" });
+    // On Overview; zen hides the tabs, but ⇥ still steps to Files.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
     await screen.findByRole("article", { name: "src/card.ts" });
     expect([panels(), zen()]).toEqual([[false, false, false], true]);
     fireEvent.click(screen.getByRole("button", { name: /^Leave zen/ }));
@@ -2412,6 +2640,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !760" });
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
@@ -2452,6 +2681,7 @@ describe("the pull request inbox", () => {
     );
     const { rerender } = render(view(two));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1" });
     await screen.findByRole("article", { name: "a.ts" });
     fireEvent.keyDown(review, { key: "]" });
@@ -2500,6 +2730,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
     const list = screen.getByRole("navigation", { name: "Threads" });
@@ -2570,11 +2801,14 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     await screen.findByRole("tab", { name: "Threads · 2" });
     const picked = () => screen.getByRole("tab", { selected: true }).textContent;
     const tabs = screen.getByRole("tablist", { name: "Review" });
-    expect(within(tabs).getByText("⇥").tagName).toBe("KBD");
+    // The key's chip stands beside the tabs, not among them.
+    expect(within(tabs).queryByText("⇥")).toBeNull();
+    expect(within(tabs.parentElement as HTMLElement).getByText("⇥").tagName).toBe("KBD");
     // From Files, wrapping round both ways; the focus stays in the review, so the next Tab steps again.
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Tab" });
     expect(picked()).toBe("Threads · 2");
@@ -2641,6 +2875,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     expect((await within(walk).findByTitle("2 comments")).closest("[role=treeitem]")?.textContent).toBe("pay.ts2+1−1");
   });
@@ -2679,6 +2914,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 1" }));
     const tab = screen.getByRole("region", { name: "Threads tab" });
@@ -2701,7 +2937,9 @@ describe("the pull request inbox", () => {
     fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 thread and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve");
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve", {
+      read: "abc",
+    });
     fireEvent.click(screen.getByRole("tab", { name: "Threads · 1" }));
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
   });
@@ -2733,6 +2971,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
     const tab = screen.getByRole("region", { name: "Threads tab" });
@@ -2816,6 +3055,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
@@ -2904,6 +3144,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
@@ -2947,7 +3188,7 @@ describe("the pull request inbox", () => {
       read: {
         summary: "Adds retries to payments.",
         order: [{ path: "src/pay.ts", why: "The change." }],
-        comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Can `charge()` run twice?" }],
         signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
         chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
         walk: null,
@@ -2979,19 +3220,20 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
     expect(overview.textContent).toContain("Adds retries to payments.");
-    expect(within(overview).getByRole("region", { name: "Where to look" }).textContent).toContain(
-      "pay.ts:3Can this charge twice?",
-    );
+    const look = within(overview).getByRole("region", { name: "Where to look" });
+    expect(look.textContent).toContain("pay.ts:3Can charge() run twice?");
+    expect(within(look).getByText("charge()").tagName).toBe("CODE");
     expect(within(overview).getByRole("region", { name: "What changed" }).textContent).toBe(
       "What changedPayments retry1 file+1−1",
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("0 of 1 files viewed~5 of 5 min left");
-    expect(yours.textContent).toContain("Your reviewNo vote yet");
+    expect(yours.textContent).toContain("Files0 of 1 viewedTime~5 min left");
+    expect(yours.textContent).toContain("VoteNo vote yet");
     // ↵ on a fold in the description opens the fold.
     const fold = within(overview).getByText("How to test");
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
@@ -3038,41 +3280,29 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     const tally = () => screen.getByText(/^Your review:/).parentElement?.textContent;
     expect(tally()).toBe("Claude has 2 suggestions in this PR · N next suggestionYour review: 0 comments drafted");
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to my review/ })[0] as HTMLElement);
     expect(tally()).toBe("Claude has 1 suggestion in this PR · N next suggestionYour review: 1 comment drafted");
     expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toBe("Finish review1 draftCtrl⇧↵");
-    const foot = () => [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
-    // The review itself has the focus: the diffs' keys, at most six, the last ?.
-    expect(foot()).toEqual([
-      "V viewed",
-      "N next suggestion",
-      "Ctrl⇧↵ finish review",
-      "Esc pull requests",
-      "? all keys",
-    ]);
+    const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((k) => k.textContent);
+    // The review itself has the focus: the diffs' keys, at most five.
+    expect(foot()).toEqual(["Vviewed", "Nnext suggestion", "Ctrl⇧↵finish review", "Escpull requests"]);
     fireEvent.click(screen.getByRole("button", { name: /^Suggested comment/ }));
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
-    expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
+    expect(foot()).toEqual(["Aadd", "Eedit", "Xdiscard", "Nnext"]);
     // X takes the card away with the focus in it: the cursor is on its line, and the foot lists the line's keys.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Add to my review/ }), { key: "x" });
-    expect(foot()[0]).toBe("↵ comment on the line");
+    expect(foot()[0]).toBe("↵comment on the line");
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => clickInLine(3));
-    expect(foot()).toEqual([
-      "↵ comment on the line",
-      "⇧+arrows select",
-      "N next suggestion",
-      "]c next change",
-      "V viewed",
-      "? all keys",
-    ]);
+    expect(foot()).toEqual(["↵comment on the line", "⇧+arrowsselect", "Nnext suggestion", "]cnext change", "Vviewed"]);
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
-    expect(foot()).toEqual(["↑ ↓ move", "↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
+    expect(foot()).toEqual(["↑↓move", "↵open", "Vviewed", "CtrlPgo to file"]);
     // V there marks the row's file.
     const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
     expect(viewed().checked).toBe(false);
@@ -3121,6 +3351,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !99" });
     await screen.findByRole("article", { name: "src/pay.ts" });
     // Mark Chapter 1's file viewed.
@@ -3136,7 +3367,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     const overview = screen.getByRole("region", { name: "Overview tab" });
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("1 of 2 files viewed");
+    expect(yours.textContent).toContain("Files1 of 2 viewed");
   });
 
   it("says why Show in Files can't show a file the diff doesn't have, keeps the chapter you read, and leaves it for another chapter's", async () => {
@@ -3172,6 +3403,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/other.ts" });
     readChapter();
     const showInFiles = async (name: string) => {
@@ -3227,6 +3459,7 @@ describe("the pull request inbox", () => {
     );
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // The report goes out in an effect, which can run just after the file is on screen.
     await waitFor(() =>
@@ -3295,6 +3528,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // One button where Post and the four votes were.
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
@@ -3328,7 +3562,7 @@ describe("the pull request inbox", () => {
     const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post your vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait");
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait", { read: "abc" });
     // The button itself picks no vote for you, and nor does ⇧⌘↵.
     fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
     const again = await screen.findByRole("dialog", { name: "Finish review of !1" });
@@ -3387,6 +3621,7 @@ describe("the pull request inbox", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       const file = await screen.findByRole("article", { name: "src/pay.ts" });
       const review = screen.getByRole("region", { name: "Review !1" });
       expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
@@ -3434,7 +3669,7 @@ describe("the pull request inbox", () => {
 
       // Without a session there is no one to ask, so nothing offers to.
       expect(screen.queryByRole("button", { name: /^Ask/ })).toBeNull();
-      expect(fireEvent.keyDown(review, { key: "l", metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(review, { key: "l", ctrlKey: true })).toBe(true);
       expect(screen.queryByRole("textbox", { name: /^Ask Claude/ })).toBeNull();
     } finally {
       window.matchMedia = wide;
@@ -3520,6 +3755,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect(threads).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1 });
 
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
@@ -3561,6 +3797,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByText("This pull request changes no files.");
     expect(
       within(screen.getByRole("region", { name: "Conversation" })).getByRole("region", { name: "Thread 1" }),
@@ -3612,6 +3849,7 @@ describe("the pull request inbox", () => {
     };
     render(<PullsView onReviewing={() => undefined} inbox={synced([pull(1, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // Old line 3 is the unchanged "pay(card)", new line 4.
     expect((await within(file).findByRole("region", { name: "Thread 1" })).textContent).toContain("Left side of pay");
@@ -3663,6 +3901,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const said = await screen.findByRole("region", { name: "Thread 1" });
     const diff = within(said).getByRole("figure", { name: "Suggested change" });
     expect([...diff.querySelectorAll(".kd-suggested-line")].map((l) => l.textContent)).toEqual([
@@ -3698,6 +3937,7 @@ describe("the pull request inbox", () => {
     );
     const { rerender } = render(view("2026-12-16T11:58:00Z"));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect(await screen.findByText("First")).toBeTruthy();
     threads.mockImplementation(() =>
       Promise.resolve([thread(1, null, null, "First"), thread(2, null, null, "Second")]),
@@ -3730,6 +3970,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't read the comments: Azure DevOps refused the sign-in",
     );
@@ -3758,6 +3999,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/drafts.ts" });
     commentOnLine(3, { removed: true, within: file });
     const box = within(file).getByRole("textbox", { name: "Comment on src/drafts.ts line 3" });
@@ -3771,6 +4013,7 @@ describe("the pull request inbox", () => {
     // Back in the inbox and in again: the draft is still there.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const again = await screen.findByRole("article", { name: "src/drafts.ts" });
     expect(within(again).getByText("Why not retry here?")).toBeTruthy();
 
@@ -3795,6 +4038,7 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
     const open = async () => {
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       return screen.findByRole("article", { name: "src/pay.ts" });
     };
     render(
@@ -3893,6 +4137,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // As the browser does: a key goes to what has the focus, and to the page when nothing has it.
     const press = (key: string, more = {}) =>
@@ -3971,6 +4216,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     const folded = () => within(file).queryAllByRole("button", { name: /^Suggested comment/ });
     const opened = () =>
@@ -4048,6 +4294,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     // E on the folded suggestion opens it to edit.
     fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
@@ -4062,6 +4309,7 @@ describe("the pull request inbox", () => {
   it("closes a line's right-click menu on Escape, and stays in the review", async () => {
     view(synced([pull(5, "waiting")]), undefined, undefined, () => Promise.resolve([changed]));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     const code = [...file.querySelectorAll("code.kd-diff-code")].find(
       (c) => c.textContent === "retry(() => pay(card))",
@@ -4094,6 +4342,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     commentOnLine(3, { within: file });
     fireEvent.keyDown(within(file).getByRole("textbox", BOX), { key: "Escape" });
@@ -4122,6 +4371,7 @@ describe("the pull request inbox", () => {
     };
     const first = render(<PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting")])} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     commentOnLine(3, { within: file });
     fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "Log the retry" } });
@@ -4133,6 +4383,7 @@ describe("the pull request inbox", () => {
       <PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
     expect(others.textContent).toContain("Log the retry");
@@ -4177,6 +4428,7 @@ describe("the pull request inbox", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
     expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
@@ -4252,28 +4504,28 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
     return screen.findByRole("dialog", { name: "Finish review of !1" });
   };
 
-  it("sends this push's drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
+  it("sends the drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
     saved([
       { line: 3, text: "Log the retry", head: "abc" },
       { line: 9, text: "Written before the push", head: "old" },
     ]);
     const post = vi.fn((..._: unknown[]) =>
-      Promise.resolve<PostOutcome>({ posted: 1, settled: 0, error: null, unsure: false }),
+      Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }),
     );
     const sheet = await open(post);
-    expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as threads on their lines, then your vote.");
-    expect(sheet.textContent).toContain("1 other draft stays, above the files.");
+    expect(sheet.textContent).toContain("2 comments go to Azure DevOps as threads on their lines, then your vote.");
     expect(
       within(sheet)
         .getAllByRole("radio")
         .some((r) => r.getAttribute("aria-checked") === "true"),
     ).toBe(false);
-    const send = within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ });
+    const send = within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ });
     expect((send as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
@@ -4281,14 +4533,96 @@ describe("posting a review", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(
       { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
-      [{ path: "src/pay.ts", line: 3, removed: false, text: "Log the retry" }],
+      [
+        { path: "src/pay.ts", line: 3, removed: false, text: "Log the retry", head: "abc" },
+        { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
+      ],
       [],
       "wait",
+      { read: "abc" },
     );
-    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
-      { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
+    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toBeUndefined();
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+  });
+
+  /** What Post answers when someone pushed: the first comment moved, the second one's line changed. */
+  const newer: PostOutcome = {
+    ...{ posted: 0, settled: 0, error: null, unsure: false },
+    newer: {
+      head: "def",
+      by: "Anna L.",
+      commits: ["Skip invoices that are paid"],
+      range: { from: 1, to: 2 },
+      landings: [{ path: "src/pay.ts", line: 14 }, null],
+    },
+  };
+  const twoDrafts = () =>
+    saved([
+      { line: 3, text: "Log the retry", head: "abc" },
+      { line: 4, text: "Make it a setting", head: "abc" },
     ]);
-    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+
+  it("stops once when someone pushed, shows where each comment goes, and sends them on the next Post", async () => {
+    twoDrafts();
+    const post = vi
+      .fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }))
+      .mockResolvedValueOnce(newer);
+    const sheet = await open(post);
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "Nothing was posted yet. Anna L. pushed 1 commit while you reviewed: “Skip invoices that are paid”. Your vote, Wait for author, would count for it too.",
+    );
+    const list = within(sheet).getByRole("list", { name: "Where your 2 comments go now" });
+    expect(within(list).getByText("src/pay.ts:3 → 14")).toBeTruthy();
+    expect(list.textContent).toContain("src/pay.ts:4 · line changed");
+    expect(sheet.textContent).toContain("The comment on the changed line goes on the version you read");
+    expect(within(sheet).queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Your review: 2 comments drafted")).toBeTruthy();
+
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post.mock.calls.map((c) => c[4])).toEqual([{ read: "abc" }, { read: "abc", seen: "def" }]);
+    expect(post.mock.calls[1]?.slice(1, 4)).toEqual(post.mock.calls[0]?.slice(1, 4));
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+  });
+
+  const stopped = async () => {
+    twoDrafts();
+    const sheet = await open(() => Promise.resolve(newer));
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Approve with/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    return { sheet, see: await within(sheet).findByRole("button", { name: /^See what changed/ }) };
+  };
+
+  it("has the focus on See what changed as soon as it stands there", async () => {
+    let focused: Element | null = null;
+    const seen = new MutationObserver(() => {
+      if (!focused && screen.queryByRole("button", { name: /^See what changed/ })) focused = document.activeElement;
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    const { see } = await stopped();
+    seen.disconnect();
+    expect(focused).toBe(see);
+  });
+
+  it("shows what was pushed on S, and keeps the comments", async () => {
+    const { see } = await stopped();
+    expect(document.activeElement).toBe(see);
+    fireEvent.keyDown(see, { key: "s" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(/1 → 2/)).toBeTruthy();
+    expect(screen.getByText("Your review: 2 comments drafted")).toBeTruthy();
+  });
+
+  it("keeps the focus in the sheet once every comment is removed after a push", async () => {
+    const { sheet, see } = await stopped();
+    see.blur();
+    for (const _ of [1, 2]) {
+      const [remove] = within(sheet).getAllByRole("button", { name: "Remove" });
+      if (remove) fireEvent.click(remove);
+    }
+    await waitFor(() => expect(document.activeElement).toBe(see));
   });
 
   it("posts a stored draft on a range from its first line to its last, beside ones on a line and on a word", async () => {
@@ -4311,10 +4645,21 @@ describe("posting a review", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 3 comments and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post.mock.calls[0]?.[1]).toEqual([
-      { path: "src/pay.ts", line: 3, removed: false, text: "On one line" },
-      { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range" },
-      { path: "src/pay.ts", line: 3, removed: false, text: "On a word", part: { from: 2, to: 5 } },
+      { path: "src/pay.ts", line: 3, removed: false, text: "On one line", head: "abc" },
+      { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range", head: "abc" },
+      { path: "src/pay.ts", line: 3, removed: false, text: "On a word", part: { from: 2, to: 5 }, head: "abc" },
     ]);
+  });
+
+  it("says before you post again what a post that was cut off left unknown, and no more once you have", async () => {
+    saved([{ line: 3, text: "First", head: "abc" }]);
+    localStorage.setItem("moonvane.pullUnsure", JSON.stringify({ [key]: ["Comment 2 of 3 may have been posted."] }));
+    const sheet = await open(() => Promise.resolve({ posted: 1, settled: 0, error: null, unsure: false }));
+    expect(within(sheet).getByRole("alert").textContent).toBe("Comment 2 of 3 may have been posted.");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem("moonvane.pullUnsure")).toBe("{}");
   });
 
   it("says why main refused a post without the words Electron puts before it", async () => {
@@ -4347,9 +4692,10 @@ describe("posting a review", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenLastCalledWith(
       expect.anything(),
-      [{ path: "src/pay.ts", line: 4, removed: false, text: "Second" }],
+      [{ path: "src/pay.ts", line: 4, removed: false, text: "Second", head: "abc" }],
       [],
       "suggestions",
+      { read: "abc" },
     );
   });
 
@@ -4392,6 +4738,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const talk = await screen.findByRole("region", { name: "Thread 41" });
     fireEvent.click(within(talk).getByRole("button", { name: "Reply" }));
     const box = within(talk).getByRole("textbox", { name: "Reply in thread 41" });
@@ -4414,6 +4761,7 @@ describe("posting a review", () => {
       [{ path: "", line: 0, removed: false, text: "To keep the old one stable.", thread: 41 }],
       [],
       "approve",
+      { read: "abc" },
     );
     expect(within(talk).queryByText("To keep the old one stable.")).toBeNull();
   });
@@ -4449,6 +4797,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("Reply in a thread that isn't shown");
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
@@ -4520,6 +4869,7 @@ describe("posting a review", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     // From another tab: Jump goes back to Files.
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
@@ -4627,6 +4977,7 @@ describe("a pull request row's menu", () => {
       // Unconfigured repo: no Open in Antigravity buttons or comment links.
       renderPr({});
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       await screen.findByRole("article", { name: "src/pay.ts" });
       expect(screen.queryByRole("button", { name: /Open in Antigravity/ })).toBeNull();
       expect(screen.queryByRole("button", { name: /Open src\/other\.ts line 22/ })).toBeNull();
@@ -4635,6 +4986,7 @@ describe("a pull request row's menu", () => {
       cleanup();
       renderPr({ "contoso/r-web-shop": "/Users/me/web-shop" });
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
       await screen.findByRole("article", { name: "src/pay.ts" });
 
       fireEvent.click(screen.getByRole("button", { name: "Open in Antigravity: src/pay.ts" }));
@@ -4708,6 +5060,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     await screen.findByRole("article", { name: "src/pay.ts" });
     return screen.getByRole("region", { name: "Review !801" });
   };
@@ -4858,6 +5211,7 @@ describe("moving through a review by motions (RX13)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1301" });
     await screen.findByRole("region", { name: "Thread 7" });
     const keys = (...typed: string[]) => {
@@ -4993,7 +5347,11 @@ describe("peeking at a definition (RX18)", () => {
     lines: ["// Again, up to three times.", "export function retry(f) {", "}"],
   };
   /** The review of `changed`, whose added line reads `retry(() => pay(card))`; `find` answers each name looked up. */
-  const open = async (find: (name: string) => Promise<Definitions>, files: FileDiff[] = [changed]) => {
+  const open = async (
+    find: (name: string) => Promise<Definitions>,
+    files: FileDiff[] = [changed],
+    wrapLines = true,
+  ) => {
     const definitions = vi.fn((_pull: unknown, name: string, _path: string) => find(name));
     const onReviewing = vi.fn();
     // jsdom lays nothing out, so `retry` alone is under the pointer, at the window's corner.
@@ -5005,27 +5363,30 @@ describe("peeking at a definition (RX18)", () => {
       },
     });
     render(
-      <PullsView
-        merge={noMerge}
-        onMergeFailed={() => undefined}
-        startStep={() => undefined}
-        starting={[]}
-        onReviewing={onReviewing}
-        inbox={synced([pull(1801, "waiting")])}
-        now={NOW}
-        onSignIn={vi.fn()}
-        onSyncNow={vi.fn()}
-        diff={() => Promise.resolve(files)}
-        iterations={noIterations}
-        pushRead={() => Promise.reject(new Error("No read"))}
-        lines={noLines}
-        definitions={definitions}
-        threads={noThreads}
-        post={noPost}
-        yours={noYours}
-      />,
+      <CodeLooks value={{ ...codeLookOf(DEFAULT_SETTINGS), wrapLines }}>
+        <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
+          onReviewing={onReviewing}
+          inbox={synced([pull(1801, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
+          diff={() => Promise.resolve(files)}
+          iterations={noIterations}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          lines={noLines}
+          definitions={definitions}
+          threads={noThreads}
+          post={noPost}
+          yours={noYours}
+        />
+      </CodeLooks>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
     const review = await screen.findByRole("region", { name: "Review !1801" });
     const [name] = await within(review).findAllByText("retry");
     if (!name) throw new Error("No name");
@@ -5047,6 +5408,18 @@ describe("peeking at a definition (RX18)", () => {
     const line = peek.querySelector<HTMLElement>("[data-at]");
     return line && `${line.dataset.no} ${line.textContent}`;
   };
+
+  it("wraps long lines in the peek only when Settings › Wrap long lines is on", async () => {
+    for (const wraps of [true, false]) {
+      const { onLine, gd } = await open(() => found(STEP), [changed], wraps);
+      onLine();
+      gd();
+      const peek = await peekOf("retry");
+      await waitFor(() => expect(peek.querySelector(".kd-peek-code")).not.toBeNull());
+      expect(peek.querySelector(".kd-peek-code")?.hasAttribute("data-wrap")).toBe(wraps);
+      cleanup();
+    }
+  });
 
   it("looks up a name of the cursor's line once the arrow keys took it from the one clicked", async () => {
     const { name, pay, onLine, gd, definitions } = await open(() => found(STEP));
@@ -5467,5 +5840,234 @@ describe("peeking at a definition (RX18)", () => {
       "src/retry.ts:2return retry(f);",
     );
     expect(within(within(peek).getByRole("list")).getAllByRole("button")).toHaveLength(1);
+  });
+});
+
+describe("the review's keys, menus and counts (#1741)", () => {
+  const THREADS = [
+    thread(1, "src/pay.ts", 3, "Retry once?"),
+    thread(2, null, null, "Nice work"),
+    thread(3, "src/pay.ts", 3, "And the logs?"),
+  ];
+  const open = async (over: Partial<Parameters<typeof PullsView>[0]> = {}, about: Partial<InboxPull> = {}) => {
+    render(
+      <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
+        onReviewing={() => undefined}
+        inbox={synced([pull(1741, "waiting", about)])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        {...over}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    return screen.getByRole("region", { name: "Review !1741" });
+  };
+  const inReview = () => screen.queryByRole("region", { name: "Review !1741" }) !== null;
+  const tabOf = (name: RegExp) => screen.getByRole("tab", { name });
+  const press = (key: string, more = {}) => fireEvent.keyDown(document.activeElement as Element, { key, ...more });
+
+  it("opens a file row's menu, which copies its path and marks it viewed", async () => {
+    await open();
+    const walk = within(screen.getByRole("navigation", { name: "Changed files" }));
+    fireEvent.contextMenu(walk.getByRole("button", { name: /pay\.ts/ }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Copy path" })).toBeTruthy();
+    // Without a checkout of the repository there is no file to open.
+    expect(menu.queryByRole("menuitem", { name: "Open in editor" })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: /^Mark viewed/ }));
+    expect(walk.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" }).checked).toBe(true);
+  });
+
+  it("says why when a file row's Open in editor fails", async () => {
+    const openFile = vi.fn(() => Promise.reject(new Error("No editor here")));
+    render(
+      <PullReview
+        pull={pull(1741, "waiting")}
+        now={NOW}
+        syncedAt=""
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+        onReviewing={() => undefined}
+        readYours={undefined}
+        onBack={() => undefined}
+        openFile={openFile}
+      />,
+    );
+    openFiles();
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    const walk = within(screen.getByRole("navigation", { name: "Changed files" }));
+    fireEvent.contextMenu(walk.getByRole("button", { name: /pay\.ts/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open in editor" }));
+    expect(openFile).toHaveBeenCalledWith("src/pay.ts", null);
+    expect((await screen.findByRole("alert")).textContent).toContain("No editor here");
+  });
+
+  it("leaves generated files out of the Files tab's count", async () => {
+    await open({ diff: () => Promise.resolve([changed, { ...changed, path: "package-lock.json" }]) });
+    expect(tabOf(/^Files/).textContent).toBe("Files · 1");
+  });
+
+  it("walks its tabs with the arrows, Home and End, one of them in the tab order, and keeps the focus there", async () => {
+    await open();
+    const picked = () => screen.getByRole("tab", { selected: true });
+    act(() => tabOf(/^Files/).focus());
+    // Threads and Iterations take the focus when they open with a click.
+    for (const [key, name] of [
+      ["ArrowRight", "Threads"],
+      ["ArrowRight", "Iterations"],
+      ["ArrowRight", "Overview"],
+      ["ArrowLeft", "Iterations"],
+      ["Home", "Overview"],
+      ["End", "Iterations"],
+    ] as const) {
+      press(key);
+      expect(picked().textContent).toContain(name);
+      expect(document.activeElement).toBe(picked());
+      expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toEqual([picked()]);
+      expect(screen.getByRole("tabpanel", { name })).toBeTruthy();
+    }
+  });
+
+  it("gives a lost focus back to the tab shown", async () => {
+    const review = await open({ threads: () => Promise.resolve(THREADS) });
+    const target = () => document.querySelector("[data-view-focus]");
+    expect(target()).toBe(review);
+    for (const name of ["Threads", "Iterations"]) {
+      fireEvent.click(tabOf(new RegExp(`^${name}`)));
+      expect(target()).toBe(screen.getByRole("region", { name: `${name} tab` }));
+    }
+    // Overview's text, which is what scrolls there, so Space and Page Down scroll it.
+    fireEvent.click(tabOf(/^Overview/));
+    expect(target()?.className).toBe("kd-overview-text");
+    expect(document.activeElement).toBe(target());
+  });
+
+  it("walks the threads with J, K, the arrows, gg and G, round the ends only with Wrap at the ends", async () => {
+    for (const wrap of [false, true]) {
+      await open({ threads: () => Promise.resolve(THREADS), wrap });
+      fireEvent.click(tabOf(/^Threads/));
+      const list = screen.getByRole("navigation", { name: "Threads" });
+      const at = () => list.querySelector('[aria-current="true"]')?.textContent;
+      const first = at();
+      press("ArrowUp");
+      const wrapped = at();
+      expect(wrapped === first).toBe(!wrap);
+      press("G", { shiftKey: true });
+      const last = at();
+      expect(last).not.toBe(first);
+      if (wrap) expect(wrapped).toBe(last);
+      press("j");
+      expect(at()).toBe(wrap ? first : last);
+      press("End");
+      press("g");
+      expect(at()).toBe(last);
+      press("g");
+      expect(at()).toBe(first);
+      press("ArrowDown");
+      expect(at()).not.toBe(first);
+      press("Home");
+      expect(at()).toBe(first);
+      cleanup();
+    }
+  });
+
+  it("walks the pushes round the ends with Wrap at the ends", async () => {
+    const push = (id: number): PullIteration => ({
+      id,
+      author: "Anna Lind",
+      created: "2026-12-16T10:00:00Z",
+      head: `h${id}`,
+      commits: [],
+      files: 1,
+      paths: ["src/pay.ts"],
+      reviewed: false,
+    });
+    for (const wrap of [false, true]) {
+      await open({ iterations: () => Promise.resolve([push(1), push(2)]), wrap });
+      fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+      const rows = () => [...document.querySelectorAll(".kd-pushes-row")];
+      const at = () => rows().findIndex((r) => r.getAttribute("aria-current") === "true");
+      press("Home");
+      expect(at()).toBe(0);
+      press("ArrowUp");
+      expect(at()).toBe(wrap ? rows().length - 1 : 0);
+      press("G", { shiftKey: true });
+      expect(at()).toBe(rows().length - 1);
+      cleanup();
+    }
+  });
+
+  it("closes a comment, a reply and an edited suggestion on Esc from their buttons too, and stays in the review", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [{ path: "src/pay.ts", line: 3, text: "Log the retry." }],
+        signals: null,
+        chapters: null,
+        walk: null,
+      },
+    };
+    await open({ threads: () => Promise.resolve(THREADS.slice(0, 1)) }, { firstRead });
+    const file = screen.getByRole("article", { name: "src/pay.ts" });
+    const escFrom = (box: HTMLElement) => {
+      const button = box.closest(".kd-comment")?.querySelector("button") as HTMLElement;
+      act(() => button.focus());
+      fireEvent.keyDown(button, { key: "Escape" });
+      expect(box.isConnected).toBe(false);
+      expect(inReview()).toBe(true);
+    };
+    commentOnLine(3, { within: file });
+    escFrom(within(file).getByRole("textbox", { name: "Comment on src/pay.ts line 3" }));
+    fireEvent.click(await within(file).findByRole("button", { name: "Reply" }));
+    escFrom(within(file).getByRole("textbox", { name: "Reply in thread 1" }));
+    fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
+    escFrom(within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" }));
+  });
+
+  it("shows R on Reply in Threads, where the key is, and not beside the code", async () => {
+    await open({ threads: () => Promise.resolve(THREADS.slice(0, 1)) });
+    expect((await screen.findByRole("button", { name: /^Reply/ })).textContent).toBe("Reply");
+    fireEvent.click(tabOf(/^Threads/));
+    expect(screen.getByRole("button", { name: /^Reply/ }).textContent).toBe("ReplyR");
+  });
+
+  it("says ⌘F looks through no comments when the only one is on the whole pull request", async () => {
+    await open({ threads: () => Promise.resolve(THREADS.slice(1, 2)) });
+    await screen.findByText("Nice work");
+    await findWord("retry");
+    expect(screen.getByText(/comments/, { selector: ".kd-find *" })).toBeTruthy();
+  });
+
+  it("leaves zen mode on Esc, but not from a text box", async () => {
+    const review = await open();
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    const zen = () => screen.queryByRole("button", { name: /^Leave zen/ }) !== null;
+    const box = document.createElement("textarea");
+    review.append(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(zen()).toBe(true);
+    box.remove();
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(zen()).toBe(false);
   });
 });

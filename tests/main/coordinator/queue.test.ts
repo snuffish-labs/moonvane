@@ -83,7 +83,7 @@ async function launch(broken = new Set<string>()) {
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
   const store = new WorkspaceStore({
-    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onSaveError: failed },
+    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
   });
   const sessions: Sessions = new Sessions(
     (cwd, _start, id) => {
@@ -122,6 +122,7 @@ async function launch(broken = new Set<string>()) {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
     ...{ ...about, worktrees, notes: new Notes(join(root, "notes"), () => undefined) },
+    catchUp: () => null,
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
@@ -134,7 +135,7 @@ async function launch(broken = new Set<string>()) {
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft },
-    lastTool: async () => null,
+    lastCalls: async () => [],
   });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
@@ -229,6 +230,17 @@ it("starts a queued one, the oldest first, when one is done or archived, in a wo
   expect(c.sessions.open().find((s) => s.title === "d")).toMatchObject({ mode: "auto", model: "opus", queued: null });
   await c.sessions.archive(c.named("b").id);
   await c.settles(["a done", "c running", "d running", "e running"]);
+});
+
+it("starts a queued one with the mode and model picked since, and leaves those that run theirs", async () => {
+  const c = await launch();
+  await c.start("a", "b", "c", "d");
+  await c.coordinators.start(web, { mode: "plan", model: "haiku" });
+  c.sessions.markDone(c.named("a").id, true);
+  await c.settles(["a done", "b running", "c running", "d running"]);
+  const openAs = (title: string) => c.sessions.open().find((s) => s.title === title);
+  expect(openAs("d")).toMatchObject({ mode: "plan", model: "haiku" });
+  expect(openAs("b")).toMatchObject({ mode: "auto", model: "opus" });
 });
 
 it("queues and starts one for another of its folders there, also after a relaunch", async () => {
@@ -390,8 +402,20 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
   const devOps = (): never => expect.unreachable("Azure DevOps was asked");
   const landings = new Landings({
     ...{ sessions: () => c.sessions, file: join(root, "landing.json"), landed: join(root, "landed.json") },
-    ...{ changed: () => undefined, failed: c.failed, pushed: () => undefined, pullOpen: () => undefined },
-    ...{ nameOf: (id) => id, cardWaits: () => false, pulls: landingPulls(devOps), brief: async () => "" },
+    ...{
+      changed: () => undefined,
+      failed: c.failed,
+      pushed: () => undefined,
+      committed: () => undefined,
+      pullOpen: () => undefined,
+    },
+    ...{
+      nameOf: (id) => id,
+      titleOf: (id) => id,
+      cardWaits: () => false,
+      pulls: landingPulls(devOps),
+      brief: async () => "",
+    },
   });
   expect((await landings.of(c.id))[0]?.rows.map((r) => r.session)).toEqual(
     ["a", "b", "c"].map((name) => c.named(name).id),

@@ -18,8 +18,9 @@ interface BoxProps {
   start?: string;
   focus?: number;
   queued?: { id: string; text: string }[];
+  holdingPhase?: number | null;
 }
-function Box({ history = [], start = "", focus = 0, queued = [] }: BoxProps) {
+function Box({ history = [], start = "", focus = 0, queued = [], holdingPhase = null }: BoxProps) {
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -37,6 +38,7 @@ function Box({ history = [], start = "", focus = 0, queued = [] }: BoxProps) {
       oneLine={false}
       errors={[]}
       queued={queued}
+      holdingPhase={holdingPhase}
       onSendNow={sentNow}
       onDelete={deleted}
       commands={commands}
@@ -250,9 +252,9 @@ describe("pasted images", () => {
             },
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
-      done(new Blob(["drawn"], { type: "image/png" })),
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,ZHJhd24=");
+    // A busy page keeps `toBlob` waiting, which Done must not.
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => undefined);
     render(<Box />);
     paste([png("a.png"), png("b.png")]);
     await screen.findByRole("button", { name: "View Pasted image 2" });
@@ -275,9 +277,11 @@ describe("pasted images", () => {
     };
     drag([10, 10], [50, 10]);
     expect(dialog.querySelectorAll("polyline")).toHaveLength(1);
-    // jsdom isn't a Mac, so ⌘ is Ctrl here.
+    // jsdom isn't a Mac, so ⌘ is Ctrl here, and Meta+A must not switch to Arrow.
     fireEvent.keyDown(img, { key: "z", ctrlKey: true });
     expect(dialog.querySelectorAll("polyline")).toHaveLength(0);
+    fireEvent.keyDown(img, { key: "a", metaKey: true });
+    expect(screen.getByRole("radio", { name: /Arrow/ }).getAttribute("aria-checked")).toBe("false");
     fireEvent.keyDown(img, { key: "a" });
     expect(screen.getByRole("radio", { name: /Arrow/ }).getAttribute("aria-checked")).toBe("true");
     drag([100, 100], [150, 100]);
@@ -299,5 +303,12 @@ describe("pasted images", () => {
     const big = { mimeType: "image/png", data: "x".repeat(4_600_000) };
     expect(attachmentProblem([big])).toBeNull();
     expect(attachmentProblem([big, big])).toBe("These images are too large together. Remove one.");
+  });
+
+  it("says when the phase handoff waits for a queued message", () => {
+    const kept = { id: "q2", text: "From before MoonVane closed", held: true } as const;
+    render(<Box queued={[{ id: "q1", text: "No BOM in CSV." }, kept]} holdingPhase={2} />);
+    expect(screen.getAllByText("Queued · Phase 2 handoff waits until Claude answers this")).toHaveLength(1);
+    expect(screen.getByText("Not sent yet")).toBeTruthy();
   });
 });

@@ -2,7 +2,7 @@
 // are compared word by word, and the words not in both are marked.
 
 import type { DiffLine as Line } from "@moonvane/core";
-import type { Token } from "./highlight.js";
+import type { Token } from "../code/highlight.js";
 
 /** Characters `from` up to `to` of a line. */
 export type Range = { from: number; to: number };

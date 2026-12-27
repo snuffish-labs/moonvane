@@ -1,22 +1,26 @@
 import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { actOf, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
+import { ageOf } from "../clock.js";
+import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
-import { useColours } from "../review/highlight.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
-import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { isOpen } from "./open-threads.js";
+import { endKey } from "./zen.js";
 
 /**
  * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
@@ -168,12 +172,13 @@ function ThreadNoteView(props: {
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
 
-/** Resolve (X) and Won't fix on an open thread, or what Post will do with it and Undo. */
+/** Resolve and Won't fix on an open thread, or what Post will do with it and Undo. */
 function Settle(props: {
   status: PostSettle["status"] | undefined;
   onSettle: (s: PostSettle["status"] | null) => void;
 }) {
   const { status, onSettle } = props;
+  const chips = useKeys();
   if (status)
     return (
       <p className="kd-threads-settle">
@@ -185,7 +190,7 @@ function Settle(props: {
     );
   return (
     <p className="kd-threads-settle">
-      <Button variant="quiet" kbd="X" onClick={() => onSettle("fixed")}>
+      <Button variant="quiet" kbd={chips("pull.discard")} onClick={() => onSettle("fixed")}>
         Resolve
       </Button>
       <Button variant="quiet" onClick={() => onSettle("wontFix")}>
@@ -259,8 +264,24 @@ export function ThreadsTab(props: {
   onShow: (path: string, thread?: number) => void;
   /** Opens a file inside the repository's configured local checkout in Antigravity; undefined when unconfigured. */
   onOpenFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
+  /** Settings › Vim's Wrap at the ends. */
+  wrap?: boolean;
 }) {
-  const { threads, drafts, files, pushes, now, me, thread, onReply, settles, onSettle, onShow, onOpenFile } = props;
+  const {
+    threads,
+    drafts,
+    files,
+    pushes,
+    now,
+    me,
+    thread,
+    onReply,
+    settles,
+    onSettle,
+    onShow,
+    onOpenFile,
+    wrap = false,
+  } = props;
   // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
   const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
@@ -269,6 +290,8 @@ export function ThreadsTab(props: {
   const [picked, setPicked] = useState<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
+  const pendingG = useRef(false);
+  const chips = useKeys();
   const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
 
@@ -292,18 +315,35 @@ export function ThreadsTab(props: {
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
   const move = (step: number) => {
+    if (order.length === 0) return;
     const i = current ? order.indexOf(current) : -1;
-    setPicked(order[Math.min(order.length - 1, Math.max(0, i + step))]?.id ?? null);
+    const next = wrap ? (i + step + order.length) % order.length : Math.min(order.length - 1, Math.max(0, i + step));
+    setPicked(order[next]?.id ?? null);
   };
   // What each key does to the picked thread; ↵ on a button is that button's.
   const keys: Record<string, (target: Element) => void> = {
     j: () => move(1),
     k: () => move(-1),
+    arrowdown: () => move(1),
+    arrowup: () => move(-1),
+    home: () => setPicked(order[0]?.id ?? null),
+    end: () => setPicked(order.at(-1)?.id ?? null),
     enter: (target) => current?.path && !target.closest("button") && show(current.path, current.id),
-    r: () => current && onReply(current),
-    x: () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
+  };
+  const acts: Partial<Record<ShortcutId, () => void>> = {
+    "pull.reply": () => current && onReply(current),
+    "pull.discard": () => current && isOpen(current) && !pending(current) && onSettle(current, "fixed"),
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (
+      endKey(
+        e,
+        pendingG,
+        () => setPicked(order[0]?.id ?? null),
+        () => setPicked(order.at(-1)?.id ?? null),
+      )
+    )
+      return;
     const target = e.target as Element;
     // [ and ] step the filter tabs, since ⇥ steps the review's tabs around them. ⌥ is let through: Swerty types [ and ]
     // with it.
@@ -313,8 +353,9 @@ export function ThreadsTab(props: {
       e.stopPropagation();
       return;
     }
-    const act = keys[e.key.toLowerCase()];
-    if (!act || target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    const act = actOf(e.nativeEvent, acts) ?? (plain ? keys[e.key.toLowerCase()] : undefined);
+    if (!act || target.closest("input, textarea")) return;
     act(target);
     e.preventDefault();
     e.stopPropagation();
@@ -336,7 +377,7 @@ export function ThreadsTab(props: {
         ...(reply ? [{ label: "Turn into a reply", onSelect: pick(() => props.onReplyWith(t, reply)) }] : []),
         ...(isOpen(t) && !pending(t)
           ? [
-              { label: "Resolve", ...key("X"), onSelect: () => onSettle(t, "fixed") },
+              { label: "Resolve", ...key(chips("pull.discard")), onSelect: () => onSettle(t, "fixed") },
               { label: "Won't fix", onSelect: () => onSettle(t, "wontFix") },
             ]
           : []),
@@ -344,7 +385,7 @@ export function ThreadsTab(props: {
       [
         ...(path ? [{ label: "Show in Files", ...key("↵"), onSelect: () => show(path, t.id) }] : []),
         ...(path && openInEditor ? [{ label: "Open in Antigravity", onSelect: () => openInEditor(path, t.line) }] : []),
-        { label: "Reply", ...key("R"), onSelect: pick(() => onReply(t)) },
+        { label: "Reply", ...key(chips("pull.reply")), onSelect: pick(() => onReply(t)) },
       ],
     ].filter((group) => group.length > 0);
   };
@@ -411,6 +452,7 @@ export function ThreadsTab(props: {
       style={list.style}
       aria-label="Threads tab"
       tabIndex={-1}
+      data-view-focus=""
       onKeyDown={onKeyDown}
     >
       <nav className="kd-threads-list" aria-label="Threads">
@@ -464,7 +506,7 @@ export function ThreadsTab(props: {
             </ul>
           </section>
         )}
-        {shown.length === 0 && newThreads.length === 0 && <p className="kd-pulls-note">No threads here.</p>}
+        {shown.length === 0 && newThreads.length === 0 && <EmptyState scene="calm" line="No threads here." />}
         {!current && error}
       </nav>
       {list.divider}
@@ -521,9 +563,9 @@ export function ThreadsTab(props: {
 /** The review's tabs (boards PRD-Threads and PRD-Iterations). */
 export type ReviewTab = "overview" | "files" | "threads" | "iterations";
 
-/** The review's tab, and the way from any of them to Ask Claude. */
-export function useTabs(root: RefObject<HTMLElement | null>) {
-  const [tab, setTab] = useState<ReviewTab>("files");
+/** The review's tab, `first` as it opens, and the way from any of them to Ask Claude. */
+export function useTabs(root: RefObject<HTMLElement | null>, first: ReviewTab) {
+  const [tab, setTab] = useState(first);
   // ⌘L: Files, with the focus in Ask Claude's box at the walkthrough's foot once it is drawn.
   const [asking, setAsking] = useState(false);
   useEffect(() => {

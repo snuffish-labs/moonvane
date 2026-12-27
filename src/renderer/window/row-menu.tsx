@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
-import { modKey, startsHereKey } from "../keys.js";
+import { type Chips, useKeys } from "../bound-keys.js";
 import type { SessionEntry } from "./Window.js";
 
 /** What a session's right-click menu and row do to the session with this id, which may not be the one shown. */
@@ -17,12 +17,16 @@ export interface RowActions {
   runPlan: (id: string) => void;
   backToCli: (id: string) => void;
   archive: (id: string) => void;
+  /** Opens claude.ai for a cloud session. */
+  openCloud: (id: string) => void;
+  /** Brings a cloud session home to a local session. */
+  bringHome: (id: string) => void;
   /** Pins the session's workspace, or takes its pin off. */
   pin: (id: string, on: boolean) => void;
 }
 
 interface MenuContext {
-  mac: boolean;
+  chips: Chips;
   /** Settings › Vim's Vim keys: V, S and T place a session only with them on. */
   vimKeys: boolean;
   /** Whether the session's workspace is pinned; absent outside the sidebar, whose rows a pin orders. */
@@ -34,9 +38,22 @@ interface MenuContext {
 
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
-  const { mac, vimKeys, actions } = c;
-  // Its work is on claude.ai and GitHub: the row is all there is here.
-  if (s.cloud) return [[{ label: "Remove the row", destructive: true, onSelect: () => actions.archive(s.id) }]];
+  const { chips, vimKeys, actions } = c;
+  if (s.cloud)
+    return [
+      [
+        { label: "Open on claude.ai", onSelect: () => actions.openCloud(s.id) },
+        ...(s.bringsHome ? [{ label: "Bring home", onSelect: () => actions.bringHome(s.id) }] : []),
+      ],
+      [
+        {
+          label: "Remove the row",
+          keys: chips("session.archive"),
+          destructive: true,
+          onSelect: () => actions.archive(s.id),
+        },
+      ],
+    ];
   const place = (label: string, key: "v" | "s" | "t"): MenuAction => ({
     label,
     ...(vimKeys ? { keys: key.toUpperCase() } : {}),
@@ -44,7 +61,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
   });
   const done: MenuAction = {
     label: s.done ? "Mark not done" : "Mark done",
-    keys: modKey(mac, "D"),
+    keys: chips("session.done"),
     disabled: s.queued === true,
     onSelect: () => actions.markDone(s.id),
   };
@@ -61,19 +78,19 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       },
       ...pin,
     ],
-    [{ label: "Archive", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
+    [{ label: "Archive", keys: chips("session.archive"), destructive: true, onSelect: () => actions.archive(s.id) }],
   ];
   // A review can't be renamed, and the rest would open a teammate's code in a session that writes.
   if (s.pull) return [[done], ...end];
   return [
-    [{ label: "New session in this folder", keys: startsHereKey(mac), onSelect: () => actions.newIn(s.id) }],
+    [{ label: "New session in this folder", keys: chips("window.sessionHere"), onSelect: () => actions.newIn(s.id) }],
     [
-      { label: "Rename", keys: modKey(mac, "R"), onSelect: () => actions.rename(s.id) },
+      { label: "Rename", keys: chips("session.rename"), onSelect: () => actions.rename(s.id) },
       done,
       {
         label: "Hand off…",
-        keys: modKey(mac, "H", true),
-        disabled: s.starting === true || s.coordinator === true,
+        keys: chips("session.handoff"),
+        disabled: s.starting === true || s.coordinator === true || s.queued === true,
         onSelect: () => actions.handOff(s.id),
       },
       {
@@ -83,8 +100,8 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       },
       {
         label: "Back to CLI",
-        keys: modKey(mac, "E", true),
-        disabled: s.stopped === true,
+        keys: chips("session.terminal"),
+        disabled: s.stopped === true || s.coordinator === true,
         onSelect: () => actions.backToCli(s.id),
       },
     ],
@@ -101,11 +118,15 @@ export function RowMenu({
   actions,
   onPlace,
   ...area
-}: MenuContext & { session: SessionEntry } & Omit<ComponentProps<typeof ContextMenu>, "top" | "groups">) {
+}: Omit<MenuContext, "chips"> & { mac: boolean; session: SessionEntry } & Omit<
+    ComponentProps<typeof ContextMenu>,
+    "top" | "groups"
+  >) {
+  const chips = useKeys(mac);
   return (
     <ContextMenu
       top={{ kind: "header", ring: session.ring, name: session.name, folder: session.path }}
-      groups={sessionMenu(session, { mac, vimKeys, actions, onPlace, ...(pinned === undefined ? {} : { pinned }) })}
+      groups={sessionMenu(session, { chips, vimKeys, actions, onPlace, ...(pinned === undefined ? {} : { pinned }) })}
       {...area}
     />
   );

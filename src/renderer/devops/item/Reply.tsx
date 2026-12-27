@@ -1,25 +1,31 @@
 // Writing in an item's discussion (plan DO11, decision 0059): the box, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
-import type { ItemComment, Link, Mention, ReplyDraft, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ItemComment, Link, Mention, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import { type KeyboardEvent, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { actOf, useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
+import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
-import { isOurs } from "../ours.js";
+import { pressedIn } from "../ours.js";
+import { Claude } from "../with-claude.js";
 import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
-import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
 
-/** Claude's part in a draft: what it goes by, and the last comment it knew. */
+/** Claude's part in a draft: what it goes by, or why nothing waits for you, and the last comment it knew. */
 type ByClaude =
-  { state: "writing" } | { state: "failed"; error: string } | ({ state: "drafted" } & Omit<ReplyDraft, "text">);
+  | { state: "writing" }
+  | { state: "failed"; error: string }
+  | { state: "nothing"; after: number; why: string }
+  | { state: "drafted"; after: number; from: string | null };
 
 /** What you are writing to an item. `id` stays while the same comment is tried again, so that it is sent once. */
 export type Draft = { id: string; text: string; claude?: ByClaude };
@@ -27,6 +33,10 @@ export type Draft = { id: string; text: string; claude?: ByClaude };
 /** Whether Claude wrote it, and there is something left of it. */
 export const isDrafted = (draft: Draft | undefined): boolean =>
   draft?.claude?.state === "drafted" && draft.text.trim() !== "";
+
+/** Whether Claude already said nothing waits for you on the latest comment shown. */
+const isNothingNow = (claude: ByClaude | undefined, comments: readonly ItemComment[]): boolean =>
+  claude?.state === "nothing" && !comments.some((c) => c.id > claude.after);
 
 /** Your draft to the item that shows, which the window keeps while another view shows. */
 export type Drafting = {
@@ -36,16 +46,19 @@ export type Drafting = {
   onLate: (why: string) => void;
 };
 
-/** The page's keys for the reply: R or E to write, D for Claude's draft, and ⌘↵ to post what shows. */
-function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "d" | "post", (() => void) | null>) {
+/** The page's keys for the reply: `acts` by their shortcuts, and ⌘↵ to `post` what shows. */
+function useReplyKeys(
+  root: RefObject<HTMLElement | null>,
+  acts: Partial<Record<ShortcutId, (() => void) | null>>,
+  post: (() => void) | null,
+) {
   // On the window: the focus is in the page around it. Before the paint, so a key works as soon as its button shows.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const { target } = e;
       const here = target === document.body || (target instanceof Node && root.current?.contains(target));
       // The field and the sheet have ⌘↵ for themselves.
-      const post = sendKey(e) && here && !typing(target);
-      const act = post ? keys.post : Object.hasOwn(keys, e.key) && isOurs(e, root.current) && keys[e.key as "r"];
+      const act = sendKey(e) && here && !typing(target) ? post : pressedIn(e, root.current) && actOf(e, acts);
       if (!act || e.repeat || e.defaultPrevented) return;
       e.preventDefault();
       act();
@@ -55,14 +68,41 @@ function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "
   });
 }
 
-/** Claude's draft before you edit it, and what it goes by. */
-function ClaudeSays({ claude, comments }: { claude: ByClaude; comments: readonly ItemComment[] }) {
+/** Claude's draft before you edit it, what it goes by, or a quiet note when nothing waits for you. */
+function ClaudeSays({
+  claude,
+  comments,
+  onDraftAnyway,
+}: {
+  claude: ByClaude;
+  comments: readonly ItemComment[];
+  onDraftAnyway: (() => void) | null;
+}) {
   if (claude.state === "failed")
     return (
       <p className="kd-write-by" data-failed role="alert">
         Claude couldn't draft a reply: {claude.error}
       </p>
     );
+  if (claude.state === "nothing") {
+    const old = comments.some((c) => c.id > claude.after);
+    return (
+      <div className="kd-write-nothing" role="status">
+        <p className="kd-write-nothing-text">
+          <Spark size={12} spinner="none" />
+          <span>
+            <strong>Nothing waits for you.</strong> {claude.why}
+            {old ? " Checked before the last comment." : ""}
+          </span>
+        </p>
+        {onDraftAnyway && (
+          <Button variant="quiet" onClick={onDraftAnyway}>
+            Draft anyway
+          </Button>
+        )}
+      </div>
+    );
+  }
   // Claude read the item, which can be newer than the discussion that shows.
   const old = claude.state === "drafted" && comments.some((c) => c.id > claude.after);
   return (
@@ -76,16 +116,38 @@ function ClaudeSays({ claude, comments }: { claude: ByClaude; comments: readonly
 }
 
 /** Has Claude draft a reply, which waits where you write, also while another view shows. */
-function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Drafting["onDraft"]) {
+function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Drafting["onDraft"], anyway = false) {
   const id = crypto.randomUUID();
   // What you write meanwhile is yours: only a draft that still waits for Claude takes what comes.
   const come = (next: Omit<Draft, "id">) =>
     onDraft((was) => (was?.id === id && was.claude?.state === "writing" ? { id, ...next } : was));
   onDraft(() => ({ id, text: "", claude: { state: "writing" } }));
-  items.draft(item).then(
-    ({ text, ...by }) => come({ text, claude: { state: "drafted", ...by } }),
+  items.draft(item, anyway).then(
+    (draft) =>
+      draft.text === null
+        ? come({ text: "", claude: { state: "nothing", after: draft.after, why: draft.why } })
+        : come({ text: draft.text, claude: { state: "drafted", after: draft.after, from: draft.from } }),
     (err: unknown) => come({ text: "", claude: { state: "failed", error: errorText(err) } }),
   );
+}
+
+function claudeAsks(p: {
+  off: boolean;
+  empty: boolean;
+  comments: readonly ItemComment[];
+  draft: Draft | undefined;
+  items: ItemsBridge;
+  item: WorkItemDetails | null;
+  onDraft: Drafting["onDraft"];
+}): { askClaude: (() => void) | null; draftAnyway: (() => void) | null } {
+  const { off, empty, comments, draft, items, item, onDraft } = p;
+  if (off || !item || !empty || comments.length === 0 || draft?.claude?.state === "writing") {
+    return { askClaude: null, draftAnyway: null };
+  }
+  if (isNothingNow(draft?.claude, comments)) {
+    return { askClaude: null, draftAnyway: () => draftWithClaude(items, item, onDraft, true) };
+  }
+  return { askClaude: () => draftWithClaude(items, item, onDraft), draftAnyway: null };
 }
 
 type Shows = "empty" | "yours" | "draft" | "edited";
@@ -132,6 +194,7 @@ function Field(props: {
   onLeave: () => void;
 }) {
   const { id, field, written, placeholder, readOnly, people, links, post, onText, onEditing, onLeave } = props;
+  const chips = useKeys();
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
     if (e.nativeEvent.isComposing) return;
@@ -157,7 +220,7 @@ function Field(props: {
           onChange={(e) => onText(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        {!written && !readOnly && <Kbd keys="R" />}
+        {!written && !readOnly && <Kbd keys={chips("devops.reply")} />}
       </div>
       <UnreadTeam text={written} people={people} />
       <UnreadLinks error={links.error} />
@@ -179,11 +242,12 @@ function Actions(props: {
   onDone: () => void;
 }) {
   const { id, shows, onPost, postShown, askClaude, draftKey, notNow, onEdit, onDone } = props;
+  const chips = useKeys();
   if (!postShown && !askClaude) return null;
   return (
     <div className="kd-write-actions">
       {askClaude && (
-        <Button variant="secondary" {...(draftKey && { kbd: "D" })} onClick={askClaude}>
+        <Button variant="secondary" {...(draftKey && { kbd: chips("devops.draft") })} onClick={askClaude}>
           <Spark size={12} />
           Draft with Claude
         </Button>
@@ -194,7 +258,7 @@ function Actions(props: {
         </Button>
       )}
       {shows === "draft" && (
-        <Button variant="secondary" kbd="E" onClick={onEdit}>
+        <Button variant="secondary" kbd={chips("devops.editDraft")} onClick={onEdit}>
           Edit
         </Button>
       )}
@@ -204,7 +268,7 @@ function Actions(props: {
         </Button>
       )}
       {shows === "draft" && notNow && (
-        <Button variant="quiet" kbd="X" onClick={notNow}>
+        <Button variant="quiet" kbd={chips("devops.notNow")} onClick={notNow}>
           Not now
         </Button>
       )}
@@ -226,9 +290,9 @@ export function Reply(
     placeholder?: string;
     /** Post shows before there is something to post. */
     postShown?: boolean;
-    /** D asks for Claude's draft; a page that has D for something else leaves it out. */
+    /** A key asks for Claude's draft; a page that has its key for something else leaves it out. */
     draftKey?: boolean;
-    /** Not now (X), beside Claude's draft. */
+    /** Not now, beside Claude's draft. */
     notNow?: () => void;
     /** The discussion has changed, or what you may do here. */
     onChanged: () => void;
@@ -242,6 +306,7 @@ export function Reply(
     postShown = false,
     draftKey = false,
   } = props;
+  const claude = useContext(Claude);
   const field = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(false);
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
@@ -259,19 +324,28 @@ export function Reply(
     setEditing(false);
     onLeave();
   };
-  const mayAsk = !off && empty && comments.length > 0 && draft?.claude?.state !== "writing";
-  const askClaude = mayAsk ? () => draftWithClaude(items, item, onDraft) : null;
+  const { askClaude, draftAnyway } = claudeAsks({
+    off: off || claude?.readDiscussions === false,
+    empty,
+    comments,
+    draft,
+    items,
+    item,
+    onDraft,
+  });
   // Claude's draft stands as text until you edit it.
   const reads = shows === "draft";
-  useKeys(root, {
-    r: item?.readOnly ? null : edit,
-    e: reads ? edit : null,
-    d: draftKey ? askClaude : null,
-    post: reads ? post : null,
-  });
+  const acts = {
+    "devops.reply": item?.readOnly ? null : edit,
+    "devops.editDraft": reads ? edit : null,
+    "devops.draft": draftKey ? askClaude : null,
+  };
+  useReplyKeys(root, acts, reads ? post : null);
   return (
     <div className="kd-write" data-claude={reads || shows === "edited" || undefined}>
-      {draft?.claude && shows !== "yours" && <ClaudeSays claude={draft.claude} comments={comments} />}
+      {draft?.claude && shows !== "yours" && (
+        <ClaudeSays claude={draft.claude} comments={comments} onDraftAnyway={draftAnyway} />
+      )}
       {reads ? (
         <p className="kd-write-text">{written}</p>
       ) : (

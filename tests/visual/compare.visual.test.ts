@@ -1,22 +1,15 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Inbox, InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
-import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
-import type { PastPlan } from "../../src/main/plans/plans.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import { byNext } from "../../src/renderer/pulls/next.js";
-import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { Waiting } from "../../src/shared/cards.js";
-import type { PastSession } from "../../src/shared/ipc.js";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   cartFolder,
   cartHello,
@@ -25,7 +18,35 @@ import {
   endedHello,
   scrolledHello,
   yoursHello,
-} from "./cart.js";
+} from "../../src/renderer/example/cart.js";
+import { changeToAllow } from "../../src/renderer/example/change-data.js";
+import {
+  CSV_BRIEF,
+  CSV_COMMITS,
+  CSV_DIFFS,
+  CSV_FILES,
+  cloudEndedRows,
+  cloudFolder,
+  cloudRows,
+  csvDone,
+  csvHome,
+  csvMoved,
+  csvOnAzure,
+  csvOpen,
+  csvOpensPull,
+  csvPullOnAzure,
+  csvPushedSince,
+  homeAnswers,
+  homeApart,
+  homeWorking,
+} from "../../src/renderer/example/cloud-csv-data.js";
+import {
+  cloudAsks,
+  cloudAsksAtLength,
+  cloudRow,
+  csvPushed,
+  linterDone,
+} from "../../src/renderer/example/cloud-data.js";
 import {
   allFourDone,
   allFourLanded,
@@ -38,9 +59,12 @@ import {
   coordinatorStopped,
   decidedAlone,
   decidedQuietly,
+  doneAgain,
   endDate,
+  folderGone,
   itsNotes,
   itsRules,
+  openedAgain,
   passesOn,
   proposesSessions,
   REOPENED_AT,
@@ -48,15 +72,74 @@ import {
   sessionReports,
   sessionStopped,
   takenBack,
+  takingBack,
   toldUnderWord,
   twoRepositories,
+  twoUncommitted,
   windowFull,
-} from "./coordinator-data.js";
+  withCoordinator,
+} from "../../src/renderer/example/coordinator-data.js";
+import { file, line } from "../../src/renderer/example/diff-lines.js";
+import { historyPast } from "../../src/renderer/example/history-data.js";
+import {
+  emailPlan,
+  handoff,
+  nextHello,
+  nextSessions,
+  openPlans,
+  PLAN_GOAL,
+  pastPlan,
+  phaseDone,
+  phaseHello,
+  phasePlan,
+  phaseSessions,
+  planChange,
+  planDraft,
+  planHello,
+  planPast,
+  underWay,
+} from "../../src/renderer/example/plans-data.js";
+import {
+  fourPulls,
+  missingList,
+  orderDiffs,
+  pullList,
+  readingList,
+} from "../../src/renderer/example/pull-list-data.js";
+import {
+  boardPushes,
+  boardPushRead,
+  boardThreads,
+  chapteredPull,
+  pull,
+  pullDiffs,
+  reviewedPull,
+  reviewSession,
+  walkedDiffs,
+  walkedPull,
+  yourNextSteps,
+  yourPull,
+  yourThreads,
+} from "../../src/renderer/example/pull-review-data.js";
+import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
+import { railData } from "../../src/renderer/example/rail-data.js";
+import {
+  commandsWait,
+  deletedFile,
+  keptWorktrees,
+  newerFiles,
+  sharedFolder,
+  switchedBranch,
+} from "../../src/renderer/example/together-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { byNext } from "../../src/renderer/pulls/next.js";
+import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
+import type { Waiting } from "../../src/shared/cards.js";
+import type { PastSession } from "../../src/shared/ipc.js";
 import { brokenLabels } from "./labels.js";
-import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
-import { railData } from "./rail-data.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * `npm run compare` (plan MM7, decision 0013): opens the built main window with each board's example data, shoots it
@@ -64,6 +147,77 @@ import { sideBySide } from "./side-by-side.js";
  * dist/screenshots/compare, which CI uploads with each PR. The Settings boards open Settings the same way. It checks only that the views open without a page error:
  * how close they come to the board is for the PR's author and reviewer to judge.
  */
+
+/** The session here once Claude read the branch and said where the work stands (board CL-told). */
+const csvTold: BridgeData = {
+  ...csvHome,
+  said: {
+    ...csvHome.said,
+    "2": [
+      {
+        ...(csvHome.said?.["2"]?.[0] as object),
+        threadId: "2",
+        messages: [
+          {
+            ...{ id: "u1", role: "user" as const },
+            parts: [{ type: "text", content: CSV_BRIEF }],
+            metadata: { mvTurn: { startedAt: clockAt(9, 40), endedAt: clockAt(9, 41), end: "done" } },
+          },
+          {
+            ...{ id: "a1", role: "assistant" as const },
+            parts: [
+              {
+                type: "text",
+                content:
+                  "The CSV export works, and nothing is left of the task.\n\nThe report list has an Export as CSV button that follows the PDF export. Names with commas and quotes are escaped, and four tests cover it. Dates are still written as ISO dates, where the PDF export writes 24 Dec 2026.",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+};
+
+/** A launch where none of 22 sessions came back, for one reason (board Not-back). */
+const NOT_BACK = [
+  "CSV export for reports",
+  "Login redirect loop",
+  "Translate the error texts",
+  "Upgrade the linter",
+  "Round the total once",
+  "Faster report list",
+  "Sprint board cleanup",
+  "Fix the Safari button",
+  "Move to the new API",
+  "Invoice totals",
+  "Keyboard help",
+  "Dark mode for mail",
+  "Retry failed uploads",
+  "Search in archive",
+  "Print the receipt",
+  "Remove old flags",
+  "Sort by last used",
+  "Offline banner",
+  "Import from Excel",
+  "Cache the avatars",
+  "Shorter start time",
+  "Rename the queue",
+];
+const notBack: BridgeData = {
+  ...beforeCoordinator,
+  errors: [
+    {
+      ...{ id: "e1", title: `${NOT_BACK.length} sessions didn't come back` },
+      detail: "MoonVane won't try these again on the next launch.",
+      each: NOT_BACK.map((name, i) => ({
+        ...{ name, id: `a1b2${i + 10}` },
+        why: "Claude Code ended before it was ready: No conversation found with session ID",
+      })),
+    },
+  ],
+};
+
 const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
@@ -88,25 +242,6 @@ const past: PastSession[] = [
   screens: 0,
   decisions: 0,
   repository: cwd,
-}));
-
-/** The V-History board's past sessions, newest first: title, folder, minutes ago and screens shown. */
-const historyPast: PastSession[] = [
-  ["Docs screenshots", "/Users/me/Projects/visual-companion", 24, 4],
-  ["Catppuccin for tmux", "/Users/me/dotfiles", 70, 0],
-  ["Electron spike", "/Users/me/Projects/kladler", 26 * 60, 2],
-  ["Account header v1–v2", "/Users/me/work/shop-web", 28 * 60, 6],
-  ["Hotkey rebinding", "/Users/me/Projects/visual-companion", 4 * 24 * 60, 0],
-  ["CLI handoff", "/Users/me/Projects/kladler", 5 * 24 * 60, 1],
-].map(([title, cwd, minutes, screens], i) => ({
-  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a4${i}`,
-  title: String(title),
-  cwd: String(cwd),
-  lastModified: now - Number(minutes) * 60_000,
-  gitBranch: null,
-  screens: Number(screens),
-  decisions: 0,
-  repository: String(cwd),
 }));
 
 /** The C-queue board's sessions, in its sidebar's order. */
@@ -157,6 +292,25 @@ const receipts = {
   },
 };
 
+/** Writes two messages that wait for Cart total rounding's turn, and has ⌘Q ask or wait. */
+const quits = (phase: "asks" | "waits") => async (p: Page) => {
+  const box = p.getByRole("textbox", { name: "Message Claude" });
+  for (const text of WAITED) {
+    await box.fill(text);
+    await box.press("Enter");
+  }
+  await p.getByText("Then run the checkout tests.").waitFor();
+  await p.evaluate((q) => (window as unknown as { quits: (q: unknown) => void }).quits(q), { ...QUITTING, phase });
+  await p.getByRole("button", { name: "Quit now" }).waitFor();
+};
+
+/** The files have changed since Review read them, which it looks for every five seconds. */
+const newerWaits = async (p: Page) => {
+  await p.locator(".kd-review-file").first().waitFor();
+  await p.getByRole("button", { name: "Show the newest" }).waitFor({ timeout: 15_000 });
+};
+const changes = (p: Page) => p.locator(".kd-needs-page .kd-change").waitFor();
+
 /** The CT boards' sessions: the one whose chat they draw first. */
 const cartSessions: SessionInfo[] = [
   { title: "Cart total rounding", cwd: "/Users/me/work/shop-web" },
@@ -164,86 +318,6 @@ const cartSessions: SessionInfo[] = [
   { title: "Search filters", cwd: "/Users/me/work/shop-web" },
   { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
-
-/** The I-Phase board's sessions: a plan's phase 2 first. */
-const phaseSessions: SessionInfo[] = [
-  { title: "Checkout rewrite", cwd: "/Users/me/work/shop-web" },
-  { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
-  { title: "Docs screenshots", cwd: "/Users/me/Projects/visual-companion" },
-  { title: "Catppuccin for tmux", cwd: "/Users/me/dotfiles" },
-].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
-
-/** The board's plan: five phases, the first two done, phase 2 this session's. */
-const phasePlan = {
-  file: "docs/plan.md",
-  path: "/Users/me/work/shop-web/docs/plan.md",
-  title: "Checkout rewrite",
-  phases: ["Map the cart", "Payment service", "Checkout UI", "Receipts", "Clean up"].map((name, i) => ({
-    number: i + 1,
-    name,
-    done: i < 2,
-  })),
-  current: 2,
-  // Phase 1's session wrote the handoff phase 2 started from.
-  handoffs: [{ number: 1, file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md", tokens: 318_000 }],
-  error: null,
-};
-
-/** Phase 2 ended a minute ago: the board's checks, 212 tests passed and PR 48 open. */
-const phaseDone = {
-  phase: 2,
-  name: "Payment service",
-  plan: null,
-  file: "plan.md",
-  ticked: true,
-  tests: { command: "npm test", result: "passed" as const, count: 212, at: now - 60_000 },
-  uncommitted: 0,
-  pull: { number: 48, url: "https://dev.azure.com/acme/shop/_git/shop-web/pullrequest/48" },
-  tokens: 612_000,
-};
-
-/** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
-const phaseHello = {
-  type: "hello",
-  context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
-  auth: "subscription",
-  threadId: "phase-2",
-  messages: [
-    { id: "u1", role: "user", parts: [{ type: "text", content: "Do phase 2 of docs/plan.md: the payment service." }] },
-    {
-      id: "m1",
-      role: "assistant",
-      parts: [
-        {
-          type: "text",
-          content:
-            "Phase 2 is done. The payment service retries with idempotency keys, the Stripe client is behind `PaymentGateway`, and PR 48 is open.",
-        },
-      ],
-    },
-  ],
-  cards: [],
-  openScreens: [],
-  busy: false,
-  handover: null,
-  stopped: false,
-  // The status bar's session menu: `Opus 5.5 · high · ctx 61%`.
-  settings: {
-    model: null,
-    effort: "high",
-    mode: "default",
-    models: [{ value: "default", displayName: "Opus 5.5", description: "", resolvedModel: null, efforts: ["high"] }],
-  },
-  usage: {
-    model: "claude-opus-5-5",
-    context: { tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 },
-    costUsd: 0,
-    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    turns: 1,
-    lastTurnMs: null,
-    rateLimits: [],
-  },
-};
 
 /** What Account header's vc says on connecting, for the V-Menu board: its four models, high effort and Ask. */
 const menuHello = {
@@ -286,212 +360,11 @@ const menuHello = {
   usage: { ...phaseHello.usage, context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 } },
 };
 
-/**
- * The I-Next board: phase 3's session, started 3 minutes ago from phase 2's handoff, with the context near empty, and
- * phase 2's session still open behind the plan's one row.
- */
-const nextSessions: SessionInfo[] = [
-  ...phaseSessions,
-  {
-    id: "5",
-    title: "Checkout rewrite",
-    cwd: "/Users/me/work/shop-web",
-    state: "running" as const,
-    startedAt: now - 2 * HOUR,
-  },
-].map((s, i) =>
-  i === 0
-    ? {
-        ...s,
-        handoff: {
-          file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
-          phase: 2,
-          tokens: 2100,
-          from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
-          at: now - 3 * 60_000,
-        },
-      }
-    : s,
-);
-const nextHello = {
-  ...phaseHello,
-  threadId: "phase-3",
-  messages: [
-    {
-      id: "m1",
-      role: "assistant",
-      parts: [
-        {
-          type: "text",
-          content:
-            "I have the handoff and the four files. Starting with the cart summary, then the payment step on `PaymentGateway.confirm()`.",
-        },
-      ],
-    },
-  ],
-  usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
-};
-
-/** The I-Plan board: phase 3 under way, the first two done and handed off, with the context a fifth full. */
-const underWay = {
-  ...phasePlan,
-  current: 3,
-  handoffs: [...phasePlan.handoffs, { number: 2, file: "/Users/me/work/shop-web/docs/2-to-3.md", tokens: 612_000 }],
-};
-const planHello = {
-  ...phaseHello,
-  messages: [
-    { id: "u1", role: "user", parts: [{ type: "text", content: "Do phase 3 of docs/plan.md: the checkout UI." }] },
-    {
-      id: "m1",
-      role: "assistant",
-      parts: [{ type: "text", content: "The address and payment steps are on one page. Next I add its tests." }],
-    },
-  ],
-  usage: { ...phaseHello.usage, context: { tokens: 197_000, max: 1_000_000, percent: 19.7, autoCompact: 800_000 } },
-};
-
-/** The I-Handoff board's handoff, as main writes it from phase 2. */
-const handoff: WrittenHandoff = {
-  title: "Checkout rewrite",
-  from: 2,
-  to: 3,
-  outline: {
-    goal: "Rewrite checkout as three steps (cart, payment, receipt) behind a feature flag, with no change to the order API.",
-    done: "Payment service in src/payments/ with retries and idempotency keys. Stripe sits behind PaymentGateway. PR 48.",
-    decisions: [
-      "Idempotency key is made in the client, so a double click on Pay can't charge twice.",
-      "No webhook yet: phase 4 owns receipts and needs it first.",
-    ],
-    didntWork: ["Mocking Stripe in tests hid a currency bug. Tests now use stripe-mock on port 12111."],
-    next: ["Cart summary component", "Payment step on PaymentGateway.confirm()", "Error states from PaymentError.kind"],
-    readFirst: ["docs/plan.md", "src/payments/gateway.ts", "src/payments/errors.ts", "src/checkout/flags.ts"],
-    questions: ["Should Apple Pay be in phase 3 or wait for phase 5?"],
-  },
-  checks: {
-    branch: "checkout/payments",
-    commit: "a41c9e2",
-    uncommitted: 0,
-    tokens: 612_000,
-    tests: phaseDone.tests,
-    pull: phaseDone.pull,
-  },
-  file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
-};
-
-/** The I-History board's plan: phases 1 to 3 of five, each in its own past session, phase 3 still at work. */
-const planPast: PastSession[] = [
-  ["Checkout rewrite", 2],
-  ["Checkout rewrite", 4 * 60],
-  ["Checkout rewrite", 26 * 60],
-].map(([title, minutes], i) => ({
-  sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a5${i}`,
-  title: String(title),
-  cwd: "/Users/me/work/shop-web",
-  lastModified: now - Number(minutes) * 60_000,
-  gitBranch: "checkout-rewrite",
-  screens: 0,
-  decisions: 0,
-  repository: "/Users/me/work/shop-web",
-}));
-const pastPlan: PastPlan = {
-  file: "docs/plan.md",
-  path: "/Users/me/work/shop-web/docs/plan.md",
-  cwd: "/Users/me/work/shop-web",
-  title: "Checkout rewrite",
-  phases: 5,
-  ran: [
-    {
-      number: 1,
-      name: "Map the cart",
-      session: planPast[2]?.sessionId ?? "",
-      tokens: 318_000,
-      tokensError: null,
-      handoff: {
-        file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md",
-        name: "docs/handoffs/checkout-rewrite/1-to-2.md",
-        to: 2,
-        tokens: 1600,
-        outline: handoff.outline,
-      },
-    },
-    {
-      number: 2,
-      name: "Payment service",
-      session: planPast[1]?.sessionId ?? "",
-      tokens: 612_000,
-      tokensError: null,
-      handoff: {
-        file: "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
-        name: "docs/handoffs/checkout-rewrite/2-to-3.md",
-        to: 3,
-        tokens: 2100,
-        outline: handoff.outline,
-      },
-    },
-    {
-      number: 3,
-      name: "Checkout UI",
-      session: planPast[0]?.sessionId ?? "",
-      tokens: 14_000,
-      tokensError: null,
-      handoff: null,
-    },
-  ],
-  error: null,
-};
-
-/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+/** Opens the review of !1482 on Files, which the review boards show; another one is first in the list. */
 async function startReview(page: Page) {
   await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
   await page.getByRole("button", { name: "Start review" }).click();
-}
-
-/** The review boards' pull requests: three wait on you, one you reviewed, one yours. */
-function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
-  return {
-    organization: "contoso",
-    project: "web",
-    projectId: "p-web",
-    repository: "web-shop",
-    repositoryId: "r-web-shop",
-    author: { id: "anna", name: "Anna L." },
-    created: new Date(now - 2 * HOUR).toISOString(),
-    draft: false,
-    source: "feature/payment-retry",
-    target: "main",
-    head: "abc123",
-    conflicts: false,
-    reviewers: [
-      { id: "me", name: "You", vote: 0, required: false },
-      { id: "jonas", name: "Jonas B.", vote: 5, required: false },
-    ],
-    stats: { files: 9, added: 312, removed: 48 },
-    comments: { open: 0, yours: { answered: 0, all: 0 } },
-    tags: [],
-    about: { description: "", workItems: [], titlesError: null },
-    checks: {
-      build: "passed",
-      policies: { passed: 2, required: 3 },
-      list: [
-        { id: "Build", name: "Build", about: "build", state: "passed", blocking: true },
-        { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: true },
-        {
-          id: "Minimum number of reviewers",
-          name: "Minimum number of reviewers",
-          about: "votes",
-          state: "failed",
-          blocking: true,
-        },
-      ],
-    },
-    url: `https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/${over.id}`,
-    me: "me",
-    askedAs: "me",
-    firstRead: null,
-    toWorkThrough: null,
-    ...over,
-  };
+  await page.getByRole("tab", { name: /^Files/ }).click();
 }
 
 const pulls: InboxPull[] = [
@@ -580,27 +453,6 @@ const pulls: InboxPull[] = [
 ];
 
 /** The V-Review board's change: the account header's split layout, as Claude wrote it. */
-const line = (kind: "context" | "add" | "del", text: string, old?: number, now?: number) => ({
-  kind,
-  text,
-  ...(old === undefined ? {} : { old }),
-  ...(now === undefined ? {} : { new: now }),
-});
-const file = (
-  path: string,
-  status: FileDiff["status"],
-  added: number,
-  removed: number,
-  lines = [line("add", "", undefined, 1)],
-): FileDiff => ({
-  path,
-  status,
-  binary: false,
-  added,
-  removed,
-  blob: `blob-${path}`,
-  hunks: [{ oldStart: 1, oldLines: removed, newStart: 1, newLines: added, section: "", lines }],
-});
 const diffs: FileDiff[] = [
   file("src/settings/AccountPage.tsx", "modified", 4, 2, [
     line("context", "  return (", 41, 41),
@@ -622,239 +474,6 @@ const diffs: FileDiff[] = [
   file("tests/SplitHeader.test.tsx", "added", 41, 0),
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
-
-/** The V-PR board's pull request: !1482 with Claude's first read, its suggested order and comments. */
-const reviewedPull: InboxPull = pull({
-  id: 1482,
-  title: "Checkout: retry failed card payments",
-  group: "waiting",
-  firstRead: {
-    state: "read",
-    read: {
-      summary:
-        "Adds a retry queue for declined-but-retryable card payments, with backoff up to 3 tries. Most of the risk is in PaymentRetryWorker.ts: it can charge twice if the webhook arrives during a retry.",
-      order: [
-        { path: "src/payments/PaymentRetryWorker.ts", why: "The core change. Start here." },
-        { path: "src/payments/retryPolicy.ts", why: "Backoff and limits." },
-        { path: "src/webhooks/stripe.ts", why: "Where the double charge can happen." },
-        { path: "tests/payments/retry.test.ts", why: "Cover the happy path only." },
-        { path: "docs/payments.md", why: "Skim." },
-      ],
-      comments: [
-        {
-          path: "src/payments/PaymentRetryWorker.ts",
-          line: 41,
-          text: "If the PSP webhook confirms the first charge while this retry is queued, the retry can charge again. Could the worker check the order status (or use an idempotency key per order) before charging?",
-        },
-        {
-          path: "src/payments/retryPolicy.ts",
-          line: 13,
-          text: '05 is "do not honour", often used for suspected fraud.',
-        },
-        { path: "src/payments/PaymentRetryWorker.ts", line: 58, text: "Logs the card BIN at info level. Intended?" },
-      ],
-      signals: { minutes: 25, likelyBugs: 1, testsAdded: true },
-      chapters: null,
-      walk: null,
-    },
-  },
-});
-/** V-PR's pull request with Claude's chapters. */
-const chapteredPull: InboxPull = {
-  ...reviewedPull,
-  comments: { open: 0, yours: { answered: 0, all: 0 } },
-  tags: ["payments", "needs-qa", "release 4.2"],
-  about: {
-    description: `Cards declined for a temporary reason are tried again, so the order isn't lost.
-
-- A declined card is tried three more times
-- The wait grows between tries
-- The customer sees that the payment is pending
-- Retries stop when the order is cancelled
-- A customer is never charged twice
-- Fraud declines are not retried
-
-To test: pay with the test card "declined once" and wait a minute.`,
-    workItems: [{ id: 9012, title: "Fewer lost orders when a card is declined" }],
-    titlesError: null,
-  },
-  firstRead:
-    reviewedPull.firstRead?.state === "read"
-      ? {
-          state: "read",
-          read: {
-            ...reviewedPull.firstRead.read,
-            chapters: [
-              {
-                title: "The retry queue",
-                story: "Adds retryPolicy and its limits; nothing calls it yet.",
-                note: "",
-                paths: ["src/payments/retryPolicy.ts"],
-                minutes: 5,
-              },
-              {
-                title: "Payments move to the queue",
-                story: "The worker and the webhook switch from charging again to queueing a retry.",
-                note: "This is the chapter to read carefully: a webhook that lands mid-retry can charge twice.",
-                paths: ["src/payments/PaymentRetryWorker.ts", "src/webhooks/stripe.ts", "tests/payments/retry.test.ts"],
-                minutes: 15,
-              },
-              {
-                title: "Docs",
-                story: "How retries work, for the team.",
-                note: "",
-                paths: ["docs/payments.md"],
-                minutes: 0,
-              },
-            ],
-            walk: null,
-          },
-        }
-      : null,
-};
-
-const pullDiffs: FileDiff[] = [
-  file("src/payments/PaymentRetryWorker.ts", "added", 128, 0, [
-    line("context", "  const charge = await psp.charge(order)", 38, 38),
-    line("context", "  if (charge.ok) return markPaid(order)", 39, 39),
-    line("add", "  if (isRetryable(charge.code)) {", undefined, 40),
-    line("add", '    await queue.add("retry", { orderId: order.id })', undefined, 41),
-    line("add", "    return markPending(order)", undefined, 42),
-    line("add", "  }", undefined, 43),
-  ]),
-  file("src/payments/retryPolicy.ts", "added", 14, 0),
-  file("src/webhooks/stripe.ts", "modified", 22, 6),
-  file("tests/payments/retry.test.ts", "added", 61, 0),
-  file("docs/payments.md", "modified", 9, 2),
-];
-
-/** The PRD-Overview board's pull request: the chaptered one, with Claude's walkthrough of it and the lines it shows. */
-const walkedPull: InboxPull = {
-  ...chapteredPull,
-  firstRead:
-    chapteredPull.firstRead?.state === "read"
-      ? {
-          state: "read",
-          read: {
-            ...chapteredPull.firstRead.read,
-            walk: {
-              lead: "A declined card no longer fails the order. The order waits as pending while the shop tries the card up to three more times.",
-              steps: [
-                {
-                  title: "What used to happen",
-                  text: "Checkout charged the card once. Any “no” from the bank became an error, and the customer had to start over. Anna’s work item says about half of those cards work a few minutes later.",
-                  path: "src/checkout/chargeOrder.ts",
-                  from: 20,
-                  to: 21,
-                  notes: [],
-                  remark: null,
-                },
-                {
-                  title: "A decline can now wait",
-                  text: "Some declines are temporary. For those, the order goes in a queue and stays pending. All other declines still fail at once.",
-                  path: "src/checkout/chargeOrder.ts",
-                  from: 21,
-                  to: 26,
-                  notes: [
-                    { line: 22, text: "Only codes 05, 51 and 91, from errorCodes.ts." },
-                    { line: 24, text: "A new status. Other code has to know about it." },
-                  ],
-                  remark: { kind: "ask", text: "Code 05 is often used for suspected fraud. Should it be retried?" },
-                },
-                {
-                  title: "The policy says when to try again",
-                  text: "Three more tries, with longer waits each time. This file is only numbers; the worker reads them.",
-                  path: "src/payments/retryPolicy.ts",
-                  from: 11,
-                  to: 14,
-                  notes: [{ line: 13, text: "So the last try is 1 h 11 min after checkout." }],
-                  remark: { kind: "ask", text: "Nothing says how old a retry may get if the queue stands still." },
-                },
-                {
-                  title: "The worker tries the card again",
-                  text: "The heart of the PR. Every minute it takes the orders that are due and charges each one.",
-                  path: "src/payments/PaymentRetryWorker.ts",
-                  from: 39,
-                  to: 43,
-                  notes: [
-                    { line: 40, text: "It has the order here, with its status." },
-                    { line: 41, text: "But it charges without reading that status." },
-                  ],
-                  remark: {
-                    kind: "bug",
-                    text: "If the order was paid or cancelled while it waited, the card is charged anyway.",
-                  },
-                },
-                {
-                  title: "The bank can finish the order too",
-                  text: "The bank sometimes confirms a charge late, through a webhook. It used to be logged and ignored. Now it marks the order paid.",
-                  path: "src/webhooks/stripe.ts",
-                  from: 61,
-                  to: 64,
-                  notes: [{ line: 63, text: "The retry stays in the queue, so step 4 runs again." }],
-                  remark: { kind: "bug", text: "The other half of the double charge in step 4." },
-                },
-                {
-                  title: "The customer sees “pending”",
-                  text: "Instead of an error, checkout shows a page that says we are still trying and that nothing more is needed.",
-                  path: "src/checkout/PaymentPending.tsx",
-                  from: 8,
-                  to: 10,
-                  notes: [],
-                  remark: null,
-                },
-              ],
-            },
-          },
-        }
-      : null,
-};
-const walkedDiffs: FileDiff[] = [
-  file("src/checkout/chargeOrder.ts", "modified", 4, 0, [
-    line("context", "const charge = await psp.charge(order)", 20, 20),
-    line("context", "if (charge.ok) return orders.markPaid(order)", 21, 21),
-    line("add", "if (isRetryable(charge.code)) {", undefined, 22),
-    line("add", "  await retryQueue.add(order.id)", undefined, 23),
-    line("add", '  return orders.setStatus(order.id, "pending")', undefined, 24),
-    line("add", "}", undefined, 25),
-    line("context", "throw new PaymentFailed(charge.code)", 22, 26),
-  ]),
-  file("src/payments/retryPolicy.ts", "added", 4, 0, [
-    line("add", "export const policy = {", undefined, 11),
-    line("add", "  maxTries: 3,", undefined, 12),
-    line("add", "  waits: [minutes(1), minutes(10), hours(1)],", undefined, 13),
-    line("add", "}", undefined, 14),
-  ]),
-  file("src/payments/PaymentRetryWorker.ts", "added", 5, 0, [
-    line("add", "for await (const job of retryQueue.due()) {", undefined, 39),
-    line("add", "  const order = await orders.get(job.orderId)", undefined, 40),
-    line("add", "  const charge = await psp.charge(order)", undefined, 41),
-    line("add", "  if (charge.ok) await orders.markPaid(order)", undefined, 42),
-    line("add", "  else await again(job, charge.code)", undefined, 43),
-  ]),
-  file("src/webhooks/stripe.ts", "modified", 1, 1, [
-    line("context", 'case "charge.succeeded":', 61, 61),
-    line("del", '  log.info("late confirm", event.id)', 62),
-    line("add", "  await orders.markPaid(event.orderId)", undefined, 63),
-    line("context", "  break", 63, 64),
-  ]),
-  file("src/checkout/PaymentPending.tsx", "added", 3, 0, [
-    line("add", "export function PaymentPending({ order }) {", undefined, 8),
-    line("add", '  return <h1>{t("payment.pending")}</h1>', undefined, 9),
-    line("add", "}", undefined, 10),
-  ]),
-  ...pullDiffs.filter((f) => f.path.startsWith("tests/") || f.path.startsWith("docs/")),
-].map((f) => ({
-  ...f,
-  // Where its lines are in the file, so the step knows the diff has them all.
-  hunks: f.hunks.map((h) => ({
-    ...h,
-    oldStart: h.lines.find((l) => l.old)?.old ?? 0,
-    oldLines: h.lines.filter((l) => l.old).length,
-    newStart: h.lines.find((l) => l.new)?.new ?? 0,
-    newLines: h.lines.filter((l) => l.new).length,
-  })),
-}));
 
 /** The review board: its files by chapter, and one teammate's thread. */
 const reviewData: BridgeData = {
@@ -890,23 +509,6 @@ const reviewData: BridgeData = {
       ],
     },
   ],
-};
-
-/** The review session of the board's pull request, as main lists it. */
-const reviewSession: SessionInfo = {
-  id: "9",
-  cwd: "/Users/me/Library/Application Support/MoonVane/pull-clones/contoso/r-web-shop-pr-1482",
-  state: "running",
-  startedAt: now,
-  readOnly: true,
-  pull: {
-    organization: chapteredPull.organization,
-    repositoryId: chapteredPull.repositoryId,
-    repository: chapteredPull.repository,
-    source: chapteredPull.source,
-    id: chapteredPull.id,
-    title: chapteredPull.title,
-  },
 };
 
 const onePane = (id: string) => ({ kind: "pane" as const, id: `p${id}`, tabs: [id], active: id });
@@ -968,64 +570,6 @@ async function openWebhook(p: Page) {
   await webhook.locator(".kd-review-hunk[data-split]").getByText("markPending").waitFor();
   return webhook;
 }
-
-/** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
-const boardPushes: PullIteration[] = [
-  {
-    id: 1,
-    author: "Anna L.",
-    created: new Date(now - 3 * HOUR).toISOString(),
-    head: "1f0c2b9d4e",
-    commits: [{ id: "6c1d9a07ee", message: "Retry failed card payments" }],
-    files: 9,
-    paths: [],
-    reviewed: true,
-  },
-  {
-    id: 2,
-    author: "Anna L.",
-    created: new Date(now - 25 * 60_000).toISOString(),
-    head: "a3f9c21c4e",
-    commits: [
-      { id: "a3f9c21aa0", message: "Make the retry base configurable" },
-      { id: "7be0d14bb1", message: "Log the Stripe event id on webhooks" },
-      { id: "19c4e88cc2", message: "Test that code 51 is retried" },
-    ],
-    files: 4,
-    paths: ["src/payments/retryPolicy.ts", "config/payments.ts", "src/webhooks/stripe.ts", "tests/retry.test.ts"],
-    reviewed: false,
-  },
-];
-
-/** The F-Author board's pull request: !1507, yours, with Jonas waiting for you and Anna yet to vote. */
-const yourPull: InboxPull = pull({
-  id: 1507,
-  title: "Show retry status on the admin page",
-  group: "yours",
-  author: { id: "me", name: "Alex L." },
-  source: "feature/admin-col",
-  reviewers: [
-    { id: "jonas", name: "Jonas B.", vote: -5, required: true },
-    { id: "anna", name: "Anna L.", vote: 0, required: false },
-  ],
-  askedAs: null,
-});
-const yourThread = (id: number, author: string, path: string, line: number | null, text: string) => ({
-  id,
-  status: "active" as const,
-  path,
-  line,
-  removed: false,
-  iteration: null,
-  comments: [{ id: 1, author, text, published: new Date(now - (5 - id) * HOUR).toISOString() }],
-});
-/** The F-Author board's four comments, in its order. */
-const yourThreads = [
-  yourThread(1, "Jonas B.", "src/admin/AdminTable.tsx", 48, "Amount gets clipped at 1280px with the new column."),
-  yourThread(2, "Anna L.", "src/admin/AdminTable.tsx", 12, "Could the column be hidden for support roles?"),
-  yourThread(3, "Jonas B.", "src/admin/retryStatus.ts", 30, "Rename status to retryState?"),
-  yourThread(4, "Anna L.", "README.md", null, 'Nit: typo in "recieve".'),
-];
 
 /** The C-queue board's Needs you, which the Space leader's board opens over too. */
 const queue: BridgeData = {
@@ -1178,37 +722,18 @@ const newSession: BridgeData = (() => {
   };
 })();
 
-/** What the PN boards write on home, and the plan Claude makes of it. */
-const PLAN_GOAL = "Rewrite the checkout as one page, with payments in a service of their own that survives retries";
-const planDraft = {
-  name: "Checkout rewrite",
-  goal: null,
-  phases: [
-    {
-      name: "Map the cart",
-      steps: ["List every place that reads or writes the cart", "Write the cart's states to docs/cart.md"],
-    },
-    {
-      name: "Payment service",
-      steps: [
-        "Move the card charge out of the checkout page into src/payments",
-        "Retry a failed charge with the same idempotency key",
-        "Test a timeout, a declined card and a double click",
-      ],
-    },
-    {
-      name: "One-page checkout",
-      steps: [
-        "Put address, delivery and payment on one page",
-        "Keep what is typed when the session expires",
-        "Test it with the keyboard only",
-      ],
-    },
-    {
-      name: "Turn it on",
-      steps: ["Put the new checkout behind the checkout-v2 flag", "Remove the old checkout pages once the flag is on"],
-    },
-  ],
+/** Opens home's menu of the mode. */
+const modeMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /^Mode:/ }).click();
+  await p.locator('[role="menu"]:focus-within').getByRole("menuitem", { name: /^Plan/ }).waitFor();
+};
+/** Opens home's menu of the model. */
+const modelMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /^Model/ }).click();
+  await p
+    .locator('[role="menu"]:focus-within')
+    .getByRole("menuitem", { name: /^Sonnet/ })
+    .waitFor();
 };
 /** Opens home's menu of where the message goes. */
 const whereMenu = async (p: Page) => {
@@ -1264,39 +789,6 @@ const changePlan = async (p: Page) => {
     .fill("Split phase 2, the retries are a job of their own");
   await p.keyboard.press("Enter");
 };
-const [cart, , ...rest] = planDraft.phases;
-const planChange = {
-  did: "Claude split phase 2 into two and kept the rest.",
-  plan: {
-    ...planDraft,
-    goal: PLAN_GOAL,
-    phases: [
-      ...(cart ? [cart] : []),
-      {
-        name: "Move the card charge",
-        steps: [
-          "Move the card charge out of the checkout page into src/payments",
-          "Keep the old checkout working on top of it",
-        ],
-      },
-      {
-        name: "Retry failed charges",
-        steps: [
-          "Retry a failed charge with the same idempotency key",
-          "Test a timeout, a declined card and a double click",
-        ],
-      },
-      ...rest,
-    ],
-  },
-};
-
-/** The plans the PN boards' folder has left to do. */
-const openPlans = [
-  { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },
-  { name: "Move to Node 26", phases: 3, next: { number: 1, name: "Update the build" } },
-].map((plan) => ({ ...plan, file: `/Users/me/work/shop-web/docs/plans/${plan.name}.md` }));
-
 /** The session the *Run a phase* boards run phase 3 in, beside home's others. */
 const emailSessions: SessionInfo[] = [
   {
@@ -1305,17 +797,6 @@ const emailSessions: SessionInfo[] = [
   },
   ...(newSession.sessions?.slice(1) ?? []),
 ];
-const emailPlan = {
-  file: "docs/plans/checkout-rewrite.md",
-  path: "/Users/me/work/shop-web/docs/plans/checkout-rewrite.md",
-  title: "Checkout rewrite",
-  phases: ["Map the cart", "Payment service", "Order emails", "One-page checkout", "Turn it on"].map((name, i) => ({
-    ...{ number: i + 1, name },
-    done: i < 2,
-  })),
-  ...{ current: 3, handoffs: [], error: null },
-};
-
 /** The plan reaches the window a moment after the session does. */
 const planShows = (p: Page) => p.locator(".kd-plan-pane").waitFor();
 
@@ -1386,20 +867,70 @@ async function askedByDateFilter(p: Page) {
   await p.clock.fastForward("02:00");
 }
 
+/** Opens #4211 Date filter, 17 minutes into its brief. */
+async function openDateFilter(p: Page) {
+  // A coordinator's sessions have no number of their own: the row under the coordinator's opens it.
+  await p
+    .locator(".kd-sidebar")
+    .getByRole("button", { name: /^#4211 Date filter/ })
+    .click();
+  await p.mouse.move(0, 0);
+  await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+  // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+  await p.clock.fastForward("17:02");
+  await p.getByText("Working · 17m").first().waitFor();
+}
+
+/** ⌘⌫ on that session. */
+async function archiveDateFilter(p: Page) {
+  await openDateFilter(p);
+  await p.keyboard.press("Meta+Backspace");
+  await p.getByText("Claude is working on this.").waitFor();
+}
+
+/** Its files so far aren't committed. */
+function dateFilterAtWork(): BridgeData {
+  const data = briefedSessions();
+  const left = { activeAt: clockAt(8, 41), workLeft: { files: 3, commits: 0 } };
+  return { ...data, sessions: data.sessions.map((s) => (s.link === "9f2c41d7" ? { ...s, ...left } : s)) };
+}
+
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
-  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
-  ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
-  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
+  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46), "CO-folder-gone": clockAt(13, 46) },
+  ...{
+    "CO-decided": clockAt(12, 8),
+    "CO-taken-back": clockAt(12, 8),
+    "CO-taking-back": clockAt(12, 8),
+    "CO-opened-again": clockAt(12, 16),
+    "CO-session-taken-back": clockAt(12, 8),
+  },
+  ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51), "CO-done-again": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
-  ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
+  ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42), "CL-ended": clockAt(10, 10) },
+  ...{
+    "CL-home-working": clockAt(9, 16),
+    "CL-told": clockAt(9, 42),
+    "CL-remove": clockAt(9, 16),
+    "CL-words": clockAt(9, 20),
+    "CL-moved": clockAt(9, 30),
+    "CL-since": clockAt(10, 10),
+    "CL-since-open": clockAt(10, 10),
+    "CL-home-asks": clockAt(9, 20),
+    "CL-home-apart": clockAt(10, 10),
+  },
   ...{ "CO-back": REOPENED_AT },
-  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
+  ...{
+    "CO-done": clockAt(9, 11),
+    "CO-landing": clockAt(9, 11),
+    "CO-uncommitted": clockAt(9, 11),
+    "CO-landed": clockAt(9, 15),
+  },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -1422,169 +953,6 @@ async function askedYou(p: Page): Promise<void> {
   await p.getByText("Asked you · 1m").first().waitFor();
 }
 
-/** The folder home reads on the CL boards, before what it says of the cloud. */
-/** A cloud session's row on the boards CL-*: opened from shop-web, on the branch `claude/<slug>`. */
-function cloudRow(slug: string, name: string, openedAt: number, rest: Partial<CloudRow> = {}): CloudRow {
-  return {
-    ...{ id: `cloud-${slug}`, name, repository: "acme/shop-web", folder: "/Users/me/code/shop-web" },
-    task: slug === "csv" ? "Add a CSV export to the report list. Follow the PDF export and add tests." : `${name}.`,
-    ...{ branch: `claude/${slug === "csv" ? "csv-export" : slug}`, from: "main", openedAt },
-    ...{ pushed: null, pull: null, home: null, readAt: clockAt(9, 2), failed: null, unread: null },
-    ...rest,
-  };
-}
-const pushedAt = (at: number, commits: number, lines = { added: 40, removed: 6 }) => ({
-  ...{ sha: "3f9c2a1", subject: "Its newest commit", at },
-  ahead: { commits, ...lines },
-});
-const cloudPull = (number: number) => ({
-  ...{ number, url: `https://github.com/acme/shop-web/pull/${number}`, draft: true, said: null },
-});
-const csvPushed = { ...pushedAt(clockAt(9, 14), 2), subject: "Export the report list as CSV" };
-const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7, 5), {
-  pushed: pushedAt(clockAt(7, 50), 4, { added: 212, removed: 20 }),
-  pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
-});
-
-/** What the CSV session's branch holds once it is done (board CL-done); CL-open has its first three files and two commits. */
-const CSV_FILES = [
-  { path: "export.ts", added: 58, removed: 4 },
-  { path: "csv.ts", added: 41, removed: 0 },
-  { path: "toolbar.tsx", added: 12, removed: 5 },
-  { path: "list.tsx", added: 9, removed: 3 },
-  { path: "csv.test.ts", added: 52, removed: 0 },
-  { path: "strings.ts", added: 12, removed: 0 },
-];
-/** What Review shows of the CSV session's branch: `CSV_FILES` in the list's order, with the lines of three of them. */
-const CSV_DIFFS: FileDiff[] = [
-  file("csv.test.ts", "added", 52, 0, [
-    line("add", 'import { expect, it } from "vitest";', undefined, 1),
-    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
-    line("add", "", undefined, 3),
-    line("add", 'it("quotes a field with a comma", () => {', undefined, 4),
-    line("add", '  expect(writeCsv(["Name"], [["Berg, Ida"]])).toBe(\'Name\\r\\n"Berg, Ida"\');', undefined, 5),
-    line("add", "});", undefined, 6),
-  ]),
-  file("csv.ts", "added", 41, 0, [
-    line(
-      "add",
-      "/** Rows as CSV. A field with a comma, a quote or a line break is quoted (RFC 4180). */",
-      undefined,
-      1,
-    ),
-    line("add", "export function writeCsv(columns: string[], rows: string[][]): string {", undefined, 2),
-    line("add", '  return [columns, ...rows].map((row) => row.map(field).join(",")).join("\\r\\n");', undefined, 3),
-    line("add", "}", undefined, 4),
-  ]),
-  file("export.ts", "modified", 58, 4, [
-    line("context", 'import { writePdf } from "./pdf";', 1, 1),
-    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
-    line("context", "", 2, 3),
-    line("del", "export function exportReports(reports: Report[]) {", 3),
-    line("del", "  return writePdf(reports);", 4),
-    line("add", "export function exportReports(reports: Report[], format: Format) {", undefined, 4),
-    line("add", "  const rows = reports.map(toRow);", undefined, 5),
-    line("add", '  if (format === "csv") return writeCsv(COLUMNS, rows);', undefined, 6),
-    line("add", "  return writePdf(rows);", undefined, 7),
-    line("context", "}", 5, 8),
-  ]),
-  file("list.tsx", "modified", 9, 3),
-  file("strings.ts", "modified", 12, 0),
-  file("toolbar.tsx", "modified", 12, 5),
-];
-const CSV_COMMITS = [
-  { sha: "3f9c2a1", subject: "Add the CSV writer" },
-  { sha: "b71e04d", subject: "Export the report list as CSV" },
-  { sha: "9a40c57", subject: "Test the CSV export" },
-];
-
-const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
-
-/** The CSV session when it is done, on the boards CL-done and CL-review. */
-const csvDone: BridgeData = {
-  ...beforeCoordinator,
-  cloud: [
-    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-      pushed: {
-        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
-        ...{ sha: "9a40c57", subject: "Test the CSV export" },
-      },
-      pull: {
-        ...cloudPull(482),
-        said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
-      },
-      readAt: clockAt(9, 34),
-    }),
-    linterDone,
-  ],
-  cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
-};
-
-/** The worktree the CSV session was brought home to at 09:40 (board CL-home), and the session that goes on there. */
-const CSV_HOME = "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-1a2b3c4d/claude-csv-export";
-const csvHome: BridgeData = {
-  ...csvDone,
-  cloud: (csvDone.cloud ?? []).map((row) =>
-    row.id === "cloud-csv" ? { ...row, home: { cwd: CSV_HOME, at: clockAt(9, 40) } } : row,
-  ),
-  sessions: [
-    {
-      ...{ id: "2", title: "CSV export for reports", cwd: CSV_HOME, state: "running", startedAt: clockAt(9, 40) },
-      worktreeOf: { checkout: "/Users/me/code/shop-web", folder: "/Users/me/code/shop-web" },
-      branch: { name: "claude/csv-export", pushed: true },
-    },
-    ...(csvDone.sessions ?? []),
-  ],
-  said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
-};
-
-/** The CSV session on Azure DevOps when its newest commit says that it is done, on board CL-azure-done. */
-const csvOnAzure: BridgeData = {
-  ...csvDone,
-  cloud: [
-    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-      repository: "dev.azure.com/contoso/shop/shop-web",
-      pushed: {
-        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
-        ...{ sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
-        said: { what: "done", text: "The report list has a CSV export, with tests." },
-      },
-      readAt: clockAt(9, 34),
-    }),
-  ],
-  cloudWork: {
-    "cloud-csv": {
-      files: CSV_FILES,
-      commits: [
-        ...CSV_COMMITS.slice(0, 2),
-        { sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
-      ],
-    },
-  },
-};
-
-/** What Claude drafts for its pull request, on board CL-azure-open. */
-const csvOpensPull: BridgeData = {
-  ...csvOnAzure,
-  cloudPull: {
-    title: "Export the report list as CSV",
-    description:
-      "The report list can be exported as CSV, the way it is exported as PDF today.\n\n- A CSV button beside the PDF one, with the same filters\n- Commas and quotes in names are escaped\n- Tests for the writer and the button",
-  },
-};
-
-/** The same once Claude opened the pull request it was asked for, on board CL-azure-pull. */
-const csvPullOnAzure: BridgeData = {
-  ...csvOnAzure,
-  cloud: (csvOnAzure.cloud ?? []).map((s) => ({
-    ...s,
-    pull: {
-      ...{ number: 482, draft: true, said: null },
-      url: "https://dev.azure.com/contoso/shop/_git/shop-web/pullrequest/482",
-    },
-  })),
-};
-
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 /** Opens History with a list that throws, so it can't be drawn. */
 const failHistory = async (p: Page) => {
@@ -1593,6 +961,29 @@ const failHistory = async (p: Page) => {
   }`);
   await p.keyboard.press("Meta+y");
   await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
+};
+
+const authorData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [yourPull],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  own: {
+    id: "own",
+    cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+    state: "running",
+    startedAt: now,
+    own: yourPull,
+  },
+  threads: yourThreads,
+  suggestions: yourNextSteps,
 };
 
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1617,6 +1008,31 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("menu", { name: "Where it runs" }).waitFor();
     },
     data: beforeCoordinator,
+  },
+  {
+    board: "New-session-mode",
+    keys: ["Meta+n"],
+    open: modeMenu,
+    data: beforeCoordinator,
+  },
+  {
+    board: "New-session-model",
+    keys: ["Meta+n"],
+    open: modelMenu,
+    data: beforeCoordinator,
+  },
+  {
+    board: "CO-pick",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await coordinateOnHome(p);
+      await modeMenu(p);
+      await p.keyboard.press("3");
+      await modelMenu(p);
+      await p.keyboard.press("1");
+      await p.getByText(/^The coordinator of shop-web takes this/).waitFor();
+    },
+    data: withCoordinator(),
   },
   {
     board: "CL-new",
@@ -1694,19 +1110,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2)),
-        cloudRow("flaky-checkout", "Flaky checkout test", clockAt(8, 20), {
-          pushed: pushedAt(clockAt(8, 50), 3),
-          pull: { ...cloudPull(480), said: { what: "asks", text: "Retry the payment step?", at: clockAt(8, 57) } },
-        }),
-        cloudRow("error-texts", "Translate the error texts", clockAt(8, 30), { pushed: pushedAt(clockAt(8, 51), 2) }),
-        cloudRow("search-index", "Rebuild the search index", clockAt(6, 10), { pushed: pushedAt(clockAt(6, 40), 5) }),
-        linterDone,
-      ],
-    },
+    data: cloudRows,
   },
   {
     board: "CL-open",
@@ -1715,16 +1119,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Export the report list as CSV" }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-          ...{ pushed: csvPushed, pull: cloudPull(482), readAt: clockAt(9, 16) },
-        }),
-        linterDone,
-      ],
-      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
-    },
+    data: csvOpen,
   },
   {
     board: "CL-done",
@@ -1735,6 +1130,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvDone,
+  },
+  {
+    board: "CL-ended",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "ESLint 10 is in, and lint passes." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 4 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: cloudEndedRows,
   },
   {
     board: "CL-azure-done",
@@ -1778,6 +1183,115 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: csvHome,
   },
   {
+    board: "CL-told",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "What else this session was told" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvTold,
+  },
+  {
+    board: "Not-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Show all" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: notBack,
+  },
+  {
+    board: "Not-back-all",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Show all" }).click();
+      await p.getByRole("button", { name: "Show less" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: notBack,
+  },
+  {
+    board: "CL-home-working",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Bring home" }).click();
+      await p.getByRole("group", { name: "Bring home" }).waitFor();
+      await p.getByRole("heading", { name: /^Pushed/ }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: homeWorking,
+  },
+  {
+    board: "CL-home-asks",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Bring home" }).click();
+      await p.getByRole("group", { name: "Bring home" }).waitFor();
+      await p.getByRole("heading", { name: /^Pushed/ }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: homeAnswers,
+  },
+  {
+    board: "CL-home-apart",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Bring home" }).click();
+      await p.getByRole("group", { name: "Bring home" }).waitFor();
+      await p.getByRole("heading", { name: /^Pushed/ }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: homeApart,
+  },
+  {
+    board: "CL-since",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Get them" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvPushedSince,
+  },
+  {
+    board: "CL-since-open",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Get 2 commits" }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 5 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvPushedSince,
+  },
+  {
+    board: "CL-moved",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Find the folder…" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvMoved,
+  },
+  {
+    board: "CL-words",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("table").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: cloudAsksAtLength,
+  },
+  {
+    board: "CL-remove",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: /^Pushed/ }).waitFor();
+      await p.keyboard.press("Meta+Backspace");
+      await p.getByRole("group", { name: "Remove the row" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvOpen,
+  },
+  {
     board: "CL-review",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -1816,23 +1330,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Should the export include archived reports?" }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-          pushed: { ...csvPushed, at: clockAt(9, 10) },
-          pull: {
-            ...cloudPull(482),
-            said: {
-              what: "asks",
-              text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
-              at: clockAt(9, 14),
-            },
-          },
-        }),
-        linterDone,
-      ],
-    },
+    data: cloudAsks,
   },
   {
     board: "CO-proposes",
@@ -1888,19 +1386,72 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CO-session",
     keys: [],
-    open: async (p) => {
-      // Its sessions have no number of their own: the row under the coordinator's opens it.
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4211 Date filter/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
-      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
-      await p.clock.fastForward("17:02");
-      await p.getByText("Working · 17m").first().waitFor();
-    },
+    open: openDateFilter,
     data: briefedSessions(),
+  },
+  { board: "AC-edit", keys: ["Meta+0"], open: changes, data: changeToAllow(now, false) },
+  { board: "AC-new", keys: ["Meta+0"], open: changes, data: changeToAllow(now, true) },
+  { board: "RN-newer", keys: ["Meta+1", "Shift+Meta+r"], open: newerWaits, data: newerFiles(now) },
+  {
+    board: "RN-shared",
+    keys: ["Meta+1", "Shift+Meta+r"],
+    open: (p) => p.getByText("Others in this folder, 1").waitFor(),
+    data: sharedFolder(now),
+  },
+  {
+    board: "RN-deleted",
+    keys: ["Meta+1", "Shift+Meta+r"],
+    open: (p) => p.getByRole("button", { name: "Bring the file back" }).waitFor(),
+    data: deletedFile(now),
+  },
+  {
+    board: "RN-branch",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("This folder is on refund-emails now, not main.").waitFor();
+      await p.getByText("1 subagent works").waitFor();
+    },
+    data: switchedBranch(now),
+  },
+  {
+    board: "RN-commands",
+    keys: ["Meta+0"],
+    open: (p) => p.getByText("npm run seed").waitFor(),
+    data: commandsWait(now),
+  },
+  {
+    board: "RN-kept",
+    keys: ["Meta+y"],
+    open: (p) => p.getByText("Its worktree is kept:").waitFor(),
+    data: keptWorktrees(now),
+  },
+  { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
+  { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
+  {
+    board: "QA-back",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("You quit MoonVane, 6 min in").waitFor(),
+    data: backAfterQuitNow(now),
+  },
+  {
+    board: "CO-archive-asks",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByText("Its turn has run for 17 min").waitFor();
+    },
+    data: dateFilterAtWork(),
+  },
+  {
+    board: "CO-archive-later",
+    keys: [],
+    open: async (p) => {
+      await archiveDateFilter(p);
+      await p.getByRole("button", { name: "Archive when its turn ends" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Archived when this turn ends.").waitFor();
+    },
+    data: dateFilterAtWork(),
   },
   {
     board: "CO-stopped",
@@ -1971,6 +1522,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: decidedQuietly(),
   },
   {
+    board: "CO-folder-gone",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Make the folder again" }).waitFor();
+    },
+    data: folderGone(),
+  },
+  {
     board: "CO-session-ended",
     keys: [],
     open: async (p) => {
@@ -2002,6 +1566,37 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: takenBack(),
   },
   {
+    board: "CO-opened-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Told under your word · 1" }).waitFor();
+      await p.clock.fastForward("04:00");
+      await p.evaluate(() => {
+        const { say } = window as unknown as { say: (msg: unknown, id: string) => void };
+        for (const id of ["4", "5"]) say({ type: "busy", busy: true }, id);
+      });
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("02:00");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: openedAgain(),
+  },
+  {
+    board: "CO-taking-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p
+        .getByRole("listitem")
+        .filter({ hasText: "Told #4215" })
+        .getByRole("button", { name: "Take back" })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Stop it now" }).waitFor();
+    },
+    data: takingBack(),
+  },
+  {
     board: "CO-rules",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -2021,6 +1616,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 20m").first().waitFor();
     },
     data: windowFull(false),
+  },
+  {
+    board: "CO-done-again",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Both committed what was left and are done again." }).waitFor();
+      await p.clock.fastForward("19:00");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "6");
+      });
+      await p.getByText("4 sessions · 2 working · 2 done").first().waitFor();
+      await p.clock.fastForward("01:02");
+      await p.getByText("Working · 20m").first().waitFor();
+    },
+    data: doneAgain(),
   },
   {
     board: "CO-limit-raised",
@@ -2062,6 +1672,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-uncommitted",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: "Push the 2 ready" }).waitFor();
+    },
+    data: twoUncommitted(),
   },
   {
     board: "CO-landed",
@@ -2435,7 +2055,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).click();
       await p.getByRole("button", { name: "5 dependency updates" }).click();
-      await p.getByRole("button", { name: /^Review 4 together/ }).waitFor();
+      await p
+        .locator(".kd-list")
+        .getByRole("button", { name: /^Review 4 together/ })
+        .waitFor();
     },
     data: listData,
   },
@@ -2464,6 +2087,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-SessionSplit",
     keys: ["Meta+4"],
     open: async (p) => {
+      await p.getByRole("tab", { name: /^Files/ }).click();
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: {
@@ -2538,90 +2162,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       iterations: boardPushes,
       pullDiffs,
-      pushRead: {
-        summary:
-          "Answers one of the two open threads: the webhook now logs the event id. The retry base is configurable, but config/payments.ts keeps 60 seconds, so Jonas's backoff thread still stands.",
-        threads: [
-          {
-            thread: 3,
-            answered: "no",
-            note: "Anna made the base configurable, but config/payments.ts still sets retryBaseMs: 60_000, so the backoff is still 1, 2, 4 minutes.",
-            reply: "The base is configurable now, but config/payments.ts still sets 60s. Could the default go up?",
-          },
-        ],
-      },
-      threads: [
-        {
-          id: 3,
-          status: "active",
-          path: "src/payments/PaymentRetryWorker.ts",
-          line: 42,
-          removed: false,
-          iteration: null,
-          comments: [
-            {
-              id: 1,
-              author: "Jonas B.",
-              text: 'Backoff of 1, 2, 4 minutes feels short for "issuer unavailable".',
-              published: new Date(now - 40 * 60_000).toISOString(),
-            },
-            {
-              id: 2,
-              author: "Anna L.",
-              text: "Agreed, will make it configurable.",
-              published: new Date(now - 20 * 60_000).toISOString(),
-            },
-          ],
-        },
-        {
-          id: 4,
-          status: "active",
-          path: "src/payments/PaymentRetryWorker.ts",
-          line: 41,
-          removed: false,
-          iteration: null,
-          comments: [
-            {
-              id: 1,
-              author: "Mira K.",
-              text: "Does this run twice if the worker restarts mid-retry?",
-              published: new Date(now - HOUR).toISOString(),
-            },
-          ],
-        },
-        {
-          id: 5,
-          status: "fixed",
-          path: "src/webhooks/stripe.ts",
-          line: 41,
-          removed: false,
-          iteration: null,
-          comments: [
-            {
-              id: 1,
-              author: "Jonas B.",
-              text: "Log the event id so we can trace replays.",
-              published: new Date(now - 2 * HOUR).toISOString(),
-            },
-          ],
-        },
-        {
-          id: 6,
-          status: "fixed",
-          path: null,
-          line: null,
-          removed: false,
-          iteration: null,
-          comments: [
-            {
-              id: 1,
-              author: "Mira K.",
-              text: "Link the work item in the description.",
-              published: new Date(now - 3 * HOUR).toISOString(),
-            },
-          ],
-        },
-      ],
+      pushRead: boardPushRead,
+      threads: boardThreads,
     },
   },
   {
@@ -2646,18 +2188,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       },
       diffs: [],
       pullDiffs,
-      pushRead: {
-        summary:
-          "Answers one of the two open threads: the webhook now logs the event id. The retry base is configurable, but config/payments.ts keeps 60 seconds, so Jonas's backoff thread still stands.",
-        threads: [
-          {
-            thread: 3,
-            answered: "no",
-            note: "Anna made the base configurable, but config/payments.ts still sets retryBaseMs: 60_000, so the backoff is still 1, 2, 4 minutes.",
-            reply: "The base is configurable now, but config/payments.ts still sets 60s. Could the default go up?",
-          },
-        ],
-      },
+      pushRead: boardPushRead,
       iterations: boardPushes,
     },
   },
@@ -2667,7 +2198,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
-      for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();
     },
     data: {
@@ -2705,12 +2235,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "I-History",
     keys: ["Meta+y"],
     open: async (p) => {
-      await p.getByText("Plans", { exact: true }).click();
+      await p.getByText(/^Plans/).click();
       // The board previews the handoff from phase 2 to 3.
-      const handoff = p.getByRole("button", { name: /Handoff 2 → 3/ });
-      await handoff.hover();
-      // A row takes the pick once the pointer moves on it, not when it is drawn under it, so one move isn't enough.
-      await handoff.hover({ position: { x: 20, y: 10 } });
+      await p.getByRole("button", { name: /Handoff 2 → 3/ }).click();
       await p.getByText("Next: phase 3").waitFor();
     },
     data: {
@@ -2837,49 +2364,31 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Work through comments" }).click();
       await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      // The cards and the reviewers stand out on the page (#1730's D10).
+      const ground = (of: string) =>
+        p
+          .locator(of)
+          .first()
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
+      expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [yourPull],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      own: {
-        id: "own",
-        cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
-        state: "running",
-        startedAt: now,
-        own: yourPull,
-      },
-      threads: yourThreads,
-      suggestions: [
-        {
-          thread: 1,
-          step: "fix",
-          why: "Claude can pin Amount and let Retry shrink; 2 tests already show it.",
-          reply: "",
-        },
-        {
-          thread: 2,
-          step: "answer",
-          why: "Support needs the column.",
-          reply: "Support needs it, that is the point of #9020. Fine to hide for finance.",
-        },
-        {
-          thread: 3,
-          step: "push back",
-          why: "status matches the API field.",
-          reply: "status matches the API field; renaming means a migration. Keep?",
-        },
-        { thread: 4, step: "one-line", why: "One-line fix; Claude can do it now.", reply: "" },
-      ],
+    data: authorData,
+  },
+  {
+    board: "F-Author-files",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Files/ }).click();
+      await p
+        .getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" })
+        .locator(".kd-code")
+        .first()
+        .waitFor();
+      await p.mouse.move(0, 0);
     },
+    data: { ...authorData, pullDiffs },
   },
   {
     board: "F-Empty-Start",
@@ -2972,7 +2481,7 @@ describe.each([
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
       // The strip over a coordinator is loaded with the first one, and is empty until then.
-      if (board.startsWith("CO-")) await page.locator(".kd-plan-strip:empty").waitFor({ state: "detached" });
+      if (board.startsWith("CO-")) await page.locator("div.kd-plan-strip:empty").waitFor({ state: "detached" });
       // Each pane scrolls on its own: the page itself never scrolls past the window's bottom edge.
       const scrolled = await page.evaluate(() => {
         const root = document.documentElement;
@@ -3248,11 +2757,56 @@ describe("the Overview on an ultrawide screen", () => {
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
-        .locator(".kd-tour")
+        .locator(".kd-tour-part")
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
       expect(boxes).toHaveLength(6);
       expect(new Set(boxes).size).toBe(3);
       await page.screenshot({ path: resolve(out, "build", `PRD-Overview-ultrawide-${colorScheme}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
+describe("the Overview's structure", () => {
+  it.each([
+    { width: 1440, beside: true, tabRows: 1 },
+    { width: 900, beside: false, tabRows: 2 },
+  ])(
+    "shows a long title whole, and each part's name where there is room, at $width",
+    async ({ width, beside, tabRows }) => {
+      const overview = BOARDS.find((b) => b.board === "PRD-Overview");
+      if (overview?.data.inbox?.state !== "synced") throw new Error("No PRD-Overview board to take the data from");
+      const title =
+        "Checkout: retry failed card payments when the bank says no for a reason that passes, and tell the customer what happens next";
+      const [first, ...rest] = overview.data.inbox.pulls;
+      if (!first) throw new Error("The PRD-Overview board has no pull request");
+      const inbox = { ...overview.data.inbox, pulls: [{ ...first, title }, ...rest] };
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await page.addInitScript(installBridge, { ...overview.data, inbox });
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Control+Shift+p");
+      await overview.open(page);
+      const heading = page.locator(".kd-overview-title h2");
+      expect(await heading.textContent()).toBe(title);
+      expect(await heading.evaluate((h) => h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight)).toBe(
+        true,
+      );
+      const parts = await page.locator(".kd-overview-part").evaluateAll((all) =>
+        all.map((part) => {
+          const [name, held] = [...part.children].map((c) => c.getBoundingClientRect());
+          return name !== undefined && held !== undefined && held.left >= name.right;
+        }),
+      );
+      expect(parts).toEqual(Array(9).fill(beside));
+      // The way back and the tabs share a row until there is no room for both.
+      const tops = await page
+        .locator(".kd-pull-head")
+        .evaluate((head) => ["button", "[role=tab]"].map((s) => head.querySelector(s)?.getBoundingClientRect()));
+      const [back, tab] = tops;
+      if (!back || !tab) throw new Error("No way back or tabs in the head");
+      expect(tab.top >= back.bottom ? 2 : 1).toBe(tabRows);
       await page.close();
     },
     60_000,

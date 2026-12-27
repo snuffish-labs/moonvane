@@ -1,9 +1,9 @@
 import type { Page } from "playwright-core";
 
 /** What holds a short label of ours. A surface's own tabs are Claude's words, at any length, so those may wrap. */
-const LABELLED = '[role="tab"]:not(.kd-surf-tab), .kd-segment, .kd-button, .kd-review-scope, .kd-kbd';
+const LABELLED = '[role="tab"]:not(.kd-surf-tab), .kd-segment, .kd-tab, .kd-button, .kd-review-scope, .kd-kbd';
 /** What a label must fit in: a button's height is fixed, and tabs that don't fit go to the strip's next row. */
-const HOLDERS = '.kd-button, [role="tablist"], .kd-segmented';
+const HOLDERS = '.kd-button, [role="tablist"], .kd-segmented, .kd-tab-strip';
 
 /** The shown tabs, buttons and key chips with a label that takes a second line. */
 const wrapped = (page: Page) =>

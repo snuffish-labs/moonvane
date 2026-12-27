@@ -4,7 +4,7 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const CLI_USAGE = [
-  "Usage: moonvane [folder] [-- <vc args...>]",
+  "Usage: moonvane [folder] [-- <session args...>]",
   "",
   "Opens MoonVane and starts a session in folder (for example: moonvane .).",
   "With no folder, opens or focuses MoonVane.",
@@ -83,7 +83,7 @@ function scanOwnArgs(own: readonly string[]): { rawDir: string | null; flags: st
 }
 
 /**
- * Parses `moonvane [folder] [-- <vc args...>]` against `cwd`, validating that any folder exists and is a directory,
+ * Parses `moonvane [folder] [-- <session args...>]` against `cwd`, validating that any folder exists and is a directory,
  * and returning its canonical real path alongside forwarded arguments.
  */
 export function parseCliArgs(argv: readonly string[], cwd: string): ParsedCliArgs {

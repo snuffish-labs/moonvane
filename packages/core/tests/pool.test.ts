@@ -284,7 +284,7 @@ describe("@moonvane/core/pool attachPoolPort", () => {
     expect(aborted).toBe(true);
     expect(sessionPort.closed).toBe(true);
     expect(parent.sent).toEqual([
-      { type: "log", id: "1", stream: "stderr", text: "vc: session timed out while stopping\n" },
+      { type: "log", id: "1", stream: "stderr", text: "moonvane: session timed out while stopping\n" },
       { type: "exit", id: "1", code: 1 },
     ]);
   });
@@ -311,7 +311,7 @@ describe("@moonvane/core/pool attachPoolPort", () => {
 
     parent.send({ type: "spawn", id: "missing", cwd: "/none", args: [], trusted: "{}" });
     expect(parent.sent).toEqual([
-      { type: "log", id: "missing", stream: "stderr", text: "vc: spawn missing session port\n" },
+      { type: "log", id: "missing", stream: "stderr", text: "moonvane: spawn missing session port\n" },
       { type: "exit", id: "missing", code: 1 },
     ]);
 
@@ -457,12 +457,12 @@ describe("@moonvane/core/pool runPool", () => {
   it("exits 1 when parentPort or required env auth variables are missing", () => {
     const missingEnv = makeFakeProcess({}, makeParentPort().port);
     runPool({ runSession: async () => {}, proc: missingEnv.proc });
-    expect(missingEnv.stderrLines).toEqual(["vc: the session pool runs only inside MoonVane.\n"]);
+    expect(missingEnv.stderrLines).toEqual(["moonvane: the session pool runs only inside MoonVane.\n"]);
     expect(missingEnv.exits).toEqual([1]);
 
     const missingPort = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" });
     runPool({ runSession: async () => {}, proc: missingPort.proc });
-    expect(missingPort.stderrLines).toEqual(["vc: the session pool runs only inside MoonVane.\n"]);
+    expect(missingPort.stderrLines).toEqual(["moonvane: the session pool runs only inside MoonVane.\n"]);
     expect(missingPort.exits).toEqual([1]);
   });
 

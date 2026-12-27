@@ -65,6 +65,7 @@ for the full life cycle of a change.
 | --- | --- |
 | A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* list); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
 | What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
+| What a user can do in MoonVane: a new feature, or a new way to one | Its row in the Tour's list (`src/renderer/tour/features/`), with a demonstration or a sentence that says why it has none, and what counts as using it (`src/renderer/tour/uses.ts`), all in the pull request that builds it: [*The list of features*](docs/development.md#the-list-of-features) |
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/shortcuts/shortcut-groups.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
@@ -88,13 +89,17 @@ layers and abstractions this app doesn't need.
   just because it is long, and don't add pass-through layers.
 - **One job per process.** Main owns windows, child processes and the OS; the preload exposes a typed, minimal
   bridge; the renderer only renders and sends intents. IPC messages are typed in one shared module.
-- **Parse at the edges.** Anything from outside the process (IPC, vc's socket, settings and Claude Code files, Azure
-  DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive checks deep
-  in the code.
+- **Views stay apart.** `surface`, `devops` and `pulls` in `src/renderer` never import each other. What two of them need
+  goes in a shared folder (`parts`, `code`, `list`, `find`), which imports no view
+  ([decision 1873](docs/decisions/1873-views-stay-behind-boundaries.md)).
+- **Parse at the edges.** Anything from outside the process (IPC, a session host's messages, settings and Claude Code
+  files, Azure DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive
+  checks deep in the code.
 - **Domain words.** Name things with the words in `docs/design/README.md`: session, Needs you, question card,
   approval, screen, status ring, draft. One thing, one name, in code, UI text and tests.
 - **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
-  (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
+  (a socket, a child process, Electron), and prefer `@moonvane/core`'s real `SessionHub` where
+  the tests can reach it.
 
 ## Design decisions are the user's
 

@@ -60,7 +60,29 @@ function Pane({
       style={placed(pane)}
     >
       <div className="kd-workspace-tabs">
-        <div className="kd-workspace-tablist" role="tablist" aria-label="Sessions in this pane">
+        <div
+          className="kd-workspace-tablist"
+          role="tablist"
+          aria-label="Sessions in this pane"
+          onKeyDown={(e) => {
+            const { tabs } = pane;
+            const at = tabs.findIndex((t) => t.id === pane.active.id);
+            if (at === -1 || tabs.length === 0) return;
+            const moves: Record<string, number> = {
+              ArrowRight: (at + 1) % tabs.length,
+              ArrowLeft: (at - 1 + tabs.length) % tabs.length,
+              Home: 0,
+              End: tabs.length - 1,
+            };
+            const to = moves[e.key];
+            const next = to === undefined ? undefined : tabs[to];
+            if (to === undefined || !next) return;
+            e.preventDefault();
+            onSelect(next.id);
+            const buttons = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
+            buttons[to]?.focus();
+          }}
+        >
           {pane.tabs.map((t) => (
             <RowMenu
               key={t.id}
@@ -74,6 +96,7 @@ function Pane({
               role="tab"
               className="kd-workspace-tab"
               aria-selected={t.id === pane.active.id}
+              tabIndex={t.id === pane.active.id ? 0 : -1}
               onClick={() => onSelect(t.id)}
               {...drag.source(t.id)}
             >

@@ -191,6 +191,9 @@ describe("the Plan pane", () => {
     // This session's own phase, once it wrote its handoff.
     rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000 }] }));
     expect(rows()[1]?.textContent).toBe("2Payment serviceHanded off · 197k tokensHandoff 2 → 3");
+    // A mid-phase handoff on the phase the session is still working on stays Under way (PL15).
+    rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000, midPhase: true }] }));
+    expect(rows()[1]?.textContent).toBe("2Payment serviceUnder way · 197k tokensMid-phase handoff");
   });
 
   it("hides from its header", () => {
@@ -255,5 +258,34 @@ describe("a phase's menu", () => {
     );
     rightClick(rows()[2]?.firstElementChild as Element);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("wraps its header and body in Findable both beside the chat and when maximized", () => {
+    const { rerender } = render(
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
+        plan={handedOff}
+        tokens={null}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
+    expect(document.querySelector(".kd-plan-pane > .kd-findable > .kd-plan-pane-body")).not.toBeNull();
+    rerender(
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={true}
+        onMaximize={vi.fn()}
+        plan={handedOff}
+        tokens={null}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
+    expect(document.querySelector(".kd-plan-pane[data-maximized] > .kd-findable > .kd-plan-pane-body")).not.toBeNull();
   });
 });

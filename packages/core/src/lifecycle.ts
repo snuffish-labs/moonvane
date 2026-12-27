@@ -119,7 +119,7 @@ export function installStopHandlers(proc: StopProcess, stop: (reason: string) =>
   proc.once("SIGTERM", () => run("SIGTERM"));
   // The void'd promises are fire-and-forget UI actions: log and keep running, do not stop the session.
   proc.on("unhandledRejection", (reason: unknown) => {
-    writeStderr(`vc: unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
+    writeStderr(`moonvane: unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
   });
   // `on` rather than `once`: isolating a session-scoped crash must leave this handler active for later errors.
   proc.on("uncaughtException", (e: unknown) => {

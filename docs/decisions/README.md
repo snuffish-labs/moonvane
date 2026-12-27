@@ -13,7 +13,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
 | [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
 | [0006. Klådler's own profile folder on Linux](0006-linux-profile-folder.md) | Accepted | 2026-12-15 |
-| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; its timing for the app-area contract superseded by 0027, per-session process clause superseded by 0030 | 2026-12-15 |
+| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; its timing for the app-area contract superseded by 0027, per-session process clause superseded by 0030, point 1 for view code superseded by 1873 | 2026-12-15 |
 | [0008. Klådler serves vc's page, and how the Live pane trusts it](0008-page-from-kladler.md) | Accepted | 2026-12-15 |
 | [0009. The review diff compares git trees, snapshotted with a spare index](0009-diff-snapshots.md) | Accepted | 2026-12-16 |
 | [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Replaced by 0024 | 2026-12-16 |
@@ -28,7 +28,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0019. History leaves out the sessions other tools run for themselves](0019-tool-sessions-left-out.md) | Accepted | 2026-12-16 |
 | [0020. Screens get no web permissions and open links only on a press](0020-screens-get-no-web-permissions.md) | Accepted | 2026-12-16 |
 | [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted | 2026-12-16 |
-| [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted | 2026-12-16 |
+| [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted; extended by 1997, which replaces its point 3 | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
 | [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
 | [0025. Files open in Antigravity through its link, only inside a folder Klådler knows](0025-open-files-in-antigravity.md) | Accepted | 2026-12-17 |
@@ -62,7 +62,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0053. The Overview explains a pull request in steps, not with a picture](0053-walkthrough-instead-of-a-picture.md) | Accepted | 2026-12-22 |
 | [0054. Your own pull request is one session](0054-your-own-pull-request-is-one-session.md) | Accepted | 2026-12-22 |
 | [0055. Back to CLI archives the session here](0055-back-to-cli-archives-the-session.md) | Accepted | 2026-12-22 |
-| [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted | 2026-12-22 |
+| [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted; its long-term direction for view code superseded by 1873 | 2026-12-22 |
 | [0057. Surfaces are drawn as tiles](0057-surfaces-in-tiles.md) | Accepted | 2026-12-22 |
 | [0058. One screen starts a session](0058-one-new-session-screen.md) | Accepted | 2026-12-22 |
 | [0060. Pull requests are ordered by what's next](0060-pull-requests-by-whats-next.md) | Accepted | 2026-12-22 |
@@ -114,6 +114,25 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1666. The main window changes the settings, and only its own page can](1666-the-main-window-changes-the-settings.md) | Accepted | 2026-12-24 |
 | [1710. The picked pull request stands beside the list](1710-the-picked-pull-request-stands-beside-the-list.md) | Accepted | 2026-12-25 |
 | [1709. One click reads an item beside its list, a double-click opens it](1709-one-click-reads-an-item-a-double-click-opens-it.md) | Accepted | 2026-12-25 |
+| [1747. A new mode and model pick counts for a coordinator that exists](1747-a-new-pick-counts-for-a-coordinator-that-exists.md) | Accepted | 2026-12-25 |
+| [1750. The Tour plays the app itself in a sealed frame](1750-the-tour-plays-the-app-in-a-sealed-frame.md) | Accepted | 2026-12-25 |
+| [1792. The workspaces get the sidebar's room, and what you open now and then is in a menu](1792-the-workspaces-get-the-sidebar.md) | Accepted | 2026-12-26 |
+| [1791. A coordinator gets how its sessions stand with every message](1791-a-coordinator-gets-how-its-sessions-stand.md) | Accepted | 2026-12-26 |
+| [1813. A pointer plays each demonstration](1813-a-pointer-plays-each-demonstration.md) | Accepted | 2026-12-26 |
+| [1815. A pull request's Overview is laid out as a work item's page](1815-the-overview-is-laid-out-as-a-work-items-page.md) | Accepted | 2026-12-26 |
+| [1804. Take back asks what happens to a turn that is running](1804-take-back-asks-about-a-running-turn.md) | Accepted | 2026-12-26 |
+| [1814. A finished session is done again by itself, and your word opens one you marked done](1814-a-session-is-done-again-and-your-word-opens-one.md) | Accepted | 2026-12-26 |
+| [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
+| [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
+| [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
+| [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
+| [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
+| [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
+| [2009. Quitting asks while sessions are busy, and can wait for them](2009-quitting-asks-and-can-wait.md) | Accepted | 2026-12-26 |
+| [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
+| [1983. Off stops every drawing with code](1983-off-stops-every-drawing-with-code.md) | Accepted | 2026-12-26 |
+| [1984. A drawing with code makes no sound, and says where it tried to go](1984-a-drawing-makes-no-sound-and-stays.md) | Accepted | 2026-12-26 |
+| [2015. Who edited a file and who switched the branch is read from the transcripts](2015-whose-work-is-read-from-the-transcripts.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

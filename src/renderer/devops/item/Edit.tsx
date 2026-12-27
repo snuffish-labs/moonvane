@@ -5,10 +5,11 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef }
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useKeys } from "../../bound-keys.js";
 import { isMac, modKey } from "../../keys.js";
+import { sendKey } from "../../parts/SendFrame.js";
 import { fromEdit, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
-import { sendKey } from "./SendFrame.js";
 import "./edit.css";
 
 export type Part = Edit["what"];
@@ -59,6 +60,7 @@ export const typedOf = (what: Part, item: WorkItemDetails) => (what === "title" 
 /** Starts an edit, in Azure DevOps for a text with something in it that would be lost here. */
 export function EditButton({ what, keyed, edits }: { what: Part; keyed: boolean; edits: Edits }) {
   const { now: item, onEditing, at } = edits;
+  const chip = useKeys()("devops.edit");
   const typed = typedOf(what, item);
   const ref = (el: HTMLElement | null) => {
     if (keyed) at.current = el;
@@ -74,14 +76,14 @@ export function EditButton({ what, keyed, edits }: { what: Part; keyed: boolean;
         rel="noreferrer noopener"
         title={`The ${CALLED[what]} has something in it that can't be edited here, such as a table or a picture`}
       >
-        Edit in Azure DevOps ↗{keyed && <Kbd keys="I" />}
+        Edit in Azure DevOps ↗{keyed && <Kbd keys={chip} />}
       </a>
     );
   return (
     <Button
       ref={ref}
       variant="quiet"
-      {...(keyed && { kbd: "I" })}
+      {...(keyed && { kbd: chip })}
       onClick={() => onEditing(() => ({ what, item, typed }))}
     >
       {what === "title" || item[what] ? "Edit" : "Write"} <span className="kd-sr-only">the {CALLED[what]}</span>
@@ -175,6 +177,7 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
     else if (sendKey(e) && !e.repeat) save();
     else return;
     e.preventDefault();
+    e.stopPropagation();
   };
   const shared = {
     ref: field,
@@ -182,10 +185,10 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
     "aria-label": `The ${CALLED[what]} of #${item.id}`,
     value: typed,
     onChange: (e: { target: { value: string } }) => onEditing(() => ({ what, item, typed: e.target.value })),
-    onKeyDown,
   };
   return (
-    <div className="kd-edit">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc and ⌘↵ act from Save and Cancel as well as the field.
+    <div className="kd-edit" onKeyDown={onKeyDown}>
       {what === "title" ? <input type="text" maxLength={255} {...shared} /> : <textarea rows={5} {...shared} />}
       <div className="kd-edit-actions">
         <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!canSave} onClick={save}>

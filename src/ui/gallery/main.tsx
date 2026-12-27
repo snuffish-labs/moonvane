@@ -75,14 +75,13 @@ import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
 import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../shared/settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../shared/workspaces.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
 import { Comment, DraftComment, FoldedDraft } from "../components/Comment.js";
 import { Code, DiffLine, FileRow } from "../components/Diff.js";
-import { Pane } from "../components/Pane.js";
 import { QuestionCard } from "../components/QuestionCard.js";
 import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
@@ -400,7 +399,7 @@ function GalleryHome() {
       defaultModel="Opus 5.5 · high"
       now={HOME_NOW}
       recent={[
-        { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
+        { path: "/Users/snuffish/Projects/moonvane", name: "moonvane", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
         { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000, sessions: 1 },
       ]}
       pickFolder={async () => null}
@@ -506,14 +505,14 @@ function GalleryRename() {
 }
 
 const windowSessions: SessionEntry[] = [
-  { id: "a", name: "kladler", ring: "waiting", status: "Question", age: "2m", path: "~/Projects/kladler" },
+  { id: "a", name: "moonvane", ring: "waiting", status: "Question", age: "2m", path: "~/Projects/moonvane" },
   {
     id: "b",
-    name: "visual-companion",
+    name: "payment-api",
     ring: "working",
     status: "Working",
     age: "now",
-    path: "~/Projects/visual-companion",
+    path: "~/Projects/payment-api",
   },
   { id: "c", name: "dotfiles", ring: "idle", status: "Idle", age: "3h", path: "~/dotfiles" },
   { id: "d", name: "shop", ring: "done", status: "Done", age: "12m", path: "~/Projects/shop" },
@@ -521,7 +520,7 @@ const windowSessions: SessionEntry[] = [
   { id: "f", name: "notes", ring: "idle", status: "Idle", age: "1d", path: "~/notes" },
 ];
 
-/** The sidebar's three kinds of row, made the way main makes them: kladler and visual-companion as a group, shop
+/** The sidebar's three kinds of row, made the way main makes them: moonvane and payment-api as a group, shop
  * beside shop-api over notes as a split, and dotfiles alone. */
 function windowRows() {
   const newId = counter();
@@ -549,7 +548,7 @@ const tokens = (n: number) => ({ input: n, output: n / 4, cacheRead: n * 6, cach
 const usageSample: SessionUsage[] = [
   {
     id: "a",
-    name: "kladler",
+    name: "moonvane",
     usage: {
       ...EMPTY_USAGE,
       costUsd: 3.42,
@@ -561,7 +560,7 @@ const usageSample: SessionUsage[] = [
       ],
     },
   },
-  { id: "b", name: "visual-companion", usage: { ...EMPTY_USAGE, costUsd: 0.87, turns: 3, tokens: tokens(9000) } },
+  { id: "b", name: "payment-api", usage: { ...EMPTY_USAGE, costUsd: 0.87, turns: 3, tokens: tokens(9000) } },
 ];
 
 const threadsSample: PullThread[] = [
@@ -698,6 +697,8 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  openCloud: () => undefined,
+  bringHome: () => undefined,
   pin: () => undefined,
 };
 
@@ -728,8 +729,11 @@ function WindowSample() {
         go={go}
         onPick={show}
         onTheme={() => undefined}
+        onZoom={() => undefined}
         onSettings={() => undefined}
-        vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
+        onTour={() => undefined}
+        tourCrumb=""
+        vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         drag={drag}
@@ -876,7 +880,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           <p className="gallery-text">Card body text on the raised surface.</p>
         </Card>
         <QuestionCard
-          session="kladler"
+          session="moonvane"
           question="Which part of step 1 should come next?"
           options={[
             { label: "Base components (recommended)", description: "Buttons, cards and status marks" },
@@ -886,7 +890,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onSkip={() => undefined}
         />
         <QuestionCard
-          session="kladler"
+          session="moonvane"
           question="Done already"
           options={[]}
           answered="Base components (recommended)"
@@ -966,6 +970,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
+        wrap={false}
         go={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
@@ -981,7 +986,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             card: {
               id: "t",
               kind: "trust",
-              cwd: "~/Projects/kladler",
+              cwd: "~/Projects/moonvane",
               settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
             },
           },
@@ -1033,12 +1038,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             card: { id: "s", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
           },
         ]}
-        said="Your answer goes to kladler in 8 seconds. U undoes it."
+        said="Your answer goes to moonvane in 8 seconds. U undoes it."
         at={needsAt}
         onAt={setNeedsAt}
         answer={() => undefined}
         undo={() => undefined}
-        sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
+        sessionName={(id) => (id === "1" ? "moonvane" : "dotfiles")}
         now={HOME_NOW}
         onHandOff={() => undefined}
         onNewSession={() => undefined}
@@ -1047,22 +1052,22 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
         <SessionRow
-          name="kladler"
+          name="moonvane"
           state="waiting"
           status="Question"
           age="2m"
-          path="~/src/kladler"
+          path="~/src/moonvane"
           workLeft={{ files: 3, commits: 2 }}
           selected
           kbd="⌘1"
           onSelect={() => undefined}
         />
         <SessionRow
-          name="visual-companion"
+          name="payment-api"
           state="working"
           status="Working"
           age="40s"
-          path="~/src/visual-companion"
+          path="~/src/payment-api"
           selected={false}
           kbd="⌘2"
           onSelect={() => undefined}
@@ -1103,11 +1108,11 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         tabIndex={0}
         session={{
           id: "1",
-          name: "kladler",
+          name: "moonvane",
           ring: "waiting",
           status: "Question",
           age: "2m",
-          path: "~/src/kladler",
+          path: "~/src/moonvane",
         }}
         mac
         vimKeys
@@ -1116,17 +1121,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       >
         <p className="gallery-text">Right-click here, or focus it and press ⇧F10.</p>
       </RowMenu>
-      <h2 className="gallery-caps">PANE</h2>
-      <Pane
-        title="Spark spinners"
-        meta="3 steps · 2 topics"
-        contract="v1"
-        actions={<Button variant="quiet">Draw</Button>}
-      >
-        <Card label="SCREEN">
-          <p className="gallery-text">A screen on the stage.</p>
-        </Card>
-      </Pane>
       <h2 className="gallery-caps">REVIEW</h2>
       <div className="gallery-cards">
         <div>
@@ -1200,9 +1194,11 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">REVIEW TAB</h2>
       <div className="gallery-review">
         <ReviewView
+          onChat={() => undefined}
           sessionId="1"
           link="9f2c41d7"
           diff={() => Promise.resolve(changes)}
+          newer={() => Promise.resolve(0)}
           reviewed={() => Promise.resolve()}
           open={() => Promise.resolve()}
           send={() => undefined}
@@ -2465,6 +2461,7 @@ function GalleryNativeSession() {
               watchWaits={() => () => undefined}
               onWriteHandoff={() => undefined}
               onReviewPlan={() => undefined}
+              onAsked={() => undefined}
               onItsOwn={false}
               onStop={() => undefined}
               onOpenFile={() => undefined}
@@ -2480,6 +2477,8 @@ function GalleryNativeSession() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The gallery page has no #root");
+// The gallery has no preload to give it its keys.
+window.moonvaneKeys = DEFAULT_KEYS;
 createRoot(root).render(
   <StrictMode>
     <main className="gallery">

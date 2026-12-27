@@ -3,18 +3,23 @@ import { EventEmitter } from "node:events";
 import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
 import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
+import { questionText } from "../../../src/renderer/review/question.js";
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
-import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import type { ChatSlot, ChatSlotProps, StartingSlot } from "../../../src/renderer/session/types.js";
+import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { Starting } from "../../../src/renderer/window/Starting.js";
 import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
+import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
 const empty = {
@@ -42,6 +47,7 @@ const chat: ChatSlot = (props) => (
     watchWaits={watchWaits}
     onWriteHandoff={() => undefined}
     onReviewPlan={() => undefined}
+    onAsked={() => undefined}
     onItsOwn={false}
     onStop={() => undefined}
   />
@@ -102,11 +108,11 @@ async function mount(
   });
 
   const draw = (visible: boolean) => (
-    <div data-session="s1">
+    <main tabIndex={-1} data-session="s1">
       <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }} />
-    </div>
+    </main>
   );
-  const { rerender } = render(draw(true));
+  const { rerender } = renderInApp(draw(true), { onDrawingEnded: () => () => undefined });
   // What the hub says on connecting comes a moment later.
   await act(async () => undefined);
   return { hub, agent, sent, show: (visible: boolean) => rerender(draw(visible)) };
@@ -177,6 +183,15 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("Use UTC");
   });
 
+  it("leaves a question about lines out of ↑, whose words alone would lose them", async () => {
+    const { hub } = await mount();
+    send("Use UTC");
+    send(questionText("!rounded, why negate it?", { path: "vat.ts", line: 25, removed: false }, ["const out = 1;"]));
+    act(() => hub.setBusy(false));
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Use UTC");
+  });
+
   it("asks main to start a proposal, never the session, and says when nothing started", async () => {
     const answer = vi.fn(async (_id: string, _answer: unknown) => true);
     vi.stubGlobal("moonvane", { needsYou: { answer } });
@@ -204,11 +219,12 @@ describe("a session view's message box", () => {
     act(() => hub.propose({ type: "proposed", ask: 1, card: PROPOSAL }));
     await screen.findByRole("region", { name: "Start 1 session?" });
     await act(async () => send("Make it two"));
-    expect(sent).toEqual([{ type: "interrupt" }]);
+    const nonQueued = () => sent.filter((m) => (m as { type?: string }).type !== "queued");
+    expect(nonQueued()).toEqual([{ type: "interrupt" }]);
     expect(agent.interrupt).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Start 1 session?" })).toBeNull();
     act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
-    expect(sent.at(-1)).toEqual({ type: "send", text: "Make it two" });
+    expect(nonQueued().at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
   it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {
@@ -572,6 +588,102 @@ describe("a session view's stage", () => {
     expect(stage()).toBeNull();
   };
 
+  const drawing = (id: string) => screen.queryByTitle<HTMLIFrameElement>(`Drawing ${id}`);
+  const draw = (hub: SessionHub, id: string, slot = "stage") =>
+    open(hub, id, false, slot, `sandbox label="Drawing ${id}" "<p>${id}</p>"`);
+
+  it("keeps a drawing with code in the page, unseen, while the stage is hidden", async () => {
+    const { hub } = await mount();
+    draw(hub, "a");
+    const frame = drawing("a");
+    expect(frame).not.toBeNull();
+    hide();
+    expect(document.querySelector(".kd-session-stage-pane, .kd-session-splitter")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Show stage/ }));
+    expect(stage()).not.toBeNull();
+    // The very same frame: a new one, or one that was moved, starts over.
+    expect(drawing("a")).toBe(frame);
+  });
+
+  it("gives the keyboard back from a stage or a surface that stays in the page unseen", async () => {
+    const { hub } = await mount();
+    const main = document.querySelector("main");
+    const body = 'sandbox label="Drawing a" "<p>a</p>"\ninput name="why" label="Why"';
+    open(hub, "a", false, "stage", body);
+    act(() => screen.getByRole("textbox", { name: "Why" }).focus());
+    open(hub, "words", false);
+    expect(document.activeElement).toBe(main);
+    act(() => screen.getByRole("button", { name: /^Hide stage/ }).focus());
+    hide();
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("doesn't say that find leaves out a drawing or tabs that aren't in sight", async () => {
+    withHighlights();
+    const { hub } = await mount();
+    const unread = () => screen.queryByText(/aren't searched/)?.textContent;
+    draw(hub, "a");
+    open(hub, "words", false);
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    const find = screen.getByRole("textbox", { name: "Find" });
+    await act(async () => fireEvent.change(find, { target: { value: "pallet" } }));
+    expect(unread()).toBe("Tabs that aren't open aren't searched.");
+    hide();
+    await act(async () => fireEvent.change(find, { target: { value: "crate" } }));
+    expect(unread()).toBeUndefined();
+  });
+
+  it("keeps the last four surfaces with a drawing with code that were shown, and no other surface", async () => {
+    const { hub } = await mount();
+    draw(hub, "a");
+    const first = drawing("a");
+    open(hub, "words", false);
+    expect(drawing("a")).toBe(first);
+    expect(first?.closest("[hidden]")).not.toBeNull();
+    draw(hub, "b");
+    expect(screen.queryByText("Body")).toBeNull();
+    draw(hub, "c");
+    fireEvent.click(screen.getByRole("tab", { name: /^a/ }));
+    expect(drawing("a")).toBe(first);
+    expect(first?.closest("[hidden]")).toBeNull();
+    draw(hub, "d");
+    expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
+    // One without a drawing doesn't take the place of one.
+    open(hub, "more", false);
+    expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
+    draw(hub, "e");
+    // b was shown longest ago.
+    expect(["a", "b", "c", "d", "e"].filter((id) => drawing(id))).toEqual(["a", "c", "d", "e"]);
+    expect(drawing("a")).toBe(first);
+  });
+
+  it("keeps a drawing in the dock while another pinned surface shows there", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    draw(hub, "a", "pane");
+    const frame = drawing("a");
+    expect(frame).not.toBeNull();
+    open(hub, "words", false, "pane", 'text "In the dock"');
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Pinned surface" })).getByRole("tab", { name: /^words/ }),
+    );
+    expect(screen.getByText("In the dock").closest("[hidden]")).toBeNull();
+    expect(frame?.closest("[hidden]")).not.toBeNull();
+    expect(drawing("a")).toBe(frame);
+  });
+
+  it("answers no surface that isn't seen from the palette", async () => {
+    const { hub, sent } = await mount();
+    const pick = 'sandbox label="Drawing a" "<p>a</p>"\ndecision "way" { option "x" recommended=true { text "X" } }';
+    open(hub, "a", true, "stage", pick);
+    hide();
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "s1"));
+    expect(sent).toEqual([]);
+    act(() => dispatchSurfaceCommand({ kind: "show-stage" }, "s1"));
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "s1"));
+    expect(sent).toHaveLength(1);
+  });
+
   it("leaves the chat more than half of the view, as the boards do", async () => {
     const { hub } = await mount();
     open(hub, "notes", false);
@@ -882,5 +994,49 @@ describe("a session view's stage", () => {
     const message = screen.getByText("Run the tests");
     const inline = screen.getByText("Inline body");
     expect(message.compareDocumentPosition(inline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(NEW_KEYS)("goes to the message box on its changed key alone, %s, which the box shows", async (key) => {
+    bindKeys({ "session.message": key });
+    await mount();
+    expect(box().parentElement?.textContent).toContain(keyText(key, false));
+    pressKey("Mod+L", document.body, { mac: false });
+    expect(document.activeElement).not.toBe(box());
+    pressKey(key, document.body, { mac: false });
+    expect(document.activeElement).toBe(box());
+  });
+
+  it.each(NEW_KEYS)("stops Claude on its changed key alone, %s", async (key) => {
+    bindKeys({ "session.stop": key });
+    const { hub, sent } = await mount();
+    act(() => hub.setBusy(true));
+    const stops = () => sent.filter((s) => (s as { type?: string }).type === "interrupt").length;
+    pressKey("Mod+.", document.body, { mac: false });
+    expect(stops()).toBe(0);
+    pressKey(key, document.body, { mac: false });
+    expect(stops()).toBe(1);
+  });
+
+  it("guards Mod+L and Mod+. against open sheets and wrong platform modifiers", async () => {
+    const { hub, sent } = await mount();
+    const interrupts = () =>
+      sent.filter((s) => typeof s === "object" && s !== null && "type" in s && s.type === "interrupt");
+    act(() => hub.setBusy(true));
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    dialog.remove();
+    expect(document.activeElement).not.toBe(box());
+    expect(interrupts()).toHaveLength(0);
+
+    // jsdom isn't macOS, so Meta+. must not interrupt.
+    fireEvent.keyDown(window, { key: ".", metaKey: true });
+    expect(interrupts()).toHaveLength(0);
+
+    fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    expect(document.activeElement).toBe(box());
+    fireEvent.keyDown(window, { key: ".", ctrlKey: true });
+    expect(interrupts()).toHaveLength(1);
   });
 });

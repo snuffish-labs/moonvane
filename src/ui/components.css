@@ -106,9 +106,9 @@
 .kd-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   height: var(--pill-h);
-  padding: 0 var(--space-2) 0 5px;
+  padding: 0 var(--space-2) 0 var(--space-1);
   border-radius: var(--radius-full);
   font: 600 var(--text-xs) / 1 var(--font-mono);
 }
@@ -334,6 +334,7 @@
 .kd-session-status,
 .kd-session-since,
 .kd-session-clash,
+.kd-session-branch,
 .kd-session-path {
   grid-column: 2 / -1;
   overflow: hidden;
@@ -376,6 +377,10 @@
 .kd-session-status[data-checked="failed"],
 .kd-session-status[data-checked="failed"] > svg {
   color: var(--error);
+}
+/* The branch its folder left, or a rebase under way there. */
+.kd-session-branch {
+  color: var(--waiting);
 }
 /* Would conflict with another session's work: a warning mark, then the words, which wrap. */
 .kd-session-clash {
@@ -458,48 +463,6 @@ button.kd-session-clash:focus-visible {
 .kd-session:hover .kd-session-since > span,
 .kd-session[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);
-}
-
-.kd-pane {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--radius-0);
-  background: var(--surface-raised);
-  color: var(--fg);
-}
-.kd-pane-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: var(--bar-h);
-  padding: 0 var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
-}
-.kd-pane-meta,
-.kd-pane-contract {
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  color: var(--fg-2);
-}
-.kd-pane-title {
-  margin: 0;
-  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
-}
-.kd-pane-actions {
-  display: flex;
-  gap: var(--space-1);
-  margin-left: auto;
-}
-.kd-pane-contract {
-  padding: 0 var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-full);
-}
-.kd-pane-stage {
-  flex: 1;
-  padding: var(--space-4);
-  background-color: var(--surface);
-  background-image: radial-gradient(circle, var(--line-frame) 1px, transparent 1px);
-  background-size: var(--space-4) var(--space-4);
 }
 
 .kd-diff-line {
@@ -857,7 +820,7 @@ button.kd-session-clash:focus-visible {
 }
 
 /* A tab's name never breaks: a strip out of room moves whole tabs to its next row, or cuts a long name with an ellipsis. */
-:where([role="tab"], .kd-segment) {
+:where([role="tab"], .kd-segment, .kd-tab) {
   white-space: nowrap;
 }
 
@@ -877,21 +840,81 @@ button.kd-session-clash:focus-visible {
   flex-grow: 1;
   margin: calc(-1 * var(--rule)) 0 0 calc(-1 * var(--rule));
   padding: var(--space-1) var(--space-2);
+  border: 0;
   border-top: var(--rule) solid var(--line-control);
   border-left: var(--rule) solid var(--line-control);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  background: none;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
   color: var(--fg-2);
   cursor: pointer;
 }
-.kd-segment:has([data-checked]) {
+.kd-segment:is([aria-selected="true"], :has([data-checked])) {
   background: var(--surface-high);
   color: var(--fg);
   font-weight: 600;
 }
-.kd-segment:has(:focus-visible) {
+.kd-segment:is(:focus-visible, :has(:focus-visible)) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* DESIGN.md's underlined tabs: buttons or radios' labels in a view's head, as high as it, so the underline sits on its edge. */
+.kd-tab-strip {
+  display: flex;
+  flex-flow: row wrap;
+  gap: var(--space-1);
+  align-self: stretch;
+}
+.kd-tab {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: calc(var(--rule) * 2) solid transparent;
+  background: none;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+.kd-tab:is([aria-selected="true"], :has([data-checked])) {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+}
+.kd-tab:is(:focus-visible, :has(:focus-visible)) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* DESIGN.md's keys footer: context-aware hints on one line, with `[?] all keys` right-aligned. */
+.kd-keys-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-1) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* Hints that don't fit wrap out of sight whole, and `?` after them lists the rest. */
+.kd-keys-bar-hints {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  min-width: 0;
+  height: calc(1lh + 2 * var(--rule));
+  overflow: hidden;
+  white-space: nowrap;
+}
+.kd-keys-bar-all {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.kd-keys-bar span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* DESIGN.md's dialog: --dialog wide, a bar with its title and Close, and a body that scrolls. */
@@ -973,6 +996,7 @@ button.kd-session-clash:focus-visible {
 }
 .kd-sheet-actions {
   display: flex;
+  gap: var(--space-2);
   justify-content: flex-end;
   padding: 0 var(--space-3) var(--space-3);
 }
@@ -1276,4 +1300,67 @@ button.kd-session-clash:focus-visible {
   margin: 0;
   color: var(--fg-2);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+
+/* What an edit that waits for approval would do to its file (DESIGN.md "Cards"). */
+.kd-change {
+  /* Whole, however long: in a column that scrolls, as a phone's page, it would shrink instead. */
+  flex: none;
+  margin: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  overflow: hidden;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  font-variant-ligatures: none;
+}
+.kd-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-half) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font-weight: 600;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.kd-change-line {
+  display: grid;
+  grid-template-columns: 4ch 2ch minmax(0, 1fr);
+  padding: 0 var(--space-2);
+}
+.kd-change-line[data-kind="del"] {
+  background: var(--removed-surface);
+}
+.kd-change-line[data-kind="add"] {
+  background: var(--added-surface);
+}
+.kd-change-line[data-kind="gap"] {
+  height: var(--space-2);
+  border-block: var(--rule) solid var(--line);
+}
+.kd-change-n {
+  color: var(--fg-2);
+  user-select: none;
+}
+[data-kind="del"] > .kd-change-sign {
+  color: var(--error);
+}
+[data-kind="add"] > .kd-change-sign {
+  color: var(--done);
+}
+.kd-change-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-change-more {
+  padding: var(--space-half) 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-change-none {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--fg-2);
 }

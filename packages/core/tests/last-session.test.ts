@@ -87,7 +87,7 @@ describe("last-session", () => {
       note: null,
     });
     expect(() => continueTarget(last(), "/work/other", false)).toThrow(/not here/);
-    expect(() => continueTarget(null, "/work/repo", false)).toThrow(/no earlier vc session/);
+    expect(() => continueTarget(null, "/work/repo", false)).toThrow(/no earlier MoonVane session/);
     expect(continueTarget(last({ handedOver: true }), "/work/repo", false)).toMatchObject({
       fork: true,
       trusted: false,

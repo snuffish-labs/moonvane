@@ -73,6 +73,8 @@ export type AgentConfig = {
   canUseTool: CanUseTool;
   /** AG-UI thread id of the app session. */
   threadId: string;
+  /** Tool specs to explicitly disallow in this session (e.g. opt-in blocking of user's own MCP servers). */
+  disallowedTools?: string[];
   /** The feature the session runs with (vc); null for a plain Claude Code session. */
   feature: Feature | null;
 };
@@ -190,7 +192,7 @@ function readOnlyOptionsFor(cfg: AgentConfig): Options {
 
 /** A coordinator's options: none of Claude Code's tools or settings, and no `canUseTool`, so a call is allowed or refused. */
 function coordinatorOptionsFor(cfg: AgentConfig): Options {
-  const { mcpServers = {}, prompt = "" } = cfg.feature ?? {};
+  const { mcpServers = {}, prompt = "", hooks } = cfg.feature ?? {};
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: withoutMemory(cfg.env),
@@ -201,6 +203,7 @@ function coordinatorOptionsFor(cfg: AgentConfig): Options {
     ...READ_ONLY_OPTIONS,
     tools: [],
     mcpServers,
+    ...(hooks ? { hooks } : {}),
     // Every tool of its own servers.
     allowedTools: Object.keys(mcpServers).map((server) => `mcp__${server}`),
   };
@@ -224,6 +227,7 @@ export function buildOptions(cfg: AgentConfig): Options {
     systemPrompt: { type: "preset", preset: "claude_code" },
     ...startOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
+    ...(cfg.disallowedTools?.length ? { disallowedTools: cfg.disallowedTools } : {}),
     ...featureOptions(cfg.feature),
   };
 }
@@ -328,33 +332,60 @@ export class Agent {
     }
   }
 
-  /** Asks the CLI how full the context window is; the cheap summary, no token-count calls. */
+  private contextRefreshing = false;
+  private contextAgain = false;
+  private lastAssistantId: string | null = null;
+
+  /** Asks the CLI how full the context window is; the cheap summary, no token-count calls. Coalesces overlapping calls. */
   private async refreshContext(): Promise<void> {
     if (!this.q || this.closed || !this.events.onUsage) return;
+    if (this.contextRefreshing) {
+      this.contextAgain = true;
+      return;
+    }
+    this.contextRefreshing = true;
     try {
-      const c = await this.q.getContextUsage({ detail: "summary" });
-      this.events.onUsage({
-        fields: {
-          model: c.model || null,
-          context: {
-            tokens: c.totalTokens,
-            max: c.rawMaxTokens,
-            percent: c.percentage,
-            autoCompact: c.isAutoCompactEnabled ? (c.autoCompactThreshold ?? null) : null,
+      do {
+        this.contextAgain = false;
+        const c = await this.q.getContextUsage({ detail: "summary" });
+        if (this.closed) return;
+        this.events.onUsage({
+          fields: {
+            model: c.model || null,
+            context: {
+              tokens: c.totalTokens,
+              max: c.rawMaxTokens,
+              percent: c.percentage,
+              autoCompact: c.isAutoCompactEnabled ? (c.autoCompactThreshold ?? null) : null,
+            },
           },
-        },
-      });
+        });
+      } while (this.contextAgain && !this.closed);
     } catch {
       // An older CLI or a closing session: the meter keeps its last reading.
+    } finally {
+      this.contextRefreshing = false;
     }
   }
 
   private turnsDone = 0;
 
+  private onAssistantStep(msg: SDKMessage): void {
+    if (isSubagentMessage(msg)) return;
+    // Claude Code emits one assistant message per content block with the same message.id; refresh once per API step.
+    const id = (msg as { message?: { id?: unknown } }).message?.id;
+    const nonEmptyId = typeof id === "string" && id.length > 0 ? id : null;
+    if (nonEmptyId !== null && nonEmptyId === this.lastAssistantId) return;
+    if (nonEmptyId !== null) this.lastAssistantId = nonEmptyId;
+    void this.refreshContext();
+  }
+
   private onUsageMessage(msg: SDKMessage): void {
     if (!this.events.onUsage) return;
     if (msg.type === "system" && msg.subtype === "init") this.events.onUsage({ fields: { model: msg.model } });
+    else if (msg.type === "system" && msg.subtype === "compact_boundary") void this.refreshContext();
     else if (msg.type === "rate_limit_event") this.events.onUsage({ rateLimit: rateLimitReading(msg.rate_limit_info) });
+    else if (msg.type === "assistant") this.onAssistantStep(msg);
     else if (msg.type === "result") {
       this.events.onUsage({
         fields: {

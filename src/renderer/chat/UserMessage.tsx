@@ -2,15 +2,19 @@ import { BASH_FLAG, type BashResult, NOTICE_FLAG, type SaidBy } from "@moonvane/
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import { createContext, memo, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { taskIn } from "../../shared/home-task.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
+import { ImageView } from "../parts/ImageView.js";
+import type { Spot } from "../review/comments.js";
 import { useNote } from "../review/menus.js";
+import { questionOf } from "../review/question.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
+import { AskedPlace } from "./AskedPlace.js";
 import { FileChip } from "./FileChip.js";
 import { splitFences } from "./fences.js";
 import { splitFiles } from "./files.js";
-import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 import { NoteCard } from "./NoteCard.js";
 import { splitNotes } from "./notes.js";
@@ -219,9 +223,67 @@ function UserText({ text }: { text: string }) {
   );
 }
 
+/** What a session brought home from claude.ai was told first: your task there, and the rest behind a button. */
+function HomeTask({ task, rest }: { task: string; rest: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FoldedText text={task} />
+      <button
+        type="button"
+        className="kd-said-more kd-said-told-open"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Hide what else it was told" : "What else this session was told"}
+      </button>
+      <Folded open={open} onUnfold={() => setOpen(true)}>
+        {() => (
+          <div className="kd-said kd-said-told">
+            <UserText text={rest} />
+          </div>
+        )}
+      </Folded>
+    </>
+  );
+}
+
+/** A question about lines, asked in Review: where they are, the words, and behind a button what the lines read. */
+function AskedInReview({ about, code, question }: { about: Spot; code: string | null; question: string }) {
+  const [open, setOpen] = useState(false);
+  const count = code?.split("\n").length;
+  const lang = /\.(\w+)$/.exec(about.path)?.[1];
+  let label = count === 1 ? "Show the line" : `Show the ${count} lines`;
+  if (open) label = count === 1 ? "Hide the line" : "Hide the lines";
+  return (
+    <div className="kd-asked">
+      <AskedPlace about={about} code={code} />
+      <FoldedText text={question} />
+      {code !== null && (
+        <>
+          <Folded open={open} onUnfold={() => setOpen(true)}>
+            {() => (
+              <CodeBlock>
+                <code className={lang && `language-${lang}`}>{code}</code>
+              </CodeBlock>
+            )}
+          </Folded>
+          <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {label}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** A message's words: a wake's, when you started the session again, or the text and what of yours it was sent under. */
 function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
   if (by?.wake) return <WakeWords wake={by.wake} text={text} />;
+  const home = by ? null : taskIn(text);
+  if (home) return <HomeTask {...home} />;
+  const { about, code, question } = questionOf(text);
+  if (about && !by) return <AskedInReview about={about} code={code} question={question} />;
   return (
     <>
       <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />
@@ -264,7 +326,7 @@ export const UserMessage = memo(function UserMessage({
       data-command={(!by && text.startsWith("! ")) || undefined}
       data-said={by?.who}
     >
-      {by && <h3 className="kd-said-by">{signature(by)}</h3>}
+      {(by || taskIn(text)) && <h3 className="kd-said-by">{by ? signature(by) : "You · on claude.ai"}</h3>}
       {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
       {!surfaceMsg && <Words by={by} text={text} />}
       {images.length > 0 && (

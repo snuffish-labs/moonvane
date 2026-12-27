@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OptOut } from "../../../src/renderer/settings/Accounts.js";
 import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { PhoneBridge, Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 
 afterEach(cleanup);
@@ -18,7 +18,7 @@ const snapshot: SettingsSnapshot = {
   claude: { model: null, defaultMode: "plan", rules },
   file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
-  keyMap: DEFAULT_KEY_MAP,
+  keyMap: DEFAULT_KEYS,
   keysFile: "~/.config/moonvane/keys.json",
 };
 
@@ -29,6 +29,8 @@ const noOptOut: OptOut = {
   pickRepoCheckout: vi.fn(async (_key: string) => null),
   clearRepoCheckout: vi.fn(async (_key: string) => undefined),
 };
+
+const noKeys = { bindKey: async () => undefined, listenForKey: async () => undefined };
 
 const noPhone: PhoneBridge = {
   onChange: () => () => undefined,
@@ -71,9 +73,11 @@ function view(
       onRemoveRule={onRemoveRule}
       onForgetFolder={onForgetFolder}
       onAction={onAction}
+      onForgetTour={vi.fn(async () => undefined)}
       accounts={<p>The Azure DevOps sign-in</p>}
       optOut={optOut}
       phone={noPhone}
+      keyBridge={noKeys}
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
@@ -121,9 +125,11 @@ describe("Settings", () => {
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
+        onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
+        keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={onAbout}
@@ -235,7 +241,7 @@ describe("Settings", () => {
   it("says whether screens count and how the queue sorts", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Screens to review" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Surfaces to review" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("countScreens", "off"));
     fireEvent.click(screen.getByText("Oldest first"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("queueOrder", "oldest"));
@@ -336,7 +342,7 @@ describe("Settings", () => {
     expect(
       screen.getAllByText("~/.claude").map((c) => c.closest(".kd-settings-row")?.textContent?.split("~")[0]),
     ).toEqual(["Model", "Effort", "Permission mode"]);
-    expect(checked("Plan only")).toEqual([true]);
+    expect(checked("Plan")).toEqual([true]);
     // The model is unset: Claude Code's own default is the pick.
     expect(checked("Claude Code's default")).toEqual([true, false]);
     fireEvent.click(screen.getByText("Sonnet"));
@@ -402,20 +408,6 @@ describe("Settings", () => {
     expect(screen.queryByText("/work/api")).toBeNull();
   });
 
-  it("turns ⌥⌘J from any app off and on under Keyboard, and lists the window's keys", async () => {
-    const onChange = view(
-      vi.fn(async () => undefined),
-      { ...snapshot, systemJump: false },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    expect(on("Next waiting card from any app")).toBe(false);
-    fireEvent.click(screen.getByRole("switch", { name: "Next waiting card from any app" }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "on"));
-    const everywhere = screen.getByLabelText("Everywhere");
-    expect(everywhere.textContent).toContain("Show History");
-    expect(everywhere.textContent).toContain("⌘Y");
-  });
-
   it("turns the Vim keys and the mode chip off, picks the way out of a field, the leader's pause and the hint letters, turns wrapping on and lets h and l always move between panes, under Vim", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
@@ -437,45 +429,6 @@ describe("Settings", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("listWrap", "on"));
     fireEvent.click(screen.getByRole("radio", { name: "Always" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hlPanes", "always"));
-  });
-
-  it("rebinds the leader, hint and command line keys with Change, Esc keeps a key, and opens or resets the key map", async () => {
-    const onChange = vi.fn(async (...[, value]: unknown[]) => {
-      if (value === "j") throw new Error(`j can't start the leader: J / K, which move through lists and cards has it`);
-      return undefined;
-    });
-    const onAction = vi.fn(async (_action: string) => undefined);
-    view(onChange, { ...snapshot, keyMap: { leader: "Space", hints: "t", command: ":" } }, vi.fn(), vi.fn(), onAction);
-    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
-    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("t");
-    const press = (key: string, over: object = {}) =>
-      fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
-    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
-    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside MoonVane/)]).toEqual([
-      document.activeElement,
-      null,
-    ]);
-    press("Shift");
-    press("f", { altKey: true });
-    press("Escape");
-    expect([onChange.mock.calls, document.activeElement]).toEqual([
-      [],
-      screen.getByRole("button", { name: "Change hint key" }),
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
-    press("y");
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("hintKey", "y"));
-    // One row listens at a time: starting another ends the first, so a key binds only one.
-    fireEvent.click(screen.getByRole("button", { name: "Change command line" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change leader key" }));
-    expect(screen.getAllByDisplayValue("Press a key")).toHaveLength(1);
-    press("j");
-    expect((await screen.findByRole("alert")).textContent).toMatch(/j can't start the leader: J \/ K/);
-    expect(onChange).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("~/.config/moonvane/keys.json")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
-    await waitFor(() => expect(onAction.mock.calls).toEqual([["openKeyMap"], ["resetKeyMap"]]));
   });
 
   it("turns notifications, the icon's badge and the status ring off and on, and picks the bounce, under Needs you & alerts", async () => {
@@ -537,11 +490,25 @@ describe("Settings", () => {
     expect(screen.queryByText("Next waiting card from any app")).toBeNull();
   });
 
-  it("focuses the search on ⌘F, as its key chip says", () => {
+  it("lists a pull request's own review keys apart from those every review has", () => {
     view();
-    fireEvent.keyDown(window, { key: "f", metaKey: true });
-    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
-    expect(screen.getByText("⌘F")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggestion" } });
+    const own = within(screen.getByLabelText("Review, PR only"));
+    expect(own.getByText("Go to Claude's next suggestion")).toBeTruthy();
+    const every = screen.queryByLabelText("Review");
+    expect(every?.textContent ?? "").not.toContain("Go to Claude's next suggestion");
+  });
+
+  it("focuses the search on ⌘F, as its key chip says", () => {
+    vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    try {
+      view();
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+      expect(screen.getByText("⌘F")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("finds Accounts by what it signs in to, and shows the sign-in there", () => {
@@ -654,7 +621,7 @@ describe("Settings", () => {
     expect(screen.getByText("~/shop-api · used just now")).toBeTruthy();
     const said = (text: string) => screen.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
     expect(said("Opus in .claude/settings.local.json")).toBeTruthy();
-    expect(said("Plan only in .claude/settings.json")).toBeTruthy();
+    expect(said("Plan in .claude/settings.json")).toBeTruthy();
     expect(screen.getByText("~/web · used 3h ago")).toBeTruthy();
     expect(screen.getByText("Uses your defaults")).toBeTruthy();
     expect(screen.getByText("Can't read its settings: settings.json is not an object")).toBeTruthy();
@@ -744,9 +711,11 @@ describe("Settings", () => {
         onRemoveRule={vi.fn(async () => undefined)}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
+        onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
         phone={noPhone}
+        keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={vi.fn(async () => undefined)}
@@ -829,5 +798,183 @@ describe("Code and diffs", () => {
     open();
     expect(preview().querySelector("[data-wrap]")).not.toBeNull();
     expect(preview().firstElementChild?.hasAttribute("inert")).toBe(true);
+  });
+});
+
+describe("CS5 keyboard, search, select, and project guards", () => {
+  it("focuses and selects search on / and ⌘F, except while typing or a layer is open", () => {
+    vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    try {
+      view(undefined, snapshot, undefined, undefined, undefined, "theme");
+      const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+      // Focus starts elsewhere; / focuses and selects the query.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      fireEvent.keyDown(document.body, { key: "/" });
+      expect(document.activeElement).toBe(search);
+      expect([search.selectionStart, search.selectionEnd]).toEqual([0, 5]);
+
+      // Typing ignores /.
+      const other = document.body.appendChild(document.createElement("input"));
+      other.focus();
+      fireEvent.keyDown(other, { key: "/" });
+      expect(document.activeElement).toBe(other);
+      other.remove();
+
+      // Open menu blocks /; open dialog blocks both / and ⌘F.
+      const menu = document.body.appendChild(document.createElement("div"));
+      menu.setAttribute("role", "menu");
+      document.body.focus();
+      fireEvent.keyDown(document.body, { key: "/" });
+      expect(document.activeElement).not.toBe(search);
+      menu.remove();
+
+      const dialog = document.body.appendChild(document.createElement("div"));
+      dialog.setAttribute("role", "dialog");
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).not.toBe(search);
+      dialog.remove();
+
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(document.activeElement).toBe(search);
+      expect([search.selectionStart, search.selectionEnd]).toEqual([0, 5]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("clears non-empty search on first Esc, blurs on second Esc, and guards view-exit Esc with layerOpen", () => {
+    const onBack = vi.fn();
+    view(undefined, snapshot, undefined, undefined, undefined, "theme", [], undefined, undefined, noOptOut, onBack);
+    const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
+    search.focus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(document.activeElement).not.toBe(search);
+    expect(onBack).not.toHaveBeenCalled();
+
+    for (const role of ["menu", "listbox"]) {
+      const layer = document.body.appendChild(document.createElement("div"));
+      layer.setAttribute("role", role);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      layer.remove();
+    }
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps data-view-focus on the search box when opened with a query, and on the active section otherwise", () => {
+    view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    expect(search.hasAttribute("data-view-focus")).toBe(true);
+    expect(
+      screen.getByRole("navigation", { name: "Settings sections" }).querySelectorAll("button[data-view-focus]"),
+    ).toHaveLength(0);
+
+    cleanup();
+    view();
+    expect(screen.getByRole("searchbox", { name: "Search settings" }).hasAttribute("data-view-focus")).toBe(false);
+    expect(screen.getByRole("button", { name: "General" }).hasAttribute("data-view-focus")).toBe(true);
+  });
+
+  it("fuzzy-matches Accounts and Phone words and hides unmatched panels when only a row matches", () => {
+    view();
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+
+    fireEvent.change(search, { target: { value: "azdev" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeTruthy();
+    expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "read code" } });
+    expect(screen.getByText("Code in PRs and branches")).toBeTruthy();
+    expect(screen.queryByText("The Azure DevOps sign-in")).toBeNull();
+    expect(screen.queryByText("Local checkouts")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "paph" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Phone" })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "keep this computer awake" } });
+    expect(screen.getByText("Keep this computer awake")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Pair your phone" })).toBeNull();
+  });
+
+  it("keeps the worktree switch usable when a git project's Claude settings fail to parse", async () => {
+    const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
+    const projects: Project[] = [
+      {
+        path: "/home/me/broken-git",
+        name: "broken-git",
+        lastUsed: Date.now(),
+        sessions: 1,
+        overrides: { error: "Unexpected token" },
+        newWorktree: false,
+      },
+      {
+        path: "/home/me/broken-plain",
+        name: "broken-plain",
+        lastUsed: Date.now(),
+        sessions: 1,
+        overrides: { error: "Unexpected token" },
+      },
+    ];
+    view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.queryByRole("button", { name: "Change broken-plain" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change broken-git" }));
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(screen.getByText(/Model and mode are unavailable until the project's settings file parses\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Always start in a new worktree" }));
+    await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/broken-git", "newWorktree", "on"));
+  });
+
+  it("wraps native selects in .kd-select and lists a surface's keys under Keyboard without the stale note", () => {
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(screen.getByRole("combobox", { name: "Working spinner" }).closest(".kd-select")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
+    expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Surface" }));
+    expect(screen.getByText("Accept recommended option")).toBeTruthy();
+    expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
+  });
+
+  it("forgets what the Tour kept, says so, and has nothing to forget while its marks are off", async () => {
+    const onForgetTour = vi.fn(async () => undefined);
+    const shown = (tourMarks: boolean) => (
+      <View
+        {...{
+          effort: null,
+          accounts: null,
+          optOut: noOptOut,
+          phone: noPhone,
+          keyBridge: noKeys,
+          projects: [],
+          mac: true,
+        }}
+        settings={{ ...snapshot, tourMarks }}
+        onChange={vi.fn(async () => undefined)}
+        onRemoveRule={vi.fn(async () => undefined)}
+        onForgetFolder={vi.fn(async () => undefined)}
+        onAction={vi.fn(async () => undefined)}
+        onForgetTour={onForgetTour}
+        onSetProject={vi.fn(async () => undefined)}
+        onAbout={vi.fn(async () => undefined)}
+        find="tried"
+      />
+    );
+    const { rerender } = render(shown(true));
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    await screen.findByText("Forgotten. Every feature counts as not tried again.");
+    expect(onForgetTour).toHaveBeenCalledOnce();
+    rerender(shown(false));
+    expect(screen.queryByRole("button", { name: "Forget" })).toBeNull();
   });
 });

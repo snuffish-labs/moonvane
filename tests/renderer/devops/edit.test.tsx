@@ -7,6 +7,7 @@ import "../../helpers/setup-ui-sdk.js";
 import type { Editing } from "../../../src/renderer/devops/item/Edit.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { ONLINE } from "./no-outbox.js";
 import { html, details as itemOf } from "./work-item-details.js";
 
@@ -330,6 +331,19 @@ describe("a text that changed while you wrote", () => {
     expect(card.textContent).toContain("Bank");
     expect(screen.queryByRole("button", { name: /^Edit both/ })).toBeNull();
   });
+
+  it("is edited with the changed key, and so is a text in Azure DevOps", async () => {
+    await conflict();
+    bindKeys({ "devops.edit": "%" });
+    expect(screen.getByRole("button", { name: /^Edit both/ }).textContent).toBe("Edit both together%");
+    key("i");
+    expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "%", shiftKey: true });
+    expect(document.activeElement).toBe(field(DESCRIPTION));
+    cleanup();
+    await open({ ...STORY, description: html("<table><tr><td>Bank</td></tr></table>") });
+    expect(screen.getByRole("link", { name: /^Edit in Azure DevOps/ }).textContent).toBe("Edit in Azure DevOps ↗%");
+  });
 });
 
 it("keeps what you wrote while the sheet's answer was on its way", async () => {
@@ -389,4 +403,14 @@ it("offers no edit to a sign-in that may only read", async () => {
   await open({ ...STORY, readOnly: "any" });
   expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
   expect(screen.queryByText("edit the text")).toBeNull();
+});
+
+it("cancels the edit on Esc from Save or Cancel without leaving the item", async () => {
+  const { onBack } = await open(STORY);
+  key("i");
+  const cancel = screen.getByRole("button", { name: /^Cancel/ });
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: "Escape" });
+  expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
+  expect(onBack).not.toHaveBeenCalled();
 });

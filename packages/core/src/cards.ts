@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
+import { changeOf } from "./card-change.js";
 import type {
   ApprovalAnswer,
   ApprovalCard,
@@ -34,14 +35,12 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
  */
 export function approvalDetail(input: Record<string, unknown>): string {
   const pick = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
-  return (
-    pick("command") ??
-    pick("file_path") ??
-    pick("notebook_path") ??
-    pick("url") ??
-    pick("pattern") ??
-    JSON.stringify(input)
-  );
+  const notebook = pick("notebook_path");
+  if (notebook !== undefined) {
+    const cell = `${pick("edit_mode") ?? "replace"} cell ${pick("cell_id") ?? ""}`.trim();
+    return [notebook, cell, pick("new_source") ?? ""].filter((l) => l !== "").join("\n");
+  }
+  return pick("command") ?? pick("file_path") ?? pick("url") ?? pick("pattern") ?? JSON.stringify(input);
 }
 
 /**
@@ -75,6 +74,8 @@ export class CardBroker {
     private events: CardEvents,
     /** The session's own tools (a feature's MCP tools): allowed without a card, but only from an in-process server. */
     private autoAllowed: ReadonlySet<string>,
+    /** Where the session works: a file is read there for what an edit would change. */
+    private cwd: string,
     private newId: () => string = randomUUID,
   ) {}
 
@@ -87,13 +88,15 @@ export class CardBroker {
   }
 
   private open(card: Card, settle: Pending["settle"], cancel: Pending["cancel"], signal?: AbortSignal): void {
+    const abortReason = () =>
+      typeof signal?.reason === "string" && signal.reason.length > 0 ? signal.reason : "The request was interrupted.";
     // Aborted before the card opened: the abort event will not fire again, so answer now and show nothing.
     if (signal?.aborted) {
-      cancel("The request was interrupted.");
+      cancel(abortReason());
       return;
     }
     this.pending.set(card.id, { card, settle, cancel });
-    signal?.addEventListener("abort", () => this.cancel(card.id, "The request was interrupted."), { once: true });
+    signal?.addEventListener("abort", () => this.cancel(card.id, abortReason()), { once: true });
     this.events.onCard(card);
   }
 
@@ -190,11 +193,13 @@ export class CardBroker {
     more: { agent?: string; detail?: string } = {},
   ): Promise<PermissionResult> {
     const rule = sessionRule(suggestions);
+    const change = changeOf(tool, input, this.cwd);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
       tool,
       detail: approvalDetail(input),
+      ...(change && { change }),
       rule: rule?.text ?? null,
       ...more,
     };
@@ -241,7 +246,12 @@ export class CardBroker {
    * folder is trusted. Cancel counts as "no". `onRemember`: the user asked not to be asked again for this folder while
    * its settings stay the same.
    */
-  askTrust(cwd: string, settings: FolderSettings, onRemember: () => void): Promise<boolean> {
+  askTrust(
+    cwd: string,
+    settings: FolderSettings,
+    onRemember: () => void,
+    onSessionTrust?: () => void,
+  ): Promise<boolean> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
@@ -252,6 +262,7 @@ export class CardBroker {
         // waits for the card, then for the settings write this starts in main.
         resolve(taken.trusted);
         if (taken.remember) onRemember();
+        else if (taken.trusted) onSessionTrust?.();
         return taken;
       };
       this.open(card, settle, () => resolve(false));
@@ -259,11 +270,11 @@ export class CardBroker {
   }
 
   /**
-   * A plan session's first automatic compact is held (plan HO4d): asks whether to hand off or compact. True lets the
-   * next automatic compact go through; cancel counts as compact, so work never stops on it. `signal` closes the card
-   * once the question is moot.
+   * A plan session's automatic compact pauses in PreCompact (PL12): asks whether to hand off or compact. Resolves
+   * `true` for Compact & continue, `false` for Write handoff, or `null` if cancelled (stop, interrupt, tab disconnect,
+   * or `signal` abort).
    */
-  askCompact(signal?: AbortSignal): Promise<boolean> {
+  askCompact(signal?: AbortSignal): Promise<boolean | null> {
     const card: CompactCard = { id: this.newId(), kind: "compact" };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
@@ -271,7 +282,7 @@ export class CardBroker {
         resolve(answer.compact);
         return { compact: answer.compact };
       };
-      this.open(card, settle, () => resolve(true), signal);
+      this.open(card, settle, () => resolve(null), signal);
     });
   }
 

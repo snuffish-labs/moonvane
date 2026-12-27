@@ -8,6 +8,9 @@ export type Part = "new" | "whole";
 /** One ask: a new object each time, so asking for the same again counts. */
 export type Asked = { part: Part };
 
+/** The tab that shows it: only Files can leave pushes out, and a review opens on Overview otherwise. */
+export const tabFor = (asked: Asked | null) => (asked?.part === "new" ? "files" : "overview");
+
 type Pushes = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: PullIteration[] };
 
 /** The pushes since your vote, as the button says, not since this window first showed it; or why they aren't known. */

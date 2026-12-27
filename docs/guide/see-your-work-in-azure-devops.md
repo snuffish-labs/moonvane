@@ -38,7 +38,8 @@ on it and M moves it, after you approve the move on its sheet. In a window at le
 shows the whole item beside the list instead.
 
 While the item shows beside the list, one click on a row lets you read it there, and a double-click opens it. In a smaller
-window one click opens it.
+window one click opens it. On a row under **With Claude**, opening the row opens its session. Right-click a row in
+**My work** or **Sprint** for **Open**, **Start with Claude** (or **Go to the session**), **Move**, and **Copy link**.
 
 Drag the edge between a list and what stands beside it to give either more room, here and in **Threads**, and the edge of an
 item's details the same way. A double-click puts it back.
@@ -95,8 +96,11 @@ What waits for you stands first. When your build failed on the item, the page sh
 a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
 When someone waits for your answer, their comment stands over the field where you write it. **Not now** (X) sets it aside.
 
-Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
-item again. To change anything but the discussion, press **Open in Azure DevOps**.
+Click a task or the item it is part of to open that one. Click a pull request to see it in Pull
+requests, where ↵ starts the review. One with ↗ after its title isn't in your list there, such as a closed one, and opens in Azure
+DevOps. **Esc** goes back to where you came from, one link at a time. ⌘R reads the
+item again. You can [reply](#reply-to-your-team), [move it](#move-a-work-item) and [edit its text](#edit-a-work-item) here.
+To change anything else, such as who has it, press **Open in Azure DevOps**.
 
 ## Reply to your team
 
@@ -110,7 +114,8 @@ item again. To change anything but the discussion, press **Open in Azure DevOps*
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
 
 **Draft with Claude** (D in **Threads**) has Claude write the reply, from the item and, when you let Claude read it, the code
-of its open pull request. Only you see the draft. Press E to edit it, and ⌘↵ to send it the same way as your own words.
+of its open pull request. Only you see the draft. When nothing waits for you, the reply box stays empty and a quiet note
+above it says why, with **Draft anyway** if you still want a follow-up. Press E to edit a draft, and ⌘↵ to send it the same way as your own words.
 To stop drafts, turn off **Discussions** in Settings › Accounts.
 
 In **Threads**, a discussion of more than ten comments shows its last ones, and what Claude makes of the earlier ones in a few
@@ -184,8 +189,9 @@ waits until it is ready.
 If only some of it went out, the card says which, and **Try again** sends the rest. To never be asked, pick **Never**
 under **Pull requests and their tasks** in Settings › Accounts.
 
-Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
-Settings › Accounts.
+MoonVane itself gives Claude no access to Azure DevOps. If your own Claude Code setup has Azure DevOps tools (such as an
+MCP server or the Azure CLI), they stay available by default, and the start panel offers a toggle to turn off detected
+Azure DevOps MCP tools for that session. To never give Claude discussions, turn off **Discussions** in Settings › Accounts.
 
 ## Follow your team's sprint
 
@@ -287,13 +293,16 @@ looks in descriptions and comments.
 MoonVane reads your work and your discussions every 5 minutes, and the sprint and an item's page when you open them. It
 keeps the last read of your work on your computer, with your team's current sprint and the last 50 items you opened,
 or stopped on in **Threads** or beside **My work**.
-When a read fails, the last ones stay, all but your discussions also after a restart, and a band above them says why and
-when they were read:
+When a read fails, the last ones stay, all but your discussions and failed builds also after a restart, and a band
+above them says why and when they were read:
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
-  A reply, an edit or a move to another state that you send meanwhile waits, and goes out when you are back. Press W to
-  see what waits, and to edit it or remove it. If someone changed the item first, you are asked before yours goes out.
-  Moving an item to another sprint needs a connection.
+  Discussions and failed builds aren't kept on disk, so after an offline restart **My work** and **Needs you** note
+  that what needs you there isn't known until you're back, and ⌘K searches only your kept items.
+  On an item you have opened before, a reply, an edit or a move to another state waits and goes out when you are back
+  (unopened items need a connection once to read first). Press W to see what waits, and to edit it or remove it. If
+  someone changed the item first, you are asked before yours goes out. Moving an item to another sprint needs a
+  connection.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
 - **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,), then **Replace token** under
   Accounts, and type a new one. Don't sign out: that removes the kept items.

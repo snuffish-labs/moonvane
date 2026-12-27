@@ -4,8 +4,10 @@ import type { Discussion, Discussions, Work, WorkItemDetails, WorkItemRow } from
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { pullList } from "./pull-list-data.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { pullList } from "../../src/renderer/example/pull-list-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The dividers of History, the pull request list and DevOps in the built window: each dragged past both its ends, and

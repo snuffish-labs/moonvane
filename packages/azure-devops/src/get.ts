@@ -12,13 +12,15 @@ export type PullRef = Pick<Pull, "organization" | "projectId" | "repositoryId" |
 
 /** One changed file from an iteration's changes (folders, trees and submodules already dropped). */
 export type IterationChange = {
-  /** Path as Azure DevOps sends it (with leading slash). */
+  /** Path as Azure DevOps sends it (with leading slash); a deleted file's is where it was. */
   path: string;
   /** Previous path as Azure DevOps sends it (with leading slash), defaulting to `path`. */
   originalPath: string;
   changeType: string;
   objectId: string | null;
   originalObjectId: string | null;
+  /** What a thread names its file by, for Azure DevOps to move it along with later pushes. */
+  trackingId: number | null;
 };
 
 /** Azure DevOps answered and refused: what was asked didn't happen. */
@@ -33,6 +35,10 @@ export class DevOpsRefused extends Error {
     super(message);
   }
 }
+
+/** Azure DevOps returns 500 with TF237135 when a work item was deleted or can't be seen — a refusal, not a lost answer. */
+export const isMissingItem = (err: DevOpsRefused): boolean =>
+  err.message.includes("TF237135") || err.answer?.typeKey === "WorkItemUnauthorizedAccessException";
 
 /** Azure DevOps refused the sign-in (401, 203, or its sign-in page). */
 export class SignInRefused extends DevOpsRefused {
@@ -178,13 +184,21 @@ function changeEntryOf(entry: Json): IterationChange | null {
   const item = isObject(entry.item) ? entry.item : {};
   // A pull request's change entries carry no gitObjectType on a file. A folder says isFolder, or "tree"; a submodule
   // says "commit".
-  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true || typeof item.path !== "string") return null;
+  if ((item.gitObjectType ?? "blob") !== "blob" || item.isFolder === true) return null;
+  const changeType = typeof entry.changeType === "string" ? entry.changeType : "";
+  const originalPath = typeof entry.originalPath === "string" ? entry.originalPath : null;
+  // A deleted file has no path any more: `item.path` is null, and only `originalPath` says which it was. The old side
+  // of a rename (`sourceRename`) isn't one: the renamed file's own entry has both paths.
+  const gone = changeType.toLowerCase().includes("sourcerename") ? null : originalPath;
+  const path = typeof item.path === "string" ? item.path : gone;
+  if (path === null) return null;
   return {
-    path: item.path,
-    originalPath: typeof entry.originalPath === "string" ? entry.originalPath : item.path,
-    changeType: typeof entry.changeType === "string" ? entry.changeType : "",
+    path,
+    originalPath: originalPath ?? path,
+    changeType,
     objectId: typeof item.objectId === "string" ? item.objectId : null,
     originalObjectId: typeof item.originalObjectId === "string" ? item.originalObjectId : null,
+    trackingId: typeof entry.changeTrackingId === "number" ? entry.changeTrackingId : null,
   };
 }
 

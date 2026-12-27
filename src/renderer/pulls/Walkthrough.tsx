@@ -3,10 +3,13 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { useKeys } from "../bound-keys.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
+import { fileMenu } from "../review/menus.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 import type { Asked } from "../review/tree-focus.js";
 
@@ -42,8 +45,6 @@ type Props = {
   suggested: ReadonlySet<string>;
   /** How many comments are on each file, by path: your drafts and the open threads. */
   comments: ReadonlyMap<string, number>;
-  split: boolean;
-  onSplit: (split: boolean) => void;
   /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
   narrowed: { label: string; onAll: () => void } | null;
   /** A click on a file: go to it in the diffs. */
@@ -52,6 +53,8 @@ type Props = {
   chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
+  /** Opens a file in the editor; undefined without a checkout of the repository. */
+  openFile: ((path: string, line: number | null) => void) | undefined;
 };
 
 /**
@@ -59,9 +62,10 @@ type Props = {
  * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
+  const chips = useKeys();
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, asked, ask } = props;
+  const { suggested, comments, narrowed, onPick, chapter, asked, ask, openFile } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
@@ -82,7 +86,7 @@ export function Walkthrough(props: Props) {
             >
               <Spark size={12} />
               Suggested
-              <Kbd keys="⇧C" />
+              <Kbd keys={chips("pull.chapter")} />
             </button>
             <button
               type="button"
@@ -103,7 +107,7 @@ export function Walkthrough(props: Props) {
           </p>
         )}
         <FilesProgress files={files} isViewed={isViewed} />
-        <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
+        <FileFilter filter={filter} files={files} onEnter={() => first && onPick(first.file.path)} />
       </div>
       {/* Not in the list, whose scroll is reckoned from its first row. */}
       {filter.query === "" && chapter}
@@ -129,6 +133,20 @@ export function Walkthrough(props: Props) {
           comments={comments}
           asked={asked}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
+          around={(f, row) => (
+            <ContextMenu
+              className="kd-file-menu"
+              top={{ kind: "none", label: f.path }}
+              groups={fileMenu(f, chips, {
+                viewed: isViewed(f),
+                onOpen: openFile ? () => openFile(f.path, null) : undefined,
+                onCopy: () => void navigator.clipboard?.writeText(f.path),
+                onToggleViewed: () => onToggle(f),
+              })}
+            >
+              {row}
+            </ContextMenu>
+          )}
         />
         <NoMatch filter={filter} />
         {filter.matches.length > 0 && rows.length === 0 && (
@@ -143,20 +161,6 @@ export function Walkthrough(props: Props) {
         }}
       />
       <div className="kd-pull-walk-foot">
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => onSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
           Open in Azure DevOps ↗
         </a>

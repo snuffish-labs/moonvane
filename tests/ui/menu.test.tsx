@@ -119,6 +119,13 @@ describe("the right-click menu", () => {
     await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(1));
     press("ArrowRight");
     await waitFor(() => expect(on()).toBe("BesideV"));
+    const view = vi.fn();
+    const listen = (e: KeyboardEvent) => view(e.key);
+    document.addEventListener("keydown", listen);
+    fireEvent.keyDown(screen.getAllByRole("menu")[1] as HTMLElement, { key: "x" });
+    fireEvent.keyDown(screen.getAllByRole("menu")[1] as HTMLElement, { key: "k", ctrlKey: true });
+    document.removeEventListener("keydown", listen);
+    expect(view.mock.calls).toEqual([["k"]]);
     press("Enter");
     expect(run).toHaveBeenCalledExactlyOnceWith("beside");
   });

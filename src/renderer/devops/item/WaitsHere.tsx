@@ -6,6 +6,7 @@ import { CircleX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { useKeys } from "../../bound-keys.js";
 import { BuildSays } from "../FailedRow.js";
 import { standing, waitsForYou } from "../threads/words.js";
 import { ageSince, agoSince } from "../when.js";
@@ -51,6 +52,7 @@ export function Asked(props: {
   children: ReactNode;
 }) {
   const { thread, now, onNotNow, children } = props;
+  const chips = useKeys();
   const comment = thread.comments.find((c) => c.id === thread.comment.id);
   if (!comment) return children;
   return (
@@ -66,7 +68,7 @@ export function Asked(props: {
         </p>
         <RichText text={comment.text} />
         {onNotNow && (
-          <Button variant="secondary" kbd="X" onClick={onNotNow}>
+          <Button variant="secondary" kbd={chips("devops.notNow")} onClick={onNotNow}>
             Not now
           </Button>
         )}

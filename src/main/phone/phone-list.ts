@@ -55,7 +55,11 @@ function stateOf(s: SessionInfo, { working, doing }: Sources): Pick<PhoneRow, "r
   if (s.state === "starting") return { ring: "idle", line: "Starting" };
   if (s.readingPush || working(s.id)) return { ring: "working", line: doingWords(doing.get(s.id)) };
   if (asksYou(s)) return { ring: "waiting", line: "Asked you" };
-  return s.done ? { ring: "done", line: doneWords(s) } : { ring: "idle", line: "Idle" };
+  if (s.done) return { ring: "done", line: doneWords(s) };
+  // As the sidebar's row says it, which leaves those of a coordinator to the coordinator.
+  if (s.cut && s.startedBy === undefined && s.coordinator === undefined)
+    return { ring: "idle", line: s.cut === "quit" ? "Stopped by quit" : "Stopped with MoonVane" };
+  return { ring: "idle", line: "Idle" };
 }
 
 /** An answer in the outbox, in a word. */
@@ -64,7 +68,8 @@ function answeredWord({ msg }: Answered): string {
   return msg.answer.decision === "deny" ? "Denied" : "Allowed";
 }
 
-export const sessionOf = (e: Counted) => ("sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : null);
+export const sessionOf = (e: Counted) =>
+  "sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : "plan" in e ? e.plan.sessionId : null;
 
 /** What needs you, as Needs you lists it, with each card just answered where it was. */
 const waitingOf = ({ cards, entries }: Sources): Counted[] => [
@@ -110,10 +115,11 @@ export function phoneListOf(from: Sources): Omit<PhoneList, "computer"> {
 
 /** What a phone can answer of a card: only what is one answer, and all of whose words it shows. */
 function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
-  if (card.kind === "approval" && "detail" in card) return { kind: "approval", detail: card.detail };
+  if (card.kind === "approval" && "detail" in card)
+    return { kind: "approval", detail: card.detail, ...(card.change && { change: card.change }) };
   if (card.kind === "question" && "questions" in card) return { kind: "question", questions: card.questions };
   if (card.kind === "surface" && "choices" in card && !card.multi && card.choices.length > 0)
-    return { kind: "pick", choices: card.choices };
+    return { kind: "pick", choices: card.choices, recommended: card.recommended ?? null };
   return { kind: "elsewhere" };
 }
 

@@ -93,7 +93,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops` |
+| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
@@ -138,6 +138,11 @@ the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach th
 computer and MoonVane, some of them again after a press, and the test fails when one gets something or anything is
 heard outside. A new way to try is one line in that page. It fails too when the drawing's policy stops refusing an
 address by itself, although the window has no network ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)).
+
+`tests/smoke/example.smoke.test.ts` does the same with the Tour's example
+([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)), whose page tries that drawing's ways too. It
+also uses the example and checks that the window's `localStorage` stays as it was, that main heard nothing from the
+frame, and that every IPC channel main answers refuses it. A new channel is checked without being named there.
 
 ### Coverage
 
@@ -184,9 +189,17 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 `tests/visual/*.visual.test.ts` in Chromium with reduced motion:
 
 - **Component gallery.** At 1440×900, a screenshot of the Mocha and the Latte half, and axe over the page.
+- **The Tour's example.** The example in a page on localhost, where a subdomain gives it an origin of its own. A test
+  that shows one gives only the window the stub bridge (`installAtTop` in `tests/visual/top-bridge.ts`), and starts
+  Chromium with `FOCUS_RULE`, as the app does.
+- **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
+  list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
+  screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The last
+  step's picture is in `dist/screenshots/demonstrations/`. The steps stand with the feature in
+  `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
-- **The main window.** At 1440×900, with a typed stub of main's bridge: each view in Mocha and Latte, and axe over
+- **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over
   each. A view that calls the bridge in a way the stub lacks throws a page error, which fails the check.
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
@@ -198,6 +211,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
   only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide
   and a narrow window.
+- **The order of the styles.** A view's rules win over the shared ones in `src/ui/components.css` because they load after
+  them, and the build decides that order, not the imports. `tests/visual/style-order.visual.test.ts` fails when a built
+  page loads any other stylesheet first. The `small` group in `vite.renderer.config.ts` keeps the shared ones first.
 - **Compare.** The side-by-sides below.
 
 CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
@@ -230,6 +246,32 @@ npm run compare
 Compare checks only that each view opens without a page error. Matching the build to the board is the PR author's job (rule 13 in
 `AGENTS.md`), checked by `/design-review`. Why every UI PR shows the two side by side is in
 [decision 0013](decisions/0013-build-what-the-board-shows.md).
+
+### The list of features
+
+`src/renderer/tour/features/` lists every feature, one file per group, and the Tour shows it.
+`tests/renderer/tour/features.test.ts` fails on a row of the `?` sheet, a command of the palette or the command line, a
+setting or a view that no feature claims, and names it. Add the claim to the feature it belongs to, or write a new
+feature. What isn't a feature, such as Esc in a text field, goes in `unclaimed.ts` with why. An `id` never changes, as
+what you tried is kept by it.
+
+A new feature comes with these, in the pull request that builds it:
+
+- **A demonstration**, or `noDemonstration`: one sentence that says why the Tour can't show it. A feature with neither
+  doesn't compile.
+- **What counts as using it**, in `src/renderer/tour/uses.ts`, unless a command or a setting it claims says that already.
+  `tests/renderer/tour/uses.test.ts` names a feature that nothing can notice.
+
+Write a key that can change by its shortcut's id in `src/shared/default-keys.ts`, such as `{window.palette}` or
+`{leader} {space.needsYou}`, in every text and press, so the Tour shows and presses the key a person has. A key that
+can't change stays as it is, such as `⌘↵`. The same test names one that is written out.
+
+To write a demonstration, name in each step what you do and what must then be on screen, and use the example data in
+`src/renderer/example/` or a new start in `src/renderer/example/starts/`. Build, then play it alone:
+`npx vitest run --config vitest.visual.config.ts tests/visual/demonstrations-<group> -t "<id>"`.
+
+Then bring [`reference/features.md`](reference/features.md) in line, which
+`tests/docs/features-reference.test.ts` compares with the list.
 
 ### Docs check
 
@@ -302,7 +344,7 @@ npm run demo
 ```
 
 It builds the window, plays one session from home to Review with the same stub bridge, then opens a teammate's pull
-request and the sprint board. The example data is in `scripts/demo-data.ts`. The frames become
+request and the sprint board. The example data is in `src/renderer/example/demo-data.ts`. The frames become
 `assets/readme/demo.webp` (Mocha) and `assets/readme/demo-latte.webp` (Latte) with ffmpeg (it must be on your `PATH`):
 lossless animated WebP at 1200 wide, about half a minute long. They stay in `dist/demo` to look at. Commit the two
 files, and when the loop shows something new, change its description in `README.md` too.
@@ -347,7 +389,7 @@ Needs you, the answer panel, the menu bar, the Dock and the notifications all re
 
 1. In `src/shared/cards.ts`, give it a type in `Entry`, with the subject it is about, and its words in `WORDS`. If it is
    quiet, it stands in `QUIET` too, and needs only its kind and its row.
-2. In `src/main/needs-you/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
+2. In `src/shared/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
    news.
 3. In `src/renderer/needs-you/`, give it its chip (`place.ts`), where its ↵ goes (`answeredAt` in `ways.ts`), and what its
    open card shows (`OpenBody` in `NeedsYou.tsx`).

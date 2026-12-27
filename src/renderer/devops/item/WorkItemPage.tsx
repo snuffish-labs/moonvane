@@ -23,25 +23,29 @@ import {
   useRef,
   useState,
 } from "react";
+import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
-import { Kbd } from "../../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../../ui/components/KeysFooter.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../../ui/sheet-open.js";
+import { actOf, isKey, useKeys } from "../../bound-keys.js";
+import { ageOf } from "../../clock.js";
 import { errorText } from "../../error-text.js";
 import { Findable } from "../../find/Findable.js";
-import { modKey, windowKey } from "../../keys.js";
-import { fixable, logUrl } from "../../needs-you/Build.js";
+import { PullLink } from "../../linked.js";
+import { useRestFocus } from "../../list/rest-focus.js";
 import { usePanelSize } from "../../panel-size.js";
-import { Avatar } from "../../pulls/Avatar.js";
-import { ageOf } from "../../window/sessions.js";
+import { Avatar } from "../../parts/Avatar.js";
+import { fixable, logUrl } from "../../parts/FailedBuild.js";
+import { TypeIcon } from "../../parts/TypeIcon.js";
 import { sessionFor, sessionsOf } from "../groups.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
-import { isOurs } from "../ours.js";
+import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
 import { StateRing } from "../StateRing.js";
-import { TypeIcon } from "../TypeIcon.js";
 import { WorkBand, when } from "../WorkBand.js";
 import { ageSince, agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
@@ -246,9 +250,10 @@ function standingOf(item: WorkItemDetails): { title: string; note?: string } | n
   };
 }
 
-/** What Claude did about the criteria, and the button that has it check them. `keyed`: the page answers to C. */
+/** What Claude did about the criteria, and the button that has it check them. `keyed`: the page answers to its key. */
 function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; keyed: boolean }) {
   const { pull, found, running, error, ask } = checked;
+  const chips = useKeys(mac);
   const says = running
     ? `Claude is holding the criteria against !${running}…`
     : found
@@ -261,7 +266,7 @@ function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; key
         {says}
       </p>
       {ask && (
-        <Button variant="secondary" {...(keyed && { kbd: "C" })} onClick={ask}>
+        <Button variant="secondary" {...(keyed && { kbd: chips("devops.criteria") })} onClick={ask}>
           {found ? "Check again" : "Check the criteria"}
         </Button>
       )}
@@ -336,7 +341,12 @@ function Discussion(props: { comments: WorkItemDetails["comments"]; now: number;
   );
 }
 
-function PullLine({ pull }: { pull: ItemPull }) {
+/** `organization` is the item's. `focused`: you came back from it, so its link gets the focus. */
+function PullLine({ pull, organization, focused }: { pull: ItemPull; organization: string; focused: boolean }) {
+  const link = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focused) link.current?.focus();
+  }, [focused]);
   if ("error" in pull)
     return (
       <p className="kd-item-line kd-item-error">
@@ -349,9 +359,9 @@ function PullLine({ pull }: { pull: ItemPull }) {
     <p className="kd-item-line">
       <GitPullRequest aria-hidden="true" />
       <span>
-        <a href={pull.url} target="_blank" rel="noreferrer noopener">
+        <PullLink pull={{ organization, id: pull.id }} url={pull.url} focus={link}>
           !{pull.id} {pull.title}
-        </a>
+        </PullLink>
         <span className="kd-item-note">{says}</span>
       </span>
     </p>
@@ -390,9 +400,11 @@ function Details(
     now: number;
     keyed: boolean;
     onOpen: (item: OpenItem) => void;
+    linked: number | null;
   } & Shown,
 ) {
   const { item, failed, onOpen } = props;
+  const chips = useKeys(mac);
   const { related, branches, pulls, morePulls, attachments } = item;
   const [, ...sprint] = item.sprint.split("\\");
   const facts: [string, string | null][] = [
@@ -437,7 +449,7 @@ function Details(
             </p>
           ))}
           {pulls.map((pull) => (
-            <PullLine key={pull.id} pull={pull} />
+            <PullLine key={pull.id} pull={pull} organization={item.organization} focused={pull.id === props.linked} />
           ))}
           {failed && (
             <p className="kd-item-line kd-item-broke">
@@ -469,7 +481,7 @@ function Details(
       <Section title="History">
         <Button
           variant="secondary"
-          {...(props.keyed && { kbd: "H" })}
+          {...(props.keyed && { kbd: chips("devops.history") })}
           aria-expanded={props.history}
           onClick={props.onHistory}
         >
@@ -614,21 +626,30 @@ function foldKey(e: KeyboardEvent, page: HTMLElement | null): boolean {
   return pressed.length > 0;
 }
 
-/** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
-export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: number; keyed: boolean }) {
+/** What of the item couldn't be read, if anything. `keyed`: the refresh key reads it again here. */
+export function ReadFailed(props: {
+  shown: ReturnType<typeof useItem>;
+  now: number;
+  keyed: boolean;
+  offline?: boolean | undefined;
+  id?: number;
+}) {
   const { item, at, error, again } = props.shown;
+  const chips = useKeys(mac);
   const tryAgain = (
-    <Button variant="secondary" {...(props.keyed && { kbd: modKey(mac, "R") })} onClick={again}>
+    <Button variant="secondary" {...(props.keyed && { kbd: chips("devops.refresh") })} onClick={again}>
       Try again
     </Button>
   );
+  const unopenedOffline = error !== null && !item && props.offline === true && props.id !== undefined;
   return (
     <>
       {error !== null && (
         <div className="kd-item-failed" role="alert">
           <p>
-            {at && `This is the item as it was read ${when(at, props.now)}. `}Couldn't read it from Azure DevOps:{" "}
-            {error}
+            {unopenedOffline
+              ? `You haven't opened #${props.id} before, so its description and discussion aren't on disk. Replies and moves need a connection once to read it first.`
+              : `${at ? `This is the item as it was read ${when(at, props.now)}. ` : ""}Couldn't read it from Azure DevOps: ${error}`}
           </p>
           {tryAgain}
         </div>
@@ -650,22 +671,23 @@ const FACTS = { usual: 300, min: 240, max: 480 };
 type Here = {
   builds: readonly ExplainedBuild[];
   onFix: (build: ExplainedBuild) => void;
-  /** S fixes the last build that failed, unless a session is open for the item. */
+  /** Fixes the last build that failed, unless a session is open for the item. */
   fix: (() => void) | null;
   /** The comment that waits for your answer. */
   asked: ReactNode;
   says: string | null;
 };
 
-/** The page's first button, which S presses. */
-const First = ({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null | undefined }) =>
-  fix ? (
-    <Button variant="primary" kbd="S" onClick={fix}>
+/** The page's first button, which the key that starts a session presses. */
+function First({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null | undefined }) {
+  const chips = useKeys(mac);
+  if (!fix) return <StartButton item={item} />;
+  return (
+    <Button variant="primary" kbd={chips("devops.start")} onClick={fix}>
       Fix the build in a session
     </Button>
-  ) : (
-    <StartButton item={item} />
   );
+}
 
 /** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
 function ItemBody(
@@ -685,16 +707,27 @@ function ItemBody(
     here?: Here;
     /** A band over it says why the last read failed. */
     said?: boolean;
+    /** Whether Azure DevOps is offline. */
+    offline?: boolean;
+    /** The pull request you came back from. */
+    linked?: number | null;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory, here } = props;
+  const chips = useKeys(mac);
   const { item, error } = shown;
   const { organization, id } = props.id;
   const facts = usePanelSize("devops-item", FACTS);
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   return (
     <>
-      <ReadFailed shown={props.said ? { ...shown, error: null } : shown} now={props.now} keyed={main !== undefined} />
+      <ReadFailed
+        shown={props.said ? { ...shown, error: null } : shown}
+        now={props.now}
+        keyed={main !== undefined}
+        offline={props.offline}
+        id={id}
+      />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
           <div className="kd-item-scroll">
@@ -721,7 +754,12 @@ function ItemBody(
                     <span>{item.state}</span>
                     <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
                     <InDevOps item={item} />
-                    <Button variant="quiet" {...(main && { kbd: "D" })} aria-expanded={details} onClick={onDetails}>
+                    <Button
+                      variant="quiet"
+                      {...(main && { kbd: chips("devops.details") })}
+                      aria-expanded={details}
+                      onClick={onDetails}
+                    >
                       Details
                     </Button>
                   </div>
@@ -760,6 +798,7 @@ function ItemBody(
                   {...{ item, history, onHistory, now: props.now, keyed: main !== undefined }}
                   failed={here?.builds[0]}
                   onOpen={props.onOpen}
+                  linked={props.linked ?? null}
                 />
               </aside>
             </>
@@ -807,56 +846,26 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
 }
 
 /** The page's keys, at its foot. */
-function Foot({ item, edits }: { item: WorkItemDetails | null; edits: Edits | undefined }) {
+function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails | null; edits: Edits | undefined }) {
+  const hasSession = sessionFor(open, useClaude().sessions) !== undefined;
   const description = item?.description ?? null;
   const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
-  return (
-    <footer className="kd-work-foot">
-      <span>
-        <Kbd keys="S" />
-        start with Claude
-      </span>
-      {folds && (
-        <>
-          <span>
-            <Kbd keys="→" />
-            <Kbd keys="←" />
-            unfold, fold
-          </span>
-          <span>
-            <Kbd keys="⇧→" />
-            unfold all
-          </span>
-        </>
-      )}
-      {!item?.readOnly && (
-        <span>
-          <Kbd keys="R" />
-          reply
-        </span>
-      )}
-      {item?.readOnly !== "any" && (
-        <span>
-          <Kbd keys="M" />
-          move
-        </span>
-      )}
-      {edits && (
-        <span>
-          <Kbd keys="I" />
-          edit the text
-        </span>
-      )}
-      <span>
-        <Kbd keys="H" />
-        history
-      </span>
-      <span>
-        <Kbd keys="Esc" />
-        back
-      </span>
-    </footer>
-  );
+  const chips = useKeys(mac);
+  const hints: KeyHint[] = [
+    [[chips("devops.start")], hasSession ? "go to the session" : "start with Claude"],
+    ...(folds
+      ? ([
+          [["→", "←"], "unfold, fold"],
+          [["⇧→"], "unfold all"],
+        ] as KeyHint[])
+      : []),
+    ...(!item?.readOnly ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
+    ...(item?.readOnly !== "any" ? [[[chips("devops.move")], "move"] as KeyHint] : []),
+    ...(edits ? [[[chips("devops.edit")], "edit the text"] as KeyHint] : []),
+    [[chips("devops.history")], "history"],
+    [["Esc"], "back"],
+  ];
+  return <KeysFooter className="kd-work-foot" hints={hints} />;
 }
 
 /** Reads the item again once you have signed in again, and says whether what shows is kept from before the network or the sign-in went. */
@@ -884,10 +893,10 @@ function useHere(props: ForYou & { item: OpenItem; now: number; drafting: Drafti
     answers,
     /** Not now, for Claude's draft to have. */
     notNow: drafted && notNow ? { notNow } : {},
-    keys: {
-      ...(fix && { s: fix }),
-      ...(last && { o: () => window.open(logUrl(last), "_blank", "noopener") }),
-      ...(notNow && { x: notNow }),
+    acts: {
+      ...(fix && { "devops.start": fix }),
+      ...(last && { "devops.log": () => void window.open(logUrl(last), "_blank", "noopener") }),
+      ...(notNow && { "devops.notNow": notNow }),
     },
     here: (reply: ReactNode): Here => ({
       ...{ builds, fix, onFix },
@@ -915,6 +924,8 @@ type ForYou = {
 export function WorkItemPage(
   props: ForYou & {
     item: OpenItem;
+    /** The pull request you came back from: its link gets the focus. */
+    linked?: number | null;
     /** Where Esc goes, as its button says. */
     from: string;
     items: ItemsBridge;
@@ -935,11 +946,13 @@ export function WorkItemPage(
   const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
-  const [details, setDetails] = useState(false);
+  // Open where they fold, when the link you come back to is in them.
+  const [details, setDetails] = useState(typeof props.linked === "number");
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
-  const mine = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item)).length;
+  const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
+  const mine = itemWaiting.length;
   const waited = useRef(mine);
   // One that went out has changed the item.
   useEffect(() => {
@@ -947,7 +960,7 @@ export function WorkItemPage(
     waited.current = mine;
   }, [mine, again]);
   const { offline, expired } = useKept(shown, props);
-  const { keys: hereKeys, here, answers, notNow } = useHere(props);
+  const { acts: hereActs, here, answers, notNow } = useHere(props);
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
@@ -966,28 +979,38 @@ export function WorkItemPage(
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
   useLayoutEffect(() => {
-    const keys = {
+    const fixed: Record<string, () => void> = {
       ...(edits?.conflict && { Enter: () => onEditing(() => undefined) }),
       Escape: onBack,
-      c: () => checked?.ask?.(),
-      d: () => setDetails((shown) => !shown),
-      h: onHistory,
-      s: () => start(props.item),
-      ...hereKeys,
-      m: () => move.current?.click(),
-      w: () => outbox.waiting.length > 0 && outbox.list(),
-      i: () => {
+    };
+    const acts: Partial<Record<ShortcutId, () => void>> = {
+      "devops.criteria": () => checked?.ask?.(),
+      "devops.details": () => setDetails((shown) => !shown),
+      "devops.history": onHistory,
+      "devops.start": () => start(props.item),
+      ...hereActs,
+      "devops.move": () => move.current?.click(),
+      "devops.outbox": () => outbox.waiting.length > 0 && outbox.list(),
+      "devops.edit": () => {
         edits?.at.current?.focus();
         edits?.at.current?.click();
       },
     };
+    const handlesEnter = (e: KeyboardEvent) =>
+      e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button") !== null;
+    const reloads = (e: KeyboardEvent) =>
+      isKey(e, "devops.refresh", mac) && !e.defaultPrevented && !sheetOpen(root.current);
+    const actFor = (e: KeyboardEvent) => {
+      if (e.repeat || !pressedIn(e, root.current)) return undefined;
+      return actOf(e, acts, mac) ?? (isOurs(e, root.current) ? fixed[e.key] : undefined);
+    };
     const onKey = (e: KeyboardEvent) => {
       // On a button or a link ↵ is its own.
-      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button")) return;
+      if (handlesEnter(e)) return;
       if (foldKey(e, root.current)) return e.preventDefault();
-      if (windowKey(e, mac) === "r") again();
-      else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]?.();
-      else return;
+      const act = reloads(e) ? again : actFor(e);
+      if (!act) return;
+      act();
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -1029,7 +1052,11 @@ export function WorkItemPage(
       </header>
       {moving.sheet}
       {outbox.sheet}
-      <OutboxBand {...{ now, waiting: outbox.waiting, onList: outbox.list }} offline={offline ?? undefined} />
+      <OutboxBand
+        {...{ now, waiting: itemWaiting, onList: outbox.list }}
+        offline={offline ?? undefined}
+        signInRefused={props.refused || expired !== null}
+      />
       {expired && (
         <WorkBand
           work={{ ...expired, failures: [], signInRefused: true, offline: false, next: null }}
@@ -1045,12 +1072,14 @@ export function WorkItemPage(
           {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
           id={props.item}
           said={(offline ?? expired) !== null}
+          offline={props.offline}
+          linked={props.linked ?? null}
           onDetails={() => setDetails(!details)}
           reply={!answers && reply}
           here={here(reply)}
         />
       </Findable>
-      <Foot {...{ item, edits }} />
+      <Foot {...{ item, edits }} open={props.item} />
     </section>
   );
 }
@@ -1069,6 +1098,8 @@ export function WorkItemBeside(props: {
   onRest: () => void;
   /** The item takes the list's place. */
   onFull: () => void;
+  /** The pull request you came back from: its link gets the focus. */
+  linked: number | null;
   onOpen: (item: OpenItem) => void;
 }) {
   const { items, now, onOpen } = props;
@@ -1076,14 +1107,9 @@ export function WorkItemBeside(props: {
   const [details, setDetails] = useState(false);
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
+  const onMouseDown = useRestFocus(props.onRest);
   return (
-    <section
-      className="kd-item"
-      aria-label={`#${props.item.id}`}
-      tabIndex={-1}
-      // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
-      onMouseDown={() => window.addEventListener("mouseup", props.onRest, { once: true })}
-    >
+    <section className="kd-item" aria-label={`#${props.item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
       <header className="kd-item-head">
         <Numbered item={shown.item} open={props.item} />
         <Button variant="quiet" kbd="↵" onClick={props.onFull}>
@@ -1093,6 +1119,7 @@ export function WorkItemBeside(props: {
       <ItemBody
         {...{ shown, items, now, onOpen, details, history, onHistory }}
         id={props.item}
+        linked={props.linked}
         onDetails={() => setDetails(!details)}
       />
     </section>

@@ -4,12 +4,24 @@
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
 
+/** A line of an approval's change; `n` is its number in the file, the old one for a line that goes. */
+export type ChangeLine = { kind: "same" | "add" | "del"; text: string; n?: number } | { kind: "gap" };
+/** What an edit that waits for approval would do to its file, all of it. */
+export type ApprovalChange = {
+  path: string;
+  isNew: boolean;
+  lines: ChangeLine[];
+  /** What each line of the file ends with from then on, when that changes too. */
+  endings?: "LF" | "CRLF";
+};
 export type ApprovalCard = {
   id: string;
   kind: "approval";
   tool: string;
   /** Command, path or short input summary shown in the black box. */
   detail: string;
+  /** What it would change, for a tool that edits a file; absent for any other. */
+  change?: ApprovalChange;
   /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
   rule: string | null;
   /** The subagent that asked (its task id, as `SubagentInfo.id`); absent when the main thread did. */
@@ -37,13 +49,21 @@ export type FolderSettings = {
   unreadable: string[];
 };
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
-/** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
+/** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
 /**
  * A session a coordinator proposes, for the repository of `folder`, one of the coordinator's. `owns` says in a line which
  * paths it should keep to: nothing enforces it.
  */
-export type ProposedSession = { name: string; brief: string; folder: string; branch: string; owns: string };
+export type ProposedSession = {
+  name: string;
+  brief: string;
+  folder: string;
+  branch: string;
+  owns: string;
+  /** The person said that it shouldn't commit; without it, it commits its work on its own branch. */
+  uncommitted?: boolean | undefined;
+};
 /**
  * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own, in `mode` and on `model`
  * (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
@@ -71,7 +91,7 @@ export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: str
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
 /** `remember` (only with `trusted`): don't ask again for this folder while its settings stay the same. */
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
-/** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
+/** `compact`: true lets Claude compact and continue now; false blocks compact and stops the turn for a handoff. */
 export type CompactAnswer = { compact: boolean };
 /** `start`: the brief each proposed session starts with, in the card's order, as the user left it. */
 export type StartAnswer = { start: string[] };
@@ -101,7 +121,7 @@ export type HostMsg =
   | { type: "idle" }
   /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
   | { type: "background"; running: boolean }
-  | { type: "trust"; cwd: string; fingerprint: string }
+  | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
@@ -112,12 +132,14 @@ export type HostMsg =
   | { type: "doing"; call: Doing | null }
   /** The last turn, soon after each change to it, while main follows the session (`FollowMsg`). */
   | { type: "latest"; turn: LatestTurn }
-  /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
-  | { type: "phase-done" }
+  /** Claude called phase_done: main checks the phase the session runs, and answers `ask` when given. */
+  | { type: "phase-done"; ask?: number }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
   | { type: "sent"; text: string }
+  /** How many user messages are currently queued behind the running turn across connected clients. */
+  | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
   | { type: "said"; id?: string }
   /** What an `UnsayMsg` was about still waited here, so Claude never gets it, nor the message that would have followed it. */
@@ -127,6 +149,8 @@ export type HostMsg =
    * itself: nothing runs in the session until it is started again.
    */
   | { type: "failed"; error: string; tries: number; gone: boolean }
+  /** The user stopped the turn, or had it stopped for a message they took back: its `idle` ends no work. */
+  | { type: "interrupted" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
@@ -173,6 +197,8 @@ export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || t
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
   | { tool: "list_sessions" }
+  /** No tool of Claude's: MoonVane asks it for each message Claude gets, which brings the answer along. */
+  | { tool: "catch_up" }
   | { tool: "read_session"; id: string }
   | { tool: "start_sessions"; sessions: ProposedSession[] }
   | { tool: "note_word"; quote: string }
@@ -233,8 +259,23 @@ export type MainMsg =
   | UnsayMsg
   | WriteMsg
   | FollowMsg
+  | TrustedMsg
+  | PhaseDoneReplyMsg
+  | CodeDrawingsMsg
   | { type: "tab" }
   | { type: "plan" };
+/** Main's answer to a plan session's `phase_done` call: accepted, or refused with the checkboxes still open in the plan. */
+export type PhaseDoneReplyMsg =
+  | { type: "phase-done-reply"; ask: number; ok: true }
+  | {
+      type: "phase-done-reply";
+      ask: number;
+      ok: false;
+      phase: number;
+      name: string;
+      file: string;
+      open: string[];
+    };
 /**
  * What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. With
  * `by` the chat and Claude read who wrote it, as with a `SayMsg`.
@@ -246,11 +287,20 @@ export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
 export type WriteMsg = { type: "write"; id: string; text: string };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
+/** Every folder the user trusts for good, and any folders trusted for the current plan run (PL7). */
+export type TrustedMsg = {
+  type: "trusted";
+  folders: Record<string, string>;
+  planFolders?: Record<string, string>;
+};
+/** Whether the user has drawings with code on, which counts at once for a session that runs. */
+export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
+ * With `stop` the turn that runs ends for it, so Claude is told at once.
  */
-export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
+export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg; stop?: true };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
@@ -306,7 +356,7 @@ export type SurfaceRefreshMsg = { type: "surface-refresh"; id: string };
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
-  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; token?: string }
+  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; planTrusted?: string; token?: string }
   | { type: "stop"; id: string };
 
 /** Control messages the shared session pool process sends back to main. */
@@ -375,9 +425,9 @@ const isText = (v: unknown): v is string => typeof v === "string";
 
 function wantedSessionOf(v: unknown): ProposedSession | null {
   if (typeof v !== "object" || v === null) return null;
-  const { name, brief, folder, branch, owns } = v as Record<string, unknown>;
+  const { name, brief, folder, branch, owns, uncommitted } = v as Record<string, unknown>;
   const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
-  return ok ? { name, brief, folder, branch, owns } : null;
+  return ok ? { name, brief, folder, branch, owns, ...(uncommitted === true && { uncommitted }) } : null;
 }
 
 type Tool = CoordinateCall["tool"];
@@ -385,6 +435,7 @@ type Tool = CoordinateCall["tool"];
 /** Each tool's call as the host posted it, or null when it isn't whole. */
 const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<CoordinateCall, { tool: T }> | null } = {
   list_sessions: () => ({ tool: "list_sessions" }),
+  catch_up: () => ({ tool: "catch_up" }),
   read_session: ({ id }) => (isText(id) ? { tool: "read_session", id } : null),
   start_sessions: ({ sessions }) => {
     if (!Array.isArray(sessions)) return null;
@@ -425,7 +476,13 @@ function coordinateOf(m: Record<string, unknown>): HostMsg | null {
 
 function trustOf(m: Record<string, unknown>): HostMsg | null {
   if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
-  return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
+  if (m.remember !== undefined && typeof m.remember !== "boolean") return null;
+  return {
+    type: "trust",
+    cwd: m.cwd,
+    fingerprint: m.fingerprint,
+    ...(m.remember !== undefined ? { remember: m.remember } : {}),
+  };
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
@@ -532,15 +589,20 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
-type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done";
+type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
   "idle",
-  "phase-done",
+  "interrupted",
   "work",
   "work-done",
 ] satisfies SimpleHostType[]);
+
+function phaseDoneOf(ask: unknown): HostMsg | null {
+  if (ask === undefined) return { type: "phase-done" };
+  return typeof ask === "number" && Number.isFinite(ask) ? { type: "phase-done", ask } : null;
+}
 
 /** The messages of one type each, by that type. */
 function latestOf(turn: unknown): HostMsg | null {
@@ -555,8 +617,13 @@ function latestOf(turn: unknown): HostMsg | null {
   return ok ? { type: "latest", turn: turn as LatestTurn } : null;
 }
 
+function queuedOf(count: unknown): HostMsg | null {
+  return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
+}
+
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
   ["failed", failedOf],
@@ -568,6 +635,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["background", (m) => backgroundOf(m.running)],
   ["doing", (m) => doingOf(m.call)],
   ["latest", (m) => latestOf(m.turn)],
+  ["phase-done", (m) => phaseDoneOf(m.ask)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
   ["report", reportMsgOf],
@@ -634,6 +702,26 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
   if (type !== "feed" || typeof ask !== "number") return null;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return { type, ask, value: value as FeedMsg["value"] };
+}
+
+/** Main's answer to a plan session's `phase_done` call, checked where it enters the host; null for anything else. */
+export function phaseDoneReplyMsgOf(data: unknown): PhaseDoneReplyMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, ok, phase, name, file, open } = data as Record<string, unknown>;
+  if (type !== "phase-done-reply" || typeof ask !== "number" || !Number.isFinite(ask)) return null;
+  if (ok === true) return { type, ask, ok: true };
+  if (
+    ok === false &&
+    typeof phase === "number" &&
+    Number.isFinite(phase) &&
+    typeof name === "string" &&
+    typeof file === "string" &&
+    Array.isArray(open) &&
+    open.every((item): item is string => typeof item === "string")
+  ) {
+    return { type, ask, ok: false, phase, name, file, open };
+  }
+  return null;
 }
 
 /** Main's answer to a coordinator, checked where it enters the host; null for anything else. */
@@ -747,12 +835,34 @@ export function followMsgOf(data: unknown): FollowMsg | null {
   return type === "follow" && typeof on === "boolean" ? { type, on } : null;
 }
 
+/** The folders the user trusts for good (and for the current plan), checked where it enters the host; null for anything else. */
+export function trustedMsgOf(data: unknown): TrustedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, folders, planFolders } = data as Record<string, unknown>;
+  if (type !== "trusted" || typeof folders !== "object" || folders === null || Array.isArray(folders)) return null;
+  const all = Object.entries(folders);
+  if (!all.every((one): one is [string, string] => isText(one[1]))) return null;
+  if (planFolders === undefined) return { type, folders: Object.fromEntries(all) };
+  if (typeof planFolders !== "object" || planFolders === null || Array.isArray(planFolders)) return null;
+  const planEntries = Object.entries(planFolders);
+  if (!planEntries.every((one): one is [string, string] => isText(one[1]))) return null;
+  return { type, folders: Object.fromEntries(all), planFolders: Object.fromEntries(planEntries) };
+}
+
+/** Whether drawings with code are on, checked where it enters the host; null for anything else. */
+export function codeDrawingsMsgOf(data: unknown): CodeDrawingsMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, on } = data as Record<string, unknown>;
+  return type === "code-drawings" && typeof on === "boolean" ? { type, on } : null;
+}
+
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */
 export function unsayMsgOf(data: unknown): UnsayMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, id, instead: next } = data as Record<string, unknown>;
+  const { type, id, instead: next, stop } = data as Record<string, unknown>;
   const instead = sayMsgOf(next);
-  return type === "unsay" && typeof id === "string" && instead ? { type, id, instead } : null;
+  if (type !== "unsay" || typeof id !== "string" || !instead) return null;
+  return { type, id, instead, ...(stop === true ? { stop } : {}) };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
@@ -767,6 +877,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
     Array.isArray(m.args) &&
     m.args.every((a) => typeof a === "string") &&
     typeof m.trusted === "string" &&
+    (m.planTrusted === undefined || typeof m.planTrusted === "string") &&
     (m.token === undefined || typeof m.token === "string")
   ) {
     return {
@@ -775,6 +886,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
       cwd: m.cwd,
       args: m.args,
       trusted: m.trusted,
+      ...(m.planTrusted !== undefined ? { planTrusted: m.planTrusted } : {}),
       ...(m.token !== undefined ? { token: m.token } : {}),
     };
   }
@@ -881,6 +993,7 @@ export const TURN_FLAG = "mvTurn";
  * Claude Code is gone, or the token was refused. `tries`: how often Claude Code sent the request that broke it, when
  * that was more than once. `answered`: Claude finished an answer in it, whatever came after.
  * `stored`: it was read from a stored session, so what happened to the files since isn't known.
+ * `cut`: MoonVane closed in the middle of it, which the stored session doesn't say; the window adds it.
  */
 export type TurnInfo = {
   startedAt: number;
@@ -890,8 +1003,11 @@ export type TurnInfo = {
   tries?: number;
   answered?: true;
   stored?: true;
+  cut?: CutBy;
 };
 export type TurnEnd = "done" | "stopped" | "error";
+/** How MoonVane closed in the middle of a turn: you quit it, or it ended without a quit, as in a crash. */
+export type CutBy = "quit" | "crash";
 /** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
 export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */

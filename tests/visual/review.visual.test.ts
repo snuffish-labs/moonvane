@@ -6,8 +6,9 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { commentOn, cursorOn, cursorPlace, highlighted } from "./diff-page.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * A teammate's pull request's diffs in the built window, measured in Chromium: what jsdom, which lays nothing out, can't
@@ -212,6 +213,7 @@ async function openReview(colorScheme: "dark" | "light", errors: string[]): Prom
   await windowReady(page);
   await page.keyboard.press("Meta+Shift+p");
   await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("tab", { name: /^Files/ }).click();
   await page.getByRole("article", { name: WIDE }).getByText("step11();").waitFor();
   return page;
 }
@@ -350,6 +352,7 @@ describe.each([
     await windowReady(page);
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
     const walk = page.getByRole("navigation", { name: "Changed files" });
     const reading = page.getByRole("article", { name: "src/common/users/UserManager.cs" });
     await reading.getByText("step20();").waitFor();
@@ -404,6 +407,7 @@ describe.each([
     await windowReady(page);
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
     await walk.getByRole("button", { name: "Folders", pressed: true }).waitFor();
     expect(Math.round((await walk.boundingBox())?.width ?? 0)).toBe(220);
     expect(await past()).toBeLessThanOrEqual(0);
@@ -800,6 +804,7 @@ describe.each([
     await windowReady(page);
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
     const changed = page.getByRole("article", { name: "docs/images/home.png" });
     await changed.getByText(/^Before · \d+ × \d+$/).waitFor();
     await changed.getByText(/^After · \d+ × \d+$/).waitFor();

@@ -5,12 +5,13 @@ import { UNREACHABLE, type WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
+import { TypeIcon } from "../parts/TypeIcon.js";
 import { lettingGo, useChangeSheet, type Way } from "./item/Move.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
-import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
 
 /** "2 November", with the year when it isn't this one. */
@@ -21,6 +22,8 @@ function dayOf(iso: string, now: number): string {
 }
 
 const WAYS: Record<string, Way> = { b: "backlog", x: "finished" };
+/** Where a key by itself sends the item: B and X, which can't change. */
+const wayOf = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? undefined : WAYS[e.key]);
 
 /** What you asked of an old item, by its key, until the sheet shows it; `error` says why it can't. */
 type Asked = { key: string; way: Way; error: string | null };
@@ -90,19 +93,20 @@ export function OldRow(props: {
   onLetGo: (way: Way) => void;
   /** What was asked of this row and hasn't come to a sheet. */
   asked: Asked | null;
-  /** S. */
+  /** The key that starts a session. */
   onStart: (e: KeyboardEvent) => void;
 }) {
   const { item, now, columns, cells, picked, beside, open, onPick, onToggle, onOpen, onKeep, onLetGo, asked, onStart } =
     props;
+  const chips = useKeys();
   const onKey = (e: KeyboardEvent) => {
     const toggle = asksFor(e);
-    const way = WAYS[e.key];
+    const way = wayOf(e);
     if (toggle) {
       e.preventDefault();
       if (toggle === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
       onToggle(toggle === "open");
-    } else if (open && (way || e.key === "y") && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat)) {
+    } else if (open && (way || isKey(e.nativeEvent, "devops.keep")) && !e.repeat) {
       e.preventDefault();
       if (way) onLetGo(way);
       else onKeep();
@@ -136,7 +140,7 @@ export function OldRow(props: {
               <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
                 Close it…
               </Button>
-              <Button variant="quiet" kbd="Y" onClick={onKeep}>
+              <Button variant="quiet" kbd={chips("devops.keep")} onClick={onKeep}>
                 Keep it
               </Button>
             </div>

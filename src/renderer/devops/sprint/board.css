@@ -8,7 +8,7 @@
   display: flex;
   flex: 1;
   gap: var(--space-3);
-  min-height: 240px;
+  min-height: var(--output-h);
 }
 .kd-board > .kd-board-column,
 .kd-board > .kd-board-middle {
@@ -37,7 +37,7 @@
 }
 .kd-board-middle > .kd-board-column[data-most] {
   flex: 1 1 0;
-  min-height: max(160px, 50%);
+  min-height: max(var(--preview-h), 50%);
 }
 .kd-board[data-wide] > .kd-board-middle {
   display: contents;

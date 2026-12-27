@@ -1,4 +1,4 @@
-import { ageOf } from "../window/sessions.js";
+import { ageOf } from "../clock.js";
 
 export const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
 

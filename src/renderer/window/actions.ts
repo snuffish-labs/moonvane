@@ -6,26 +6,29 @@ import type { WorktreeEnd } from "../../main/coordinator/worktrees.js";
 import type { PhaseNext } from "../../main/plans/handoffs.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
+import { chipsNow } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, type ShortcutScope } from "../keys.js";
+import type { ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import type { Route, View } from "./route.js";
 import { nameOf } from "./sessions.js";
 
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
-type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
+type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string, cwd?: string) => unknown };
 
-/** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
-export function scopeOf(route: Route, pull: boolean): ShortcutScope {
+/** The `?` sheet's scope for the view behind it: its keys first. `pull`: a session shows a pull request's review. */
+export function scopeOf(route: Route, pull: boolean, coordinator = false, surface = false): ShortcutScope {
   if (route.view === "needs-you") return "Needs you";
   if (route.view === "devops") return "DevOps";
-  if (pull) return "PR review";
-  if (route.view === "pulls") return "PRs";
+  if (pull) return "Review";
+  if (route.view === "pulls") return route.pulls.open ? "Review" : "PRs";
   if (route.view !== "session") return "Everywhere";
-  return route.session.over === "review" ? "Screen" : "Session";
+  if (route.session.over !== null) return "Review";
+  if (coordinator) return "Coordinator";
+  return surface ? "Surface" : "Session";
 }
 
 /**
@@ -48,6 +51,7 @@ export function warnsOfWaiting(
 /** What became of an archived session's worktree, as a sentence after the first; "" for a session without one. */
 function worktreeWords(end: WorktreeEnd | null): string {
   if (end === null) return "";
+  if ("gone" in end) return " Its worktree was already gone: something else removed it, not MoonVane.";
   if ("stays" in end) return ` Its worktree stays: ${end.stays}.`;
   return ` Its worktree is removed; its branch ${end.branch} stays.`;
 }
@@ -59,7 +63,7 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
     .then(
       (worktree) => {
         notice(
-          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${modKey(isMac(), "Y")}) can reopen it.`,
+          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${chipsNow()("window.history")}) can reopen it.`,
         );
       },
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
@@ -92,7 +96,7 @@ export async function backToCli(
   }
   try {
     await bridge().archive(session.id, true);
-    notice(`${copied.text} ${name} is archived here; History (${modKey(isMac(), "Y")}) can reopen it.`);
+    notice(`${copied.text} ${name} is archived here; History (${chipsNow()("window.history")}) can reopen it.`);
   } catch (err) {
     notice(`Copied, but couldn't archive ${name}: ${errorText(err)}. Archive it before you go on in the terminal.`);
   }
@@ -105,15 +109,41 @@ export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: 
     .then(
       () =>
         notice(
-          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${modKey(isMac(), "Y")}) keeps it.`,
+          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
         ),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
 }
 
+function afterFailed(
+  next: Extract<PhaseNext, { step: "failed" }>,
+  watching: boolean,
+  handOff: HandOff,
+  notice: (text: string) => void,
+  cwd?: string,
+): void {
+  // A handoff already written opens to start from when looking at the phase, rather than popping over another view.
+  const file = watching && !handOff.open ? next.file : null;
+  if (file) {
+    if (cwd !== undefined) handOff.edit(file, cwd);
+    else handOff.edit(file);
+  }
+  notice(
+    `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
+  );
+}
+
+function startedBackgroundNotice(next: Extract<PhaseNext, { step: "started" }>): string {
+  if (next.plan && next.phase !== undefined) return `${next.plan} started phase ${next.phase} in the background.`;
+  if (next.plan) return `${next.plan} started the next phase in the background.`;
+  if (next.phase !== undefined) return `Started phase ${next.phase} in the background.`;
+  return "Started the next phase in the background.";
+}
+
 /**
- * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it; on its own, the next
- * phase's session shows with its first message sent and Stop and Edit on its banner; a failure goes to the status bar.
+ * What follows a phase's end (HO4b, PL14): Ask opens the handoff sheet for the session that ended it when looking at
+ * it; on its own, the next phase's session shows only when already viewing that plan and otherwise starts in the
+ * background without stealing focus; a failure goes to the status bar.
  */
 export function afterPhase(
   next: PhaseNext,
@@ -121,56 +151,116 @@ export function afterPhase(
     views: Pick<SessionViews, "startedOnItsOwn">;
     handOff: HandOff;
     started: (id: string, message: string) => void;
+    /** Sends the first message without switching views, when the user is looking elsewhere (PL14). */
+    sendBackground: (id: string, message: string) => void;
     notice: (text: string) => void;
+    /** Whether the user is currently looking at `sessionId`'s plan (defaults to true). */
+    viewing?: (sessionId: string) => boolean;
+    /** Folder of session `sessionId`, so an editable handoff sheet resolves its folder-specific default model (PL15). */
+    cwdOf?: (sessionId: string) => string | undefined;
   },
 ): void {
+  const watching = to.viewing ? to.viewing(next.from) : true;
   if (next.step === "ask") {
+    if (!watching) return;
     if (to.handOff.open)
       to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
     else to.handOff.start(next.from);
-  } else if (next.step === "taken") {
+    return;
+  }
+  if (next.step === "taken") {
     to.notice(
       `Phase ${next.phase} already runs in the session "${next.session}", so no new one started. The handoff is kept.`,
     );
-  } else if (next.step === "failed") {
-    // A handoff already written opens to start from, rather than the card writing a second one.
-    const file = to.handOff.open ? null : next.file;
-    if (file) to.handOff.edit(file);
-    to.notice(
-      `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
-    );
-  } else {
-    to.views.startedOnItsOwn(next.id);
+    return;
+  }
+  if (next.step === "failed") {
+    afterFailed(next, watching, to.handOff, to.notice, to.cwdOf?.(next.from));
+    return;
+  }
+  to.views.startedOnItsOwn(next.id);
+  if (watching) {
     to.started(next.id, next.message);
+  } else {
+    to.sendBackground(next.id, next.message);
+    to.notice(startedBackgroundNotice(next));
   }
 }
 
+/** Pending keep-or-revert choice after Stop or Edit stopped a phase that modified files (PL15). */
+export type StoppedPhaseFiles = {
+  edit: boolean;
+  phase: number;
+  fromPhase: number | null;
+  files: readonly string[];
+  file: string | undefined;
+  cwd: string | undefined;
+};
+
 /**
- * Stop and Edit on the banner of a phase started on its own: Stop ends that session and keeps its handoff; Edit ends
- * it too and opens the handoff in the sheet, to change it and start again.
+ * Stop and Edit on the banner of a phase started on its own: when the phase modified files since it started, stops it
+ * and returns those files so the banner offers Keep vs Revert (PL15). Otherwise archives it right away and opens Edit
+ * or shows the notice.
  */
-export function stopOwn(
+export async function stopOwn(
   id: string,
   edit: boolean,
   sessions: readonly SessionSnapshot[],
   handOff: HandOff,
   notice: (text: string) => void,
-): void {
-  const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
+): Promise<StoppedPhaseFiles | null> {
+  const match = sessions.find((s) => s.info.id === id)?.info;
+  const file = match?.handoff?.file;
+  const cwd = match?.cwd;
   // Edit opens the sheet after the session ends, so a sheet already open would leave neither.
   if (edit && handOff.open) {
     notice("Close the open handoff sheet first, then Edit.");
-    return;
+    return null;
   }
-  bridge()
-    .plan.stop(id)
-    .then(
-      () => {
-        if (edit && file) handOff.edit(file);
-        else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
-      },
-      (err: unknown) => notice(`Couldn't stop the session: ${errorText(err)}`),
-    );
+  try {
+    const res = await bridge().plan.stop(id);
+    if (res && !res.archived) {
+      return { edit, phase: res.phase, fromPhase: res.fromPhase, files: res.files, file, cwd };
+    }
+    if (edit && file) handOff.edit(file, cwd);
+    else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
+  } catch (err: unknown) {
+    notice(`Couldn't stop the session: ${errorText(err)}`);
+  }
+  return null;
+}
+
+/** Finishes a paused Stop/Edit after the user chooses to keep or revert the phase's modified files (PL15). */
+export async function finishStopOwn(
+  id: string,
+  action: "keep" | "revert",
+  pending: StoppedPhaseFiles,
+  handOff: HandOff,
+  notice: (text: string) => void,
+): Promise<boolean> {
+  if (pending.edit && handOff.open) {
+    notice("Close the open handoff sheet first, then Edit.");
+    return false;
+  }
+  try {
+    const res = await bridge().plan.stop(id, action);
+    if (pending.edit && pending.file) {
+      handOff.edit(pending.file, pending.cwd);
+    } else {
+      const count = res?.files.length ?? pending.files.length;
+      const filesText = `${count} ${count === 1 ? "file" : "files"}`;
+      const where = pending.file ? ` in ${pending.file}` : "";
+      notice(
+        action === "revert"
+          ? `Stopped Phase ${pending.phase} and reverted ${filesText}. Its handoff stays${where}.`
+          : `Stopped Phase ${pending.phase} (${filesText} left in the folder). Its handoff stays${where}.`,
+      );
+    }
+    return true;
+  } catch (err: unknown) {
+    notice(`Couldn't stop the session: ${errorText(err)}`);
+    return false;
+  }
 }
 
 /** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */
@@ -190,6 +280,7 @@ const VIEW_NAMES: Record<View, string> = {
   history: "History",
   cloud: "Cloud session",
   settings: "Settings",
+  tour: "Tour",
 };
 
 /** What the route shows of a session: its chat, what stands over it, or a coordinator's page. */

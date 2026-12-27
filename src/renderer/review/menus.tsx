@@ -1,8 +1,9 @@
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import type { Chips } from "../bound-keys.js";
+import { cursorRow, fieldProps, inCode } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { cursorRow, fieldProps, inCode } from "./code-field.js";
 
 /**
  * What a menu item says back: "Copied" for a moment, as the Copy button does, and why when a copy or an open failed,
@@ -49,6 +50,7 @@ export function opener(
 /** The groups of board B2 for a file row. */
 export function fileMenu(
   f: FileDiff,
+  chips: Chips,
   c: { viewed: boolean; onOpen: (() => void) | undefined; onCopy: () => void; onToggleViewed: () => void },
 ): MenuAction[][] {
   return [
@@ -57,8 +59,21 @@ export function fileMenu(
       ...(c.onOpen ? [{ label: "Open in editor", disabled: f.status === "deleted", onSelect: c.onOpen }] : []),
       { label: "Copy path", onSelect: c.onCopy },
     ],
-    [{ label: c.viewed ? "Mark not viewed" : "Mark viewed", keys: "V", onSelect: c.onToggleViewed }],
+    [{ label: c.viewed ? "Mark not viewed" : "Mark viewed", keys: chips("review.viewed"), onSelect: c.onToggleViewed }],
   ];
+}
+
+/** What taking a hunk back is called: Revert in a file that was changed, by what it does to one that is new or gone. */
+export function undoWords({ whole }: Hunk) {
+  if (whole?.change === "deleted")
+    return {
+      offers: "Bring the file back",
+      asks: "Bring this file back?",
+      does: "Bring back",
+      menu: "Bring the file back…",
+    };
+  if (whole) return { offers: "Remove the file", asks: "Remove this file?", does: "Remove", menu: "Remove the file…" };
+  return { offers: "Revert hunk", asks: "Revert this change?", does: "Revert", menu: "Revert this change…" };
 }
 
 /** What a right-click on a diff line acts on. `hunk` is absent on an unchanged line shown between hunks. */
@@ -67,6 +82,8 @@ export type LineTarget = { line: Line; side: "both" | "old" | "new"; hunk: Hunk 
 /** What a diff line's menu can do here; an action the diff can't do (read-only, a deleted file) is undefined. */
 export type LineActions<Spot> = {
   comment: ((spot: Spot) => void) | undefined;
+  /** Asks Claude about the line, and the key that does. */
+  ask: { act: (spot: Spot) => void; keys: string } | undefined;
   open: ((line: number) => void) | undefined;
   copy: (text: string) => void;
   revert: ((hunk: Hunk) => void) | undefined;
@@ -79,13 +96,15 @@ export function lineMenu<Spot extends { line: number }>(
   a: LineActions<Spot>,
 ): MenuAction[][] {
   const items: MenuAction[] = [];
-  const { comment, open, revert } = a;
+  const { comment, ask, open, revert } = a;
   if (comment && t.commentable) items.push({ label: "Comment on this line", onSelect: () => comment(spot) });
+  if (ask && t.commentable)
+    items.push({ label: "Ask Claude about this line", keys: ask.keys, onSelect: () => ask.act(spot) });
   if (open) items.push({ label: "Open in editor at this line", onSelect: () => open(spot.line) });
   items.push({ label: "Copy line", onSelect: () => a.copy(t.line.text) });
   const { hunk } = t;
   const undo: MenuAction[][] =
-    revert && hunk ? [[{ label: "Revert this change…", destructive: true, onSelect: () => revert(hunk) }]] : [];
+    revert && hunk ? [[{ label: undoWords(hunk).menu, destructive: true, onSelect: () => revert(hunk) }]] : [];
   return [items, ...undo];
 }
 

@@ -3,6 +3,7 @@
 import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
+import { EXAMPLE_SCHEME } from "../../shared/example.js";
 import { foldersOf } from "../../shared/folders.js";
 import type { SessionStart } from "../sessions/sessions.js";
 import { MODELS } from "../settings/claude-settings.js";
@@ -129,7 +130,7 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator } = start;
+  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, disallowedTools } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || inWorktree;
   const drop = new Set([
@@ -143,6 +144,7 @@ export function sessionArgs(
     ...(coordinator ? ["--coordinator"] : []),
     ...(startedByCoordinator ? ["--started-by-coordinator"] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
+    ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];
 }
@@ -186,9 +188,12 @@ const PAGES: Record<string, string> = {
   [PANEL_PATH]: "panel.html",
 };
 
-/** The page's strict Content Security Policy: native rendering only, and drawings with code in frames of their own. */
+/**
+ * The page's strict Content Security Policy: native rendering only, and drawings with code and the Tour's example in
+ * frames of their own.
+ */
 export const PAGE_CSP =
-  "default-src 'self'; frame-src 'self' drawing:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+  "default-src 'self'; frame-src 'self' drawing: example:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 /**
@@ -202,18 +207,28 @@ export const NO_NETWORK = {
 } as const;
 
 const PAGE_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
 };
 
+/** A file of the build and what it is served as. */
+export type PageFile = { path: string; type: string };
+
+/** The built asset that `pathname` names, `/assets/<name>`; null for anything else. */
+function assetFile(webDist: string, pathname: string): PageFile | null {
+  // Shiki and its grammars sit in assets/highlight (decision 0024); no other folder is served.
+  const [, name] = /^\/assets\/((?:highlight\/)?\w[\w.-]*)$/.exec(pathname) ?? [];
+  const type = name && PAGE_TYPES[extname(name)];
+  return name && type ? { path: join(webDist, "assets", name), type } : null;
+}
+
 /**
  * The file of vc's built page (`webDist`) that a page URL names: `/` is index.html, `/assets/<name>` a built asset.
  * Null for anything else, so nothing outside the build is ever served.
  */
-export function pageFile(webDist: string, url: string): { path: string; type: string } | null {
+export function pageFile(webDist: string, url: string): PageFile | null {
   let u: URL;
   try {
     u = new URL(url);
@@ -221,12 +236,8 @@ export function pageFile(webDist: string, url: string): { path: string; type: st
     return null;
   }
   if (`${u.protocol}//${u.host}` !== PAGE_ORIGIN) return null;
-  // Shiki and its grammars sit in assets/highlight (decision 0024); no other folder is served.
-  const [, name] = /^\/assets\/((?:highlight\/)?\w[\w.-]*)$/.exec(u.pathname) ?? [];
-  const page = PAGES[u.pathname] ?? null;
-  const path = page ? join(webDist, page) : name ? join(webDist, "assets", name) : null;
-  const type = path ? PAGE_TYPES[extname(path)] : undefined;
-  return path && type ? { path, type } : null;
+  const page = PAGES[u.pathname];
+  return page ? { path: join(webDist, page), type: "text/html; charset=utf-8" } : assetFile(webDist, u.pathname);
 }
 
 /**
@@ -251,7 +262,10 @@ export const isDrawing = (url: string): boolean => url.startsWith(`${DRAWING_SCH
 /** What a drawing may do: run what is written in it, and nothing that reaches past its frame. */
 export const DRAWING_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
-  "font-src drawing:; media-src data: blob:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
+  // No `media-src`: a drawing makes no sound (`insideFrame` takes the other ways).
+  "font-src drawing:; form-action 'none'; base-uri 'none'; sandbox allow-scripts; " +
+  // A `javascript:` address would run in a frame before main can end the drawing for it. `insideFrame` lets the rest by.
+  "require-trusted-types-for 'script'; trusted-types default";
 
 /**
  * Answers a drawing's request: `?page=` holds the page itself, and `/font/<name>` is one of MoonVane's bundled fonts.
@@ -264,6 +278,26 @@ export function drawingFile(webDist: string, url: string): { page: string } | { 
   if (name) return { font: join(webDist, "assets", name) };
   const page = pathname === "/" ? searchParams.get("page") : null;
   return page === null ? null : { page };
+}
+
+/** The Tour's example (decision 1750): the app on made-up data. Each has a host of its own, so its storage starts empty. */
+export const isExample = (url: string): boolean => url.startsWith(`${EXAMPLE_SCHEME}://`);
+
+/** Whether `url` is a frame that is sealed off: it goes nowhere, opens nothing and gets nothing from the system. */
+export const isSealed = (url: string): boolean => isDrawing(url) || isExample(url);
+
+/** What the example may do: run MoonVane's own build and nothing else, inside the window's page only. */
+export const EXAMPLE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
+  `worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors ${PAGE_ORIGIN}; ` +
+  "sandbox allow-scripts allow-same-origin allow-forms";
+
+/** The file an example's address names: its page, or an asset of the build. Null for anything else. */
+export function exampleFile(webDist: string, url: string): PageFile | null {
+  if (!isExample(url)) return null;
+  const { pathname } = new URL(url);
+  if (pathname === "/") return { path: join(webDist, "example.html"), type: "text/html; charset=utf-8" };
+  return assetFile(webDist, pathname);
 }
 
 const BLANK_URLS = new Set(["", "about:blank", "about:srcdoc"]);
@@ -283,7 +317,7 @@ function isLoopbackHttp(url: string): boolean {
  * - Same-origin navigation within an already loaded subframe
  * - A direct child frame of the main window loaded by MoonVane's own page onto a loopback port (screens and Live)
  * - Initial load of a nested iframe staying on its parent frame's origin
- * - A drawing with code that the page puts in a frame of its own; the drawing itself can't go anywhere from there
+ * - A drawing with code or an example that the page puts in a frame of its own; it can't go anywhere from there itself
  * Off-origin external URLs, `file:`, and unauthorized `127.0.0.1:*` ports are refused.
  */
 export function staysInSubframe(nav: {
@@ -295,9 +329,9 @@ export function staysInSubframe(nav: {
   staysIn: (url: string) => boolean;
 }): boolean {
   const pageInitiated = nav.initiatorUrl !== null && nav.staysIn(nav.initiatorUrl);
-  if (isDrawing(nav.current) && !pageInitiated) return false;
+  if (isSealed(nav.current) && !pageInitiated) return false;
   if (BLANK_URLS.has(nav.target) || nav.staysIn(nav.target)) return true;
-  if (nav.isDirectChild && (isLoopbackHttp(nav.target) || isDrawing(nav.target))) {
+  if (nav.isDirectChild && (isLoopbackHttp(nav.target) || isSealed(nav.target))) {
     // The page itself may load or switch its screen/Live iframes; on initial mount Chromium may omit `initiator`.
     if (pageInitiated || (BLANK_URLS.has(nav.current) && nav.initiatorUrl === null)) return true;
   }

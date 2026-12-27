@@ -1,6 +1,6 @@
 # 0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session
 
-- **Status:** Accepted
+- **Status:** Accepted. A worktree removed outside MoonVane can be made again too ([1817](1817-landing-commits-and-a-gone-folder-comes-back.md)).
 - **Date:** 2026-12-24
 
 ## Context

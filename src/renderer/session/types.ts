@@ -40,7 +40,7 @@ export interface ChatSlotProps {
   rewind: ((message: UIMessage) => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
-  queued: readonly { id: string; text: string }[];
+  queued: readonly { id: string; text: string; held?: true | undefined }[];
   sendQueuedNow: (id: string) => void;
   deleteQueued: (id: string) => void;
   /** Why an image, a request or a proposal's Start didn't go through, shown until the user does something else. */
@@ -104,26 +104,3 @@ export type SessionState = {
   usage: UsageInfo;
   settings: SessionSettings | null;
 };
-
-/** One row in MoonVane's `?` shortcuts sheet. */
-export interface SessionShortcut {
-  group: string;
-  name: string;
-  keys: string;
-}
-
-/** Session-scoped keyboard shortcuts shown in MoonVane's `?` cheat sheet. */
-export function sessionShortcuts(
-  mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
-): SessionShortcut[] {
-  const mod = mac ? "⌘" : "Ctrl+";
-  return [
-    { group: "Chat", name: "Scroll the chat to the top", keys: "G G" },
-    { group: "Chat", name: "Scroll the chat to the end", keys: "G E" },
-    { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
-    { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
-    { group: "Surface", name: "Send surface reply", keys: `${mod}↵` },
-    { group: "Surface", name: "Leave comment or edit mode", keys: "Esc" },
-    { group: "App", name: "Leave the text field (unfocus it)", keys: "Esc Esc" },
-  ];
-}

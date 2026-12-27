@@ -1,14 +1,18 @@
 import type { Card } from "@moonvane/core/protocol";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
-import { HandoffBanner } from "../handoff/HandoffBanner.js";
+import { HandoffBanner, StoppedFilesBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
+import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
+import type { AskedAt } from "../review/find-asked.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
+import { OpenAskedContext } from "./AskedPlace.js";
 import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
@@ -50,18 +54,94 @@ function isOneLine(card: Card | undefined, after: string, missed: boolean): bool
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
-function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFollow>): string {
+function afterCards(
+  phase: PhaseDone | null,
+  plan: PlanView | null | undefined,
+  busy: boolean,
+  working: boolean,
+  following: ReturnType<typeof useFollow>,
+): string {
   if (phase) return `phase ${phase.phase}`;
+  if (plan?.paused && !busy && !working) return `paused ${plan.paused.phase} ${plan.paused.nextPhase}`;
   return following ? followKey(following.offer) : "";
 }
 
+/** What stands there once no phase is done: a paused plan, else work items, else what the cloud pushed since. */
+function lastInBand(
+  { busy, working, fromCloud, plan, onContinuePaused, onLeavePaused }: ChatColumnProps,
+  after: string,
+  following: ReturnType<typeof useFollow>,
+): { key: string; card: ReactNode } {
+  if (plan?.paused && !busy && !working && onContinuePaused && onLeavePaused) {
+    return {
+      key: after,
+      card: (
+        <PlanPausedCard
+          title={plan.title}
+          file={plan.file}
+          paused={plan.paused}
+          onContinue={onContinuePaused}
+          onLeavePaused={onLeavePaused}
+        />
+      ),
+    };
+  }
+  if (following) return { key: after, card: <FollowCard following={following} /> };
+  // Under a turn that runs the worktree stays as it is.
+  return busy || working || after || !fromCloud ? { key: after, card: null } : fromCloud;
+}
+
+function TopBanner(props: {
+  handoff: HandoffLink | undefined;
+  onItsOwn: boolean;
+  visible: boolean;
+  stoppedFiles: ChatColumnProps["stoppedFiles"];
+  onOpenHandoff: () => void;
+  onAsk: () => void;
+  onStop: (edit: boolean) => void;
+  onKeepFiles: (() => void) | undefined;
+  onRevertFiles: (() => void) | undefined;
+}) {
+  if (props.stoppedFiles && props.onKeepFiles && props.onRevertFiles) {
+    return (
+      <StoppedFilesBanner
+        phase={props.stoppedFiles.phase}
+        fromPhase={props.stoppedFiles.fromPhase}
+        files={props.stoppedFiles.files}
+        edit={props.stoppedFiles.edit}
+        busy={props.stoppedFiles.busy}
+        visible={props.visible}
+        onKeep={props.onKeepFiles}
+        onRevert={props.onRevertFiles}
+      />
+    );
+  }
+  if (!props.handoff) return null;
+  return (
+    <HandoffBanner
+      link={props.handoff}
+      now={Date.now()}
+      onOpen={props.onOpenHandoff}
+      onAsk={props.onAsk}
+      {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
+    />
+  );
+}
+
 export type ChatColumnProps = ChatSlotProps &
-  Pick<ChatLogProps, "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "asks" | "ended"> & {
+  Pick<
+    ChatLogProps,
+    "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
+  > & {
     onReview: () => void;
+    /** What stands over the message box. */
+    above?: ReactNode;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
     /** The empty message box's words, where they aren't Claude's. */
     placeholder?: string | undefined;
+    /** The plan this session runs a phase of, when it runs one. */
+    plan?: PlanView | null;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -72,14 +152,34 @@ export type ChatColumnProps = ChatSlotProps &
     watchWaits: WatchWaits;
     /** What to do to the session's work item when its pull request opens or is merged (plan DO16). */
     follow: FollowSource;
+    /** What a cloud session pushed after it was brought home to this one, and a name for it; null for nothing. */
+    fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
-    onWriteHandoff: () => void;
+    onWriteHandoff: (fromCompact?: boolean) => boolean | void;
+    /** Continues a relaunch-paused plan by writing the handoff and starting the next phase (PL4). */
+    onContinuePaused?: () => Promise<void>;
+    /** Dismisses the relaunch-paused prompt for this launch (PL4). */
+    onLeavePaused?: () => Promise<void>;
     /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
     onReviewPlan: () => void;
+    /** Called when dismissing a finished plan's Phase done card, so a failed-tests Needs you entry clears (PL8). */
+    onClosePlanDone?: () => void;
+    /** The place over a question asked in Review: Review, at the lines it is about. */
+    onAsked: (at: AskedAt) => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
     onStop: (edit: boolean) => void;
+    /** Pending keep-or-revert choice after Stop/Edit stopped a phase with modified files (PL15). */
+    stoppedFiles?: {
+      phase: number;
+      fromPhase: number | null;
+      files: readonly string[];
+      edit: boolean;
+      busy: boolean;
+    } | null;
+    onKeepFiles?: () => void;
+    onRevertFiles?: () => void;
     /** Optional session id for opening `path:line` links in Antigravity (otherwise read from `[data-session]`). */
     sessionId?: string;
     /** Optional override for opening a `path:line` link in Antigravity (for tests). */
@@ -119,7 +219,8 @@ export function ChatColumn(props: ChatColumnProps) {
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
-  const after = afterCards(phase, following);
+  const after = afterCards(phase, props.plan, busy, props.working, following);
+  const last = lastInBand(props, after, following);
   const [oldest] = props.cards;
   const since = oldest && waits.since.get(oldest.id);
   // Remounting the turn for each Ask phase N starts it on an empty question.
@@ -159,55 +260,63 @@ export function ChatColumn(props: ChatColumnProps) {
     return undefined;
   }, [onOpenFile, resolvedSession]);
 
+  const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
+
   return (
     <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
-      {handoff && (
-        <HandoffBanner
-          link={handoff}
-          now={Date.now()}
-          onOpen={props.onOpenHandoff}
-          onAsk={() => setAsking((n) => (n ?? 0) + 1)}
-          {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
-        />
-      )}
+      <TopBanner
+        handoff={handoff}
+        onItsOwn={props.onItsOwn}
+        visible={props.visible}
+        stoppedFiles={props.stoppedFiles}
+        onOpenHandoff={props.onOpenHandoff}
+        onAsk={() => setAsking((n) => (n ?? 0) + 1)}
+        onStop={props.onStop}
+        onKeepFiles={props.onKeepFiles}
+        onRevertFiles={props.onRevertFiles}
+      />
       {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} draft={props.draft} loaded={props.loaded} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
-          <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
-            <ChatLog
-              messages={messages}
-              busy={busy}
-              working={props.working}
-              sent={sent}
-              onStop={stop}
-              onMissed={setMissed}
-              onRewind={props.rewind}
-              waiting={waitOf(props, since)}
-              rest={props.rest}
-              did={props.did}
-              lookAt={props.lookAt}
-              land={props.land}
-              onLanded={props.onLanded}
-              under={props.under}
-              asks={props.asks === true}
-              ended={props.ended}
-              cards={props.inlineSurfaces}
-              holds={noted.writing !== null}
-              over={<NoteLayer noted={noted} />}
-              asked={
-                handoff &&
-                asking !== null && (
-                  <AskPhase
-                    key={asking}
-                    phase={handoff.phase}
-                    ask={props.askPhase}
-                    add={send}
-                    onClose={() => setAsking(null)}
-                  />
-                )
-              }
-            />
-          </Subagents>
+          <OpenAskedContext.Provider value={props.onAsked}>
+            <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
+              <ChatLog
+                messages={messages}
+                busy={busy}
+                working={props.working}
+                sent={sent}
+                onStop={stop}
+                onMissed={setMissed}
+                onRewind={props.rewind}
+                waiting={waitOf(props, since)}
+                rest={props.rest}
+                did={props.did}
+                lookAt={props.lookAt}
+                land={props.land}
+                onLanded={props.onLanded}
+                under={props.under}
+                archiving={props.archiving}
+                onKeep={props.onKeep}
+                asks={props.asks === true}
+                ended={props.ended}
+                cards={props.inlineSurfaces}
+                holds={noted.writing !== null}
+                over={<NoteLayer noted={noted} />}
+                asked={
+                  handoff &&
+                  asking !== null && (
+                    <AskPhase
+                      key={asking}
+                      phase={handoff.phase}
+                      ask={props.askPhase}
+                      add={send}
+                      onClose={() => setAsking(null)}
+                    />
+                  )
+                }
+              />
+            </Subagents>
+          </OpenAskedContext.Provider>
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
       <WaitingBand
@@ -217,41 +326,50 @@ export function ChatColumn(props: ChatColumnProps) {
         onReview={props.onReview}
         keys={props.visible}
         held={held}
-        childId={after}
+        childId={last.key}
+        inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
+          if (props.onWriteHandoff(true) === false) return;
           props.answer(id, { compact: false });
-          props.onWriteHandoff();
         }}
       >
         {phase ? (
           <PhaseDoneCard
             done={phase}
             now={Date.now()}
-            onWrite={props.onWriteHandoff}
+            onWrite={() => props.onWriteHandoff()}
             onReview={props.onReviewPlan}
-            onKeep={putAway}
+            onKeep={() => {
+              putAway();
+              if (phase.plan !== null) props.onClosePlanDone?.();
+              else void props.onLeavePaused?.();
+            }}
             onCompact={() => {
               putAway();
               send("/compact");
             }}
           />
         ) : (
-          following && <FollowCard following={following} />
+          last.card
         )}
       </WaitingBand>
+      {props.above}
+      <HoldNotice phase={holdingPhase} />
       <Composer
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
         onChange={props.setDraft}
         onSend={(words) => noted.sendWith(withFiles(words, files.take()))}
         onEscape={() => {
-          if (busy) stop();
-          return busy;
+          if (props.onKeep) props.onKeep();
+          else if (busy) stop();
+          return busy || props.onKeep !== undefined;
         }}
         disabled={!props.live}
         placeholder={props.placeholder}
         errors={[...props.errors, ...files.problems]}
-        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
+        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
+        holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}
@@ -276,6 +394,16 @@ export function ChatColumn(props: ChatColumnProps) {
           onContinue={props.empty.onContinue}
         />
       )}
+    </div>
+  );
+}
+
+function HoldNotice({ phase }: { phase: number | null }) {
+  if (phase === null) return null;
+  return (
+    <div className="kd-plan-hold-notice" role="status">
+      <strong>Holding Phase {phase} handoff</strong> until your queued message is answered, so its decision goes into
+      the handoff.
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { gitStatus } from "@moonvane/core/git-feeds";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { CloudStart } from "../cloud/cloud-start.js";
+import type { StartsWith } from "./sessions.js";
 
 /** The folder's newest earlier session: the first paragraph of Claude's last answer, and how its last turn ended. */
 export type LastSession = {
@@ -38,6 +39,14 @@ export type WorktreeOffer = {
   | { cant: string }
 );
 
+/** A repository's coordinator, as New session shows it. */
+export type CoordinatorHere = StartsWith & {
+  /** Where it works in this repository. */
+  folder: string;
+  /** How many of the sessions it started run now. */
+  running: number;
+};
+
 export type SessionFolder = {
   /** Null outside git, and on a detached HEAD. */
   branch: string | null;
@@ -49,8 +58,8 @@ export type SessionFolder = {
   /** How many sessions Claude Code has kept in this folder, without the archived ones and those open now. */
   earlier: number;
   last: LastSession | null;
-  /** On New session, the folder in which the repository's coordinator works (decision 0071); absent without one. */
-  coordinator?: string;
+  /** On New session, the repository's coordinator (decision 0071); absent without one. */
+  coordinator?: CoordinatorHere;
   /** On New session, whether Run in cloud can start from the folder (decision 1546); absent in a session. */
   cloud?: CloudStart;
   /** On New session, what it says of a worktree of its own for the session (decision 1601). */

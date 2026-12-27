@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+
 import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 import { parseSurfaceChatMessage } from "../../../src/renderer/chat/UserMessage.js";
@@ -10,7 +12,6 @@ import { dispatchHostAction } from "../../../src/renderer/session/host-actions.j
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../../../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
-import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
 import {
   extractPartialDataArg,
   extractPartialDslArg,
@@ -21,6 +22,9 @@ import {
   SurfaceStore,
 } from "../../../src/renderer/session/surface-store.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
+import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
@@ -619,6 +623,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onReviewPlan={() => undefined}
+            onAsked={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
           />
@@ -830,12 +835,23 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
 
     // Shift+R directly inside the surface also accepts recommended.
     onReply.mockClear();
-    fireEvent.keyDown(screen.getByRole("region", { name: "Strategy" }), { key: "R", shiftKey: true });
+    const surface = screen.getByRole("region", { name: "Strategy" });
+    fireEvent.keyDown(surface, { key: "R", shiftKey: true });
     expect(onReply).toHaveBeenCalledWith(
       "v2",
       expect.objectContaining({ pick: ["a"] }),
       expect.stringContaining('pick "a"'),
     );
+
+    // On its changed key alone.
+    for (const key of NEW_KEYS) {
+      onReply.mockClear();
+      bindKeys({ "question.recommended": key });
+      pressKey("Shift+R", surface, { mac: false });
+      expect(onReply).not.toHaveBeenCalled();
+      pressKey(key, surface, { mac: false });
+      expect(onReply).toHaveBeenCalledOnce();
+    }
   });
 
   it("holds streaming preview in committing state across TOOL_CALL_END until OPEN or TOOL_CALL_RESULT", () => {
@@ -1144,12 +1160,10 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     const item = makeItem(`surface "checks" wait=false { text "Hi" }`);
     store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
     const saveTemplate = vi.fn(async (_cwd: string, _dsl: string) => ".moonvane/surfaces/checks.kdl");
-    vi.stubGlobal("moonvane", { saveTemplate });
-    onTestFinished(() => void vi.unstubAllGlobals());
     const stage = (cwd?: string) => (
       <SurfaceStage store={store} cwd={cwd} onReply={() => undefined} onAction={() => undefined} />
     );
-    const { rerender } = render(stage());
+    const { rerender } = renderInApp(stage(), { saveTemplate });
     expect(screen.queryByRole("button", { name: "Save as template" })).toBeNull();
     rerender(stage("/work/api"));
     fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
@@ -1401,5 +1415,41 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     const pinned = 'reply "opt" {\n  pin @f "Tighter" x=10 y=20\n  pin @f "Bolder" x=30 y=20\n}';
     expect(parseSurfaceChatMessage(pinned)?.words).toBe("2 pins");
     expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
+  });
+
+  it("supports arrow keys, Home/End, and roving tabIndex on stage and pinned tablists, and Ctrl↵ off macOS", () => {
+    const store = new SurfaceStore();
+    for (const [id, title] of [
+      ["a", "First"],
+      ["b", "Second"],
+      ["c", "Third"],
+    ]) {
+      act(() =>
+        store.applyChunk({
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.OPEN,
+          value: makeItem(`surface "${id}" title="${title}" slot=stage wait=true { text "${title}" }`),
+          timestamp: 1,
+        }),
+      );
+    }
+    act(() => store.select("a"));
+    render(<SurfaceStage store={store} onReply={vi.fn()} onAction={vi.fn()} />);
+
+    const tabs = () => screen.getAllByRole("tab");
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    tabs()[0]?.focus();
+    fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(tabs().map((t) => t.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    fireEvent.keyDown(tabs()[1] as HTMLElement, { key: "End" });
+    expect(document.activeElement).toBe(tabs()[2]);
+    fireEvent.keyDown(tabs()[2] as HTMLElement, { key: "Home" });
+    expect(document.activeElement).toBe(tabs()[0]);
+    fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(tabs()[2]);
+
+    // jsdom isn't macOS, so SurfaceFooter's Send button shows Ctrl↵ instead of ⌘↵.
+    expect(screen.getByRole("button", { name: /^Send/ }).textContent).toBe("SendCtrl↵");
   });
 });

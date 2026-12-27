@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
-import { cursorRow, putCursor } from "../../../src/renderer/review/code-field.js";
+import { cursorRow, putCursor } from "../../../src/renderer/code/code-field.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -77,6 +77,8 @@ describe("commenting on several lines (RX12)", () => {
   const start = async (send = noSend, file = longer, whole: () => Promise<string[]> = noLines) => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={whole}
         revert={noRevert}
         open={noOpen}
@@ -132,7 +134,9 @@ describe("commenting on several lines (RX12)", () => {
     expect(picked()).toEqual([]);
     expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
-    expect(send.mock.calls[0]?.[0]).toContain("`src/a.ts:21–23`: Pull this out");
+    expect(send.mock.calls[0]?.[0]).toContain(
+      "`src/a.ts:21–23`, on the code below: Pull this out\n\n  ```\n  new one\n  new two\n  new three\n  ```",
+    );
   });
 
   it("comments on one line from a click on its number", async () => {
@@ -225,11 +229,17 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("opens the gap a range of removed lines crosses", async () => {
-    await start(noSend, apart, () => Promise.resolve(source));
+    const send = vi.fn();
+    await start(send, apart, () => Promise.resolve(source));
     drag("old top", ["old foot"]);
     fireEvent.mouseUp(window);
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" })).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+    // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
+    fireEvent.change(box, { target: { value: "Keep these" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(send.mock.calls[0]?.[0]).toContain("  old top\n  hidden one\n  hidden two\n  old foot\n");
   });
 
   it("opens the gap a selection crosses when C comments on it", async () => {
@@ -483,6 +493,8 @@ describe("suggesting a change (RX17)", () => {
   const start = (send = noSend) =>
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -537,6 +549,8 @@ describe("suggesting a change (RX17)", () => {
   it("offers no suggestion on removed lines, which Azure DevOps can't apply one to", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -560,6 +574,8 @@ describe("ReviewView", () => {
   it("lists the changed files and shows each one's lines, saying what was added and removed", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -594,6 +610,8 @@ describe("ReviewView", () => {
   it("folds a file once it is marked viewed, and counts it", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -629,6 +647,8 @@ describe("ReviewView", () => {
     const lock: FileDiff = { ...changed, path: "web/yarn.lock", blob: "b2", added: 2, removed: 1 };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -685,6 +705,8 @@ describe("ReviewView", () => {
     const viewedBox = async () => (await listBox("src/a.ts")).checked;
     const { rerender, unmount } = render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -698,6 +720,8 @@ describe("ReviewView", () => {
     fireEvent.click(await listBox("src/a.ts"));
     rerender(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -712,6 +736,8 @@ describe("ReviewView", () => {
     unmount();
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -730,6 +756,8 @@ describe("ReviewView", () => {
     const lines = vi.fn((_id: string, _blob: string) => Promise.resolve(file));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={lines}
         revert={noRevert}
         open={noOpen}
@@ -755,6 +783,8 @@ describe("ReviewView", () => {
     const file = Array.from({ length: 1200 }, (_, i) => `line ${i + 1}`);
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={() => Promise.resolve(file)}
         revert={noRevert}
         open={noOpen}
@@ -777,6 +807,8 @@ describe("ReviewView", () => {
     const lines = () => Promise.reject(new Error("git cat-file failed"));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={lines}
         revert={noRevert}
         open={noOpen}
@@ -795,6 +827,8 @@ describe("ReviewView", () => {
   it("V marks the file the focus is in, else the next one not viewed", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -822,6 +856,8 @@ describe("ReviewView", () => {
   it("shows old and new side by side in Split, and a comment still goes to its side's line", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -877,6 +913,8 @@ describe("ReviewView", () => {
     };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -905,6 +943,8 @@ describe("ReviewView", () => {
   it("knows a file by its path, whatever its diff says to a screen reader", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -931,6 +971,8 @@ describe("ReviewView", () => {
     let now = changed;
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -958,6 +1000,8 @@ describe("ReviewView", () => {
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -978,6 +1022,8 @@ describe("ReviewView", () => {
   it("shows git's error, and says so when nothing changed", async () => {
     const { unmount } = render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -992,6 +1038,8 @@ describe("ReviewView", () => {
     unmount();
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1009,6 +1057,8 @@ describe("ReviewView", () => {
     const diff = vi.fn((_id: string, scope: string) => Promise.resolve(scope === "session" ? [changed] : []));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1031,6 +1081,8 @@ describe("ReviewView", () => {
     const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1056,7 +1108,7 @@ describe("ReviewView", () => {
       shiftKey: true,
     });
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review). Please make these changes:\n\n- `src/a.ts:5`: Keep the old name.",
+      "I reviewed your changes (Since my review). Please make these changes:\n\n- `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
     expect(reviewed).toHaveBeenCalledWith(sid);
     await vi.waitFor(() => expect(diff).toHaveBeenCalledTimes(2));
@@ -1067,6 +1119,8 @@ describe("ReviewView", () => {
     const send = vi.fn((_text: string) => {});
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1084,8 +1138,36 @@ describe("ReviewView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review) and approve them.\n\nA few notes:\n\n- `src/a.ts:5` (removed line): Fine to drop.",
+      "I reviewed your changes (Since my review) and approve them.\n\nA few notes:\n\n- `src/a.ts:5` (removed line), on `old line`: Fine to drop.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
+  });
+
+  it("keeps the drafts and says so when the review is longer than a message may be", async () => {
+    const send = vi.fn();
+    render(
+      <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        link={link}
+        diff={() => Promise.resolve([changed])}
+        reviewed={done}
+        send={send}
+      />,
+    );
+    await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
+    commentOnLine(5, { removed: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "a".repeat(20_001) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("longer than the 20000 characters");
+    expect(screen.getByRole("button", { name: /Request changes/ }).hasAttribute("disabled")).toBe(false);
   });
 
   it("keeps the drafts and says why when the session can't take the review", async () => {
@@ -1095,6 +1177,8 @@ describe("ReviewView", () => {
     };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1120,6 +1204,8 @@ describe("ReviewView", () => {
   it("says so when the review went but Since my review didn't move", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1137,6 +1223,8 @@ describe("ReviewView", () => {
     const open = vi.fn(() => Promise.resolve());
     const { unmount } = render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={open}
@@ -1153,6 +1241,8 @@ describe("ReviewView", () => {
     const refused = () => Promise.reject(new Error("src/a.ts isn't a file in /r"));
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={refused}
@@ -1172,6 +1262,8 @@ describe("ReviewView", () => {
     const revert = vi.fn(done);
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={revert}
         open={noOpen}
@@ -1190,12 +1282,41 @@ describe("ReviewView", () => {
     expect(await screen.findByText(/^No changes in this scope\./)).toBeTruthy();
   });
 
-  it("says why a hunk wasn't reverted, and offers no Revert on an added file", async () => {
-    const added: FileDiff = { ...changed, path: "new.ts", status: "added" };
-    const revert = () => Promise.reject(new Error("That change no longer matches src/a.ts"));
-    const diff = () => Promise.resolve([changed, added]);
+  it.each([
+    ["deleted", "Bring the file back", "Bring back"],
+    ["added", "Remove the file", "Remove"],
+  ] as const)("takes back a whole %s file, once asked", async (change, offers, does) => {
+    const [hunk] = changed.hunks;
+    if (!hunk) throw new Error("no hunk");
+    const whole = { ...hunk, whole: { change, mode: "100644" } };
+    const revert = vi.fn(() => Promise.resolve());
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
+        lines={noLines}
+        revert={revert}
+        open={noOpen}
+        sessionId={sid}
+        link={link}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([{ ...changed, status: change, hunks: [whole] }])}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: offers }));
+    expect(revert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: does }));
+    await waitFor(() => expect(revert).toHaveBeenCalledWith(sid, "src/a.ts", whole));
+  });
+
+  it("says why a hunk wasn't reverted", async () => {
+    const revert = () => Promise.reject(new Error("That change no longer matches src/a.ts"));
+    const diff = () => Promise.resolve([changed]);
+    render(
+      <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={revert}
         open={noOpen}
@@ -1231,6 +1352,8 @@ describe("ReviewView", () => {
     };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1260,6 +1383,8 @@ describe("ReviewView", () => {
   it("heads each file with its path as crumbs, what happened to it, and a Viewed box in step with the list and V", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1309,6 +1434,8 @@ describe("ReviewView", () => {
     try {
       render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={noLines}
           revert={noRevert}
           open={noOpen}
@@ -1348,6 +1475,8 @@ describe("ReviewView", () => {
     try {
       render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={noLines}
           revert={noRevert}
           open={noOpen}
@@ -1374,6 +1503,8 @@ describe("ReviewView", () => {
     try {
       render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={noLines}
           revert={noRevert}
           open={noOpen}
@@ -1455,6 +1586,8 @@ describe("ReviewView", () => {
     try {
       render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={lines}
           revert={noRevert}
           open={noOpen}
@@ -1530,6 +1663,8 @@ describe("ReviewView", () => {
     try {
       const { container } = render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={noLines}
           revert={noRevert}
           open={noOpen}
@@ -1607,6 +1742,8 @@ describe("ReviewView", () => {
       });
       const { container } = render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={noLines}
           revert={noRevert}
           open={noOpen}
@@ -1652,6 +1789,8 @@ describe("ReviewView", () => {
     try {
       render(
         <ReviewView
+          newer={() => Promise.resolve(0)}
+          onChat={() => undefined}
           lines={lines}
           revert={noRevert}
           open={noOpen}
@@ -1679,6 +1818,8 @@ describe("ReviewView", () => {
     const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1694,7 +1835,7 @@ describe("ReviewView", () => {
     expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("0");
 
     const review = screen.getByRole("region", { name: "Review changes" });
-    fireEvent.keyDown(review, { key: "p", metaKey: true });
+    fireEvent.keyDown(review, { key: "p", ctrlKey: true });
     const filter = within(files).getByRole("searchbox", { name: "Filter files" });
     expect(document.activeElement).toBe(filter);
     fireEvent.change(filter, { target: { value: "TEST" } });
@@ -1723,6 +1864,8 @@ describe("ReviewView", () => {
     const other: FileDiff = { ...changed, path: "z.ts" };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1751,10 +1894,10 @@ describe("ReviewView", () => {
     fireEvent.keyDown(review, { key: "[" });
     expect(cursorLine()).toBe("src/a.ts 4");
     // Selected code has keys of its own, and Esc lets it go; the cursor comes back to its line from a comment's box.
-    const legend = () => review.querySelector(".kd-review-legend")?.textContent;
+    const legend = () => review.querySelector(".kd-keys-bar-hints")?.textContent;
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? review, { key });
     await act(async () => selectLines(4, 5, { within: first }));
-    expect(legend()).toBe("C comment on the selection⌘C copyEsc let go");
+    expect(legend()).toBe("Ccomment on the selection⌘CcopyEsclet go");
     await act(async () => void press("Escape"));
     expect(window.getSelection()?.isCollapsed).toBe(true);
     expect(cursorLine()).toBe("src/a.ts 5");
@@ -1763,7 +1906,9 @@ describe("ReviewView", () => {
     expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
     expect(cursorLine()).toBe("src/a.ts 5");
     screen.getByRole("article", { name: "z.ts" }).focus();
-    expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
+    expect(review.querySelector(".kd-keys-bar-hints")?.textContent).toBe(
+      "JKhunk[]fileVviewed/filter files⌘Bfile list⌘Lchat",
+    );
   });
 
   it("wraps each file's lines until W or its Wrap unwraps that file alone, hanging them past their indentation", async () => {
@@ -1779,6 +1924,8 @@ describe("ReviewView", () => {
     };
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1817,6 +1964,8 @@ describe("ReviewView", () => {
   it("shows Ctrl instead of ⌘ in buttons, filter chip and legend off macOS", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1830,8 +1979,8 @@ describe("ReviewView", () => {
     );
     await screen.findByRole("article", { name: "src/a.ts" });
     const review = screen.getByRole("region", { name: "Review changes" });
-    expect(review.querySelector(".kd-review-legend")?.textContent).toBe(
-      "J K hunk[ ] fileV viewedCtrlP find fileCtrlL chat",
+    expect(review.querySelector(".kd-keys-bar-hints")?.textContent).toBe(
+      "JKhunk[]fileVviewed/filter filesCtrlBfile listCtrlLchat",
     );
     commentOnLine(5);
     expect(review.textContent).not.toContain("⌘");
@@ -1842,6 +1991,8 @@ describe("ReviewView", () => {
     const send = vi.fn();
     const { rerender, unmount } = render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1863,6 +2014,8 @@ describe("ReviewView", () => {
     // Switching to another session shows no drafts from the first.
     rerender(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1880,6 +2033,8 @@ describe("ReviewView", () => {
     unmount();
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1900,6 +2055,8 @@ describe("ReviewView", () => {
     cleanup();
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1923,6 +2080,8 @@ describe("ReviewView", () => {
     cleanup();
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1941,6 +2100,8 @@ describe("ReviewView", () => {
     localStorage.setItem("kladler.reviewDrafts", "{broken");
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
         lines={noLines}
         revert={noRevert}
         open={noOpen}
@@ -1960,5 +2121,144 @@ describe("ReviewView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText("Still on screen.")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Couldn't keep your drafts");
+  });
+});
+
+describe("newer changes while you read (SS2)", () => {
+  /** A review whose files `now` and `count` change under it. */
+  const reading = (file: FileDiff | null = changed) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const at = { file, count: 0, error: "", lines: ["1", "2", "3", "keep", "new line"], sent: [] as string[] };
+    const calls = {
+      diff: async () => (at.file ? [at.file] : []),
+      newer: async () => {
+        if (at.error) throw new Error(at.error);
+        return at.count;
+      },
+      lines: async () => at.lines,
+    };
+    render(
+      <ReviewView
+        {...calls}
+        onChat={() => undefined}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        link={link}
+        reviewed={done}
+        send={(text) => at.sent.push(text)}
+        mac
+      />,
+    );
+    return at;
+  };
+  const later = () => act(() => vi.advanceTimersByTimeAsync(5_000));
+
+  it("stands still and says so, and R loads the newest with each draft on its own line", async () => {
+    const at = reading();
+    await screen.findByRole("article", { name: "src/a.ts" });
+    commentOnLine(5);
+    fireEvent.change(screen.getByRole("textbox", { name: /comment/i }), { target: { value: "Delete this line." } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add/ }));
+    await later();
+    expect(screen.queryByText(/changed since you opened this/)).toBeNull();
+
+    const [hunk] = changed.hunks;
+    if (!hunk) throw new Error("no hunk");
+    const moved = hunk.lines.map((l) => ({ ...l, ...("new" in l && l.new ? { new: l.new + 1 } : {}) }));
+    at.file = { ...changed, blob: "b2", hunks: [{ ...hunk, newStart: 5, lines: moved }] };
+    at.lines = ["0", ...at.lines];
+    at.count = 1;
+    await later();
+    expect(screen.getByRole("status").textContent).toContain("1 file has changed since you opened this.");
+    expect(codeLine(5)?.textContent).toContain("new line");
+
+    fireEvent.keyDown(window, { key: "r" });
+    await waitFor(() => expect(codeLine(6)?.textContent).toContain("new line"));
+    expect(screen.queryByText(/changed since you opened this/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(at.sent[0]).toContain("`src/a.ts:6`");
+  });
+
+  it("looks again after git failed once, and no longer says so", async () => {
+    const at = reading();
+    await screen.findByRole("article", { name: "src/a.ts" });
+    at.error = "index.lock exists";
+    await later();
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't look for newer changes: index.lock exists");
+    at.error = "";
+    at.count = 1;
+    await later();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("1 file has changed");
+  });
+
+  it("shows the edits by itself while there was nothing to read", async () => {
+    const at = reading(null);
+    await screen.findByText(/No changes in this scope/);
+    at.file = changed;
+    at.count = 1;
+    await later();
+    expect(await screen.findByRole("article", { name: "src/a.ts" })).toBeTruthy();
+  });
+
+  it("waits with the newest while you write a comment, whose line is of the diff you read", async () => {
+    const at = reading();
+    await screen.findByRole("article", { name: "src/a.ts" });
+    commentOnLine(5);
+    at.count = 2;
+    await later();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Show the newest/ }).disabled).toBe(true);
+  });
+});
+
+describe("a folder that sessions share (SS7)", () => {
+  const at = (path: string, self: boolean, ...others: string[]) => ({ ...changed, path, editors: { self, others } });
+  const shared = (files: FileDiff[]) =>
+    render(
+      <ReviewView
+        newer={() => Promise.resolve(0)}
+        onChat={() => undefined}
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        link={link}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve(files)}
+      />,
+    );
+  const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: /^Approve/ });
+
+  it("shows this session's files first, and the others' apart, with whose they are and no Revert", async () => {
+    shared([
+      at("a.ts", false, "Refund emails"),
+      at("b.ts", true),
+      at("c.ts", true, "Refund emails", "Webhooks"),
+      at("d.ts", false),
+    ]);
+    await screen.findByRole("article", { name: "a.ts" });
+    expect(screen.getAllByRole("article").map((el) => el.getAttribute("aria-label"))).toEqual([
+      "b.ts",
+      "c.ts",
+      "d.ts",
+      "a.ts",
+    ]);
+    const said = (path: string) => screen.getByRole("article", { name: path }).previousElementSibling?.textContent;
+    expect(said("a.ts")).toBe("Not from this session · Refund emails edited this. Approve and Revert leave it alone.");
+    expect(said("c.ts")).toContain("Refund emails and Webhooks edited this too");
+    expect(said("d.ts")).toContain("Not known whose");
+    const revertable = (path: string) =>
+      within(screen.getByRole("article", { name: path })).queryByRole("button", { name: "Revert hunk" }) !== null;
+    expect(["a.ts", "b.ts", "c.ts", "d.ts"].map(revertable)).toEqual([false, true, true, true]);
+    expect(approve().disabled).toBe(false);
+  });
+
+  it("has nothing to approve when all of it is the others'", async () => {
+    shared([at("a.ts", false, "Refund emails")]);
+    await screen.findByRole("article", { name: "a.ts" });
+    expect(approve().disabled).toBe(true);
   });
 });

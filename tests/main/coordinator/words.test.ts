@@ -37,6 +37,8 @@ class HubProcess extends EventEmitter implements SessionProcess {
   said: { text: string; by: SaidBy }[] = [];
   /** What Claude got, as it reads it. */
   got: string[] = [];
+  /** How often its turn was stopped. */
+  stopped = 0;
   #toHost: (e: { data: unknown }) => void = () => undefined;
   #fromWindow: (e: { data: unknown }) => void = () => undefined;
   #hub: SessionHub;
@@ -49,7 +51,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
     this.#hub = new SessionHub({ context: { cwd, forkOf: null, sessionId: null }, onHostMsg: post });
     this.#hub.attachAgent({
       ...{ sessionId: null, send: (text) => void this.got.push(text), steer: () => undefined, append: () => undefined },
-      ...{ interrupt: async () => undefined, stopTask: async () => undefined, close: () => undefined },
+      ...{ interrupt: async () => void this.stopped++, stopTask: async () => undefined, close: () => undefined },
       control: {
         ...{ setModel: async () => undefined, setMode: async (m) => m, setEffort: async () => undefined },
         models: async () => [],
@@ -67,7 +69,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
       connectHostPort(
         this.#hub,
         { postMessage: post, on: (_event: "message", fn: (e: { data: unknown }) => void) => void (this.#toHost = fn) },
-        { plan: () => undefined, context: () => undefined },
+        { plan: () => undefined, context: () => undefined, trusted: () => undefined, codeDrawings: () => undefined },
       ),
     );
   }
@@ -211,6 +213,7 @@ function launch() {
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
+    catchUp: (id, room) => wakes.catchUp(id, room),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
@@ -219,7 +222,7 @@ function launch() {
     ...about,
     words,
     checked: async () => null,
-    lastTool: async () => null,
+    lastCalls: async () => [],
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
       throw err;
@@ -502,7 +505,7 @@ describe("a message to a session", () => {
     expect((await tell(report, filter, word)).error).toBe("Only a coordinator has these tools.");
 
     sessions.markDone(report, true);
-    expect(await refused(report)).toBe("#4215 Report export is marked done, so nothing more goes to it.");
+    expect(await refused(report)).toMatch(/^#4215 Report export was marked done after that, so only something/);
     sessions.markDone(report, false);
     await sessions.stop(report);
     expect(await refused(report)).toBe("#4215 Report export isn't running, so it didn't get the message.");
@@ -512,6 +515,72 @@ describe("a message to a session", () => {
     for (const id of [yours, theirs, filter]) expect(process(id).said.filter((s) => s.by.word)).toEqual([]);
     expect(said(filter)).toEqual([]);
     expect(decisions()).toEqual([]);
+  });
+
+  it("keeps your word when the process of the session it opened ends before Claude got the message", async () => {
+    const { by, filter, report, coordinators, sessions, note, tell, type } = await atWork();
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    // Its first turn runs on, so what it is sent waits.
+    for (const id of [filter, report]) sessions.markDone(id, true);
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "Have #4215 fix the conflict with main.");
+    const { word } = await note(by, "have #4215 fix the conflict");
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    expect(decisions()).toMatchObject([{ opened: true }]);
+    // What goes after it needs as good a word, since the mark may come back.
+    expect((await tell(by, report, before)).error).toMatch(/was marked done after that|ended with the work/);
+    coordinators.addRule(by, repo("shop-web"), "Fix a conflict with main");
+    const [{ id: rule = "" } = {}] = coordinators.rules(by).standing;
+    expect((await tell(by, report, rule)).error).toMatch(/was marked done after that/);
+
+    await sessions.stop(report);
+    coordinators.follow(sessions.list());
+    expect(sessions.list().find((s) => s.id === report)?.done).toBe(true);
+    expect(decisions()[0]).not.toHaveProperty("opened");
+    await sessions.restart(report);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+  });
+
+  it("opens a session you marked done, under what you said since", async () => {
+    const { by, report, coordinators, sessions, process, note, tell, said, pushed } = await atWork();
+    process(report).answers("Ready.");
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    sessions.markDone(report, true);
+    vi.setSystemTime(Date.now() + 1000);
+    const its = () => sessions.list().find((s) => s.id === report);
+    expect((await tell(by, report, before)).error).toMatch(/was marked done after that/);
+    // A standing rule is for any session at work, and you put this one away.
+    coordinators.addRule(by, repo("shop-web"), "Fix a conflict with main");
+    const [{ id: rule = "" } = {}] = coordinators.rules(by).standing;
+    expect((await tell(by, report, rule)).error).toMatch(/was marked done after that/);
+    expect(its()?.done).toBe(true);
+
+    process(by).fromWindow({ type: "send", text: "Have #4215 fix the conflict with main." });
+    const { word } = await vi.waitFor(async () => {
+      const noted = await note(by, "have #4215 fix the conflict");
+      expect(noted).toHaveProperty("word");
+      return noted;
+    });
+    process(report).emit("message", { type: "failed", error: "Gone", tries: 1, gone: true });
+    expect((await tell(by, report, word)).error).toBe(
+      "#4215 Report export isn't running, so it didn't get the message.",
+    );
+    expect(its()?.done).toBe(true);
+    process(report).emit("message", { type: "work" });
+    process(report).emit("message", { type: "idle" });
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    expect(said(report)).toHaveLength(1);
+    expect(its()).not.toHaveProperty("done");
+    expect(Object.values(pushed.at(-1) ?? {}).flat()).toMatchObject([{ opened: true }]);
+    // It is done again by itself once it did that.
+    await vi.waitFor(() => expect(sessions.working(report)).toBe(true));
+    process(report).answers("Merged.");
+    sessions.noteWorkLeft(its()?.cwd ?? "", { commits: 1, files: 0 });
+    await vi.waitFor(() => expect(sessions.working(report)).toBe(false));
+    sessions.markFinished(() => false);
+    expect(its()).toMatchObject({ done: true, doneAgain: true });
   });
 
   it("is refused empty, too long or without a summary", async () => {
@@ -559,7 +628,7 @@ describe("the end of a word", () => {
     expect(await list(by)).toMatchObject({ words: [{ good: true }] });
     expect((await tell(by, report, word)).error).toBeUndefined();
     // Your own mark is your word that it is over.
-    expect((await tell(by, filter, word)).error).toMatch(/is marked done, so nothing more goes to it/);
+    expect((await tell(by, filter, word)).error).toMatch(/was marked done after that/);
     sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
     expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
   });
@@ -678,6 +747,43 @@ describe("taking back a message", () => {
     expect(process(report).got.at(-1)).toContain(GONE);
     expect((await tell(by, report, word)).error).toBe("The person took that word back, so nothing goes under it.");
     expect((await note(by, ORDER)).error).toMatch(/^The person took/);
+  });
+
+  it("asks first while the session works on it, with what it committed so far", async () => {
+    const { report, coordinators, process, sessions, decision } = await sent();
+    const cwd = sessions.list().find((s) => s.id === report)?.cwd ?? "";
+    commit(cwd, "Move export to the new filter", 5);
+    const since = sessions.list().find((s) => s.id === report)?.activeAt;
+    expect(await coordinators.atWork(decision)).toEqual({ since, first: true, commits: 1 });
+    expect(back()).toBeUndefined();
+    process(report).answers("Built on it.");
+    expect(await coordinators.atWork(decision)).toBeNull();
+    await expect(coordinators.atWork("0badf00d")).rejects.toThrow("MoonVane has no such decision.");
+  });
+
+  it("doesn't ask when Claude hasn't got it, though it works on something else", async () => {
+    const { report, coordinators, process, decision } = await sent({ waits: true });
+    process(report).tell({ type: "turn" });
+    expect(await coordinators.atWork(decision)).toBeNull();
+  });
+
+  it.each(["stop", "finish"] as const)("has its turn %s", async (turn) => {
+    const { report, coordinators, process, pushed, decision } = await sent();
+    coordinators.takeBack(decision, turn === "stop");
+    expect(back()?.stopped).toBe(turn === "stop" ? true : undefined);
+    process(report).answers("Built on it.");
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told" }));
+    expect(process(report).stopped).toBe(turn === "stop" ? 1 : 0);
+    // As the window gets it.
+    const [shown] = Object.values(pushed.at(-1) ?? {}).flat();
+    expect(shown?.back?.stopped).toBe(turn === "stop" ? true : undefined);
+  });
+
+  it("stops nothing when its turn is over by then", async () => {
+    const { report, coordinators, process, decision } = await sent();
+    process(report).answers("Built on it.");
+    coordinators.takeBack(decision, true);
+    expect(back()).not.toHaveProperty("stopped");
   });
 
   it("ends the other words from what the user said there, and leaves the rest", async () => {
@@ -994,6 +1100,47 @@ describe("a standing rule", () => {
     expect(m.said(m.by)[0]?.text).toContain(`“${BUILD}”, so their standing rule “${GO_ON}” covers nothing more there.`);
   });
 
+  it.each([
+    ["stop", "They stopped the turn it was in."],
+    [
+      "finish",
+      "They let the turn it was in go on to its end, so until then it still works on it, and may commit more.",
+    ],
+  ] as const)("says in the next wake what became of its turn: %s", async (turn, said) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = await ruled();
+    m.process(m.report).answers("Ready.");
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.process(m.report).tell({ type: "turn" });
+    m.process(m.by).answers("Told it.");
+    m.coordinators.takeBack(String(decision), turn === "stop");
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(
+      m
+        .said(m.by)
+        .map(({ text }) => text)
+        .join("\n"),
+    ).toContain(said);
+  });
+
+  it("says no more that it still works on it once that turn is over", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = await ruled();
+    m.process(m.report).answers("Ready.");
+    const { decision } = await m.tell(m.by, m.report, m.rule);
+    m.coordinators.takeBack(String(decision));
+    m.process(m.report).answers("Built on it.");
+    await vi.waitFor(() => expect(decisions()[0]).toMatchObject({ back: { told: "told" } }));
+    m.process(m.by).answers("Told it.");
+    await vi.advanceTimersByTimeAsync(61_000);
+    const heard = m
+      .said(m.by)
+      .map(({ text }) => text)
+      .join("\n");
+    expect(heard).toContain("The person took back what you told it");
+    expect(heard).not.toContain("still works on it");
+  });
+
   it("is one line of words, kept as you typed it", async () => {
     const { by, coordinators } = await ruled();
     coordinators.addRule(by, repo("shop-web"), "  Fix a failed build\n on my   branches ");
@@ -1024,6 +1171,7 @@ describe("a standing rule", () => {
     // One call of each tool there is: a new one doesn't typecheck until it is here.
     const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
       list_sessions: { tool: "list_sessions" },
+      catch_up: { tool: "catch_up" },
       read_session: { tool: "read_session", id: rule },
       start_sessions: {
         tool: "start_sessions",
@@ -1277,7 +1425,7 @@ describe("passing a question on", () => {
     m.sessions.markDone(m.report, false);
     expect(await pass(m, m.by, m.report)).toHaveProperty("question");
     m.type(m.report, "Yes, add it.");
-    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now/);
+    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now.*ask them with ask_user/);
   });
 
   it("is refused for a question you answered meanwhile, when the session asks another by now", async () => {

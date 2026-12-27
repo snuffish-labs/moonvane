@@ -3,7 +3,7 @@
 import type { SprintWork } from "@moonvane/azure-devops/protocol";
 import { type MouseEvent, type ReactNode, useRef } from "react";
 import { clicks } from "../../list/clicks.js";
-import { Avatar } from "../../pulls/Avatar.js";
+import { Avatar } from "../../parts/Avatar.js";
 import { StateRing } from "../StateRing.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 

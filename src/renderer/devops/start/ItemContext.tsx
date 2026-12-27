@@ -4,7 +4,7 @@
 import { FileText, GitBranch, GitPullRequest, MessageSquare, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../../ui/components/Button.js";
-import { TypeIcon } from "../TypeIcon.js";
+import { TypeIcon } from "../../parts/TypeIcon.js";
 import type { ItemDraft } from "./item-draft.js";
 import { type ContextPart, PICTURE } from "./message.js";
 import "./start.css";
@@ -73,9 +73,33 @@ export function ItemContext(props: {
       {parts.some((p) => p.text.includes(PICTURE)) && (
         <p className="kd-start-note">The pictures in it aren’t sent. Paste one into the message if Claude needs it.</p>
       )}
+      {draft.adoTools && draft.adoTools.length > 0 && (
+        <div className="kd-start-warn" role="status">
+          <p>
+            <strong>Your Claude setup has {draft.adoTools.join(", ")} tools</strong> that can read or change Azure
+            DevOps. MoonVane itself gives Claude no access.
+          </p>
+          <div className="kd-start-warn-actions">
+            <Button
+              variant={!draft.blockAdoTools ? "secondary" : "quiet"}
+              aria-pressed={!draft.blockAdoTools}
+              onClick={() => onChange({ ...draft, blockAdoTools: false })}
+            >
+              Keep my tools (default)
+            </Button>
+            <Button
+              variant={draft.blockAdoTools ? "secondary" : "quiet"}
+              aria-pressed={Boolean(draft.blockAdoTools)}
+              onClick={() => onChange({ ...draft, blockAdoTools: true })}
+            >
+              Turn off for this session
+            </Button>
+          </div>
+        </div>
+      )}
       <p className="kd-start-note">
-        {parts.length > 0 ? "Claude reads these. It" : "Claude reads nothing of it but your message, and"} can’t change
-        anything in Azure DevOps.
+        {parts.length > 0 ? "Claude reads these." : "Claude reads nothing of it but your message."} MoonVane itself
+        gives Claude no access to Azure DevOps.
       </p>
     </div>
   );

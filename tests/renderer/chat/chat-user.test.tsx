@@ -5,9 +5,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { splitFences } from "../../../src/renderer/chat/fences.js";
+import { FileLinkContext } from "../../../src/renderer/chat/Markdown.js";
 import { SessionNote, SurfaceTitles, surfaceTitles, UserMessage } from "../../../src/renderer/chat/UserMessage.js";
 import { clockTime } from "../../../src/renderer/clock.js";
+import { questionText } from "../../../src/renderer/review/question.js";
 import { NOTES } from "../../../src/shared/copied.js";
+import { taskPart } from "../../../src/shared/home-task.js";
 
 afterEach(cleanup);
 
@@ -43,12 +46,57 @@ describe("UserMessage", () => {
     expect(container.querySelector(".kd-said")?.textContent).toBe("**not bold** <b>x</b>");
   });
 
+  it("puts your task on top where a cloud session was brought home, and what else it was told behind a button", () => {
+    const task = "Add a CSV export.\n\nFollow the PDF export.";
+    const content = `I brought it home.\n\n${taskPart(task)}\n\nIt pushed:\n\n- 3f9c2a1 Add the writer\n\n\`\`\`sh\nnpm test\n\`\`\``;
+    const { container } = render(<UserMessage message={you([{ type: "text", content }])} />);
+    expect(screen.getByRole("heading").textContent).toBe("You · on claude.ai");
+    expect(container.querySelector(".kd-said")?.textContent).toContain("Add a CSV export.");
+    expect(screen.getByRole("button", { name: "1 more paragraph" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "What else this session was told" }));
+    expect(container.querySelector(".kd-said-told > span")?.textContent?.trim()).toBe(
+      "I brought it home.\n\nIt pushed:\n\n- 3f9c2a1 Add the writer",
+    );
+    expect(container.textContent).not.toContain("<task>");
+    expect(screen.getByRole("region", { name: "sh, 1 line" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide what else it was told" }));
+    expect(screen.getByRole("button", { name: "What else this session was told" })).toBeTruthy();
+  });
+
   it("shows their ``` blocks in the code view, with Copy and Open", () => {
     render(<UserMessage message={you([{ type: "text", content: "Fix:\n```ts\nlet a;\n```" }])} />);
     fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
     const code = within(screen.getByRole("region", { name: "ts, 1 line" }));
     expect(code.getByRole("button", { name: "Copy" })).toBeTruthy();
     expect(code.getByRole("button", { name: /^Open/ })).toBeTruthy();
+  });
+
+  it("shows a question about lines under a link to them, and their code behind a button", () => {
+    const opened = vi.fn();
+    const about = { path: "src/cart/vat.ts", line: 25, end: 26, removed: false };
+    const content = questionText("Why round down?", about, ["const out = 1;", "const left = 2;"]);
+    const { container } = render(
+      <FileLinkContext.Provider value={opened}>
+        <UserMessage message={you([{ type: "text", content }])} />
+      </FileLinkContext.Provider>,
+    );
+    expect(container.querySelector(".kd-said")?.textContent).toBe("Why round down?");
+    expect(container.textContent).not.toContain("which read");
+    fireEvent.click(screen.getByRole("button", { name: /vat\.ts line 25/ }));
+    expect(opened).toHaveBeenCalledWith("src/cart/vat.ts", 25);
+    expect(screen.queryByRole("region")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the 2 lines" }));
+    expect(screen.getByRole("region", { name: "ts, 2 lines" }).textContent).toContain("const left = 2;");
+    fireEvent.click(screen.getByRole("button", { name: "Hide the lines" }));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("only names removed lines a question is about, which the files no longer have", () => {
+    const content = questionText("Why did it go?", { path: "vat.ts", line: 3, removed: true }, ["const x = 1;"]);
+    render(<UserMessage message={you([{ type: "text", content }])} />);
+    expect(screen.getByText("vat.ts:3, removed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /vat\.ts/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show the line" })).toBeTruthy();
   });
 
   it("shows the notes attached to their words, each with what it is about, and folds to their words", () => {

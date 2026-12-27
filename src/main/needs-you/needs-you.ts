@@ -14,7 +14,16 @@ import type {
   SurfaceReplyMsg,
   WaitingSurface,
 } from "@moonvane/core/protocol";
-import { type Ask, type Outcome, type PastAsk, type SurfaceAsk, summaryOf, type Waiting } from "../../shared/cards.js";
+import {
+  type Ask,
+  commandOf,
+  type Outcome,
+  type PastAsk,
+  type SurfaceAsk,
+  summaryOf,
+  type Waiting,
+} from "../../shared/cards.js";
+import type { QuitSession } from "../../shared/quitting.js";
 
 /** A message the queue can answer or hold in the outbox: a card answer or a DSL surface reply. */
 export type QueueReplyMsg = AnswerMsg | SurfaceReplyMsg;
@@ -82,10 +91,10 @@ function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   if (how === "ended") return { outcome: "expired", said: "Its session ended" };
   if (how === undefined) return { outcome: "dismissed", said: "Closed in its session" };
   if ("status" in how) return surfaceResolution(how);
-  // A held compact that is cancelled lets the compact go on, so work never stops on it.
+  // A cancelled compact card was never answered by the user (for example, Claude Code compacted by itself).
   if ("cancelled" in how)
     return kind === "compact"
-      ? { outcome: "answered", said: "Compact" }
+      ? { outcome: "expired", said: cutSaid(how.cancelled) }
       : { outcome: "dismissed", said: cutSaid(how.cancelled) };
   return answerResolution(how.answer);
 }
@@ -120,6 +129,16 @@ const kept = (asks: readonly PastAsk[], now: number) =>
 
 /** A proposal whose Start was pressed waits for nobody, until it says what went wrong. */
 const starting = (card: Ask) => card.kind === "proposal" && card.starting === true;
+
+/** Whether an answer lets its session do something: run a tool, or start sessions. */
+const letsWork = (msg: QueueReplyMsg) =>
+  msg.type === "answer" && (("decision" in msg.answer && msg.answer.decision !== "deny") || "start" in msg.answer);
+
+function allowedIn(card: Ask): QuitSession["allowed"] {
+  if (card.kind === "proposal") return { starts: card.sessions.length };
+  if (card.kind !== "approval") return undefined;
+  return { runs: card.detail.split("\n", 1)[0] || card.tool };
+}
 
 const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`;
 
@@ -297,7 +316,10 @@ export class NeedsYou {
     );
     const key = heldKey(sessionId, msg.id);
     if (!item || this.held.has(key)) return null;
-    const wait = this.rules().outboxMs;
+    // Write handoff opens the handoff sheet right away, so holding { compact: false } in the outbox would leave
+    // PreCompact paused while the user is already in the sheet.
+    const immediate = msg.type === "answer" && "compact" in msg.answer && !msg.answer.compact;
+    const wait = immediate ? 0 : this.rules().outboxMs;
     this.held.set(key, { item, msg, until: Date.now() + wait, timer: setTimeout(() => this.send(key), wait) });
     this.changed();
     return wait;
@@ -313,6 +335,21 @@ export class NeedsYou {
       return true;
     }
     return false;
+  }
+
+  /** What session `sessionId` may do by an answer that is still in the outbox; undefined for nothing. */
+  allowed(sessionId: string): QuitSession["allowed"] {
+    for (const { item, msg } of this.held.values())
+      if (item.sessionId === sessionId && letsWork(msg)) return allowedIn(item.card);
+    return undefined;
+  }
+
+  /**
+   * Takes back the held answers that let a session do something, as MoonVane quits: it stops right after, so an Allow
+   * would run for nothing or be cut off, and Earlier would say Approved all the same.
+   */
+  takeBackAllowed(): void {
+    for (const { item, msg } of [...this.held.values()]) if (letsWork(msg)) this.undo(item.card.id, item.sessionId);
   }
 
   /** Whether an earlier `flush` is still waiting on flushed cards to close. */
@@ -447,10 +484,12 @@ export class NeedsYou {
   private recordEarlier(item: Waiting, how: Closing): void {
     const meta = this.history.sessionMeta(item.sessionId);
     const now = Date.now();
+    const command = commandOf(item.card);
     const ask: PastAsk = {
       id: item.card.id,
       kind: item.card.kind,
       asked: summaryOf(item.card),
+      ...(command !== null && { command }),
       ...resolutionOf(item.card.kind, how),
       sessionName: meta.sessionName,
       cwd: meta.cwd,
@@ -471,7 +510,7 @@ export class NeedsYou {
   }
 
   private saveHistory(): Promise<void> {
-    const data = this.earlierAsks;
+    const data = this.earlierAsks.map(({ command: _, ...ask }) => ask);
     const run = this.saveQueue
       .then(() => writeJsonAtomic(this.history.file, data))
       .catch((err: unknown) => this.history.onError(err));

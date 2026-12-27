@@ -22,7 +22,9 @@ const A: OpenSession = {
   title: null,
   handoff: null,
   done: false,
+  doneAt: null,
   doneByClaude: null,
+  wasDone: false,
   readOnly: false,
   pull: null,
   own: null,
@@ -42,7 +44,9 @@ const A: OpenSession = {
   lookedAt: null,
   passedOn: null,
   cut: false,
+  cutBeside: false,
   brief: null,
+  firstMessage: null,
   activeAt: 1000,
 };
 
@@ -93,7 +97,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
     onSaveError: (err) => saveErrors.push(err),
     onError: (what, err) => {
       errors.push({ what, err });
-      return `${what}: ${err instanceof Error ? err.message : String(err)}`;
+      return `e${errors.length}`;
     },
   });
 
@@ -140,7 +144,9 @@ describe("WorkspaceStore", () => {
         title: "Fix the login",
         handoff: null,
         done: true,
+        doneAt: null,
         doneByClaude: 1_766_000_000_000,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -160,7 +166,9 @@ describe("WorkspaceStore", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
+        firstMessage: null,
         activeAt: 1_766_000_000_000,
       },
       {
@@ -171,7 +179,9 @@ describe("WorkspaceStore", () => {
         title: null,
         handoff: link,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -191,7 +201,9 @@ describe("WorkspaceStore", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: "Fix the dates.",
+        firstMessage: null,
         activeAt: 1_766_000_000_000,
       },
       {
@@ -202,7 +214,9 @@ describe("WorkspaceStore", () => {
         title: null,
         handoff: null,
         done: false,
+        doneAt: null,
         doneByClaude: null,
+        wasDone: false,
         readOnly: false,
         pull: null,
         own: null,
@@ -222,7 +236,9 @@ describe("WorkspaceStore", () => {
         lookedAt: 1_781_500_100_000,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
+        firstMessage: "Go on with the export.",
         activeAt: 1_766_000_000_000,
       },
     ];
@@ -310,6 +326,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"startedIn":1}]', /startedIn is not a folder/],
       ['[{"cwd":"/a","resume":null,"mode":null,"folders":["/b",1]}]', /folders are not a list of folders/],
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],
@@ -322,7 +339,7 @@ describe("WorkspaceStore", () => {
         /push is not one/,
       ],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
-      ['[{"cwd":"/a","resume":null,"mode":null,"cut":1}]', /cut is not true or false/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"cut":1}]', /cut is not true, false, quit or crash/],
       ['{"sessions":[],"quitAt":"yesterday"}', /quitAt is not a time/],
     ];
     for (const [content, pattern] of cases) {
@@ -340,7 +357,9 @@ describe("WorkspaceStore", () => {
       expect(changes).toEqual([]);
       expect(renameSpy).not.toHaveBeenCalled();
       expect(readFileSync(file, "utf8")).toBe(content);
-      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+      expect(await failures).toEqual([
+        { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },
+      ]);
     }
   });
 
@@ -370,7 +389,9 @@ describe("WorkspaceStore", () => {
       expect(first).toBe("1");
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
       for (const f of forked) f.proc.ready();
-      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+      expect(await failures).toEqual([
+        { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },
+      ]);
       await store.flushed();
     }
   });
@@ -407,7 +428,7 @@ describe("WorkspaceStore", () => {
     fail.forked[1]?.proc.ready();
 
     const list = await resFail.failures;
-    expect(list).toEqual([expect.stringContaining(`Resuming the session in ${projectA}`)]);
+    expect(list).toMatchObject([{ session: "1", what: `Resuming the session in ${projectA}`, id: "e1" }]);
     expect(fail.sessions.list()).toMatchObject([
       { id: "1", cwd: projectA, state: "stopped" },
       { id: "2", cwd: projectA, state: "running" },
@@ -627,5 +648,32 @@ describe("WorkspaceStore", () => {
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
     });
+  });
+
+  it("persists and reloads standalone handoff links with phase: null and rejects invalid phase values (PL13)", async () => {
+    const standaloneLink = { ...link, file: "/work/b/docs/handoffs/fix/handoff-1.md", phase: null };
+    const { file, store, sessions, forked } = harness();
+    const start = sessions.start("/work/b", null, null, null, null, standaloneLink);
+    forked[0]?.proc.ready();
+    await start;
+    await store.flushed();
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    expect(saved.sessions[0]?.handoff).toEqual(standaloneLink);
+
+    const { store: reloaded, sessions: fresh, forked: freshForked } = harness(file);
+    const restoring = reloaded.restore(fresh, { dir: null, baseDir: tempDir() });
+    await vi.waitFor(() => expect(freshForked).toHaveLength(1));
+    freshForked[0]?.proc.ready();
+    const res = await restoring;
+    expect(await res.failures).toEqual([]);
+    expect(fresh.list()[0]?.handoff).toEqual(standaloneLink);
+
+    writeFileSync(
+      file,
+      JSON.stringify({ ...saved, sessions: [{ ...saved.sessions[0], handoff: { ...standaloneLink, phase: -1 } }] }),
+    );
+    const { store: bad, sessions: badSessions } = harness(file);
+    const badRes = await bad.restore(badSessions, { dir: null, baseDir: tempDir() });
+    expect((await badRes.failures)[0]?.why).toMatch(/handoff is not one/);
   });
 });

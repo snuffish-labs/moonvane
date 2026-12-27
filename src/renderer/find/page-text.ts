@@ -4,7 +4,7 @@
 import { asShown } from "./query.js";
 
 /** Not the pane's words: its buttons, key chips, what only a screen reader gets, and what is being written. */
-const SKIPPED = `.kd-find, .kd-button, .kd-kbd, .kd-sr-only, .kd-steps-toggle, .kd-needs-legend, .kd-said-more, .kd-review-gap, .kd-composer,
+const SKIPPED = `.kd-find, .kd-button, .kd-kbd, .kd-sr-only, .kd-steps-toggle, .kd-keys-bar, .kd-said-more, .kd-composer,
   [aria-hidden="true"], textarea, select, script, style`;
 
 /** What a row says of a fold's own text. It is marked, but only the text itself is counted. */
@@ -100,13 +100,13 @@ export function findIn(pane: Element, query: string): Found {
   return found;
 }
 
-/** What `pane` shows of itself but not to find: a sealed drawing, a diff's hidden lines, and what other tabs hold. */
+/** What `pane` shows of itself but not to find: a sealed drawing, and what other tabs hold. */
 export function unreadIn(pane: Element): string[] {
+  const shows = (what: string) =>
+    [...pane.querySelectorAll(what)].some((el) => !el.closest("[hidden]:not([data-folded-text])"));
   return [
-    ...(pane.querySelector("iframe") ? ["drawings with code"] : []),
-    ...(pane.querySelector("[data-large]") ? ["large files that are folded"] : []),
-    ...(pane.querySelector(".kd-review-gap") ? ["unchanged lines that are hidden"] : []),
-    ...(pane.querySelector('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
+    ...(shows("iframe") ? ["drawings with code"] : []),
+    ...(shows('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
   ];
 }
 

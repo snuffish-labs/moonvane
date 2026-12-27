@@ -18,7 +18,7 @@ or a default here differs from the code's.
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
 | `workingSpinner` | `orbit`, `turn`, `twinkle`, `arc`, `still` | `"orbit"` | How a working session's Crescent Vane moves; the page sets it as `data-working-spinner` on its root. |
 | `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. |
-| `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
+| `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together; controls stay 28px (36px under a coarse pointer). |
 | `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |
 | `accent` | `mauve`, `pink`, `blue`, `teal`, `green`, `peach`, `red` | `"mauve"` | Maps the brand roles onto that accent's tokens. |
 
@@ -40,7 +40,8 @@ tab width go on its page as `--code-size`, `--diff-row` and `--tab-width` (`src/
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `openAt` | `home`, `last`, `needs-you` | `"last"` | What the window shows at launch. `last` finds the session by the folder kept in the page's `moonvane.lastShown`. |
+| `openAt` | `home`, `last`, `needs-you` | `"last"` | What the window shows at launch. `last` finds the session by the folder kept in the page's `kladler.lastShown`. |
+| `tourMarks` | `true`, `false` | `true` | The Tour marks the features you haven't tried and those that are new. Off, MoonVane notices nothing, removes [`tour.json`](profile.md) and the list has no marks. |
 | `archivedSessions` | Claude Code session ids | `[]` | Sessions History hides until they are restored; their transcripts stay. |
 
 Launch at login is kept by the system, not in this file: Electron's login item on macOS, and an XDG autostart entry
@@ -56,7 +57,7 @@ Launch at login is kept by the system, not in this file: Electron's login item o
 | `coordinatorTurns` | `20`, `40`, `60`, `80`, `100` | `40` | After how many turns of a session the coordinator that started it can't write to it any more. The session goes on, and you can still write to it ([decision 0087](../decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
 | `coordinatorDollars` | `10`, `20`, `30`, `50`, `100` | `30` | What a coordinator and its sessions may cost in a day, in dollars at API prices. From then on no new session of its starts and MoonVane doesn't wake it until midnight, or until you raise the number. The running ones go on, and what you write to the coordinator still gets its turn ([decision 0087](../decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
 | `coordinatorShare` | `50`, `60`, `70`, `80`, `90` | `80` | The share of the plan's 5-hour window, in percent, from which on no new session of a coordinator's starts: one you start then waits until the window resets. The running ones go on. Raise for today, under a coordinator's turn, lifts it to 90 until midnight ([decision 0087](../decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
-| `codeDrawings` | `true`, `false` | `false` | Claude may put a [drawing with code](dsl-surfaces.md#drawings-with-code) on a surface, sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)). A session follows what it was when the session started. |
+| `codeDrawings` | `true`, `false` | `false` | Claude may put a [drawing with code](dsl-surfaces.md#drawings-with-code) on a surface, sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)). Off stops every one at once and refuses a new one; Claude hears of them in the sessions started while it is on. |
 
 Handoffs are always saved in the repository's `docs/handoffs/`, which git ignores
 ([decision 0017](../decisions/0017-handoffs-between-phases.md)); no setting changes that.
@@ -68,14 +69,14 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | `notifications` | `true`, `false` | `true` | A card that opens while the window is out of sight shows as a notification. |
 | `finishNotices` | `true`, `false` | `false` | A turn that ends while no window of MoonVane has the focus shows as a notification with the session's name, whatever `notifications` says. A click opens the session. Quiet hours hold it back, and neither a turn nobody asked for nor a coordinator's session shows one. |
 | `dockBadge` | `true`, `false` | `true` | The waiting count on the app icon: the cards, and new reviewer comments on your own pull requests. |
-| `statusRing` | `true`, `false` | `true` | The Spark in the menu bar; main makes or removes it as this changes. |
+| `statusRing` | `true`, `false` | `true` | The Crescent Vane in the menu bar; main makes or removes it as this changes. |
 | `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
-| `countScreens` | `true`, `false` | `true` | A screen that waits for the user's pick counts in Needs you, its badge and its alerts. |
+| `countScreens` | `true`, `false` | `true` | A surface that waits for the user's pick counts in Needs you, its badge and its alerts. |
 | `countComments` | `true`, `false` | `true` | New reviewer comments on your own Azure DevOps pull requests reach Needs you, its badge and its alerts. |
 | `countMentions` | `true`, `false` | `true` | New mentions of you on work items reach them. Off, they stay in DevOps' *Threads*. |
 | `countBuilds` | `true`, `false` | `true` | Failed builds on your branches reach them. Off, they stay in DevOps. |
 | `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
-| `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting. |
+| `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting, or when a turn finishes if `finishNotices` is on, while MoonVane is out of sight. |
 | `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |
 | `undoWindow` | `0`, `5`, `8`, `15` | `8` | Seconds an answer from the window waits in main's outbox, so Undo can take it back; 0 sends at once. |
 | `usageWarning` | `50`, `80`, `90`, or `null` | `80` | The use of a plan window, in percent, at which its meter turns amber; `null` warns only when the plan does. |
@@ -84,7 +85,7 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J) brings MoonVane forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
+| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J), or the key that [`window.nextCardAnywhere`](keys.md#rebinding) has, brings MoonVane forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
 
 The window's own keys are on the [keyboard shortcuts](keys.md) page.
 
@@ -102,8 +103,8 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
 | `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 
-Settings › Vim's Leader key, Command line and Hint key rows, and Your key map, are kept in `keys.json`, not here: see
-[keyboard shortcuts](keys.md) and the [profile folder](profile.md).
+The keys you change in Settings › Keyboard, and the Leader key, Command line and Hint key rows of Settings › Vim, are kept
+in `keys.json`, not here: see [keyboard shortcuts](keys.md#rebinding) and the [profile folder](profile.md).
 
 ## Permissions and accounts
 

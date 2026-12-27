@@ -23,6 +23,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
 import {
   atItsLimit,
@@ -44,10 +45,15 @@ import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions
 import { indexFor, type Notes } from "./notes.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
-import { inTheWay, treesOf, type Worktrees } from "./worktrees.js";
+import { inTheWay, isTreeOf, treesOf, type Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
+
+/** Characters of what a coordinator is told beside a message: Claude Code cuts more than 10,000, the host's words too. */
+const CATCH_UP_CHARS = 9000;
+/** How long the sessions may take to read for that: the host waits no longer than its `COORDINATE_MS`. */
+const CATCH_UP_MS = 5000;
 
 type CoordinatorsDeps = {
   /** Null until main has made them. */
@@ -57,6 +63,7 @@ type CoordinatorsDeps = {
     | "start"
     | "startFor"
     | "queue"
+    | "setStartsWith"
     | "startQueued"
     | "noteCantStart"
     | "addFolder"
@@ -67,6 +74,9 @@ type CoordinatorsDeps = {
     | "claudeSession"
     | "linkOf"
     | "passOn"
+    | "openAgain"
+    | "openedFrom"
+    | "waitsForWord"
   > | null;
   /** The limits as Settings has them now. */
   limits: () => Limits;
@@ -82,6 +92,8 @@ type CoordinatorsDeps = {
   words: Words;
   /** What the sessions of each repository learned, as its coordinator noted it. */
   notes: Notes;
+  /** What a coordinator hasn't heard yet, in at most `room` characters: it counts as heard with that turn. Null for none. */
+  catchUp: (coordinator: string, room: number) => string | null;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
   /** Queued session `id` started at its turn, or couldn't and why. */
@@ -125,6 +137,8 @@ type SessionNow = {
   state: "queued" | "starting" | "working" | "idle" | "stopped";
   /** Why a queued one couldn't start at its turn: it waits for the user to try again, no longer for a place. */
   cantStart?: string;
+  /** Its folder is gone, with what follows from that; absent while it is there. */
+  folderGone?: string;
   /** What it is about; null before its first turn. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
@@ -155,6 +169,10 @@ function homeOf(folder: string): string {
   return checkedOut ? root : folder;
 }
 
+/** What `list_sessions` says of a session whose folder is gone. */
+const GONE =
+  "It was moved or removed outside MoonVane, and what wasn't committed went with it. The session can't go on until the person";
+
 function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNow["state"] {
   // Claude Code can end while the process it ran in lives on.
   if (stoppedAt !== undefined) return "stopped";
@@ -163,6 +181,22 @@ function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNo
 }
 
 const runs = ({ state, stoppedAt }: SessionInfo) => state === "running" && stoppedAt === undefined;
+
+/** How a message to a session says what let the coordinator send it. */
+function saidUnder(allowed: ReturnType<Words["good"]>): SaidBy {
+  if (!allowed.rule && allowed.answered !== undefined)
+    return { who: "coordinator", label: "your answer", answered: allowed.answered };
+  const { text: word, rule } = allowed;
+  return { who: "coordinator", label: "decided without you", word, ...(rule ? { rule } : {}) };
+}
+
+/** Throws unless `allowed` opens a session marked done at `over`: that is the user's word, so only what they said since does. */
+function mayOpen(name: string, over: number | undefined, allowed: ReturnType<Words["good"]>): void {
+  if (over !== undefined && !allowed.rule && allowed.saidAt > over) return;
+  throw new Error(
+    `${name} was marked done after that, so only something the person says now opens it again. If they should choose, ask them with ask_user.`,
+  );
+}
 
 /** What the message that takes decision `id` back goes to its session as. */
 const backOf = (id: string) => `${id}-back`;
@@ -241,9 +275,13 @@ function waitText(wait: Wait, limits: Limits): string {
 
 const YOU_OWN = "You own ";
 
-/** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
-const briefOf = ({ brief, owns }: ProposedSession) =>
-  `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. Report when you are done or stuck.`;
+/** What a session is told first: its brief, the paths to keep to, which nothing else holds it to, to commit and to report. */
+const briefOf = ({ brief, owns, uncommitted }: ProposedSession) => {
+  const commits = uncommitted
+    ? "Leave your work uncommitted"
+    : "Commit your work on this branch once it is finished, unless you were told not to above";
+  return `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. ${commits}, and push nothing. Report when you are done or stuck.`;
+};
 
 /** The brief in a session's stored conversation, without what MoonVane put under it; empty when it is no longer there. */
 export function briefIn(messages: readonly UIMessage[]): string {
@@ -313,9 +351,8 @@ export class Coordinators {
   }
 
   /**
-   * The id of the coordinator of `folder`'s repository, once it runs: the one it has, which keeps what its sessions
-   * start with, or a new one whose sessions start with `startsWith`. `item` is the one home named in the message that
-   * comes next.
+   * The id of the coordinator of `folder`'s repository, once it runs: the one it has or a new one. The sessions it starts
+   * from now on start with `startsWith`. `item` is the one home named in the message that comes next.
    */
   async start(folder: string, startsWith: StartsWith, item: SessionItem | null = null): Promise<string> {
     const id = await this.#running(folder, startsWith);
@@ -331,12 +368,24 @@ export class Coordinators {
     }
     try {
       await this.#sessions().ensureRunning(open.id);
+      this.#startWith(open.id, startsWith);
       return open.id;
     } catch (err) {
       if (this.of(folder)?.id === open.id) throw err;
     }
     // It was being archived: the message is for a new one.
     return this.#running(folder, startsWith);
+  }
+
+  /** Coordinator `id` starts its sessions with `startsWith` from now on, and a proposal that waits for you says so. */
+  #startWith(id: string, startsWith: StartsWith): void {
+    const { mode, model } = this.#coordinator(id).coordinator;
+    if (mode === startsWith.mode && model === startsWith.model) return;
+    this.#sessions().setStartsWith(id, startsWith);
+    const proposal = this.#proposals.get(id);
+    if (!proposal) return;
+    proposal.card = { ...proposal.card, ...startsWith };
+    this.#show(id, proposal);
   }
 
   /**
@@ -399,21 +448,71 @@ export class Coordinators {
   }
 
   /**
+   * The done mark a message to `session` has to come after; null for none. Until Claude has what took a mark off, it can
+   * still come back, so what follows that needs as good a word.
+   */
+  #markOf(session: SessionInfo, name: string): { at: number | undefined } | null {
+    if (!isOver(session)) {
+      const at = this.#sessions().openedFrom(session.id);
+      return at === undefined ? null : { at };
+    }
+    if (!runs(session)) throw new Error(`${name} isn't running, so it didn't get the message.`);
+    return { at: session.doneAt ?? session.doneByClaude };
+  }
+
+  /**
+   * What the session of decision `id` does now, when it is in a turn and has that message: the user is asked what
+   * happens to the turn before anything is taken back. Null when there is nothing to ask.
+   */
+  async atWork(id: string): Promise<AtWork | null> {
+    const { back, got, session: link } = this.#decision(id).decision;
+    // One Claude hasn't got is withdrawn, whatever else its session works on.
+    if (back || got === null) return null;
+    const works = () => {
+      const session = this.#sessions()
+        .list()
+        .find((s) => s.link === link);
+      return session && this.#sessions().working(session.id) ? session : null;
+    };
+    const session = works();
+    if (!session) return null;
+    const commits = got
+      ? await doneSince(session.cwd, got.at).then(
+          (done) => done.commits,
+          (err: unknown) => {
+            this.#deps.failed(session.id, err);
+            return null;
+          },
+        )
+      : null;
+    // The turn may have ended while they were counted.
+    const { activeAt: since, turns = 0 } = works() ?? {};
+    return since === undefined ? null : { since, first: got !== undefined && turns - got.turns <= 1, commits };
+  }
+
+  /** Decision `id` and whose it is. */
+  #decision(id: string) {
+    const found = this.#deps.words.decision(id);
+    if (!found) throw new Error("MoonVane has no such decision.");
+    return found;
+  }
+
+  /**
    * The user takes decision `id` back: its word ends, and its session is told that the message no longer stands. Only
    * the window asks for this, never a coordinator. It is kept first, so after a quit the session is still told, once it
-   * runs again. Again on the same one does nothing.
+   * runs again. Again on the same one does nothing. The turn its session is in goes on to its
+   * end, unless it is to `stop`.
    */
-  takeBack(id: string): void {
+  takeBack(id: string, stop = false): void {
     const { words } = this.#deps;
-    const found = words.decision(id);
-    if (!found) throw new Error("MoonVane has no such decision.");
-    const { coordinator, decision } = found;
+    const { coordinator, decision } = this.#decision(id);
     if (decision.back) return;
     const list = this.#sessions().list();
     const session = list.find((s) => s.link === decision.session);
     // It waits in the process it was sent to, and went with that when the process ended.
     const lost = decision.got === null && !(session && runs(session) && session.startedAt <= decision.at);
-    words.takeBack(id, lost ? "never" : "waits");
+    const stops = stop && !lost && session && this.#sessions().working(session.id);
+    words.takeBack(id, { told: lost ? "never" : "waits", ...(stops ? { stopped: true } : {}) });
     if (session && !lost) {
       this.#tellBack(session, (d) => d.id === id);
       void this.#countSince(session, id);
@@ -430,7 +529,7 @@ export class Coordinators {
     if (!runs(session)) return;
     for (const { id, text, back } of this.#deps.words.tookBack(which)) {
       const instead = { type: "say", ...noLongerStands(text, back.at), id: backOf(id) } as const;
-      this.#sessions().send(session.id, { type: "unsay", id, instead });
+      this.#sessions().send(session.id, { type: "unsay", id, instead, ...(back.stopped ? { stop: true } : {}) });
     }
   }
 
@@ -466,6 +565,7 @@ export class Coordinators {
       const owed = (d: TookBack) => d.session === session.link && d.back.told === "waits";
       // What waited in an earlier process went with it.
       for (const d of words.tookBack((one) => owed(one) && one.got === null)) words.noteBack(d.id, { told: "never" });
+      words.openedNothing((d) => d.session === session.link && d.got === null);
       this.#tellBack(session, owed);
     }
     if (msg.type === "withdrawn") words.noteBack(msg.id, { told: "never" });
@@ -476,6 +576,7 @@ export class Coordinators {
       return;
     }
     words.noteBack(taken.id, { told: "told" });
+    this.#sessions().waitsForWord(session.id);
     void this.#countSince(session, taken.id);
   }
 
@@ -525,14 +626,15 @@ export class Coordinators {
 
   /**
    * The sessions as they are now: a coordinator's words end once nothing more goes to any of its own, and the queue
-   * moves up when one of them is done or gone.
+   * moves up when one of them is done or gone. One whose message was lost on the way is still to get it.
    */
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number][] =>
       s.coordinator && s.link !== undefined
-        ? [[s.link, list.filter((one) => one.startedBy === s.id && !isOver(one)).length]]
+        ? [[s.link, list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).length]]
         : [],
     );
+    for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
     this.startWaiting();
   }
@@ -717,7 +819,8 @@ export class Coordinators {
       this.#hold(id, -places);
       if (dropped()) proposal.reply({ error: errorOf(err) });
       else {
-        proposal.card = { ...card, problem: errorOf(err) };
+        const { mode, model } = proposal.card;
+        proposal.card = { ...card, mode, model, problem: errorOf(err) };
         this.#show(id, proposal);
       }
       this.startWaiting();
@@ -838,9 +941,11 @@ export class Coordinators {
     if (call.tool === "read_notes") return this.#readNotes(id, call.subject);
     const { folders } = this.#coordinator(id);
     const repositories = folders.map(repositoryIn);
+    /** Its folder's repository, also of a worktree that is gone. */
+    const whose = ({ cwd }: SessionInfo) => repositories.find((one) => isTreeOf(one, cwd)) ?? repositoryIn(cwd);
     const others = this.#sessions()
       .list()
-      .filter((s) => s.id !== id && repositories.includes(repositoryIn(s.cwd)));
+      .filter((s) => s.id !== id && repositories.includes(whose(s)));
     const other = (link: string): SessionInfo => {
       const session = others.find((s) => s.link === link);
       // The same words for one that is elsewhere: another repository's sessions are none of its business.
@@ -854,6 +959,15 @@ export class Coordinators {
     switch (call.tool) {
       case "list_sessions":
         return { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+      case "catch_up": {
+        const asked = Date.now();
+        const now = { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+        // An answer that comes too late would count as heard, so then the wake tells it.
+        if (Date.now() - asked > CATCH_UP_MS) return { news: null, now: null };
+        const long = JSON.stringify(now).length;
+        const fits = long <= CATCH_UP_CHARS / 2;
+        return { news: this.#deps.catchUp(id, CATCH_UP_CHARS - (fits ? long : 0)), now: fits ? now : null };
+      }
       case "read_session": {
         const session = other(call.id);
         const claude = this.#sessions().claudeSession(session.id);
@@ -880,7 +994,7 @@ export class Coordinators {
       case "write_note": {
         const { subject, line: text } = call;
         const session = other(call.session);
-        this.#deps.notes.add(repositoryIn(session.cwd), { subject, text, from: this.#deps.nameOf(session.id) });
+        this.#deps.notes.add(whose(session), { subject, text, from: this.#deps.nameOf(session.id) });
         return this.#readNotes(id, undefined);
       }
       case "message_session":
@@ -901,7 +1015,6 @@ export class Coordinators {
   #message(id: string, session: SessionInfo, call: Call<"message_session">): { decision: string; at: number } {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
-    if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
     const limits = this.#deps.limits();
     if (atItsLimit(session, limits))
       throw new Error(
@@ -923,14 +1036,20 @@ export class Coordinators {
       repository: repositoryIn(session.cwd),
       others: this.#coordinator(id).folders.map(repositoryIn),
     };
-    const { id: word, text: under, rule, answered } = words.good(own, where, call.session, call.word.trim());
-    const sending = { session: call.session, text, summary, word, ...(rule ? { rule: under } : {}) };
+    const allowed = words.good(own, where, call.session, call.word.trim());
+    const { id: word, text: under, rule } = allowed;
+    const mark = this.#markOf(session, name);
+    if (mark) mayOpen(name, mark.at, allowed);
+    const sending = {
+      ...{ session: call.session, text, summary, word },
+      ...(rule ? { rule: under } : {}),
+      ...(isOver(session) ? { opened: true as const } : {}),
+    };
     const { id: decision, at } = words.decide(own, sending);
-    const by: SaidBy =
-      answered === undefined
-        ? { who: "coordinator", label: "decided without you", word: under, ...(rule ? { rule: true } : {}) }
-        : { who: "coordinator", label: "your answer", answered };
-    if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
+    if (this.#sessions().say(session.id, text, saidUnder(allowed), decision)) {
+      if (mark) this.#sessions().openAgain(session.id, decision);
+      return { decision, at };
+    }
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);
   }
@@ -945,7 +1064,9 @@ export class Coordinators {
       throw new Error(`You didn't start ${name}, so what it asks waits for the person already.`);
     if (session.done) throw new Error(`${name} is marked done, so nothing in it waits for an answer.`);
     if (!waitsForReply(session))
-      throw new Error(`${name} asks nothing in its chat now, so there is nothing to pass on.`);
+      throw new Error(
+        `${name} asks nothing in its chat now, so there is nothing to pass on. If it is stuck on something the person has to choose, ask them with ask_user, then send it their answer with message_session.`,
+      );
     // You may have answered since it was woken. It may quote the sentences before the question too.
     if (!saidIn(call.question).endsWith(saidIn(session.asked.question)))
       throw new Error(`${name} asks something else now: “${session.asked.question}”`);
@@ -977,9 +1098,12 @@ export class Coordinators {
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
-      ...(s.state === "queued" ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
+      ...(s.state === "queued" || s.folderGone ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
       state: stateOf(s, working),
       ...(s.state === "queued" && s.error !== undefined && { cantStart: `${s.error} Only the person can try again.` }),
+      ...(s.folderGone && {
+        folderGone: `${GONE} ${s.folderGone.lost ? "presses Make the folder again in it" : "puts it back and starts the session again"}.`,
+      }),
       task: s.task ?? null,
       waits: [
         ...(this.#deps.cardWaits(s.id) ? (["card"] as const) : []),
@@ -987,7 +1111,10 @@ export class Coordinators {
       ],
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
-      left: s.workLeft === null || s.state === "queued" ? null : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
+      left:
+        s.workLeft === null || s.state === "queued" || s.folderGone
+          ? null
+          : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
     };
   }
 

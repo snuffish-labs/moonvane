@@ -58,6 +58,16 @@ describe("the default model's label", () => {
   it("names a full model id from the settings too", async () => {
     expect(await label({ model: "claude-haiku-4-5-20251001" })).toBe("Haiku 4.5");
   });
+
+  it("lets a folder's project settings override the user's default model while keeping env precedence (PL15)", async () => {
+    const sources = {
+      env: {} as Record<string, string>,
+      settings: async () => ({ model: "opus" }),
+      models: async () => MODELS,
+    };
+    expect(await defaultModel(sources, { model: "sonnet" })).toBe("Sonnet 5.6");
+    expect(await defaultModel({ ...sources, env: { ANTHROPIC_MODEL: "opus" } }, { model: "sonnet" })).toBe("Opus 5.6");
+  });
 });
 
 it("reads Claude's model ids as their names", () => {

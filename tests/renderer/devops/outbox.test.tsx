@@ -4,9 +4,12 @@ import type { Held, KnownItem, Unsent, Work, WorkItemDetails } from "@moonvane/a
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { details, html } from "./work-item-details.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -58,7 +61,7 @@ function View({
 }
 
 /** The view with these waiting. `opened`: item 9012's page shows. Azure DevOps can't be reached while `offline`. */
-function show(first: Unsent[], { opened = false, offline = true, item = details(9012) } = {}) {
+function show(first: Unsent[], { opened = false, offline = true, signInRefused = false, item = details(9012) } = {}) {
   let waiting: readonly Unsent[] = first;
   let tell: (waiting: readonly Unsent[]) => void = () => {};
   const becomes = (next: readonly Unsent[]) => {
@@ -76,6 +79,7 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
   };
   const read = vi.fn(async (): Promise<WorkItemDetails> => {
     if (offline) throw new Error("MoonVane can't reach Azure DevOps");
+    if (signInRefused) throw new Error("Azure DevOps refused the sign-in");
     return item;
   });
   const items = {
@@ -104,13 +108,15 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
       history: vi.fn(),
     },
   };
-  const trouble = offline
-    ? { error: "MoonVane can't reach Azure DevOps", signInRefused: false, offline, next: null }
-    : { error: null, signInRefused: false, offline, next: null };
+  const trouble = signInRefused
+    ? { error: "Azure DevOps refused the sign-in.", signInRefused: true, offline: false, next: null }
+    : offline
+      ? { error: "MoonVane can't reach Azure DevOps", signInRefused: false, offline, next: null }
+      : { error: null, signInRefused: false, offline, next: null };
   const work = { state: "synced", at: READ, items: [], failures: [], ...trouble } as Work;
   const onError = vi.fn();
   render(<View {...{ opened, work, items, outbox, onError }} />);
-  return { outbox, read, onError, becomes: (next: Unsent[]) => act(() => becomes(next)) };
+  return { outbox, read, items, onError, becomes: (next: Unsent[]) => act(() => becomes(next)) };
 }
 
 const list = async () => {
@@ -118,6 +124,13 @@ const list = async () => {
   return screen.findByRole("dialog", { name: "Waits to go out" });
 };
 const lines = (sheet: HTMLElement) => [...sheet.querySelectorAll("li")].map((li) => li.textContent);
+
+it("says a waiting change goes out once you sign in again when the sign-in is refused", async () => {
+  show([unsent("a", reply("Later"))], { offline: false, signInRefused: true });
+  expect(screen.getByText(/goes out once you sign in again/)).toBeTruthy();
+  const sheet = await list();
+  expect(sheet.textContent).toContain("It goes out in this order once you sign in again.");
+});
 
 it("says over an item that you are offline and what waits, and lists it as it was approved", async () => {
   show([unsent("a", reply("In the customer's")), unsent("b", move), unsent("c", edit)], { opened: true });
@@ -130,6 +143,21 @@ it("says over an item that you are offline and what waits, and lists it as it wa
     "Move#9012 Retry card payments, New to Active",
     "Edit#9012 Retry card payments: the description becomesMine",
   ]);
+});
+
+it("formats filled field names in readable words instead of raw Azure DevOps names", async () => {
+  const withHours: Unsent["approved"] = {
+    change: {
+      what: "state",
+      rev: 3,
+      from: "Active",
+      to: "Closed",
+      comment: null,
+      filled: [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }],
+    },
+  };
+  show([unsent("a", withHours)], { opened: true });
+  expect(lines(await list())).toEqual(["Move#9012 Retry card payments, Active to Closed, Remaining work: 0"]);
 });
 
 it("offers to read again while you are offline and nothing waits", async () => {
@@ -226,11 +254,38 @@ it("puts the comment that went with an edit in the reply's field", async () => {
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "The description of #9012" }).value).toBe("Mine");
 });
 
-it("still says that you are offline when a change was held", async () => {
+it("still says that you are offline when a change may have arrived, without claiming it wasn't sent", async () => {
   show([unsent("a", move, { why: "unsure" })], { opened: true });
   expect(await screen.findByText("You are offline.")).toBeTruthy();
-  expect(screen.getByText("A change wasn't sent.")).toBeTruthy();
+  expect(screen.getByText("A change may have arrived.")).toBeTruthy();
+  expect(screen.queryByText("A change wasn't sent.")).toBeNull();
   expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+});
+
+it("shows specific teammate changes, offers Send both anyway for queued followers, and scopes the band on item pages", async () => {
+  const changed: Held = {
+    why: "changed",
+    rev: 4,
+    now: null,
+    who: "Sara Holm",
+    what: ['the title to "Retry card once"'],
+    fields: ["title"],
+  };
+  // On item #9012's page, a held change for #9013 does not show a band.
+  show([unsent("other", move, changed, 9013)], { opened: true, offline: false });
+  await waitFor(() => expect(screen.queryByText(/Sara Holm/)).toBeNull());
+  expect(screen.queryByText("A change wasn't sent.")).toBeNull();
+  cleanup();
+
+  const { outbox } = show([unsent("a", move, changed, 9012), unsent("b", reply("Done"), null, 9012)], {
+    opened: true,
+    offline: false,
+  });
+  expect(await screen.findByText(/Sara Holm changed the title to "Retry card once" on #9012/)).toBeTruthy();
+  const sheet = await list();
+  expect(sheet.textContent).toContain("Waits behind #9012 above — sent together if you approve.");
+  fireEvent.click(screen.getByRole("button", { name: /^Send both anyway/ }));
+  expect(outbox.send).toHaveBeenCalledWith("a");
 });
 
 it("reads the item again once what waited for it went out", async () => {
@@ -238,4 +293,63 @@ it("reads the item again once what waited for it went out", async () => {
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   becomes([]);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+});
+
+it("loads embedded pictures in queued text edits through items.picture", async () => {
+  const imgEdit: Unsent["approved"] = {
+    change: {
+      ...nothing,
+      what: "description",
+      from: "",
+      to: '<p><img src="https://dev.azure.com/shop/pic.png" alt="Diagram"></p>',
+      markdown: false,
+    },
+  };
+  const { items } = show([unsent("pic", imgEdit)]);
+  items.picture.mockResolvedValue("data:image/png;base64,AA==");
+  await list();
+  const img = await screen.findByRole<HTMLImageElement>("img", { name: "Diagram" });
+  expect(items.picture).toHaveBeenCalledWith("shop", "https://dev.azure.com/shop/pic.png");
+  expect(img.src).toBe("data:image/png;base64,AA==");
+});
+
+it("formats non-Error failures from onChange with errorText", () => {
+  const onError = vi.fn();
+  const outbox = {
+    onChange: (_: unknown, onErr: (err: Error) => void) => {
+      onErr("broken" as unknown as Error);
+      return () => {};
+    },
+    drop: vi.fn(),
+    send: vi.fn(),
+  };
+  render(
+    <View
+      opened={false}
+      work={{ state: "syncing" }}
+      items={{ known: never, read: never, picture: never } as unknown as ComponentProps<typeof DevOpsView>["items"]}
+      outbox={outbox}
+      onError={onError}
+    />,
+  );
+  expect(onError).toHaveBeenCalledWith("Couldn't read what waits to go out: broken");
+});
+
+it.each(NEW_KEYS)("opens the list of what waits, on its page too, on a key changed to %s", (key) => {
+  for (const opened of [false, true]) {
+    bindKeys({ "devops.outbox": key });
+    show([unsent("a", reply("Later"))], { opened });
+    expect(screen.getByRole("button", { name: /^1 waits to go out/ }).textContent).toContain(keyText(key, false));
+    fireEvent.keyDown(document.body, { key: "w" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pressKey(key, document.body, { mac: false });
+    expect(screen.getByRole("dialog", { name: "Waits to go out" })).toBeTruthy();
+    cleanup();
+  }
+});
+
+it.each(NEW_KEYS)("shows a refresh key changed to %s while you are offline", async (key) => {
+  bindKeys({ "devops.refresh": key });
+  show([], { opened: true });
+  expect((await screen.findByRole("button", { name: /^Try again/ })).textContent).toContain(keyText(key, false));
 });

@@ -3,8 +3,7 @@
 
 import electron = require("electron");
 
-import type { DrawingEnd } from "../main/app/drawing-guard.js";
-import type { MoonVaneBridge } from "../shared/ipc.js";
+import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";
@@ -75,6 +74,12 @@ function subscribe(
 }
 
 const bridge: MoonVaneBridge = {
+  tour: {
+    marks: (fn, onError) => subscribe("tour:marks-changed", "tour:marks", fn, onError),
+    tried: (id) => ipcRenderer.invoke("tour:tried", id),
+    closed: (ids) => ipcRenderer.invoke("tour:closed", ids),
+    forget: () => ipcRenderer.invoke("tour:forget"),
+  },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree) =>
@@ -95,6 +100,10 @@ const bridge: MoonVaneBridge = {
   filePath: (file) => webUtils.getPathForFile(file),
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
+  conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
+  unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
+  keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
+  makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
@@ -104,7 +113,7 @@ const bridge: MoonVaneBridge = {
   addFolder: (id) => ipcRenderer.invoke("coordinator:add-folder", id),
   raiseForToday: () => ipcRenderer.invoke("coordinator:raise"),
   decided: (fn, onError) => subscribe("coordinator:decided-changed", "coordinator:decided", fn, onError),
-  takeBack: (decision) => ipcRenderer.invoke("coordinator:take-back", decision),
+  takeBack: (decision, turn) => ipcRenderer.invoke("coordinator:take-back", { decision, turn }),
   rules: {
     on: (id, fn, onError) =>
       subscribe("coordinator:rules-changed", "coordinator:rules", {
@@ -128,6 +137,7 @@ const bridge: MoonVaneBridge = {
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
     push: (id, shown) => ipcRenderer.invoke("coordinator:push", { id, shown }),
+    commit: (id, session, files) => ipcRenderer.invoke("coordinator:commit", { id, session, files }),
   },
   notes: {
     on: (id, fn, onError) =>
@@ -150,6 +160,7 @@ const bridge: MoonVaneBridge = {
     show: (id) => ipcRenderer.invoke("cloud:show", id),
     remove: (id) => ipcRenderer.invoke("cloud:remove", id),
     check: () => ipcRenderer.invoke("cloud:check"),
+    findFolder: (id) => ipcRenderer.invoke("cloud:folder", id),
     work: (id) => ipcRenderer.invoke("cloud:work", id),
     pull: (id) => ipcRenderer.invoke("cloud:pull", id),
     draftPull: (id, change) => ipcRenderer.invoke("cloud:pull-draft", id, change),
@@ -157,7 +168,9 @@ const bridge: MoonVaneBridge = {
     diff: (id) => ipcRenderer.invoke("cloud:diff", id),
     lines: (id, blob) => ipcRenderer.invoke("cloud:lines", id, blob),
     image: (id, blob) => ipcRenderer.invoke("cloud:image", id, blob),
-    home: (id) => ipcRenderer.invoke("cloud:home", id),
+    home: (id, answer) => ipcRenderer.invoke("cloud:home", id, answer),
+    get: (id, merge, into) => ipcRenderer.invoke("cloud:get", id, merge, into),
+    leave: (id) => ipcRenderer.invoke("cloud:leave", id),
   },
   workspaces: {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
@@ -172,7 +185,7 @@ const bridge: MoonVaneBridge = {
   onSetupChecks: (fn, onError) => subscribe("setup:checks-changed", "setup:checks", fn, onError),
   openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
-  claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
+  claudeDefaultModel: (cwd) => ipcRenderer.invoke("claude:default-model", cwd),
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>;
@@ -210,6 +223,7 @@ const bridge: MoonVaneBridge = {
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
+    kept: () => ipcRenderer.invoke("history:kept"),
     bringBack: (sessionId) => ipcRenderer.invoke("history:bring-back", sessionId),
     plans: () => ipcRenderer.invoke("history:plans"),
   },
@@ -219,6 +233,14 @@ const bridge: MoonVaneBridge = {
   onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
   onCodeLook: (fn, onError) => subscribe("look:code-changed", "look:code", fn, onError),
   onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
+  onOpenTour(fn) {
+    openTour = fn;
+    if (tourAsked) fn();
+    tourAsked = false;
+    return () => {
+      openTour = null;
+    };
+  },
   onDrawingEnded(fn) {
     const listener = (_e: unknown, host: string, why: DrawingEnd) => fn(host, why);
     ipcRenderer.on("drawing:ended", listener);
@@ -246,7 +268,8 @@ const bridge: MoonVaneBridge = {
   work: {
     onChange: (fn, onError) => subscribe("work:changed", "work:get", fn, onError),
     readNow: () => ipcRenderer.invoke("work:read"),
-    standUp: () => ipcRenderer.invoke("work:stand-up"),
+    standUp: (since) =>
+      since === undefined ? ipcRenderer.invoke("work:stand-up") : ipcRenderer.invoke("work:stand-up", since),
     onKept: (fn, onError) => subscribe("work:kept-changed", "work:kept", fn, onError),
     keep: (item) => ipcRenderer.invoke("work:keep", item),
   },
@@ -269,7 +292,8 @@ const bridge: MoonVaneBridge = {
     split: ({ organization, id }) => ipcRenderer.invoke("item:split", { organization, id }),
     check: ({ organization, id }, ask) => ipcRenderer.invoke("item:check", { organization, id, ...ask }),
     history: ({ organization, id }, before) => ipcRenderer.invoke("item:history", { organization, id, before }),
-    draft: ({ organization, id }) => ipcRenderer.invoke("item:draft", { organization, id }),
+    draft: ({ organization, id }, anyway) =>
+      ipcRenderer.invoke("item:draft", { organization, id, ...(anyway && { anyway: true }) }),
     sumUp: ({ organization, id }, upTo) => ipcRenderer.invoke("item:sum-up", { organization, id, upTo }),
     organizations: () => ipcRenderer.invoke("item:organizations"),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
@@ -306,7 +330,7 @@ const bridge: MoonVaneBridge = {
     image: (blob) => ipcRenderer.invoke("pulls:image", blob),
     definitions: (pull, name, path) => ipcRenderer.invoke("pulls:definitions", { ...pullKey(pull), name, path }),
     fixState: (pull) => ipcRenderer.invoke("pulls:fix-state", pullKey(pull)),
-    push: (pull) => ipcRenderer.invoke("pulls:push", pullKey(pull)),
+    push: (pull, head) => ipcRenderer.invoke("pulls:push", { ...pullKey(pull), head }),
     target: (pull) => ipcRenderer.invoke("pulls:target", pullKey(pull)),
     bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
     askReReview: (pull, text) => ipcRenderer.invoke("pulls:re-review", { ...pullKey(pull), text }),
@@ -323,8 +347,10 @@ const bridge: MoonVaneBridge = {
     avatar: (avatar) => ipcRenderer.invoke("pulls:avatar", avatar),
     iterations: (pull) => ipcRenderer.invoke("pulls:iterations", pullKey(pull)),
     pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
-    post: (pull, comments, settles, vote) =>
-      ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
+    post: (pull, comments, settles, vote, at) =>
+      ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote, ...at }),
+    posted: () => ipcRenderer.invoke("pulls:posted"),
+    postedPutAway: () => ipcRenderer.invoke("pulls:posted-put-away"),
     viewed: (pull) => ipcRenderer.invoke("pulls:viewed", pullKey(pull)),
     markViewed: (pull, files, on) =>
       ipcRenderer.invoke("pulls:mark-viewed", {
@@ -334,11 +360,14 @@ const bridge: MoonVaneBridge = {
       }),
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
+    sessionTarget: (sessionId) => ipcRenderer.invoke("pulls:session-target", sessionId),
+    openSessionPull: (sessionId, text) => ipcRenderer.invoke("pulls:session-open", sessionId, text),
   },
   saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),
+    newer: (sessionId) => ipcRenderer.invoke("review:newer", sessionId),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),
@@ -349,14 +378,26 @@ const bridge: MoonVaneBridge = {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),
     save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
     start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
-    read: (file) => ipcRenderer.invoke("handoff:read", file),
+    read: (file, live) => ipcRenderer.invoke("handoff:read", file, live),
     ask: (from, question) => ipcRenderer.invoke("handoff:ask", from, question),
   },
   plan: {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
-    run: (cwd, mode, model, item, file) =>
-      ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null, file }),
-    runIn: (session, file) => ipcRenderer.invoke("plan:run", { session, file }),
+    run: (cwd, mode, model, item, file, commitEachPhase) =>
+      ipcRenderer.invoke("plan:run", {
+        cwd,
+        mode: mode ?? null,
+        model: model ?? null,
+        item: item ?? null,
+        file,
+        ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+      }),
+    runIn: (session, file, commitEachPhase) =>
+      ipcRenderer.invoke("plan:run", {
+        session,
+        file,
+        ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+      }),
     save: (cwd, draft, file) => ipcRenderer.invoke("plan:save", cwd, draft, file),
     ending: (cwd) => ipcRenderer.invoke("plan:ending", cwd),
     draft: (cwd, goal) => ipcRenderer.invoke("plan:draft", cwd, goal),
@@ -380,13 +421,19 @@ const bridge: MoonVaneBridge = {
         filter: (from) => from === id,
       });
     },
-    stop: (id) => ipcRenderer.invoke("plan:stop", id),
+    stop: (id, action) => ipcRenderer.invoke("plan:stop", id, action),
+    continuePaused: (id) => ipcRenderer.invoke("plan:continue", id),
+    leavePaused: (id) => ipcRenderer.invoke("plan:leave-paused", id),
     unqueued: (id, text) => ipcRenderer.invoke("plan:unqueued", id, text),
     onPhaseNext(fn) {
       const listener = (_e: unknown, next: Parameters<typeof fn>[0]) => fn(next);
       ipcRenderer.on("phase:next", listener);
       return () => ipcRenderer.off("phase:next", listener);
     },
+  },
+  quit: {
+    onChange: (fn) => subscribe("quit:changed", "quit:get", fn),
+    answer: (to) => ipcRenderer.invoke("quit:answer", to),
   },
   errors: {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),
@@ -415,6 +462,8 @@ const bridge: MoonVaneBridge = {
     pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
     clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
+    bindKey: (id, key) => ipcRenderer.invoke("settings:set", "bindKey", { id, key }),
+    listenForKey: (on) => ipcRenderer.invoke("settings:listen-for-key", on),
     resetKeyMap: () => ipcRenderer.invoke("settings:set", "resetKeys", null),
     revealLogs: () => ipcRenderer.invoke("settings:reveal-logs"),
     about: () => ipcRenderer.invoke("settings:about"),
@@ -442,6 +491,37 @@ const bridge: MoonVaneBridge = {
     },
   },
 };
+// How fast the window's frames come while drawings with code run: the graphics process they share is in no drawing's own
+// numbers. Null when that says nothing of a drawing: nobody looks at the window, or the page itself is busy.
+let timing = false;
+ipcRenderer.on("drawing:ask-frames", () => {
+  if (timing) return;
+  timing = true;
+  let busyMs = 0;
+  const add = (seen: PerformanceEntry[]) => {
+    for (const task of seen) busyMs += task.duration;
+  };
+  const tasks = new PerformanceObserver((seen) => add(seen.getEntries()));
+  tasks.observe({ type: "longtask" });
+  const from = performance.now();
+  let frames = 0;
+  const done = () => {
+    clearTimeout(late);
+    cancelAnimationFrame(next);
+    add(tasks.takeRecords());
+    tasks.disconnect();
+    timing = false;
+    const ms = performance.now() - from;
+    ipcRenderer.send("drawing:frames", document.hasFocus() && busyMs < ms / 4 ? ms / Math.max(1, frames) : null);
+  };
+  const count = () => {
+    frames++;
+    if (frames === 10) done();
+    else next = requestAnimationFrame(count);
+  };
+  let next = requestAnimationFrame(count);
+  const late = setTimeout(done, 1500);
+});
 // Settings asked for before the page listens waits for it.
 let openSettings: (() => void) | null = null;
 let settingsAsked = false;
@@ -449,8 +529,24 @@ ipcRenderer.on("settings:open", () => {
   if (openSettings) openSettings();
   else settingsAsked = true;
 });
+// So does the Tour.
+let openTour: (() => void) | null = null;
+let tourAsked = false;
+ipcRenderer.on("tour:open", () => {
+  if (openTour) openTour();
+  else tourAsked = true;
+});
 
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
+
+// The keys as they are bound, so the first paint has them: `KEYS_ARGUMENT` in src/shared/key-map.ts.
+const KEYS_ARGUMENT = "--moonvane-keys=";
+const keys = process.argv.find((arg) => arg.startsWith(KEYS_ARGUMENT));
+if (!keys) throw new Error("MoonVane's window was made without its keys");
+electron.contextBridge.exposeInMainWorld(
+  "moonvaneKeys",
+  JSON.parse(decodeURIComponent(keys.slice(KEYS_ARGUMENT.length))),
+);
 
 // No port means main refused; the page then counts a failed connect and tries again.
 ipcRenderer.on("session:port", (e, meta: unknown) => {

@@ -133,6 +133,9 @@ body,
   width: calc(var(--sidebar-width) - var(--titlebar-inset) - var(--space-3));
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }
+.kd-window[data-zen="true"] .kd-titlebar-name {
+  width: auto;
+}
 /* The breadcrumb and the end take what is left in equal parts, so the search sits in the middle. */
 .kd-crumb,
 .kd-titlebar-end {
@@ -349,6 +352,10 @@ body,
   stroke-width: var(--stroke-3);
   stroke-linecap: round;
 }
+/* The compass has a needle in its ring, so its lines are thin. */
+.kd-sidebar-tour {
+  stroke-width: var(--stroke-1);
+}
 /* As a session row's words: on the rail a card. */
 .kd-sidebar-words {
   display: contents;
@@ -367,11 +374,15 @@ body,
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-/* The list's heading, and how many sessions moved since you looked: beside it where both fit, else under it. */
+/* The list's heading, and how many sessions moved since you looked, under it. */
 .kd-sidebar-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+}
+.kd-sidebar-moved {
+  flex-basis: 100%;
 }
 .kd-sidebar-title {
   display: flex;
@@ -458,10 +469,49 @@ body,
   border-color: var(--pick);
 }
 
-/* History sits at the sidebar's foot, under the sessions, and the usage under it. */
-.kd-sidebar-history {
-  margin-top: var(--space-2);
+/* New session at the list's heading, and More at the foot: an icon each. Their names are for a screen reader. */
+.kd-window[data-rail="false"] :is(.kd-sidebar-new, .kd-sidebar-more) {
+  flex: none;
+  margin: 0;
+  & .kd-sidebar-entry-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
+.kd-window[data-rail="false"] .kd-sidebar-new {
+  margin-right: var(--space-3);
+}
+/* Not on the rail: a container would hold the entry's card, which is placed in the window. */
+.kd-window[data-rail="false"] .kd-sidebar-head {
+  container-type: inline-size;
+}
+/* Ctrl N is wider than ⌘N, and at the sidebar's smallest there is no room for both it and the usual space. */
+@container (max-width: 219px) {
+  .kd-window[data-rail="false"] .kd-sidebar-new {
+    gap: var(--space-1);
+    margin-right: var(--space-1);
+    padding: 0 var(--space-1);
+  }
+}
+.kd-window[data-rail="false"] .kd-sidebar-more {
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-sm);
+  padding: 0;
+}
+.kd-sidebar-more[data-open] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-sidebar-more-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* The usage and More are the sidebar's last line. */
 .kd-sidebar-foot {
   display: flex;
   padding: var(--space-2) var(--space-3);
@@ -527,6 +577,10 @@ body,
   .kd-workspace-listed > .kd-workspace-under {
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
   }
+}
+/* A cloud session and the one here that goes on from it are one group: no rule between them. */
+.kd-workspace-cloud:has(+ .kd-workspace-listed) > .kd-session {
+  border-bottom-color: transparent;
 }
 .kd-workspace-row {
   anchor-name: --kd-workspace;
@@ -709,8 +763,8 @@ body,
 .kd-workspace-member[aria-current="true"] .kd-session-path,
 .kd-workspace-member:hover .kd-session-status[data-checked],
 .kd-workspace-member[aria-current="true"] .kd-session-status[data-checked],
-.kd-workspace-member:hover .kd-session-clash,
-.kd-workspace-member[aria-current="true"] .kd-session-clash,
+.kd-workspace-member:hover :is(.kd-session-clash, .kd-session-branch),
+.kd-workspace-member[aria-current="true"] :is(.kd-session-clash, .kd-session-branch),
 .kd-workspace-member:hover .kd-session-since > span,
 .kd-workspace-member[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);
@@ -891,7 +945,7 @@ body,
 }
 /* A key for the shown session, while none is shown: listed, but it does nothing. */
 .kd-leader-row[aria-disabled="true"] > * {
-  color: var(--fg-3);
+  color: var(--fg-disabled);
 }
 
 .kd-window-footer {
@@ -971,6 +1025,9 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-cmd-row > .kd-kbd {
+  justify-self: end;
 }
 
 .kd-window-status {
@@ -1104,6 +1161,9 @@ body,
 /* A quiet pane's overlays (vc's Connecting) stay in its pane; the shown one's dialogs still fill the window. */
 .kd-window-stage[data-split] > [data-quiet] {
   contain: layout;
+}
+.kd-window-stage[data-split] > [data-quiet] .kd-composer-row > .kd-kbd {
+  display: none;
 }
 .kd-workspace-panes {
   position: absolute;
@@ -1265,8 +1325,8 @@ body,
   .kd-titlebar-name {
     width: auto;
   }
-  .kd-sidebar-caps:not(.kd-workspace-fly *),
-  .kd-sidebar-sort,
+  .kd-sidebar-title,
+  .kd-sidebar-moved,
   .kd-sidebar-empty,
   .kd-setup,
   .kd-workspace-under {
@@ -1274,6 +1334,8 @@ body,
   }
   /* On the rail the usage stacks its two figures, without their names. */
   .kd-sidebar-foot {
+    /* More stands over the figures, as in the full sidebar it stands beside them. */
+    flex-direction: column-reverse;
     padding: var(--space-2) var(--space-1);
   }
   .kd-sidebar-foot .kd-usage-trigger {
@@ -1288,6 +1350,13 @@ body,
     position: relative;
     justify-content: center;
     margin: 0 0 var(--space-2);
+  }
+  .kd-sidebar-new {
+    flex: 1;
+  }
+  .kd-sidebar-more {
+    height: var(--control-sm);
+    margin: 0;
   }
   /* How many wait stands beside the ring, which keeps its place over the others. */
   .kd-rail-count {
@@ -1340,7 +1409,11 @@ body,
     anchor-scope: --kd-rail;
   }
   .kd-sidebar
-    button:hover:not(:active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)), .kd-workspace[data-open] > *)
+    button:hover:not(
+      :active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)),
+      .kd-workspace[data-open] > *,
+      [data-open]
+    )
     > :is(.kd-sidebar-words, .kd-session-words),
   .kd-sidebar:not(:has(button:hover, [data-open]))
     button:focus-visible:not(:active)
@@ -1380,7 +1453,8 @@ body,
     width: var(--space-2);
     content: "";
   }
-  .kd-session-words > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path) {
+  .kd-session-words
+    > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path, .kd-session-branch) {
     grid-column: 1 / -1;
   }
   .kd-sidebar-count:not([data-line]) {
@@ -1408,10 +1482,12 @@ body,
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     row-gap: var(--space-half);
-    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+    padding: calc(var(--space-1) + var(--space-half)) var(--space-1) var(--space-1);
   }
   /* A line down its left says that a coordinator and its sessions are one group. */
-  .kd-workspace-led {
+  .kd-workspace-led,
+  .kd-workspace-cloud:has(+ .kd-workspace-listed),
+  .kd-workspace-cloud + .kd-workspace-listed {
     box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }
   /* With no room to indent them, a coordinator and its sessions are told from the next row by having no rule between. */
@@ -1424,7 +1500,7 @@ body,
     flex-direction: column;
     align-items: center;
     gap: var(--space-half);
-    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+    padding: calc(var(--space-1) + var(--space-half)) var(--space-1) var(--space-1);
   }
   .kd-workspace-main {
     position: absolute;
@@ -1619,6 +1695,14 @@ body,
 .kd-error-banner-detail {
   color: var(--fg);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-error-banner-all {
+  max-height: 33dvh;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
   overflow-wrap: anywhere;
 }
 .kd-error-banner .kd-button {

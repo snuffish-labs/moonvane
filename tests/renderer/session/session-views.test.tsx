@@ -7,6 +7,8 @@ const made = vi.hoisted(() => new Map<string, { open: number; close: number }>()
 const sent = vi.hoisted(() => [] as unknown[]);
 /** The sessions that are in the middle of a turn. */
 const busy = vi.hoisted(() => new Set<string>());
+/** The sessions with a subagent that works on beside their turns. */
+const helped = vi.hoisted(() => new Set<string>());
 /** The sessions that have their process on the line. */
 const online = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
@@ -20,11 +22,16 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     made.set(id, calls);
     const listeners = new Set<() => void>();
     let state = {
+      threadId: online.has(id) ? "t1" : "",
       connected: online.has(id),
       unreachable: false,
       busy: busy.has(id),
       stopped: false,
       cards: [],
+      subagents: [
+        { id: "done", status: "completed" },
+        ...(helped.has(id) ? [{ id: "s", status: "running", startedAt: 5 }] : []),
+      ],
       waitingSurfaces: 0,
       context: null,
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
@@ -33,6 +40,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       id,
       open: () => calls.open++,
       close: () => calls.close++,
+      showPast: (messages: unknown[], error: string | null = null) => sent.push({ id, type: "past", messages, error }),
       sendChat: (text: string, _images: unknown[] = [], behind = false) =>
         sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
       send: (m: Record<string, unknown>) => {
@@ -47,7 +55,8 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
         listeners.add(fn);
         return () => listeners.delete(fn);
       },
-      getSnapshot: () => ({ state }),
+      cutOff: () => undefined,
+      getSnapshot: () => ({ state, cut: null, unsent: [], taken: null }),
     };
   },
 }));
@@ -68,6 +77,35 @@ beforeEach(() => {
 });
 
 describe("SessionViews", () => {
+  it("asks before it archives a session in the middle of a turn, and not a second time once it goes later", () => {
+    busy.add("a").add("r");
+    const views = new SessionViews();
+    const pull = { id: 7 } as NonNullable<SessionInfo["pull"]>;
+    views.sync([info("a", "running"), info("b", "running"), { ...info("r", "running"), pull }]);
+    busy.clear();
+    const drawn = vi.fn();
+    views.subscribe(drawn);
+    expect(["b", "r", "gone"].map((id) => views.asksToArchive(id))).toEqual([false, false, false]);
+    expect(drawn).not.toHaveBeenCalled();
+    expect(views.asksToArchive("a")).toBe(true);
+    expect(views.archivingOf("a")).toBe("asks");
+    expect(drawn).toHaveBeenCalledOnce();
+    views.setArchiving("a", "later");
+    expect(views.asksToArchive("a")).toBe(false);
+    views.setArchiving("a");
+    expect(views.archivingOf("a")).toBeUndefined();
+    expect(views.asksToArchive("a")).toBe(true);
+  });
+
+  it("asks before it archives a session in which only a subagent works, while its process runs", () => {
+    helped.add("a").add("stopped");
+    const views = new SessionViews();
+    views.sync([info("a", "running"), info("b", "running"), info("stopped", "stopped")]);
+    helped.clear();
+    expect(["a", "b", "stopped"].map((id) => views.asksToArchive(id))).toEqual([true, false, false]);
+    expect(views.archivingOf("a")).toBe("asks");
+  });
+
   it("dials a session only once main reports it running, and again after a restart", () => {
     const views = new SessionViews();
     views.sync([info("1", "starting")]);
@@ -79,6 +117,15 @@ describe("SessionViews", () => {
     views.sync([info("1", "starting")]);
     views.sync([info("1", "running")]);
     expect(made.get("1")?.open).toBe(2);
+  });
+
+  it("says that a session works while only a subagent does, since that one started", () => {
+    online.add("a");
+    helped.add("a");
+    const views = new SessionViews();
+    views.sync([info("a", "running")]);
+    expect(views.getSnapshot()[0]).toMatchObject({ ring: "working", status: "1 subagent works", since: 5 });
+    helped.clear();
   });
 
   it("says a session has been idle since its last turn, which may be before the window opened", () => {
@@ -118,6 +165,27 @@ describe("SessionViews", () => {
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("shows the conversation of a session that can't start because its folder is gone, once, and why not", async () => {
+    const said = [{ id: "u", role: "user", parts: [] }];
+    const conversationOf = vi.fn(async (_id: string) => said);
+    vi.stubGlobal("moonvane", { conversationOf });
+    const views = new SessionViews();
+    const gone = { ...info("1", "stopped"), folderGone: {} };
+    views.sync([gone]);
+    views.sync([{ ...gone, folderGone: { lost: null } }]);
+    await vi.waitFor(() => expect(sent).toEqual([{ id: "1", type: "past", messages: said, error: null }]));
+    expect(conversationOf).toHaveBeenCalledExactlyOnceWith("1");
+    // This one's process told it all before it was stopped.
+    online.add("2");
+    views.sync([gone, { ...info("2", "stopped"), folderGone: {} }]);
+    expect(conversationOf).toHaveBeenCalledTimes(1);
+    conversationOf.mockRejectedValueOnce(new Error("EACCES"));
+    views.sync([gone, { ...info("3", "stopped"), folderGone: {} }]);
+    await vi.waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ id: "3", messages: [], error: "Couldn't read what was said here: EACCES" }),
+    );
   });
 
   it("starts a session that stopped again, and sends what you wrote to it once it runs", async () => {

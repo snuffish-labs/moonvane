@@ -6,18 +6,24 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { RulesPage } from "../../../src/renderer/coordinator/Rules.js";
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
+import { installBridge } from "../../../src/renderer/example/bridge.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../../src/shared/rules.js";
-import { installBridge } from "../../visual/bridge.js";
 import "../../helpers/setup-ui-sdk.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 const NOW = new Date(2026, 11, 23, 14).getTime();
 const EIGHT = new Date(2026, 11, 23, 8, 40).getTime();
 const YESTERDAY = EIGHT - 24 * 3_600_000;
 
 beforeEach(() => installBridge({ sessions: [], past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "moonvane");
+});
 
 const word = (id: string, more: Partial<WordOfYours> = {}): WordOfYours => ({
   ...{ id, quote: `do ${id}`, saidAt: EIGHT, used: 0, takenBack: false },
@@ -253,6 +259,16 @@ describe("the standing rules of two repositories", () => {
     fireEvent.submit(field().closest("form") as HTMLElement);
     expect(page.add).toHaveBeenCalledExactlyOnceWith("co", API, "Fix a failed build");
     await act(async () => undefined);
+  });
+
+  it.each(NEW_KEYS)("take the changed key alone, %s, which the button shows", (key) => {
+    bindKeys({ "rules.add": key });
+    showBoth();
+    expect(adds()[0]?.textContent).toBe(`Add a rule${keyText(key, false)}`);
+    pressKey("A", document.body, { mac: false });
+    expect(screen.queryByRole("textbox", { name: "New standing rule" })).toBeNull();
+    pressKey(key, document.body, { mac: false });
+    expect(document.activeElement).toBe(field());
   });
 
   it("take A for the repository you were in last, whose button alone shows it", () => {

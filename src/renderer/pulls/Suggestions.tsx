@@ -1,15 +1,19 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { actOf } from "../bound-keys.js";
+import { lineOver, putCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
-import { lineOver, putCursor } from "../review/code-field.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
-/** A letter pressed as a key: not in a box, where it is text (your own comment, Post's sheet), and with no modifier. */
-const isPlain = (e: KeyboardEvent) =>
-  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) && (e.target as Element).closest("input, textarea") === null;
+const KEYS = {
+  "pull.nextSuggestion": "next",
+  "pull.addSuggestion": "add",
+  "pull.editSuggestion": "edit",
+  "pull.discard": "discard",
+} as const;
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
@@ -135,39 +139,45 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
             onOpen={(e) => e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus()}
           />
         ) : (
-          <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
-            {where && (
-              <p className="kd-review-thread-where">
-                {c.path}, line {c.line}
-                {isOld(c) && " · suggested before the latest push"}
-              </p>
-            )}
-            {text === null ? (
-              <p className="kd-review-comment">{c.text}</p>
-            ) : (
-              <textarea
-                className="kd-review-input"
-                aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
-                // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
-                autoFocus
-                value={text}
-                onChange={(e) => setEditing({ key, text: e.target.value })}
-                onKeyDown={(e) => {
-                  // The review's own keys (A, E, X, N, V) are letters typed here.
-                  e.stopPropagation();
-                  if (e.key === "Escape") {
-                    // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
-                    e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
-                    setEditing(null);
-                  }
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    add(c);
-                  }
-                }}
-              />
-            )}
-          </DraftComment>
+          // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons while editing a suggestion.
+          <div
+            onKeyDown={(e) => {
+              if (text === null) return;
+              // The review's own keys (A, E, X, N, V) are letters typed here.
+              e.stopPropagation();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
+                e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
+                setEditing(null);
+              }
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                add(c);
+              }
+            }}
+          >
+            <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
+              {where && (
+                <p className="kd-review-thread-where">
+                  {c.path}, line {c.line}
+                  {isOld(c) && " · suggested before the latest push"}
+                </p>
+              )}
+              {text === null ? (
+                <p className="kd-review-comment">{c.text}</p>
+              ) : (
+                <textarea
+                  className="kd-review-input"
+                  aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
+                  // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
+                  autoFocus
+                  value={text}
+                  onChange={(e) => setEditing({ key, text: e.target.value })}
+                />
+              )}
+            </DraftComment>
+          </div>
         )}
       </section>
     );
@@ -189,7 +199,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
-  /** N: the next suggestion becomes current, with the cursor on its line. */
+  /** The next suggestion becomes current, with the cursor on its line. */
   const next = (target: Element) => {
     const place = indexOf(target);
     const c = offered[(place === -1 ? resume : place + 1) % offered.length];
@@ -199,26 +209,28 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const el = [...cards].find((card) => card.dataset.suggestion === key);
     if (el) landOn(el, "suggestion");
   };
-  const ACTIONS: Record<string, (c: Offered) => void> = { a: add, e: edit, x: handle };
+  const ACTIONS = { add, edit, discard: handle };
 
-  /** A, E, X: on the suggestion the focus is in, else the current one, else the next. */
-  const act = (key: string, target: Element) => {
+  /** On the suggestion the focus is in, else the current one, else the next. */
+  const act = (what: keyof typeof ACTIONS, target: Element) => {
     const place = indexOf(target);
     const c = offered[place === -1 ? resume % offered.length : place];
-    // With none current, A and X go to the next one first, so nothing is added or discarded for good before you could
+    // With none current, adding and discarding go to the next one first, so nothing is added or discarded for good before you could
     // read it.
-    if (place === -1 && key !== "e") next(target);
-    else if (c) ACTIONS[key]?.(c);
+    if (place === -1 && what !== "edit") next(target);
+    else if (c) ACTIONS[what](c);
   };
 
-  /** The review's keys with A, E, X and N (the next suggestion) before them, while there are suggestions. */
+  /** The review's keys with the suggestions' before them, while there are any. */
   const keys = (inner: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
-    const key = e.key.toLowerCase();
-    if (offered.length === 0 || !isPlain(e) || !["a", "e", "x", "n"].includes(key)) return inner(e);
+    const target = e.target as Element;
+    // In a box, such as your own comment or Post's sheet, a key is the box's.
+    const what = target.closest("input, textarea") ? undefined : actOf(e.nativeEvent, KEYS);
+    if (offered.length === 0 || !what) return inner(e);
     e.preventDefault();
-    if (key === "n") next(e.target as Element);
+    if (what === "next") next(target);
     // A held key would go on to suggestions you haven't read.
-    else if (!e.repeat) act(key, e.target as Element);
+    else if (!e.repeat) act(what, target);
   };
 
   return { inline, mark, above, keys, left: offered.length, placed, paths: new Set(offered.map((c) => c.path)) };

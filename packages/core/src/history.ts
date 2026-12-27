@@ -6,6 +6,7 @@ import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-
 import { type DslNode, type DslValue, parseDsl } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { TOKEN_REJECTED } from "./agui.js";
+import { askedLines, withoutLines } from "./asked-lines.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import { isObject } from "./json-file.js";
 import {
@@ -45,8 +46,9 @@ export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionI
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
-  [s.customTitle, s.summary, s.firstPrompt]
-    .map((text) => unattributed(text ?? "").slice(0, TITLE_LIMIT))
+  // A name you gave it stays as you wrote it.
+  [unattributed(s.customTitle ?? ""), ...[s.summary, s.firstPrompt].map((t) => withoutLines(unattributed(t ?? "")))]
+    .map((text) => text.slice(0, TITLE_LIMIT))
     .find((text) => text && !text.startsWith(NOTES_LEAD)) ?? null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
@@ -360,18 +362,48 @@ function beginsTurn(m: SessionMessage, blocks: Block[]): boolean {
   return !isCompactSummary && !isQueuedCommand && blocks.some((b) => userPart(b, null)?.type === "text");
 }
 
-/** The tool Claude called last in the last turn of the stored session `id`; null when it called none there. */
-export async function lastTool(id: string, read?: MessagesFn): Promise<string | null> {
-  let tool: string | null = null;
-  for (const m of await storedMessages(id, read)) {
-    // A subagent's calls are its own.
-    if (m.parent_tool_use_id) continue;
-    const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
-    if (beginsTurn(m, blocks)) tool = null;
-    const call = m.type === "assistant" ? blocks.findLast((b) => b.type === "tool_use") : undefined;
-    if (call) tool = String(call.name);
-  }
-  return tool;
+/** A call Claude made. `open`: its turn ended before the call did, as when MoonVane closes on a card. */
+export type TurnCall = { name: string; input: unknown; open: boolean };
+
+/** The entries of the last turn in these stored messages. A subagent's are its own. */
+function lastTurn(stored: SessionMessage[]) {
+  const all = stored
+    .filter((m) => !m.parent_tool_use_id)
+    .map((m) => ({ m, blocks: blocksOf((m.message as { content?: unknown } | undefined)?.content) }));
+  return all.slice(
+    Math.max(
+      all.findLastIndex(({ m, blocks }) => beginsTurn(m, blocks)),
+      0,
+    ),
+  );
+}
+
+/** The calls Claude made in the last turn of the stored session `id`, in order. */
+export async function lastCalls(id: string, read?: MessagesFn): Promise<TurnCall[]> {
+  const turn = lastTurn(await storedMessages(id, read));
+  const spokeLast = turn.findLastIndex(({ m }) => m.type === "assistant");
+  // A quit stops the turn, and Claude Code then stores an error for what still ran. One Claude went on after is its answer.
+  const isOpen = (call: unknown) => {
+    const at = turn.findIndex(({ blocks }) => blocks.some((b) => b.type === "tool_result" && b.tool_use_id === call));
+    const failed = turn[at]?.blocks.some((b) => b.tool_use_id === call && b.is_error === true);
+    return at === -1 || (failed === true && at > spokeLast);
+  };
+  return turn.flatMap(({ m, blocks }) =>
+    m.type === "assistant"
+      ? blocks.flatMap((b) =>
+          b.type === "tool_use" ? [{ name: String(b.name), input: b.input, open: isOpen(b.id) }] : [],
+        )
+      : [],
+  );
+}
+
+/** The full id of the model Claude answered with last in these stored messages; null when it never did. */
+export function lastModel(stored: SessionMessage[]): string | null {
+  // A subagent can run on another.
+  const models = stored.flatMap((m) =>
+    m.type === "assistant" && !m.parent_tool_use_id ? [(m.message as { model?: unknown } | undefined)?.model] : [],
+  );
+  return models.findLast((m): m is string => typeof m === "string" && m !== SYNTHETIC) ?? null;
 }
 
 /** The words of a user message, without image placeholders, for matching a live message to a stored one. */
@@ -680,10 +712,11 @@ export async function historyMessages(
 /** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */
 function previewLine(m: UIMessage): PreviewLine | null {
   if (m.role !== "user" && m.role !== "assistant") return null;
-  const text = m.parts
+  const said = m.parts
     .map((p) => (p.type === "text" ? p.content : ""))
     .join("\n")
     .trim();
+  const text = (m.role === "user" && askedLines(said)?.question) || said;
   if (!text) return null;
   const by = m.metadata?.[SAID_FLAG] as SaidBy | undefined;
   return {

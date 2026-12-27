@@ -3,6 +3,7 @@
 import { closingQuestion } from "@moonvane/core/chat-question";
 import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { taskIn } from "../../shared/home-task.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clock, clockTime } from "../clock.js";
 import { endedTitle } from "./EndedEarly.js";
@@ -12,6 +13,7 @@ import { openingText } from "./markdown-profiles.js";
 import { gistOf } from "./notes.js";
 import { inWords } from "./Stopped.js";
 import { againWords, moreWords, saidBy, signature, wakeWords } from "./said.js";
+import { stoppedWords } from "./stopped-words.js";
 import { answeredWords } from "./then.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
 import { decisionsIn, filesChanged, type Shown, turnParts } from "./turn-steps.js";
@@ -49,7 +51,7 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
   if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
-  const [lead] = splitFences(gistOf(text));
+  const [lead] = splitFences(gistOf((by ? null : taskIn(text)?.task) ?? text));
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
   if (by) return cut(`${signature(by)}: ${words.trim()}`);
@@ -60,7 +62,7 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
 function outcomeTitle(turn: Turn & { user: UIMessage }, reply: string): string {
   const end = turn.info?.end;
   if (end === "error") return turn.info?.error === undefined ? "Ended with an error" : endedTitle(turn);
-  if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : "You stopped it";
+  if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : stoppedWords(turn.info ?? {});
   // The coordinator's notes, which Claude gets before its brief.
   if (!turn.info && saidBy(turn.user)?.label === "notes") return "For Claude to know, not to answer";
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
@@ -208,7 +210,7 @@ export function newsOf(turn: Turn, waits: string | undefined, surfaces: Readonly
   if (ring === null) return null;
   // Only a command of yours ends without a turn of Claude's.
   if (!info?.end) return { ring, what: title, detail: facts };
-  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[info.end];
+  const ended = { stopped: stoppedWords(info), error: "Ended with an error", done: "Done" }[info.end];
   return {
     ring,
     what: [ended, when?.time].filter(Boolean).join(" "),

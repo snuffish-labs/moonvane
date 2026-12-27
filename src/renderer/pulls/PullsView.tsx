@@ -4,6 +4,7 @@ import type {
   InboxPull,
   MergeAsk,
   MergeState,
+  PostAt,
   PostComment,
   PostOutcome,
   PostSettle,
@@ -15,24 +16,28 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type CSSProperties, type RefObject, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type RefObject, useContext, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
+import { Linked } from "../linked.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
+import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
-import { leadOf } from "./lead.js";
+import { foldOf, leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
-import { PullList } from "./PullList.js";
+import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
+import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
@@ -44,40 +49,38 @@ import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
-/** The keys the list answers to, at its foot, with the picked one beside it. */
-const FOOT: readonly [keys: readonly string[], what: string][] = [
+/** The keys the list answers to, at its foot, on a line where ↵ does `enter`. `starts`: Claude can start on it. */
+const footOn = (chips: Chips, enter: string, starts: boolean): readonly KeyHint[] => [
   [["J", "K"], "next, previous"],
-  [["↵"], "review"],
-  [["S"], "start with Claude"],
-  [["N"], "next to review"],
+  [["↵"], enter],
+  ...(starts ? [[[chips("pulls.start")], "start with Claude"] satisfies KeyHint] : []),
+  [[chips("pulls.next")], "next to review"],
   [["⇥"], "switch list"],
 ];
 /** The same in a narrow view, where the picked one opens under its row. */
-const NARROW_FOOT: typeof FOOT = [
+const NARROW_FOOT: readonly KeyHint[] = [
   [["J", "K"], "next, previous"],
   [["L", "H"], "open, close here"],
   [["↵"], "review"],
 ];
 /** While the View menu is open, where the keys are its. */
-const VIEW_FOOT: typeof FOOT = [
+const VIEW_FOOT: readonly KeyHint[] = [
   [["↑", "↓"], "next, previous"],
   [["↵"], "pick"],
   [["Esc"], "close"],
 ];
 /** While you look for something, where the keys are the Find box's. */
-const FIND_FOOT: typeof FOOT = [
+const FIND_FOOT: readonly KeyHint[] = [
   [["Esc"], "clear"],
   [["↑", "↓"], "next, previous"],
   [["↵"], "go to it"],
 ];
 
-/** With no list to show, all there is to do is to try again. */
-const FAILED_FOOT: typeof FOOT = [[["R"], "try again"]];
-
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
   pull: InboxPull,
   picked: boolean,
+  chips: Chips,
   act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
@@ -89,9 +92,13 @@ function rowMenu(
   const { step } = act;
   const next =
     step !== null && typeof step !== "string"
-      ? [{ label: step.label, ...(picked ? { keys: step.kbd } : {}), onSelect: step.run }]
+      ? [{ label: step.label, ...(picked ? { keys: chips(step.shortcut) } : {}), onSelect: step.run }]
       : [];
-  const whole = { label: "Whole pull request", ...(picked ? { keys: "A" } : {}), onSelect: act.onWhole };
+  const whole = {
+    label: "Whole pull request",
+    ...(picked ? { keys: chips("pulls.whole") } : {}),
+    onSelect: act.onWhole,
+  };
   if (hasNews(pull)) return [[...next, first, whole]];
   return [[...next, first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
@@ -121,9 +128,10 @@ function SyncLine({ inbox, now }: { inbox: Inbox; now: number }) {
   );
 }
 
-/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). / and ⌘F go to it. */
+/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). Its key and ⌘F go to it. */
 function Find({ find }: { find: PullLines["find"] }) {
   useFindField(find.box);
+  const chips = useKeys();
   return (
     <label className="kd-pulls-find">
       <input
@@ -135,13 +143,13 @@ function Find({ find }: { find: PullLines["find"] }) {
         onChange={(e) => find.setQuery(e.target.value)}
         onKeyDown={find.onKeyDown}
       />
-      <Kbd keys={find.query ? "Esc" : "/"} />
+      <Kbd keys={find.query ? "Esc" : chips("pulls.find")} />
     </label>
   );
 }
 
 /** Where the list would be when it has none to show: nothing found, all left out by the view, or an empty tab. */
-function NoRows({ tab, find, viewing }: PullLines) {
+function NoRows({ tab, setTab, find, viewing }: PullLines) {
   if (find.of === 0 && viewing.hides > 0)
     return (
       <EmptyState scene="same" line={`The view leaves out every pull request here, ${viewing.hides} in all.`}>
@@ -150,7 +158,16 @@ function NoRows({ tab, find, viewing }: PullLines) {
         </Button>
       </EmptyState>
     );
-  if (find.words.length === 0 || find.of === 0) return <p className="kd-pulls-note">{tab.none}</p>;
+  if (find.words.length === 0 || find.of === 0)
+    return (
+      <EmptyState scene="calm" line={tab.none}>
+        {tab.value !== "everything" && (
+          <Button variant="secondary" onClick={() => setTab("everything")}>
+            Show all
+          </Button>
+        )}
+      </EmptyState>
+    );
   const under = tab.value === "everything" ? "No open pull request" : `No pull request under ${tab.label}`;
   const where = viewing.hides > 0 ? `${under} that the view shows` : under;
   return (
@@ -166,27 +183,35 @@ function NoRows({ tab, find, viewing }: PullLines) {
 }
 
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
-function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
-  const { inbox, now, lines } = props;
+function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
+  const { inbox, now, lines, from, onBack } = props;
   const { all, entries, viewing } = lines;
   return (
     <header className="kd-pulls-head">
+      {from && (
+        <Button variant="quiet" {...(lines.find.query ? {} : { kbd: "Esc" })} onClick={onBack}>
+          {from.name}
+        </Button>
+      )}
       <h1 className="kd-pulls-title">Pull requests</h1>
       {all.length > 0 && (
-        <RadioGroup
-          className="kd-segmented"
-          aria-label="Show"
-          value={lines.tab.value}
-          onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
-        >
-          {TABS.map((t) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={t.value} className="kd-segment">
-              <Radio value={t.value} className="kd-sr-only" />
-              {t.value === "everything" ? t.label : `${t.label}, ${entries.filter(t.fits).length}`}
-            </label>
-          ))}
-        </RadioGroup>
+        <div className="kd-pulls-tabs">
+          <RadioGroup
+            className="kd-tab-strip"
+            aria-label="Show"
+            value={lines.tab.value}
+            onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
+          >
+            {TABS.map((t) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+              <label key={t.value} className="kd-tab">
+                <Radio value={t.value} className="kd-sr-only" />
+                {t.value === "everything" ? t.label : `${t.label} · ${entries.filter(t.fits).length}`}
+              </label>
+            ))}
+          </RadioGroup>
+          <Kbd keys="⇥" />
+        </div>
       )}
       <SyncLine inbox={inbox} now={now} />
       {all.length > 0 && (
@@ -207,49 +232,36 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
 }
 
 /** The keys that act now. */
-function footOf(inbox: Inbox, { viewing, find, listed, room }: PullLines): typeof FOOT {
-  if (inbox.state === "failed") return FAILED_FOOT;
+function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): readonly KeyHint[] {
+  const { viewing, find, listed, room, at } = lines;
+  // With no list to show, all there is to do is to try again.
+  if (inbox.state === "failed") return [[[chips("pulls.sync")], "try again"]];
   if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
-  if (find.words.length === 0) return room.beside ? FOOT : NARROW_FOOT;
-  return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
+  if (find.words.length > 0) return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
+  if (!room.beside) return NARROW_FOOT;
+  if (at && !at.pull) return footOn(chips, at.together ? "review together" : "unfold group", false);
+  return footOn(chips, "review", step !== null && typeof step !== "string" && step.shortcut === "pulls.start");
 }
 
-function Foot({ keys: foot }: { keys: typeof FOOT }) {
-  return (
-    <footer className="kd-pulls-foot">
-      {foot.map(([keys, what]) => (
-        <span key={what}>
-          {keys.map((k) => (
-            <Kbd key={k} keys={k} />
-          ))}
-          {what}
-        </span>
-      ))}
-      <span>
-        <Kbd keys="?" />
-        all keys
-      </span>
-    </footer>
-  );
-}
+const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
 
 /** Whether the latest sync read all there is. */
 const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
 
-/** Presses the open row's Read again, which has R when it shows, and otherwise syncs. */
+/** Presses the open row's Read again, which has the key when it shows, and otherwise syncs. */
 function readAgainOr(sync: () => void, view: HTMLElement | null): void {
   const again = view?.querySelector<HTMLButtonElement>("[data-read-again]");
   if (again) again.click();
   else sync();
 }
 
-/** R syncs now, or has Claude read the open pull request again when its read failed. On the window, since a view with no row to focus leaves the focus outside it. */
+/** Syncs now, or has Claude read the open pull request again when its read failed. On the window, since a view with no row to focus leaves the focus outside it. */
 function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      if (!isKey(e, "pulls.sync") || e.defaultPrevented || typing(e.target)) return;
       const at = e.target instanceof Node ? e.target : null;
       const here = view.current?.contains(at) || at?.contains(view.current);
       if (!here || (at instanceof Element && at.closest("[role=menu]"))) return;
@@ -268,6 +280,64 @@ type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask
 const LIST = { usual: 58.5, min: 40, max: 65 };
 type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
 
+/** The picked PR or folded/batch group panel beside the list. */
+function SidePanel(props: {
+  lines: PullLines;
+  now: number;
+  acts: (e: NextPull) => Acts;
+  reads: ReadsPull;
+  onTogether: (pulls: InboxPull[]) => void;
+}) {
+  const { lines, now, acts, reads, onTogether } = props;
+  const { at, listed, room } = lines;
+  if (!room.beside || !at) return null;
+  const { together } = at;
+  if (together)
+    return (
+      <GroupPanel
+        key={at.key}
+        over="Dependency updates"
+        title={`${together.length} passed and can be reviewed in one go`}
+        note="Opens the first and steps to the next after each vote."
+        pulls={together}
+        now={now}
+        onRest={lines.refocus}
+        action={`Review ${together.length} together`}
+        onAction={() => onTogether(together)}
+      />
+    );
+  if (folding(at.group)) {
+    const entries = listed.filter((e) => e.group === at.group);
+    if (!at.pull)
+      return (
+        <GroupPanel
+          key={at.key}
+          over="Later"
+          {...foldOf(at.group, entries, now)}
+          pulls={entries.map((e) => e.pull)}
+          now={now}
+          onRest={lines.refocus}
+          action="Unfold group"
+          onAction={() => lines.fold(at.group, false)}
+        />
+      );
+  }
+  const shown = listed.find((e) => e.pull === at.pull);
+  if (!shown) return null;
+  return (
+    <PullPanel
+      key={keyOf(shown.pull)}
+      entry={shown}
+      picked
+      now={now}
+      wide={room.wide}
+      onRest={lines.refocus}
+      {...acts(shown)}
+      {...reads}
+    />
+  );
+}
+
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
   inbox: Inbox;
@@ -285,6 +355,7 @@ function InboxList(props: {
   startStep: (pull: InboxPull, step: OwnStep) => void;
   starting: readonly string[];
   reads: ReadsPull;
+  from: CameFrom | null;
 }) {
   const {
     inbox,
@@ -301,12 +372,15 @@ function InboxList(props: {
     onMergeFailed,
     startStep,
     starting,
+    from,
   } = props;
+  const links = useContext(Linked);
+  const onBack = () => from && links?.onBack(from.to);
   const { all, listed, find, viewing, at, opened, room } = lines;
   const finding = find.words.length > 0;
-  const foot = footOf(inbox, lines);
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
-  const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
+  const chips = useKeys();
+  const leftOut = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   const [merging, setMerging] = useState<MergePull | null>(null);
@@ -323,7 +397,7 @@ function InboxList(props: {
       lines.pick(key);
       startStep(e.pull, step);
     };
-    return { ...STEPS[step], kbd: "S", run };
+    return { ...STEPS[step], shortcut: "pulls.start" as const, run };
   };
   /** What is on its way for a pull request, which its row says instead of its reason. */
   const doing = ({ pull, group }: NextPull) => {
@@ -340,7 +414,7 @@ function InboxList(props: {
       lines.pick(keyOf(e.pull));
       setMerging(ready);
     };
-    return { label: "Merge…", kbd: "M", note: "Asks before it merges.", run };
+    return { label: "Merge…", shortcut: "pulls.merge" as const, note: "Asks before it merges.", run };
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
@@ -351,7 +425,12 @@ function InboxList(props: {
     step: nextStep(e),
   });
   const width = usePanelSize("pull-list", LIST);
-  const shown = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
+  const entry = listed.find((e) => isPicked(e.pull));
+  const step = entry ? nextStep(entry) : null;
+  const keys = footOf(inbox, lines, step, chips);
+  const escBack = from !== null && !finding && !viewing.open;
+  const foot: readonly KeyHint[] = escBack ? [...keys, [["Esc"], `back to ${from.name}`]] : keys;
+  const hasPanel = room.beside && at !== undefined;
   return (
     <section
       ref={lines.region}
@@ -360,9 +439,11 @@ function InboxList(props: {
       tabIndex={-1}
       style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
+        if (escBack && e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing(e.target)) {
+          e.preventDefault();
+          return onBack();
+        }
         if (all.length === 0) return;
-        const entry = listed.find((x) => isPicked(x.pull));
-        const step = entry ? nextStep(entry) : null;
         lines.onKeyDown(e, {
           review: onReview,
           whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
@@ -371,12 +452,12 @@ function InboxList(props: {
         });
       }}
     >
-      <Head inbox={inbox} now={now} lines={lines} />
+      <Head {...{ inbox, now, lines, from, onBack }} />
       <div className="kd-pulls-main">
         <SyncState inbox={inbox} now={now} onSignIn={onSignIn} onSyncNow={onSyncNow} />
         {all.length > 0 && listed.length === 0 && (
           <>
-            {chips}
+            {leftOut}
             <NoRows {...lines} />
           </>
         )}
@@ -401,13 +482,13 @@ function InboxList(props: {
             onTogether={onTogether}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
             doing={doing}
-            menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
+            menu={(e) => rowMenu(e.pull, isPicked(e.pull), chips, acts(e))}
           >
-            {chips}
+            {leftOut}
           </PullList>
         )}
       </div>
-      {room.beside && shown && (
+      {hasPanel && (
         <>
           {room.wide && (
             <Divider
@@ -419,16 +500,7 @@ function InboxList(props: {
               unit={shareOfParent}
             />
           )}
-          <PullPanel
-            key={keyOf(shown.pull)}
-            entry={shown}
-            picked={isPicked(shown.pull)}
-            now={now}
-            wide={room.wide}
-            onRest={lines.refocus}
-            {...acts(shown)}
-            {...props.reads}
-          />
+          <SidePanel lines={lines} now={now} acts={acts} reads={props.reads} onTogether={onTogether} />
         </>
       )}
       {foot.length > 0 && <Foot keys={foot} />}
@@ -484,7 +556,7 @@ export function PullsView({
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `moonvane.pulls.syncNow`, for R and Try again. */
+  /** The bridge's `moonvane.pulls.syncNow`, for its key and Try again. */
   onSyncNow: () => void;
   /** The bridge's `moonvane.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
@@ -515,6 +587,7 @@ export function PullsView({
     comments: PostComment[],
     settles: PostSettle[],
     vote: PostVote,
+    at: PostAt,
   ) => Promise<PostOutcome>;
   merge: Merge;
   /** Why a merge failed, when this view was left before Azure DevOps answered. */
@@ -531,7 +604,7 @@ export function PullsView({
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
   const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
-  const inList = usePullLines(entries, at.row, onPick, !reviewed);
+  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from !== null);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
@@ -547,6 +620,7 @@ export function PullsView({
         lines={lines}
         start={open.thread}
         onBack={onBack}
+        wrap={wrap}
       />
     );
   if (reviewed)
@@ -588,6 +662,7 @@ export function PullsView({
       startStep={startStep}
       starting={starting}
       reads={{ diff, lines }}
+      from={at.from}
     />
   );
 }

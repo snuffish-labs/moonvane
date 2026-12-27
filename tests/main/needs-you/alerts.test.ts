@@ -17,20 +17,18 @@ import {
   type TrayEntry,
   type WindowState,
 } from "../../../src/main/needs-you/alerts.js";
-import { Entries } from "../../../src/main/needs-you/entries.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { type Ask, counted, type Entry, type Waiting } from "../../../src/shared/cards.js";
 import {
-  type Ask,
   askedEntry,
   buildEntry,
   cloudEntries,
-  counted,
   decidedEntry,
-  type Entry,
+  Entries,
   mentionEntry,
+  planEntry,
   pushEntry,
-  type Waiting,
-} from "../../../src/shared/cards.js";
+} from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
@@ -318,7 +316,7 @@ describe("Alerts notifications and card actions", () => {
     expect(h.notices[5]?.spec).toMatchObject({ title: "Trust this folder?", body: "/repo", actions: [] });
     expect(h.notices[6]?.spec).toMatchObject({
       title: "Hand off or compact?",
-      body: "Claude Code held its automatic compact.",
+      body: "Claude is paused before compacting.",
       actions: [],
     });
   });
@@ -339,6 +337,10 @@ describe("Alerts notifications and card actions", () => {
     const lines: Card = { ...approval, id: "lines", detail: `npm test${"\n".repeat(20)}git push` };
     h.entries.onCards([waiting("1", lines)], [waiting("1", lines)], []);
     expect(h.notices[3]?.spec).toMatchObject({ body: "npm test git push", actions: both });
+    // Nor does it show what an edit would change.
+    const edit: Card = { ...approval, id: "edit", detail: "a.ts", change: { path: "a.ts", isNew: false, lines: [] } };
+    h.entries.onCards([waiting("1", edit)], [waiting("1", edit)], []);
+    expect(h.notices[4]?.spec.actions).toEqual([]);
     // A click still opens the card, which shows the whole command.
     h.notices[2]?.spec.onClick();
     expect(h.jumps).toEqual([long]);
@@ -763,6 +765,39 @@ describe("a cloud session that asks you on its pull request", () => {
     expect(h.notices).toHaveLength(2);
   });
 
+  it("says the question without Markdown's marks, in the tray and in the notice (plan CF13)", () => {
+    const h = harness();
+    h.entries.onCloud([]);
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    const text = "**Include `archived` reports?** They are 40% of the rows.";
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, said: { ...SAID, text } } }]);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual(["CSV export for reports · Include archived reports?"]);
+    expect(h.notices[0]?.spec.body).toBe("Include archived reports? They are 40% of the rows.");
+  });
+
+  it("goes when the pull request is merged or closed, until Claude asks after that", () => {
+    const h = harness();
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    const ended = { how: "closed" as const, at: 970, into: "main" };
+    h.entries.onCloud([csv]);
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, ended } }]);
+    expect(h.badges.at(-1)).toBe(0);
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, ended, said: { ...SAID, at: 980 } } }]);
+    expect(h.badges.at(-1)).toBe(1);
+  });
+
+  it("goes when you bring the session home to answer it there, until Claude asks something new", () => {
+    const h = harness();
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    h.entries.onCloud([csv]);
+    const home = { cwd: "/worktrees/csv", at: 990, took: SAID.at };
+    h.entries.onCloud([{ ...csv, home }]);
+    expect(h.badges.at(-1)).toBe(0);
+    // Also one asked before you brought it home, which MoonVane read after that: nobody has it yet.
+    h.entries.onCloud([{ ...csv, home, pull: { ...csv.pull, said: { ...SAID, at: 980 } } }]);
+    expect(h.badges.at(-1)).toBe(1);
+  });
+
   it("sends the list on when a question comes or goes, and not for each read of GitHub", () => {
     const changed = vi.fn();
     const entries = new Entries(changed, (id) => id, allCount);
@@ -772,6 +807,31 @@ describe("a cloud session that asks you on its pull request", () => {
     expect(changed).toHaveBeenCalledTimes(1);
     entries.onCloud([]);
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+  it("counts plan Needs you items, notifies once when newly added, and stays quiet on relaunch recovery (PL8)", () => {
+    const changed = vi.fn();
+    const entries = new Entries(changed, (id) => id, allCount);
+    const need = {
+      sessionId: "1",
+      plan: "Checkout rewrite",
+      folder: "shop-web",
+      state: "handoff" as const,
+      phase: 2,
+      phases: 4,
+      message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
+      at: 1000,
+    };
+    entries.onPlans([need]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed.mock.calls[0]?.[0].news).toHaveLength(1);
+    // Repeated identical plan need emits no duplicate change.
+    entries.onPlans([need]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Quiet relaunch recovery adds the entry to the list without triggering news alerts.
+    entries.onPlans([{ ...need, sessionId: "2", state: "stopped", at: 2000 }], true);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed.mock.calls[1]?.[0].news).toEqual([]);
+    expect(entries.list).toHaveLength(1);
   });
 });
 
@@ -792,6 +852,19 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
     entry: waiting("1", {
       ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
       ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    }),
+    counts: true,
+  },
+  plan: {
+    entry: planEntry({
+      sessionId: "1",
+      plan: "Checkout rewrite",
+      folder: "shop-web",
+      state: "handoff",
+      phase: 2,
+      phases: 4,
+      message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
+      at: 1,
     }),
     counts: true,
   },

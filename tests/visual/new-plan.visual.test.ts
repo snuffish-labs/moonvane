@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { emailHello } from "./cart.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { emailHello } from "../../src/renderer/example/cart.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The New plan sheet opened from a session, with a goal longer than its side column: nothing runs over the footer, and

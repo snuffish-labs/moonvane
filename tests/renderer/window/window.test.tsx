@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
+
 import { readFileSync } from "node:fs";
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
+import { ageOf } from "../../../src/renderer/clock.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
@@ -17,7 +19,7 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
-  ageOf,
+  branchLines,
   folderName,
   movedSince,
   nameOf,
@@ -35,8 +37,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP, type VimKeys } from "../../../src/shared/key-map.js";
-import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../../src/shared/settings.js";
 import {
   activate,
   counter,
@@ -51,6 +52,7 @@ import {
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -60,7 +62,7 @@ const PULLS = routeTo({ view: "pulls" });
 const HOME = routeTo({ view: "home" });
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
-const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
+const VIM: VimSettings = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 };
 
 /** The stage as main.tsx draws it: the frames, and over them the drop layers while a session is dragged. */
 function Stage(p: {
@@ -150,7 +152,10 @@ function win(
       banner={null}
       onPick={onPick}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -200,7 +205,10 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       banner={null}
       onPick={vi.fn()}
       onTheme={vi.fn()}
+      onZoom={vi.fn()}
       onSettings={vi.fn()}
+      onTour={vi.fn()}
+      tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -213,22 +221,35 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
   );
 }
 
+/** Space's panel loads when it first shows, and shows at once from then on. */
+beforeAll(async () => {
+  render(shown(HOME, null));
+  fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+  await screen.findByRole("dialog", { name: "Space: what comes next" });
+  cleanup();
+});
+
+const more = () => screen.getByRole("button", { name: "More" });
+/** Picks an item of More, the menu at the sidebar's foot. */
+function pickMore(name: string) {
+  fireEvent.click(more());
+  fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+}
+
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     const rows = within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
-      "New session⌘N",
       "Pull requests3⇧⌘P",
       "DevOps⇧⌘D",
       // The list's sort, an icon.
       "",
+      "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
-      "History⌘Y",
-      "Settings⌘,",
-      "Fold sidebar⇧⌘B",
+      "More",
     ]);
     expect(rows[5]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
@@ -239,7 +260,7 @@ describe("the window", () => {
     const onSettings = vi.fn();
     const sessions = [entry("a", "kladler"), entry("b", "dotfiles")];
     win(true, sessions, ...USUAL, { onSettings });
-    fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    pickMore("Settings");
     expect(onSettings).toHaveBeenCalledOnce();
     cleanup();
 
@@ -255,6 +276,31 @@ describe("the window", () => {
     const [searching, history] = over(HISTORY, { query: "theme" });
     expect(searching).toContain("Settings/Search");
     expect(history).toContain("Esc goes back to History");
+  });
+
+  it("opens the Tour from the sidebar, which names its feature and the one step back, also over Settings", () => {
+    const onTour = vi.fn();
+    win(true, [entry("a", "kladler")], ...USUAL, { onTour });
+    pickMore("Tour");
+    expect(onTour).toHaveBeenCalledOnce();
+    cleanup();
+
+    const onNotice = vi.fn();
+    const settings = moved(onSession("a"), { view: "settings", section: "vim" });
+    const over = (from: Route, view: "tour" | "settings") => {
+      const props = { behind: onSession("a"), route: moved(from, { view }), tourCrumb: "Undo an answer", onNotice };
+      win(true, [entry("a", "kladler")], ...USUAL, props);
+      fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+      const said = [screen.getByRole("banner").textContent, screen.getByRole("contentinfo").textContent];
+      cleanup();
+      return said.join(" ");
+    };
+    expect(over(onSession("a"), "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to kladler/);
+    expect(over(settings, "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to Settings/);
+    expect(onNotice).toHaveBeenCalledWith("The sidebar is back when you leave the Tour.");
+    expect(over(moved(onSession("a"), { view: "tour" }), "settings")).toMatch(
+      /Settings\/General.*Esc goes back to Tour/,
+    );
   });
 
   it("gives Settings the sidebar's full width where the rail was, and keeps the rail for afterwards", () => {
@@ -325,12 +371,29 @@ describe("the window", () => {
     expect(onPalette).toHaveBeenCalledOnce();
   });
 
-  it("opens History with ⌘Y or its entry", () => {
+  it("opens History with ⌘Y or from More, which is marked while it shows", () => {
     const go = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "y", metaKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /^History/ }));
+    expect(more().getAttribute("aria-current")).toBeNull();
+    pickMore("History");
     expect(go.mock.calls).toEqual([[{ view: "history" }], [{ view: "history" }]]);
+    cleanup();
+    win(true, [entry("a", "kladler")], ...USUAL, { route: HISTORY });
+    expect(more().getAttribute("aria-current")).toBe("true");
+  });
+
+  it("keeps in More what you open now and then, each with its key, and no fold in a window too narrow for it", () => {
+    win(true, []);
+    fireEvent.click(more());
+    const items = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,", "Fold sidebar⇧⌘B"]);
+    cleanup();
+    vi.stubGlobal("innerWidth", 900);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    win(true, []);
+    fireEvent.click(more());
+    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,"]);
   });
 
   it("opens DevOps with ⇧⌘D or its entry", () => {
@@ -423,8 +486,8 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), vi.fn(), onPalette, vi.fn(), vi.fn(), {
       onTheme,
     });
-    const search = screen.getByRole("button", { name: /^Search sessions, screens, commands/ });
-    expect(search.textContent).toBe("Search sessions, screens, commands⌘K");
+    const search = screen.getByRole("button", { name: /^Search sessions, surfaces, commands/ });
+    expect(search.textContent).toBe("Search sessions, surfaces, commands⌘K");
     fireEvent.click(search);
     fireEvent.click(screen.getByRole("button", { name: "waiting 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch light or dark" }));
@@ -538,6 +601,113 @@ describe("the window", () => {
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true, altKey: true });
     expect(onShortcuts).toHaveBeenCalledTimes(2);
     box.remove();
+  });
+
+  it("suppresses window shortcuts, ?, ⇧⌘E, and ⌥⌘N while a dialog sheet is open, while allowing ⌘K only outside it", () => {
+    const onShortcuts = vi.fn();
+    const onPalette = vi.fn();
+    const onRename = vi.fn();
+    const onMarkDone = vi.fn();
+    const onArchive = vi.fn();
+    const go = vi.fn();
+    const actions = rowActions();
+    win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), onShortcuts, onPalette, onRename, onArchive, {
+      onMarkDone,
+      rowActions: actions,
+    });
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    const field = document.createElement("button");
+    sheet.append(field);
+    document.body.append(sheet);
+    fireEvent.keyDown(field, { key: "k", metaKey: true });
+    expect(onPalette).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "0", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "r", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "d", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "E", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true, altKey: true });
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(go).not.toHaveBeenCalled();
+    expect(onRename).not.toHaveBeenCalled();
+    expect(onMarkDone).not.toHaveBeenCalled();
+    expect(onArchive).not.toHaveBeenCalled();
+    expect(actions.backToCli).not.toHaveBeenCalled();
+    expect(actions.newIn).not.toHaveBeenCalled();
+    expect(onShortcuts).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+    sheet.remove();
+    expect(onPalette).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus on a Coordinator tab when route.session.page.tab changes from the tablist, and moves it otherwise", () => {
+    const base: Parameters<typeof Window>[0] = {
+      pullsCrumb: null,
+      zen: null,
+      mac: true,
+      rows: oneRowEach([entry("a", "kladler")]),
+      waiting: 0,
+      pulls: 0,
+      work: 0,
+      workStatus: "",
+      workCrumb: null,
+      pullsStatus: null,
+      go: vi.fn(),
+      onNext: vi.fn(),
+      onNew: vi.fn(),
+      onShortcuts: vi.fn(),
+      onPalette: vi.fn(),
+      onRename: vi.fn(),
+      onMarkDone: vi.fn(),
+      onArchive: vi.fn(),
+      onHandOff: vi.fn(),
+      onPanes: vi.fn(),
+      rowActions: rowActions(),
+      route: onSession("a"),
+      behind: onSession("a"),
+      meters: null,
+      setup: null,
+      banner: null,
+      onPick: vi.fn(),
+      onTheme: vi.fn(),
+      onZoom: vi.fn(),
+      onSettings: vi.fn(),
+      onTour: vi.fn(),
+      tourCrumb: "",
+      onFeedback: vi.fn(),
+      onDropFolder: vi.fn(),
+      notice: null,
+      onNotice: vi.fn(),
+      vim: VIM,
+      messages: [],
+      children: (
+        <div>
+          <button type="button" role="tab" aria-selected="true">
+            Notes
+          </button>
+          <button type="button" data-view-focus="">
+            Target
+          </button>
+        </div>
+      ),
+    };
+    const withTab = (tab: "Notes" | "Rules") => ({
+      ...base,
+      route: {
+        ...onSession("a"),
+        session: { ...onSession("a").session, page: { ...onSession("a").session.page, tab } },
+      },
+    });
+    const { rerender } = render(<Window {...withTab("Rules")} />);
+    const tab = screen.getByRole("tab", { name: "Notes" });
+    tab.focus();
+    rerender(<Window {...withTab("Notes")} />);
+    expect(document.activeElement).toBe(tab);
+    tab.blur();
+    expect(document.activeElement).toBe(document.body);
+    rerender(<Window {...withTab("Rules")} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Target" }));
   });
 
   it("selects a session by clicking its row", () => {
@@ -667,29 +837,83 @@ describe("a session row's right-click menu", () => {
     expect(actions.runPlan).not.toHaveBeenCalled();
   });
 
-  it("has Hand off and Run as phases off on a coordinator", () => {
+  it("has Hand off, Run as phases, and Back to CLI off on a coordinator, and blocks ⇧⌘E", () => {
     const { actions } = menuWin({ rows: oneRowEach([{ ...entry("a", "kladler"), coordinator: true }]) });
+    fireEvent.keyDown(window, { key: "E", metaKey: true, shiftKey: true });
+    expect(actions.backToCli).not.toHaveBeenCalled();
     open("kladler");
-    for (const name of [/^Hand off/, /^Run as phases/])
+    for (const name of [/^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     choose("Run as phases");
     expect(actions.runPlan).not.toHaveBeenCalled();
+    choose("Back to CLI");
+    expect(actions.backToCli).not.toHaveBeenCalled();
   });
 
-  it("has what needs a folder or a start off on a queued session, which has no Review tab either", () => {
+  it("has what needs a folder or a start off on a queued session, blocks ⌘D, and has no Review tab", () => {
     const queued = { ...entry("a", "kladler"), queued: true, starting: true, stopped: true };
     const go = vi.fn();
     const onHandOff = vi.fn();
-    const { actions } = menuWin({ rows: oneRowEach([queued]), go, onHandOff });
+    const onMarkDone = vi.fn();
+    const { actions } = menuWin({ rows: oneRowEach([queued]), go, onHandOff, onMarkDone });
     expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
     for (const key of ["R", "H"]) fireEvent.keyDown(window, { key, metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
     expect(go).not.toHaveBeenCalled();
     expect(onHandOff).not.toHaveBeenCalled();
+    expect(onMarkDone).not.toHaveBeenCalled();
     open("kladler");
     for (const name of [/^Mark done/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     choose("Archive");
     expect(actions.archive).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
+  it("names the session under its cloud session for where it is, and doesn't let it be dragged away", () => {
+    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const };
+    const [top, here, other] = oneRowEach([cloud, entry("2", "CSV export"), entry("3", "Login")]);
+    if (!top || !here || !other) throw new Error("three rows");
+    menuWin({ rows: [top, { ...here, under: { row: top.id, name: "On this computer" } }, other] });
+    const row = screen.getByRole("button", { name: /^On this computer/ });
+    expect(row.textContent).toContain("⌘2");
+    expect(row.closest(".kd-workspace")?.getAttribute("draggable")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Login/ }).closest("[draggable]")).not.toBeNull();
+    // Its menu is the session's own.
+    open("On this computer");
+    expect(screen.getByRole("menuitem", { name: /^Mark done/ })).toBeTruthy();
+  });
+
+  it("offers Open on claude.ai, Bring home, and Remove the row (⌘⌫) on a cloud row, and wires ⌘⌫", () => {
+    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const, bringsHome: true as const };
+    const route = routeTo({ view: "cloud", id: "cloud-1" });
+    const { actions } = menuWin({ rows: oneRowEach([cloud]), route, behind: route });
+    fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true });
+    expect(actions.archive).toHaveBeenCalledExactlyOnceWith("cloud-1");
+    open("CSV export");
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
+      "Open on claude.ai",
+      "Bring home",
+      "Remove the row⌘⌫",
+    ]);
+    choose("Open on claude.ai");
+    expect(actions.openCloud).toHaveBeenCalledExactlyOnceWith("cloud-1");
+    open("CSV export");
+    choose("Bring home");
+    expect(actions.bringHome).toHaveBeenCalledExactlyOnceWith("cloud-1");
+  });
+
+  it("keeps Space m enabled on Coordinator and Home, and dimmed on Needs you and pull reviews", () => {
+    const check = (over: Partial<Parameters<typeof Window>[0]>, disabled: boolean) => {
+      cleanup();
+      menuWin(over);
+      fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+      const row = screen.getByText("Message box").closest("li");
+      expect(row?.getAttribute("aria-disabled")).toBe(disabled ? "true" : null);
+    };
+    check({ rows: oneRowEach([{ ...entry("a", "kladler"), coordinator: true }]) }, false);
+    check({ route: HOME, behind: HOME }, false);
+    check({ route: NEEDS_YOU, behind: NEEDS_YOU }, true);
+    check({ rows: oneRowEach([{ ...entry("a", "kladler"), pull: true }]) }, true);
   });
 
   it("outlines the row it is open on and leaves it unselected", () => {
@@ -973,17 +1197,18 @@ describe("the window's normal mode", () => {
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? window, { key });
     const at = () => document.activeElement?.textContent?.split("⌘")[0];
     press("j");
-    expect(at()).toBe("New session");
+    expect(at()).toBe("Pull requests⇧");
     press("ArrowDown");
     press("j");
+    expect(at()).toBe("New session");
     press("j");
     expect(at()).toBe("kladler");
     press("k");
     press("k");
     press("ArrowUp");
-    expect(at()).toBe("New session");
+    expect(at()).toBe("Pull requests⇧");
     press("G");
-    expect(at()).toBe("Settings");
+    expect(at()).toBe("More");
     press("g");
     press("g");
     expect(at()).toBe("Needs you0");
@@ -1057,8 +1282,11 @@ describe("the Space leader", () => {
       onPick: vi.fn(),
       onShortcuts: vi.fn(),
       onSettings: vi.fn(),
+      onTour: vi.fn(),
+      tourCrumb: "",
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
+      onZoom: vi.fn(),
     };
     render(
       <Window
@@ -1214,6 +1442,27 @@ describe("the Space leader", () => {
     expect(panel()).toBeNull();
   });
 
+  it("leaves Space to menus, menu items, and listboxes", () => {
+    leaderWin(
+      <>
+        <div role="menu">
+          <button type="button" role="menuitem">
+            Open
+          </button>
+        </div>
+        <div role="listbox" aria-label="Items">
+          <div role="option" tabIndex={0} aria-selected="false">
+            First
+          </div>
+        </div>
+      </>,
+    );
+    for (const at of [screen.getByRole("menuitem", { name: "Open" }), screen.getByRole("option", { name: "First" })]) {
+      expect(press(" ", at)).toBe(true);
+      expect(panel()).toBeNull();
+    }
+  });
+
   it("closes when the window loses focus, so the first key back isn't the leader's", () => {
     const props = leaderWin(null);
     press(" ", screen.getByRole("main"));
@@ -1365,7 +1614,10 @@ describe("hints", () => {
         banner={null}
         onPick={onPick}
         onTheme={vi.fn()}
+        onZoom={vi.fn()}
         onSettings={vi.fn()}
+        onTour={vi.fn()}
+        tourCrumb=""
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
@@ -1431,6 +1683,30 @@ describe("hints", () => {
     );
     press("f", screen.getByRole("main"));
     expect(labels()).toEqual(["a"]);
+  });
+
+  it("skips aria-hidden controls and stays closed on defaultPrevented or when a menu is open", () => {
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <button type="button">visible</button>
+        <div aria-hidden="true">
+          <button type="button">ghost</button>
+        </div>
+      </div>,
+    );
+    const canceled = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true });
+    canceled.preventDefault();
+    screen.getByRole("main").dispatchEvent(canceled);
+    expect(labels()).toEqual([]);
+    press("f", screen.getByRole("main"));
+    expect(labels()).toEqual(["a"]);
+    press("Escape");
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    press("f", screen.getByRole("main"));
+    menu.remove();
+    expect(labels()).toEqual([]);
   });
 
   it("labels the whole window without a sheet, and a session row's label picks it", () => {
@@ -1519,7 +1795,14 @@ describe("hints", () => {
 describe("the command line", () => {
   const SESSIONS = [entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")];
   function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
-    const props = { onPick: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
+    const props = {
+      onPick: vi.fn(),
+      onSettings: vi.fn(),
+      onTheme: vi.fn(),
+      onZoom: vi.fn(),
+      onPanes: vi.fn(),
+      go: vi.fn(),
+    };
     const win = (sessions: SessionEntry[]) => (
       <Window
         pullsCrumb={null}
@@ -1532,16 +1815,16 @@ describe("the command line", () => {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        go={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
+        onTour={vi.fn()}
+        tourCrumb=""
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onMarkDone={vi.fn()}
         onArchive={vi.fn()}
         onHandOff={vi.fn()}
-        onPanes={vi.fn()}
         rowActions={rowActions()}
         route={onSession("a")}
         behind={onSession("a")}
@@ -1666,6 +1949,37 @@ describe("the command line", () => {
     expect(props.onPick).toHaveBeenCalledWith("c");
   });
 
+  it("stays closed on defaultPrevented or when a menu or dialog is open, and SortMenu stops non-modifier keys", async () => {
+    lineWin();
+    const canceled = new KeyboardEvent("keydown", { key: ":", bubbles: true, cancelable: true });
+    canceled.preventDefault();
+    screen.getByRole("main").dispatchEvent(canceled);
+    expect(line()).toBeNull();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    menu.remove();
+    expect(line()).toBeNull();
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+    sheet.remove();
+    expect(line()).toBeNull();
+
+    // SortMenu stops non-modifier keys while letting modifier shortcuts bubble.
+    fireEvent.click(screen.getByRole("button", { name: "Sort workspaces" }));
+    const sortMenu = await screen.findByRole("menu", { name: "Sort workspaces" });
+    const seen = vi.fn();
+    const onSeen = (e: KeyboardEvent) => seen(e.key);
+    document.addEventListener("keydown", onSeen);
+    fireEvent.keyDown(sortMenu, { key: "j" });
+    fireEvent.keyDown(sortMenu, { key: "k", ctrlKey: true });
+    document.removeEventListener("keydown", onSeen);
+    expect(seen.mock.calls).toEqual([["k"]]);
+  });
+
   it("says why on ↵ when nothing runs, and Esc closes without running", () => {
     const props = lineWin();
     fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
@@ -1716,6 +2030,30 @@ describe("the command line", () => {
     typeLine("theme");
     key("Enter");
     expect(props.onTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs :zoom-in, :zoom-out, :zoom-reset, :maximize-pane, :maximize-beside, :surface-pin, :surface-unpin, and :history", () => {
+    const props = lineWin();
+    const run = (cmd: string) => {
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      typeLine(cmd);
+      key("Enter");
+    };
+    run("zoom-in");
+    run("zoom-out");
+    run("zoom-reset");
+    expect(props.onZoom.mock.calls).toEqual([["in"], ["out"], ["reset"]]);
+    run("maximize-pane");
+    run("maximize-beside");
+    expect(props.onPanes.mock.calls).toEqual([[{ maximize: "pane" }], [{ maximize: "beside" }]]);
+    run("history");
+    expect(props.go).toHaveBeenCalledWith({ view: "history" });
+    for (const cmd of ["surface-pin", "surface-unpin"]) {
+      fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
+      typeLine(cmd);
+      expect(rows().some((r) => r?.startsWith(`:${cmd}`))).toBe(true);
+      key("Escape");
+    }
   });
 });
 
@@ -1809,7 +2147,8 @@ describe("Settings › Vim in the window", () => {
   });
 
   it("opens the leader, hints and the command line on the keys the key map binds, and not on the old ones", () => {
-    withVim({ keys: { leader: ",", hints: "t", command: ";" } });
+    bindKeys({ leader: ",", hints: "T", command: ";" });
+    withVim({});
     const main = screen.getByRole("main");
     for (const key of [" ", "f", ":"]) press(key, main);
     expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox")]).toEqual([null, [], null]);
@@ -1928,7 +2267,7 @@ describe("Settings › Vim in the window", () => {
     withVim({ listWrap: true });
     act(() => rows()[0]?.focus());
     press("k");
-    expect(document.activeElement?.textContent).toMatch(/^Settings/);
+    expect(document.activeElement?.textContent).toBe("More");
     press("ArrowDown");
     expect(document.activeElement).toBe(rows()[0]);
   });
@@ -2008,6 +2347,16 @@ describe("a session row's status", () => {
     expect(placeOf({ ...tree, branch, item })).toBe("#9108, shop-web @ round-once");
   });
 
+  it("names the branch of a folder that sessions share, and says that it was switched or is being rebased", () => {
+    const branch = { name: "refund-emails", pushed: false };
+    expect(placeOf({ cwd: "/Users/snuffish/work/shop-web", branch })).toBe("shop-web @ refund-emails");
+    const switched = { from: "main", to: "refund-emails", at: 0, by: null };
+    expect(branchLines({ branch, switched }, 120_000)).toEqual(["Was main until 2m ago"]);
+    expect(branchLines({ branch, switched }, 1_000)).toEqual(["Was main until just now"]);
+    expect(branchLines({ branch: { ...branch, rebasing: true } }, 0)).toEqual(["Rebase under way"]);
+    expect(branchLines({}, 0)).toEqual([]);
+  });
+
   it("shortens the home folder to ~", () => {
     expect(folderName("/Users/snuffish/Projects/kladler")).toBe("kladler");
     expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");
@@ -2024,6 +2373,16 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
+  it("counts as working while only subagents do, also when it is marked done, but not over what asks you", () => {
+    const with_ = (agents: number) => ({ cut: null, drafted: false, agents });
+    const done = { state: "running" as const, done: true as const };
+    const question = { id: "q", kind: "question" as const, questions: [] };
+    expect(rowStatus({ state: "running" }, idle, with_(1))).toEqual({ ring: "working", status: "1 subagent works" });
+    expect(rowStatus(done, idle, with_(2))).toEqual({ ring: "working", status: "2 subagents work" });
+    expect(rowStatus(done, { ...idle, busy: true }, with_(1)).status).toBe("Working");
+    expect(rowStatus(done, { ...idle, cards: [question] }, with_(1)).status).toBe("Question");
+  });
+
   it("says Done for a session marked done, until a card, a surface or a turn shows instead", () => {
     const done = { state: "running" as const, done: true as const };
     const question = { id: "q", kind: "question" as const, questions: [] };
@@ -2033,6 +2392,18 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, { ...idle, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
+  });
+
+  it("says that MoonVane cut a session off until it works again, not where a coordinator hears of it", () => {
+    const running = { state: "running" as const };
+    const cut = { cut: "quit" as const, drafted: true, agents: 0 };
+    expect(rowStatus(running, idle, cut)).toEqual({ ring: "idle", status: "Stopped by quit · draft" });
+    expect(rowStatus(running, idle, { cut: "crash", drafted: false, agents: 0 }).status).toBe("Stopped with MoonVane");
+    expect(rowStatus(running, { ...idle, busy: true }, cut).status).toBe("Working");
+    expect(rowStatus({ ...running, done: true }, idle, cut).status).toBe("Done");
+    // What waited is a draft wherever it came back, also after a turn that got to its end.
+    expect(rowStatus({ ...running, startedBy: "1" }, idle, cut).status).toBe("Idle · draft");
+    expect(rowStatus(running, idle, { cut: null, drafted: true, agents: 0 }).status).toBe("Idle · draft");
   });
 
   it("says that a coordinator's session asked you, while it only waits for your reply", () => {
@@ -2264,14 +2635,13 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("320px");
   });
 
-  it("switches with its button, ⇧⌘B, Space b, the command line and the palette's command", () => {
+  it("switches from More, with ⇧⌘B, Space b, the command line and the palette's command", () => {
     win(true, []);
-    const button = screen.getByRole("button", { name: /^Fold sidebar/ });
-    expect(button.querySelector(".kd-kbd")?.textContent).toBe("⇧⌘B");
-    fireEvent.click(button);
+    pickMore("Fold sidebar");
     expect(rail()).toBe(true);
-    // The same button, so the focus stays on it.
-    expect(screen.getByRole("button", { name: /^Unfold sidebar/ })).toBe(button);
+    pickMore("Unfold sidebar");
+    expect(rail()).toBe(false);
+    pickMore("Fold sidebar");
     fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
     expect(rail()).toBe(false);
     // ⌘B is the file tree's, in a pull request's review.
@@ -2362,10 +2732,10 @@ describe("the sidebar's workspaces", () => {
       moved: movedSince(rows, now),
     });
     const head = () => screen.getByRole("heading", { name: "Workspaces" }).closest(".kd-sidebar-head")?.textContent;
-    expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterday`);
+    expect(head()).toBe(`WorkspacesNew session⌘N1 moved since ${time(at(17, 6))} yesterday`);
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
-    expect(head()).toBe("Workspaces");
+    expect(head()).toBe("WorkspacesNew session⌘N");
   });
 
   it("draws a group and a split as one row each, named for the focused session, with ⌘1–9 per row", () => {
@@ -2724,12 +3094,27 @@ describe("the sidebar's workspaces", () => {
     it("draws a group's tabs with the shown one selected, and no outline or divider for its one pane", () => {
       stage("a");
       const tabs = screen.getAllByRole("tab");
-      expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
-        ["kladler", "true"],
-        ["dotfiles", "false"],
+      expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected"), t.getAttribute("tabindex")])).toEqual([
+        ["kladler", "true", "0"],
+        ["dotfiles", "false", "-1"],
       ]);
       expect(screen.getByRole("region").hasAttribute("data-focused")).toBe(false);
       expect(screen.queryByRole("separator")).toBeNull();
+    });
+
+    it("moves between pane tabs with ArrowRight, ArrowLeft, Home, and End", () => {
+      const { onSelect } = stage("a");
+      const tabs = screen.getAllByRole("tab");
+      tabs[0]?.focus();
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowRight" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
+      expect(document.activeElement).toBe(tabs[1]);
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "End" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "Home" });
+      expect(onSelect).toHaveBeenLastCalledWith("a");
+      fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowLeft" });
+      expect(onSelect).toHaveBeenLastCalledWith("b");
     });
 
     it("moves a divider a twentieth with the arrow keys along its split, and only those", () => {
@@ -2855,7 +3240,7 @@ describe("the sidebar's workspaces", () => {
     it("shows the pane keys in the status bar while a workspace's panes show", () => {
       paneWin("c");
       expect(screen.getByRole("contentinfo").textContent).toContain(
-        "Spacewpane keysIn the list:vstplace beside, below, as a tab",
+        "SpaceWpane keysIn the list:VSTplace beside, below, as a tab",
       );
       cleanup();
       paneWin("e");
@@ -2914,7 +3299,7 @@ describe("the sidebar's workspaces", () => {
       fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
       const input = screen.getByRole("combobox", { name: "Command" });
       fireEvent.change(input, { target: { value: "maximize" } });
-      expect(screen.getByRole("option", { name: /maximize/ }).textContent).toContain("⇧⌘S");
+      expect(screen.getByRole("option", { name: /^:maximize(?!-)/ }).textContent).toContain("⇧⌘S");
       fireEvent.keyDown(input, { key: "Enter" });
       expect(onPanes.mock.calls).toEqual([[{ maximize: "beside" }]]);
 
@@ -2922,7 +3307,7 @@ describe("the sidebar's workspaces", () => {
       paneWin("c", { route: onSession("c", "review") });
       fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
       fireEvent.change(screen.getByRole("combobox", { name: "Command" }), { target: { value: "maximize" } });
-      expect(screen.queryByRole("option", { name: /maximize/ })).toBeNull();
+      expect(screen.queryByRole("option", { name: /^:maximize(?!-)/ })).toBeNull();
     });
   });
 
@@ -3095,7 +3480,10 @@ describe("window-wide folder drop", () => {
           banner={null}
           onPick={vi.fn()}
           onTheme={vi.fn()}
+          onZoom={vi.fn()}
           onSettings={vi.fn()}
+          onTour={vi.fn()}
+          tourCrumb=""
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}
           notice={null}

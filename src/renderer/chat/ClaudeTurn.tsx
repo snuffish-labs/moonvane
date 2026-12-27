@@ -99,10 +99,13 @@ interface ClaudeTurnProps {
   info?: TurnInfo | null;
   /** What a coordinator decided without you in it stands under it. */
   listed?: boolean;
+  /** Its session's folder is gone, and with it the files the receipt would list. */
+  folderGone?: boolean;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result || prev.listed !== next.listed) return false;
+  if (prev.folderGone !== next.folderGone) return false;
   if (prev.info?.end !== next.info?.end || prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
@@ -127,7 +130,9 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   return (
     <>
-      {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={() => setOpen(true)} />}
+      {calls.length > 0 && !props.folderGone && (
+        <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={() => setOpen(true)} />
+      )}
       {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
       {shown.map((s) => {
         if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;

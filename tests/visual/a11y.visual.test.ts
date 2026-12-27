@@ -4,8 +4,9 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import type { PastSession } from "../../src/shared/ipc.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * Runs axe-core over surfaces not yet covered by window/settings/gallery visual tests:

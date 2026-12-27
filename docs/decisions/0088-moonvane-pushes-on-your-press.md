@@ -1,6 +1,7 @@
 # 0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else
 
-- **Status:** Accepted
+- **Status:** Accepted. A session with files that aren't committed no longer holds the others back, and Landing
+  can commit them ([1817](1817-landing-commits-and-a-gone-folder-comes-back.md)).
 - **Date:** 2026-12-24
 
 ## Context

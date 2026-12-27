@@ -42,16 +42,20 @@ type Placed = {
   state: string;
   startedBy?: string;
   done?: boolean;
+  finished?: boolean;
   error?: string;
   handoff?: { at: number };
 };
 
 /**
- * The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs, unless a
- * session you handed it to goes on in its worktree.
+ * The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs, nor one
+ * whose work is finished and only has to be committed, unless a session you handed it to goes on in its worktree.
  */
 export const openOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
-  list.filter((s) => s.startedBy === id && !goesOnIn(s, list).done && s.state !== "queued");
+  list.filter((s) => {
+    const { done, finished } = goesOnIn(s, list);
+    return s.startedBy === id && !done && !finished && s.state !== "queued";
+  });
 
 /** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
 export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =>

@@ -5,6 +5,7 @@ import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { isGenerated } from "../review/generated.js";
 import { isViewed, type Viewed } from "../review/viewed.js";
@@ -13,9 +14,7 @@ import { TOGGLE_ZEN } from "./count.js";
 // Kept per pull request while the app runs, as viewed marks are, but not across launches.
 const zenPulls = new Set<string>();
 
-/** ⇧Z, with no ⌘, Ctrl or ⌥, and not typed into a text field. */
-const isZenKey = (e: KeyboardEvent) =>
-  e.key === "Z" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
+const isZenKey = (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.zen") && !typing(e.target);
 
 /** What zen mode hides, or shows again in the full header's place. */
 const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail, .kd-review-divider";
@@ -23,8 +22,41 @@ const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail, .kd-r
 /** Esc alone, which leaves zen before it leaves the review. */
 const isEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
 
+/** Handles `gg` and `G` end-of-list motions; returns true when the event was handled. */
+export function endKey(
+  e: KeyboardEvent,
+  pendingG: { current: boolean },
+  onFirst: () => void,
+  onLast: () => void,
+): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  if (e.key === "G" && e.shiftKey) {
+    pendingG.current = false;
+    onLast();
+  } else if (e.key === "g" && !e.shiftKey) {
+    const second = pendingG.current;
+    pendingG.current = !second;
+    if (second) onFirst();
+  } else {
+    pendingG.current = false;
+    return false;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
+/** Resolves ArrowLeft/ArrowRight/Home/End inside a horizontal tablist. */
+export function arrowTab<T extends string>(key: string, tabs: readonly T[], current: T): T | undefined {
+  const i = tabs.indexOf(current);
+  if (key === "ArrowRight") return tabs[(i + 1) % tabs.length];
+  if (key === "ArrowLeft") return tabs[(i - 1 + tabs.length) % tabs.length];
+  if (key === "Home") return tabs[0];
+  return key === "End" ? tabs.at(-1) : undefined;
+}
+
 /**
- * The review `key`'s zen mode: ⇧Z and Space z toggle it, Esc leaves it. In a window below 960px (`narrow`) the review
+ * The review `key`'s zen mode: its key and Space z toggle it, Esc leaves it. In a window below 960px (`narrow`) the review
  * is one column already, so it does nothing. A narrow pane still has it: zen hides the sidebar, which widens the pane. `refocus` gives the review the focus when what had it hides; `active` is
  * whether this is the review the window's keys act on.
  */
@@ -52,9 +84,9 @@ export function useZen(key: string, narrow: boolean, active: boolean, refocus: (
     window.addEventListener(TOGGLE_ZEN, onZen);
     return () => window.removeEventListener(TOGGLE_ZEN, onZen);
   }, [active]);
-  /** Takes ⇧Z, and Esc while in zen; whether it took the key. */
+  /** Takes its key, and Esc while in zen; whether it took the key. */
   const onKey = (e: KeyboardEvent): boolean => {
-    if (!isZenKey(e) && !(zen && isEsc(e))) return false;
+    if (!isZenKey(e) && !(zen && isEsc(e) && !typing(e.target))) return false;
     e.preventDefault();
     toggle();
     return true;
@@ -86,6 +118,7 @@ export function ZenHead(props: {
   onLeave: () => void;
 }) {
   const { zen, id, title, viewed, chapters, at, onLeave } = props;
+  const chips = useKeys();
   if (!zen) return null;
   // Generated files count in neither, as in the full header's progress (decision 0037).
   const files = props.files?.filter((f) => !isGenerated(f));
@@ -99,7 +132,7 @@ export function ZenHead(props: {
       <span className="kd-pull-id">!{id}</span>
       <h2 className="kd-pull-title">{title}</h2>
       <span className="kd-pull-zen">{where.filter(Boolean).join(" · ")}</span>
-      <Button variant="quiet" kbd="⇧Z" onClick={onLeave}>
+      <Button variant="quiet" kbd={chips("pull.zen")} onClick={onLeave}>
         Leave zen
       </Button>
     </header>

@@ -60,6 +60,7 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs(["--help"], base)).toEqual({ help: true, dir: null, extra: [] });
     expect(parseCliArgs(["-h"], base)).toEqual({ help: true, dir: null, extra: [] });
     expect(CLI_USAGE).toContain("moonvane [folder]");
+    expect(CLI_USAGE).toContain("[-- <session args...>]");
     expect(parseCliArgs([".", "--", "--continue", "--model", "opus"], base)).toEqual({
       help: false,
       dir: realpathSync(base),

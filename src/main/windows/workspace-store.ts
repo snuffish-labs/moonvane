@@ -28,6 +28,7 @@ import {
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { LaunchFailure } from "./launch-failures.js";
 
 /**
  * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
@@ -42,7 +43,8 @@ export type WorkspaceStoreDeps = {
   file: string;
   onChange: (workspaces: Workspace[]) => void;
   onSaveError: (err: unknown) => void;
-  onError?: (what: string, err: unknown) => string;
+  /** Logs what a launch couldn't do, and answers with its id in the log. */
+  onError: (what: string, err: unknown) => string;
 };
 
 export type RestoreOptions = {
@@ -52,7 +54,7 @@ export type RestoreOptions = {
 
 export type RestoreResult = {
   first: string | null;
-  failures: Promise<string[]>;
+  failures: Promise<LaunchFailure[]>;
   /** When MoonVane quit last; null when it ended without a quit. */
   quitAt: number | null;
 };
@@ -142,9 +144,10 @@ export class WorkspaceStore {
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
-    const failures: string[] = [];
-    const fail = (what: string, err: unknown) => {
-      failures.push(this.formatError(what, err));
+    const failures: LaunchFailure[] = [];
+    const fail = (what: string, err: unknown, session: string | null = null) => {
+      const why = err instanceof Error ? err.message : String(err);
+      failures.push({ session, what, why, id: this.deps.onError(what, err) });
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
@@ -155,7 +158,7 @@ export class WorkspaceStore {
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
-      started = sessions.bringBack(saved.sessions);
+      started = sessions.bringBack(saved.sessions, quitAt === null ? "crash" : "quit");
     } finally {
       this.restoring = false;
     }
@@ -179,7 +182,7 @@ export class WorkspaceStore {
       back: s.ready.then(
         () => true,
         (err: unknown) => {
-          fail(`Resuming the session in ${s.cwd}`, err);
+          fail(`Resuming the session in ${s.cwd}`, err, s.id);
           return false;
         },
       ),
@@ -204,11 +207,6 @@ export class WorkspaceStore {
       fail(`Starting a session in ${cwd}`, err);
       return { first: back[0]?.id ?? null, failures: settled(), quitAt };
     }
-  }
-
-  private formatError(what: string, err: unknown): string {
-    if (this.deps.onError) return this.deps.onError(what, err);
-    return `${what}: ${err instanceof Error ? err.message : String(err)}`;
   }
 
   private update(sessions: Sessions, next: Workspace[]): void {
@@ -276,12 +274,20 @@ async function writeOpenSessions(file: string, open: OpenSessions): Promise<void
 /** The work item a session was started from; files written before that was kept have none. */
 const fromItemOf = (value: unknown) => (value === null ? null : sessionItemOf(value));
 
-/** Whether a session is marked done, and by whom; files written before either mark have neither. */
-function doneOf(done: unknown, doneByClaude: unknown, file: string): Pick<OpenSession, "done" | "doneByClaude"> {
+/** Whether a session is marked done, by whom and when; files written before one of these have it not. */
+function doneOf(
+  done: unknown,
+  doneAt: unknown,
+  doneByClaude: unknown,
+  wasDone: unknown,
+  file: string,
+): Pick<OpenSession, "done" | "doneAt" | "doneByClaude" | "wasDone"> {
   if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
+  if (doneAt !== null && typeof doneAt !== "number") throw new Error(`${file}: a session's doneAt is not a time`);
   if (doneByClaude !== null && typeof doneByClaude !== "number")
     throw new Error(`${file}: a session's doneByClaude is not a time`);
-  return { done, doneByClaude };
+  if (typeof wasDone !== "boolean") throw new Error(`${file}: a session's wasDone is not true or false`);
+  return { done, doneAt, doneByClaude, wasDone };
 }
 
 function textOf(value: unknown, problem: string, file: string): string | null {
@@ -298,7 +304,9 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     title = null,
     handoff = null,
     done = false,
+    doneAt = null,
     doneByClaude = null,
+    wasDone = false,
     readOnly = false,
     pull = null,
     own = null,
@@ -310,6 +318,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy = null,
     startedIn = null,
     brief = null,
+    firstMessage = null,
     activeAt = null,
     begunAt = null,
     queued = null,
@@ -320,6 +329,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt = null,
     passedOn = null,
     cut = false,
+    cutBeside = false,
+    checkout,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -329,7 +340,9 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (activeAt !== null && typeof activeAt !== "number") throw new Error(`${file}: a session's activeAt is not a time`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
-  if (typeof cut !== "boolean") throw new Error(`${file}: a session's cut is not true or false`);
+  if (typeof cut !== "boolean" && cut !== "quit" && cut !== "crash")
+    throw new Error(`${file}: a session's cut is not true, false, quit or crash`);
+  if (typeof cutBeside !== "boolean") throw new Error(`${file}: a session's cutBeside is not true or false`);
   // Files written before the model picker have no model.
   return {
     cwd,
@@ -339,7 +352,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     // Files written before Rename have no title.
     title: textOf(title, "title is not text", file),
     handoff: linkOf(handoff, file),
-    ...doneOf(done, doneByClaude, file),
+    ...doneOf(done, doneAt, doneByClaude, wasDone, file),
     readOnly,
     pull: pullOf(pull, file),
     own: pullOf(own, file),
@@ -354,6 +367,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
+    // Files written before main sent a session's first message have none.
+    firstMessage: textOf(firstMessage, "firstMessage is not text", file),
     activeAt,
     ...ranOf(begunAt, turns, tokens, wakes, file),
     // Files written before sessions waited in a queue have none that do.
@@ -363,7 +378,16 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt: lookedAtOf(lookedAt, file),
     passedOn: passedOnOf(passedOn, file),
     cut,
+    cutBeside,
+    ...checkoutIn(checkout, file),
   };
+}
+
+/** The checkout a session's worktree was made from; none for any other folder, and in files from before it was kept. */
+function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkout"> {
+  if (checkout === undefined) return {};
+  if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
+  return { checkout };
 }
 
 /** When a coordinator started a session, and what it ran and how often it was woken; files from before that have none. */
@@ -460,7 +484,13 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     at,
   } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
-  if (typeof path !== "string" || !count(phase) || !count(tokens) || !count(at) || typeof from !== "string") {
+  if (
+    typeof path !== "string" ||
+    (phase !== null && !count(phase)) ||
+    !count(tokens) ||
+    !count(at) ||
+    typeof from !== "string"
+  ) {
     throw new Error(`${file}: a session's handoff is not one`);
   }
   return { file: path, phase, tokens, from, at };

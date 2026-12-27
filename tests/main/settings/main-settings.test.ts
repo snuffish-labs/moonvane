@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorBannerQueue } from "../../../src/main/app/error-banner.js";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import type { VimKeys } from "../../../src/shared/key-map.js";
 import type { WorkingSpinner } from "../../../src/shared/settings.js";
@@ -27,6 +29,8 @@ function fakeLookTarget(): LookTarget & {
   inserted: string[];
   removed: string[];
   emulated: unknown[];
+  /** What Chromium's debugger says of a frame. */
+  tell: (method: string, params: unknown) => void;
 } {
   let cssSeq = 0;
   let attached = false;
@@ -34,7 +38,9 @@ function fakeLookTarget(): LookTarget & {
   const inserted: string[] = [];
   const removed: string[] = [];
   const emulated: unknown[] = [];
+  let hear: (e: unknown, method: string, params: unknown) => void = () => {};
   return {
+    tell: (method, params) => hear(null, method, params),
     zooms,
     inserted,
     removed,
@@ -54,8 +60,11 @@ function fakeLookTarget(): LookTarget & {
       attach() {
         attached = true;
       },
-      async sendCommand(method, params) {
-        emulated.push({ method, params });
+      async sendCommand(method, params, sessionId) {
+        emulated.push({ method, params, ...(sessionId && { sessionId }) });
+      },
+      on: (_event, listener) => {
+        hear = listener;
       },
     },
   };
@@ -76,6 +85,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   mkdirSync(logs, { recursive: true });
 
   const errors: { title: string; detail: string }[] = [];
+  const banners = new ErrorBannerQueue(() => {});
   const themeSources: string[] = [];
   const snapshots: SettingsSnapshot[] = [];
   const usageWarnings: (number | null)[] = [];
@@ -95,12 +105,16 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const followPulls = vi.fn();
   const phone = vi.fn();
   const limits = vi.fn();
+  const codeDrawings = vi.fn();
   const onZoomed = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
   const onClaudeDefaultsChanged = vi.fn();
-  const unregisterJump = vi.fn();
+  /** The key held for the whole system, and those another app has. */
+  const held = new Set<string>();
+  const onKeysChanged = vi.fn();
+  const keysToPage = vi.fn();
   const applyStatusRing = vi.fn();
   const openPath = vi.fn(async () => "");
 
@@ -113,11 +127,17 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     isPackaged: true,
     linuxExecPath: "/usr/bin/moonvane",
     log: openLog(logs, "main", 100_000),
-    onError: (title, detail) => errors.push({ title, detail }),
+    onError: (title, detail) => {
+      errors.push({ title, detail });
+      banners.push(title, detail);
+    },
+    onErrorGone: (title) => banners.dismissAll(title),
     setThemeSource: (source) => themeSources.push(source),
     isDark: () => dark,
-    holdJump: () => jumpAvailable,
-    unregisterJump,
+    holdJump: (key) => jumpAvailable && Boolean(held.add(key)),
+    releaseJump: (key) => held.delete(key),
+    onKeysChanged,
+    keysToPage,
     applyStatusRing,
     windows: () => [target],
     sendSettingsChanged: (s) => snapshots.push(s),
@@ -134,6 +154,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       followPulls,
       phone,
       limits,
+      codeDrawings,
     },
     onZoomed,
     onSettingsChanged,
@@ -169,7 +190,9 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     userData,
     store,
     target,
+    keysToPage,
     errors,
+    shown: () => banners.list().map((b) => b.detail),
     themeSources,
     snapshots,
     usageWarnings,
@@ -183,12 +206,14 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     followPulls,
     phone,
     limits,
+    codeDrawings,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
     onClaudeDefaultsChanged,
-    unregisterJump,
+    held,
+    onKeysChanged,
     applyStatusRing,
     openPath,
     onZoomed,
@@ -261,7 +286,7 @@ describe("MainSettings", () => {
     expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(2);
     expect(h.onReadSettingsChanged).toHaveBeenCalledTimes(1);
     expect(h.applyStatusRing).toHaveBeenCalledTimes(1);
-    expect(h.unregisterJump).toHaveBeenCalledTimes(1);
+    expect([...h.held]).toEqual([]);
     expect(h.snapshots.length).toBeGreaterThan(0);
 
     // Turning systemJump back on fails unsaved when another app holds it.
@@ -285,8 +310,10 @@ describe("MainSettings", () => {
     const archived = await h.store.archivePastSession(id, true);
     expect(archived).toEqual([id]);
 
-    h.store.rememberTrust("/tmp/repo", "fp-123");
+    const saved = vi.fn();
+    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
     await h.store.flushed();
+    expect(saved).toHaveBeenCalledOnce();
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
   });
 
@@ -313,21 +340,163 @@ describe("MainSettings", () => {
     expect(h.keptItems).toEqual([{ "shop/7": "2026-10-01T08:00:00Z" }]);
   });
 
-  it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {
+  it("protects a keys.json that can't be read from a rebind until resetKeys restores the defaults", async () => {
     const h = harness();
-    writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ leader: "j" }));
-    await h.store.loadKeyMap();
+    writeFileSync(join(h.userData, "keys.json"), '{"leader": ",",');
+    await h.store.loadKeyMap("launch");
 
     expect(h.errors).toHaveLength(1);
     expect(h.errors[0]?.title).toBe("MoonVane could not use your key map");
-    await expect(h.store.set("leaderKey", ",")).rejects.toThrow(/Fix keys\.json or reset it first/);
+    await expect(h.store.set("bindKey", { id: "leader", key: "," })).rejects.toThrow(
+      /Fix keys\.json or reset it first/,
+    );
 
     await h.store.set("resetKeys", null);
-    expect(h.store.vimKeys().keys).toEqual({ leader: "Space", hints: "f", command: ":" });
+    expect(h.store.vimKeys().keys).toEqual(DEFAULT_KEYS);
 
-    await h.store.set("leaderKey", ",");
+    await h.store.set("bindKey", { id: "leader", key: "," });
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.vims.at(-1)?.keys.leader).toBe(",");
+  });
+
+  it("starts with the keys that can be used, says what is wrong with the others once, and leaves them in the file", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("launch");
+    expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.errors[0]?.detail).toContain("A shortcut it can't use is on its own key.");
+    expect(h.errors[0]?.detail).toContain(
+      '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
+    );
+
+    await h.store.set("bindKey", { id: "leader", key: "," });
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({
+      ...{ "window.history": "F2", "window.palette": "Mod+J", leader: "," },
+    });
+    await h.store.loadKeyMap("save");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("keeps the last keys that worked when a keys.json you saved has something wrong", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ leader: "," }));
+    await h.store.loadKeyMap("launch");
+    writeFileSync(keysPath, JSON.stringify({ leader: ";", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors[0]?.detail).toContain("Your keys stay as they were.");
+    // Settings can't write over it: it would put the shortcut that is wrong there back on its own key.
+    await expect(h.store.set("bindKey", { id: "hints", key: ";" })).rejects.toThrow(
+      /^Fix keys\.json or reset it first, so your edit there isn't lost: "window\.palette" can't be ⌘J/,
+    );
+    // Saved again with the same thing wrong, it still changes nothing, and says so.
+    writeFileSync(keysPath, JSON.stringify({ leader: ".", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors).toHaveLength(2);
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(";");
+  });
+
+  it("shows only what is wrong with keys.json now, and nothing once you fixed it", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, '{ "leader": ",", ');
+    await h.store.loadKeyMap("launch");
+    expect(h.shown()).toEqual([expect.stringContaining("Every shortcut is on its own key.")]);
+    writeFileSync(keysPath, JSON.stringify({ "window.palete": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([
+      expect.stringMatching(
+        /In keys\.json, there is no shortcut "window\.palete"; "window\.palette" can't be ⌘J: .+\./,
+      ),
+    ]);
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([]);
+  });
+
+  it("moves the key for every app to the one keys.json binds, and leaves the old one to other apps", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    await h.store.set("systemJump", "on");
+    expect([...h.held]).toEqual(["Mod+Alt+J"]);
+    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+K" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.onKeysChanged).toHaveBeenCalled();
+
+    h.setJumpAvailable(false);
+    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "F2" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.store.vimKeys().keys).toMatchObject({ "window.nextCardAnywhere": "Mod+Alt+K", "window.palette": "Mod+K" });
+    expect(h.errors.at(-1)?.detail).toContain("Another app has ⌥⌘U");
+
+    // The same from Settings, whose change then isn't saved either.
+    await expect(h.store.set("resetKeys", null)).rejects.toThrow("Another app has ⌥⌘J");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toHaveProperty("window.palette");
+  });
+
+  it("binds a key for every app without holding it while that is off", async () => {
+    const h = harness();
+    await h.store.set("systemJump", "off");
+    writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+K" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual([]);
+    await h.store.set("systemJump", "on");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+  });
+
+  it("gives any shortcut another key from Settings, and its own one back", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    await h.store.set("bindKey", { id: "session.rename", key: "F2" });
+    expect(h.vims.at(-1)?.keys["session.rename"]).toBe("F2");
+    expect(h.snapshots.at(-1)?.keyMap["session.rename"]).toBe("F2");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({ "session.rename": "F2" });
+
+    await expect(h.store.set("bindKey", { id: "session.done", key: "F2" })).rejects.toThrow("F2 is taken");
+    await expect(h.store.set("bindKey", "session.done")).rejects.toThrow("bindKey needs a shortcut's id and a key");
+    await h.store.set("bindKey", { id: "session.rename", key: null });
+    expect(h.vims.at(-1)?.keys).toEqual(DEFAULT_KEYS);
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({});
+  });
+
+  it("lets every key come to the page while Settings waits for a new one", async () => {
+    const h = harness();
+    await h.store.set("systemJump", "on");
+    await h.store.listenForKey(true);
+    expect([...h.held]).toEqual([]);
+    expect(h.keysToPage.mock.calls).toEqual([[true]]);
+    await h.store.set("bindKey", { id: "window.nextCardAnywhere", key: "Mod+Alt+K" });
+    await h.store.listenForKey(false);
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.keysToPage.mock.calls).toEqual([[true], [false]]);
+
+    // A page that loads again waits for nothing any more.
+    await h.store.listenForKey(true);
+    h.store.onWindowLoaded(h.target);
+    await h.store.flushed();
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.keysToPage.mock.calls.slice(2)).toEqual([[true], [false]]);
+
+    await h.store.listenForKey(true);
+    h.setJumpAvailable(false);
+    await expect(h.store.listenForKey(false)).rejects.toThrow("Another app took ⌥⌘K meanwhile");
+
+    // It was another app's before the wait too, so nothing was lost.
+    await h.store.listenForKey(true);
+    await h.store.listenForKey(false);
+
+    await h.store.set("systemJump", "off");
+    h.setJumpAvailable(true);
+    await h.store.listenForKey(true);
+    await h.store.listenForKey(false);
+    expect([...h.held]).toEqual([]);
   });
 
   it("creates keys.json on first openKeyMap and throws if the system editor reports an error", async () => {
@@ -359,6 +528,27 @@ describe("MainSettings", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(h.target.zooms.at(-1)).toBe(1);
     expect(h.target.inserted.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("reduces motion in frames of another process too, and no longer in one that is gone", async () => {
+    const h = harness();
+    await h.store.set("reduceMotion", "on");
+    const inFrame = (value: string) => ({
+      method: "Emulation.setEmulatedMedia",
+      params: { features: [{ name: "prefers-reduced-motion", value }] },
+      sessionId: "example",
+    });
+    h.target.tell("Target.attachedToTarget", { sessionId: "worker", targetInfo: { type: "worker", targetId: "w" } });
+    const targetInfo = { type: "iframe", targetId: "f" };
+    h.target.tell("Target.attachedToTarget", { sessionId: "example", targetInfo });
+    // Its page comes in a process of its own after that, where nothing was set.
+    h.target.tell("Target.targetInfoChanged", { targetInfo });
+    expect(h.target.emulated.slice(-2)).toEqual([inFrame("reduce"), inFrame("reduce")]);
+    await h.store.set("reduceMotion", "system");
+    expect(h.target.emulated.at(-1)).toEqual(inFrame(""));
+    h.target.tell("Target.detachedFromTarget", { sessionId: "example" });
+    await h.store.set("reduceMotion", "on");
+    expect(h.target.emulated.at(-1)).not.toHaveProperty("sessionId");
   });
 
   it("counts every quick zoom step, saves the last, and gives it to every window and to Settings", async () => {
@@ -588,11 +778,13 @@ describe("MainSettings Claude Code defaults and trust", () => {
     const blocker = join(tempDir("kladler-blocked-"), "file");
     writeFileSync(blocker, "");
     const h = harness({ settingsFile: join(blocker, "settings.json") });
-    h.store.rememberTrust("/tmp/repo", "fp-123");
+    const saved = vi.fn();
+    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
     await vi.waitFor(() => expect(h.errors).toHaveLength(1));
     expect(h.errors[0]?.title).toBe("MoonVane could not remember this folder");
     expect(h.errors[0]?.detail).toMatch(/asks again next time.*Error id [0-9a-f]{6}/s);
     expect(h.store.current.trustedFolders).toEqual({});
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("reads the mode a session in a folder starts with, the project's own over the user's", async () => {
@@ -680,6 +872,16 @@ describe("MainSettings errors", () => {
     expect(h.store.current.reduceMotion).toBe("on");
     expect(h.target.emulated).toEqual([]);
     expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
+
+describe("Drawings with code", () => {
+  it("tells the running sessions at once when they are turned on or off, and not of another setting", async () => {
+    const h = harness();
+    await h.store.set("codeDrawings", "on");
+    await h.store.set("theme", "latte");
+    await h.store.set("codeDrawings", "off");
+    expect(h.codeDrawings.mock.calls).toEqual([[true], [false]]);
   });
 });
 

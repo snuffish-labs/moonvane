@@ -6,7 +6,7 @@ change saves as you make it. Each setting, with its values and default, is in th
 
 ## Open Settings
 
-Press ⌘, or click **Settings** at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
+Press ⌘, or pick **Settings** in **More** (•••), the menu at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
 Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
 field to find a row in any section; the letters only need to come in order.
 
@@ -61,22 +61,24 @@ A drawing with code is a small page Claude writes, with sliders to pull, things 
 until you turn it on:
 
 1. Under **Sessions**, set **Drawings with code** to On.
-2. Start a new session. Those already open stay as they were.
+2. Start a new session, since Claude hears of these drawings as a session starts.
 3. Ask for something to try, such as "let me change the angle of a throw and see how far the ball lands".
 
-The page runs sealed off: it has no network, and it can't reach your files or the rest of MoonVane. The keyboard goes to
-it when you press it or move into it with Tab, and Esc gives it back. MoonVane stops one that takes too much memory or
-keeps the processor busy, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and
-**Ask Claude to fix it** sends that to Claude.
+The page runs sealed off: it has no network, and it can't reach your files, your clipboard or the rest of MoonVane. So
+you can't copy words out of it either; ask Claude for them in the chat. The keyboard goes to it when you press it or
+move into it with Tab, and Esc gives it back. It never makes a sound. To comment on one, press **Comment** and then
+anywhere on the drawing. MoonVane stops one that takes too much memory, keeps the processor busy, slows the window or
+tries to open another address, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and **Ask
+Claude to fix it** sends that to Claude.
 
 ## Choose how cards reach you
 
 Under **Needs you & alerts**:
 
-![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts.png#gh-dark-mode-only)
-![Settings open on Needs you & alerts: Screens to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
+![Settings open on Needs you & alerts: Surfaces to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts.png#gh-dark-mode-only)
+![Settings open on Needs you & alerts: Surfaces to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
 
-- **What counts.** Whether screens waiting for a pick join the queue, and which news from Azure DevOps does: comments
+- **What counts.** Whether surfaces waiting for a pick join the queue, and which news from Azure DevOps does: comments
   on your pull requests, mentions and failed builds. What you turn off is still in DevOps and Pull requests. Then the
   queue's order: least sure first, then oldest, or oldest first.
 - **When something arrives.** The badge on the app icon, whether a Mac's Dock bounces once or until you look, system

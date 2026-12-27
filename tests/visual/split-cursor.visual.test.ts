@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { PATH } from "./diff-data.js";
+import { PATH } from "../../src/renderer/example/diff-data.js";
 import { cursorPlace, diffPages, dragOver, highlighted, placeOf } from "./diff-page.js";
 
 /** The cursor in the split view: one side of it is open at a time, and nothing crosses to the other (DX8). */

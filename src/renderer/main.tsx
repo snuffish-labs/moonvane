@@ -18,14 +18,18 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { ageOf } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
+import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
-import { type SettingMsg, sessionShortcuts } from "./session/types.js";
+import { useSessionPull } from "./review/use-session-pull.js";
+import type { SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
+import { linksOf } from "./window/came-from.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -62,14 +66,16 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
+import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
-import type { PlanView } from "../main/plans/plans.js";
+import type { OpenPlan, PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
   buildsTrouble,
   cardsOf,
+  cloudEnded,
   counted,
   type Entry,
   type PastAsk,
@@ -78,11 +84,13 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
-import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
+import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
-import { underSheet } from "../ui/sheet-open.js";
+import { layerOpen, underSheet } from "../ui/sheet-open.js";
+import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -109,10 +117,10 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { opening } from "./needs-you/place.js";
 import { nextAt } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
-import { ReadAvatar } from "./pulls/Avatar.js";
+import { ReadAvatar } from "./parts/Avatar.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
-import { onDrafts } from "./pulls/drafts.js";
+import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
@@ -125,10 +133,12 @@ import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
-import { dispatchSurfaceCommand } from "./session/surface-commands.js";
+import { keepUnsent } from "./session/unsent.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
+import { SurfaceHostContext, withPastEnds } from "./surface/host.js";
+import { dispatchSurfaceCommand } from "./surface/surface-commands.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
 import {
@@ -136,6 +146,7 @@ import {
   archive,
   archiveEnded,
   backToCli,
+  finishStopOwn,
   markDone,
   scopeOf,
   stopOwn,
@@ -145,15 +156,16 @@ import {
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
-import { ErrorBanner } from "./window/ErrorBanner.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import {
-  backFromSettings,
+  behindOf,
   chatOf,
   type Go,
+  holds,
+  isCover,
   overOf,
   type Route,
   reviewOf,
@@ -162,12 +174,13 @@ import {
   type SessionAt,
   sessionOf,
   shownOf,
+  type To,
   useRoute,
 } from "./window/route.js";
 import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
-  ageOf,
+  branchLines,
   cloudRows,
   commentsOn,
   folderName,
@@ -181,6 +194,7 @@ import {
   reviewRow,
   shortPath,
   stageOf,
+  underCloud,
   waitsAloud,
   withClashes,
   workspaceRows,
@@ -189,15 +203,21 @@ import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
+const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
 const HandoffSheet = lazyView(async () => (await import("./handoff/HandoffSheet.js")).HandoffSheet);
+const RunningHandoffDialog = lazyView(
+  async () => (await import("./handoff/RunningHandoffDialog.js")).RunningHandoffDialog,
+);
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
+const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlanDialog.js")).RunPlanDialog);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
 const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
+const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
@@ -205,7 +225,11 @@ const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
 const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
-const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
+const TourView = lazyView(async () => (await import("./tour/TourView.js")).TourView);
+const SessionReview = lazyView(async () => (await import("./ask/SessionReview.js")).SessionReview);
+const SessionOpenPullSheet = lazyView(
+  async () => (await import("./review/SessionOpenPullSheet.js")).SessionOpenPullSheet,
+);
 const ShortcutsSheet = lazyView(async () => (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet);
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -213,6 +237,7 @@ const TICK_MS = 30_000;
 const mac = navigator.userAgent.includes("Macintosh");
 /** The Review tab's diff from main; one function, since the view reloads when it changes. */
 const reviewDiff = bridge().review.diff;
+const reviewNewer = bridge().review.newer;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
@@ -336,14 +361,28 @@ function useLimits(views: SessionViews, onError: (message: string) => void): voi
   );
 }
 
-/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+/** Settings › Vim's settings and the keys, which main pushes again whenever one changes. */
 function useVimKeys(onError: (message: string) => void): VimKeys {
-  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }));
+  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: boundKeys() }));
   useEffect(
-    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    () =>
+      bridge().onVimKeys(
+        (next) => {
+          setKeys(next.keys);
+          setVim(next);
+        },
+        (err) => onError(`Couldn't read the Vim settings: ${err.message}`),
+      ),
     [onError],
   );
   return vim;
+}
+
+/** Whether Settings › Accounts allows Claude to read work item discussions. */
+function useReadDiscussions(): boolean {
+  const [readDiscussions, setReadDiscussions] = useState(DEFAULT_SETTINGS.readDiscussions);
+  useEffect(() => bridge().settings.onChange((s) => setReadDiscussions(s.readDiscussions)), []);
+  return readDiscussions;
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
@@ -371,6 +410,14 @@ function useWork(onError: (message: string) => void): Work {
     () => bridge().work.onChange(setWork, (err) => onError(`Couldn't read your work items: ${err.message}`)),
     [onError],
   );
+  const readNow = useCallback(
+    () =>
+      void bridge()
+        .work.readNow()
+        .catch((err: unknown) => onError(`Couldn't read your work items: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(work, readNow);
   return work;
 }
 
@@ -382,6 +429,14 @@ function useDiscussions(onError: (message: string) => void): Discussions {
       bridge().discussions.onChange(setDiscussions, (err) => onError(`Couldn't read your discussions: ${err.message}`)),
     [onError],
   );
+  const readNow = useCallback(
+    () =>
+      void bridge()
+        .discussions.readNow()
+        .catch((err: unknown) => onError(`Couldn't read your discussions: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(discussions, readNow);
   return discussions;
 }
 
@@ -439,13 +494,24 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 }
 
 /** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
-function useDefaultModel(onError: (message: string) => void): string | null {
+function useDefaultModel(onError: (message: string) => void, cwd?: string): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
+    let gone = false;
     bridge()
-      .claudeDefaultModel()
-      .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
-  }, [onError]);
+      .claudeDefaultModel(cwd)
+      .then(
+        (v) => {
+          if (!gone) setLabel(v);
+        },
+        (err: unknown) => {
+          if (!gone) onError(`Couldn't read your default model: ${errorText(err)}`);
+        },
+      );
+    return () => {
+      gone = true;
+    };
+  }, [onError, cwd]);
   return label;
 }
 
@@ -488,9 +554,10 @@ async function runFromHome(
   { at, first, item }: PlanFrom,
   file: string | null,
   onStarted: (id: string, message: string, images?: ImageInput[]) => void,
+  commitEachPhase?: boolean,
 ): Promise<void> {
   const { text, images } = first;
-  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file);
+  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file, commitEachPhase);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
@@ -519,7 +586,9 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
       goal={from.goal}
       beside={from.first.text}
       notice={notice}
-      start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
+      start={(file, next, _where, commitEachPhase) =>
+        runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted, commitEachPhase)
+      }
       onClose={() => {
         onClose();
         draft.focus();
@@ -576,38 +645,80 @@ function HomeView(
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
+  const listedPlans = useRef(new Map<string, OpenPlan>());
+  const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
     .filter((s) => s.ring === "working" || s.ring === "waiting")
     .map((s) => ({ id: s.info.id, name: nameOf(s.info) }));
   return (
-    <Home
-      {...home}
-      covered={covered || newPlan !== null}
-      defaultModel={defaultModel}
-      mac={mac}
-      recent={recent}
-      pickFolder={bridge().pickFolder}
-      readFolder={bridge().folderAt}
-      busy={busy}
-      onStart={async (at, { text, images }, where) => {
-        const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
-        const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
-        // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
-        const its = where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
-        onStarted(id, its === undefined ? text : pickedFor(its, text), images);
-        home.draft.clear();
-      }}
-      onOpenCloud={async (cwd, task) => {
-        const id = await bridge().cloud.start(cwd, task);
-        home.draft.clear();
-        onCloud(id);
-      }}
-      openPlans={bridge().plan.open}
-      onRunPlan={(at, first, file) =>
-        runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
-      }
-      onReview={async (at) => onReview(await startAt(at))}
-    />
+    <>
+      <Home
+        {...home}
+        covered={covered || newPlan !== null || confirmPlan !== null}
+        defaultModel={defaultModel}
+        mac={mac}
+        recent={recent}
+        pickFolder={bridge().pickFolder}
+        readFolder={bridge().folderAt}
+        busy={busy}
+        onStart={async (at, { text, images }, where) => {
+          const from = home.draft.from;
+          const item =
+            from?.item && from.blockAdoTools && from.adoTools?.length
+              ? { ...from.item, blockAdoTools: from.adoTools }
+              : (from?.item ?? undefined);
+          const id = await startAt(at, item, where, text);
+          const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
+          // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
+          const its =
+            where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator?.folder : undefined;
+          onStarted(id, its === undefined ? text : pickedFor(its, text), images);
+          home.draft.clear();
+        }}
+        onOpenCloud={async (cwd, task) => {
+          const id = await bridge().cloud.start(cwd, task);
+          home.draft.clear();
+          onCloud(id);
+        }}
+        openPlans={async (cwd) => {
+          const list = await bridge().plan.open(cwd);
+          for (const p of list) listedPlans.current.set(p.file, p);
+          return list;
+        }}
+        onRunPlan={async (at, first, file) => {
+          const draftFrom = home.draft.from;
+          const item =
+            draftFrom?.item && draftFrom.blockAdoTools && draftFrom.adoTools?.length
+              ? { ...draftFrom.item, blockAdoTools: draftFrom.adoTools }
+              : (draftFrom?.item ?? undefined);
+          const from: PlanFrom = { at, first, item };
+          const listed = file ? listedPlans.current.get(file) : undefined;
+          if (listed && listed.commitEachPhase === undefined) {
+            setConfirmPlan({ from, plan: listed });
+            return;
+          }
+          await runFromHome(home.draft, from, file, onStarted, listed?.commitEachPhase);
+        }}
+        onReview={async (at) => onReview(await startAt(at))}
+      />
+      {confirmPlan && (
+        <Suspense fallback={null}>
+          <RunPlanDialog
+            folder={folderName(confirmPlan.from.at.cwd)}
+            cwd={confirmPlan.from.at.cwd}
+            plan={confirmPlan.plan}
+            mac={mac}
+            onStart={(commitEachPhase) =>
+              runFromHome(home.draft, confirmPlan.from, confirmPlan.plan.file, onStarted, commitEachPhase)
+            }
+            onClose={() => {
+              setConfirmPlan(null);
+              home.draft.focus();
+            }}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }
 
@@ -676,6 +787,9 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
     .cloud.show(id)
     .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
 
+/** What a cloud session's view asks you before it does something. */
+type CloudAsked = { id: string; asks: HomeAsk | "remove" };
+
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
   cloud: readonly CloudRow[];
@@ -683,8 +797,12 @@ function ShownCloud(props: {
   now: number;
   /** The open sessions, one of which a cloud session may have been brought home to. */
   sessions: readonly SessionSnapshot[];
-  onRemove: (id: string) => void;
-  onHome: (id: string) => Promise<void>;
+  onRemove: (id: string, sure: boolean) => void;
+  onHome: (id: string, answer: HomeAnswer | null) => Promise<void>;
+  /** What bringing this one home or removing its row asks first, and whether its view is in front. */
+  asked: CloudAsked | null;
+  front: boolean;
+  onNotNow: () => void;
   onShowSession: (id: string) => void;
   onError: (message: string) => void;
 }) {
@@ -699,8 +817,11 @@ function ShownCloud(props: {
           session={session}
           now={props.now}
           onOpen={() => openCloudWith(props.onError)(id)}
-          onRemove={() => props.onRemove(id)}
-          onHome={() => props.onHome(id)}
+          onRemove={(sure) => props.onRemove(id, sure)}
+          onHome={(answer) => props.onHome(id, answer)}
+          asked={props.asked?.id === id ? props.asked : null}
+          keys={props.front}
+          onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
           onError={props.onError}
         />
@@ -719,7 +840,7 @@ function useWhere(
   cloud: readonly CloudRow[],
   onError: (message: string) => void,
 ): ReturnType<typeof useRoute> & { behind: Route } {
-  const { route, go: move, change, settings, landed } = useRoute();
+  const { route, go: move, change, covers, landed } = useRoute();
   const infos = sessions.map((s) => s.info);
   // Read as you go, so going stays one function while the sessions change.
   const now = useRef({ infos, session: sessionOf(route) });
@@ -740,7 +861,7 @@ function useWhere(
     [move, onError],
   );
   const shown = shownOf(route, infos, rows[0]?.id, cloud);
-  const behind = shownOf(backFromSettings(route), infos, rows[0]?.id, cloud);
+  const behind = shownOf(behindOf(route), infos, rows[0]?.id, cloud);
   useLaunchView({
     sessions: infos,
     route,
@@ -749,7 +870,7 @@ function useWhere(
     readOpenAt: bridge().openAt,
     onError,
   });
-  return { route: shown, behind, go, change, settings, landed };
+  return { route: shown, behind, go, change, covers, landed };
 }
 
 /**
@@ -859,12 +980,12 @@ function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
 function useRows(
   sessions: readonly SessionSnapshot[],
+  plans: ReadonlyMap<string, PlanView>,
   now: number,
   reviews: ReadonlyMap<string, Reviewing>,
   comments: readonly NewComment[],
   limits: Limits | null,
 ): SessionEntry[] {
-  const plans = usePlans(sessions.map((s) => s.info.id));
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
   const rows = planRows(
     sessions.map((s) => {
@@ -875,7 +996,8 @@ function useRows(
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
-        ...(s.info.worktreeOf !== undefined && { folder: shortPath(s.info.cwd) }),
+        ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
+        branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
         asks: s.info.asked !== undefined && s.info.state === "running",
         done: s.info.done === true,
@@ -960,7 +1082,6 @@ function Overlays(props: {
       <Suspense fallback={null}>
         <ShortcutsSheet
           mac={mac}
-          session={sessionShortcuts()}
           keys={props.keys}
           scope={scope}
           onKeyboardSettings={() => {
@@ -984,7 +1105,13 @@ function Overlays(props: {
  * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
  * started from, opened from its banner to read (HO1d), with the file as its id.
  */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean; again: () => void };
+type HandingOff = {
+  id: string;
+  pending: Promise<WrittenHandoff>;
+  readOnly: boolean;
+  cwd?: string | undefined;
+  again: () => void;
+};
 
 /** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
 function PlanSide(props: {
@@ -1010,9 +1137,8 @@ function PlanSide(props: {
 }
 
 /**
- * The strip over the stage: a coordinator's says where it works. A review session (`bare`) has no plan and no Hand off,
- * so none; in a workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under
- * the pointer.
+ * The strip over the stage: a coordinator's says where it works. A review session (`bare`) has no plan, so none;
+ * in a workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under the pointer.
  */
 function StageStrip({
   shown,
@@ -1063,8 +1189,8 @@ function CoordinatorPage(props: {
   const { id } = coordinator.info;
   // A folder that is added brings rules and notes of its own, which the page then asks for.
   const key = [id, ...foldersOf(coordinator.info)].join("\n");
-  if (pages.tab === "Landing")
-    return (
+  const page =
+    pages.tab === "Landing" ? (
       <Suspense fallback={null}>
         <LandingPage
           key={key}
@@ -1074,26 +1200,24 @@ function CoordinatorPage(props: {
           onOpen={onOpen}
         />
       </Suspense>
-    );
-  if (pages.tab === "Notes")
-    return (
+    ) : pages.tab === "Notes" ? (
       <Suspense fallback={null}>
         <NotesPage key={key} {...{ id, now }} source={bridge().notes} drafts={pages.notes} onDraft={pages.draftNote} />
       </Suspense>
+    ) : (
+      <Suspense fallback={null}>
+        <RulesPage
+          key={key}
+          coordinator={coordinator}
+          source={bridge().rules}
+          drafts={drafts}
+          at={pages.draft}
+          limits={limits}
+          now={now}
+        />
+      </Suspense>
     );
-  return (
-    <Suspense fallback={null}>
-      <RulesPage
-        key={key}
-        coordinator={coordinator}
-        source={bridge().rules}
-        drafts={drafts}
-        at={pages.draft}
-        limits={limits}
-        now={now}
-      />
-    </Suspense>
-  );
+  return <Findable>{page}</Findable>;
 }
 
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
@@ -1108,38 +1232,130 @@ function usePlan(id: string | undefined): PlanView | null {
 }
 
 /**
- * The handoff sheet's state: Hand off (⇧⌘H) asks main for a handoff once, while no sheet is open, and Try again asks
- * once more. Main is asked from the click, not from a render, so React's double renders never write two handoffs.
+ * The handoff sheet's state: Hand off (⇧⌘H) asks first if the session is mid-turn (PL1), otherwise asks main for a
+ * handoff once, while no sheet is open, and Try again asks once more. Main is asked from the click, not from a render,
+ * so React's double renders never write two handoffs.
  */
-function useHandOff() {
-  const [open, setOpen] = useState<HandingOff | null>(null);
-  const write = (id: string) =>
-    setOpen({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
-  const read = (file: string, readOnly: boolean) =>
-    setOpen({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
+function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null, notice: (text: string) => void) {
+  const [sheet, setSheet] = useState<HandingOff | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string } | null>(null);
+  const write = (id: string) => {
+    const cwd = views.getSnapshot().find((s) => s.info.id === id)?.info.cwd;
+    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, cwd, again: () => write(id) });
+  };
+  const read = (file: string, readOnly: boolean, cwd?: string) =>
+    setSheet({
+      id: file,
+      pending: readOnly ? bridge().handoff.read(file) : bridge().handoff.read(file, true),
+      readOnly,
+      cwd,
+      again: () => read(file, readOnly, cwd),
+    });
+  const busy = sheet !== null || confirming !== null;
   return {
-    open,
-    start: (id: string) => open === null && write(id),
-    view: (file: string) => open === null && read(file, true),
-    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, to change and start again. */
-    edit: (file: string) => open === null && read(file, false),
-    retry: () => open?.again(),
-    close: () => setOpen(null),
+    open: sheet ?? confirming,
+    sheet,
+    confirming,
+    start: (id: string, skipCompactAnswer = false) => {
+      if (busy) {
+        notice("Close the open handoff sheet first.");
+        return false;
+      }
+      const compactCardId = compactCardOf(id);
+      if (compactCardId !== null) {
+        // Session is paused in PreCompact: answer immediately so the turn stops cleanly, and skip the busy modal.
+        if (!skipCompactAnswer) {
+          void bridge()
+            .needsYou.hold(id, { type: "answer", id: compactCardId, answer: { compact: false } })
+            .catch((err: unknown) => notice(`Couldn't stop compacting: ${errorText(err)}`));
+        }
+        write(id);
+        return true;
+      }
+      if (views.isBusy(id)) setConfirming({ id });
+      else write(id);
+      return true;
+    },
+    proceed: (id: string) => {
+      setConfirming(null);
+      write(id);
+    },
+    cancelConfirm: () => setConfirming(null),
+    view: (file: string) => !busy && read(file, true),
+    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, with live uncommitted checks (PL15). */
+    edit: (file: string, cwd?: string) => !busy && read(file, false, cwd),
+    retry: () => sheet?.again(),
+    close: () => setSheet(null),
   };
 }
 
-/** The handoff sheet; nothing while no handoff is open. Saving says where the file went, at the status bar. */
+/** The handoff sheet (or mid-turn confirmation dialog); nothing while neither is open. */
 function HandOffSheet(props: {
   handOff: ReturnType<typeof useHandOff>;
+  views: SessionViews;
   notice: (text: string) => void;
   onStarted: (id: string, message: string) => void;
 }) {
-  const { open, retry, close } = props.handOff;
-  if (!open) return null;
-  return <OpenHandOff key={open.id} open={open} retry={retry} close={close} {...props} />;
+  const { sheet, confirming, retry, close, proceed, cancelConfirm } = props.handOff;
+  if (confirming) {
+    return (
+      <RunningHandOff
+        key={confirming.id}
+        id={confirming.id}
+        views={props.views}
+        onReady={() => proceed(confirming.id)}
+        onGone={() => {
+          cancelConfirm();
+          props.notice("The session closed before its handoff could be written.");
+        }}
+        onCancel={cancelConfirm}
+      />
+    );
+  }
+  if (!sheet) return null;
+  return <OpenHandOff key={sheet.id} open={sheet} retry={retry} close={close} {...props} />;
 }
 
-/** The open sheet, with the default model read as it opens for Next session's model chip. */
+/** Wraps a mid-turn session for `RunningHandoffDialog` so it watches both turn end and session archive. */
+function RunningHandOff(props: {
+  id: string;
+  views: SessionViews;
+  onReady: () => void;
+  onGone: () => void;
+  onCancel: () => void;
+}) {
+  const { id, views, onReady, onGone, onCancel } = props;
+  const plan = usePlan(id);
+  const [session] = useState(() => ({
+    isIdle: () => !views.isBusy(id),
+    isGone: () => !views.has(id),
+    subscribe: (fn: () => void) => {
+      const offViews = views.subscribe(fn);
+      const offClient = views.has(id) ? views.client(id).subscribe(fn) : () => undefined;
+      return () => {
+        offClient();
+        offViews();
+      };
+    },
+    interrupt: () => {
+      if (views.has(id)) views.client(id).send({ type: "interrupt" });
+    },
+  }));
+  return (
+    <Suspense fallback={null}>
+      <RunningHandoffDialog
+        mac={mac}
+        phase={plan?.current ?? null}
+        session={session}
+        onReady={onReady}
+        onGone={onGone}
+        onCancel={onCancel}
+      />
+    </Suspense>
+  );
+}
+
+/** The open sheet, with the folder's effective default model read as it opens for Next session's model chip. */
 function OpenHandOff(props: {
   open: HandingOff;
   retry: () => void;
@@ -1147,7 +1363,7 @@ function OpenHandOff(props: {
   notice: (text: string) => void;
   onStarted: (id: string, message: string) => void;
 }) {
-  const defaultModel = useDefaultModel(props.notice);
+  const defaultModel = useDefaultModel(props.notice, props.open.cwd);
   return (
     <Suspense fallback={null}>
       <HandoffSheet
@@ -1201,13 +1417,13 @@ type AfterRun = {
 async function runFromSession(
   { id, cwd }: Pick<SessionInfo, "id" | "cwd">,
   file: string | null,
-  { where, mode, model }: Next & { where: RunPlace },
+  { where, mode, model, commitEachPhase }: Next & { where: RunPlace; commitEachPhase?: boolean | undefined },
   { onJoined, onStarted }: AfterRun,
 ): Promise<boolean> {
   const { plan } = bridge();
   const ran = await (where === "this"
-    ? plan.runIn(id, file)
-    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file));
+    ? plan.runIn(id, file, commitEachPhase)
+    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file, commitEachPhase));
   if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
   return ran !== null;
 }
@@ -1238,7 +1454,9 @@ function RunningPhase(
         goal=""
         beside=""
         notice={notice}
-        start={async (file, next, where) => void (await runFromSession(planning, file, { ...next, where }, after))}
+        start={async (file, next, where, commitEachPhase) =>
+          void (await runFromSession(planning, file, { ...next, where, commitEachPhase }, after))
+        }
         onClose={() => setPlanning(null)}
       />
     );
@@ -1250,7 +1468,9 @@ function RunningPhase(
         {...fromSession(session)}
         folder={folderName(cwd)}
         read={() => bridge().plan.open(cwd)}
-        run={(file, where) => runFromSession(session.info, file, { ...OWN, where }, after)}
+        run={(file, where, commitEachPhase) =>
+          runFromSession(session.info, file, { ...OWN, where, commitEachPhase }, after)
+        }
         onNew={(where) => {
           setPlanning({ id: session.info.id, cwd, where });
           onClose();
@@ -1325,6 +1545,7 @@ function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean)
     maximized,
     setFailed,
     maximize: () => setOver(maximized ? null : session),
+    uncover: () => setOver(null),
     close: () => {
       setOver(null);
       setOpen(false);
@@ -1713,22 +1934,78 @@ function OwnPullOver({
   );
 }
 
-/** The view behind Settings, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
-function Behind({ settings, children }: { settings: boolean; children: ReactNode }) {
-  return <Activity mode={settings ? "hidden" : "visible"}>{children}</Activity>;
-}
-
-/** Settings, while the window shows it. */
-function SettingsPlace({ route, change, back }: { route: Route } & ReturnType<typeof useRoute>["settings"]) {
-  if (route.view !== "settings") return null;
+function SessionPullOver({
+  sessionPull,
+  onNotice,
+}: {
+  sessionPull: ReturnType<typeof useSessionPull>;
+  onNotice: (text: string) => void;
+}) {
+  if (!sessionPull.open || !sessionPull.target || !sessionPull.sessionId) return null;
   return (
-    <ErrorBoundary view="Settings">
+    <ErrorBoundary view="Open pull request">
       <Suspense fallback={null}>
-        <SettingsPage at={route.settings} onAt={change} onBack={back} mac={mac} />
+        <SessionOpenPullSheet
+          sessionId={sessionPull.sessionId}
+          target={sessionPull.target}
+          onOpened={(id) => {
+            sessionPull.clear();
+            onNotice(`Draft pull request !${id} opened on Azure DevOps.`);
+          }}
+          onClose={sessionPull.closeSheet}
+        />
       </Suspense>
     </ErrorBoundary>
   );
 }
+
+/** What stands behind Settings or the Tour, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
+function Behind({ away, children }: { away: boolean; children: ReactNode }) {
+  return <Activity mode={away ? "hidden" : "visible"}>{children}</Activity>;
+}
+
+/** Settings or the Tour (`is`), while the window shows it or has it behind the other. */
+function Cover({
+  is,
+  name,
+  route,
+  children,
+}: {
+  is: "settings" | "tour";
+  name: string;
+  route: Route;
+  children: ReactNode;
+}) {
+  if (!holds(route, is)) return null;
+  return (
+    <Behind away={route.view !== is}>
+      <ErrorBoundary view={name}>
+        <Suspense fallback={null}>{children}</Suspense>
+      </ErrorBoundary>
+    </Behind>
+  );
+}
+
+const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
+  (discussions.state === "failed" && discussions.offline) ||
+  (work.state === "synced" && work.offline && discussions.state !== "synced");
+
+/** Whether the focused, uncovered window is currently showing `id` or another session of the same plan (PL14). */
+function isViewingPlanSession(
+  session: string | null,
+  id: string,
+  plans: ReadonlyMap<string, PlanView>,
+  blocked: boolean,
+): boolean {
+  if (session === null || blocked || layerOpen() || !document.hasFocus()) return false;
+  if (session === id) return true;
+  const shownPath = plans.get(session)?.path;
+  return shownPath !== undefined && shownPath === plans.get(id)?.path;
+}
+
+/** The waiting compact card id for `id`, or null when the session isn't paused in PreCompact (PL12). */
+const compactCardOf = (cards: readonly Waiting[], id: string | undefined): string | null =>
+  id === undefined ? null : (cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null);
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
@@ -1737,15 +2014,21 @@ function App({ views }: { views: SessionViews }) {
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
-  const entries = useRows(sessions, now, reviews, comments, views.limits);
+  const plans = usePlans(sessions.map((s) => s.info.id));
+  const entries = useRows(sessions, plans, now, reviews, comments, views.limits);
   const local = useWorkspaceRows(entries, setNotice);
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
-  const rows = [...cloudRows(cloud, now), ...local.rows];
-  const { route, behind, go, change, settings, landed } = useWhere(sessions, entries, cloud, setNotice);
+  const here = underCloud(
+    local.rows,
+    cloud,
+    sessions.map((s) => s.info),
+  );
+  const rows = [...cloudRows(cloud, now), ...here];
+  const { route, behind, go, change, covers, landed } = useWhere(sessions, entries, cloud, setNotice);
   const session = sessionOf(route);
   const over = overOf(route);
-  // The session whose review stays open, with what you were writing in it, while Settings shows.
+  // The session whose review stays open, with what you were writing in it, while Settings or the Tour shows.
   const kept = sessions.find((s) => s.info.id === sessionOf(behind));
   const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
   const last = useLastSession(session, views, go);
@@ -1773,9 +2056,12 @@ function App({ views }: { views: SessionViews }) {
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const shown = sessions.find((s) => s.info.id === session);
+  const sessionPull = useSessionPull(shown?.info, inbox);
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [quitting, setQuitting] = useState<Quitting | null>(null);
+  useEffect(() => bridge().quit.onChange(setQuitting), []);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
@@ -1797,19 +2083,34 @@ function App({ views }: { views: SessionViews }) {
     onNotice: setNotice,
   });
   const calls = { ...pullCalls, post: together.post };
-  const openSettings = useCallback(
-    (find?: string) => {
-      // At once, so that only a sheet under ⌘K or the shortcuts is left to see. Settings would open unseen behind it.
+  const openCover = useCallback(
+    (name: string, to: To) => {
+      // At once, so that only a sheet under ⌘K or the shortcuts is left to see. It would open unseen behind that.
       flushSync(() => setOverlay(null));
-      if (underSheet()) setNotice("Close what is open here first, then open Settings.");
-      else go({ view: "settings", ...settingsAt(find) });
+      if (underSheet()) setNotice(`Close what is open here first, then open ${name}.`);
+      else go(to);
     },
     [go, setNotice],
   );
+  const openSettings = useCallback(
+    (find?: string) => openCover("Settings", { view: "settings", ...settingsAt(find) }),
+    [openCover],
+  );
+  const openTour = useCallback(
+    (feature?: string) => openCover("the Tour", { view: "tour", ...(feature && { feature, query: "" }) }),
+    [openCover],
+  );
+  const [tourCrumb, setTourCrumb] = useState("");
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
+  useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
+  const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
+  const needsSessionName = (id: string) => {
+    const p = plans.get(id);
+    return p ? (p.title ?? p.file) : sessionName(id);
+  };
   const outbox = useOutbox(
     {
       hold: (item, a) =>
@@ -1821,7 +2122,8 @@ function App({ views }: { views: SessionViews }) {
         ),
       undo: (cardId) => bridge().needsYou.undo(cardId),
     },
-    sessionName,
+    queue.sending,
+    needsSessionName,
     setNotice,
   );
   const next = (outside?: { id: string | null }) => {
@@ -1838,6 +2140,7 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
+  const links = linksOf(behind, go, inbox, sessionName);
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
@@ -1861,14 +2164,35 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
-  // The session that is there already was briefed when it started.
-  const bringHome = (id: string) =>
-    bridge()
-      .cloud.home(id)
+  const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
+  // One you went away from doesn't wait for you there, with ↵ as its key.
+  useEffect(() => {
+    if (cloudAsked && rowOf(behind) !== cloudAsked.id) setCloudAsked(null);
+  }, [behind, cloudAsked]);
+  const askInCloud = (asked: CloudAsked) => {
+    setCloudAsked(asked);
+    go({ view: "cloud", id: asked.id });
+  };
+  const removeRow = (id: string, sure: boolean) => {
+    const row = cloud.find((c) => c.id === id);
+    // Merged or closed, there is nothing left to follow.
+    if (!sure && row && !cloudEnded(row)) return askInCloud({ id, asks: "remove" });
+    setCloudAsked(null);
+    removeCloud(id);
+  };
+  const bringHome = (id: string, answer: HomeAnswer | null) => {
+    setNotice(null);
+    setCloudAsked(null);
+    return bridge()
+      .cloud.home(id, answer)
       .then(
-        ({ session, brief }) => (brief === null ? goToSession(session) : started(session, brief)),
+        (got) => {
+          if ("session" in got) return goToSession(got.session);
+          askInCloud({ id, asks: got.asks });
+        },
         (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
       );
+  };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef({ place, notice });
@@ -1976,16 +2300,25 @@ function App({ views }: { views: SessionViews }) {
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
   };
-  const handOff = useHandOff();
+  const handOff = useHandOff(views, (id) => compactCardOf(cards, id), setNotice);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
   const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
-  // What follows a phase's end (HO4b), with the window as it is when main decides it.
+  // What follows a phase's end (HO4b, PL14), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
-  phaseNext.current = (next) => afterPhase(next, { views, handOff, started, notice: setNotice });
+  phaseNext.current = (next) =>
+    afterPhase(next, {
+      views,
+      handOff,
+      started,
+      sendBackground: sendFirst,
+      notice: setNotice,
+      cwdOf: (id) => sessions.find((s) => s.info.id === id)?.info.cwd,
+      viewing: (id) => isViewingPlanSession(session, id, plans, covered || overlay !== null),
+    });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
   const handoffAt = useHandoffAt(plan !== null, setNotice);
@@ -2035,9 +2368,17 @@ function App({ views }: { views: SessionViews }) {
       if (info?.state === "running") void backToCli(info, views.toTakeAlong(id), setNotice);
     },
     archive: (id) => {
+      if (views.asksToArchive(id)) {
+        // Nothing may cover the question: its keys answer it.
+        uncoverChat();
+        planSide.uncover();
+        return go(chatOf(id));
+      }
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
+    openCloud: openCloudWith(setNotice),
+    bringHome: (id) => void bringHome(id, null),
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2048,14 +2389,33 @@ function App({ views }: { views: SessionViews }) {
         });
     },
   };
-  const rowActions = withCloudRows(sessionActions, removeCloud);
+  const rowActions = withCloudRows(sessionActions, (id) => removeRow(id, false));
   const showChat = (id: string) => go(chatOf(id));
   const answerInChat = (id: string) => go(chatOf(id, "message"));
   const asks: SessionActs = {
     goOnWith: continuePast,
     openHandoff: handOff.view,
     writeHandoff: handOff.start,
+    continuePaused: async (id) => {
+      try {
+        const next = await bridge().plan.continuePaused(id);
+        started(next.id, next.message);
+      } catch (err) {
+        setNotice(`Couldn't continue the plan: ${errorText(err)}`);
+        throw err;
+      }
+    },
+    acknowledgePlan: (id) =>
+      void bridge()
+        .look(id)
+        .catch((err: unknown) => setNotice(`Couldn't note which session you look at: ${errorText(err)}`)),
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    finishStopOwn: (id, action, pending) => finishStopOwn(id, action, pending, handOff, setNotice),
+    archive: rowActions.archive,
+    archiveNow: (id) => {
+      const info = infoOf(id);
+      if (info) archive(info, setNotice);
+    },
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
     landed,
@@ -2084,7 +2444,9 @@ function App({ views }: { views: SessionViews }) {
   /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
   const openPull = (pull: InboxPull, at: OpenAt) => {
     const key = keyOf(pull);
-    go({ view: "pulls", row: key, open: null });
+    // A review that opens in Pull requests leads back to the list, and on over the link that led there.
+    const from = behind.view === "pulls" ? behind.pulls.from : null;
+    go({ view: "pulls", row: key, open: null, from });
     void showPullSession(pull, at).then(
       (inSession) => inSession || change.pulls((was) => ({ ...was, open: { key, ...at } })),
     );
@@ -2146,8 +2508,11 @@ function App({ views }: { views: SessionViews }) {
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
       onTheme={() => switchTheme(setNotice)}
+      onZoom={(zoom) => zoomApp(zoom, setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => openSettings()}
+      onTour={() => openTour()}
+      tourCrumb={tourCrumb}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
@@ -2155,13 +2520,25 @@ function App({ views }: { views: SessionViews }) {
       onArchive={onArchive}
       onHandOff={onHandOff}
       onPanes={onPanes}
+      onOpenPull={sessionPull.onOpenPull}
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
       onNotice={setNotice}
       messages={messages}
       banner={
         <div className="kd-window-banners">
-          <ErrorBanner errors={appErrors} />
+          <ErrorBoundary view="The error banner">
+            <Suspense fallback={null}>
+              <ErrorBanner errors={appErrors} />
+            </Suspense>
+          </ErrorBoundary>
+          {quitting && (
+            <ErrorBoundary view="The quit question">
+              <Suspense fallback={null}>
+                <QuitView quitting={quitting} views={views} sessions={sessions} notice={setNotice} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
         </div>
       }
@@ -2207,8 +2584,21 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      <SettingsPlace route={route} {...settings} />
-      <Behind settings={route.view === "settings"}>
+      <Cover is="settings" name="Settings" route={route}>
+        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+      </Cover>
+      <Cover is="tour" name="The Tour" route={route}>
+        <TourView
+          at={route.tour}
+          onAt={covers.tour}
+          onBack={covers.back}
+          onShown={setTourCrumb}
+          keys={vim.keys}
+          acts={{ go, sessions: entries, visited, openHome: () => openHome(), setOverlay }}
+          mac={mac}
+        />
+      </Cover>
+      <Behind away={isCover(route.view)}>
         {behind.view === "pulls" && (
           <ErrorBoundary view="Pull requests">
             <Suspense fallback={null}>
@@ -2239,8 +2629,11 @@ function App({ views }: { views: SessionViews }) {
           row={rowOf(behind)}
           now={now}
           sessions={sessions}
-          onRemove={removeCloud}
+          onRemove={removeRow}
           onHome={bringHome}
+          asked={cloudAsked}
+          front={rowOf(route) === rowOf(behind)}
+          onNotNow={() => setCloudAsked(null)}
           onShowSession={goToSession}
           onError={setNotice}
         />
@@ -2263,10 +2656,15 @@ function App({ views }: { views: SessionViews }) {
                   onWords={setTabWords}
                   onError={setNotice}
                   items={bridge().items}
-                  claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
+                  claude={{
+                    sessions: allSessions(entries),
+                    onStart: startItem,
+                    onSession: goToSession,
+                    readDiscussions,
+                  }}
                   at={route.devops}
                   onAt={change.devops}
-                  onSignIn={openSettings}
+                  onSignIn={() => openSettings("Accounts")}
                   onReadNow={() =>
                     void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
                       .readNow()
@@ -2292,6 +2690,7 @@ function App({ views }: { views: SessionViews }) {
                 last={last.running}
                 start={(cwd) => bridge().start(cwd)}
                 onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
+                onNew={() => openHome()}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2302,6 +2701,7 @@ function App({ views }: { views: SessionViews }) {
               <NeedsYou
                 go={go}
                 buildsTrouble={buildsTrouble(buildsRead)}
+                devOpsOffline={isDevOpsOffline(work, discussions)}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
@@ -2322,10 +2722,12 @@ function App({ views }: { views: SessionViews }) {
                     .then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
                 }}
                 covered={overlay !== null}
-                sessionName={sessionName}
-                onHandOff={(id) => handOff.start(id)}
+                sessionName={needsSessionName}
+                inPlan={(id) => plans.has(id)}
+                onHandOff={(id) => handOff.start(id, true)}
                 onNewSession={() => openHome()}
                 mac={mac}
+                wrap={vim.listWrap}
                 now={now}
               />
             </Findable>
@@ -2354,10 +2756,13 @@ function App({ views }: { views: SessionViews }) {
       {kept?.info.link !== undefined && (
         <ReviewTab key={kept.info.id} shown={over === "review"}>
           <ReadImage value={(blob) => reviewImage(kept.info.id, blob)}>
-            <ReviewView
+            <SessionReview
+              claude={views.client(kept.info.id)}
+              stopped={kept.info.state !== "running"}
               sessionId={kept.info.id}
               link={kept.info.link}
               diff={reviewDiff}
+              newer={reviewNewer}
               reviewed={reviewSent}
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
@@ -2368,6 +2773,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              onChat={() => answerInChat(kept.info.id)}
             />
           </ReadImage>
         </ReviewTab>
@@ -2389,6 +2795,7 @@ function App({ views }: { views: SessionViews }) {
         onBack={backToPulls}
         wrap={vim.listWrap}
       />
+      <SessionPullOver sessionPull={sessionPull} onNotice={setNotice} />
       <NewPlan
         from={newPlan}
         draft={homeDraft}
@@ -2405,12 +2812,17 @@ function App({ views }: { views: SessionViews }) {
         onStarted={started}
         onClose={() => setPhaseFor(null)}
       />
-      <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
+      <HandOffSheet handOff={handOff} views={views} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(route, shown?.info)} onSaved={setNotice} />
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(route, openReview !== null)}
+        scope={scopeOf(
+          route,
+          openReview !== null,
+          shown?.info.coordinator !== undefined,
+          session !== null && stageShows(session),
+        )}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         folder={last.project}
@@ -2420,7 +2832,8 @@ function App({ views }: { views: SessionViews }) {
           sessions: order.rows.flatMap((r) => r.sessions),
           numbered: order.rows.map((r) => r.focus.id),
           visited,
-          session: bare ? null : session,
+          session,
+          reviewable: !bare,
           sessionName,
           openSurfaces: views.openSurfaces(),
           openSurface: (sessionId, surfaceId) => {
@@ -2442,8 +2855,12 @@ function App({ views }: { views: SessionViews }) {
           next,
           review: () => showOver("review"),
           shortcuts: () => setOverlay("shortcuts"),
+          feedback: () => bridge().feedback.ask(),
+          theme: () => switchTheme(setNotice),
           zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
+          tour: openTour,
+          vimKeys: vim.vimKeys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}
@@ -2453,14 +2870,13 @@ function App({ views }: { views: SessionViews }) {
           sessions={sessions}
           bare={bare}
           split={stage !== null}
-          mac={mac}
           plan={plan}
           context={shown?.usage.context}
           warnAt={handoffAt}
-          onHandOff={onHandOff}
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
+          pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
           tab={pages.tab}
           onTab={pages.show}
         />
@@ -2498,6 +2914,7 @@ function App({ views }: { views: SessionViews }) {
             <SessionBoxes
               views={views}
               sessions={sessions}
+              plans={plans}
               shown={session}
               covered={covered}
               stage={stage}
@@ -2541,7 +2958,7 @@ function App({ views }: { views: SessionViews }) {
   return (
     <CodeLooks value={codeLook}>
       <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
-        {content}
+        <Linked value={links}>{content}</Linked>
       </FolderDrop>
     </CodeLooks>
   );
@@ -2549,15 +2966,43 @@ function App({ views }: { views: SessionViews }) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("MoonVane's page has no #root");
-const views = new SessionViews();
-bridge().sessions((list) => views.sync(list));
-createRoot(root).render(
-  <StrictMode>
-    {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
-    <ErrorBoundary view="MoonVane" line="Your sessions still run.">
-      <ReadImage value={bridge().pulls.image}>
-        <App views={views} />
-      </ReadImage>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const { posted, postedPutAway } = bridge().pulls;
+const draftsKept = () =>
+  void postedPutAway().catch((err: unknown) => bridge().viewFailed("your drafts after a post", errorText(err)));
+/** Draws the window. A function, since an `await` of the module itself has the build load most views up front. */
+async function draw(at: HTMLElement): Promise<void> {
+  // Before a review reads its drafts: one that shows what already went out would post it twice.
+  try {
+    const reviews = await posted();
+    putAway(reviews);
+    if (reviews.length > 0) draftsKept();
+  } catch (err) {
+    void bridge().viewFailed("your drafts after a post", errorText(err));
+  }
+  // A post's outcome drops its drafts at once, so any change to them comes after that.
+  onDrafts(draftsKept);
+  const views = new SessionViews();
+  bridge().sessions((list) => views.sync(list));
+  keepUnsent(views, {
+    read: (id) => bridge().unsentOf(id),
+    keep: (id, messages) => bridge().keepUnsent(id, messages),
+    onFailure: (what, err) => void bridge().viewFailed(what, errorText(err)),
+  });
+  const { saveTemplate, onDrawingEnded, settings } = bridge();
+  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings };
+  createRoot(at).render(
+    <StrictMode>
+      {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
+      <ErrorBoundary view="MoonVane" line="Your sessions still run.">
+        <ReadImage value={bridge().pulls.image}>
+          <SurfaceHostContext value={surfaceHost}>
+            <App views={views} />
+          </SurfaceHostContext>
+        </ReadImage>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}
+void draw(root);
+// The Tour marks what you have used, which the first paint needn't wait for.
+requestIdleCallback(() => void import("./tour/noticing.js"));

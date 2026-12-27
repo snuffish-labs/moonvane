@@ -2,7 +2,7 @@
 // lines. It reads the diff's own text, so it needs no language server and no checkout.
 
 import type { FileDiff } from "@moonvane/core";
-import { languageOf } from "../review/highlight-lang.js";
+import { languageOf } from "../code/highlight-lang.js";
 
 /**
  * A word after a keyword that declares something, in the languages pull requests here are written in. A variable counts

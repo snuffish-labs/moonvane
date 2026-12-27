@@ -7,18 +7,24 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
 import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { PhaseNext } from "../../src/main/plans/handoffs.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
+import { questionText } from "../../src/renderer/review/question.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
-import type { CloudHome, MoonVaneBridge, PastDecision } from "../../src/shared/ipc.js";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
+import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
+import { DEFAULT_SETTINGS, vimOf } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
-import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
+import { NEW_KEYS, pressKey } from "../helpers/press-key.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -81,6 +87,8 @@ type Changes = {
  */
 async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   const sessions = [...(data.sessions ?? [])];
+  // Each window is a new page, which starts without a bridge.
+  Reflect.deleteProperty(window, "moonvane");
   installBridge(withEntries({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions }));
   const bridge = window.moonvane;
   const heard: [string, Record<string, unknown>][] = [];
@@ -135,6 +143,20 @@ async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   return { heard, list, say };
 }
 
+it("drops the drafts that went out before the window closed, and tells main once they are kept without", async () => {
+  const pull = { organization: "contoso", repositoryId: "r1", id: 7 };
+  const comment = { path: "a.ts", line: 1, removed: false, text: "Why?" };
+  writeDrafts(draftsKey(pull), [
+    { ...comment, head: "c1" },
+    { ...comment, line: 2, head: "c1" },
+  ]);
+  const postedPutAway = vi.fn(async () => undefined);
+  const posted = async () => [{ pull, comments: [comment], settles: [], unsure: null }];
+  await open({}, { pulls: { posted, postedPutAway } });
+  await waitFor(() => expect(postedPutAway).toHaveBeenCalled());
+  expect(readDrafts(draftsKey(pull)).map((d) => d.line)).toEqual([2]);
+});
+
 const status = () => document.querySelector(".kd-window-status")?.textContent;
 const says = (text: string) => waitFor(() => expect(status()).toBe(text));
 const click = (name: string | RegExp, within_: HTMLElement = document.body) =>
@@ -155,6 +177,12 @@ const pressInMenu = async (key: string) => {
   await act(async () => void fireEvent.keyDown(menu, { key }));
 };
 const sidebar = () => screen.getByRole("navigation", { name: "Sessions" });
+/** Picks an item of More, the menu at the sidebar's foot. */
+async function pickMore(name: string) {
+  await click("More", sidebar());
+  const item = await screen.findByRole("menuitem", { name: new RegExp(`^${name}`) });
+  await act(async () => void fireEvent.click(item));
+}
 const row = (name: string) => within(sidebar()).getByRole("button", { name: new RegExp(`^${name}`) });
 /** The session the sidebar shows as the one in front. */
 const front = () => sidebar().querySelector('[aria-current="true"] .kd-session-name')?.textContent;
@@ -295,7 +323,7 @@ describe("starting a session", () => {
     const start = vi.fn(async () => "b");
     const folderAt = async () => ({
       ...{ branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
-      coordinator: "/home/me/shop-api",
+      coordinator: { folder: "/home/me/shop-api", running: 1, mode: null, model: null },
     });
     const w = await open({ sessions: [coordinator, lane] }, { start, folderAt });
     // Home starts in the folder of the session you came from: the coordinator's second.
@@ -654,7 +682,7 @@ describe("starting a session", () => {
       await act(async () => void fireEvent.keyDown(line("Phase 1"), { key: "Enter", ctrlKey: true }));
       const item = { organization, id, project, title: name };
       const file = "/work/shop/docs/plans/checkout.md";
-      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file));
+      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file, true));
     });
   });
 
@@ -674,7 +702,7 @@ describe("starting a session", () => {
     const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { run } });
     await runPhase("Session b", "A new session");
-    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null);
+    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null, true);
     await w.list([...two, info("c", { state: "stopped" })]);
     await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
   });
@@ -751,7 +779,7 @@ describe("what Azure DevOps refused of a pull request", () => {
     async (what, send) => {
       const { call, refuse } = onItsWay();
       const sends = { push: call, reply: call, askReReview: call };
-      const fixState = async () => ({ ahead: ["Pin the amount"], behind: 0 });
+      const fixState = async () => ({ head: "c1", ahead: ["Pin the amount"], behind: 0 });
       const { anew } = await openPull("yours", { ...sends, fixState, threads: async () => [question] });
       const view = await screen.findByRole("region", { name: "Your PR !7" });
       await within(view).findByText("Why retry?");
@@ -856,7 +884,7 @@ describe("going from one view to another", () => {
     expect((await search()).value).toBe("cart");
     await run("Rate limiter");
     expect((await search()).value).toBe("");
-    screen.getByRole("radio", { name: "Decisions", checked: true });
+    screen.getByRole("radio", { name: /^Decisions/, checked: true });
     expect(front()).toBeUndefined();
   });
 
@@ -896,6 +924,119 @@ describe("going from one view to another", () => {
     const view = await screen.findByRole("region", { name: "Your PR !7" });
     const current = await within(view).findByText("Cap it?");
     expect(current.closest("[aria-current]")?.getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("the Tour", () => {
+  const heading = () => screen.findByRole("heading", { level: 1 });
+  /** Asks for the Tour in each way the window has. */
+  const ways: [string, (menu: () => void) => Promise<unknown>][] = [
+    ["the sidebar", () => pickMore("Tour")],
+    ["the menu, which F1 is the key of", (menu) => act(async () => menu())],
+    [
+      "the command line",
+      async () => {
+        await press(":");
+        const line = await screen.findByRole("combobox", { name: "Command" });
+        fireEvent.change(line, { target: { value: "tour" } });
+        await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
+      },
+    ],
+    [
+      "⌘K",
+      async () => {
+        await press("k", { ctrlKey: true });
+        fireEvent.change(await screen.findByRole("combobox"), { target: { value: "open tour" } });
+        await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Open the Tour/ })));
+      },
+    ],
+  ];
+
+  it.each(ways)("opens from %s in place of the sidebar, and Esc goes back to the session", async (_, ask) => {
+    let menu: () => void = () => undefined;
+    const onOpenTour = (fn: () => void) => {
+      menu = fn;
+      return () => undefined;
+    };
+    const newWindow = vi.spyOn(window, "open");
+    await open({ sessions: two }, { onOpenTour });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await ask(() => menu());
+    expect((await heading()).textContent).toBe("New session");
+    await says("Esc goes back to Session b");
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session");
+    await press("Escape");
+    expect(front()).toBe("Session b");
+    expect(screen.queryByRole("navigation", { name: "Features" })).toBeNull();
+    expect(newWindow).not.toHaveBeenCalled();
+  });
+
+  it("keeps what you wrote on home, also when a feature's button opens it on Coordinate, and starts nothing", async () => {
+    const start = vi.fn(refused);
+    const { heard } = await open({ sessions: two }, { start });
+    await press("n", { ctrlKey: true });
+    const box = async () =>
+      within(await screen.findByRole("region", { name: "New session" })).getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(await box(), { target: { value: "Fix the totals" } });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    const said = heard.length;
+    await pickMore("Tour");
+    await heading();
+    await press("Escape");
+    expect((await box()).value).toBe("Fix the totals");
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    await pickMore("Tour");
+    await click(/^Coordinator/, await screen.findByRole("navigation", { name: "Features" }));
+    await click("Coordinate");
+    await press("g");
+    expect((await box()).value).toBe("Fix the totals");
+    expect(screen.queryByRole("button", { name: /Coordinate/ })).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    expect(heard).toHaveLength(said);
+
+    // The feature you looked at last.
+    await pickMore("Tour");
+    expect((await heading()).textContent).toBe("Coordinate");
+  });
+
+  it("opens on the feature picked in ⌘K, over what you searched for there", async () => {
+    await open({ sessions: two });
+    await pickMore("Tour");
+    await heading();
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a feature" }), { target: { value: "undo" } });
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "push in this order" } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push in this order/ })));
+    expect((await heading()).textContent).toBe("Push in this order");
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" }).value).toBe("");
+    await says("Esc goes back to Session a");
+  });
+
+  it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
+    const settings: SettingsSnapshot = {
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    };
+    const onChange = (fn: (now: SettingsSnapshot) => void) => {
+      fn(settings);
+      return () => undefined;
+    };
+    await open({ sessions: two }, { settings: { onChange } });
+    await press("y", { ctrlKey: true });
+    await pickMore("Settings");
+    await clickLate("Vim");
+    await press(":");
+    const line = await screen.findByRole("combobox", { name: "Command" });
+    fireEvent.change(line, { target: { value: "tour" } });
+    await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
+    await screen.findByRole("navigation", { name: "Features" });
+    await says("Esc goes back to Settings");
+    await press("Escape");
+    await screen.findByRole("heading", { level: 1, name: "Vim" });
+    await says("Esc goes back to History");
+    await press("Escape");
+    await screen.findByRole("searchbox", { name: /^Search titles/ });
   });
 });
 
@@ -943,7 +1084,17 @@ describe("a coordinator's tabs", () => {
   });
 
   it("keep what you typed in the message box, which Ctrl+L goes back to", async () => {
-    await onRules();
+    let bind: (key: string) => void = () => undefined;
+    const vim = vimOf(DEFAULT_SETTINGS);
+    await onRules(
+      {},
+      {
+        onVimKeys: (fn) => {
+          bind = (key) => fn({ ...vim, keys: { ...DEFAULT_KEYS, "session.message": key } });
+          return () => undefined;
+        },
+      },
+    );
     await press("Home");
     await act(async () => void fireEvent.click(tab("Conversation")));
     fireEvent.change(box() as HTMLElement, { target: { value: "And the footer" } });
@@ -952,6 +1103,15 @@ describe("a coordinator's tabs", () => {
     expect(shownTab()).toBe("Conversation");
     await waitFor(() => expect(document.activeElement).toBe(box()));
     expect(box()?.value).toBe("And the footer");
+    // On its changed key alone.
+    for (const key of NEW_KEYS) {
+      act(() => bind(key));
+      await act(async () => void fireEvent.click(tab("Rules")));
+      await act(async () => pressKey("Mod+L", document.body, { mac: false }));
+      expect(shownTab()).toBe("Rules");
+      await act(async () => pressKey(key, document.body, { mac: false }));
+      expect(shownTab()).toBe("Conversation");
+    }
   });
 
   it("land on the conversation again after another session, with the rule you were typing kept", async () => {
@@ -1389,7 +1549,7 @@ describe("a view that can't be drawn", () => {
     const { main, changes } = broken();
     const w = await open({ sessions: [] }, changes);
     await w.list(two);
-    await click(/^History/, sidebar());
+    await pickMore("History");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("History couldn't be shown");
     // The error waits behind What went wrong.
@@ -1404,7 +1564,7 @@ describe("a view that can't be drawn", () => {
     await waitFor(() => expect(front()).toBe("Session b"));
     expect(screen.queryByText("History couldn't be shown")).toBeNull();
 
-    await click(/^History/, sidebar());
+    await pickMore("History");
     main.fails = false;
     await click("Show it again");
     expect(await screen.findByRole("searchbox")).toBeTruthy();
@@ -1417,7 +1577,7 @@ describe("a view that can't be drawn", () => {
     main.told.mockRejectedValue(new Error("disk full"));
     const w = await open({ sessions: [] }, changes);
     await w.list(two);
-    await click(/^History/, sidebar());
+    await pickMore("History");
     await screen.findByRole("alert");
     await click(/What went wrong/);
     expect((await screen.findByText(/couldn't be written to MoonVane's log/)).textContent).toContain("disk full");
@@ -1510,7 +1670,7 @@ describe("a row's menu", () => {
     const runIn = vi.fn(async (id: string) => ({ id, message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { runIn } });
     await runPhase("Session b", "This session");
-    expect(runIn).toHaveBeenCalledWith("b", null);
+    expect(runIn).toHaveBeenCalledWith("b", null, true);
     await waitFor(() => expect(front()).toBe("Session b"));
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do phase 1" }]));
     expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();
@@ -1543,8 +1703,8 @@ describe("a row's menu", () => {
       fireEvent.change(box("Phase 1"), { target: { value: "Map the cart" } });
       await click(/^Start phase 1/, sheet);
       expect(save).toHaveBeenCalledWith("/work/b", expect.objectContaining({ goal: null }), null);
-      expect(runIn.mock.calls).toEqual(news ? [] : [["b", file]]);
-      expect(run.mock.calls).toEqual(news ? [["/work/b", undefined, undefined, undefined, file]] : []);
+      expect(runIn.mock.calls).toEqual(news ? [] : [["b", file, true]]);
+      expect(run.mock.calls).toEqual(news ? [["/work/b", undefined, undefined, undefined, file, true]] : []);
       await w.list(news ? [...two, info("c")] : two);
       await waitFor(() => expect(w.heard).toContainEqual([id, { type: "send", text: "Do phase 1" }]));
       expect(front()).toBe(`Session ${id}`);
@@ -1740,7 +1900,7 @@ describe("what a session's chat asks of the window", () => {
 
   it("stops the phase that a phase's end started on its own", async () => {
     let next: (step: PhaseNext) => void = () => undefined;
-    const stop = vi.fn(async () => undefined);
+    const stop = vi.fn(async () => ({ archived: true as const, files: [] as string[], reverted: false }));
     const handoff = { file: "/work/a/docs/handoffs/phase-1.md", phase: 1, tokens: 520, from: "p", at: 1 };
     const plan = { stop, onPhaseNext: (fn: typeof next) => ((next = fn), () => undefined) };
     await open({ sessions: [info("a"), info("b", { handoff })] }, { plan });
@@ -1749,6 +1909,36 @@ describe("what a session's chat asks of the window", () => {
     await clickLate("Stop");
     expect(stop).toHaveBeenCalledExactlyOnceWith("b");
     await says("Stopped the next phase. Its handoff stays in /work/a/docs/handoffs/phase-1.md.");
+  });
+
+  it("keeps the active session, composer focus, and typed text when another plan starts its next phase (PL14)", async () => {
+    let next: (step: PhaseNext) => void = () => undefined;
+    const handoff = { file: "/work/b/docs/handoffs/phase-1.md", phase: 1, tokens: 520, from: "p", at: 1 };
+    const plan = { onPhaseNext: (fn: typeof next) => ((next = fn), () => undefined) };
+    const w = await open({ sessions: [info("a"), info("b"), info("c", { handoff })] }, { plan });
+    expect(front()).toBe("Session a");
+    const box = (await screen.findByRole("textbox", { name: /^Message/ })) as HTMLTextAreaElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: "Also check query params" } });
+    expect(document.activeElement).toBe(box);
+
+    await act(async () =>
+      next({ from: "b", step: "started", id: "c", message: "Phase 2", plan: "Checkout rewrite", phase: 2 }),
+    );
+    expect(front()).toBe("Session a");
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("Also check query params");
+    await says("Checkout rewrite started phase 2 in the background.");
+    await waitFor(() => expect(w.heard).toContainEqual(["c", expect.objectContaining({ text: "Phase 2" })]));
+
+    // Staying on the Review tab of the plan's own session also keeps Review open instead of jumping away.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeTruthy();
+    await act(async () =>
+      next({ from: "a", step: "started", id: "c", message: "Phase 3", plan: "Checkout rewrite", phase: 3 }),
+    );
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeTruthy();
+    await says("Checkout rewrite started phase 3 in the background.");
   });
 
   it("opens a surface again in a new session in the same folder", async () => {
@@ -1788,6 +1978,35 @@ describe("what a session's chat asks of the window", () => {
     reviewed.mockRejectedValue(new Error("git failed"));
     await approve();
     await screen.findByText("Since my review didn't move: git failed");
+  });
+
+  it("goes back to the chat on ⌘L, with the caret in the message box", async () => {
+    await open({ sessions: two });
+    await press("R", { ctrlKey: true, shiftKey: true });
+    const shown = () => document.querySelector(".kd-window-review:not([hidden])") !== null;
+    expect(shown()).toBe(true);
+    await press("l", { ctrlKey: true });
+    expect(shown()).toBe(false);
+    expect(document.activeElement).toBe(await screen.findByRole("textbox", { name: /^Message/ }));
+  });
+
+  it("goes from a question about code in the chat to its lines in Review, with what Claude answered under them", async () => {
+    const code = ["const vat = round(sum(lines));"];
+    const about = { path: "src/vat.ts", line: 1, removed: false };
+    const text = (content: string) => [{ type: "text" as const, content }];
+    const messages = [
+      { id: "u", role: "user", parts: text(questionText("Why round here?", about, code, true)) },
+      { id: "a", role: "assistant", parts: text("So that the total is a whole number.") },
+    ];
+    const lines = code.map((l) => ({ kind: "add" as const, text: l, new: 1 }));
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines };
+    const vat = { path: about.path, status: "added" as const, binary: false, added: 1, removed: 0, blob: "1" };
+    const w = await open({ sessions: two, diffs: [{ ...vat, hunks: [hunk] }] });
+    await w.say("a", { ...hello, messages });
+    fireEvent.click(await screen.findByRole("button", { name: /^Open src\/vat\.ts line 1/ }));
+    const box = await screen.findByRole("region", { name: "Ask Claude about line 1" });
+    expect(box.closest(".kd-window-review:not([hidden])")).toBeTruthy();
+    expect(box.textContent).toContain("So that the total is a whole number.");
   });
 
   it("opens the handoff it started from, to read", async () => {
@@ -1958,6 +2177,31 @@ describe("panes side by side", () => {
     expect(covered()).toBe(false);
   });
 
+  it("asks in its chat before it archives one in the middle of a turn, with nothing over the question", async () => {
+    const archive = vi.fn(async () => null);
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const w = await open({ sessions: [info("a"), coordinator], plans: { a: plan } }, { archive });
+    for (const id of ["a", "b"]) {
+      await act(async () => void fireEvent.click(row(`Session ${id}`)));
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Maximize" })).toHaveLength(1));
+      await click("Maximize");
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
+      await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
+      await w.say(id, { type: "busy", busy: true });
+      // From another session's row menu too.
+      if (id === "a") await act(async () => void fireEvent.click(row("Session b")));
+      await pickFromRow(`Session ${id}`, "Archive");
+      const asks = await screen.findByRole("group", { name: "Archive while Claude works" });
+      expect(front()).toBe(`Session ${id}`);
+      expect(asks.closest("[hidden]")).toBeNull();
+      expect(archive).not.toHaveBeenCalled();
+      await click(/^Stop and archive/, asks);
+      expect(archive).toHaveBeenCalledExactlyOnceWith(id);
+      expect(asks.isConnected).toBe(false);
+      archive.mockClear();
+    }
+  });
+
   it("gives the chat back when the maximized plan can't be drawn", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let fails = false;
@@ -2021,7 +2265,7 @@ describe("panes side by side", () => {
             hintLetters: "home-row",
             listWrap: false,
             hlPanes: "after-space",
-            keys: { leader: "Space", hints: "f", command: ":" },
+            keys: DEFAULT_KEYS,
           });
           return () => undefined;
         },
@@ -2074,7 +2318,11 @@ describe("a cloud session", () => {
   };
   /** Main's cloud sessions, which the test changes as main would. */
   function cloud(saved: CloudRow[], held: CloudWork | Error | null = null) {
-    let push: (list: CloudRow[]) => void = () => undefined;
+    // The window has the rows, and each session's view what is for it.
+    const watching = new Set<(list: CloudRow[]) => void>();
+    const push = (list: CloudRow[]) => {
+      for (const fn of watching) fn(list);
+    };
     const show = vi.fn(async () => undefined);
     const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
     const start = vi.fn(async () => {
@@ -2082,9 +2330,9 @@ describe("a cloud session", () => {
       return csv.id;
     });
     const on = (fn: (list: CloudRow[]) => void) => {
-      push = fn;
+      watching.add(fn);
       fn(saved);
-      return () => undefined;
+      return () => void watching.delete(fn);
     };
     const check = vi.fn(async () => undefined);
     const work = vi.fn(async () => {
@@ -2093,7 +2341,7 @@ describe("a cloud session", () => {
     });
     const pull = vi.fn(async () => undefined);
     const diff = vi.fn(async () => []);
-    return { on, start, show, remove, check, work, pull, diff, push: (list: CloudRow[]) => push(list) };
+    return { on, start, show, remove, check, work, pull, diff, push };
   }
 
   it("says so in its own place when its view can't be drawn, and the next one shows", async () => {
@@ -2141,16 +2389,68 @@ describe("a cloud session", () => {
     // The view is loaded when a cloud row is first picked.
     await screen.findByRole("region", { name: "Runs on" });
     await click("Remove the row");
+    const asks = () => screen.queryByRole("group", { name: "Remove the row" });
+    expect(asks()?.textContent).toBe(
+      "Stop following this session? If you sent the task, it goes on at claude.ai. MoonVane can’t follow it again.Remove the row↵Keep itEsc",
+    );
+    await click("Keep itEsc");
+    expect(asks()).toBeNull();
+    expect(main.remove).not.toHaveBeenCalled();
+    await click("Remove the row");
+    await click("Remove the row↵");
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     expect(front()).toBe("Session a");
     expect(screen.queryByRole("region", { name: "Runs on" })).toBeNull();
-    // Its row offers nothing a session on this computer has.
+    // Its row offers claude.ai and Remove the row, and Bring home once it pushed.
     fireEvent.contextMenu(row("Upgrade the linter"), { button: 2, clientX: 30, clientY: 40 });
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Remove the row"]);
-    await act(async () => void fireEvent.click(items[0] as HTMLElement));
+    expect(items.map((i) => i.textContent)).toEqual(["Open on claude.ai", "Remove the rowCtrl⌫"]);
+    await act(async () => void fireEvent.click(items[1] as HTMLElement));
+    // It asks in the session's view, which that shows.
+    expect(front()).toBe("Upgrade the linter");
+    await clickLate("Remove the row↵");
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
+  });
+
+  it("asks on ⌘⌫ too, over its Review, unless its work is merged or closed (plan CF9)", async () => {
+    const at = Date.now() - 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at, ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const ended = { how: "closed" as const, at: at + 1000, into: "main" };
+    const over = { ...csv, id: "cloud-over", name: "Upgrade the linter", pushed, pull: { ...pull, ended } };
+    const main = cloud([{ ...csv, pushed, pull }, over]);
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    const asks = () => screen.queryByRole("group", { name: "Remove the row" })?.textContent;
+    for (const _ of ["once", "and once more"]) {
+      await clickLate(/^Review/);
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+      await press("Backspace", { ctrlKey: true });
+      expect(asks()).toBe(
+        "Stop following this session? It goes on at claude.ai, and its branch stays on GitHub. MoonVane can’t follow it again.Remove the row↵Keep itEsc",
+      );
+    }
+    expect(main.remove).not.toHaveBeenCalled();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    await press("Escape");
+    expect(asks()).toBeUndefined();
+    vi.mocked(Date.now).mockRestore();
+
+    // Going elsewhere is no answer, and it doesn't wait for you there.
+    await press("Backspace", { ctrlKey: true });
+    expect(asks()).toBeDefined();
+    await act(async () => void fireEvent.click(row("Upgrade the linter")));
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(asks()).toBeUndefined();
+    // Closed meanwhile, there is nothing left to follow.
+    await press("Backspace", { ctrlKey: true });
+    await act(async () => main.push([{ ...csv, pushed, pull: over.pull }, over]));
+    expect(asks()).toBeUndefined();
+
+    await act(async () => void fireEvent.click(row("Upgrade the linter")));
+    await press("Backspace", { ctrlKey: true });
+    expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-over");
   });
 
   it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
@@ -2192,6 +2492,10 @@ describe("a cloud session", () => {
         ...named("cloud-no-gh", "Rebuild the search index"),
         unread: { kind: "missing", why: "gh: command not found" },
       },
+      {
+        ...named("cloud-asked", "Asked before"),
+        ...{ pull: { ...pull, said: asks }, unread: { kind: "failed", why: "gh: API rate limit exceeded" } },
+      },
     ]);
     await open({ sessions: two }, { cloud: main });
     const asking = row("CSV export for reports");
@@ -2208,11 +2512,82 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
     expect(screen.getByText("gh: command not found")).toBeTruthy();
     expect(screen.getByText(/Install GitHub’s CLI and sign in with gh auth login\.$/)).toBeTruthy();
+    expect(screen.getByText(/^So this row stops at Pushed/)).toBeTruthy();
     await click("Check again");
     expect(main.check).toHaveBeenCalledOnce();
+    // One that asked before gh failed still says so.
+    await act(async () => void fireEvent.click(row("Asked before")));
+    expect(row("Asked before").textContent).toContain("Asks you");
+    expect(screen.queryByText(/stops at Pushed/)).toBeNull();
+    expect(screen.getByText("So this row shows what GitHub had when MoonVane last read it.")).toBeTruthy();
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(screen.getByText("Asks you")).toBeTruthy();
     expect(screen.getByText(/^its comment at \d/)).toBeTruthy();
+  });
+
+  it("says Merged and Closed once its pull request is, and stays Done after a push of yours (plan CF6, CF8)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const ahead = { commits: 4, added: 212, removed: 20 };
+    const pushed = { sha: "3f9c2a1", subject: "Move to flat config", at: minutes(40), ahead };
+    const done = { what: "done" as const, text: "ESLint 10 is in.", at: minutes(38) };
+    const asks = { what: "asks" as const, text: "Which rules?", at: minutes(38) };
+    const pull = { number: 479, url: "https://github.com/acme/shop-web/pull/479", draft: false, said: done };
+    const merged = { how: "merged" as const, at: new Date().setHours(9, 58), into: "release/2" };
+    const early = { ...pushed, at: merged.at - 60_000 };
+    const closed = { how: "closed" as const, at: minutes(10), into: "main" };
+    const mine = { ...pushed, at: minutes(5), ownAt: minutes(40) };
+    const named = (id: string, name: string, over: Partial<CloudRow>) => ({ ...csv, id, name, pushed, pull, ...over });
+    const main = cloud([
+      named("cloud-in", "Upgrade the linter", {
+        ...{ pushed: early, pull: { ...pull, said: { ...done, at: early.at }, ended: merged }, readAt: minutes(1) },
+      }),
+      // Closed while it was a draft and asked: it waits for nobody now.
+      named("cloud-out", "Round the total", { pull: { ...pull, draft: true, said: asks, ended: closed } }),
+      named("cloud-mine", "Translate the texts", { pushed: mine }),
+      // It went on after the merge.
+      named("cloud-on", "Sort the list", {
+        pushed: { ...pushed, at: minutes(2) },
+        pull: { ...pull, ended: { ...closed, at: minutes(30) } },
+      }),
+      // So did you: that commit is in no branch but its own.
+      named("cloud-more", "Sort the names", { pushed: mine, pull: { ...pull, ended: { ...closed, how: "merged" } } }),
+      // It asks after its pull request was closed.
+      named("cloud-again", "Start over", { pull: { ...pull, said: { ...asks, at: minutes(4) }, ended: closed } }),
+      // What it asked is answered by a push of yours.
+      named("cloud-told", "Rebuild the index", { pushed: mine, pull: { ...pull, said: asks } }),
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    const linter = row("Upgrade the linter");
+    expect(linter.textContent).toContain("Merged · PR 479+212 −20 pushed · 4 commits");
+    expect(linter.querySelector('[data-state="done"]')).not.toBeNull();
+    const total = row("Round the total");
+    expect(total.textContent).toContain("Closed · PR 479+212 −20 pushed · 4 commits");
+    expect(total.querySelector('[data-state="idle"]')).not.toBeNull();
+    expect(row("Translate the texts").textContent).toContain("Done · PR 479");
+    expect(row("Sort the list").textContent).toContain("Pushed · 4 commits · 2m");
+    expect(row("Rebuild the index").textContent).toContain("Pushed · 4 commits · 5m");
+    expect(row("Sort the names").textContent).toContain("Done · PR 479");
+    expect(row("Start over").textContent).toContain("Asks you · 4m");
+
+    await act(async () => void fireEvent.click(linter));
+    expect(await screen.findByRole("heading", { name: "ESLint 10 is in." })).toBeTruthy();
+    expect(screen.getByText("Merged")).toBeTruthy();
+    expect(screen.getByText(/^pull request 479, at 09:58( AM)?$/)).toBeTruthy();
+    expect(screen.queryByText(/whether it is working now/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Review compares claude/csv-export with main. The work is in release/2, so there is nothing left to bring home.",
+      ),
+    ).toBeTruthy();
+    // A closed one may still be worth going on with.
+    await act(async () => void fireEvent.click(total));
+    expect(await screen.findByText("Closed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bring home" })).toBeTruthy();
+    // The strip's only: there is nothing to answer.
+    expect(screen.getAllByRole("button", { name: "Open on claude.ai" })).toHaveLength(1);
+    await click("Remove the row");
+    expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-out");
   });
 
   it("follows a session on Azure DevOps by its commits, which say that it asks you or is done (plan CA2)", async () => {
@@ -2327,22 +2702,47 @@ describe("a cloud session", () => {
     expect(band.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("says in its session here what the cloud pushed since, while Claude isn't at work there (plan CF12)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const worktree = "/profile/worktrees/shop-web/claude-csv-export";
+    const pushed = { sha: "e27d810", subject: "Quote the header row", at: minutes(6), ahead: null };
+    const home = { cwd: worktree, at: minutes(30), left: "9a40c57" };
+    const since = { ...csv, pushed, home, readAt: minutes(1), lacks: ["Quote the header row"] };
+    const main = cloud([since]);
+    const w = await open(
+      { sessions: [...two, info("c", { cwd: worktree, title: "The export here" })] },
+      { cloud: main },
+    );
+    const title = "The cloud session pushed 1 commit after you brought it home";
+    expect(row("CSV export for reports").textContent).toContain("Brought home · 1 pushed since");
+    await act(async () => void fireEvent.click(row("The export here")));
+    expect(await screen.findByRole("region", { name: title })).toBeTruthy();
+    await w.say("c", { type: "busy", busy: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: title })).toBeNull());
+    await w.say("c", { type: "busy", busy: false });
+    await screen.findByRole("region", { name: title });
+    await click("Show the cloud session");
+    expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Brought home");
+    // Got there: nothing more to say.
+    await act(async () => main.push([{ ...since, home: { ...home, left: "e27d810" }, lacks: [] }]));
+    expect(row("CSV export for reports").textContent).not.toContain("pushed since");
+    await act(async () => void fireEvent.click(row("The export here")));
+    expect(screen.queryByRole("region", { name: title })).toBeNull();
+  });
+
   it("is brought home to a session on this computer, which its view then shows the way to (plan CL9)", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
     const said = { what: "done" as const, text: "The list exports as CSV.", at: minutes(3) };
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
     const done = { ...csv, pushed, pull, readAt: minutes(1) };
-    const main = cloud([done, { ...done, id: "cloud-on", name: "Still at it", pull: { ...pull, said: null } }]);
+    const main = cloud([done]);
     const worktree = "/profile/worktrees/shop-web/claude-csv-export";
-    let arrive: (home: CloudHome) => void = () => undefined;
-    const home = vi.fn(() => new Promise<CloudHome>((resolve) => void (arrive = resolve)));
+    let arrive: (session: string) => void = () => undefined;
+    const home = vi.fn(
+      () => new Promise<{ session: string }>((resolve) => void (arrive = (session) => resolve({ session }))),
+    );
     const w = await open({ sessions: two }, { cloud: { ...main, home } });
-    // Only work that is done comes home.
-    await act(async () => void fireEvent.click(row("Still at it")));
-    await screen.findByRole("region", { name: "Runs on" });
-    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
-
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     const caption = "Review compares claude/csv-export with main. ";
     expect(
@@ -2353,17 +2753,11 @@ describe("a cloud session", () => {
     await click("Bring home");
     // On its way: not asked for twice.
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bringing home…" }).disabled).toBe(true);
-    expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv", null);
     await w.list([...two, info("c", { cwd: worktree, title: "CSV export for reports" })]);
-    await act(async () => arrive({ session: "c", brief: "This worktree is on the branch claude/csv-export." }));
-    // The session there is in front, and was told what the cloud session did.
+    await act(async () => arrive("c"));
+    // The session there is in front. Main tells it what the cloud session did.
     expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Idle");
-    await waitFor(() =>
-      expect(w.heard).toContainEqual([
-        "c",
-        { type: "send", text: "This worktree is on the branch claude/csv-export." },
-      ]),
-    );
 
     // Main says where it was brought home to: the row says when, and the view shows the way there.
     const at = new Date().setHours(9, 40);
@@ -2389,13 +2783,13 @@ describe("a cloud session", () => {
     expect(cloudRow.textContent).toMatch(/Pushed · [12]m/);
     expect(await screen.findByRole("button", { name: "Show the local session" })).toBeTruthy();
 
-    // Its session archived, it can come home again; a second press of a slow one opens the same session untold.
+    // Its session archived, it can come home again.
     await w.list(two);
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     await click("Bring home");
-    await act(async () => arrive({ session: "b", brief: null }));
+    await act(async () => arrive("b"));
     expect(front()).toBe("Session b");
-    expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1);
+    expect(w.heard.filter(([, m]) => m.type === "send")).toEqual([]);
   });
 
   it("says why a cloud session couldn't be brought home, and can be asked again", async () => {
@@ -2419,6 +2813,131 @@ describe("a cloud session", () => {
     );
     expect(front()).toBe("CSV export for reports");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bring home" }).disabled).toBe(false);
+
+    // Asked again, the old failure is no news.
+    home.mockImplementationOnce(() => new Promise(() => undefined));
+    await click("Bring home");
+    expect(document.body.textContent).not.toContain("Couldn't bring the cloud session home");
+  });
+
+  it("asks before it brings home what isn't simply done, once (plan CF5, CF7)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const said = (what: "asks" | "done") => ({ ...pull, said: { what, text: "Archived ones too?", at: minutes(3) } });
+    const works = { ...csv, pushed, pull, readAt: minutes(1) };
+    const asking = { ...works, id: "cloud-asks", name: "Asks", pull: said("asks") };
+    const main = cloud([works, asking, { ...csv, id: "cloud-new", name: "Just opened" }]);
+    type Got = { session: string } | { asks: HomeAsk };
+    const home = vi.fn(async (): Promise<Got> => ({ asks: { said: null, apart: null } }));
+    await open({ sessions: two }, { cloud: { ...main, home } });
+    // Before its first push there is nothing to bring home, in the view or in its row's menu.
+    await act(async () => void fireEvent.click(row("Just opened")));
+    await screen.findByRole("heading", { name: "Nothing on GitHub yet." });
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(await screen.findByText(/Bring home makes a worktree on that branch/)).toBeTruthy();
+    await click("Bring home");
+    const asks = () => screen.queryByRole("group", { name: "Bring home" });
+    expect(asks()?.textContent).toBe(
+      "Claude may still be at work in the cloud. Two sessions on one branch get in each other’s way, so stop it on claude.ai first.Bring home anyway↵Open on claude.aiONot nowEsc",
+    );
+    expect(document.activeElement).toBe(asks());
+    // The question stands where the words on Bring home did.
+    expect(screen.queryByText(/Bring home makes a worktree on that branch/)).toBeNull();
+    await click("Open on claude.aiO");
+    expect(main.show).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    await click("Not nowEsc");
+    expect(asks()).toBeNull();
+    // Once Claude says it is done meanwhile, there is nothing left to ask.
+    await click("Bring home");
+    expect(asks()).not.toBeNull();
+    await act(async () => main.push([{ ...works, pull: said("done") }, asking]));
+    expect(asks()).toBeNull();
+    await act(async () => main.push([works, asking]));
+    home.mockResolvedValueOnce({ session: "b" });
+    await click("Bring home anyway↵");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "go");
+    expect(front()).toBe("Session b");
+
+    // From the row's menu too, over its Review.
+    await act(async () => void fireEvent.click(row("Asks")));
+    await clickLate(/^Review/);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+    home.mockResolvedValueOnce({ asks: { said: "asks", apart: null } });
+    fireEvent.contextMenu(row("Asks"));
+    await act(async () => void fireEvent.click(screen.getByRole("menuitem", { name: "Bring home" })));
+    expect(asks()?.textContent).toBe(
+      "Answer it on this computer? The session here gets the question, and it leaves Needs you. The one in the cloud goes on waiting.Bring home↵Open on claude.aiONot nowEsc",
+    );
+    // You can look at its Review first, whatever the window hears meanwhile.
+    await clickLate(/^Review/);
+    await act(async () => main.push([works, { ...asking, readAt: Date.now() }]));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+    await click(/^Back to the session/);
+    expect(asks()).not.toBeNull();
+    // Merged meanwhile, there is nothing left to bring home.
+    const ended = { how: "merged" as const, at: minutes(1), into: "main" };
+    await act(async () => main.push([works, { ...asking, pull: { ...asking.pull, ended } }]));
+    expect(asks()).toBeNull();
+    // Brought home, the question is the session's there: the row waits no more.
+    const homeAt = { cwd: "/profile/worktrees/shop-web/claude-csv-export", at: minutes(1) };
+    await act(async () => main.push([{ ...asking, home: { ...homeAt, took: asking.pull.said.at } }]));
+    expect(row("Asks").textContent).toMatch(/Pushed · 12mBrought home/);
+  });
+
+  it("asks what to do when your side and GitHub's both moved on (plan CF5)", async () => {
+    const at = Date.now() - 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at, ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.", at };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const done = { ...csv, pushed, pull, home: { cwd: "/profile/worktrees/shop-web/claude-csv-export", at } };
+    type Got = { session: string } | { asks: HomeAsk };
+    const home = vi.fn(async (): Promise<Got> => ({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } }));
+    const main = cloud([done]);
+    const settings: SettingsSnapshot = {
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    };
+    const onChange = (fn: (now: SettingsSnapshot) => void) => {
+      fn(settings);
+      return () => undefined;
+    };
+    await open({ sessions: two }, { cloud: { ...main, home }, settings: { onChange } });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    await clickLate("Bring home");
+    const asks = () => screen.queryByRole("group", { name: "Bring home" })?.textContent;
+    expect(asks()).toBe(
+      "Your worktree and GitHub have both moved on. The worktree has 1 commit that GitHub lacks, and GitHub has 2 that it lacks. Both are kept.Bring home and merge↵Bring home as it isINot nowEsc",
+    );
+    await click("Bring home and merge↵");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "merge");
+    // By its keys once you can have read it, and not while Settings covers it.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    await pickMore("Settings");
+    await screen.findByRole("button", { name: "Vim" });
+    await press("i");
+    expect(home).toHaveBeenCalledTimes(2);
+    await press("Escape");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Vim" })).toBeNull());
+    await press("i");
+    expect(home).toHaveBeenLastCalledWith("cloud-csv", "as-is");
+    vi.mocked(Date.now).mockRestore();
+
+    // Not brought home before, it is your own branch of that name. It says too what else there is to know.
+    await act(async () => main.push([{ ...done, home: null, pull: { ...pull, said: null } }]));
+    home.mockResolvedValue({ asks: { said: null, apart: { mine: 2, theirs: 1 } } });
+    await click("Bring home");
+    expect(asks()).toContain(
+      "Your branch and GitHub have both moved on. The branch has 2 commits that GitHub lacks, and GitHub has 1 that it lacks. Both are kept. Claude may still be at work in the cloud, so stop it on claude.ai first.",
+    );
+    await act(async () => main.push([{ ...done, pull: { ...pull, said: { ...said, what: "asks", at: Date.now() } } }]));
+    home.mockResolvedValue({ asks: { said: "asks", apart: { mine: 0, theirs: 1 } } });
+    await click("Bring home");
+    expect(asks()).toContain(
+      "The worktree has changes you haven’t committed, in files that GitHub has changed in 1 newer commit. Both are kept. The session here gets Claude’s question, and it leaves Needs you.",
+    );
   });
 
   it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {
@@ -2454,7 +2973,9 @@ describe("a cloud session", () => {
 
   it("says why when what the branch holds can't be listed", async () => {
     const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
-    const main = cloud([{ ...csv, pushed }], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
+    // Read since launch: before that, the clone may still get what it lacks.
+    const read = { ...csv, pushed, readAt: Date.now() };
+    const main = cloud([read], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
     await open({ sessions: two }, { cloud: main });
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(await screen.findByRole("heading", { name: "MoonVane can’t list what the branch holds." })).toBeTruthy();
@@ -2509,4 +3030,54 @@ describe("a cloud session", () => {
     await waitFor(() => expect(front()).toBe("CSV export for reports"));
     expect(await screen.findByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
   });
+});
+
+it("reads work items and discussions again as soon as the network comes back", async () => {
+  const workRead = vi.fn(async () => undefined);
+  const discussionsRead = vi.fn(async () => undefined);
+  const offline = {
+    state: "synced" as const,
+    at: "2026-01-20T09:12:00Z",
+    items: [],
+    failures: [],
+    error: "MoonVane can't reach Azure DevOps",
+    signInRefused: false,
+    offline: true,
+    next: null,
+  };
+  await open(
+    { sessions: two, work: offline, discussions: offline },
+    { work: { readNow: workRead }, discussions: { readNow: discussionsRead } },
+  );
+  window.dispatchEvent(new Event("online"));
+  await waitFor(() => expect(workRead).toHaveBeenCalledOnce());
+  await waitFor(() => expect(discussionsRead).toHaveBeenCalledOnce());
+});
+
+it("opens Settings at Accounts when pressing Open Settings in signed-out DevOps", async () => {
+  await open({ sessions: two, work: { state: "signed-out" } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  const btn = await screen.findByRole("button", { name: /^Open Settings/ });
+  await act(async () => void fireEvent.click(btn));
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
+  );
+});
+
+it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a page already open", async () => {
+  await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
+  // Go to DevOps and open the work item's page.
+  await press("d", { ctrlKey: true, shiftKey: true });
+  const itemRow = await screen.findByText(TASK.title);
+  await act(async () => void fireEvent.click(itemRow));
+  await screen.findByRole("region", { name: `#${TASK.id}` });
+
+  // Move focus outside DevOps (to the sidebar), then press ⇧⌘D and Esc: Esc must close the page.
+  const devopsEntry = screen.getByRole("button", { name: /^DevOps/ });
+  act(() => devopsEntry.focus());
+  expect(document.activeElement).toBe(devopsEntry);
+  await press("d", { ctrlKey: true, shiftKey: true });
+  expect(document.activeElement).not.toBe(devopsEntry);
+  await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: `#${TASK.id}` })).toBeNull());
 });

@@ -4,6 +4,8 @@ export function coverage(thresholds: { lines: number; statements: number; functi
     provider: "v8" as const,
     // The .cts preloads are left out: V8's remapper can't parse them, and tests/preload/preload.test.ts checks them.
     include: ["src/**/*.{ts,tsx}"],
+    // The example's made-up data and its page, which only run in a browser: the visual and smoke tests play them.
+    exclude: ["src/renderer/example/**"],
     reporter: ["text-summary"],
     thresholds,
   };

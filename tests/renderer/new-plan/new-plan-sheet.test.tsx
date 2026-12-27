@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PhaseEnding } from "../../../src/main/plans/saved-plans.js";
 import { NewPlanSheet } from "../../../src/renderer/new-plan/NewPlanSheet.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -73,7 +75,7 @@ describe("NewPlanSheet", () => {
       { name: "Map the cart", steps: ["List"] },
     ];
     expect(vi.mocked(props.save).mock.calls).toEqual([[{ name: "Checkout rewrite", goal: null, phases }, null]]);
-    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }, "new"]]);
+    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }, "new", true]]);
     expect(screen.queryByRole("radiogroup", { name: "Run in" })).toBeNull();
     expect(props.onClose).toHaveBeenCalledOnce();
   });
@@ -90,7 +92,7 @@ describe("NewPlanSheet", () => {
     type("Plan name", "Checkout rewrite");
     type("Phase 1", "Map the cart");
     await act(async () => button(/^Start phase 1/).click());
-    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "this");
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "this", true);
   });
 
   it("starts a new session when the one it was opened from can't run the phase", async () => {
@@ -99,8 +101,9 @@ describe("NewPlanSheet", () => {
     expect(screen.getByRole("combobox", { name: "Model" })).toBeTruthy();
     type("Plan name", "Checkout rewrite");
     type("Phase 1", "Map the cart");
+    fireEvent.click(screen.getByRole("radio", { name: /^Leave uncommitted/ }));
     await act(async () => button(/^Start phase 1/).click());
-    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "new");
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "new", false);
   });
 
   it("takes an empty step out with ⌫, but not while the key is held down", async () => {
@@ -135,6 +138,18 @@ describe("NewPlanSheet", () => {
     expect(props.onSaved).toHaveBeenCalledWith("Saved the plan to docs/plans/checkout-rewrite.md");
     expect(props.start).not.toHaveBeenCalled();
     expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("saves on its changed key alone, which the button shows", async () => {
+    bindKeys({ "plan.save": "Mod+Shift+U" });
+    const props = await sheet();
+    type("Plan name", "Checkout rewrite");
+    type("Phase 1", "Map the cart");
+    expect(button(/^Save only/).textContent).toBe("Save only⇧⌘U");
+    await act(async () => pressKey("Mod+S", line("Phase 1")));
+    expect(props.onSaved).not.toHaveBeenCalled();
+    await act(async () => pressKey("Mod+Shift+U", line("Phase 1")));
+    expect(props.onSaved).toHaveBeenCalledOnce();
   });
 
   it("stays open when phase 1 doesn't start, and saves over the same file the next time", async () => {
@@ -489,5 +504,20 @@ describe("NewPlanSheet changing Claude's plan", () => {
     await answer(after);
     expect(lines()).toEqual(plan);
     expect(line("Phase 1").readOnly).toBe(false);
+  });
+
+  it("shows Claude's scope note when a drafted goal is too big for one plan (PL15)", async () => {
+    const note = "This goal spans separate apps and a certification; split it into smaller plans.";
+    await goalStep({
+      goal: "Build a web app, an iPhone app, and get SOC 2 certification",
+      draftFrom: vi.fn(async () => ({
+        name: "First slice",
+        goal: "Build a web app, an iPhone app, and get SOC 2 certification",
+        note,
+        phases: [{ name: "Scope", steps: ["Define phase 1"] }],
+      })),
+    });
+    fireEvent.click(button(/^Draft the phases/));
+    expect(await screen.findByText(note)).toBeTruthy();
   });
 });

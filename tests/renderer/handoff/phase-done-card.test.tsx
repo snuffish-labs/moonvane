@@ -80,6 +80,41 @@ describe("the Phase done card", () => {
     expect(lines().slice(2)).toEqual(["✗Not passed: 1 path uncommitted", "✓Passed: PR 48 open"]);
   });
 
+  it("hides the uncommitted-paths warning when the plan chose Leave uncommitted (PL9)", () => {
+    const { rerender } = render(
+      <PhaseDoneCard
+        done={{ ...done, uncommitted: 4, pull: { number: 48, url: "https://example/pr/48" }, commitEachPhase: false }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(lines()).toEqual([
+      "✓Passed: plan.md ticks phase 2",
+      "✓Passed: Tests passed 1m ago · 212",
+      "✓Passed: PR 48 open",
+    ]);
+    rerender(
+      <PhaseDoneCard
+        done={{ ...done, uncommitted: 4, pull: "none", commitEachPhase: false }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(lines()).toEqual([
+      "✓Passed: plan.md ticks phase 2",
+      "✓Passed: Tests passed 1m ago · 212",
+      "✗Not passed: No pull request open",
+    ]);
+  });
+
   it("says the plan is done after its last phase, and leads to the review instead of a handoff", () => {
     const [onWrite, onReview, onKeep] = [vi.fn(), vi.fn(), vi.fn()];
     render(
@@ -140,5 +175,41 @@ describe("the Phase done card", () => {
     const write = screen.getByRole("button", { name: /^Write the handoff/ });
     expect(write.textContent).toBe("Write the handoffCtrl↵");
     expect(document.body.textContent).not.toContain("⌘");
+  });
+
+  it("ignores wrong or shifted modifiers on Enter", () => {
+    const onWrite = vi.fn();
+    render(
+      <PhaseDoneCard
+        done={done}
+        now={NOW}
+        mac={true}
+        onWrite={onWrite}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    const keep = screen.getByRole("button", { name: "Keep going here" });
+    fireEvent.keyDown(keep, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(keep, { key: "Enter", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(keep, { key: "Enter", metaKey: true, altKey: true });
+    expect(onWrite).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when a phase was added after the plan finished and hasn't started yet (PL15)", () => {
+    render(
+      <PhaseDoneCard
+        done={{ ...done, nextPhase: { number: 5, name: "Analytics", remaining: 1 } }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Phase 5 · Analytics/)).toBeTruthy();
+    expect(screen.getByText(/Write the handoff/i, { selector: "p" })).toBeTruthy();
   });
 });

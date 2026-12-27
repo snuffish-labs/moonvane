@@ -464,6 +464,68 @@ describe("making worktrees", () => {
     expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
   });
 
+  /** Starts `list` as a MoonVane does that is killed before the start is over: what it noted down is still there. */
+  const killedIn = async (list: ReturnType<typeof wanted>[]) => {
+    const notes = new Map<string, string>();
+    const made = await worktrees.make(list, () => {
+      const folder = join(root, readdirSync(root)[0] ?? "");
+      for (const name of readdirSync(folder).filter((one) => one.endsWith(".starting.json")))
+        notes.set(join(folder, name), readFileSync(join(folder, name), "utf8"));
+    });
+    expect([...notes.keys()].filter((note) => existsSync(note))).toEqual([]);
+    for (const [note, text] of notes) writeFileSync(note, text);
+    return made.map((one) => one.folder);
+  };
+
+  it("takes back at the next launch what a start had made as MoonVane was killed, so it can be tried again", async () => {
+    const [, half = "", gone = ""] = await killedIn(three());
+    rmSync(join(half, "README.md"));
+    rmSync(gone, { recursive: true });
+    // As git leaves one when it is killed while it writes it.
+    git(web, "worktree", "lock", gone);
+    const next = new Worktrees(root);
+    void next.clearUnfinished();
+    expect(await next.make(three(), () => undefined)).toHaveLength(3);
+    expect(left().worktrees).toBe(3);
+  });
+
+  it("leaves a branch of such a start that has commits since, and what somebody put in its worktree", async () => {
+    const [one = "", two = ""] = await killedIn([wanted("One", "lanes/1"), wanted("Two", "lanes/2")]);
+    git(one, "commit", "-q", "--allow-empty", "-m", "Mine");
+    writeFileSync(join(two, "mine.txt"), "mine\n");
+    const next = new Worktrees(root);
+    await next.clearUnfinished();
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 1 });
+    const aside = readdirSync(dirname(two)).find((name) => name.startsWith(".lanes-2.left-")) ?? "";
+    expect(readFileSync(join(dirname(two), aside, "mine.txt"), "utf8")).toBe("mine\n");
+    // Once is enough: the next launch has nothing to take back.
+    await next.clearUnfinished();
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 1 });
+  });
+
+  it("leaves such a branch that you checked out yourself meanwhile", async () => {
+    const [one = ""] = await killedIn([wanted("One", "lanes/1")]);
+    git(web, "worktree", "remove", one);
+    git(web, "switch", "-q", "lanes/1");
+    await new Worktrees(root).clearUnfinished();
+    expect(git(web, "rev-parse", "HEAD")).toBeTruthy();
+    expect(left().branches).toEqual(["lanes/1"]);
+  });
+
+  it("clears the others when one can't be, and tries that again at a later launch", async () => {
+    await killedIn([wanted("One", "lanes/1"), wanted("Two", "lanes/2")]);
+    const lock = join(web, ".git", "refs", "heads", "lanes", "1.lock");
+    writeFileSync(lock, "");
+    await expect(new Worktrees(root).clearUnfinished()).rejects.toThrow("1.lock");
+    expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 0 });
+    rmSync(lock);
+    renameSync(web, `${web}-unplugged`);
+    await new Worktrees(root).clearUnfinished();
+    renameSync(`${web}-unplugged`, web);
+    await new Worktrees(root).clearUnfinished();
+    expect(left()).toEqual(NOTHING);
+  });
+
   it("leaves nothing however early in a start MoonVane quits", async () => {
     for (let ms = 0; ms < 40; ms += 2) {
       const quits = new Worktrees(root);
@@ -632,6 +694,13 @@ describe("a worktree on a branch that came from GitHub", () => {
     expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
     expect(existsSync(join(tree, "export.csv"))).toBe(true);
     expect(existsSync(join(tree, "export.test.csv"))).toBe(true);
+    // Asked last, right before its files change.
+    push("more.csv");
+    const still = () => {
+      throw new Error("Claude is at work");
+    };
+    await expect(worktrees.makeOn(web, BRANCH, { still })).rejects.toThrow("Claude is at work");
+    expect(existsSync(join(tree, "more.csv"))).toBe(false);
 
     // Its branch deleted since: both are made anew from GitHub's.
     await worktrees.remove(tree, () => []);
@@ -659,6 +728,10 @@ describe("a worktree on a branch that came from GitHub", () => {
     const mine = git(tree, "rev-parse", "HEAD");
     push("more.csv");
     await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow("each have commits the other lacks");
+    expect(git(tree, "rev-parse", "HEAD")).toBe(mine);
+    // Asked for as it is, it opens on yours.
+    expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 1, theirs: 1 });
+    expect(await worktrees.makeOn(web, BRANCH, { asItIs: true })).toBe(tree);
     expect(git(tree, "rev-parse", "HEAD")).toBe(mine);
   });
 
@@ -712,6 +785,48 @@ describe("a worktree on a branch that came from GitHub", () => {
     );
     expect(git(web, "rev-parse", BRANCH)).toBe(mine);
     expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
+    expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 1, theirs: 1 });
+    expect(git(await worktrees.makeOn(web, BRANCH, { asItIs: true }), "rev-parse", "HEAD")).toBe(mine);
+  });
+
+  it("tells that what you didn't commit in it is in the way of what GitHub has since", async () => {
+    const { cloud, push } = pushed();
+    expect(await worktrees.apart(web, BRANCH)).toBeNull();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    push("export.test.csv");
+    // Only behind: it moves forward, whatever else you changed in it.
+    writeFileSync(join(tree, "README.md"), "mine\n");
+    expect(await worktrees.apart(web, BRANCH)).toBeNull();
+    // A file you changed, one you made, and one where GitHub has a folder now.
+    for (const file of ["export.csv", "more.csv", "data"]) {
+      writeFileSync(join(tree, file), "mine\n");
+      if (file === "data") mkdirSync(join(cloud, file));
+      writeFileSync(join(cloud, file === "data" ? "data/x.csv" : file), "theirs\n");
+      push("other.csv");
+      expect(await worktrees.apart(web, BRANCH)).toEqual({ mine: 0, theirs: expect.any(Number) });
+      expect(await worktrees.makeOn(web, BRANCH, { asItIs: true })).toBe(tree);
+      expect(readFileSync(join(tree, file), "utf8")).toBe("mine\n");
+      rmSync(join(tree, file));
+      git(tree, "checkout", "-q", "export.csv");
+      expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    }
+  });
+
+  it("is made from the newest commit it had once its branch is gone from GitHub and from the clone", async () => {
+    pushed();
+    const sha = git(web, "rev-parse", `origin/${BRANCH}`);
+    git(web, "push", "-q", "origin", "--delete", BRANCH);
+    git(web, "fetch", "-q", "--prune", "origin");
+    // Your own branch of that name went its own way: it asks as it does while GitHub has the branch, and leaves no trace.
+    const mine = git(web, "commit-tree", "-p", "main", "-m", "Mine", "main^{tree}");
+    git(web, "branch", BRANCH, mine);
+    expect(await worktrees.apart(web, BRANCH, sha)).toEqual({ mine: 1, theirs: 1 });
+    await expect(worktrees.makeOn(web, BRANCH, { sha })).rejects.toThrow("each have commits the other lacks");
+    expect(git(web, "branch", "-r", "--list", `origin/${BRANCH}`)).toBe("");
+    git(web, "branch", "-D", BRANCH);
+    const tree = await worktrees.makeOn(web, BRANCH, { sha });
+    expect(git(tree, "rev-parse", "HEAD")).toBe(sha);
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
   });
 
   it("says why when the folder doesn't have the branch yet, or has it checked out itself", async () => {
@@ -720,7 +835,9 @@ describe("a worktree on a branch that came from GitHub", () => {
       `${web} doesn't have origin's claude/error-texts yet.`,
     );
     git(web, "checkout", "-q", "--track", `origin/${BRANCH}`);
-    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(/^git worktree failed in /);
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
+      `${BRANCH} is checked out in ${web}. Switch to another branch there, then bring it home.`,
+    );
     expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
   });
 });

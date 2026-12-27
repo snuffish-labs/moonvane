@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
-import { DRAWING_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
+import { DRAWING_CSP, EXAMPLE_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
 import type { TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import {
   appMenuTemplate,
@@ -14,6 +14,7 @@ import {
   type MenuItemSpec,
   panelAnchor,
   serveDrawingRequest,
+  serveExampleRequest,
   servePageRequest,
   type TrayHandle,
   type TrayIconSpec,
@@ -25,6 +26,8 @@ import {
   type WindowInputEvent,
   type WindowRect,
 } from "../../../src/main/windows/main-windows.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { KEYS_ARGUMENT, type KeyMap } from "../../../src/shared/key-map.js";
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -70,6 +73,8 @@ interface FakeWindow extends WindowHandle {
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
   emitInput(input: WindowInputEvent): { defaultPrevented: boolean };
+  /** Whether the menu's keys go to the page. */
+  menuIgnored: boolean;
   emitWillNavigate(url: string): { defaultPrevented: boolean };
   emitWillFrameNavigate(event: Omit<FrameNavigateEvent, "preventDefault">): { defaultPrevented: boolean };
   failNextLoad(err: Error): void;
@@ -108,6 +113,9 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     mainFrame,
     session: { addWordToSpellCheckerDictionary: actions.addWord },
     isLoadingMainFrame: () => win.loading,
+    setIgnoreMenuShortcuts: (ignore) => {
+      win.menuIgnored = ignore;
+    },
     once(event, listener) {
       const list = wcOnce.get(event) ?? [];
       list.push(listener);
@@ -142,6 +150,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     loadedUrls,
     bounds: { x: 0, y: 0, width: options.width, height: options.height },
     loading: false,
+    menuIgnored: false,
     destroyed: false,
     minimized: false,
     maximized: false,
@@ -349,6 +358,7 @@ function createHarness(
     workArea?: WindowRect;
     failWindowLoad?: Error;
     openExternalError?: Error;
+    keys?: KeyMap;
   } = {},
 ) {
   const root = tempDir("kladler-main-windows-");
@@ -357,6 +367,7 @@ function createHarness(
   const log = openLog(logsDir, "main", 100_000);
 
   let quitting = overrides.quitting ?? false;
+  let mayQuit = true;
   let statusRing = overrides.statusRing ?? false;
   let systemJump = overrides.systemJump ?? true;
   const createdWindows: FakeWindow[] = [];
@@ -370,7 +381,7 @@ function createHarness(
   const onError = vi.fn();
   const onWindowLost = vi.fn();
   const focusApp = vi.fn();
-  const quitFromTray = vi.fn();
+  const quit = vi.fn();
   const setInDock = vi.fn();
   const openExternal = vi.fn(async () => {
     if (overrides.openExternalError) throw overrides.openExternalError;
@@ -393,10 +404,11 @@ function createHarness(
       main: join(root, "dist", "preload", "preload.cjs"),
       panel: join(root, "dist", "preload", "preload-panel.cjs"),
     },
-    jumpKey: "Alt+CommandOrControl+J",
+    keys: () => overrides.keys ?? DEFAULT_KEYS,
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
-    quitFromTray,
+    mayQuit: () => mayQuit,
+    quit,
     setInDock,
     statusRingEnabled: () => statusRing,
     systemJumpEnabled: () => systemJump,
@@ -414,6 +426,7 @@ function createHarness(
       appProtocolHandler = handler;
     },
     registerDrawingProtocol: vi.fn(),
+    registerExampleProtocol: vi.fn(),
     codeDrawings: () => false,
     watchDrawings: vi.fn(),
     createBrowserWindow(options) {
@@ -449,6 +462,7 @@ function createHarness(
         registeredShortcuts.set(acc, cb);
         return true;
       },
+      unregister: (acc) => void registeredShortcuts.delete(acc),
     },
     alerts: {
       onMainWindowFocused,
@@ -459,7 +473,7 @@ function createHarness(
   });
 
   return {
-    quitFromTray,
+    quit,
     setInDock,
     root,
     log,
@@ -468,6 +482,9 @@ function createHarness(
     createdTrays,
     poppedContextMenus,
     registeredShortcuts,
+    setMayQuit: (v: boolean) => {
+      mayQuit = v;
+    },
     setQuitting: (v: boolean) => {
       quitting = v;
     },
@@ -563,9 +580,9 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     expect(await page.text()).toBe("<p>50 % & more</p>");
     expect(page.headers.get("Content-Security-Policy")).toBe(DRAWING_CSP);
     expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=()");
+    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=(), vertical-scroll=()");
     const off = await at("?page=secret", false);
-    expect(await off.text()).toMatch(/Drawings with code are off/);
+    expect(off.status).toBe(403);
 
     const font = await at("font/figtree-400-Ab_1.woff2");
     expect(await font.text()).toBe("font");
@@ -573,6 +590,32 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     for (const path of ["", "font/app.js", "font/none.woff2", "font/..%2fapp.js", "assets/app.js", "x?page=y"]) {
       expect((await at(path)).status, path).toBe(404);
     }
+  });
+
+  it("serves the Tour's example its page and the build's assets, under its own policy, and no other page", async () => {
+    const webDist = tempDir("kladler-example-");
+    const log = openLog(join(webDist, "logs"), "main", 100_000);
+    mkdirSync(join(webDist, "assets"));
+    for (const file of ["index.html", "example.html", "assets/a-1.js"]) writeFileSync(join(webDist, file), file);
+    const at = (url: string) => serveExampleRequest(webDist, url, log);
+
+    const page = await at("example://x-1/");
+    expect(await page.text()).toBe("example.html");
+    expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("Content-Security-Policy")).toBe(EXAMPLE_CSP);
+    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=()");
+    expect(await (await at("example://x-1/assets/a-1.js")).text()).toBe("assets/a-1.js");
+    for (const path of [
+      "index.html",
+      "panel.html",
+      "phone.html",
+      "example.html",
+      "assets/",
+      "assets/%2e%2e/index.html",
+    ])
+      expect((await at(`example://x-1/${path}`)).status, path).toBe(404);
+    expect((await at(PAGE_URL)).status).toBe(404);
+    expect((await servePageRequest(webDist, `${PAGE_ORIGIN}/example.html`, log)).status).toBe(404);
   });
 
   it("returns 500 with a logged error id when a mapped built page file cannot be read", async () => {
@@ -605,7 +648,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
         sandbox: true,
         nodeIntegration: false,
         backgroundThrottling: false,
-        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation,ExperimentalPolicies",
       },
     });
     expect(w.loadedUrls).toEqual([PAGE_URL]);
@@ -646,6 +689,16 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(h.windows.panelWindow).toBeNull();
   });
 
+  it("gives a new window the keys as they are bound now, so its first paint shows them", () => {
+    const h = createHarness({ keys: { ...DEFAULT_KEYS, "window.palette": "%" } });
+    const given = h.windows.createWindow(PAGE_URL).options.webPreferences.additionalArguments?.[0] ?? "";
+    expect(given.startsWith(KEYS_ARGUMENT)).toBe(true);
+    expect(JSON.parse(decodeURIComponent(given.slice(KEYS_ARGUMENT.length)))).toEqual({
+      ...DEFAULT_KEYS,
+      "window.palette": "%",
+    });
+  });
+
   it("uses a frameless window with a hidden menu bar on Linux, closes normally, and runs window controls", () => {
     const h = createHarness({ platform: "linux" });
     // Safe no-op before a main window exists.
@@ -656,6 +709,10 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(w.options.autoHideMenuBar).toBe(true);
     expect(w.options.titleBarStyle).toBeUndefined();
     expect(w.options.trafficLightPosition).toBeUndefined();
+    // Closing quits here, so it asks first in the window while a session is busy.
+    h.setMayQuit(false);
+    expect(w.emitClose().defaultPrevented).toBe(true);
+    h.setMayQuit(true);
     expect(w.emitClose().defaultPrevented).toBe(false);
 
     h.windows.controlMainWindow("minimize");
@@ -700,10 +757,11 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       appName: "MoonVane",
       iconsDir: join(closing.root, "icons"),
       preloads: { main: "p1", panel: "p2" },
-      jumpKey: "Alt+CommandOrControl+J",
+      keys: () => DEFAULT_KEYS,
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
-      quitFromTray: vi.fn(),
+      mayQuit: () => true,
+      quit: vi.fn(),
       setInDock: vi.fn(),
       statusRingEnabled: () => false,
       systemJumpEnabled: () => false,
@@ -719,6 +777,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       zoom: vi.fn(),
       registerAppProtocol: vi.fn(),
       registerDrawingProtocol: vi.fn(),
+      registerExampleProtocol: vi.fn(),
       codeDrawings: () => false,
       watchDrawings: vi.fn(),
       createBrowserWindow: () => slowWin,
@@ -728,7 +787,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
         getCursorScreenPoint: () => ({ x: 0, y: 0 }),
         getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 800 } }),
       },
-      globalShortcut: { isRegistered: () => false, register: () => true },
+      globalShortcut: { isRegistered: () => false, register: () => true, unregister: () => undefined },
       alerts: { onMainWindowFocused: vi.fn(), answerFromOutside: vi.fn(), refreshTray: vi.fn() },
     });
     custom.createWindow(PAGE_URL);
@@ -822,17 +881,13 @@ describe("openLinksOnPress and context menus", () => {
     expect(h.openExternal).toHaveBeenCalledTimes(3);
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
-    // A drawing with code opens nothing, press or not
-    const drawing = { url: "drawing://d1/?page=x", parent: w.mainFrame };
-    w.emitMouse({ type: "mouseDown" });
-    expect(
-      w.emitWillFrameNavigate({
-        url: "https://example.com/?secret",
-        isMainFrame: false,
-        frame: drawing,
-        initiator: drawing,
-      }).defaultPrevented,
-    ).toBe(true);
+    // A drawing with code and the Tour's example open nothing, press or not
+    for (const url of ["drawing://d1/?page=x", "example://x-1/"]) {
+      const sealed = { url, parent: w.mainFrame };
+      w.emitMouse({ type: "mouseDown" });
+      const nav = { url: "https://example.com/?secret", isMainFrame: false, frame: sealed, initiator: sealed };
+      expect(w.emitWillFrameNavigate(nav).defaultPrevented).toBe(true);
+    }
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
     // will-frame-navigate ignores main frame and allows direct child loopback frame initiated by MoonVane
@@ -968,7 +1023,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const quit = h.createdTrays[0]?.poppedMenus[0]?.template.at(-1);
     expect(quit).toMatchObject({ label: "Quit MoonVane" });
     if (quit && "click" in quit) quit.click?.();
-    expect(h.quitFromTray).toHaveBeenCalledTimes(1);
+    expect(h.quit).toHaveBeenCalledTimes(1);
 
     h.setStatusRing(false);
     h.windows.applyStatusRing();
@@ -1127,17 +1182,26 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const h = createHarness({ systemJump: true });
     h.windows.createWindow(PAGE_URL);
     h.windows.applyJump();
-    expect(h.registeredShortcuts.has("Alt+CommandOrControl+J")).toBe(true);
+    expect(h.registeredShortcuts.has("CommandOrControl+Alt+J")).toBe(true);
     // Calling holdJump again returns true without re-registering
-    expect(h.windows.holdJump()).toBe(true);
-    h.registeredShortcuts.get("Alt+CommandOrControl+J")?.();
+    expect(h.windows.holdJump("Mod+Alt+J")).toBe(true);
+    h.registeredShortcuts.get("CommandOrControl+Alt+J")?.();
     expect(h.windows.mainWindow?.sent).toEqual([{ channel: "needs-you:jump", args: [null] }]);
 
     const taken = createHarness({ systemJump: true });
     taken.setRegisterShortcutReturns(false);
-    expect(taken.windows.holdJump()).toBe(false);
+    expect(taken.windows.holdJump("Mod+Alt+J")).toBe(false);
     taken.windows.applyJump();
     expect(taken.registeredShortcuts.size).toBe(0);
+  });
+
+  it("holds the key that is bound for every app, and lets go of one", () => {
+    const h = createHarness({ systemJump: true, keys: { ...DEFAULT_KEYS, "window.nextCardAnywhere": "Ctrl+Alt+F5" } });
+    h.windows.applyJump();
+    expect([...h.registeredShortcuts.keys()]).toEqual(["Control+Alt+F5"]);
+    expect(h.windows.releaseJump("Ctrl+Alt+F5")).toBe(true);
+    expect(h.registeredShortcuts.size).toBe(0);
+    expect(h.windows.releaseJump("Ctrl+Alt+F5")).toBe(false);
   });
 });
 
@@ -1152,6 +1216,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
 
     expect(from({ url: PAGE_URL })).toBe(false);
     expect(from({ url: "drawing://one/" })).toBe(false);
+    expect(from({ url: "example://x-1/" })).toBe(false);
     expect(from(null)).toBe(false);
     expect(from(w.mainFrame, {})).toBe(false);
     expect(from(panel.mainFrame, panel.webContents)).toBe(false);
@@ -1185,6 +1250,18 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(w.sent).toEqual([]);
     w.finishLoad();
     expect(w.sent).toEqual([{ channel: "settings:open", args: [] }]);
+  });
+
+  it("opens the Tour with F1 or Help › Tour, also with the window closed", () => {
+    const h = createHarness({ platform: "darwin" });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.setMenu();
+    const help = (h.getAppMenu()?.template ?? []).find((m) => "role" in m && m.role === "help");
+    w.visible = false;
+    expect(clickMenuLabel(submenuOf(help), "Tour")).toMatchObject({ accelerator: "F1" });
+    expect(w.visible).toBe(true);
+    expect(w.sent).toEqual([{ channel: "tour:open", args: [] }]);
+    expect(h.createdWindows).toHaveLength(1);
   });
 
   const submenuOf = (item: MenuItemSpec | undefined): MenuItemSpec[] =>
@@ -1258,6 +1335,19 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(press("linux", { type: "keyUp", key: "+", control: true })).toEqual([]);
   });
 
+  it("leaves the menu's keys and the zoom's to the page while Settings waits for a new one", () => {
+    const h = createHarness({ platform: "darwin" });
+    h.windows.keysToPage(true);
+    h.windows.createWindow(PAGE_URL);
+    const [w] = h.createdWindows;
+    h.windows.keysToPage(true);
+    expect(w?.menuIgnored).toBe(true);
+    expect(w?.emitInput({ type: "keyDown", key: "+", meta: true })).toEqual({ defaultPrevented: false });
+    h.windows.keysToPage(false);
+    expect(w?.menuIgnored).toBe(false);
+    expect(w?.emitInput({ type: "keyDown", key: "+", meta: true })).toEqual({ defaultPrevented: true });
+  });
+
   it("keeps macOS's traffic lights in the middle of the title bar as it zooms", () => {
     const mac = createHarness({ platform: "darwin" });
     mac.windows.placeTrafficLights(0.75);
@@ -1274,15 +1364,28 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(linux.createdWindows[0]?.buttonPositions).toEqual([]);
   });
 
+  it("shows the keys as they are bound in its menu, but for one that types or that not every layout has", () => {
+    const keys = { ...DEFAULT_KEYS, "window.settings": "Mod+Shift+U", "window.tour": "%", "window.feedback": "Mod+Ö" };
+    const h = createHarness({ platform: "darwin", keys });
+    h.windows.setMenu();
+    const items = (h.getAppMenu()?.template ?? []).flatMap(submenuOf);
+    const itemOf = (label: string) => items.find((i) => "label" in i && i.label === label);
+    expect(itemOf("Settings…")).toMatchObject({ accelerator: "CommandOrControl+Shift+U" });
+    expect(itemOf("Tour")).not.toHaveProperty("accelerator");
+    expect(itemOf("Send feedback…")).not.toHaveProperty("accelerator");
+  });
+
   it("builds the Linux File menu with Settings… and Quit instead of a macOS app menu", () => {
     const linuxTemplate = appMenuTemplate({
       platform: "linux",
       appName: "MoonVane",
       openSettings: vi.fn(),
+      openTour: vi.fn(),
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
       zoom: vi.fn(),
+      keys: DEFAULT_KEYS,
     });
     expect(linuxTemplate[0]).toMatchObject({ label: "File" });
     const labels = submenuOf(linuxTemplate[0]).map((i) => ("label" in i ? i.label : "role" in i ? i.role : i.type));

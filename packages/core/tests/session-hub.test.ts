@@ -52,7 +52,12 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
   it("tells main what each report adds to the dollars and tokens, also once they count from zero again", () => {
     const host = makeHostPort();
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     const report = (costUsd: number, input: number) =>
       hub.setUsage({ fields: { costUsd, tokens: { input, output: 100, cacheRead: 10, cacheWrite: 1 } } });
     report(0.25, 1000);
@@ -68,7 +73,12 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
   it("tells main each new reading of the plan's windows once, also before anything was spent", () => {
     const host = makeHostPort();
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
     const five = { window: "five_hour", utilization: 80, resetsAt: 1, status: "allowed_warning" as const };
     hub.setUsage({ fields: { turns: 1 } });
@@ -89,7 +99,12 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       onHostMsg: (msg) => host.port.postMessage(msg),
     });
 
-    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(hub, host.port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
 
     // Open a blocking surface on the hub's broker (resolves once replied).
@@ -355,10 +370,10 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([{ startedAt: 4 * MIN, endedAt: 6 * MIN, end: "stopped", answered: true }]);
   });
 
-  it("starts a turn sent during another when that one ends", () => {
+  it("starts a surface's turn sent during another when that one ends", () => {
     const { hub, tab, turns, at } = clocked();
     hub.handle(tab, { type: "send", text: "one" });
-    hub.handle(tab, { type: "send", text: "two" });
+    hub.submit("two");
     expect(turns()).toEqual([{ startedAt: 0 }, undefined]);
     at(4, run("RUN_FINISHED"));
     expect(turns()).toEqual([{ startedAt: 0, endedAt: 4 * MIN, end: "done" }, { startedAt: 4 * MIN }]);
@@ -463,7 +478,12 @@ describe("a session as a phone follows it", () => {
     const { agent, calls } = fakeAgent();
     all.hub.attachAgent(agent);
     const host = makeHostPort();
-    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(all.hub, host.port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     const main = (data: object) => host.emitter.emit("message", { data });
     /** What main hears once the changes have gathered. */
     const latest = () => {
@@ -487,6 +507,13 @@ describe("a session as a phone follows it", () => {
     expect(posted).toContainEqual({ type: "sent", text: "Then this" });
     expect(posted).toContainEqual({ type: "wrote", id: "w1" });
     expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }] }]);
+  });
+
+  it("tells the question about lines of code that you asked, without the code", () => {
+    const { hub, tab, main, latest } = following();
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "About `a.ts`, line 2, which reads:\n\n```\nlet a = 1;\n```\n\nWhy one?" });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Why one?" }] }]);
   });
 
   it("tells the last turn's words in their order, gathered, and only while main follows", () => {
@@ -556,7 +583,12 @@ describe("what MoonVane says to a session", () => {
     const posted: HostMsg[] = [];
     const host = makeHostPort();
     const all = setup({ onHostMsg: (m) => void posted.push(m), ...opts });
-    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    connectHostPort(all.hub, host.port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     posted.length = 0;
     const say = (text: string, by: object = BRIEF) => host.emitter.emit("message", { data: { type: "say", text, by } });
     /** The user messages as a tab that connects now gets them. */
@@ -624,6 +656,40 @@ describe("what MoonVane says to a session", () => {
     }
     expect(calls.sent).toEqual(["First this", `${LINE}And this.`]);
     expect(chat()).toHaveLength(2);
+  });
+
+  it("stops the turn that runs for it, and says it as soon as that has ended", () => {
+    const { hub, host, posted } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const post = (data: object) => host.emitter.emit("message", { data });
+    post({ type: "say", text: "Do this.", by: BRIEF, id: "a" });
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    post({ type: "unsay", id: "a", instead, stop: true });
+    expect(calls.interrupts).toBe(1);
+    // Main hears that the turn was stopped, before it hears that it ended.
+    expect(posted.at(-1)).toEqual({ type: "interrupted" });
+    expect(calls.sent).toHaveLength(1);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent.at(-1)).toContain("It no longer stands.");
+    // One that never got to Claude ends no turn.
+    post({ type: "say", text: "And this.", by: BRIEF, id: "c" });
+    post({ type: "unsay", id: "c", instead, stop: true });
+    expect(calls.interrupts).toBe(1);
+  });
+
+  it("stops the turn also beside a command of the user's own", async () => {
+    const { hub, tab, host } = saying({ context: { cwd: process.cwd(), sessionId: null, forkOf: null } });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    hub.handle(tab, { type: "send", text: "Do this.", now: true });
+    const instead = { type: "say", text: "It no longer stands.", by: TAKEN_BACK, id: "b" };
+    host.emitter.emit("message", { data: { type: "unsay", id: "a", instead, stop: true } });
+    expect(calls.interrupts).toBe(1);
+    hub.handle(tab, { type: "interrupt" });
+    expect(calls.interrupts).toBe(1);
   });
 
   it("says that a message no longer stands once Claude has it, after the turn that runs, and with which ids", () => {
@@ -696,7 +762,7 @@ describe("what MoonVane says to a session", () => {
     hub.handle(tab, { type: "send", text: "Go on" });
     say("You were stopped.");
     hub.attachAgent(agent);
-    expect(calls.sent).toEqual([`${LINE}You were stopped.`, "Go on"]);
+    expect(calls).toMatchObject({ sent: [`${LINE}You were stopped.`], steered: ["Go on"] });
   });
 
   it("runs the command you sent while its turn ran after that turn, before it says more", () => {
@@ -877,7 +943,8 @@ describe("SessionHub control messages", () => {
     hub.attachAgent(fakeAgent().agent);
     const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
     const both = () => {
-      for (const text of ["one", "two"]) hub.handle(tab, { type: "send", text });
+      hub.handle(tab, { type: "send", text: "one" });
+      hub.submit("two");
       return posted.splice(0);
     };
     expect(both()).toEqual(["work"]);
@@ -973,6 +1040,22 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
+  it("keeps a turn's calls in it when a message is sent before the window hears that it runs", () => {
+    for (const early of [false, true]) {
+      const { hub, tab, sent } = setup({});
+      const { agent, calls } = fakeAgent();
+      if (!early) hub.attachAgent(agent);
+      hub.handle(tab, { type: "send", text: "Run the tests" });
+      hub.handle(tab, { type: "send", text: "Only the fast ones" });
+      if (early) hub.attachAgent(agent);
+      expect(calls).toMatchObject({ sent: ["Run the tests"], steered: ["Only the fast ones"] });
+      const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+      const second = (snap as unknown as { chunk: { messages: UIMessage[] } }).chunk.messages.at(-1);
+      // A turn of its own would be over, with the running command under it as stopped.
+      expect(second?.metadata).toEqual({ [STEERED_FLAG]: true });
+    }
+  });
+
   it("tells main each time Claude gets work, and not of a command the user runs", async () => {
     const posted: string[] = [];
     const { hub, tab } = setup({
@@ -988,8 +1071,8 @@ describe("SessionHub control messages", () => {
     expect(works()).toBe(1);
     hub.handle(tab, { type: "send", text: "also this", now: true });
     expect(works()).toBe(2);
-    // A queued message is work once its turn starts.
-    hub.handle(tab, { type: "send", text: "next" });
+    // What a surface sends meanwhile is work once its turn starts.
+    hub.submit("next");
     expect(works()).toBe(2);
     hub.onAgentChunk({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk);
     expect(works()).toBe(3);
@@ -1338,6 +1421,31 @@ describe("SessionHub control messages", () => {
     });
   });
 
+  it("shows a resumed session's own model, unless that is the default or one picked at the start", async () => {
+    const row = (value: string, resolvedModel: string) => ({ ...MODELS[0], value, resolvedModel }) as ModelOption;
+    const shown = async (ranOn: string | null, models: ModelOption[], picked: string | null = null) => {
+      const { hub } = setup({ settings: { model: picked } });
+      hub.goesOnWith(ranOn);
+      const { agent } = fakeAgent();
+      if (agent.control) agent.control.models = async () => models;
+      hub.attachAgent(agent);
+      await flush();
+      return hub.sessionSettings().model;
+    };
+    const models = [
+      row("default", "claude-opus-5-6[1m]"),
+      row("sonnet[1m]", "claude-sonnet-5-6[1m]"),
+      row("sonnet", "claude-sonnet-5-6"),
+      row("haiku", "claude-haiku-5-5-20260301"),
+    ];
+    expect(await shown("claude-sonnet-5-6", models)).toBe("sonnet");
+    expect(await shown("claude-haiku-5-5", models)).toBe("haiku");
+    expect(await shown("claude-opus-5-6", models)).toBeNull();
+    expect(await shown("claude-older", models)).toBeNull();
+    expect(await shown(null, models)).toBeNull();
+    expect(await shown("claude-sonnet-5-6", models, "haiku")).toBe("haiku");
+  });
+
   it("drops a setting of the wrong type, and sends a refused one back as an error", async () => {
     const { hub, tab, sent } = setup();
     const { agent, calls } = fakeAgent();
@@ -1498,5 +1606,27 @@ describe("SessionHub agent events", () => {
     expect(runs[0]?.signal.aborted).toBe(true);
     expect(calls.appended).toEqual([]);
     expect(sent).toEqual([]);
+  });
+
+  it("reports total queued user messages across connected tabs and clears a disconnected tab's count", () => {
+    const hostMsgs: HostMsg[] = [];
+    const hub = new SessionHub({ context: CONTEXT, onHostMsg: (m) => hostMsgs.push(m) });
+    const tab1 = { send: () => undefined };
+    const tab2 = { send: () => undefined };
+    hub.connect(tab1);
+    hub.connect(tab2);
+
+    hub.handle(tab1, { type: "queued", count: 1 });
+    hub.handle(tab1, { type: "queued", count: 1 });
+    hub.handle(tab2, { type: "queued", count: 2 });
+    hub.disconnect(tab2);
+    hub.handle(tab1, { type: "queued", count: 0 });
+
+    expect(hostMsgs.filter((m) => m.type === "queued")).toEqual([
+      { type: "queued", count: 1 },
+      { type: "queued", count: 3 },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 0 },
+    ]);
   });
 });

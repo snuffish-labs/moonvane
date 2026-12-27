@@ -29,6 +29,8 @@ export type LandingRow = {
   tip: string | null;
   /** That isn't the branch MoonVane made the worktree for, which is the only one it pushes. */
   strayed?: true;
+  /** The sessions whose commits its branch holds too, wherever they stand; absent for none. */
+  holds?: string[];
   /** Null when git couldn't say (`Landing.problem`). */
   why: Why | null;
   /** `origin` has `tip` on the branch, as last fetched or pushed; `at` when MoonVane pushed it, else null. */
@@ -63,12 +65,14 @@ export type Landing = {
 
 /** What stands on the page as you press Push in this order: main pushes nothing when any of it is no longer so. */
 export type Shown = Pick<Landing, "folder" | "onto" | "to" | "pulls"> & {
+  /** The sessions this push leaves out: their work isn't committed, or their branch holds commits of one whose isn't. */
+  leaves: string[];
   /** `opens`: a pull request is opened for it. */
   rows: (Pick<LandingRow, "session" | "branch" | "tip"> & { opens: boolean })[];
 };
 
-export const shownIn = ({ folder, onto, to, pulls, rows }: Landing): Shown => ({
-  ...{ folder, onto, to, pulls },
+export const shownIn = ({ folder, onto, to, pulls, rows }: Landing, leaves: readonly string[] = []): Shown => ({
+  ...{ folder, onto, to, pulls, leaves: [...leaves] },
   rows: rows.map((row) => ({
     ...{ session: row.session, branch: row.branch, tip: row.tip },
     opens: leftOf(row, { pulls }).open,

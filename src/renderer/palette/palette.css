@@ -104,6 +104,10 @@
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
+/* Semantic tones and --fg-2 fall short of AA on --surface-high in Latte. */
+.kd-palette-item[aria-selected="true"] :is(.kd-palette-tag, .kd-palette-detail, .kd-goto-tag, .kd-goto-detail) {
+  color: var(--fg);
+}
 .kd-palette-text {
   display: flex;
   flex: 1;

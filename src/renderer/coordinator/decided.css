@@ -34,6 +34,9 @@
   background: var(--waiting-surface);
   scroll-margin: var(--space-4);
 }
+.kd-decided-notice:focus {
+  outline: none;
+}
 .kd-decided-notice > p {
   margin: 0;
   overflow-wrap: anywhere;

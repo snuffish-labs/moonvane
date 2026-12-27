@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,12 @@ import {
   handoffChecks,
   handoffReplyOf,
   midPhase,
+  modifiedSinceBaseline,
+  revertSinceBaseline,
   saveHandoff,
+  snapshotWorkingTree,
+  startFromHandoff,
+  userEditsOf,
 } from "../../../src/main/plans/handoffs.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -97,29 +102,53 @@ describe("handoffChecks", () => {
 describe("saveHandoff", () => {
   const checks = { branch: "main", commit: "a41c9e2", uncommitted: 0, tokens: 1000, tests: null, pull: null };
 
-  it("saves each handoff after the last in the repository's docs/handoffs, and reads it back", async () => {
+  it("saves standalone handoffs as handoff-N.md with no phase numbers and reads them back (PL13)", async () => {
     const cwd = repo();
-    const first = await saveHandoff(cwd, "Checkout rewrite", outline, checks);
+    const first = await saveHandoff(cwd, "Fix login redirect", outline, checks);
     expect(first).toEqual({
-      title: "Checkout rewrite",
-      from: 1,
-      to: 2,
+      title: "Fix login redirect",
+      from: null,
+      to: null,
       outline,
       checks,
-      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "1-to-2.md"),
+      file: join(cwd, "docs", "handoffs", "fix-login-redirect", "handoff-1.md"),
     });
-    const second = await saveHandoff(join(cwd, "docs"), "Checkout rewrite", outline, checks);
-    expect(second.file).toBe(join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"));
+    const second = await saveHandoff(join(cwd, "docs"), "Fix login redirect", outline, checks);
+    expect(second.file).toBe(join(cwd, "docs", "handoffs", "fix-login-redirect", "handoff-2.md"));
   });
 
   it("keeps git from seeing the handoffs with one line in .git/info/exclude, added once", async () => {
     const cwd = repo();
-    await saveHandoff(cwd, "Checkout rewrite", outline, checks);
+    await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 1, to: 2 });
     await saveHandoff(cwd, "Fix sheet height", outline, checks);
     const exclude = readFileSync(join(cwd, ".git", "info", "exclude"), "utf8");
     expect(exclude.split("\n").filter((l) => l === "/docs/handoffs/")).toHaveLength(1);
     expect(git(cwd, "status", "--porcelain")).toBe("");
     expect(existsSync(join(cwd, ".gitignore"))).toBe(false);
+  });
+
+  it("writes the requested phase numbers even when earlier handoffs are missing, and disambiguates repeats", async () => {
+    const cwd = repo();
+    const first = await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 2, to: 3 });
+    expect(first).toMatchObject({
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"),
+    });
+    const second = await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 2, to: 3 });
+    expect(second).toMatchObject({
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3-2.md"),
+    });
+    const standalone = await saveHandoff(cwd, "Checkout rewrite", outline, checks);
+    expect(standalone).toMatchObject({
+      from: null,
+      to: null,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "handoff-1.md"),
+    });
   });
 
   it("refuses a folder outside git, where there is nowhere to keep it", async () => {
@@ -131,7 +160,7 @@ describe("saveHandoff", () => {
 describe("editHandoff", () => {
   it("saves the edited outline over the file and keeps its title, phases and MoonVane's checks", async () => {
     const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000, tests: null, pull: null };
-    const saved = await saveHandoff(repo(), "Checkout rewrite", outline, checks);
+    const saved = await saveHandoff(repo(), "Checkout rewrite", outline, checks, { from: 1, to: 2 });
     const edited = { ...outline, next: ["Cart summary", "Payment step"], questions: ["Apple Pay in phase 3?"] };
     const back = await editHandoff(saved.file, edited);
     expect(back).toEqual({ ...saved, outline: edited });
@@ -176,5 +205,165 @@ describe("a mid-phase handoff", () => {
     expect(midPhase(outline, ["Cart summary"]).goal).toBe(outline.goal);
     expect(midPhase(outline, null)).toBe(outline);
     expect(midPhase(outline, [])).toBe(outline);
+  });
+});
+
+describe("userEditsOf and startFromHandoff", () => {
+  const checks = { branch: "main", commit: "a41c9e2", uncommitted: 0, tokens: 1000, tests: null, pull: null };
+  const fakeSessions = { start: async () => "2" };
+
+  it("returns null when unchanged (ignoring extra whitespace) and captures added, removed, or reordered entries", () => {
+    expect(userEditsOf(outline, { ...outline, goal: `  Rewrite   checkout.  ` })).toBeNull();
+    expect(
+      userEditsOf(outline, {
+        ...outline,
+        next: [...outline.next, "Name the new function `lowerCase`, not `lower`: I changed my mind"],
+        done: "The payment service and webhook.",
+      }),
+    ).toEqual({
+      added: [
+        { section: "Done in this phase", text: "The payment service and webhook." },
+        { section: "Next steps", text: "Name the new function `lowerCase`, not `lower`: I changed my mind" },
+      ],
+      removed: [],
+    });
+    // Removing a bullet reports what was removed.
+    expect(userEditsOf(outline, { ...outline, next: [] })).toEqual({
+      added: [],
+      removed: [{ section: "Next steps", text: "Checkout UI" }],
+    });
+    // Reordering next steps still counts as a user edit.
+    expect(userEditsOf({ ...outline, next: ["A", "B"] }, { ...outline, next: ["B", "A"] })).toEqual({
+      added: [],
+      removed: [],
+    });
+  });
+
+  it("tells the new session when the user edited the handoff, what they added or removed, and that their words win over the plan", async () => {
+    const cwd = repo();
+    const saved = await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 1, to: 2 });
+    const unchanged = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(unchanged.message).toContain("the handoff the last phase wrote");
+    expect(unchanged.message).toContain("first. Then read the files it names:");
+    expect(unchanged.message).not.toContain("edited");
+
+    const note = "Name the new function `lowerCase`, not `lower`: I changed my mind";
+    await editHandoff(saved.file, { ...saved.outline, next: [...saved.outline.next, note] });
+    const edited = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(edited.message).toContain("user edited");
+    expect(edited.message).toContain(`- Next steps: ${note}`);
+    expect(edited.message).toContain("override both");
+
+    // Removal-only edit omits "The user added or changed:" and names what was removed.
+    await editHandoff(saved.file, { ...saved.outline, next: [] });
+    const removedOnly = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(removedOnly.message).toContain("user edited");
+    expect(removedOnly.message).not.toContain("The user added or changed:");
+    expect(removedOnly.message).toContain("The user removed:");
+    expect(removedOnly.message).toContain("- Next steps: Checkout UI");
+  });
+
+  it("uses earlier-session wording and phase: null when starting from a standalone handoff (PL13)", async () => {
+    const cwd = repo();
+    const saved = await saveHandoff(cwd, "Fix login redirect", outline, checks);
+    const links: unknown[] = [];
+    const sessions = {
+      start: async (_c: string, _m: unknown, _r: null, _t: null, _mo: string | null, link: unknown) => {
+        links.push(link);
+        return "2";
+      },
+    };
+    const unchanged = await startFromHandoff(
+      sessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(links[0]).toMatchObject({ file: saved.file, phase: null });
+    expect(unchanged.message).toContain("Go on from the handoff the earlier session wrote:");
+    expect(unchanged.message).not.toContain("last phase");
+    expect(unchanged.message).toMatch(/constraints|limits|wait instructions|before changing files/i);
+
+    await editHandoff(saved.file, { ...saved.outline, goal: "Strip trailing slash before comparing URIs." });
+    const edited = await startFromHandoff(
+      sessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(edited.message).toContain("differ from the rest of the handoff");
+    expect(edited.message).toContain("- Goal: Strip trailing slash before comparing URIs.");
+    expect(edited.message).not.toContain("Goal of the plan");
+  });
+});
+
+describe("working-tree baseline revert (PL15)", () => {
+  it("resolves paths against the repository root from a monorepo subfolder, restores staged renames, and restores deleted pre-existing files", async () => {
+    const root = repo();
+    const sub = join(root, "packages", "web");
+    mkdirSync(join(sub, "docs"), { recursive: true });
+    writeFileSync(join(sub, "docs", "plan.md"), "# Plan\n");
+    writeFileSync(join(sub, "keep.txt"), "before\n");
+    git(root, "add", "--all");
+    git(root, "commit", "-q", "-m", "add subpackage");
+
+    // Pre-existing untracked file before the phase starts.
+    writeFileSync(join(sub, "pre-untracked.txt"), "pre-phase note\n");
+
+    const baseline = await snapshotWorkingTree(sub, join(sub, "docs", "plan.md"));
+    expect(baseline).not.toBeNull();
+    if (!baseline) throw new Error("expected baseline");
+
+    // During the phase: edit the ignored plan file, rename a tracked file, and delete the pre-existing untracked file.
+    writeFileSync(join(sub, "docs", "plan.md"), "# Plan\n- [x] done\n");
+    git(root, "mv", "packages/web/keep.txt", "packages/web/renamed.txt");
+    unlinkSync(join(sub, "pre-untracked.txt"));
+
+    const modified = await modifiedSinceBaseline(baseline);
+    expect(modified.map((m) => m.path)).toEqual(["packages/web/pre-untracked.txt", "packages/web/renamed.txt"]);
+
+    await revertSinceBaseline(baseline);
+    expect(existsSync(join(sub, "renamed.txt"))).toBe(false);
+    expect(readFileSync(join(sub, "keep.txt"), "utf8")).toBe("before\n");
+    expect(readFileSync(join(sub, "pre-untracked.txt"), "utf8")).toBe("pre-phase note\n");
+    // The ignored plan file stays touched.
+    expect(readFileSync(join(sub, "docs", "plan.md"), "utf8")).toContain("- [x] done");
+  });
+
+  it("refuses reverting a pre-existing symlink instead of deleting it, and throws on git errors", async () => {
+    const root = repo();
+    const { symlinkSync } = await import("node:fs");
+    symlinkSync("a.txt", join(root, "link.txt"));
+    const baseline = await snapshotWorkingTree(root);
+    expect(baseline).not.toBeNull();
+    if (!baseline) throw new Error("expected baseline");
+
+    // Stage the pre-existing symlink during the phase: revert must refuse rather than deleting it.
+    git(root, "add", "link.txt");
+    await expect(revertSinceBaseline(baseline)).rejects.toThrow(/symlink or non-regular file/i);
+    expect(existsSync(join(root, "link.txt"))).toBe(true);
+
+    // Invalid root throws instead of silently returning [].
+    await expect(modifiedSinceBaseline({ root: join(root, "no-such-dir"), entries: new Map() })).rejects.toThrow();
   });
 });

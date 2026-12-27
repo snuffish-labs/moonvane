@@ -8,6 +8,9 @@ import "../../helpers/setup-ui-sdk.js";
 import { AskedRows } from "../../../src/renderer/chat/AskedRows.js";
 import { agentStats, Subagents } from "../../../src/renderer/chat/Subagents.js";
 import type { Row } from "../../../src/renderer/chat/turn-steps.js";
+import { keyText } from "../../../src/shared/key-map.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -230,6 +233,30 @@ describe("the subagents", () => {
     expect(stop).toHaveBeenCalledTimes(4);
   });
 
+  it.each(NEW_KEYS)("open on their shortcut's changed key alone, %s, and Stop all has one of its own", (key) => {
+    const off = { mac: false };
+    const stop = vi.fn();
+    bindKeys({ "session.subagents": key, "subagents.stop": key });
+    // One that no call of the turn asked for, so it stands by itself.
+    render(<Subagents cards={[]} slot={slotOf({ stop })} calls={new Set()} />);
+    expect(screen.getByRole("button", { name: /^Subagents/ }).textContent).toBe(`Subagents${keyText(key, false)}`);
+    pressKey("Mod+Shift+A", undefined, off);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pressKey(key, undefined, off);
+    const panel = screen.getByRole("dialog", { name: "Subagents" });
+    expect(within(panel).getByRole("button", { name: /^Stop all/ }).textContent).toBe(`Stop all${keyText(key, false)}`);
+    pressKey("Mod+.", panel, off);
+    expect(stop).not.toHaveBeenCalled();
+    pressKey(key, panel, off);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("task1");
+  });
+
+  it("show the changed key under the turn that asked for them", () => {
+    bindKeys({ "session.subagents": "F2" });
+    asked(slotOf());
+    expect(screen.getByRole("button", { name: /^Subagents/ }).textContent).toBe("SubagentsF2");
+  });
+
   it("can't stop or send a note while the session can't take it", () => {
     render(<Subagents cards={[]} slot={slotOf({ stop: undefined })} calls={CALLS} />);
     expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
@@ -289,5 +316,14 @@ describe("an agent's menu", () => {
     expect(names()).toEqual(["Open", "Stop"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
     expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
+  });
+
+  it("ignores ⇧⌘A while a dialog is open", () => {
+    render(<Subagents cards={[]} slot={slotOf()} calls={CALLS} />);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    dialog.remove();
+    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
   });
 });

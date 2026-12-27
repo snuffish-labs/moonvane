@@ -5,7 +5,7 @@ import type { SprintBridge } from "../../../shared/ipc.js";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
-import { modKey } from "../../keys.js";
+import { useKeys } from "../../bound-keys.js";
 import type { TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { Sending } from "../moves.js";
@@ -88,7 +88,7 @@ export function SprintPage(props: {
   onPlace: (change: (was: Place) => Place) => void;
   look: SprintLook;
   onLook: (look: SprintLook) => void;
-  onOpen: (item: OpenItem) => void;
+  onOpen: (...items: OpenItem[]) => void;
   onReadNow: () => void;
   /** What moves a task from the board. */
   sending: Omit<Sending, "onSent">;
@@ -116,16 +116,17 @@ export function SprintPage(props: {
     onAllItems,
   } = props;
   const { read, error } = state;
+  const chips = useKeys(mac);
   const fix = error?.noAccess ? (
     <Button variant="secondary" onClick={onPickTeam}>
       Pick another team
     </Button>
   ) : error?.refused ? (
-    <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+    <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
       Sign in again
     </Button>
   ) : (
-    <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onReadNow}>
+    <Button variant="secondary" kbd={chips("devops.refresh")} onClick={onReadNow}>
       Try again
     </Button>
   );
@@ -145,7 +146,7 @@ export function SprintPage(props: {
   if (!team)
     return (
       <EmptyState scene="sessions" line="Pick the team whose sprint you follow, and it shows here.">
-        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+        <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
           Open Settings
         </Button>
       </EmptyState>
@@ -192,13 +193,13 @@ export function SprintPage(props: {
               </Button>
             )}
             {canFill(state) && (
-              <Button variant="secondary" kbd="/" onClick={() => onAllItems(true)}>
+              <Button variant="secondary" kbd={chips("devops.find")} onClick={() => onAllItems(true)}>
                 Find items to add
               </Button>
             )}
           </div>
         }
-        onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
+        onOpen={(...items) => onOpen(...items.map(({ id, title }) => ({ organization: team.organization, id, title })))}
       >
         {error ? (
           <EmptyState scene="signed-out" line={why(`Couldn't read ${at.name}.`)}>

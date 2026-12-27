@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffOutline } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../../../src/main/plans/handoffs.js";
+import { AskPhase, askedText } from "../../../src/renderer/handoff/AskPhase.js";
+import { HandoffBanner } from "../../../src/renderer/handoff/HandoffBanner.js";
 import { HandoffSheet } from "../../../src/renderer/handoff/HandoffSheet.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { pressKey } from "../../helpers/press-key.js";
 
 afterEach(cleanup);
 
@@ -102,6 +106,17 @@ describe("HandoffSheet", () => {
     expect(props.onSaved).toHaveBeenCalledWith("Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md");
   });
 
+  it("saves on its changed key alone, which the button shows", async () => {
+    bindKeys({ "handoff.save": "Mod+Shift+U" });
+    const props = sheet(Promise.resolve(written));
+    const next = await screen.findByRole("textbox", { name: "Next steps" });
+    expect(screen.getByRole("button", { name: /^Save only/ }).textContent).toBe("Save only⇧⌘U");
+    pressKey("Mod+S", next);
+    expect(props.save).not.toHaveBeenCalled();
+    pressKey("Mod+Shift+U", next);
+    expect(props.save).toHaveBeenCalledOnce();
+  });
+
   it("cancels without saving, which keeps the file as Claude wrote it", async () => {
     const props = sheet(Promise.resolve(written));
     fireEvent.change(await screen.findByRole("textbox", { name: "Goal of the plan" }), { target: { value: "Gone" } });
@@ -169,7 +184,102 @@ describe("HandoffSheet", () => {
     // The footer's Close, beside the header's Esc.
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(props.onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Close, Esc" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Close\s*Esc$/ }));
     expect(props.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows reading copy while loading or failing in readOnly mode", async () => {
+    let fail = (_err: Error) => {};
+    sheet(
+      new Promise<WrittenHandoff>((_, reject) => {
+        fail = reject;
+      }),
+      { readOnly: true },
+    );
+    expect(screen.getByText("Reading the handoff…")).toBeTruthy();
+    expect(screen.queryByText("Writing the handoff…")).toBeNull();
+    fail(new Error("ENOENT"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the handoff: ENOENT");
+  });
+
+  it("guards Save only against double saves while one is in flight and shows Default mode", async () => {
+    let finish = (_saved: WrittenHandoff) => {};
+    const save = vi.fn(() => new Promise<WrittenHandoff>((resolve) => (finish = resolve)));
+    const props = sheet(Promise.resolve(written), { save });
+    expect(await screen.findByRole("textbox", { name: "Next steps" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Mode" }).textContent).toContain("Default mode");
+    expect(screen.getByRole("combobox", { name: "Mode" }).textContent).not.toContain("Your mode");
+    const saveButton = screen.getByRole("button", { name: /^Save only/ });
+    fireEvent.click(saveButton);
+    fireEvent.click(saveButton);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Next steps" }), { key: "s", metaKey: true });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(saveButton).toHaveProperty("disabled", true);
+    finish(written);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows Goal, Done, and Earlier session used for a standalone handoff without a plan (PL13)", async () => {
+    const standalone: WrittenHandoff = {
+      ...written,
+      title: "Fix login redirect",
+      from: null,
+      to: null,
+      file: "/repo/docs/handoffs/fix-login-redirect/handoff-1.md",
+    };
+    sheet(Promise.resolve(standalone));
+    expect(await screen.findByRole("textbox", { name: "Goal" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Done" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Goal of the plan" })).toBeNull();
+    expect(screen.getByText("Earlier session used")).toBeTruthy();
+    expect(screen.queryByText(/Phase .* used/)).toBeNull();
+    expect(screen.getByText(/CLAUDE\.md and your settings load in every session anyway/)).toBeTruthy();
+  });
+
+  it("uses earlier-session wording in HandoffBanner and AskPhase when phase is null (PL13)", async () => {
+    render(
+      <HandoffBanner
+        link={{
+          file: "/repo/docs/handoffs/fix-login-redirect/handoff-1.md",
+          phase: null,
+          tokens: 410,
+          from: "s-1",
+          at: 1_000_000 - 60_000,
+        }}
+        now={1_000_000}
+        onOpen={vi.fn()}
+        onAsk={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Started from the earlier session's handoff")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask earlier session" })).toBeTruthy();
+    expect(screen.queryByText(/phase/i)).toBeNull();
+    cleanup();
+
+    const add = vi.fn();
+    let resolveAnswer = (_text: string) => {};
+    render(
+      <AskPhase
+        phase={null}
+        ask={() => new Promise<string>((resolve) => (resolveAnswer = resolve))}
+        add={add}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Ask earlier session" })).toBeTruthy();
+    const input = screen.getByLabelText("Question for earlier session");
+    fireEvent.change(input, { target: { value: "Why normalizePath?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("heading", { name: "Asked earlier session" })).toBeTruthy();
+    expect(screen.getByText("Earlier session")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Earlier session is reading…");
+    await act(async () => resolveAnswer("Checked normalizePath."));
+    fireEvent.click(screen.getByRole("button", { name: "Add to this chat" }));
+    expect(add).toHaveBeenCalledWith(
+      "I asked the earlier session: Why normalizePath?\n\nThe earlier session answered: Checked normalizePath.",
+    );
+    expect(askedText(null, "Why?", "Because.")).toBe(
+      "I asked the earlier session: Why?\n\nThe earlier session answered: Because.",
+    );
   });
 });

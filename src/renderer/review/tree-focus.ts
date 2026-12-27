@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isKey } from "../bound-keys.js";
 import type { Row } from "./tree.js";
 import { type Step, stepOf } from "./tree-keys.js";
 import { showRow } from "./tree-mark.js";
@@ -47,7 +48,7 @@ export function useTreeFocus(
     folds: boolean;
     asked: Asked | null;
   },
-  act: (step: Exclude<Step, object>, row: Row) => void,
+  act: (step: Exclude<Step, object> | "mark", row: Row) => void,
 ) {
   const { list, rows, at, here, folds, asked } = tree;
   const [on, setOn] = useState<string | null>(null);
@@ -102,16 +103,17 @@ export function useTreeFocus(
         if (!e.currentTarget.contains(e.relatedTarget)) setOn(null);
       },
       onKeyDown: (e: KeyboardEvent) => {
-        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+        const mark = isKey(e.nativeEvent, "review.viewed");
+        if (!mark && (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)) return;
         const index = indexOf(rowAt(e.target));
-        const step = stepOf(e.key, rows, index, folds);
+        const step = mark ? "mark" : stepOf(e.key, rows, index, folds);
         const row = rows[index];
         if (step === null || !row) return;
         e.preventDefault();
-        // The review has a V of its own, for the file in the diffs.
+        // The review marks the file in the diffs with the same key.
         e.stopPropagation();
         if (typeof step !== "string") go(step.to);
-        // A V held too long would mark file after file, as each one hidden hands the focus on.
+        // A key held too long would mark file after file, as each one hidden hands the focus on.
         else if (!e.repeat) act(step, row);
       },
       // ⇧F10 and the Menu key ask the row, which has the focus, for the menu of what is in it.

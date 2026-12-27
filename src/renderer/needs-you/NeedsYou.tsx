@@ -5,6 +5,7 @@ import {
   type AskedEntry,
   aboutOf,
   type Counted,
+  commandOf,
   type DecidedEntry,
   type Entry,
   type MentionEntry,
@@ -16,23 +17,30 @@ import {
   type Waiting,
   wordsOf,
 } from "../../shared/cards.js";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { isLong } from "../../ui/components/Change.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { recommended } from "../../ui/components/QuestionCard.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { sheetOpen } from "../../ui/sheet-open.js";
+import { layerOpen } from "../../ui/sheet-open.js";
+import { actOf, type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CardView } from "../chat/Cards.js";
+import { ageOf } from "../clock.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
+import { buildWay, fixable, logUrl } from "../parts/FailedBuild.js";
+import { moveBy } from "../window/focus.js";
 import type { Go } from "../window/route.js";
-import { ageOf } from "../window/sessions.js";
 import { Asked } from "./Asked.js";
-import { BuildView, fixable, logUrl } from "./Build.js";
+import { AskText } from "./AskText.js";
+import { BuildView } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { FILTERS, filtered, fits, type Listed, listed, type NeedsYouAt, shownCard } from "./place.js";
@@ -52,42 +60,45 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
 const isDecided = (item: Entry): item is DecidedEntry => "decided" in item;
 const isAsked = (item: Entry): item is AskedEntry => "asked" in item;
 
-function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
-  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
-    return null;
-  if (e.shiftKey && (e.key === "R" || e.key === "r")) return surface.recommended;
+function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk, mac: boolean): string | null {
+  if (e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return null;
+  if (isKey(e, "question.recommended", mac)) return surface.recommended;
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
   if (!surface.multi && !e.shiftKey && e.key >= "1" && e.key <= "9")
     return surface.choices[Number(e.key) - 1]?.id ?? null;
   return null;
 }
 
 /**
- * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, Shift+R accept recommended, or
+ * A blocking DSL surface waiting on the user: supports 1-9 quick-pick choices, a key that accepts the recommended one, or
  * opening the full interactive surface inside its session. A surface that takes several picks lists none here, since one
  * press would send the answer.
  */
 function SurfaceAskView({
   surface,
   keys,
+  mac,
   onPick,
   onOpen,
 }: {
   surface: SurfaceAsk;
   keys: boolean;
+  mac: boolean;
   onPick: (choiceId: string) => void;
   onOpen: () => void;
 }) {
+  const chips = useKeys(mac);
   useEffect(() => {
     if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
-      const choiceId = matchSurfacePickKey(e, surface);
+      const choiceId = matchSurfacePickKey(e, surface, mac);
       if (!choiceId) return;
       e.preventDefault();
       onPick(choiceId);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keys, surface, onPick]);
+  }, [keys, surface, mac, onPick]);
 
   return (
     <Card label={surface.title}>
@@ -104,7 +115,11 @@ function SurfaceAskView({
       )}
       <footer className="kd-card-actions">
         {surface.recommended && (
-          <Button variant="primary" kbd="⇧R" onClick={() => onPick(surface.recommended as string)}>
+          <Button
+            variant="primary"
+            kbd={chips("question.recommended")}
+            onClick={() => onPick(surface.recommended as string)}
+          >
             Accept recommended
           </Button>
         )}
@@ -120,6 +135,7 @@ function OpenAskBody({
   item,
   covered,
   mac,
+  inPlan,
   answer,
   skip,
   goTo,
@@ -128,24 +144,27 @@ function OpenAskBody({
   item: Waiting;
   covered: boolean;
   mac: boolean;
+  inPlan: boolean;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   skip: (() => void) | null;
   goTo: (item: Waiting) => void;
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
 }) {
   const { card } = item;
+  const chips = useKeys(mac);
   if (card.kind === "surface") {
     return (
       <>
         <SurfaceAskView
           surface={card}
           keys={!covered}
+          mac={mac}
           onPick={(choiceId) => answer(item, { surfaceReply: quickSurfaceReply(card.id, choiceId) })}
           onOpen={() => goTo(item)}
         />
         {skip && (
           <div className="kd-needs-actions">
-            <Button variant="secondary" kbd="S" onClick={skip}>
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
               Skip
             </Button>
           </div>
@@ -159,12 +178,13 @@ function OpenAskBody({
         card={card}
         keys={!covered}
         mac={mac}
+        inPlan={inPlan}
         answer={(_, a) => answer(item, a)}
         onSkip={skip ?? undefined}
         onOpen={() => goTo(item)}
         onHandOff={() => {
+          if (onHandOff(item.sessionId) === false) return;
           answer(item, { compact: false });
-          onHandOff(item.sessionId);
         }}
       />
       {card.kind !== "question" && card.kind !== "proposal" && (
@@ -173,7 +193,7 @@ function OpenAskBody({
             Open
           </Button>
           {skip && (
-            <Button variant="secondary" kbd="S" onClick={skip}>
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
               Skip
             </Button>
           )}
@@ -184,8 +204,9 @@ function OpenAskBody({
 }
 
 /** What an entry's way out of Needs you is called, and its key. */
-function wayOf(item: Counted): { label: string; keys: string } {
-  if ("build" in item) return { label: "Open the log", keys: "O" };
+function wayOf(item: Counted, chips: Chips): { label: string; keys: string } {
+  if ("plan" in item) return { label: item.plan.state === "handoff" ? "Open handoff" : "Open session", keys: "↵" };
+  if ("build" in item) return { label: buildWay(item.build), keys: chips("queue.log") };
   if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
@@ -197,27 +218,47 @@ function OpenBody(props: {
   item: Counted;
   covered: boolean;
   mac: boolean;
+  inPlan: (sessionId: string) => boolean;
   skip: (() => void) | null;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   /** Goes where the entry is answered. */
   goTo: (item: Counted) => void;
   onNotNow: (item: MentionEntry) => void;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
 }) {
-  const { item, skip, goTo, onNotNow, onFix, ...rest } = props;
+  const { item, inPlan, skip, goTo, onNotNow, onFix, ...rest } = props;
+  const chips = useKeys(rest.mac);
+  if ("plan" in item) {
+    return (
+      <>
+        <p className="kd-needs-plan-body">{item.plan.message}</p>
+        <div className="kd-needs-actions">
+          {skip && (
+            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
+              Skip
+            </Button>
+          )}
+          <Button variant={item.plan.state === "handoff" ? "primary" : "secondary"} kbd="↵" onClick={() => goTo(item)}>
+            {wayOf(item, chips).label}
+          </Button>
+        </div>
+      </>
+    );
+  }
   if ("build" in item)
     return (
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
-  if ("sessionId" in item) return <OpenAskBody item={item} {...{ skip, goTo }} {...rest} />;
+  if ("sessionId" in item)
+    return <OpenAskBody item={item} inPlan={inPlan(item.sessionId)} {...{ skip, goTo }} {...rest} />;
   if ("cloud" in item)
     return (
       <Suspense fallback={null}>
-        <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />
+        <CloudAskView ask={item.cloud} mac={rest.mac} onOpen={() => goTo(item)} skip={skip} />
       </Suspense>
     );
-  const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
+  const said = { way: wayOf(item, chips).label, mac: rest.mac, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
     return <SaidView note={title} said={comment.text} {...said} onNotNow={() => onNotNow(item)} />;
@@ -235,70 +276,66 @@ function OpenBody(props: {
   return <SaidView note={push.by && `Pushed by ${push.by}`} said={pushSentence(push)} {...said} />;
 }
 
-/** Needs you's keys while an entry that is answered elsewhere is open; a mention can be set aside. */
-const saidLegend = (item: Counted): [string[], string][] => [
-  [["J", "K"], "move"],
-  [["S"], "skip"],
-  ...("mention" in item ? [[["X"], "not now"] satisfies [string[], string]] : []),
-  [["↵"], wayOf(item).label.toLowerCase()],
-];
+/** The keys that answer a card in place. */
+function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
+  const main = [modKey(mac, "↵")];
+  if (card.kind === "approval")
+    return [
+      ...(card.change && isLong(card.change) ? [[[chips("briefs.edit")], "show all"] satisfies KeyHint] : []),
+      [main, "allow"],
+    ];
+  if (card.kind === "trust") return [[main, "trust and load"]];
+  if (card.kind === "compact") return [[main, "hand off"]];
+  if (card.kind === "proposal")
+    return [
+      [[chips("briefs.edit")], "edit a brief"],
+      [main, "start"],
+    ];
+  if (card.kind === "surface")
+    return [
+      ...(!card.multi && card.choices.length > 0 ? [[["1–9"], "pick"] satisfies KeyHint] : []),
+      ...(card.recommended ? [[[chips("question.recommended")], "accept recommended"] satisfies KeyHint] : []),
+    ];
+  return [
+    [["1–9"], "pick"],
+    ...(card.questions.some((q) => recommended(q.options))
+      ? [[[chips("question.recommended")], "pick recommended"] satisfies KeyHint]
+      : []),
+    [main, "answer"],
+  ];
+}
 
-/** Needs you's keys while a cloud session's question is open (board CL-asks): it is answered on claude.ai. */
-const CLOUD_LEGEND: [string[], string][] = [
-  [["J", "K"], "move"],
-  [["↵"], "open on claude.ai"],
-  [["S"], "skip"],
-  [["U"], "undo"],
-];
+/** The keys of the open entry alone: how it is answered, and the way out of Needs you. */
+function entryHints(item: Listed, mac: boolean, chips: Chips): KeyHint[] {
+  if (isAsked(item)) return [[["↵"], "answer in the chat"]];
+  const { label, keys } = wayOf(item, chips);
+  const out: KeyHint = [[keys], label.toLowerCase()];
+  if ("build" in item)
+    return [...(fixable(item.build) ? [[[modKey(mac, "↵")], "fix in a session"] as const] : []), out];
+  if ("cloud" in item) return [[["↵"], "open on claude.ai"]];
+  if ("mention" in item) return [[[chips("queue.notNow")], "not now"], out];
+  if (!("sessionId" in item)) return [out];
+  return [
+    ...answerHints(item, mac, chips),
+    [["↵"], item.card.kind === "proposal" ? "open the coordinator" : "open session"],
+  ];
+}
 
-/** Needs you's keys while a failed build is open. */
-const buildLegend = (build: ExplainedBuild, mac: boolean): [string[], string][] => [
-  [["J", "K"], "move"],
-  ...(fixable(build) ? [[[modKey(mac, "↵")], "fix in a session"] satisfies [string[], string]] : []),
-  [["S"], "skip"],
-  [["O"], "open the log"],
-];
-
-/** Needs you's keys while a question from a chat is open: it is answered there. */
-const ASKED_LEGEND: [string[], string][] = [
-  [["J", "K"], "move"],
-  [["S"], "skip"],
-  [["↵"], "answer in the chat"],
-];
-
-/** Needs you's keys while a coordinator's proposal is open. */
-const proposalLegend = (mac: boolean): [string[], string][] => [
-  [["J", "K"], "move"],
-  [["E"], "edit a brief"],
-  [[modKey(mac, "↵")], "start"],
-  [["S"], "skip"],
-  [["↵"], "open the coordinator"],
-  [["U"], "undo"],
-];
-
-/** Needs you's keys, as the row under the cards lists them. */
-const legendOf = (mac: boolean): [string[], string][] => [
-  [["J", "K"], "move"],
-  [["1–9"], "pick"],
-  [[modKey(mac, "↵")], "answer"],
-  [["S"], "skip"],
-  [["↵"], "open session"],
-  [["U"], "undo"],
-];
-
-function legendFor(item: Listed | undefined, mac: boolean): [string[], string][] {
-  if (item && "build" in item) return buildLegend(item.build, mac);
-  if (item && isAsked(item)) return ASKED_LEGEND;
-  if (item?.card.kind === "proposal") return proposalLegend(mac);
-  if (item && "cloud" in item) return CLOUD_LEGEND;
-  if (item && !("sessionId" in item)) return saidLegend(item);
-  // With no card open there is nothing to accept (board CO-needs-quiet).
-  if (!item) return legendOf(mac);
-  const keys =
-    item.card.kind === "surface" && item.card.multi
-      ? legendOf(mac).filter(([, does]) => does !== "pick")
-      : legendOf(mac);
-  return [...keys, [["⇧R"], "accept recommended"]];
+/**
+ * The keys that act now, for the view's foot: with no card open (board CO-needs-quiet) the quiet rows' own. `count` is
+ * the cards, or the quiet rows, to move among.
+ */
+function hintsFor(
+  item: Listed | undefined,
+  { mac, chips, count, sending }: { mac: boolean; chips: Chips; count: number; sending: boolean },
+): KeyHint[] {
+  const several = count > 1;
+  return [
+    ...(several ? [[["J", "K"], "move"] satisfies KeyHint] : []),
+    ...(item ? entryHints(item, mac, chips) : [[["↵"], "look"] satisfies KeyHint]),
+    ...(item && several ? [[[chips("queue.skip")], "skip"] satisfies KeyHint] : []),
+    ...(sending ? [[[chips("queue.undo")], "undo"] satisfies KeyHint] : []),
+  ];
 }
 
 interface NeedsYouProps {
@@ -309,6 +346,8 @@ interface NeedsYouProps {
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
   buildsTrouble: string | null;
+  /** Azure DevOps is offline and discussions/builds weren't read, so Needs you there isn't known. */
+  devOpsOffline?: boolean;
   /** Opens claude.ai for a cloud session, where its question is answered. */
   onOpenCloud: (id: string) => void;
   /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
@@ -327,11 +366,15 @@ interface NeedsYouProps {
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
+  /** Whether a session currently runs a phase of a plan, so trust cards show the plan-trust note (PL7). */
+  inPlan?: (sessionId: string) => boolean;
   /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
   /** With nothing waiting, New session (⌘N): the sheet that starts one. */
   onNewSession: () => void;
   mac: boolean;
+  /** Settings › Vim › Wrap at the ends: J on the last card goes to the first, K on the first to the last. */
+  wrap: boolean;
   /** The window's clock, for how long each card has waited. */
   now: number;
   /** A sheet is open over the view: its keys are the sheet's. */
@@ -344,19 +387,11 @@ interface NeedsYouProps {
   onReopen: (claudeSession: string) => void;
 }
 
-/** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
-function step(list: readonly Listed[], from: Listed | undefined, by: 1 | -1, wrap: boolean): Listed | undefined {
-  if (from === undefined) return undefined;
-  const at = list.indexOf(from) + by;
-  if (wrap) return list[(at + list.length) % list.length];
-  return list[at];
-}
-
 /**
  * Needs you (plan steps 4b, N1, N2): every session's open cards, oldest first, one open at a time and the rest folded
- * to a row, narrowed by the filter chips. J and K open the next and previous card, S skips to the next one, wrapping,
- * and / focuses the chips; an open question takes 1–9, ⇧R and ⌘↵. An answer waits in main's outbox, folded with Undo
- * (U), before it is sent; each step is announced.
+ * to a row, narrowed by the filter chips. J and K open the next and previous card, Skip the next one, wrapping, and a
+ * key focuses the chips; an open question takes 1–9 and ⌘↵. An answer waits in main's outbox, folded with Undo, before
+ * it is sent; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const {
@@ -374,15 +409,18 @@ export function NeedsYou(props: NeedsYouProps) {
     answer,
     undo,
     sessionName,
+    inPlan = () => false,
     onHandOff,
     onNewSession,
     mac,
+    wrap,
     now,
     covered = false,
     onOpenComment,
     earlier,
     onReopen,
   } = props;
+  const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
   const about = (item: Counted) => aboutOf(item, sessionName);
   const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
@@ -391,9 +429,12 @@ export function NeedsYou(props: NeedsYouProps) {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("comments" in item) onOpenComment(item.comments[0]);
       else if ("cloud" in item) onOpenCloud(item.cloud.id);
-      else go(answeredAt(item));
+      else if ("plan" in item && item.plan.state === "handoff") {
+        go(answeredAt(item));
+        onHandOff(item.plan.sessionId);
+      } else go(answeredAt(item));
     },
-    [onOpenComment, onOpenCloud, go],
+    [onOpenComment, onOpenCloud, onHandOff, go],
   );
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);
@@ -404,7 +445,7 @@ export function NeedsYou(props: NeedsYouProps) {
   useActiveInView(current && `kd-needs-${current.card.id}`);
   const newest = sending.at(-1)?.card.id;
   // Skip's card: the next one, wrapping to the first.
-  const after = step(shown, current, 1, true);
+  const after = current && shown[(shown.indexOf(current) + 1) % shown.length];
   const skip = () => {
     if (after && after !== current) onOpen(after.card.id);
   };
@@ -426,27 +467,30 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     // With no card open, the quiet rows are all there is to walk: J and K move the focus between their buttons.
     const walk = (by: 1 | -1) => {
-      if (current) return show(step(shown, current, by, false));
+      if (current) return show(shown[moveBy(by, shown.indexOf(current), shown.length, wrap)]);
       const looks = [...(section.current?.querySelectorAll<HTMLElement>(".kd-needs-quiet > button") ?? [])];
-      looks[looks.findIndex((b) => b === document.activeElement) + by]?.focus();
+      const at = looks.indexOf(document.activeElement as HTMLElement);
+      looks[moveBy(by, at, looks.length, wrap)]?.focus();
     };
-    const keys: Record<string, () => void> = {
-      j: () => walk(1),
-      k: () => walk(-1),
-      s: () => show(after),
-      "/": () => section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
-      // U undoes the newest answer still in the outbox.
-      u: () => {
+    const keys: Record<string, () => void> = { j: () => walk(1), k: () => walk(-1) };
+    const bound: Partial<Record<ShortcutId, () => void>> = {
+      "queue.skip": () => show(after),
+      "queue.filters": () =>
+        section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
+      // The newest answer still in the outbox.
+      "queue.undo": () => {
         if (newest !== undefined) undo(newest);
       },
     };
     // ↵ goes where the open card is answered; on a button, a field or an option, Enter stays theirs.
-    if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
+    if (current && "build" in current) bound["queue.log"] = () => goTo(current);
+    else if (current) keys.Enter = () => goTo(current);
     const [quiet] = decided;
     if (!current && quiet) keys.Enter = () => goTo(quiet);
-    if (current && "mention" in current) keys.x = () => setAside(current);
+    if (current && "mention" in current) bound["queue.notNow"] = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
-      const act = keys[e.key];
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+      const act = (plain && keys[e.key]) || actOf(e, bound, mac);
       if (
         e.key === "Enter" &&
         e.target instanceof Element &&
@@ -454,24 +498,39 @@ export function NeedsYou(props: NeedsYouProps) {
       )
         return;
       // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
-      if (
-        !act ||
-        e.defaultPrevented ||
-        e.repeat ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        typing(e.target) ||
-        inList(e.target) ||
-        sheetOpen()
-      )
-        return;
+      if (!act || e.defaultPrevented || e.repeat || typing(e.target) || inList(e.target) || layerOpen()) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided]);
+  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap, mac]);
+  const openCardHead = (item: Counted) => {
+    const planError = "plan" in item && item.plan.state !== "handoff";
+    if ("plan" in item) {
+      return (
+        <p className="kd-needs-card-head">
+          <StatusRing state={planError ? "error" : "waiting"} size={12} />
+          <span className="kd-needs-plan-title">{item.plan.plan}</span>
+          <span className="kd-needs-plan-badge" data-tone={planError ? "error" : undefined}>
+            {wordsOf(item).kind}
+          </span>
+          <span className="kd-needs-age">
+            {item.plan.folder} · {waited(item)}
+          </span>
+        </p>
+      );
+    }
+    return (
+      <p className="kd-needs-card-head">
+        <StatusRing state="waiting" size={12} />
+        <span className="kd-needs-kind">
+          {wordsOf(item).kind} · {about(item)}
+        </span>
+        <span className="kd-needs-age">{waited(item)}</span>
+      </p>
+    );
+  };
   const openCard = (item: Counted) => (
     <ContextMenu
       key={item.card.id}
@@ -479,23 +538,24 @@ export function NeedsYou(props: NeedsYouProps) {
       top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
       groups={[
         [
-          { ...("build" in item ? wayOf(item) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
-          ...(shown.length > 1 ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
+          { ...("build" in item ? wayOf(item, chips) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
+          ...(shown.length > 1 ? [{ label: "Skip", keys: chips("queue.skip"), onSelect: skip }] : []),
         ],
       ]}
     >
-      <div id={`kd-needs-${item.card.id}`} className="kd-needs-open" tabIndex={-1} data-view-focus>
-        <p className="kd-needs-card-head">
-          <StatusRing state="waiting" size={12} />
-          <span className="kd-needs-kind">
-            {wordsOf(item).kind} · {about(item)}
-          </span>
-          <span className="kd-needs-age">{waited(item)}</span>
-        </p>
+      <div
+        id={`kd-needs-${item.card.id}`}
+        className="kd-needs-open"
+        data-plan-state={"plan" in item ? item.plan.state : undefined}
+        tabIndex={-1}
+        data-view-focus
+      >
+        {openCardHead(item)}
         <OpenBody
           item={item}
           covered={covered}
           mac={mac}
+          inPlan={inPlan}
           skip={shown.length > 1 ? skip : null}
           answer={answer}
           goTo={goTo}
@@ -506,28 +566,33 @@ export function NeedsYou(props: NeedsYouProps) {
       </div>
     </ContextMenu>
   );
-  const foldedRow = (item: Counted) => (
-    <ContextMenu
-      key={item.card.id}
-      className="kd-needs-menu"
-      top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
-      groups={[
-        [
-          { label: "Open", onSelect: () => onOpen(item.card.id) },
-          { label: wayOf(item).label, onSelect: () => goTo(item) },
-        ],
-      ]}
-    >
-      <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
-        <StatusRing state="waiting" size={12} />
-        <span className="kd-needs-kind">{wordsOf(item).kind}</span>
-        <span className="kd-needs-row-text">{wordsOf(item).row}</span>
-        <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
-          <span>{about(item)}</span> · {waited(item)}
-        </span>
-      </button>
-    </ContextMenu>
-  );
+  const foldedRow = (item: Counted) => {
+    const planError = "plan" in item && item.plan.state !== "handoff";
+    return (
+      <ContextMenu
+        key={item.card.id}
+        className="kd-needs-menu"
+        top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
+        groups={[
+          [
+            { label: "Open", onSelect: () => onOpen(item.card.id) },
+            { label: wayOf(item, chips).label, onSelect: () => goTo(item) },
+          ],
+        ]}
+      >
+        <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
+          <StatusRing state={planError ? "error" : "waiting"} size={12} />
+          <span className="kd-needs-kind" data-tone={planError ? "error" : undefined}>
+            {wordsOf(item).kind}
+          </span>
+          <AskText asked={wordsOf(item).row} command={"sessionId" in item ? commandOf(item.card) : null} />
+          <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
+            <span>{about(item)}</span> · {waited(item)}
+          </span>
+        </button>
+      </ContextMenu>
+    );
+  };
   /** The entries of `these` kinds: the open one as its card, the rest folded to a row. */
   const rows = (these: (item: Counted) => boolean) =>
     shown.map((item) => {
@@ -544,103 +609,118 @@ export function NeedsYou(props: NeedsYouProps) {
   const nothing = entries.length + sending.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
-      <header className="kd-needs-head">
-        <h1 id="kd-needs-title" className="kd-needs-title">
-          Needs you
-        </h1>
-        <span className="kd-needs-order">{ORDER_LABEL[order]}</span>
-      </header>
-      <p className="kd-needs-said" aria-live="polite">
-        {said}
-      </p>
-      <RadioGroup
-        className="kd-needs-chips"
-        aria-label="Show"
-        value={filter}
-        onValueChange={(v) => {
-          const picked = FILTERS.find((f) => f.value === v)?.value ?? "all";
-          onAt((was) => ({ ...was, filter: picked }));
-        }}
-      >
-        {FILTERS.map((f) => (
-          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-          <label key={f.value} className="kd-needs-chip">
-            <Radio value={f.value} className="kd-sr-only" />
-            {f.label} <span className="kd-needs-count">{filtered(entries, f.value).length}</span>
-          </label>
-        ))}
-      </RadioGroup>
-      {sending.map((item) => (
-        <ContextMenu
-          key={item.card.id}
-          className="kd-needs-menu"
-          top={{ kind: "none", label: `Sending · ${sessionName(item.sessionId)}` }}
-          groups={[
-            [
-              {
-                label: "Undo",
-                ...(item.card.id === newest ? { keys: "U" } : {}),
-                onSelect: () => undo(item.card.id),
-              },
-              { label: "Show session", onSelect: () => goTo(item) },
-            ],
-          ]}
-        >
-          <div className="kd-needs-row kd-needs-sent">
-            <StatusRing state="done" size={14} />
-            <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
-            <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
-            <Button
-              variant="quiet"
-              {...(item.card.id === newest ? { kbd: "U" } : {})}
-              onClick={() => undo(item.card.id)}
-            >
-              Undo
-            </Button>
-          </div>
-        </ContextMenu>
-      ))}
-      {nothing && decided.length > 0 && <p className="kd-needs-empty">Nothing needs you.</p>}
-      {nothing && decided.length === 0 && (
-        <EmptyState
-          scene="calm"
-          line="Nothing needs you. Questions, approvals and screens from your sessions land here."
-        >
-          <Button variant="secondary" kbd={modKey(mac, "N")} onClick={onNewSession}>
-            New session
-          </Button>
-        </EmptyState>
-      )}
-      {entries.length > 0 && shown.length === 0 && (
-        <p className="kd-needs-empty">Nothing here. {entries.length} waiting under All.</p>
-      )}
-      {rows((item) => !("push" in item || "comments" in item))}
-      {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
-      <Asked
-        entries={shown.filter(isAsked)}
-        open={current?.card.id}
-        sessionName={sessionName}
-        now={now}
-        onOpen={onOpen}
-        onAnswer={goTo}
-        skip={shown.length > 1 ? skip : null}
-      />
-      {under("Your reviews", (item) => "push" in item)}
-      {under("Your pull requests", (item) => "comments" in item)}
-      <Quiet rows={decided} sessionName={sessionName} now={now} onLook={goTo} />
-      {shown.length + decided.length > 0 && (
-        <p className="kd-needs-legend">
-          {legendFor(current, mac).map(([keys, what]) => (
-            <span key={what}>
-              {keys.map((k) => (
-                <Kbd key={k} keys={k} />
-              ))}{" "}
-              {what}
-            </span>
-          ))}
+      <div className="kd-needs-page">
+        <header className="kd-needs-head">
+          <h1 id="kd-needs-title" className="kd-needs-title">
+            Needs you
+          </h1>
+          <span className="kd-needs-order">{ORDER_LABEL[order]}</span>
+        </header>
+        <p className="kd-needs-said" aria-live="polite">
+          {said}
         </p>
+        <RadioGroup
+          className="kd-needs-chips"
+          aria-label="Show"
+          value={filter}
+          onValueChange={(v) => {
+            const picked = FILTERS.find((f) => f.value === v)?.value ?? "all";
+            onAt((was) => ({ ...was, filter: picked }));
+          }}
+        >
+          {FILTERS.map((f) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={f.value} className="kd-needs-chip">
+              <Radio value={f.value} className="kd-sr-only" />
+              {f.label}{" "}
+              <span className="kd-needs-count">
+                {props.devOpsOffline && f.value === "all" && entries.length === 0
+                  ? "offline"
+                  : filtered(entries, f.value).length}
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+        {props.devOpsOffline && (
+          <p className="kd-needs-empty" role="status">
+            Discussions and builds aren't kept on disk, so what needs you isn't known until you're back.
+          </p>
+        )}
+        {sending.map((item) => (
+          <ContextMenu
+            key={item.card.id}
+            className="kd-needs-menu"
+            top={{ kind: "none", label: `Sending · ${sessionName(item.sessionId)}` }}
+            groups={[
+              [
+                {
+                  label: "Undo",
+                  ...(item.card.id === newest ? { keys: chips("queue.undo") } : {}),
+                  onSelect: () => undo(item.card.id),
+                },
+                { label: "Show session", onSelect: () => goTo(item) },
+              ],
+            ]}
+          >
+            <div className="kd-needs-row kd-needs-sent">
+              <StatusRing state="done" size={14} />
+              <AskText asked={summaryOf(item.card)} command={commandOf(item.card)} />
+              <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
+              <Button
+                variant="quiet"
+                {...(item.card.id === newest ? { kbd: chips("queue.undo") } : {})}
+                onClick={() => undo(item.card.id)}
+              >
+                Undo
+              </Button>
+            </div>
+          </ContextMenu>
+        ))}
+        {nothing && decided.length > 0 && <p className="kd-needs-empty">Nothing needs you.</p>}
+        {nothing && decided.length === 0 && (
+          <EmptyState
+            scene="calm"
+            line="Nothing needs you. Questions, approvals and surfaces from your sessions land here."
+          >
+            <Button variant="secondary" kbd={chips("window.newSession")} onClick={onNewSession}>
+              New session
+            </Button>
+          </EmptyState>
+        )}
+        {entries.length > 0 && shown.length === 0 && (
+          <EmptyState scene="calm" line={`Nothing here. ${entries.length} waiting under All.`}>
+            <Button variant="secondary" onClick={() => onAt((was) => ({ ...was, filter: "all" }))}>
+              Show all
+            </Button>
+          </EmptyState>
+        )}
+        {rows((item) => !("push" in item || "comments" in item))}
+        {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
+        <Asked
+          entries={shown.filter(isAsked)}
+          open={current?.card.id}
+          sessionName={sessionName}
+          now={now}
+          mac={mac}
+          onOpen={onOpen}
+          onAnswer={goTo}
+          skip={shown.length > 1 ? skip : null}
+        />
+        {under("Your reviews", (item) => "push" in item)}
+        {under("Your pull requests", (item) => "comments" in item)}
+        <Quiet rows={decided} sessionName={sessionName} now={now} onLook={goTo} />
+        <Earlier asks={earlier.filter((a) => fits(a, filter))} onReopen={onReopen} now={now} />
+      </div>
+      {shown.length + decided.length > 0 && (
+        <KeysFooter
+          hints={hintsFor(current, {
+            mac,
+            chips,
+            count: current ? shown.length : decided.length,
+            sending: newest !== undefined,
+          })}
+        />
       )}
-      <Earlier asks={earlier.filter((a) => fits(a, filter))} onReopen={onReopen} now={now} />
     </section>
   );
 }

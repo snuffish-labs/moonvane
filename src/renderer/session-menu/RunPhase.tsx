@@ -6,11 +6,11 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { KEYED_PLANS } from "../home/choices.js";
 import { PlanWords } from "../home/WhereItems.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, windowKey } from "../keys.js";
+import { CommitChoice } from "./CommitChoice.js";
 import { RunIn, type RunPlace } from "./RunIn.js";
 
 /** Mounted while open. A failure stays in the dialog, so another plan can be picked. */
@@ -23,7 +23,7 @@ export function RunPhase(props: {
   whyNot: string | null;
   read: () => Promise<OpenPlan[]>;
   /** Runs the next phase of a plan, or of one the user picks when `file` is null; false when they pick none. */
-  run: (file: string | null, where: RunPlace) => Promise<boolean>;
+  run: (file: string | null, where: RunPlace, commitEachPhase?: boolean) => Promise<boolean>;
   /** Opens the New plan sheet, with the place picked so far. */
   onNew: (where: RunPlace) => void;
   onClose: () => void;
@@ -32,6 +32,7 @@ export function RunPhase(props: {
   const [plans, setPlans] = useState<OpenPlan[] | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [picked, setPicked] = useState<RunPlace>("this");
+  const [commitEachPhase, setCommitEachPhase] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -44,6 +45,7 @@ export function RunPhase(props: {
       (found) => {
         setPlans(found);
         setFile(found[0]?.file ?? null);
+        setCommitEachPhase(found[0]?.commitEachPhase ?? true);
       },
       (err: unknown) => {
         setPlans([]);
@@ -56,11 +58,17 @@ export function RunPhase(props: {
     if (busy) main.current?.focus();
   }, [busy]);
 
+  const selectFile = (nextFile: string) => {
+    setFile(nextFile);
+    const nextPlan = plans?.find((p) => p.file === nextFile);
+    setCommitEachPhase(nextPlan?.commitEachPhase ?? true);
+  };
+
   const start = (from: string | null) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    run(from, where).then(
+    run(from, where, commitEachPhase).then(
       (ran) => (ran ? onClose() : setBusy(false)),
       (err: unknown) => {
         setBusy(false);
@@ -71,7 +79,7 @@ export function RunPhase(props: {
   const onKeyDown = (e: KeyboardEvent) => {
     // The window behind it has keys of its own.
     e.stopPropagation();
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (windowKey(e.nativeEvent, isMac()) === "enter") {
       e.preventDefault();
       if (plan) start(plan.file);
       return;
@@ -82,7 +90,7 @@ export function RunPhase(props: {
       ["n", () => onNew(where)],
       ["o", () => start(null)],
     ]);
-    const act = keyed ? () => setFile(keyed.file) : others.get(e.key.toLowerCase());
+    const act = keyed ? () => selectFile(keyed.file) : others.get(e.key.toLowerCase());
     if (!act) return;
     e.preventDefault();
     act();
@@ -101,9 +109,9 @@ export function RunPhase(props: {
             <h2 className="kd-handoff-title">Run a phase</h2>
             <p className="kd-sheet-note">The next phase of a plan in {folder}.</p>
           </div>
-          <button type="button" className="kd-handoff-close" aria-label="Close, Esc" disabled={busy} onClick={onClose}>
-            <Kbd keys="Esc" />
-          </button>
+          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={onClose}>
+            Close
+          </Button>
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
@@ -121,7 +129,7 @@ export function RunPhase(props: {
                   aria-labelledby="kd-run-phase-plan"
                   value={file ?? ""}
                   disabled={busy}
-                  onValueChange={(v) => setFile(String(v))}
+                  onValueChange={(v) => selectFile(String(v))}
                 >
                   {plans.map((p, i) => (
                     // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
@@ -142,6 +150,15 @@ export function RunPhase(props: {
               </div>
             </section>
             <RunIn session={{ context, whyNot }} folder={folder} where={where} disabled={busy} set={setPicked} />
+            <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
+            {plan?.missingHandoff && (
+              <p className="kd-run-phase-warn" role="note">
+                Phase {plan.missingHandoff.phase}
+                {plan.missingHandoff.name ? ` (${plan.missingHandoff.name})` : ""} has no handoff saved yet. Starting
+                Phase {plan.next.number} from here skips its decisions; open Phase {plan.missingHandoff.phase}&apos;s
+                session to write its handoff first.
+              </p>
+            )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}

@@ -36,8 +36,8 @@ describe("memoryCheck", () => {
         "| --- | --- | --- |",
         "| Main | 239.8 MB | 350.0 MB |",
         "| The window's renderer | 163.1 MB | 250.0 MB |",
-        "| Per session (vc's host) | 192.7 MB | 300.0 MB |",
-        "| Two sessions (vc's host) | 220.0 MB | 350.0 MB |",
+        "| Per session (the session host) | 192.7 MB | 300.0 MB |",
+        "| Two sessions (the session host) | 220.0 MB | 350.0 MB |",
       ].join("\n"),
       problems: [],
     });
@@ -51,7 +51,7 @@ describe("memoryCheck", () => {
       multiSessionBytes: 220_000_000,
     });
     expect(memoryCheck(root).problems).toEqual([
-      "Per session (vc's host) is 392741000 bytes, over its budget of 300000000 in perf-budgets.json",
+      "Per session (the session host) is 392741000 bytes, over its budget of 300000000 in perf-budgets.json",
     ]);
   });
 

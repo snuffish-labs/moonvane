@@ -1,0 +1,17 @@
+.kd-linked {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: var(--space-half);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.kd-linked:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

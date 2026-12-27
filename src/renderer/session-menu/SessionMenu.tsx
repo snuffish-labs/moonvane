@@ -13,11 +13,11 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/r
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 import type { SessionSettings, SettingMsg } from "../session/types.js";
 
 const MODE_NAMES: Record<string, string> = {
-  default: "Ask",
+  default: "Ask first",
   acceptEdits: "Accept edits",
   plan: "Plan",
   auto: "Auto",
@@ -56,7 +56,7 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
 }
 
 /** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
-const OWN_MODE = "Your default mode";
+const OWN_MODE = "Default mode";
 
 /** The mode in words, unless there is none to say: Ask is the ordinary one, and a coordinator has none. */
 function modeWords({ mode, coordinator }: SessionSettings): string | null {
@@ -134,6 +134,18 @@ function Choice(props: {
   );
 }
 
+/** The model and effort choices for a session, keeping an effort the new model doesn't take visible. */
+function menuChoices(settings: SessionSettings, current: string | null) {
+  const models = [
+    { value: DEFAULT, label: "Default" },
+    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
+  ];
+  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
+  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
+    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
+  return { models, efforts };
+}
+
 export function SessionMenu(props: {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
@@ -169,6 +181,7 @@ export function SessionMenu(props: {
   onRunPlan: () => void;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
+  const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
   // Hand off, Run as phases, Rename, Mark done, Back to CLI and Archive open a sheet or another session, or take this one
   // away from under the menu, so it closes first.
@@ -176,16 +189,10 @@ export function SessionMenu(props: {
     setOpen(false);
     fn();
   };
-  const models = [
-    { value: DEFAULT, label: "Default" },
-    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
-  ];
-  const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
-  // A model switch keeps the effort; one the new model doesn't take still shows, so the row says what is set.
-  if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
-    efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
-  // A coordinator changes no file, so it has no work to hand off and can't run a phase.
+  const { models, efforts } = menuChoices(settings, current);
+  // A coordinator changes no file, so it has no work to hand off and can't run a phase or go back to the CLI.
   const reads = settings.readOnly || settings.coordinator === true;
+  const canBackToCli = live && !settings.coordinator;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
@@ -235,7 +242,7 @@ export function SessionMenu(props: {
           <div className="kd-session-menu-actions">
             <Button
               variant="quiet"
-              kbd={modKey(mac, "H", true)}
+              kbd={chips("session.handoff")}
               disabled={props.starting || reads}
               onClick={closing(props.onHandOff)}
             >
@@ -248,19 +255,24 @@ export function SessionMenu(props: {
         )}
         <div className="kd-session-menu-actions">
           {!props.review && (
-            <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
+            <Button variant="quiet" kbd={chips("session.rename")} onClick={closing(props.onRename)}>
               Rename
             </Button>
           )}
-          <Button variant="quiet" kbd={modKey(mac, "D")} onClick={closing(props.onMarkDone)}>
+          <Button variant="quiet" kbd={chips("session.done")} onClick={closing(props.onMarkDone)}>
             {props.done ? "Mark not done" : "Mark done"}
           </Button>
           {!props.review && (
-            <Button variant="quiet" kbd={modKey(mac, "E", true)} disabled={!live} onClick={closing(props.onBackToCli)}>
+            <Button
+              variant="quiet"
+              kbd={chips("session.terminal")}
+              disabled={!canBackToCli}
+              onClick={closing(props.onBackToCli)}
+            >
               Back to CLI
             </Button>
           )}
-          <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
+          <Button variant="quiet" kbd={chips("session.archive")} onClick={closing(props.onArchive)}>
             Archive
           </Button>
         </div>

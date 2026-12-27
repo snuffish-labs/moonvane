@@ -60,6 +60,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
     );
     process.env.MOONVANE_CLAUDE = cli;
     const posted: unknown[] = [];
+    let toHost: (data: unknown) => void = () => undefined;
     const stopped = new AbortController();
     const done = runSession({
       argv,
@@ -67,7 +68,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       pageOrigin: "app://kladler",
       liveKey: "",
       token: "test-token",
-      host: { postMessage: (msg) => posted.push(msg), on: () => undefined },
+      host: { postMessage: (msg) => posted.push(msg), on: (_event, fn) => void (toHost = (data) => fn({ data })) },
       ...(trusted ? { trustedEnv: JSON.stringify({ [project]: trustFingerprint(project) }) } : {}),
       stdout: () => undefined,
       stderr: () => undefined,
@@ -80,7 +81,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       stopped.abort();
       await done;
     };
-    return { posted, heard, stop };
+    return { posted, heard, stop, toHost: (data: unknown) => toHost(data) };
   }
 
   it("goes into the prompt of a session in a folder the user trusts", async () => {
@@ -99,6 +100,19 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
     const on = sessionWithKit(true, dsl, ["--code-drawings"]);
     await vi.waitFor(() => expect(on.heard()).toContain('Surface \\"m\\" opened'), { timeout: 10_000 });
     await on.stop();
+  }, 20_000);
+
+  it("opens a drawing with code, or refuses it, as the user has them now, also while it starts", async () => {
+    const dsl = 'surface "m" wait=false { sandbox "<p>Hi</p>" label="Hi" }';
+    for (const [argv, on, answer] of [
+      [["--code-drawings"], false, "[sandbox-off]"],
+      [[], true, 'Surface \\"m\\" opened'],
+    ] as const) {
+      const { heard, stop, toHost } = sessionWithKit(true, dsl, [...argv]);
+      toHost({ type: "code-drawings", on });
+      await vi.waitFor(() => expect(heard()).toContain(answer), { timeout: 10_000 });
+      await stop();
+    }
   }, 20_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {
@@ -234,14 +248,19 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ") && !hooks.PreToolUse) appendFileSync("told", '"as its mode says"\\n'), done();
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
-    else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
+    else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
 });
 `;
 
 /** A session on `cli` (null: there is no such program), with main's end of its port and one tab. */
-function sessionOn(cli: string | null, files: Record<string, string> = {}, argv: string[] = []) {
+function sessionOn(
+  cli: string | null,
+  files: Record<string, string> = {},
+  argv: string[] = [],
+  onPost?: (msg: HostMsg, reply: (data: object) => void) => void,
+) {
   const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
   dirs.push(dir);
   const project = join(dir, "project");
@@ -254,13 +273,20 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}, argv:
   const posted: HostMsg[] = [];
   const shown: string[] = [];
   const stopped = new AbortController();
+  const fromMain = (data: object) => main.emit("message", { data });
   const done = runSession({
     argv,
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
     token: "test-token",
-    host: { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) },
+    host: {
+      postMessage: (msg) => {
+        posted.push(msg);
+        onPost?.(msg, fromMain);
+      },
+      on: (e, fn) => main.on(e, fn),
+    },
     stdout: () => undefined,
     stderr: () => undefined,
     installProcessHandlers: false,
@@ -283,7 +309,7 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}, argv:
     project,
     posted,
     shown,
-    fromMain: (data: object) => main.emit("message", { data }),
+    fromMain,
     fromTab: (text: string) => tab.emit("message", { data: text }),
     /** Has Claude Code do `what`, and gives what it was told back. */
     turn: async (what: string): Promise<unknown> => {
@@ -303,26 +329,76 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}, argv:
 }
 
 describe("a plan session's automatic compact", () => {
-  const held = expect.objectContaining({ decision: "block" });
-
-  it("is held once with a card, and the next one goes through and closes the card", async () => {
+  it("pauses Claude in PreCompact until the user picks Compact & continue or Write handoff (PL12)", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     s.fromMain({ type: "plan" });
-    expect(await s.turn("auto")).toEqual(held);
-    expect(s.openCompactCards()).toHaveLength(1);
+    let settled = false;
+    const first = s.turn("auto").then((res) => {
+      settled = true;
+      return res;
+    });
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(settled).toBe(false);
 
-    expect(await s.turn("auto")).toEqual({});
-    expect(s.compactCards()).toHaveLength(1);
+    // Compact & continue: lets Claude Code compact right now and continue.
+    const firstCard = s.openCompactCards()[0];
+    s.fromMain({ type: "answer", id: firstCard, answer: { compact: true } });
+    expect(await first).toEqual({});
     expect(s.openCompactCards()).toEqual([]);
+    expect(s.posted).toContainEqual({
+      type: "card-closed",
+      id: firstCard,
+      outcome: { answer: { compact: true } },
+    });
+
+    // A later automatic compact pauses again; Write handoff blocks the compact and stops the turn cleanly.
+    const second = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const secondCard = s.openCompactCards()[0];
+    s.fromMain({ type: "answer", id: secondCard, answer: { compact: false } });
+    expect(await second).toEqual(
+      expect.objectContaining({
+        decision: "block",
+        continue: false,
+      }),
+    );
+    expect(s.posted).toContainEqual({
+      type: "card-closed",
+      id: secondCard,
+      outcome: { answer: { compact: false } },
+    });
     await s.stop();
   }, 20_000);
 
-  it("closes its card when Claude Code compacts anyway", async () => {
+  it("closes its card as cancelled when the session stops while paused in PreCompact", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     s.fromMain({ type: "plan" });
-    await s.turn("auto");
-    await s.turn("compacted");
+    s.fromTab(JSON.stringify({ type: "send", text: "auto" }));
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const cardId = s.openCompactCards()[0];
+    await s.stop();
     expect(s.openCompactCards()).toEqual([]);
+    const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
+    expect(closed).toBeDefined();
+    expect(closed?.type === "card-closed" && closed.outcome !== undefined && "cancelled" in closed.outcome).toBe(true);
+  }, 20_000);
+
+  it("blocks compacting instead of compacting when the turn is interrupted while paused in PreCompact", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromMain({ type: "plan" });
+    const turn = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const cardId = s.openCompactCards()[0];
+    s.fromTab(JSON.stringify({ type: "interrupt" }));
+    expect(await turn).toEqual(
+      expect.objectContaining({
+        decision: "block",
+        continue: false,
+      }),
+    );
+    const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
+    expect(closed?.type === "card-closed" && closed.outcome !== undefined && "cancelled" in closed.outcome).toBe(true);
     await s.stop();
   }, 20_000);
 
@@ -332,8 +408,11 @@ describe("a plan session's automatic compact", () => {
     s.fromMain({ type: "plan" });
     expect(await s.turn("manual")).toEqual({});
     expect(s.compactCards()).toEqual([]);
-    // Neither used up the one hold.
-    expect(await s.turn("auto")).toEqual(held);
+    // Manual compact did not disable pausing on a later automatic compact.
+    const auto = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    s.fromMain({ type: "answer", id: s.openCompactCards()[0], answer: { compact: true } });
+    expect(await auto).toEqual({});
     await s.stop();
   }, 20_000);
 });
@@ -343,6 +422,40 @@ describe("Claude's phase_done tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn("phase_done"))).toContain("Phase completion noted by MoonVane.");
     expect(s.posted).toContainEqual({ type: "phase-done" });
+    await s.stop();
+  }, 20_000);
+
+  it("refuses phase_done in a plan session when main reports open checkboxes, and accepts once ticked", async () => {
+    let calls = 0;
+    const s = sessionOn(OBEDIENT_CLI, {}, [], (msg, reply) => {
+      if (msg.type !== "phase-done" || !("ask" in msg) || typeof msg.ask !== "number") return;
+      calls += 1;
+      if (calls === 1) {
+        reply({
+          type: "phase-done-reply",
+          ask: msg.ask,
+          ok: false,
+          phase: 2,
+          name: "Checkout screens",
+          file: "docs/plan.md",
+          open: ["Cart", "Pay"],
+        });
+      } else {
+        reply({ type: "phase-done-reply", ask: msg.ask, ok: true });
+      }
+    });
+    s.fromMain({ type: "plan" });
+
+    const refused = JSON.stringify(await s.turn("phase_done"));
+    expect(refused).toContain('"isError":true');
+    expect(refused).toContain("Phase 2 (Checkout screens)");
+    expect(refused).toContain("- Cart");
+    expect(refused).toContain("- Pay");
+    expect(refused).toContain("docs/plan.md");
+
+    const accepted = JSON.stringify(await s.turn("phase_done"));
+    expect(accepted).not.toContain('"isError":true');
+    expect(accepted).toContain("Phase completion noted by MoonVane.");
     await s.stop();
   }, 20_000);
 });
@@ -458,13 +571,14 @@ describe("trusting a folder", () => {
     const told = s.posted.filter((m) => m.type === "trust");
     const fingerprint = trustFingerprint(s.project);
     await s.stop();
-    return { told, remembered: { type: "trust", cwd: s.project, fingerprint } };
+    return { told, cwd: s.project, fingerprint };
   }
 
-  it("tells main to remember it, as its settings are now, only when the user asked for that", async () => {
-    const { told, remembered } = await answered({ trusted: true, remember: true });
-    expect(told).toEqual([remembered]);
-    expect((await answered({ trusted: true })).told).toEqual([]);
+  it("tells main when trusted, marking whether the user asked to remember it", async () => {
+    const first = await answered({ trusted: true, remember: true });
+    expect(first.told).toEqual([{ type: "trust", cwd: first.cwd, fingerprint: first.fingerprint, remember: true }]);
+    const second = await answered({ trusted: true });
+    expect(second.told).toEqual([{ type: "trust", cwd: second.cwd, fingerprint: second.fingerprint, remember: false }]);
     expect((await answered({ trusted: false, remember: true })).told).toEqual([]);
   }, 20_000);
 });

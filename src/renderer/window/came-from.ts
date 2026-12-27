@@ -1,0 +1,49 @@
+// Where a link between a pull request and a work item was followed from (issue 1805), so Esc goes back there.
+
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import { TAB_NAMES } from "../devops/place.js";
+import type { Links } from "../linked.js";
+import { keyOf } from "../pulls/next.js";
+import type { Go, Route, To } from "./route.js";
+
+export type PullKey = Pick<InboxPull, "organization" | "id">;
+/** `name` is what Esc's button says. */
+export type CameFrom = { name: string; to: To };
+
+/**
+ * The way back to `at`. `on`: the pull request the link stood on. `to`: the one it goes to. Each way back holds the one
+ * before it, so Esc retraces every link.
+ */
+function cameFrom(
+  at: Route,
+  { on, to }: { on?: PullKey | undefined; to?: PullKey },
+  sessionName: (id: string) => string,
+): CameFrom {
+  const { view, session, pulls, devops } = at;
+  if (view === "devops") {
+    const { tab, open, from } = devops;
+    const item = open.at(-1);
+    return { name: item ? `#${item.id}` : TAB_NAMES[tab], to: { view, tab, open, from, linked: to?.id ?? null } };
+  }
+  // The first row counts as picked before any was.
+  if (view === "pulls" && on) {
+    // What a review was asked to show as it opened isn't asked again.
+    const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: pulls.open.thread };
+    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open } };
+  }
+  if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
+  const { id, over, page, own } = session;
+  const name = on ? `!${on.id}` : sessionName(id);
+  return { name, to: { view, id, over, page, ...(own && { own }) } };
+}
+
+/** What the links that stand in `at` do. */
+export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
+  onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
+  toPull: (to) => {
+    const row = keyOf(to);
+    if (inbox.state !== "synced" || !inbox.pulls.some((p) => keyOf(p) === row)) return null;
+    return () => go({ view: "pulls", row, open: null, from: cameFrom(at, { to }, sessionName) });
+  },
+  onBack: go,
+});

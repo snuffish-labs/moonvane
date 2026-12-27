@@ -25,8 +25,8 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
-import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { QuestionCount } from "./Questions.js";
 import { Diagnostics, Loading } from "./States.js";
@@ -42,6 +42,7 @@ import {
   useSurfaceState,
   withCurrentFeeds,
 } from "./state.js";
+import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -60,7 +61,7 @@ export type SurfaceRendererProps = {
   /** The user's reply to `previousSurface`: its token changes carry over, and its comments and edits list above. */
   previousReply?: SurfaceReply | null;
   /** When set (not undefined), subscribes to palette/command-line `SURFACE_COMMAND` events for this session. */
-  commandSessionId?: string | null;
+  commandSessionId?: string | null | undefined;
   /** Called when the user commits a blocking surface reply (Send / Accept recommended). */
   onReply?: (reply: SurfaceReply, dslText: string) => void;
   /** Called immediately when a live `emit("name", payload)` action fires. */
@@ -326,8 +327,15 @@ function useSurfaceCommandTarget(opts: SurfaceCommandTargetOpts) {
   }, [commandSessionId, readOnly, summaryId, hasPrevious, state, acceptRecommended, copyReply]);
 }
 
-function isPlainSurfaceKey(e: KeyboardEvent<HTMLElement>): boolean {
-  return !typing(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
+const isPlain = (e: KeyboardEvent<HTMLElement>) => !e.metaKey && !e.ctrlKey && !e.altKey;
+
+/** Whether a press sends the recommended option: its shortcut, or ↵. */
+function acceptsRecommended(e: KeyboardEvent<HTMLElement>): boolean {
+  if (isKey(e.nativeEvent, "question.recommended")) return true;
+  // Enter on a button or link is that control's own, and so it is on a button in a drawing. On the option you just
+  // clicked it would send the recommended one in its place.
+  const onControl = e.target instanceof Element && e.target.closest("button, a, input, [role='button']") !== null;
+  return e.key === "Enter" && isPlain(e) && !onControl;
 }
 
 /** The option a number key stands for. */
@@ -482,27 +490,18 @@ export function SurfaceRenderer({
     [onHostAction, summary, streaming, state.draft.revView],
   );
 
-  const handleUnmodifiedKey = useCallback(
+  const handleAnswerKey = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary || readOnly || !isPlainSurfaceKey(e)) return;
-      if (e.shiftKey && e.key.toLowerCase() === "r" && summary.recommended) {
+      if (!summary || readOnly || typing(e.target)) return;
+      if (summary.recommended && acceptsRecommended(e)) {
         e.preventDefault();
         acceptRecommended();
         return;
       }
-      const choice = choiceAt(e.key, summary);
-      if (choice) {
-        e.preventDefault();
-        if (!e.repeat) state.togglePick(choice.id, choice.multi);
-        return;
-      }
-      // Enter on a button or link is that control's own, and so it is on a button in a drawing. On the option you just
-      // clicked it would send the recommended one in its place.
-      const onControl = e.target instanceof Element && e.target.closest("button, a, input, [role='button']") !== null;
-      if (e.key === "Enter" && summary.recommended && !onControl) {
-        e.preventDefault();
-        acceptRecommended();
-      }
+      const choice = isPlain(e) ? choiceAt(e.key, summary) : undefined;
+      if (!choice) return;
+      e.preventDefault();
+      if (!e.repeat) state.togglePick(choice.id, choice.multi);
     },
     [summary, readOnly, state, acceptRecommended],
   );
@@ -522,9 +521,9 @@ export function SurfaceRenderer({
         state.setMode("interact");
         return;
       }
-      handleUnmodifiedKey(e);
+      handleAnswerKey(e);
     },
-    [summary, readOnly, state, sendReply, handleUnmodifiedKey],
+    [summary, readOnly, state, sendReply, handleAnswerKey],
   );
 
   if (!node || !summary) {

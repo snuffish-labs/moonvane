@@ -12,7 +12,6 @@ import {
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerFor } from "../../../src/main/needs-you/alerts.js";
-import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../../../src/main/needs-you/needs-you.js";
 import {
   type Ask,
@@ -22,6 +21,7 @@ import {
   summaryOf,
   type Waiting,
 } from "../../../src/shared/cards.js";
+import { Entries } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
 const OUTBOX_MS = 8000;
@@ -351,6 +351,26 @@ describe("the outbox", () => {
     expect(sent).toEqual([["s1", deny("x")]]);
   });
 
+  it("takes back only what lets a session work as MoonVane quits, so Earlier never says Approved for what didn't run", () => {
+    const { q, sent, queue, openCard } = held();
+    openCard("s2", "z", {
+      ...{ id: "z", kind: "approval", tool: "Bash", rule: null },
+      detail: "npm run migrate\n# all of it",
+    });
+    q.hold("s1", msg("x"));
+    q.hold("s1", deny("y"));
+    q.hold("s2", { type: "answer", id: "z", answer: { decision: "always" } });
+    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate" });
+    expect(q.allowed("s3")).toBeUndefined();
+    q.takeBackAllowed();
+    expect(queue()).toEqual(["s1/x", "s2/z"]);
+    void q.flush(1000);
+    expect(sent).toEqual([["s1", deny("y")]]);
+    // Its session stops with the app.
+    q.onSessionEnded("s2");
+    expect(q.earlier[0]).toMatchObject({ id: expect.anything(), outcome: "expired" });
+  });
+
   it("sends at once, with no undo, when the undo window is off", () => {
     const { q, sent, sending } = held(0);
     expect(q.hold("s1", msg("x"))).toBe(0);
@@ -577,15 +597,21 @@ describe("Earlier history inside NeedsYou", () => {
         said: "Hand off",
       },
       {
+        open: () => openCard("s1", "c1b", { id: "c1b", kind: "compact" }),
+        close: () => q.onHostMessage("s1", { type: "card-closed", id: "c1b", outcome: { answer: { compact: true } } }),
+        outcome: "answered",
+        said: "Compact",
+      },
+      {
         open: () => openCard("s1", "c2", { id: "c2", kind: "compact" }),
         close: () =>
           q.onHostMessage("s1", {
             type: "card-closed",
             id: "c2",
-            outcome: { cancelled: "The request was interrupted." },
+            outcome: { cancelled: "Claude Code compacted by itself" },
           }),
-        outcome: "answered",
-        said: "Compact",
+        outcome: "expired",
+        said: "Claude Code compacted by itself",
       },
       {
         open: () => openCard("s1", "x1"),
@@ -719,6 +745,17 @@ describe("Earlier history inside NeedsYou", () => {
     expect(await q.sessionLearned("s4", "c4")).toBe(false);
   });
 
+  it("has an approval's command in Earlier while MoonVane runs, and never in the file (SS12)", async () => {
+    const file = historyFile();
+    const { q, openCard } = needsYou(OUTBOX_MS, {}, { file });
+    openCard("s1", "a", { id: "a", kind: "approval", tool: "Bash", detail: "curl -H TOKEN", rule: null });
+    q.onHostMessage("s1", { type: "card-closed", id: "a", outcome: { answer: { decision: "allow" } } });
+    expect(q.earlier[0]).toMatchObject({ asked: "Approve Bash?", command: "curl -H TOKEN" });
+    await expect.poll(() => existsSync(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain("Approve Bash?");
+    expect(readFileSync(file, "utf8")).not.toContain("TOKEN");
+  });
+
   it("refuses a malformed history file naming it, and reports write errors without losing the list", async () => {
     const file = historyFile();
     writeFileSync(file, JSON.stringify([{ id: "x" }]));
@@ -775,7 +812,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
           toHost = fn;
         },
       },
-      { plan: () => {}, context: () => {} },
+      { plan: () => {}, context: () => {}, trusted: () => {}, codeDrawings: () => undefined },
     );
     return { hub, queue, opened };
   }
@@ -902,5 +939,21 @@ describe("NeedsYou DSL surfaces", () => {
       reply: 'reply "pick-2" { pick "b" }',
     });
     expect(answerFor(ask, 5)).toBeNull();
+  });
+
+  it("delivers Write handoff ({ compact: false }) immediately while Compact & continue keeps the outbox delay (PL12)", () => {
+    vi.useFakeTimers();
+    const h = needsYou(3000);
+    h.q.onHostMessage("s1", { type: "card", card: { id: "c1", kind: "compact" } });
+    h.q.onHostMessage("s2", { type: "card", card: { id: "c2", kind: "compact" } });
+    expect(h.q.hold("s1", { type: "answer", id: "c1", answer: { compact: false } })).toBe(0);
+    expect(h.q.hold("s2", { type: "answer", id: "c2", answer: { compact: true } })).toBe(3000);
+    vi.advanceTimersByTime(0);
+    expect(h.sent).toEqual([["s1", { type: "answer", id: "c1", answer: { compact: false } }]]);
+    vi.advanceTimersByTime(3000);
+    expect(h.sent).toEqual([
+      ["s1", { type: "answer", id: "c1", answer: { compact: false } }],
+      ["s2", { type: "answer", id: "c2", answer: { compact: true } }],
+    ]);
   });
 });

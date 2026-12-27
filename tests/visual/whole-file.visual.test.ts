@@ -2,9 +2,9 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import type { BridgeData } from "./bridge.js";
-import { yoursHello } from "./cart.js";
-import { allocator } from "./diff-data.js";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { yoursHello } from "../../src/renderer/example/cart.js";
+import { allocator } from "../../src/renderer/example/diff-data.js";
 import { cursorOn, cursorPlace, diffPages, dragOver, pixel, placeOf } from "./diff-page.js";
 
 /** The cursor in a whole file: a definition's file in the peek, and a code block opened large (DX8). */
@@ -51,7 +51,9 @@ async function lineOf(field: Locator, no: number): Promise<At> {
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
-const codeIn = (page: Page, field: string) => page.locator(field).evaluate((el) => el.textContent);
+/** The code without its line breaks: lines still far away are one text that holds them, and lose them once drawn. */
+const codeIn = (page: Page, field: string) =>
+  page.locator(field).evaluate((el) => (el.textContent ?? "").replaceAll("\n", ""));
 
 /** The DX-selection and DX-cursor boards' own pixels: code selected on a plain line, and the cursor's line. */
 const GROUNDS = {

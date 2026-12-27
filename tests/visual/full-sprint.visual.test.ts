@@ -4,10 +4,13 @@ import type { FoundWork } from "@moonvane/azure-devops/protocol";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
-import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "./devops-data.js";
-import { ITEMS, readsOf } from "./item-data.js";
-import { DRAFT, discussions, THREADS } from "./thread-data.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { failedBuild, foundWork, fullSprint, fullWork, RECEIPT } from "../../src/renderer/example/devops-data.js";
+import { ITEMS, readsOf } from "../../src/renderer/example/item-data.js";
+import { DRAFT, discussions, THREADS } from "../../src/renderer/example/thread-data.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { notUnderlined } from "./underlined.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The Sprint tab with a sprint as full as a real one: long titles, a long sprint name, and lists and code in a
@@ -82,6 +85,7 @@ const rowsOf = async (of: Locator) =>
 
 describe("the head and the keys of DevOps", () => {
   it.concurrent.each([
+    [712, "items"],
     [1000, "items"],
     [1000, "board"],
     [1440, "items"],
@@ -95,14 +99,17 @@ describe("the head and the keys of DevOps", () => {
     expect(await parts.count()).toBe(7);
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
     expect((await head.boundingBox())?.height).toBe(44);
+    expect(await notUnderlined(head)).toEqual([]);
     // A key that has no room goes whole, and `?` stays.
-    const keys = page.locator(".kd-work-keys > span");
+    const keys = page.locator(".kd-keys-bar-hints > span");
     const tops = await keys.evaluateAll((all) => all.map((k) => Math.round(k.getBoundingClientRect().top)));
     const shown = tops.filter((top) => top === tops[0]).length;
     expect(shown).toBeGreaterThanOrEqual(2);
     expect(await keys.count()).toBeLessThanOrEqual(5);
     expect(
-      await page.locator(".kd-work-keys").evaluate((k) => k.clientHeight / (k.firstElementChild?.clientHeight ?? 1)),
+      await page
+        .locator(".kd-keys-bar-hints")
+        .evaluate((k) => k.clientHeight / (k.firstElementChild?.clientHeight ?? 1)),
     ).toBe(1);
     await page.keyboard.press("?");
     await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
@@ -443,7 +450,7 @@ describe("My work's rows", () => {
         ),
       );
       expect(name && list && name.x - list.x).toBe(8);
-      expect(row && list && row.x - list.x).toBe(128);
+      expect(row && list && row.x - list.x).toBe(140);
       // A long title is cut, and its number still shows.
       const title = group.locator(".kd-list-title").first();
       expect(await title.evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
@@ -640,7 +647,7 @@ describe("every tab with full data", () => {
     const page = await tabAt(width, "My work", colorScheme, { discussions: discussions(THREADS) });
     if (sidebar === "folded") {
       await page.keyboard.press("Meta+Shift+b");
-      await page.getByRole("button", { name: /^Fold sidebar/ }).waitFor({ state: "detached" });
+      await page.locator('.kd-window[data-rail="true"]').waitFor();
     }
     const shot = async (tab: string) => {
       await page.screenshot({ path: resolve(shots, "every", `${tab}-${width}-${colorScheme}-${sidebar}.png`) });

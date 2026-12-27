@@ -7,6 +7,8 @@ import { copyShots } from "../../scripts/docs-screenshots.ts";
 /** Each guide picture and the shot under dist/screenshots it is copied from, less its mode. */
 const PICTURES = [
   ["home", "compare/build/New-session"],
+  ["tour", "compare/build/TR-play"],
+  ["tour-marks", "compare/build/TR-marks"],
   ["worktree", "compare/build/WT-on"],
   ["cloud-new", "compare/build/CL-new"],
   ["cloud-rows", "compare/build/CL-rows"],
@@ -17,6 +19,7 @@ const PICTURES = [
   ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
+  ["ask-in-review", "compare/build/AQ-answer"],
   ["find", "compare/build/FN-diff"],
   ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],
@@ -34,6 +37,7 @@ const PICTURES = [
   ["hints", "compare/build/K-hints"],
   ["command-line", "compare/build/K-command"],
   ["shortcuts", "compare/build/V-Keys"],
+  ["change-keys", "compare/build/KB-keys"],
   ["workspace", "compare/build/Workspace"],
   ["pane-keys", "compare/build/Workspace-keys"],
   ["coordinator-new", "compare/build/CO-new"],

@@ -4,11 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Alerts, type TrayEntry } from "../../../src/main/needs-you/alerts.js";
-import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { NEEDS_YOU_START } from "../../../src/renderer/needs-you/place.js";
 import { Panel } from "../../../src/renderer/panel/Panel.js";
 import { counted, type Waiting } from "../../../src/shared/cards.js";
+import { Entries } from "../../../src/shared/entries.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import { allCount } from "../../helpers/all-count.js";
 
@@ -96,7 +96,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
     <NeedsYou
       queue={list.list}
       {...{ at: NEEDS_YOU_START, onAt: nothing, go: nothing, mac: true, now: Date.parse(at) }}
-      {...{ sending: [], earlier: [], said: "", buildsTrouble: null }}
+      {...{ sending: [], earlier: [], said: "", buildsTrouble: null, wrap: false }}
       {...{ sessionName: name, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
       {...{ onFix: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
     />,

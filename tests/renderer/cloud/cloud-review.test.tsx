@@ -62,6 +62,7 @@ describe("Review of a cloud session (plan CL8)", () => {
     const code = [...document.querySelectorAll("code.kd-diff-code")].find((c) => c.textContent?.includes("src/a.ts"));
     rightClick(code?.closest(".kd-review-row") as Element);
     expect(screen.queryByRole("menuitem", { name: /^Comment/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Ask Claude/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Comment on/ })).toBeNull();
   });
 

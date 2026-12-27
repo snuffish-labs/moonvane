@@ -15,3 +15,15 @@ export function clockTime(at: number, now: number): string {
   if (!day) return time;
   return day === "yesterday" ? `${time} ${day}` : `${time}, ${day}`;
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** How long a session has been in its state, as the row's second line shows it: "now", "2m", "3h", "1d". */
+export function ageOf(ms: number): string {
+  if (ms < MINUTE) return "now";
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m`;
+  if (ms < DAY) return `${Math.floor(ms / HOUR)}h`;
+  return `${Math.floor(ms / DAY)}d`;
+}

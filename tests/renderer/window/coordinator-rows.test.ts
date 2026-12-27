@@ -206,7 +206,35 @@ describe("the rows of a coordinator and its sessions", () => {
     });
     expect(rows[4]).toMatchObject({ ring: "idle", status: "Queued · 1 running", path: "shop-web @ lanes/1" });
     expect(rows[5]).toMatchObject({ ring: "error", status: "Queued · can't start" });
+    // One at rest keeps its place until it is done, and doesn't run.
+    const rests = coordinatorRows(
+      [own, works, row("i", { ring: "idle" }), waits("q")],
+      [coordinator, its("a"), its("i"), its("q", queued)],
+    );
+    expect(rests[3]?.status).toBe("Queued · 2 not done");
     expect(coordinatorRows([own, waits("q")], [coordinator, its("q", queued)])[1]?.status).toBe("Queued");
+  });
+
+  it("says that a session is done again, after one more thing it was told", () => {
+    const checked = { tests: "passed", count: 318 } as const;
+    const done = info("a", {
+      startedBy: "c",
+      done: true,
+      doneAgain: true,
+      checked,
+      workLeft: { files: 0, commits: 2 },
+    });
+    const rows = coordinatorRows([own, row("a", { ring: "done", status: "Done" })], [coordinator, done], null);
+    expect(rows[1]?.status).toBe("Done again · all committed");
+    // You changed a file there since.
+    const edited = { ...done, info: { ...done.info, workLeft: { files: 1, commits: 2 } } };
+    const after = coordinatorRows([own, row("a", { ring: "done", status: "Done" })], [coordinator, edited], null);
+    expect(after[1]?.status).toBe("Done again");
+    // A failed run stays in sight.
+    const failed = { ...row("a", { ring: "done", status: "Done" }), checked: { tests: "failed" } as const };
+    expect(coordinatorRows([own, failed], [coordinator, done], null)[1]).toMatchObject({
+      ...{ status: "Done again", checked: { tests: "failed" } },
+    });
   });
 
   it("says that it is paused, by how full a window and until when, while the window holds a queued one back", () => {

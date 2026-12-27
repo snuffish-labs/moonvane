@@ -7,10 +7,10 @@ import { Fragment, type ReactElement, type ReactNode } from "react";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { markedRuns } from "../find/marked-runs.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow, ListTogether } from "../list/ListGroup.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../parts/Avatar.js";
 import { Read } from "./FoundCells.js";
-import { markedRuns } from "./find.js";
 import { foldOf, type Lead } from "./lead.js";
 import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, together } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
@@ -25,7 +25,8 @@ const COLUMNS: readonly Column[] = [
 
 /** The groups that need nothing from you, so they may be folded. */
 type Folding = "others" | "deps" | "drafts";
-const folding = (group: NextGroup): group is Folding => group === "others" || group === "deps" || group === "drafts";
+export const folding = (group: NextGroup): group is Folding =>
+  group === "others" || group === "deps" || group === "drafts";
 
 /** What an update that passed says. */
 const PASSED: Reason = { why: "rest", text: "Build passed", tone: null };

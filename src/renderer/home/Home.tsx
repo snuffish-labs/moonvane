@@ -6,20 +6,27 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
-import type { SessionFolder } from "../../main/sessions/session-folder.js";
+import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isAside } from "../../ui/sheet-open.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
+import { useFiles } from "../chat/use-files.js";
+import { ageOf } from "../clock.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
-import { modKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
-import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
+import { PickMenu } from "./PickMenu.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
@@ -30,25 +37,24 @@ const KEYED = 4;
 export type FirstMessage = { text: string; images: ImageInput[] };
 export type StartIn = { cwd: string; mode: PermissionMode | null; model: string | null };
 
-/** A key with ⌘ (Ctrl off a Mac) and ⇧ as the chips write them, in lower case; empty with ⌥. */
-const pressed = (
-  e: Pick<globalThis.KeyboardEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey" | "key">,
-  mac: boolean,
-) => (e.altKey ? "" : `${e.shiftKey ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${e.key.toLowerCase()}`);
-
 // Only a session from a work item needs it.
 const ItemContext = lazyView(async () => (await import("../devops/start/ItemContext.js")).ItemContext);
 // Only a message for claude.ai needs it.
 const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNote);
 // Only a folder in git needs it, and the window opens on home.
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
+// Only a message for a coordinator that is there needs it.
+const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
+
+const pathOnDisk = (file: File) => bridge().filePath(file);
 
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {
   const [folder, setFolder] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [mode, setMode] = useState<PermissionMode | null>(null);
-  const [model, setModel] = useState<string | null>(null);
+  /** Undefined until one is picked: a coordinator that is there then keeps its own. */
+  const [mode, setMode] = useState<PermissionMode | null>();
+  const [model, setModel] = useState<string | null>();
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
   const [where, setWhere] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,21 +62,25 @@ export function useHomeDraft() {
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
   const [from, setFrom] = useState<ItemDraft | null>(null);
   const images = useAttachments(setError);
+  const files = useFiles({ draft: message, setDraft: setMessage }, pathOnDisk);
   const [focusSignal, setFocusSignal] = useState(0);
   const focus = useCallback(() => setFocusSignal((n) => n + 1), []);
   const { restore } = images;
+  const { take: takeFiles } = files;
   /** Once a session has started from it: the next one starts blank, in the folder shown last. */
   const clear = useCallback(() => {
     setFolder(null);
     setMessage("");
-    setMode(null);
-    setModel(null);
+    setMode(undefined);
+    setModel(undefined);
     setWhere(null);
     setFrom(null);
     restore([]);
-  }, [restore]);
+    takeFiles();
+  }, [restore, takeFiles]);
   /** Nothing the user wrote is in it: what a work item filled in is no loss. */
-  const blank = images.attachments.length === 0 && ["", from?.words].includes(message.trim());
+  const blank =
+    images.attachments.length === 0 && files.files.length === 0 && ["", from?.words].includes(message.trim());
   /** Forgets a folder picked for a message that was never written, and a work item with it. */
   const forget = () => {
     if (!blank) return;
@@ -94,6 +104,7 @@ export function useHomeDraft() {
       starting,
       setStarting,
       images,
+      files,
       focusSignal,
       focus,
       clear,
@@ -172,6 +183,7 @@ function FolderMenu(props: {
   onResume: () => void;
 }) {
   const { mac, folder, recent, now, onBrowse, onResume } = props;
+  const chips = useKeys(mac);
   // A pick goes on to the message, so the closing menu leaves the focus alone; Esc goes back to where it was.
   const [went, setWent] = useState(false);
   const [open, setOpen] = useState(false);
@@ -185,8 +197,9 @@ function FolderMenu(props: {
   // The menu is over the window, whose own keys these would be too.
   const onKeyDown = (e: KeyboardEvent) => {
     e.stopPropagation();
-    const at = recent.slice(0, KEYED)[Number(pressed(e, mac)) - 1];
-    const act = at ? () => onPick(at.path) : { "⌘o": onBrowse, "⇧⌘o": onResume }[pressed(e, mac)];
+    const is = (id: ShortcutId) => isKey(e.nativeEvent, id, mac);
+    const at = e.metaKey || e.ctrlKey || e.altKey ? undefined : recent.slice(0, KEYED)[Number(e.key) - 1];
+    const act = is("home.folder") ? onBrowse : is("home.resume") ? onResume : at && (() => onPick(at.path));
     if (!act) return;
     e.preventDefault();
     setOpen(false);
@@ -202,7 +215,7 @@ function FolderMenu(props: {
       >
         <FolderIcon />
         <span>{folder ? folderName(folder) : "Choose folder…"}</span>
-        <Kbd keys={modKey(mac, "O")} />
+        <Kbd keys={chips("home.folder")} />
       </MenuTrigger>
       <MenuContent
         className="kd-ctx kd-home-folders"
@@ -232,51 +245,53 @@ function FolderMenu(props: {
         {recent.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
         <MenuItem className="kd-ctx-item" value="browse" onSelect={onBrowse}>
           <span>Choose another folder…</span>
-          <Kbd keys={modKey(mac, "O")} />
+          <Kbd keys={chips("home.folder")} />
         </MenuItem>
         <MenuItem className="kd-ctx-item" value="resume" onSelect={onResume}>
           <span>Resume a CLI session…</span>
-          <Kbd keys={modKey(mac, "O", true)} />
+          <Kbd keys={chips("home.resume")} />
         </MenuItem>
       </MenuContent>
     </Menu>
   );
 }
 
-/** The mode and the model, which look like the buttons beside them. */
-function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel">) {
+type Picked = Pick<StartIn, "mode" | "model">;
+
+/** The mode and model a session starts with: the ones picked, else those `its` coordinator starts its sessions with. */
+const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): Picked => ({
+  mode: mode === undefined ? (its?.mode ?? null) : mode,
+  model: model === undefined ? (its?.model ?? null) : model,
+});
+
+/** Home's rows for the mode: the user's own first, then Claude Code's. */
+const MODE_ROWS = [
+  { value: null, label: "Default mode", note: "from your Claude Code settings" },
+  ...MODES.map(({ value, label, says, note }) => ({ value, label, note: says, title: note })),
+];
+
+/** The mode and the model. */
+function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"> & { picks: Picked }) {
   return (
     <>
-      <span className="kd-select">
-        <select
-          className="kd-home-pick"
-          aria-label="Mode"
-          title="Default mode starts in your Claude Code settings' mode."
-          value={draft.mode ?? ""}
-          onChange={(e) => draft.setMode(MODES.find((m) => m.value === e.target.value)?.value ?? null)}
-        >
-          <option value="">Default mode</option>
-          {MODES.map((m) => (
-            <option key={m.value} value={m.value} title={m.note}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </span>
-      <span className="kd-select">
-        <select
-          className="kd-home-pick"
-          aria-label="Model"
-          value={draft.model ?? ""}
-          onChange={(e) => draft.setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-        >
-          {MODELS.map((m) => (
-            <option key={m.label} value={m.value ?? ""}>
-              {m.value === null ? (defaultModel ?? m.label) : m.label}
-            </option>
-          ))}
-        </select>
-      </span>
+      <PickMenu
+        name="Mode"
+        choices={MODE_ROWS}
+        picked={picks.mode}
+        onPick={(to) => {
+          draft.setMode(to);
+          draft.focus();
+        }}
+      />
+      <PickMenu
+        name="Model"
+        choices={MODELS.map((m) => (m.value === null ? { ...m, label: defaultModel ?? m.label } : m))}
+        picked={picks.model}
+        onPick={(to) => {
+          draft.setModel(to);
+          draft.focus();
+        }}
+      />
     </>
   );
 }
@@ -289,12 +304,14 @@ const cloudPlace = ({ repository, from }: CloudRepository) =>
 const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
 
 /** Why what is written can't go to a cloud session as it is; null when it can. */
-const cloudRefusal = (command: string | null, images: number) =>
+const cloudRefusal = (command: string | null, images: number, files: number) =>
   command !== null
     ? "A cloud session takes a task, not a command. Pick This folder to run this here."
     : // The link to claude.ai carries text alone.
-      images > 0
-      ? "A cloud session starts from text alone. Remove the images, or pick This folder."
+      images > 0 || files > 0
+      ? `A cloud session starts from text alone. Remove the ${
+          images > 0 && files > 0 ? "images and files" : images > 0 ? "images" : "attached files"
+        }, or pick This folder.`
       : null;
 
 /**
@@ -320,17 +337,25 @@ function Said(props: {
   folder: string;
   state: SessionFolder | null;
   place: ReturnType<typeof placeIn>;
+  /** The coordinator the message goes to, when it is there already. */
+  its: CoordinatorHere | undefined;
+  picks: Picked;
+  defaultModel: string | null;
   busy: readonly Busy[];
   mac: boolean;
   onWorktree: () => void;
 }) {
-  const { state, place } = props;
+  const { state, place, its, picks, defaultModel } = props;
   return (
     // There before its words are, so a screen reader hears them when they come.
     <div className="kd-home-said" role="status">
       {props.cloud ? (
         <Suspense fallback={null}>
           <CloudNote start={state?.cloud} uncommitted={state?.uncommitted ?? 0} />
+        </Suspense>
+      ) : its ? (
+        <Suspense fallback={null}>
+          <CoordinatorNote {...{ its, picks, defaultModel }} />
         </Suspense>
       ) : (
         state?.worktree && (
@@ -355,7 +380,7 @@ function Said(props: {
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder } = props;
-  const { images, setError, setStarting } = draft;
+  const { images, files, setError, setStarting } = draft;
   // A work item's project says where its code is, so an unknown one asks instead of guessing.
   const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
   const read = useCallback(
@@ -365,6 +390,8 @@ export function Home(props: HomeProps) {
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
+  const its = place.where === "coordinate" ? state?.coordinator : undefined;
+  const picks = picksOf(draft, its);
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
@@ -381,15 +408,15 @@ export function Home(props: HomeProps) {
       (picked) => picked && pick(picked),
       (err: unknown) => setError(errorText(err)),
     );
-  // A `!` with no command after it runs nothing, as in a session; with an image it is a message.
-  const command = images.attachments.length === 0 ? bashCommand(draft.message) : null;
+  // A `!` with no command after it runs nothing, as in a session; with an image or file it is a message.
+  const command = images.attachments.length === 0 && files.files.length === 0 ? bashCommand(draft.message) : null;
   const nothing = command === "";
   const run = async (how: (at: StartIn) => Promise<void>) => {
     if (folder === null || draft.starting) return;
     setStarting(true);
     setError(null);
     try {
-      await how({ cwd: folder, mode: draft.mode, model: draft.model });
+      await how({ cwd: folder, ...picksOf(draft, undefined) });
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -399,9 +426,10 @@ export function Home(props: HomeProps) {
   };
   const parts = draft.from?.parts ?? [];
   const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
+  const filePaths = () => files.files.map((f) => f.path);
   const first = (): FirstMessage => ({
     // A `!` line runs in the user's shell, so what others wrote in Azure DevOps never goes with one.
-    text: messageWith(draft.message.trim(), command === null ? parts : []),
+    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : []), filePaths()),
     images: pictures(),
   });
   const send = () => {
@@ -413,33 +441,43 @@ export function Home(props: HomeProps) {
       // hear whether the folder can go there.
       const unread = !state && (draft.where === null || draft.where === "cloud");
       const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
+      // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
+      if (where === "coordinate")
+        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await read())).coordinator) }, first(), where);
       if (!cloud) return props.onStart(at, first(), where);
-      const refusal = cloudRefusal(command, images.attachments.length);
+      const refusal = cloudRefusal(command, images.attachments.length, files.files.length);
       if (refusal) throw new Error(refusal);
       await props.onOpenCloud(at.cwd, first().text);
     });
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
-      { cwd, mode: draft.mode, model: draft.model },
+      { cwd, ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
-      { text: messageWith("", parts).trim(), images: pictures() },
+      { text: withFiles(messageWith("", parts).trim(), filePaths()), images: pictures() },
       draft.message.trim(),
     );
 
+  const keys: readonly (readonly [ShortcutId, () => void])[] = [
+    ["home.folder", () => (recent.length > 0 ? folderButton.current?.click() : browse())],
+    ["home.resume", props.onResume],
+    ["session.message", draft.focus],
+    [
+      "home.worktree",
+      () => {
+        if (draft.starting || folder === null) return;
+        if (place.noWorktree === undefined) return pickWhere(place.where === "worktree" ? "folder" : "worktree");
+        setError(`No new worktree here: ${place.noWorktree}`);
+      },
+    ],
+  ];
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const act = {
-        "⌘o": () => (recent.length > 0 ? folderButton.current?.click() : browse()),
-        "⇧⌘o": props.onResume,
-        "⌘l": draft.focus,
-        "⌘t": () => {
-          if (draft.starting || folder === null) return;
-          if (place.noWorktree === undefined) return pickWhere(place.where === "worktree" ? "folder" : "worktree");
-          setError(`No new worktree here: ${place.noWorktree}`);
-        },
-      }[pressed(e, mac)];
-      if (covered || !act) return;
+      const act = keys.find(([id]) => isKey(e, id, mac))?.[1];
+      const openLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
+        (el) => !isAside(el) && !el.hasAttribute("data-closed"),
+      );
+      if (covered || e.defaultPrevented || openLayer || !act) return;
       e.preventDefault();
       act();
     };
@@ -470,16 +508,17 @@ export function Home(props: HomeProps) {
           disabled={draft.starting}
           placeholder={folder === null ? "Describe a task" : undefined}
           held={folder === null || nothing}
-          errors={draft.error ? [draft.error] : []}
+          errors={[...(draft.error ? [draft.error] : []), ...files.problems]}
           queued={[]}
           onSendNow={() => undefined}
           onDelete={() => undefined}
           commands={[]}
           history={[]}
           attachments={images.attachments}
-          onAttach={(files) => !draft.starting && void images.attach(files)}
+          onAttach={(picked) => !draft.starting && void images.attach(picked)}
           onRemoveAttachment={images.remove}
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
+          files={files}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={place.cloud?.send}
@@ -490,6 +529,9 @@ export function Home(props: HomeProps) {
                 folder={folder}
                 state={state}
                 place={place}
+                its={its}
+                picks={picks}
+                defaultModel={props.defaultModel}
                 busy={props.busy}
                 mac={mac}
                 onWorktree={() => pickWhere("worktree")}
@@ -509,12 +551,12 @@ export function Home(props: HomeProps) {
                 onResume={props.onResume}
               />
               {/* claude.ai has its own mode and model. */}
-              {!place.cloud && <Picks draft={draft} defaultModel={props.defaultModel} />}
+              {!place.cloud && <Picks draft={draft} picks={picks} defaultModel={props.defaultModel} />}
               <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
                 where={place.cloud?.shown ?? place.where}
-                coordinator={state?.coordinator}
+                coordinator={state?.coordinator?.folder}
                 noWorktree={place.noWorktree}
                 start={state?.cloud}
                 onWhere={pickWhere}

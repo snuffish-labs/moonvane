@@ -3,10 +3,20 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import {
+  CHANGED,
+  DRAFTS,
+  names,
+  orchard,
+  SPACED,
+  states,
+  tall,
+  VIEWED,
+} from "../../src/renderer/example/file-tree-data.js";
 import { drawn } from "./drawn.js";
-import { CHANGED, DRAFTS, names, orchard, SPACED, states, tall, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /**
  * The file tree's part of `npm run compare`: the FT boards' own files in a session's review and in a pull request's,
@@ -75,6 +85,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
   else {
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
   }
   await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();
@@ -85,16 +96,18 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
       .getByRole("article")
       .getByRole("checkbox", { name: new RegExp(`^Viewed .*/${name}$`) })
       .click();
-  // Another scope and back reads the files again, now with the changed ones.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
+  // The list goes back to its top with the diffs.
+  await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
+  // Another scope and back reads the files again, now with the changed ones. From the top, since an answer that comes
+  // at once can leave the list scrolled where it was, and the file waited for is drawn only near the top.
   if (kind === "session" && changed.length > 0)
     for (const name of ["Whole session", "Since my review"]) {
       await page.getByRole("button", { name }).click();
       await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
     }
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
-  // The list goes back to its top with the diffs.
-  await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
   return page;
 }
 
@@ -416,7 +429,14 @@ describe("the file tree beside its boards", () => {
         return names;
       });
     const named = () => over.getByRole("button").allInnerTexts();
-    expect((await named()).length).toBeGreaterThan(1);
+    // Where half the list falls depends on the height of what is over it, so go on to a row with holders of its own.
+    await expect
+      .poll(async () => {
+        const names = await named();
+        if (names.length < 2) await list.evaluate((el) => el.scrollBy(0, 22));
+        return names.length;
+      })
+      .toBeGreaterThan(1);
     expect(await named()).toEqual(await holders());
     // In a short window the chapter gives way, and five rows stay.
     await page.setViewportSize({ width: 900, height: 600 });
@@ -542,10 +562,12 @@ describe("the mark on the file in view", () => {
     await page.close();
   });
 
-  it("follows the diffs in a narrow window, where they scroll under the list", async () => {
+  it("follows the diffs in a narrow window, where Files opens the list over them", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });
+    await expect.poll(() => page.getByRole("navigation", { name: "Changed files" }).count()).toBe(0);
     await scrollDiffs(page, 12_000);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
     await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();

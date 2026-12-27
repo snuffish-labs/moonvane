@@ -23,15 +23,23 @@ const say = (m) => console.log(JSON.stringify(m));
 const log = (m) => appendFileSync(process.env.MOONVANE_TEST_HEARD, JSON.stringify(m) + "\\n");
 log({ pid: process.pid, argv: process.argv.slice(2), memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY });
 let calls = 0;
+let promptHook;
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   log(m);
   if (m.type === "control_request") {
+    promptHook ??= m.request.hooks?.UserPromptSubmit?.[0].hookCallbackIds[0];
     const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
     calls += 1;
-    const message = { jsonrpc: "2.0", id: calls, method: "tools/call", params: JSON.parse(m.message.content) };
+    const { prompt, ...params } = JSON.parse(m.message.content);
+    if (prompt) {
+      const input = { hook_event_name: "UserPromptSubmit", prompt };
+      const request = { subtype: "hook_callback", callback_id: promptHook, input };
+      return say({ type: "control_request", request_id: "call-" + calls, request });
+    }
+    const message = { jsonrpc: "2.0", id: calls, method: "tools/call", params };
     const request = { subtype: "mcp_message", server_name: "moonvane-coordinator", message };
     say({ type: "control_request", request_id: "call-" + calls, request });
   }
@@ -53,7 +61,7 @@ type Heard = {
   argv?: string[];
   memoryOff?: string;
   request?: { subtype: string; sdkMcpServers?: string[]; systemPrompt?: unknown };
-  response?: { request_id: string; response?: { mcp_response?: { result?: unknown } } };
+  response?: { request_id: string; response?: { mcp_response?: { result?: unknown }; hookSpecificOutput?: unknown } };
 };
 
 /** A coordinator's host in a folder with its own settings; the test plays main and the window. */
@@ -200,6 +208,31 @@ describe("a coordinator's host", () => {
 
     host.send({ type: "set-mode", mode: "acceptEdits" });
     await vi.waitFor(() => expect(host.shown.join("\n")).toContain("A coordinator has no tool to ask you about"));
+    await host.stop();
+  }, 20_000);
+
+  it("gives Claude with each message how the sessions stand and what it hadn't heard, or that main couldn't say", async () => {
+    const host = coordinator();
+    const context = (n: number) => {
+      const output = host.heard().find((m) => m.response?.request_id === `call-${n}`)?.response?.response;
+      return (output?.hookSpecificOutput as { additionalContext: string } | undefined)?.additionalContext;
+    };
+    host.send({ type: "send", text: JSON.stringify({ prompt: "Where are we?" }) });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    expect(host.asks()).toEqual([{ type: "coordinate", ask: 1, call: { tool: "catch_up" } }]);
+    const now = { folders: ["/code/shop-web"], sessions: [{ id: "9f2c41d7", state: "idle" }] };
+    host.answer({ type: "coordinated", ask: 1, value: { now, news: "09:30 #4211 is pushed" } });
+    await vi.waitFor(() => expect(context(1)).toContain(`${JSON.stringify(now)}\n\nWhat happened`));
+    expect(context(1)).toMatch(/:\n09:30 #4211 is pushed$/);
+
+    host.send({ type: "send", text: JSON.stringify({ prompt: "And now?" }), now: true });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
+    host.answer({ type: "coordinated", ask: 2, error: "Sessions are not ready yet." });
+    await vi.waitFor(() => expect(context(2)).toContain("Sessions are not ready yet. Call `list_sessions`"));
+    host.send({ type: "send", text: JSON.stringify({ prompt: "And now?" }), now: true });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(3));
+    host.answer({ type: "coordinated", ask: 3, value: { now: null, news: null } });
+    await vi.waitFor(() => expect(context(3)).toMatch(/too much to put here\. Call `list_sessions`[^\n]*$/));
     await host.stop();
   }, 20_000);
 

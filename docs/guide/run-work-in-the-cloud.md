@@ -42,15 +42,20 @@ with `cloud`, then the repository and the branch Claude is asked to push to.
 | **Pushed · no news since** a time | The last push is more than an hour old. |
 | **Asks you**, with the waiting ring | Claude's newest comment on its pull request says it waits for you. |
 | **Done** and the pull request, with the done ring | Its comment says it is done. A line under it has the lines and commits it pushed. |
+| **Merged** or **Closed** and the pull request | The pull request is merged, or closed without that. The work is over. |
 | **Pushed · gh is missing**, or isn't signed in | MoonVane can't read the pull request, so the row stops at Pushed. [Fix it](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing). |
-| **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. |
+| **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. When the folder you started from is gone, [show MoonVane where it is](when-something-goes-wrong.md#moonvane-cant-find-a-cloud-sessions-folder). |
 | **Brought home** and a time, on a line of its own | You [brought the work home](#bring-it-home) then. |
+| **Brought home** and how many **pushed since** | The branch got commits that your worktree lacks. [Get them](#get-what-it-pushed-since). |
 
 MoonVane reads GitHub every minute, with git in the folder you started from and with `gh`, so it can't see whether the
-session is working now. Only comments by whoever opened the pull request count, and a push after the comment puts the
-row back at **Pushed**.
+session is working now. Only comments by whoever opened the pull request count. **Done** stays while you comment or push
+to the branch yourself, and goes back to **Pushed** when the session commits again. **Asks you** goes with any later
+comment or push.
 
-**Remove the row**, in the row's right-click menu, takes the row away and leaves the session and its branch alone.
+**Remove the row** (⌘⌫), also in the row's right-click menu, takes the row away and leaves the session and its branch
+alone. MoonVane can't follow that session again, so it asks first, unless the work is merged or closed. Press **Remove
+the row** (↵) or **Keep it** (Esc).
 
 ## See what it did
 
@@ -61,7 +66,7 @@ what Claude last said on the pull request, and under it the files and the commit
 ![A cloud session that is done: the task at the left with Done under it, Claude's last word large at the right, six changed files and three pushed commits, and the buttons Review, Bring home and Open pull request 482](images/cloud-done-latte.png#gh-light-mode-only)
 
 - **Open on claude.ai** opens the task again while nothing is pushed, in case you never sent it. From the first push on
-  it opens claude.ai's list of sessions.
+  it opens the session itself, or claude.ai's list of sessions when its commits don't say which one it is.
 - **Review** (⇧⌘R) shows what the branch changed. [Review a cloud session](review-changes.md#review-a-cloud-session) says
   what it can do.
 - **Open pull request** opens the pull request on GitHub.
@@ -77,24 +82,47 @@ has the rest.
 
 ## Bring it home
 
-A cloud session that is **Done** has **Bring home** beside Review. It takes the work to this computer, to go on with it
-in a session here:
+**Bring home** takes the work to this computer, to go on with it in a session here. It is beside Review and in the row's
+right-click menu, from the session's first push until its work is **Merged**:
 
 1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
    it, and starts a session in it with the cloud session's name.
 2. Read what the session answers. Its first message tells it the task, the commits, the pull request and what Claude
-   last said, and asks where the work stands. It changes nothing until you ask.
+   last said, and asks where the work stands. The chat shows your task, and **What else this session was told** opens
+   the rest. It changes nothing until you ask.
 
-![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home.png#gh-dark-mode-only)
-![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home-latte.png#gh-light-mode-only)
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it stands under it as On this computer, and the view has Show the local session where Bring home was](images/cloud-home.png#gh-dark-mode-only)
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it stands under it as On this computer, and the view has Show the local session where Bring home was](images/cloud-home-latte.png#gh-light-mode-only)
 
-The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
+The cloud session's row stays, and says **Brought home** and when. The session that goes on with it stands under it as
+**On this computer**. The cloud session's view has **Show the local session** in place of
 Bring home while that session is open. Once you archive that session, **Bring home** starts another in the same
-worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so
-`git pull` there gets what the cloud session pushes later, and a push from here goes to the same pull request.
+worktree, with what GitHub has since and with what you did there. A push from the worktree goes to the same pull request.
 
-If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
-and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
+Where the session isn't done, or you both have new work, Bring home says so and asks once before it does anything:
+
+| It says | What you can do |
+| --- | --- |
+| **Claude may still be at work in the cloud** | Two sessions on one branch get in each other's way. **Open on claude.ai** (O) and stop it there, then press **Bring home anyway** (↵). |
+| **Answer it on this computer?** | Claude asks you something. **Bring home** (↵) has the session here ask you instead, and the question leaves Needs you. The session in the cloud goes on waiting. |
+| **Your worktree and GitHub have both moved on** | You and the cloud session both have new commits, or you changed a file without committing it that GitHub has changed too. **Bring home and merge** (↵) has the session here merge GitHub's first. **Bring home as it is** (I) leaves both until you say what to do. |
+
+**Not now** (Esc) leaves everything as it was. If you already have a branch of that name, MoonVane moves it forward to
+GitHub's, and asks the same when both have new commits. When that branch is checked out in a folder of yours, Bring home
+says where: switch to another branch there first.
+
+### Get what it pushed since
+
+The cloud session may push more after you brought it home. Its row then says **2 pushed since**, and the session on this
+computer says so over its message box:
+
+- **Get them** moves your worktree forward to those commits. The cloud session's view has the same as **Get 2 commits**.
+- **Show the cloud session** opens its view, where you can read what they change with **Review**.
+- **Not now** leaves them on GitHub. MoonVane says no more until the branch gets another commit.
+
+When you have commits of your own by then, or changed a file that they change too, MoonVane asks before it does anything.
+**Merge them** has Claude in the session here merge them and keep both. While Claude is at work in the worktree, wait for
+its turn to end.
 
 ## Set up Azure DevOps
 

@@ -62,7 +62,7 @@ async function launch() {
   const words = new Words(join(root, "coordinators.json"), failed, () => queueMicrotask(count));
   words.load();
   const store = new WorkspaceStore({
-    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onSaveError: failed },
+    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
   });
   const count = () => sessions.countDecided((coordinator, at) => words.decidedSince(coordinator, at));
   const sessions: Sessions = new Sessions(
@@ -105,12 +105,13 @@ async function launch() {
   const coordinators: Coordinators = new Coordinators({
     ...reads,
     worktrees: new Worktrees(join(root, "worktrees")),
+    catchUp: (id, room) => wakes.catchUp(id, room),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
   const wakes: Wakes = new Wakes({
     ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
-    lastTool: async () => null,
+    lastCalls: async () => [],
   });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },

@@ -56,7 +56,7 @@ function makeRelease(file: string, text: string, pid: number, token: string): ()
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
         const msg = e instanceof Error ? e.message : String(e);
-        writeStderr(`vc: could not remove lock ${file}: ${msg}\n`);
+        writeStderr(`moonvane: could not remove lock ${file}: ${msg}\n`);
       }
     } finally {
       liveTokens.delete(token);
@@ -83,7 +83,7 @@ function moveAsideStale(file: string, seen: string, busy: (owner: number) => Err
 }
 
 /**
- * One app server per forked session: a second `vc --fork <id>` is refused while the first runs.
+ * One app server per forked session: a second `--fork <id>` is refused while the first runs.
  * The lock file is never seen half-written (claim), and a stale one is moved aside by rename before
  * this run claims the name, so two runs taking over the same stale lock cannot both win. Returns the
  * release function.
@@ -95,7 +95,7 @@ export function lockFork(root: string, id: string, pid = process.pid): () => voi
   const token = randomBytes(12).toString("hex");
   const text = lockText(pid, token);
   const busy = (owner: number) =>
-    new Error(`Session ${id} is already open in vc (pid ${owner}). Use that browser tab, or stop it first.`);
+    new Error(`Session ${id} is already open in MoonVane (pid ${owner}). Use that window, or stop it first.`);
   for (let attempt = 0; attempt < 3; attempt++) {
     if (claim(file, text)) return makeRelease(file, text, pid, token);
     let seen: string;

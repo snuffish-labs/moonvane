@@ -81,9 +81,9 @@ describe("the window at launch", () => {
 
   it("stays in Settings opened while the window loads, with the picked view behind it", async () => {
     const { result } = renderHook(() => {
-      const { route, go, settings } = useRoute();
+      const { route, go, covers } = useRoute();
       useLaunchView({ sessions, route, go, shownCwd: null, readOpenAt: needsYou, onError: vi.fn() });
-      return { view: route.view, go, back: settings.back };
+      return { view: route.view, go, back: covers.back };
     });
     act(() => result.current.go({ view: "settings" }));
     await act(async () => undefined);

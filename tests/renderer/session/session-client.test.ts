@@ -84,7 +84,12 @@ function makeHostPort() {
 /** Connects a real SessionClient to a real SessionHub with an async port-delivery delay, as dialSessionPort does. */
 function pairWithHub(hub: SessionHub): { client: SessionClient; deliverPort: () => void } {
   const host = makeHostPort();
-  connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+  connectHostPort(hub, host.port, {
+    plan: () => undefined,
+    context: () => undefined,
+    trusted: () => undefined,
+    codeDrawings: () => undefined,
+  });
   let sock: FakeSocket | null = null;
   const client = new SessionClient(() => {
     sock = makeSocket(0);
@@ -139,6 +144,19 @@ afterEach(() => {
 });
 
 describe("SessionClient outbound queue and reconnect", () => {
+  it("shows what was said before in a session without a process, until its process tells it", () => {
+    const sock = makeSocket(0);
+    const client = new SessionClient(() => sock);
+    client.showPast([{ id: "u", role: "user", parts: [] }]);
+    expect(client.getSnapshot()).toMatchObject({ messages: [{ id: "u" }], state: { started: true, stopped: true } });
+    client.open();
+    sock.openNow();
+    sock.receive({ ...hello("t1"), messages: [], stopped: false });
+    expect(client.getSnapshot()).toMatchObject({ messages: [], state: { threadId: "t1", stopped: false } });
+    client.showPast([{ id: "late", role: "user", parts: [] }]);
+    expect(client.getSnapshot().messages).toEqual([]);
+  });
+
   it("queues prompts sent before the port opens or hello arrives, then flushes them in order on hello", () => {
     const sock = makeSocket(0);
     const client = new SessionClient(() => sock);
@@ -377,6 +395,65 @@ describe("SessionClient subagent notes", () => {
   });
 });
 
+describe("a turn MoonVane closed in the middle of", () => {
+  const turn = (id: string, end: "done" | "stopped", last: unknown) => [
+    {
+      id,
+      role: "user",
+      parts: [{ type: "text", content: "Fix it" }],
+      metadata: { mvTurn: { startedAt: 1, endedAt: 2, end } },
+    },
+    { id: `${id}-a`, role: "assistant", parts: [last] },
+  ];
+  const call = { type: "tool-call", id: "c", name: "Bash", arguments: "{}", state: "input-complete" };
+  const said = { type: "text", content: "Fixed." };
+  const open = (messages: unknown[], by: "quit" | "crash" | undefined) => {
+    const client = new SessionClient(() => makeSocket() as never);
+    client.cutOff(by);
+    client.handleInbound(hello("t", { messages }));
+    const info = () =>
+      client
+        .getSnapshot()
+        .messages.map((m) => m.metadata?.mvTurn)
+        .filter(Boolean);
+    return { client, info };
+  };
+
+  it("says so, also once another turn followed it", () => {
+    const { client, info } = open(turn("m1", "stopped", call), "quit");
+    expect([client.getSnapshot().cut, info()]).toEqual(["quit", [expect.objectContaining({ cut: "quit" })]]);
+    client.cutOff(undefined);
+    client.handleInbound(hello("t", { messages: [...turn("m1", "stopped", call), ...turn("m2", "done", said)] }));
+    expect(client.getSnapshot().cut).toBeNull();
+    expect(info()).toEqual([expect.objectContaining({ cut: "quit" }), { startedAt: 1, endedAt: 2, end: "done" }]);
+  });
+
+  it("isn't done after a crash, which Claude Code stores nothing of, unless Claude got to its end", () => {
+    const cut = open(turn("m1", "done", call), "crash");
+    expect(cut.info()).toEqual([expect.objectContaining({ end: "stopped", cut: "crash" })]);
+    const over = open(turn("m1", "done", said), "crash");
+    expect([over.client.getSnapshot().cut, over.info()]).toEqual([null, [{ startedAt: 1, endedAt: 2, end: "done" }]]);
+  });
+
+  it("still says so as the next turn starts, and not of that one", () => {
+    const messages = turn("m1", "stopped", call);
+    const { client, info } = open(messages, "quit");
+    const next = { id: "m2", role: "user", parts: [], metadata: { mvTurn: { startedAt: 3 } } };
+    const snapshot = { type: "MESSAGES_SNAPSHOT", messages: [...messages, next] };
+    client.handleInbound({ type: "chunk", chunk: snapshot } as never);
+    expect(info()).toEqual([expect.objectContaining({ cut: "quit" }), { startedAt: 3 }]);
+    expect(client.getSnapshot().cut).toBeNull();
+  });
+
+  it("leaves a turn that was over as it was when only what ran beside it was cut off", () => {
+    const client = new SessionClient(() => makeSocket() as never);
+    client.cutOff("quit", true);
+    client.handleInbound(hello("t", { messages: turn("m1", "done", said) }));
+    const { cut, messages } = client.getSnapshot();
+    expect([cut, messages[0]?.metadata?.mvTurn]).toEqual(["quit", { startedAt: 1, endedAt: 2, end: "done" }]);
+  });
+});
+
 describe("SessionClient chat queue", () => {
   it("a message sent during a turn waits, and goes out when the turn finishes or fails, one per turn", () => {
     const { client, sends } = connected();
@@ -384,16 +461,76 @@ describe("SessionClient chat queue", () => {
     client.handleInbound(chunk("RUN_STARTED"));
     client.sendChat("second");
     client.sendChat("third");
-    expect(sends().map((m) => m.text)).toEqual(["first"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first"]);
 
     client.handleInbound(chunk("RUN_FINISHED"));
-    expect(sends().map((m) => m.text)).toEqual(["first", "second"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first", "second"]);
     expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["third"]);
 
     client.handleInbound(chunk("RUN_STARTED"));
     client.handleInbound(chunk("RUN_ERROR", { message: "Overloaded" }));
-    expect(sends().map((m) => m.text)).toEqual(["first", "second", "third"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first", "second", "third"]);
     expect(client.getSnapshot().queue).toEqual([]);
+  });
+
+  it("reports queued count changes to the host, always sending a dequeued message before lowering the count", () => {
+    const { client, sends } = connected();
+    client.sendChat("first");
+    client.handleInbound(chunk("RUN_STARTED"));
+    client.sendChat("second");
+    client.sendChat("third");
+    client.handleInbound(chunk("RUN_FINISHED"));
+    const remainingId = client.getSnapshot().queue[0]?.id ?? "";
+    client.deleteQueued(remainingId);
+
+    expect(sends()).toEqual([
+      { type: "send", text: "first" },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 2 },
+      { type: "send", text: "second" },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 0 },
+    ]);
+  });
+
+  it("never buffers queued counts in the offline outbox, and dequeues a queued message when hello reconnects idle", () => {
+    const { client, sock, sends } = connected();
+    client.sendChat("first");
+    client.handleInbound(chunk("RUN_STARTED"));
+    sock.close();
+    // Queue and delete while disconnected: neither may enter the outbox or produce a false session-changed error.
+    client.sendChat("ephemeral");
+    client.deleteQueued(client.getSnapshot().queue[0]?.id ?? "");
+    client.sendChat("keep-me");
+    expect(sends().filter((m) => m.type === "queued")).toEqual([]);
+
+    // Reconnect onto a new thread with busy: false -> no false droppedNotice, and "keep-me" dequeues immediately.
+    const nextSock = makeSocket(0);
+    const reconnected = new SessionClient(() => nextSock);
+    reconnected.open();
+    nextSock.openNow();
+    nextSock.receive({ ...hello("t1"), busy: true });
+    reconnected.sendChat("after-turn");
+    nextSock.sent.length = 0;
+    nextSock.receive({ ...hello("t2"), busy: false });
+    expect(reconnected.getSnapshot().state.error).toBeNull();
+    expect(reconnected.getSnapshot().queue).toEqual([]);
+    expect(nextSock.sent.map((s) => JSON.parse(s) as { type: string; text?: string; count?: number })).toEqual([
+      { type: "send", text: "after-turn" },
+      { type: "queued", count: 0 },
+    ]);
   });
 });
 

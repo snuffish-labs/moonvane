@@ -7,7 +7,7 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 - macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
 - A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
-- Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
+- Claude Code installed, so `claude` is in `~/.local/bin`, on your `PATH` or in Homebrew's folder.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
 ## 1. Sign in with your subscription
@@ -31,8 +31,8 @@ npm ci
 npm start
 ```
 
-`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. The first time, MoonVane
-asks for a project folder. Press Cancel: this tutorial starts from home instead.
+`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. It opens on
+home, where this tutorial starts.
 
 ![Home in Mocha: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
 ![Home in Latte: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
@@ -122,7 +122,12 @@ Once Claude has written the file:
 ## 6. Quit and come back
 
 Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
-included, since each one resumes its Claude Code session.
+included, since each one resumes its Claude Code session. When some can't, a banner names them and says why, and
+**Show all** lists each with its error id.
+
+While a session is busy, ⌘Q asks first. **Quit when they are done** (↵) lets every session finish, and **Quit now** (⌘Q
+again) stops them. A session you cut off says **Stopped by quit** until you go on with it, and messages that waited for
+Claude come back as a draft in its message box.
 
 ## Where to go next
 

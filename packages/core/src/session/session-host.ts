@@ -1,9 +1,6 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import {
   createSdkMcpServer,
   forkSession,
@@ -16,13 +13,28 @@ import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
-import { buildSdkEnv, loadToken } from "../env.js";
+import { buildSdkEnv, claudePath, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
-import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages, toUIMessages } from "../history.js";
+import {
+  historyMessages,
+  lastModel,
+  promptText,
+  rewindPoint,
+  sessionTitle,
+  storedMessages,
+  toUIMessages,
+} from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
-import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
+import {
+  type ContextMsg,
+  type HostMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type PhaseDoneReplyMsg,
+  SAID_FLAG,
+} from "../protocol.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
 import { askBeforeSending } from "../sends.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
@@ -50,6 +62,8 @@ type ParsedArgs = {
   codeDrawings: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
+  /** Tool specs disallowed for this session via `--disallow-tool`. */
+  disallowedTools: string[];
 };
 
 function takeFlagValue(
@@ -72,6 +86,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out.fork = value;
   } else if (flag === "--worktree-of" && value) {
     out.worktreeOf = value;
+  } else if (flag === "--disallow-tool" && value) {
+    out.disallowedTools.push(value);
   }
 }
 
@@ -81,7 +97,7 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of"]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of", "--disallow-tool"]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -94,6 +110,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
+    disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -107,44 +124,119 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
   return out;
 }
 
-function claudePath(env = process.env): string {
-  if (env.MOONVANE_CLAUDE) return env.MOONVANE_CLAUDE;
-  if (env.VC_CLAUDE) return env.VC_CLAUDE;
-  const local = join(homedir(), ".local", "bin", "claude");
-  return existsSync(local) ? local : "claude";
-}
+/** How long PreCompact may wait for the user to choose Hand off or Compact, matching ASK_SECONDS. */
+const COMPACT_PAUSE_SECONDS = 7 * 24 * 60 * 60;
 
-function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
+function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean | null>) {
   let inPlan = false;
-  let held = false;
   let asking: AbortController | null = null;
-  const close = () => {
-    asking?.abort();
+  const close = (reason?: string) => {
+    asking?.abort(reason);
     asking = null;
   };
   return {
     plan: () => {
       inPlan = true;
     },
-    reset: () => {
+    reset: (reason?: string) => {
+      close(reason);
+    },
+    before: async (trigger: "manual" | "auto", hookSignal?: AbortSignal): Promise<SyncHookJSONOutput> => {
+      if (trigger !== "auto" || !inPlan || hookSignal?.aborted) return {};
       close();
-      held = false;
-    },
-    before: (trigger: "manual" | "auto"): SyncHookJSONOutput => {
-      if (trigger !== "auto" || !inPlan) return {};
-      if (held) {
-        close();
-        return {};
+      const ac = new AbortController();
+      asking = ac;
+      const onHookAbort = () => ac.abort("Turn stopped");
+      hookSignal?.addEventListener("abort", onHookAbort, { once: true });
+      try {
+        const choice = await ask(ac.signal);
+        if (ac.signal.aborted || choice === true) return {};
+        if (choice === null) {
+          return {
+            decision: "block",
+            continue: false,
+            stopReason: "Turn stopped before compact",
+            reason: "The turn was interrupted while paused before compacting.",
+          };
+        }
+        return {
+          decision: "block",
+          continue: false,
+          stopReason: "Handing off to a fresh session",
+          reason: "The user chose to hand off to a fresh session instead of compacting.",
+        };
+      } finally {
+        hookSignal?.removeEventListener("abort", onHookAbort);
+        if (asking === ac) asking = null;
       }
-      held = true;
-      asking = new AbortController();
-      void ask(asking.signal);
-      return {
-        decision: "block",
-        reason: "MoonVane held this automatic compact once: the user can hand off to a fresh session instead.",
-      };
     },
-    after: close,
+    after: (trigger: "manual" | "auto") =>
+      close(trigger === "manual" ? "Compacted manually" : "Claude Code compacted by itself"),
+  };
+}
+
+type PhaseDoneResult = { isError?: true; content: { type: "text"; text: string }[] };
+
+const PHASE_DONE_OK: PhaseDoneResult = { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
+/** Safety cap so a missing reply from main can never wedge Claude's phase_done tool forever. */
+const PHASE_DONE_TIMEOUT_MS = 15_000;
+
+/** Formats main's refusal of an early `phase_done` call, naming the checkboxes still open in the plan file. */
+function phaseDoneRefusal(reply: Extract<PhaseDoneReplyMsg, { ok: false }>): PhaseDoneResult {
+  const label = reply.name ? `Phase ${reply.phase} (${reply.name})` : `Phase ${reply.phase}`;
+  const items = reply.open.map((step) => `- ${step}`).join("\n");
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text",
+        text: `${label} isn't done yet — these checkboxes in ${reply.file} are still open:\n${items}\nFinish and tick them in ${reply.file} before calling phase_done.`,
+      },
+    ],
+  };
+}
+
+/** Coordinates `phase_done` with main when the session runs a plan, so open checkboxes are refused before advancing. */
+function createPhaseDoneCheck(post: (msg: HostMsg) => void) {
+  let inPlan = false;
+  let nextAsk = 1;
+  const pending = new Map<
+    number,
+    { resolve: (reply: PhaseDoneReplyMsg) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  const settle = (ask: number, reply: PhaseDoneReplyMsg) => {
+    const entry = pending.get(ask);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pending.delete(ask);
+    entry.resolve(reply);
+  };
+  return {
+    plan: () => {
+      inPlan = true;
+    },
+    answer: (reply: PhaseDoneReplyMsg) => settle(reply.ask, reply),
+    reset: () => {
+      for (const ask of [...pending.keys()]) settle(ask, { type: "phase-done-reply", ask, ok: true });
+    },
+    check: async (): Promise<PhaseDoneResult> => {
+      if (!inPlan) {
+        post({ type: "phase-done" });
+        return PHASE_DONE_OK;
+      }
+      const ask = nextAsk++;
+      const reply = await new Promise<PhaseDoneReplyMsg>((resolve) => {
+        const timer = setTimeout(() => settle(ask, { type: "phase-done-reply", ask, ok: true }), PHASE_DONE_TIMEOUT_MS);
+        timer.unref();
+        pending.set(ask, { resolve, timer });
+        try {
+          post({ type: "phase-done", ask });
+        } catch {
+          settle(ask, { type: "phase-done-reply", ask, ok: true });
+        }
+      });
+      return reply.ok ? PHASE_DONE_OK : phaseDoneRefusal(reply);
+    },
   };
 }
 
@@ -154,7 +246,7 @@ MoonVane marks a session done once you say its work is finished. Call \`work_don
 
 function buildCombinedFeature(
   surfaceFeature: Feature,
-  onPhaseDone: () => void,
+  onPhaseDone: () => Promise<PhaseDoneResult>,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
@@ -168,10 +260,7 @@ function buildCombinedFeature(
         "phase_done",
         "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
         {},
-        async () => {
-          onPhaseDone();
-          return { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
-        },
+        async () => onPhaseDone(),
       ),
       tool(
         "work_done",
@@ -190,10 +279,11 @@ function buildCombinedFeature(
     ...started?.hooks,
     PreCompact: [
       {
+        timeout: COMPACT_PAUSE_SECONDS,
         hooks: [
-          async (input) => {
+          async (input, _toolUseId, { signal }) => {
             const trigger = (input as { trigger?: "manual" | "auto" }).trigger ?? "auto";
-            return compact.before(trigger);
+            return compact.before(trigger, signal);
           },
         ],
       },
@@ -201,8 +291,9 @@ function buildCombinedFeature(
     PostCompact: [
       {
         hooks: [
-          async () => {
-            compact.after();
+          async (input) => {
+            const trigger = (input as { trigger?: "manual" | "auto" }).trigger ?? "auto";
+            compact.after(trigger);
             return {};
           },
         ],
@@ -220,26 +311,67 @@ function buildCombinedFeature(
   };
 }
 
+/** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
+function trustedAlready(
+  cwd: string,
+  worktreeOf: string | null,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  fp: string,
+): string | null {
+  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
+  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+    return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
+  if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
+  if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+    return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
+  return null;
+}
+
+/** Answers the open trust card once the user had the same settings trusted from another session's card. */
+function trustedMeanwhile(
+  hub: SessionHub,
+  cwd: string,
+  worktreeOf: string | null,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  setAutoTrusting: (on: boolean) => void,
+) {
+  const card = hub.cards.cards().find((c) => c.kind === "trust");
+  const said = card && trustedAlready(cwd, worktreeOf, remembered, planTrusted, trustFingerprint(cwd));
+  if (!said) return;
+  setAutoTrusting(true);
+  try {
+    hub.cards.answer(card.id, { trusted: true });
+  } finally {
+    setAutoTrusting(false);
+  }
+  hub.notice(said);
+}
+
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
   worktreeOf: string | null,
-  remembered: Map<string, string>,
-  onRemember: (cwd: string, fp: string) => void,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  onTrust: (cwd: string, fp: string, remember: boolean) => void,
 ): Promise<boolean> {
   const settings = folderSettings(cwd);
   if (settings.files.length === 0) return false;
   const fp = trustFingerprint(cwd);
-  if (remembered.get(cwd) === fp) {
-    hub.notice("Trusted this folder's project settings, as you asked to remember.");
+  const said = trustedAlready(cwd, worktreeOf, remembered, planTrusted, fp);
+  if (said) {
+    hub.notice(said);
     return true;
   }
-  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
-  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf))) {
-    hub.notice(`Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`);
-    return true;
-  }
-  return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
+  return hub.cards.askTrust(
+    cwd,
+    settings,
+    () => onTrust(cwd, fp, true),
+    () => onTrust(cwd, fp, false),
+  );
 }
 
 /** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */
@@ -259,6 +391,7 @@ type SessionBootstrap = {
   token: string;
   cwd: string;
   remembered: Map<string, string>;
+  planTrusted: Map<string, string>;
   readOnly: boolean;
 };
 
@@ -272,6 +405,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
       token: opts.token ?? loadToken(),
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
+      planTrusted: rememberedTrustOf(opts.planTrustedEnv),
       readOnly: args.readOnly || [args.resume, args.fork].some((id) => id !== null && isMarkedReadOnly(id)),
     };
   } catch (err) {
@@ -285,8 +419,10 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   const fromId = args.fork ?? args.resume;
   if (!fromId) return;
   hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
-  const history = await historyMessages(fromId).catch(() => []);
+  const stored = await storedMessages(fromId).catch(() => []);
+  const history = await historyMessages(fromId, async () => stored).catch(() => []);
   if (history.length === 0) return;
+  hub.goesOnWith(lastModel(stored));
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
 }
 
@@ -387,6 +523,7 @@ function createSessionAgent(
       coordinator: boot.args.coordinator,
       canUseTool: hub.cards.canUseTool,
       threadId: hub.threadId,
+      ...(boot.args.disallowedTools.length > 0 && { disallowedTools: boot.args.disallowedTools }),
       feature,
     },
     {
@@ -426,6 +563,7 @@ type Launcher = {
   trusted: boolean;
   feature: () => Feature;
   compact: ReturnType<typeof createCompactHold>;
+  phaseDone: ReturnType<typeof createPhaseDoneCheck>;
   host: HostPort;
   stopping: () => boolean;
   /** The agent the session now runs, and what rewinds it. */
@@ -474,7 +612,8 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
     const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
-    l.compact.reset();
+    l.compact.reset("Session rewound");
+    l.phaseDone.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
     keepShown(hub, next.sessionId);
@@ -521,7 +660,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
 async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
   const boot = loadBootstrap(opts, errOut);
   if (!boot) return;
-  const { args, cwd, remembered, readOnly } = boot;
+  const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
   const worktreeOf = cwd === opts.cwd ? args.worktreeOf : null;
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
@@ -568,10 +707,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   });
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
+  const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
-    compact.reset();
+    compact.reset("Session stopped");
+    phaseDone.reset();
     hub.sayNoMore();
     if (agent) {
       await agent.interrupt().catch(() => undefined);
@@ -597,11 +738,29 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     if (unsure) unsure.push(id);
     else told(id);
   };
+  hub.surfaces.broker.codeAllowed = args.codeDrawings;
+  let autoTrusting = false;
   connectHostPort(hub, opts.host, {
-    plan: () => compact.plan(),
+    codeDrawings: (on) => {
+      hub.surfaces.broker.codeAllowed = on;
+    },
+    plan: () => {
+      compact.plan();
+      phaseDone.plan();
+    },
+    phaseDoneReply: (reply) => phaseDone.answer(reply),
     context: (msg) => {
       if (agent && !agent.isClosed) tell(agent, msg);
       else untold.push(msg);
+    },
+    trusted: (msg) => {
+      for (const [folder, fp] of Object.entries(msg.folders)) remembered.set(folder, fp);
+      if (msg.planFolders) {
+        for (const [folder, fp] of Object.entries(msg.planFolders)) planTrusted.set(folder, fp);
+      }
+      trustedMeanwhile(hub, cwd, worktreeOf, remembered, planTrusted, (on) => {
+        autoTrusting = on;
+      });
     },
   });
   out(`MoonVane session host ready in ${cwd}\n`);
@@ -612,9 +771,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
-    (await askFolderTrust(hub, cwd, worktreeOf, remembered, (dir, fp) => {
-      remembered.set(dir, fp);
-      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+    (await askFolderTrust(hub, cwd, worktreeOf, remembered, planTrusted, (dir, fp, remember) => {
+      if (autoTrusting) return;
+      if (remember) remembered.set(dir, fp);
+      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp, remember });
     }));
 
   if (stopping) return donePromise;
@@ -623,7 +783,6 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   if (kit) hub.surfaces.broker.useMacros(kit.macros);
-  if (args.codeDrawings) hub.surfaces.broker.allowCode();
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator
@@ -633,7 +792,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
             ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
             askerFor: (toolUseId) => hub.askerFor(toolUseId),
           }),
-          () => opts.host.postMessage({ type: "phase-done" }),
+          () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           args.startedByCoordinator
@@ -654,6 +813,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     trusted,
     feature: featureFor,
     compact,
+    phaseDone,
     host: opts.host,
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {

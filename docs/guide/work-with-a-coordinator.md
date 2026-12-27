@@ -18,7 +18,8 @@ repository with at least one commit. There is one coordinator per repository.
 
 `Coordinator · shop-web` opens with your message. It works from the repository's own folder, also when you picked a
 worktree, and runs on Sonnet at low effort, which you can change from the session menu. If the repository has a
-coordinator already, your message goes to that one, and its sessions keep the mode and model it was first started with.
+coordinator already, your message goes to that one. The mode and model then show what its sessions start with. Pick
+another, and the sessions it starts from then on use it, while those that run keep theirs.
 
 ## Read its proposal and start
 
@@ -27,7 +28,7 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
 ![A coordinator's proposal: three sessions with their briefs, paths and branches, over a card that asks Start 3 sessions? with Edit a brief and Start 3 sessions](images/coordinator-proposal.png#gh-dark-mode-only)
 ![A coordinator's proposal: three sessions with their briefs, paths and branches, over a card that asks Start 3 sessions? with Edit a brief and Start 3 sessions](images/coordinator-proposal-latte.png#gh-light-mode-only)
 
-1. Read the briefs. To change them, press **Edit a brief** (E), and **Done editing** (Esc) when you are done.
+1. Read the briefs. The coordinator can't see your code, so a brief says what you want and has the session look first. To change them, press **Edit a brief** (E), and **Done editing** (Esc) when you are done.
 2. Commit what the sessions should have in the folder the card names. Each gets a worktree of its own on a new branch,
    from the commit that folder is on. Work you haven't committed there isn't in it, nor is what you committed on another
    branch in a worktree. MoonVane doesn't fetch first.
@@ -46,14 +47,18 @@ what they need. MoonVane builds it itself, so it costs no tokens. Click a sessio
 
 Between turns the coordinator is asleep. When something happens in its sessions, such as a turn that ends or a card that
 opens, MoonVane wakes it a minute later and it says how they all stand. Press the text under **MoonVane woke it** to
-read all it was told. A wake doesn't notify you.
+read all it was told. A wake doesn't notify you, and a card you answer within that minute doesn't cause one.
+
+Ask "Where are we?" whenever you like. MoonVane gives it how its sessions stand with every message, and what happened
+since it last woke, such as branches you pushed.
 
 This still comes to you:
 
 - **Cards.** Every approval and question card of its sessions goes to Needs you, as from any session. The coordinator
   can't answer one. **Answer in Needs you** (⌘0) under its turn takes you there.
 - **Its own questions.** When two sessions would conflict and nothing you said settles which goes first, it asks you
-  with a question card.
+  with a question card. It also asks for a session that is stuck on something you have to choose, and sends it your
+  answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
   or GitHub, whatever its mode, and also when you asked for it there. The card shows the whole command and has no
   Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
@@ -70,11 +75,13 @@ the menu bar. Quitting MoonVane (⌘Q) stops them all. On Linux, closing the win
 
 **After a quit.** Open MoonVane again and the coordinator says which sessions were cut off in the middle of a turn. It
 tells them to go on when a standing rule such as "Go on after a restart" lets it. Otherwise it waits for you.
+A question or proposal of its own that was open is put up again.
 
 ## See what it decided, and take it back
 
 The coordinator writes to a session it started without asking you only when something you typed to it, your answer to
-one of its questions or a standing rule covers the case. Each such message is listed under its turn in **Decided without
+one of its questions or a standing rule covers the case. It writes to a session you marked done (⌘D) only when you ask for
+it after that, and the message takes the mark off. Each such message is listed under its turn in **Decided without
 you**, with the words it went by.
 
 ![Decided without you, with two messages the coordinator sent, the words of yours each went by, and Take back](images/coordinator-decided.png#gh-dark-mode-only)
@@ -82,7 +89,9 @@ you**, with the words it went by.
 
 1. Read the list. Needs you also has a row under **Quiet · not counted** while there are decisions you haven't seen.
 2. Press **Take back** on one, or U for the newest.
-3. Read the notice. It says what the session did since it got the message. Press **Open #4220** (↵) to look at it there.
+3. If the session is working on it, say what happens to its turn: **Stop it now** (↵) or **Let it end its turn** (E).
+   **Don't take back** (Esc) leaves all as it was.
+4. Read the notice. It says what the session did since it got the message. Press **Open #4220** (↵) to look at it there.
 
 Taking back ends those words, so nothing more goes under them. If the session has the message already, MoonVane tells it
 that the message no longer stands and to wait for you. It undoes nothing: commits and edits stay. A standing rule stays
@@ -116,7 +125,7 @@ every coordinator.
 
 | Limit | At first | What happens there |
 | --- | --- | --- |
-| **Sessions at a time** | 3 | The others wait in a queue. The next one starts when one is done or you archive it. An idle or stopped session keeps its place. |
+| **Sessions at a time** | 3 | The others wait in a queue. The next one starts when one is done, has only files left to commit, or you archive it. An idle or stopped session keeps its place. |
 | **Turns per session** | 40 | The coordinator can't write to that session any more. You can. |
 | **Dollars per day** | 30 | At API prices, for a coordinator and its sessions together. No new session starts and nothing wakes the coordinator until midnight. It still answers you. |
 | **No new sessions past this share of the 5-hour window** | 80% | New sessions wait until your plan's window resets. |
@@ -124,12 +133,16 @@ every coordinator.
 Sessions that run already go on past the last two. To let new ones start before the window resets, press **Raise for
 today** (⇧L) under the coordinator's turn. They then start until the window is at 90%, for the rest of the day.
 
-A session is done when Claude says so and its work is committed, or when you mark it done (⌘D).
+A session is done when Claude says so and its work is committed, or when you mark it done (⌘D). One that was done and got
+one more message is done again by itself once it has finished that and everything is committed. Its row then says **Done
+again · all committed**.
 
 ## When something stops
 
 - **A session stopped.** The coordinator says so, and no rule lets it start one again. Press **Start it again** (R)
   under its turn, or **Open #4215** (↵) to look first.
+- **A session's folder is gone.** Its worktree was removed outside MoonVane. Open the session and press **Make the folder
+  again** (R): it comes back from its branch, without what wasn't committed.
 - **The coordinator stopped.** Its sessions keep running and their cards still reach Needs you, but nothing watches them
   and nothing is decided without you. Press **Start it again** (R), or write to it.
 - **A queued session couldn't start.** Open it to read why, and press **Try again**.
@@ -139,7 +152,7 @@ A session is done when Claude says so and its work is committed, or when you mar
 
 ## Push the work from Landing
 
-The sessions commit their work and leave it unpushed. When all are done, press **Open Landing** (⌘↵) under the
+The sessions commit their work, unless you said not to, and leave it unpushed. When all are done, press **Open Landing** (⌘↵) under the
 coordinator's turn, or **Landing** at the top right at any time.
 
 ![The Landing page: four sessions in the order to push them, each ready, with Push in this order, Move down and Move up](images/coordinator-landing.png#gh-dark-mode-only)
@@ -148,11 +161,15 @@ coordinator's turn, or **Landing** at the top right at any time.
 1. Read the order. MoonVane works it out from which branches would conflict, and each row says why it stands there.
 2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
 3. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
-4. Press **Push in this order** (⌘↵). It is on once every session is done and committed and nothing is in the way.
+4. Press **Push in this order** (⌘↵). It is on once every session is done and nothing is in the way.
+
+A row that says "3 files not committed" has a **Commit** button (C). It commits all of them on the session's branch, under
+the session's name, and pushes nothing. Open the row first to see what they are. If you leave them, the button says
+**Push the 2 ready** and sends only the others.
 
 Each branch goes to `origin`. In Azure DevOps, when you are signed in, a draft pull request is opened from each too. For
 GitHub and other hosts MoonVane only pushes, and you open the pull requests there. When one fails, its row says why, and
-the next press goes on from there. The push doesn't run the repository's hooks.
+the next press goes on from there. Neither a push nor Commit runs the repository's hooks.
 
 ## Add a second folder
 

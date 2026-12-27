@@ -295,19 +295,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-/* Keyboard: each shortcut a row, its name then its key chip. */
-dl.kd-settings-rows {
-  margin: 0;
-}
-.kd-settings-keyname {
-  flex: 1;
-  min-width: 0;
-}
-.kd-settings-key {
-  flex: none;
-  margin: 0;
-  color: var(--fg-2);
-}
 /* Projects: what a project sets for itself, at the row's end, each with the file it is in. */
 .kd-settings-overrides {
   display: flex;
@@ -413,15 +400,98 @@ dl.kd-settings-rows {
   color: var(--fg);
 }
 
-/* Settings › Vim: a key the key map binds, in a chip, with Change after it as the board draws it. */
-.kd-settings-rebind,
 .kd-settings-buttons {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--space-2);
 }
-.kd-settings-bound {
+
+/* Keyboard (boards KB-*): the find field and what is done with every key, then the tabs with their ⇥ chip. */
+.kd-key-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-key-bar > .kd-kbd {
+  margin-left: auto;
+}
+.kd-key-find {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-key-find::placeholder {
+  color: var(--fg-3);
+}
+.kd-key-find::-webkit-search-cancel-button {
+  display: none;
+}
+.kd-key-rows {
+  margin: 0;
+  padding: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  list-style: none;
+  overflow: clip;
+}
+.kd-key-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-md);
+  padding: var(--space-2) var(--space-4);
+}
+.kd-key-row + .kd-key-row {
+  border-top: var(--rule) solid var(--line);
+}
+/* The row that waits for a key, and the one a taken key led to. */
+[data-waiting]:is(.kd-key-row, .kd-settings-row),
+.kd-key-row[data-goal]:focus-within {
+  background: var(--surface-high);
+}
+.kd-key-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+.kd-key-note {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-key-refused {
+  color: var(--error);
+}
+.kd-key-why {
+  flex: none;
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+/* As wide as a box around the same key, so the keys stand in one column. */
+.kd-key-fixed {
+  flex: none;
+  padding: 0 var(--space-2);
+  color: var(--fg-3);
+  font: 400 var(--text-sm) / 1 var(--font-mono);
+}
+.kd-key-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-key {
   display: inline-flex;
   align-items: center;
   height: var(--control-sm);
@@ -430,21 +500,46 @@ dl.kd-settings-rows {
   border-radius: var(--radius-1);
   background: var(--surface-raised);
   color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  field-sizing: content;
+  font: 400 var(--text-sm) / 1 var(--font-mono);
+  cursor: pointer;
 }
-.kd-settings-change {
+.kd-key:hover {
+  background: var(--surface-high);
+}
+.kd-key[data-state="changed"] {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-key[data-state="waiting"] {
+  color: var(--fg-2);
+}
+.kd-key[data-state="refused"] {
+  border-color: var(--error);
+  color: var(--error);
+}
+.kd-key-link {
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
   color: var(--accent);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: start;
   cursor: pointer;
 }
-.kd-settings-change:focus-visible {
+/* `--accent` falls under 4.5:1 on Latte's `--surface-high`, which a row that waits has. */
+.kd-key-refused > .kd-key-link {
+  color: var(--fg);
+  text-decoration: underline;
+}
+:is(.kd-key-find, .kd-key, .kd-key-link):focus-visible,
+.kd-key:is([data-state="waiting"], [data-state="refused"]) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+
+.kd-key-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 
 /* Code and diffs' preview (board SE-code): a file's lines alone, on the ground they have in a review. */
@@ -459,4 +554,24 @@ dl.kd-settings-rows {
 }
 .kd-settings-code :is(.kd-review-file-head, .kd-review-hunk-head, .kd-review-gap) {
   display: none;
+}
+
+@media (max-width: 959px) {
+  .kd-settings-nav {
+    padding: var(--space-4) var(--space-2) var(--space-2);
+  }
+  .kd-settings-main {
+    padding: var(--space-4);
+  }
+  .kd-settings-head,
+  .kd-settings-row {
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+  .kd-settings-text {
+    min-width: min(100%, var(--field-min));
+  }
+  .kd-settings-overrides {
+    align-items: flex-start;
+  }
 }

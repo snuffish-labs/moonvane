@@ -44,15 +44,27 @@ export function resolveModel(models: readonly ModelInfo[], picked: string) {
 export const savedEffort = <E>(id: string, own: E | undefined, shared: E | undefined): E | undefined =>
   own ?? (IGNORES_SHARED_EFFORT.test(id) ? undefined : shared);
 
+/** Optional model/effort overrides from a project folder's `.claude/settings*.json` (plain JSON, never runs hooks). */
+export type ProjectModelSettings = {
+  model?: string | null;
+  effortLevel?: string | null;
+  modelSettings?: Record<string, { effortLevel?: string }>;
+};
+
 /** The default model and effort, as the sheet and home show them: `Opus 5.5 · high`, or `Opus 5.5` with no effort set. */
-export async function defaultModel(from: DefaultModelSources): Promise<string> {
+export async function defaultModel(from: DefaultModelSources, project?: ProjectModelSettings): Promise<string> {
   const [settings, models] = await Promise.all([from.settings(), from.models()]);
-  const picked = from.env.ANTHROPIC_MODEL || settings.model || "default";
+  const picked = from.env.ANTHROPIC_MODEL || project?.model || settings.model || "default";
   const { id, name } = resolveModel(models, picked);
   // /effort saves per model, by its canonical name; an older settings file has one effort, which newer models ignore.
+  const key = modelKey(id);
   const effort =
     effortIn(from.env.CLAUDE_CODE_EFFORT_LEVEL) ??
-    savedEffort(id, settings.modelSettings?.[modelKey(id)]?.effortLevel, settings.effortLevel);
+    savedEffort(
+      id,
+      effortIn(project?.modelSettings?.[key]?.effortLevel) ?? settings.modelSettings?.[key]?.effortLevel,
+      effortIn(project?.effortLevel ?? undefined) ?? settings.effortLevel,
+    );
   return effort ? `${name} · ${effort}` : name;
 }
 
