@@ -413,6 +413,46 @@ export const yourFailedBuilds: Builds = {
     },
   ],
 };
+/** The F-Author-iterations board's pushes: you opened !1507 with nine files, then pushed two commits. */
+export const yourPushes: PullIteration[] = [
+  {
+    id: 1,
+    author: "Alex L.",
+    authorId: "me",
+    created: new Date(now - 5 * HOUR).toISOString(),
+    head: "2d90c1f".padEnd(40, "0"),
+    commits: [{ id: "2d90c1f", message: "Show retry status on the admin page" }],
+    files: 9,
+    paths: [],
+    reviewed: false,
+  },
+  {
+    id: 2,
+    author: "Alex L.",
+    authorId: "me",
+    created: new Date(now - 40 * 60_000).toISOString(),
+    head: "4e1b7d2".padEnd(40, "0"),
+    commits: [
+      { id: "4e1b7d2", message: "Say when the next retry runs" },
+      { id: "9c03ab5", message: "Show the retry count in the table" },
+    ],
+    files: 2,
+    paths: ["src/admin/AdminTable.tsx", "src/admin/retryStatus.ts"],
+    reviewed: false,
+  },
+];
+/** What the second one changed. */
+export const yourPushed: FileDiff[] = [
+  file("src/admin/AdminTable.tsx", "modified", 11, 3, [
+    line("context", "export function AdminTable({ orders }) {", 10, 10),
+    line("add", "  const retries = useRetries(orders)", undefined, 11),
+    line("context", "  return (", 11, 12),
+  ]),
+  file("src/admin/retryStatus.ts", "modified", 7, 1, [
+    line("del", 'const status = "retrying"', 30),
+    line("add", "const status = nextRetry(order)", undefined, 30),
+  ]),
+].map(placed);
 const yourThread = (id: number, author: string, path: string, line: number | null, text: string) => ({
   id,
   status: "active" as const,

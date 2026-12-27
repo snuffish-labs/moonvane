@@ -382,7 +382,7 @@ const pull: Row[] = [
     "iterations",
   ]),
   fixed("together", "F / T", "Pick the pushes to compare from and to, in Iterations", ["iterations"]),
-  change("pull.everyChange", "Show every change again, in Iterations", ["iterations"]),
+  change("pull.everyChange", "Show every change again, in Iterations", ["iterations", "own pull"]),
   change("ownPull.askAgain", "Ask for re-review, on your own pull request", ["own pull"]),
   fixed("together", "N / J / K", "Move to the next or previous open thread, on your own pull request", ["own pull"]),
   fixed("together", "J / K", "Move to the next or previous check, on your own pull request", ["own pull"]),

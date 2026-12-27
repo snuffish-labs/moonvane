@@ -95,7 +95,7 @@ import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
 import { ZenBelow } from "./ZenEndPage.js";
 
-type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
+export type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
 /** ⇧⌘↵, Finish review's key, opens it; so does ⌘↵, which opened Post before it (Ctrl for ⌘ off the Mac). */
@@ -1675,7 +1675,9 @@ function narrowedBy(
 }
 
 /** The Iterations tab once the pushes are read; until then, or when they can't be, it says so. */
-function PushesTab(props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & { pushes: Loading<PullIteration[]> }) {
+export function PushesTab(
+  props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & { pushes: Loading<PullIteration[]> },
+) {
   const { pushes, ...rest } = props;
   if (pushes.state === "loading") return <p className="kd-review-note">Reading the pushes from Azure DevOps…</p>;
   if (pushes.state === "error")
