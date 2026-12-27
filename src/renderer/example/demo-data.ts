@@ -7,6 +7,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.ts";
 import type { Waiting } from "../../shared/cards.ts";
 import { SURFACE_EVENTS } from "../session/surface-store.ts";
 import type { BridgeData } from "./bridge.ts";
+import { contextOf } from "./context-data.js";
 import { pullList } from "./pull-list-data.ts";
 
 export const FOLDER = "/Users/me/Projects/shop-web";
@@ -53,7 +54,7 @@ export const hello = (cwd: string, task: string, tokens: number, busy = true) =>
   },
   usage: {
     model: "claude-opus-5-5",
-    context: { tokens, max: 1_000_000, percent: tokens / 10_000, autoCompact: 800_000 },
+    context: contextOf(tokens),
     costUsd: 0,
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     turns: 1,

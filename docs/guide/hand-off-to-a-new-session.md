@@ -7,9 +7,14 @@ it with a lean context ([decision 0017](../decisions/0017-handoffs-between-phase
 ## See how full the context is
 
 The plan strip across the top of a session shows **Context** with the tokens the session holds and the percent of its
-window, as the status bar's `ctx` does. The tick on the bar is where Claude Code compacts on its own; hover the bar to
-see the percent. In a session that runs a plan's phase, the bar turns peach once the context reaches Settings ›
+window, as the status bar's `ctx` does. The tick on the bar is where Claude Code compacts on its own; hover the meter
+to see the percent. In a session that runs a plan's phase, the bar turns peach once the context reaches Settings ›
 Sessions' **Suggest a handoff at** (60% by default): a good time to hand off, even mid-phase.
+
+Click **Context** to see what fills it. *The conversation* has what tools gave back, with the tools that gave back the
+most, Claude's replies and your messages. *Loaded before you write* has what Claude Code loads by itself, such as skills
+and CLAUDE.md files. The sizes are Claude Code's estimates. **Compact context** there does what it does in the session
+menu.
 
 A handoff written before the phase is done lists the phase's checkboxes still open in the plan file first in its next
 steps, then anything else Claude noted, and the session that starts from it goes on with the same phase.

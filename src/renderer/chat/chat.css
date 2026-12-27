@@ -732,8 +732,27 @@
   flex: none;
   grid-template-columns: 1fr auto;
   gap: var(--space-1) var(--space-2);
+  box-sizing: content-box;
   width: var(--context-meter);
+  /* A trigger is as tall as a button in ui-sdk's web.css. */
+  height: auto;
+  /* Its ground stands out around it, and the meter stays in line with the strip's edge. */
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  text-align: left;
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  cursor: pointer;
+}
+.kd-context:hover,
+.kd-context[aria-expanded="true"] {
+  background: var(--surface-high);
+}
+.kd-context:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 .kd-context-name {
   color: var(--fg-2);
@@ -759,6 +778,96 @@
   inset-block: 0;
   width: var(--space-half);
   background: var(--fg-3);
+}
+
+/* What fills the context, under the meter (board CX-open). */
+.kd-context-pop {
+  width: var(--usage);
+  max-height: var(--available-height);
+  /* ui-sdk's web.css would add a gap between the parts, and a shadow. */
+  gap: 0;
+  box-shadow: none;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-context-title {
+  margin: 0 0 var(--space-1);
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-context-room {
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-context-pop > .kd-failed {
+  height: auto;
+  padding: 0;
+  background: none;
+}
+.kd-context-error {
+  margin: var(--space-1) 0 0;
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.kd-context-caps {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-context-caps span {
+  color: var(--fg);
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.kd-context-parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-context-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-half) var(--space-3);
+  padding: var(--space-1) 0;
+}
+.kd-context-part[data-under] {
+  padding-left: var(--space-4);
+}
+.kd-context-part-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-context-about {
+  color: var(--fg-2);
+}
+.kd-context-size {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-context-share {
+  grid-column: 1 / -1;
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: linear-gradient(to right, var(--accent) var(--used), var(--line) var(--used));
+}
+.kd-context-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
 }
 
 /* The Plan pane beside the chat (board I · 1): a header, a note, then a bordered list with a row per phase. */
