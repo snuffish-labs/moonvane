@@ -32,7 +32,7 @@ const inbox: Inbox = { state: "synced", at: "2026-12-26T11:59:00Z", pulls, failu
 const organization = "contoso";
 
 const linked = (id: number, title: string, status: string) => ({
-  ...{ id, title, status, repositoryId: "r1", repository: "shop-api", project: "web", head: "c1" },
+  ...{ id, title, status, repositoryId: "r-shop-api", repository: "shop-api", project: "web", head: "c1" },
   ...{ approvals: 0, reviewers: 2, url: `https://dev.azure.com/contoso/web/_git/shop-api/pullrequest/${id}` },
 });
 const item: WorkItemDetails = details(9012, {
@@ -146,7 +146,7 @@ afterEach(() => {
 
 describe("a pull request's work item", () => {
   it("opens in DevOps, and Esc comes back to the pull request it stood on", async () => {
-    show({ view: "pulls", row: "contoso/1482" });
+    show({ view: "pulls", row: "contoso/r-shop-api/1482" });
     fireEvent.click(button("#9012 Retry declined card payments"));
     await onItem();
     expect(button("!1482Esc")).toBeTruthy();
@@ -229,7 +229,11 @@ describe("coming back", () => {
       ...{ id: 41, status: "active", path: null, line: null, removed: false, iteration: null },
       comments: [{ id: 1, author: "Anna Lind", text: "Why a new endpoint?", published: inbox.at }],
     });
-    show({ view: "pulls", row: "contoso/1482", open: { key: "contoso/1482", asReviewer: true, thread: null } });
+    show({
+      view: "pulls",
+      row: "contoso/r-shop-api/1482",
+      open: { key: "contoso/r-shop-api/1482", asReviewer: true, thread: null },
+    });
     fireEvent.click(await screen.findByRole("tab", { name: /^Files/ }));
     const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
     fireEvent.click((await thread()).getByRole("button", { name: "Reply" }));
@@ -281,7 +285,7 @@ describe("coming back", () => {
       ...{ key: "a", organization, id: 9050, title: "Show the last try", rev: 1, approved: draft, held: null },
     };
     outbox = { ...NOTHING_WAITS, onChange: (tell) => (tell([waits]), () => {}) };
-    show({ view: "pulls", row: "contoso/1482" });
+    show({ view: "pulls", row: "contoso/r-shop-api/1482" });
     fireEvent.click(button("#9012 Retry declined card payments"));
     await onItem();
     fireEvent.keyDown(document.body, { key: "w" });
@@ -292,7 +296,7 @@ describe("coming back", () => {
 });
 
 it("retraces every link, there and back again", async () => {
-  show({ view: "pulls", row: "contoso/1482" });
+  show({ view: "pulls", row: "contoso/r-shop-api/1482" });
   fireEvent.click(button("#9012 Retry declined card payments"));
   await onItem();
   fireEvent.click(button(/^!1482 Checkout/));
@@ -320,7 +324,7 @@ it("forgets the way back once you go somewhere else", async () => {
 
 it("links to Azure DevOps where no window is around it", () => {
   render(
-    <PullLink pull={{ organization, id: 1482 }} url="https://dev.azure.com/pull">
+    <PullLink pull={{ organization, repositoryId: "r-shop-api", id: 1482 }} url="https://dev.azure.com/pull">
       !1482
     </PullLink>,
   );

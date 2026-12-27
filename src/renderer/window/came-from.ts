@@ -6,7 +6,7 @@ import type { Links } from "../linked.js";
 import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
 
-export type PullKey = Pick<InboxPull, "organization" | "id">;
+export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 /** `name` is what Esc's button says. */
 export type CameFrom = { name: string; to: To };
 
@@ -16,7 +16,7 @@ export type CameFrom = { name: string; to: To };
  */
 function cameFrom(
   at: Route,
-  { on, to, written }: { on?: PullKey | undefined; to?: PullKey; written?: string | undefined },
+  { on, to, written }: { on?: PullKey | undefined; to?: Pick<PullKey, "id">; written?: string | undefined },
   sessionName: (id: string) => string,
 ): CameFrom {
   const { view, session, pulls, devops } = at;
@@ -44,9 +44,16 @@ function cameFrom(
 export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
   onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
   toPull: (to, on, written) => {
-    const row = keyOf(to);
-    if (inbox.state !== "synced" || !inbox.pulls.some((p) => keyOf(p) === row)) return null;
-    return () => go({ view: "pulls", row, open: null, from: cameFrom(at, { on, to, written }, sessionName) });
+    const pulls = inbox.state === "synced" ? inbox.pulls : [];
+    const pull = pulls.find(
+      (p) =>
+        p.organization === to.organization &&
+        p.id === to.id &&
+        (to.repositoryId === undefined || p.repositoryId === to.repositoryId),
+    );
+    if (!pull) return null;
+    return () =>
+      go({ view: "pulls", row: keyOf(pull), open: null, from: cameFrom(at, { on, to, written }, sessionName) });
   },
   onBack: go,
 });

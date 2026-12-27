@@ -8,7 +8,7 @@ import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
-import { byNext } from "../pulls/next.js";
+import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { written } from "../tour/features/feature.js";
@@ -192,7 +192,7 @@ export interface PaletteContext {
   openSurface?: (sessionId: string, surfaceId: string) => void;
   /** The pull request inbox; its pull requests are listed once it has synced. */
   inbox: Inbox;
-  /** Opens a pull request, by `organization/id`, as the inbox's ↵ does. */
+  /** Opens a pull request, by its `keyOf`, as the inbox's ↵ does. */
   openPull(key: string): void;
   /** Your open work items in Azure DevOps, listed once they are read. */
   work: Work;
@@ -309,7 +309,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   // The inbox's own order, so All's first five are the ones that want something from you.
   const synced = c.inbox.state === "synced" ? c.inbox.pulls : [];
   const pulls = byNext(synced, Date.now()).map(({ pull: p }) => {
-    const key = `${p.organization}/${p.id}`;
+    const key = keyOf(p);
     return {
       id: `pull-${key}`,
       group: "Pull requests" as const,
