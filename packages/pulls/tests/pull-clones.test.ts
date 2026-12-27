@@ -30,6 +30,17 @@ import {
   unpushed,
 } from "../src/pull-clones.js";
 
+/** A disk that can't remove MoonVane's temporary repositories, as when a program still writes in one. */
+const stuck = vi.hoisted(() => ({ now: false }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const rm: typeof fs.rm = async (path, options) => {
+    if (stuck.now) throw new Error("ENOTEMPTY: directory not empty");
+    await fs.rm(path, options);
+  };
+  return { ...fs, rm };
+});
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
 
@@ -456,6 +467,98 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     await bringInFix(root, pull(null), "Bearer secret", bare);
     await pushFix(root, pull(null), "Bearer secret", headIn(tree), bare);
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it("runs nothing that a fix session put in the clone's config, which would get the sign-in", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer secret", bare);
+    commitIn(tree, "c.txt", "a fix\n");
+    push("remote update\n");
+    const marker = join(root, "ran.txt");
+    const program = join(root, "planted.sh");
+    writeFileSync(program, `#!/bin/sh\necho ran >> "${marker}"\nexit 1\n`);
+    chmodSync(program, 0o755);
+    git(tree, "config", "protocol.ext.allow", "always");
+    git(tree, "config", `url.ext::${program} .insteadOf`, bare);
+    git(tree, "config", "core.fsmonitor", program);
+    expect(await fixState(root, pull(null), "Bearer secret", bare)).toMatchObject({ ahead: ["a fix"], behind: 1 });
+    await bringInFix(root, pull(null), "Bearer secret", bare);
+    await pushFix(root, pull(null), "Bearer secret", headIn(tree), bare);
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(headIn(tree));
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("says a push went through when its temporary repository can't be removed", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    commitIn(tree, "c.txt", "a fix\n");
+    stuck.now = true;
+    try {
+      await pushFix(root, pull(null), "Bearer t", headIn(tree), bare);
+    } finally {
+      stuck.now = false;
+    }
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(headIn(tree));
+    expect(await unpushed(root, pull(null))).toMatchObject({ commits: 0 });
+  });
+
+  it("fetches a branch from before where a session cut the clone's history short", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    push("first\n");
+    git(bare, "branch", "from-first", "feature/pay");
+    push("second\n");
+    git(tree, "fetch", "--quiet", "--depth", "1", `file://${bare}`, "+feature/pay:refs/kladler/pulls/7");
+    const other = { ...pull(null), id: 8, source: "from-first" };
+    expect(readFileSync(join(await checkoutPull(root, other, "Bearer t", bare), "b.txt"), "utf8")).toBe("first\n");
+  });
+
+  it("fetches a change to a file that a session left out of the clone", async () => {
+    const { bare, push } = azure();
+    git(bare, "config", "uploadpack.allowFilter", "true");
+    git(bare, "config", "uploadpack.allowAnySHA1InWant", "true");
+    const url = `file://${bare}`;
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", url);
+    const lines = Array.from({ length: 4000 }, (_, i) => `line ${i} ${(i * 7919) % 104729}\n`);
+    push(lines.join(""));
+    git(tree, "fetch", "--quiet", "--filter=blob:none", url, "+feature/pay:refs/kladler/pulls/7");
+    push(`${lines.join("")}one more\n`);
+    expect(readFileSync(join(await checkoutPull(root, pull(null), "Bearer t", url), "b.txt"), "utf8")).toContain(
+      "one more",
+    );
+  });
+
+  it("fetches when this machine makes new repositories with another hash", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    await checkoutPull(root, pull(null), "Bearer t", bare);
+    vi.stubEnv("GIT_DEFAULT_HASH", "sha256");
+    expect(existsSync(await checkoutFix(root, pull(null), "Bearer t", bare))).toBe(true);
+  });
+
+  it("fetches when git may not look for bare repositories", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    vi.stubEnv("GIT_CONFIG_COUNT", "1");
+    vi.stubEnv("GIT_CONFIG_KEY_0", "safe.bareRepository");
+    vi.stubEnv("GIT_CONFIG_VALUE_0", "explicit");
+    expect(existsSync(await checkoutPull(root, pull(null), "Bearer t", bare))).toBe(true);
+  });
+
+  it("asks nothing of the history it has already", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    await checkoutPull(root, pull(null), "Bearer t", bare);
+    push("remote update\n");
+    const trace = join(root, "trace.txt");
+    vi.stubEnv("GIT_TRACE_PACKET", trace);
+    await checkoutPull(root, pull(null), "Bearer t", bare);
+    const had = git(bare, "rev-parse", "feature/pay~1");
+    expect(readFileSync(trace, "utf8")).toContain(`have ${had}`);
   });
 
   it("serializes concurrent git operations on the same repository without racing", async () => {
