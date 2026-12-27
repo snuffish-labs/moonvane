@@ -1,11 +1,12 @@
 // The end of zen mode (plan ZM3, board ZM-end): every change with what you did there, what still waits, and Finish review.
 
-import type { PullThread, SuggestedComment } from "@moonvane/azure-devops/protocol";
+import type { SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
+import { lastLine } from "../review/comments.js";
 import type { PullDraft } from "./drafts.js";
 import type { useSuggestions } from "./Suggestions.js";
 import { ZenNext } from "./ZenStage.js";
@@ -29,7 +30,7 @@ function ZenEndPage(props: {
 }) {
   const { rows, suggestions, drafts, viewed, onGo, onSuggestion, onFinish } = props;
   const chips = useKeys();
-  const left = rows.filter((r) => r.says === "Not read yet").length;
+  const left = rows.filter((r) => !r.isRead).length;
   const all = `${rows.length} ${rows.length === 1 ? "change" : "changes"}`;
   const says = [suggestions > 0 && suggestionWords(suggestions), drafts > 0 && draftWords(drafts)].filter(Boolean);
   return (
@@ -76,24 +77,21 @@ export function ZenBelow(props: {
   files: readonly FileDiff[];
   /** Your drafts on lines the files show, and your replies. */
   drafts: readonly PullDraft[];
-  threads: readonly PullThread[];
-  suggestions: Pick<ReturnType<typeof useSuggestions>, "placed" | "handled" | "left" | "next">;
+  suggestions: Pick<ReturnType<typeof useSuggestions>, "placed" | "discarded" | "left" | "next">;
   others: ReactNode;
   /** How many of your drafts Finish review sends. */
   ready: number;
   viewed: string;
   onFinish: () => void;
 }) {
-  const { zen, files, drafts, threads, suggestions, others, ready, viewed, onFinish } = props;
+  const { zen, files, drafts, suggestions, others, ready, viewed, onFinish } = props;
   if (!zen.atEnd) return <ZenNext {...zen} files={files} />;
   const asOn = (c: SuggestedComment) => ({ path: c.path, line: c.line, removed: false });
   const rows = endRows(zen.stops, files, {
-    drafts,
+    // A comment on several lines stands under the last of them.
+    drafts: drafts.map((d) => ({ ...d, line: lastLine(d) })),
     waiting: suggestions.placed.map(asOn),
-    // One you added is a draft on its line, and once posted a thread there.
-    discarded: suggestions.handled
-      .filter((c) => ![...drafts, ...threads].some((x) => x.path === c.path && x.line === c.line))
-      .map(asOn),
+    discarded: suggestions.discarded.map(asOn),
     isRead: zen.isRead,
   });
   return (

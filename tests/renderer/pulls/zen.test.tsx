@@ -441,4 +441,30 @@ describe("zen mode", () => {
     press("j", "j", "Escape");
     await waitFor(() => expect(cursorLine()).toBe("src/card.ts 9"));
   });
+
+  it("marks files viewed on every way on, but not past a held key or against you", async () => {
+    await open();
+    press("Shift+Z");
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(document.activeElement as Element, { key: "j", repeat: true });
+    expect(screen.getByRole("heading", { name: "You have read 0 of 3 changes" })).toBeTruthy();
+    press("k", "k", "k", "j", "]", "]");
+    press("k", "v", "j");
+    press("Shift+Z");
+    // ]] marked it, V took the mark off, and going on again leaves it off.
+    expect(isViewed("src/pay.ts")).toBe(false);
+  });
+
+  it("tells a suggestion you discarded from one you added and posted", async () => {
+    const on = (line: number, text: string) => ({ path: "src/pay.ts", line, text });
+    await open({ comments: [on(4, "One."), on(41, "Two.")] });
+    press("Shift+Z", "x", "j", "a", "j", "j");
+    const says = () => [...document.querySelectorAll(".kd-zen-end-says")].map((el) => el.textContent);
+    expect(says()).toEqual(["Suggestion discarded", "1 comment drafted", "Read"]);
+    press("k", "k");
+    fireEvent.click(
+      within(document.querySelector(".kd-zen-said") as HTMLElement).getByRole("button", { name: "Discard" }),
+    );
+    press("j", "j");
+    expect(says()).toEqual(["Suggestion discarded", "Read", "Read"]);
+  });
 });

@@ -185,12 +185,21 @@ export function useZen(props: {
 
   const seen = shownIn.get(key) ?? new Set<string>();
   shownIn.set(key, seen);
-  const seenKey = (f: FileDiff | undefined, hunk: number) => `${f?.blob} ${f?.path}#${hunk}`;
+  // By its lines on both sides: the same file has other changes between two pushes.
+  const seenKey = (f: FileDiff, hunk: number) => {
+    const h = f.hunks[hunk];
+    return `${f.blob} ${f.path} ${h?.oldStart},${h?.oldLines} ${h?.newStart},${h?.newLines}`;
+  };
+  const keptKey = (f: FileDiff) => `kept ${f.blob} ${f.path}`;
   /** Goes on from the change that shows, which counts as read unless its lines still wait for Show. */
   const goTo = (next: string) => {
-    const waits = root.current?.querySelector(".kd-review-file:not([hidden]) .kd-review-rows-later");
-    if (stop && !waits) seen.add(seenKey(file, stop.hunk));
     setAt(next);
+    if (!stop || !file || root.current?.querySelector(".kd-review-file:not([hidden]) .kd-review-rows-later")) return;
+    seen.add(seenKey(file, stop.hunk));
+    // On from a file with each of its changes shown: it is viewed, unless you took that mark off it yourself.
+    const to = next === endAt ? stops.length : stops.findIndex((s) => stopKey(s) === next);
+    if (to <= index || stops[to]?.path === file.path || isViewed(viewed, file) || seen.has(keptKey(file))) return;
+    if (stops.every((s) => s.path !== file.path || seen.has(seenKey(file, s.hunk)))) props.onRead(file);
   };
   const set = (next: boolean) => {
     if (next) zenPulls.add(key);
@@ -216,14 +225,13 @@ export function useZen(props: {
     const to = place ?? stops[0];
     if (to) goTo(stopKey(to));
   };
-  const step = (by: 1 | -1) => {
+  /** `held`: a held key runs past changes nobody could read. */
+  const step = (by: 1 | -1, held = false) => {
     const to = stops[index + by];
     const next = to ? stopKey(to) : by === 1 ? endAt : undefined;
     if (next === undefined || next === at) return;
-    goTo(next);
-    // On from a file's last change, once each of them has shown.
-    if (by === -1 || !file || to?.path === file.path || isViewed(viewed, file)) return;
-    if (stops.every((s) => s.path !== file.path || seen.has(seenKey(file, s.hunk)))) props.onRead(file);
+    if (held) setAt(next);
+    else goTo(next);
   };
 
   // Space z comes from the window's leader as an event, and `reveal` from the diffs: the listeners read the latest here.
@@ -291,7 +299,7 @@ export function useZen(props: {
       e.preventDefault();
       // The sidebar's lists listen for J and K on the window.
       e.stopPropagation();
-      step(by);
+      step(by, e.repeat);
       return true;
     }
     if (!isZenKey(e) && !(zen && alone && e.key === "Escape")) return false;
@@ -324,6 +332,8 @@ export function useZen(props: {
     /** The file V marks: the one that is up, and none at the end. */
     fileForV: (other: () => FileDiff | undefined) => (zen ? file : other()),
     isRead,
+    /** Leaves a file unviewed that you took the mark off, though every change of it has shown. */
+    keep: (f: FileDiff) => void seen.add(keptKey(f)),
     /** Shows a change from the end page. */
     onGo: showStop,
     /**

@@ -8,7 +8,7 @@ import { errorText } from "../error-text.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { lineWords, Said } from "../review/Said.js";
-import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
+import { type AskedComment, discardedKey, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
 const KEYS = {
   "pull.nextSuggestion": "next",
@@ -40,8 +40,11 @@ function useHandled(at: string, onError: (message: string) => void) {
   return {
     left: <C extends SuggestedComment>(comments: readonly C[]) =>
       comments.filter((c) => !handled.has(suggestionKey(c))),
-    add: (c: SuggestedComment) => {
+    discarded: <C extends SuggestedComment>(comments: readonly C[]) =>
+      comments.filter((c) => handled.has(discardedKey(c))),
+    add: (c: SuggestedComment, isDiscarded: boolean) => {
       const next = new Set(handled).add(suggestionKey(c));
+      if (isDiscarded) next.add(discardedKey(c));
       try {
         writeHandled(at, next);
       } catch (err) {
@@ -101,7 +104,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   // Its line may hold other code since the push, so it never stands under it.
   const isOld = (c: Offered) => c.head !== undefined && c.head !== pull.head;
   const placed = offered.filter((c) => !isOld(c));
-  const handle = (c: Offered) => {
+  const handle = (c: Offered, isDiscarded: boolean) => {
     // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its line takes the
     // cursor, or its file the focus where it stands under none, so V and the motions go on from here.
     const inFocus = document.activeElement?.closest<HTMLElement>("[data-suggestion]");
@@ -113,16 +116,17 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     }
     setResume(offered.indexOf(c));
     // One in both is kept handled in both: the first read's goes at the next push, the conversation doesn't.
-    if (known.has(suggestionKey(c))) ofRead.add(c);
-    if (asked.some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c);
+    if (known.has(suggestionKey(c))) ofRead.add(c, isDiscarded);
+    if (asked.some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c, isDiscarded);
     setEditing(null);
   };
   const add = (c: Offered) => {
     const text = editing?.key === suggestionKey(c) ? editing.text.trim() : c.text;
     if (!text) return;
     onAdd({ ...c, text });
-    handle(c);
+    handle(c, false);
   };
+  const discard = (c: Offered) => handle(c, true);
   const edit = (c: Offered) => {
     setCurrent(suggestionKey(c));
     setEditing({ key: suggestionKey(c), text: c.text });
@@ -133,7 +137,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const text = editing?.key === key ? editing.text : null;
     // One being edited stays open, so what you typed doesn't go out of sight.
     const folded = !where && !said && current !== key && text === null;
-    const acts = { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => handle(c) };
+    const acts = { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => discard(c) };
     const words =
       text === null ? (
         <p className="kd-review-comment">{c.text}</p>
@@ -243,7 +247,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const c = up ?? offered[(place === -1 ? resume : place + 1) % offered.length];
     if (c) goTo(c, target);
   };
-  const ACTIONS = { add, edit, discard: handle };
+  const ACTIONS = { add, edit, discard };
 
   /**
    * In zen mode, the suggestion a key means when the focus and the current one are elsewhere: the first under the change,
@@ -282,10 +286,8 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     else if (!e.repeat) act(what, target);
   };
 
-  // Handled ones of this push, for zen mode's end page.
-  const handled = [...read, ...fromChat].filter(
-    (c) => !isOld(c) && !offered.some((o) => suggestionKey(o) === suggestionKey(c)),
-  );
+  // For zen mode's end page, those of this push.
+  const discarded = [...ofRead.discarded(read), ...ofChat.discarded(fromChat)].filter((c) => !isOld(c));
   return {
     inline,
     mark,
@@ -294,7 +296,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     next,
     left: offered.length,
     placed,
-    handled,
+    discarded,
     paths: new Set(offered.map((c) => c.path)),
   };
 }

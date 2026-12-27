@@ -12,6 +12,7 @@ export type EndRow = {
   /** The lines the change shows, as the file is now, or as it was where nothing is left of them; null without any. */
   lines: string | null;
   says: string;
+  isRead: boolean;
   /** Something there still needs you: a suggestion without an answer, or a change that never showed. */
   waits: boolean;
 };
@@ -26,9 +27,10 @@ function linesIn(hunk: Hunk | undefined): string | null {
   return `${hunk.newLines > 0 ? "" : "removed "}${count > 1 ? "lines" : "line"} ${words}`;
 }
 
-function saysOf(comments: number, replies: number, waiting: readonly On[], discarded: number): string {
+function saysOf(isRead: boolean, comments: number, replies: number, waiting: readonly On[], discarded: number): string {
   const [first] = waiting;
   const parts = [
+    !isRead && "not read yet",
     comments > 0 && `${some(comments, "comment")} drafted`,
     replies > 0 && `${replies} ${replies === 1 ? "reply" : "replies"} drafted`,
     first && (waiting.length === 1 ? `suggestion on line ${first.line} waits` : `${waiting.length} suggestions wait`),
@@ -55,12 +57,12 @@ export function endRows(
     const drafts = on(has.drafts);
     const waiting = on(has.waiting);
     const comments = drafts.filter((d) => d.thread === undefined).length;
-    const says = saysOf(comments, drafts.length - comments, waiting, on(has.discarded).length);
     const isRead = has.isRead(stop);
     return {
       stop,
       lines: linesIn(file?.hunks[stop.hunk]),
-      says: isRead || says !== "Read" ? says : "Not read yet",
+      says: saysOf(isRead, comments, drafts.length - comments, waiting, on(has.discarded).length),
+      isRead,
       waits: waiting.length > 0 || !isRead,
     };
   });

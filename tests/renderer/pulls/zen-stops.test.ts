@@ -45,6 +45,8 @@ describe("the changes zen mode goes through", () => {
   it("are found by a line of either side, and not by one the diff leaves out", () => {
     const [a] = files as [FileDiff];
     expect([hunkAt(a, null), hunkAt(a, 21), hunkAt(a, 21, true), hunkAt(a, 12)]).toEqual([0, 1, 1, -1]);
+    // An unchanged line's old number, where a thread on the old side can be.
+    expect(hunkAt(a, 20, true)).toBe(1);
   });
 
   it("start at the first line they add, or the first they take away", () => {

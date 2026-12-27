@@ -711,7 +711,8 @@ export function PullReview({
     oneChapter: reading.reading !== null,
     read: readOf(pull),
     viewed,
-    onRead: (f) => markAll([f], true),
+    // Between two pushes only some of its changes show.
+    onRead: (f) => shownRange === null && markAll([f], true),
     onLeave: (to) => goTo.to(to),
   });
   const filter = useFileFilter(listed);
@@ -900,7 +901,10 @@ export function PullReview({
     // Marked viewed where the palette went: it folds as any other does.
     for (const f of marked) goTo.leave(f.path);
   };
-  const toggle = (f: FileDiff) => markAll([f], !isViewed(viewed, f));
+  const toggle = (f: FileDiff) => {
+    if (isViewed(viewed, f)) zen.keep(f);
+    markAll([f], !isViewed(viewed, f));
+  };
 
   const asks = useAskPlaces({
     root,
@@ -1255,7 +1259,7 @@ export function PullReview({
               over={zen.over}
               below={
                 <ZenBelow
-                  {...{ zen, suggestions, files: listed, threads: all, others: aboveFiles }}
+                  {...{ zen, suggestions, files: listed, others: aboveFiles }}
                   drafts={drafts.filter((d) => (d.thread === undefined ? inlineDraft(d) : !strayReply(d)))}
                   ready={finishDrafts}
                   viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}

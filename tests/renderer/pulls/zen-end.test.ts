@@ -40,4 +40,6 @@ it("says what you did in each change, and what still waits there", () => {
 
 it("doesn't call a change read that never showed", () => {
   expect(says({ isRead: (s) => s.path !== "b.ts" })[3]).toEqual(["Not read yet", true]);
+  const waiting = [on("b.ts", 2)];
+  expect(says({ waiting, isRead: () => false })[3]).toEqual(["Not read yet, suggestion on line 2 waits", true]);
 });

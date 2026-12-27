@@ -50,9 +50,7 @@ export function firstLine(hunk: Hunk | undefined): { line: number | null; remove
  */
 export function hunkAt(file: FileDiff, line: number | null, removed = false): number {
   if (line === null) return 0;
-  return file.hunks.findIndex((h) =>
-    h.lines.some((l) => (removed ? l.kind === "del" && l.old === line : l.new === line)),
-  );
+  return file.hunks.findIndex((h) => h.lines.some((l) => (removed ? l.old : l.new) === line));
 }
 
 /** The minutes of the chapters that have a change from `at` on. */
