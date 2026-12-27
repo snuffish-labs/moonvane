@@ -180,8 +180,8 @@ interface WindowProps {
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
-  /** Whether the open pull request's review is in zen mode, which hides the sidebar; null while none is open. */
-  zen: boolean | null;
+  /** Where the open pull request's review is in zen mode, which hides the sidebar; false out of it, null with none open. */
+  zen: string | false | null;
   /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
   route: Route;
   /** What Settings and the Tour go back to; the same as `route` in every other view. */
@@ -640,6 +640,8 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
  * on the words opens or closes the earlier messages.
  */
 function StatusWords(p: {
+  /** Shared with the open review in zen mode, whose keys take the words' place, but for a notice or the messages. */
+  foot: "one" | undefined;
   shown: SessionEntry | undefined;
   count: number;
   /** The inbox's or the open review's words, said instead while Pull requests or a review session shows. */
@@ -652,6 +654,7 @@ function StatusWords(p: {
   listing: boolean;
   onMessages: () => void;
 }) {
+  if (p.foot && p.notice === null && !p.listing) return null;
   return (
     <>
       {p.listing && <MessagesList messages={p.messages} />}
@@ -913,6 +916,23 @@ function Breadcrumb(
     </nav>
   );
 }
+
+/** The title bar's end in zen mode (board ZM-change): how far through the changes you are, and the way out. */
+function ZenEnd({ zen, mac }: Pick<WindowProps, "zen" | "mac">) {
+  const chips = useKeys(mac);
+  if (!zen) return null;
+  return (
+    <>
+      <span className="kd-titlebar-zen">{zen}</span>
+      <Button variant="quiet" kbd={chips("pull.zen")} onClick={() => window.dispatchEvent(new Event(TOGGLE_ZEN))}>
+        Leave zen
+      </Button>
+    </>
+  );
+}
+
+/** Whether the window and the review share one row at the foot: in zen mode, unless panes stand beside the review. */
+const isOneFoot = ({ zen, rows, route }: WindowProps) => (zen && !stageOf(rows, sessionOf(route)) ? "one" : undefined);
 
 /** A sidebar entry's name, count and key, after its icon. On the rail they are its card, where a count in words has a line. */
 function EntryWords({ name, count, keys }: { name: string; count?: number | string; keys?: string }) {
@@ -1201,11 +1221,13 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, ordinary, coordinator, session, rowActions]);
 
+  const oneFoot = isOneFoot(props);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div
       className="kd-window"
-      data-zen={props.zen === true}
+      data-zen={Boolean(props.zen)}
+      data-foot={oneFoot}
       data-rail={sidebar.rail}
       style={{ "--sidebar-width": `${sidebar.width}px` } as CSSProperties}
     >
@@ -1240,6 +1262,7 @@ export function Window(props: WindowProps) {
               <path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z" />
             </svg>
           </button>
+          <ZenEnd mac={mac} zen={props.zen} />
         </div>
       </header>
       {banner}
@@ -1331,6 +1354,7 @@ export function Window(props: WindowProps) {
           />
         ) : (
           <StatusWords
+            foot={oneFoot}
             shown={shown}
             count={all.length}
             pulls={viewWordsOf(props, shown, all)}

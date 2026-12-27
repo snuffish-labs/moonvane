@@ -133,8 +133,20 @@ body,
   width: calc(var(--sidebar-width) - var(--titlebar-inset) - var(--space-3));
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }
-.kd-window[data-zen="true"] .kd-titlebar-name {
-  width: auto;
+/* In zen mode (board ZM-change) it keeps what is open, how far you are and the way out. */
+.kd-window[data-zen="true"]
+  :is(.kd-titlebar-name, .kd-titlebar-search, .kd-titlebar-theme, .kd-crumb-path, .kd-crumb-tabs) {
+  display: none;
+}
+.kd-window[data-zen="true"] .kd-crumb-title {
+  color: var(--fg-2);
+  font-weight: 400;
+}
+.kd-titlebar-zen {
+  flex: none;
+  margin-left: var(--space-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* The breadcrumb and the end take what is left in equal parts, so the search sits in the middle. */
 .kd-crumb,
@@ -957,6 +969,37 @@ body,
   border-top: var(--rule) solid var(--line);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* In zen mode the review reaches the window's foot, and the mode chip stands on the review's row of keys. */
+.kd-window[data-foot="one"] {
+  grid-template-areas:
+    "title title"
+    "banner banner"
+    "main main"
+    "main main";
+}
+.kd-window[data-foot="one"] > .kd-window-footer {
+  grid-area: 4 / 1 / 5 / 3;
+  z-index: var(--z-raised);
+  background: var(--surface);
+}
+.kd-window[data-foot="one"] > .kd-window-footer:not(:has(.kd-cmd, .kd-window-status)) {
+  justify-self: start;
+  border-top-color: transparent;
+  background: none;
+  pointer-events: none;
+}
+.kd-window[data-foot="one"] .kd-pull-review > .kd-keys-bar {
+  box-sizing: border-box;
+  height: var(--control-md);
+  justify-content: flex-end;
+}
+.kd-window[data-foot="one"] .kd-pull-review > .kd-keys-bar > .kd-keys-bar-hints {
+  flex: 0 1 auto;
+  margin-left: calc(var(--space-16) * 2);
+}
+.kd-window[data-foot="one"] .kd-pull-review .kd-keys-bar-all {
+  margin-left: 0;
 }
 /* The command line (decision 0016, board Command line): the status bar's words give way to the line, its completions
    rise above the bar's left end. */

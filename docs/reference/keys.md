@@ -252,10 +252,10 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | gd | Peek at the definition of a name in the diff; again, of the next name on the line | |
 | ↵ / ⇧↵ | In a peek, go to the definition, or list the name's uses in the pull request | |
 | zc / zo | Fold or open the change the focus is in | |
-| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again | `pull.zen` |
+| ⇧Z | Zen mode: read one change at a time, with nothing around it, or go back to all of them | `pull.zen` |
 | [ / ] | Step through the filters, in Threads | |
 | ↵ | Open the step or the file in Files, in Overview | |
-| J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview | |
+| J / K | Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode | |
 | N | Show only what was pushed since you looked, in Overview | `pull.onlyNew` |
 | S | Start with the riskiest file, or go on where you left off, in Overview | `pull.start` |
 | R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | `pull.reply` |

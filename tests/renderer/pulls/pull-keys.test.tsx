@@ -180,12 +180,13 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
     it("goes into zen mode and out", async () => {
       bindKeys({ "pull.zen": key });
       const { review } = await open("Files");
+      const zen = () => document.querySelector(".kd-zen-map") !== null;
       pressKey("Shift+Z", review);
-      expect(screen.queryByRole("button", { name: /^Leave zen/ })).toBeNull();
+      expect(zen()).toBe(false);
       pressKey(key, review);
-      expect(chipOf(/^Leave zen/)).toBe(chip);
+      expect(zen()).toBe(true);
       pressKey(key, review);
-      expect(screen.queryByRole("button", { name: /^Leave zen/ })).toBeNull();
+      expect(zen()).toBe(false);
     });
 
     it("comments on the selection", async () => {

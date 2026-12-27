@@ -2122,7 +2122,7 @@ describe("a review session", () => {
     });
     await page.setViewportSize({ width: 1600, height: 900 });
     const review = page.getByRole("region", { name: "Review !1482", exact: true });
-    const leave = review.getByRole("button", { name: "Leave zen" });
+    const leave = page.getByRole("button", { name: "Leave zen" });
     await toFiles(page);
     await review.getByRole("button", { name: "Ask", exact: false }).first().waitFor();
     await review.focus();

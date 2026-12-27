@@ -258,3 +258,7 @@ the background, drawn in Mocha and Latte after direction A that Snuffish picked 
 `PL15-stop-edit-files` shows the banner after Stop or Edit stops an auto-started phase that modified files in the
 folder, offering **Revert Phase N edits** or **Keep files & edit handoff** (⌘↵), drawn in Mocha and Latte after
 direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/moonvane/issues/1919).
+
+`ZM-first`, `ZM-change` and `ZM-end` show zen mode in a teammate's review: a chapter's first change with its story, a
+change with what is said about it under the code, and the page after the last one. They are drawn in Mocha and Latte
+after direction A that Snuffish picked for [#2024](https://github.com/snuffish-labs/moonvane/issues/2024).

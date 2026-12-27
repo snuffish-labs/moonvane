@@ -211,7 +211,7 @@ claims.
 | Motions through the diffs | Go to the next change, thread, suggestion or file, and fold what you have read. | The keys, on the review's Files tab. | ]c ]t ]s ]f · [ back · zc zo · gg G | An Azure DevOps sign-in. |
 | Read one chapter | Only that chapter's files show, with what to check in it for you to tick off. | Read this chapter, at the top of the review's right rail. | ⇧C · ]] · [[ | An Azure DevOps sign-in. |
 | Context rail and file tree | The rail follows the file you read: why it stands there, where its names are used and its threads. Hide either for more room. | At the sides of the review's diffs. | ⌘\ rail · ⌘B tree | An Azure DevOps sign-in. |
-| Zen mode | Everything but the code and one line on top hides, until you want it back. | The key, in a review. | ⇧Z · Space Z | An Azure DevOps sign-in. |
+| Zen mode | Read one change at a time, in Claude's order, with nothing around it. | The key, in a review. | ⇧Z · Space Z · J K | An Azure DevOps sign-in. |
 | Settle threads | Reply, resolve or say won't fix, and have Claude say whether a push answers a thread. | The review's Threads tab. | J K · R · X · [ ] | An Azure DevOps sign-in. |
 | Compare two pushes | Pick any two and read only what changed between them. | The review's Iterations tab. | F from · T to · ↵ · A all | An Azure DevOps sign-in. |
 | Review only what's new | Once you have voted, a new push opens with only what it changed. | Review what's new, on a pull request with a new push. | ↵ · A the whole one | An Azure DevOps sign-in. |

@@ -1,0 +1,115 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { PullThread } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { chapteredPull, pullDiffs } from "../../src/renderer/example/pull-review-data.js";
+import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
+import { zenFiles } from "./zen-files.js";
+
+/** Zen mode's part of `npm run compare`: a chapter's first change and the next one, beside ZM-first and ZM-change. */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4460, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(resolve(out, "build"), { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+const thread: PullThread = {
+  ...{ id: 7, status: "active", path: "src/payments/PaymentRetryWorker.ts", line: 41, removed: false, iteration: null },
+  comments: [
+    {
+      ...{ id: 1, author: "Jonas B.", text: "Nit: name it enqueueRetry so it reads as a side effect." },
+      published: new Date(Date.now() - 40 * 60_000).toISOString(),
+    },
+  ],
+};
+
+const files: FileDiff[] = [...zenFiles, ...pullDiffs.filter((f) => f.path === "package-lock.json")];
+
+/** The review of the V-PR example in zen mode. */
+async function openZen(mode: "mocha" | "latte", files: FileDiff[]): Promise<Page> {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: mode === "mocha" ? "dark" : "light",
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  page.setDefaultTimeout(5000);
+  const data: BridgeData = {
+    ...{ past: [], sessions: [], waiting: [], diffs: [], threads: [thread] },
+    pullDiffs: files,
+    inbox: { state: "synced", at: new Date().toISOString(), pulls: [chapteredPull], failures: [], error: null },
+  };
+  await page.addInitScript(installBridge, data);
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Meta+Shift+p");
+  await page
+    .getByRole("button", { name: /^Start review/ })
+    .first()
+    .click();
+  await page.keyboard.press("Shift+Z");
+  return page;
+}
+
+it.each(["mocha", "latte"] as const)("shows one change at a time, in %s", async (mode) => {
+  const page = await openZen(mode, files);
+  for (const [board, where] of [
+    ["ZM-first", "change 1 of 6"],
+    ["ZM-change", "change 2 of 6"],
+  ] as const) {
+    await page.getByText(where).waitFor();
+    await page.locator(".kd-review-file:visible .kd-code").first().waitFor();
+    // One change fits the window whole, in a column that isn't as wide as it.
+    const pane = page.locator(".kd-review-diffs");
+    expect(await pane.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    expect((await page.locator(".kd-review-file:visible").boundingBox())?.width).toBe(872);
+    const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
+    const beside = await browser.newPage();
+    const drawn = readFileSync(resolve(boards, `${board}-${mode}.png`));
+    await sideBySide(beside, `${board} · ${mode}`, drawn, build, resolve(out, `${board}-${mode}.png`));
+    await beside.close();
+    await page.keyboard.press("j");
+  }
+  await page.close();
+});
+
+it("keeps the bars of very many changes in the window, and Comment beside what is selected", async () => {
+  const [first, ...rest] = zenFiles;
+  if (!first) throw new Error("No file to repeat");
+  const many = Array.from({ length: 400 }, (_, i) => ({ ...first, path: `src/many/${i}.ts`, blob: `m-${i}` }));
+  const page = await openZen("mocha", [first, ...rest, ...many]);
+  const map = page.locator(".kd-zen-map");
+  expect(await map.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect((await map.locator('[data-state="on"]').boundingBox())?.width).toBeGreaterThanOrEqual(4);
+  await page
+    .locator(".kd-review-file:visible .kd-diff-code")
+    .nth(3)
+    .dblclick({ position: { x: 20, y: 8 } });
+  const beside = page.locator(".kd-review-selection");
+  await expect.poll(async () => (await beside.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+  expect((await beside.boundingBox())?.width).toBeLessThan(400);
+  await page.close();
+});
