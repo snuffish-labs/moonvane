@@ -1682,6 +1682,19 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read" }));
   });
 
+  it("reads a teammate's pull request next once you start its review", async () => {
+    const { head } = origin();
+    const { d, hosts } = await syncedWith(
+      [1, 2, 3].map((id) => ({ ...pull(id), head })),
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    d.review(keyOf(3));
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
+    await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: "queued", 3: "reading" }));
+  });
+
   it("reads none of your own with code reading off, and refuses a teammate's pull request", async () => {
     const { d, hosts } = await syncedWith([yourPull(1), pull(2)]);
     d.readYours(keyOf(1));
