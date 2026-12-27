@@ -2172,6 +2172,24 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM5.** The guide, its pictures and the Tour
   ([#2029](https://github.com/snuffish-labs/moonvane/issues/2029)).
 
+## SG · Subagents beside the chat
+
+The Subagents view becomes a pane beside the chat. Snuffish asked for it on 2026-12-27 and picked *Beside the chat* from
+[three directions](https://claude.ai/artifact/4KUuGApmMWbYoGWaTuZNxx). The tracking issue, with what was found first, is
+[#2060](https://github.com/snuffish-labs/moonvane/issues/2060). In order.
+
+- ✓ **SG1.** A resumed session's subagents come back
+  ([#2061](https://github.com/snuffish-labs/moonvane/issues/2061)).
+
+- ✓ **SG2.** The pane beside the chat
+  ([#2071](https://github.com/snuffish-labs/moonvane/issues/2071)).
+
+- ✓ **SG3.** Quote a step with a click, and what to do without agents
+  ([#2072](https://github.com/snuffish-labs/moonvane/issues/2072)).
+
+- ✓ **SG4.** The guide and its pictures
+  ([#2073](https://github.com/snuffish-labs/moonvane/issues/2073)).
+
 ## ZS · Zen mode in a session's Review
 
 The changes of a session, read one at a time as a teammate's pull request is. Snuffish asked for it on 2026-12-27 and

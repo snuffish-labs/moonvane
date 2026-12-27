@@ -51,7 +51,7 @@ claims.
 | Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself. | The session menu's button at the status bar; in a plan's session also the strip on top. | | |
-| Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the panel lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
+| Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |

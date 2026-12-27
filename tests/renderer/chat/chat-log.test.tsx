@@ -705,7 +705,7 @@ describe("older turns", () => {
     const messages = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }, said("Asked.\n\nMore.")]), second];
     const within = (status: SubagentInfo["status"]) => (
       <AgentsContext.Provider
-        value={{ list: [{ ...agent, status }], asking: new Set(), stop: undefined, open: () => undefined }}
+        value={{ list: [{ ...agent, status }], asking: new Map(), stop: undefined, open: () => undefined }}
       >
         <ChatLog {...base} messages={messages} />
       </AgentsContext.Provider>
@@ -765,7 +765,7 @@ describe("older turns", () => {
     } as unknown as SubagentInfo;
     const running = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }])];
     const within = (messages: UIMessage[], sent: number) => (
-      <AgentsContext.Provider value={{ list: [agent], asking: new Set(), stop: undefined, open: () => undefined }}>
+      <AgentsContext.Provider value={{ list: [agent], asking: new Map(), stop: undefined, open: () => undefined }}>
         <ChatLog {...base} messages={messages} sent={sent} />
       </AgentsContext.Provider>
     );

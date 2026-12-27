@@ -1,15 +1,15 @@
-// What the chat's receipt and the subagents panel share: the session's agents, and how each is named and acted on.
+// What the chat's receipt and the subagents pane share: the session's agents, and how each is named and acted on.
 
-import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { Card, SubagentInfo } from "@moonvane/core/protocol";
 import { createContext, useEffect, useState } from "react";
 import type { MenuAction } from "../../ui/components/Menu.js";
 
 export interface SessionAgents {
   list: readonly SubagentInfo[];
-  /** The agents with a card waiting for the user. */
-  asking: ReadonlySet<string>;
+  /** The card that waits for the user, by the agent that asks. */
+  asking: ReadonlyMap<string, Card>;
   stop: ((id: string) => void) | undefined;
-  /** Opens the panel on an agent. */
+  /** Opens the pane on an agent. */
   open: (id: string) => void;
 }
 
@@ -33,6 +33,9 @@ export const agentsAtWork = (list: readonly SubagentInfo[]): number =>
 
 /** `Explore · Find the auth code`, or just the description. */
 export const agentTitle = (s: SubagentInfo) => [s.agentType, s.description].filter(Boolean).join(" · ") || "Subagent";
+
+/** What the agent was asked to do, without its type. */
+export const taskOf = (s: SubagentInfo) => s.description || s.agentType || "Subagent";
 
 /** The latest tool call, as `Read · src/app.ts`. */
 export function lastTool(s: SubagentInfo): string | null {
