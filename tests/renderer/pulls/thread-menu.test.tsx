@@ -158,6 +158,22 @@ describe("a pull request thread's menu", () => {
     expect(screen.getByText("Thread 2 open")).toBeTruthy();
   });
 
+  it("says Claude read the latest push against a thread only when there is one since it was written", async () => {
+    const push = (id: number) => ({
+      ...{ id, author: "Ben", created: "", head: String(id), commits: [], files: 1, paths: [], reviewed: false },
+    });
+    const note = (id: number) => ({ thread: id, answered: "no" as const, note: `Still ${id}.`, reply: "" });
+    tab({
+      threads: [thread(1, { iteration: 1 }), thread(2, { iteration: 2 })],
+      pushes: [push(1), push(2)],
+      pushRead: () => Promise.resolve({ summary: "", threads: [note(1), note(2)] }),
+    });
+    const said = async () => (await screen.findByRole("region", { name: "Claude's note on this thread" })).textContent;
+    expect(await said()).toBe("Clauderead the latest push against this threadNot answered yet. Still 1.");
+    fireEvent.click(screen.getByText("f2.ts:7"));
+    expect(await said()).toBe("ClaudeNot answered yet. Still 2.");
+  });
+
   it("offers Open in Antigravity on thread rows, context menu, and open thread header when a repo checkout is mapped", async () => {
     const onOpenFile = vi
       .fn()

@@ -144,9 +144,10 @@ const noteOn = (reading: PushReading, thread: PullThread) =>
 function ThreadNoteView(props: {
   reading: PushReading;
   thread: PullThread;
+  pushes: PullIteration[];
   onReplyWith: (t: PullThread, text: string) => void;
 }) {
-  const { reading, thread, onReplyWith } = props;
+  const { reading, thread, pushes, onReplyWith } = props;
   const note = noteOn(reading, thread);
   if (!note) return null;
   return (
@@ -154,7 +155,10 @@ function ThreadNoteView(props: {
       <p className="kd-push-note-head">
         <Spark size={12} />
         <b>Claude</b>
-        <span className="kd-threads-meta">read the latest push against this thread</span>
+        {/* On a thread written on the latest push, there is no push it could have read. */}
+        {thread.iteration !== pushes.at(-1)?.id && (
+          <span className="kd-threads-meta">read the latest push against this thread</span>
+        )}
       </p>
       <p className="kd-push-note-text">
         <b>{ANSWERED[note.answered]}</b> {note.note}
@@ -555,7 +559,7 @@ export function ThreadsTab(props: {
             </div>
           )}
           {thread(current)}
-          <ThreadNoteView reading={reading} thread={current} onReplyWith={props.onReplyWith} />
+          <ThreadNoteView reading={reading} thread={current} pushes={pushes} onReplyWith={props.onReplyWith} />
           {isOpen(current) && <Settle status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
         </section>
       )}

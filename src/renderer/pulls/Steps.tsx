@@ -7,6 +7,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
 import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
+import { WithCode } from "../parts/WithCode.js";
 import { CodeLooks } from "../review/code-look.js";
 import { Drafts, type FileComments } from "../review/Drafts.js";
 import { hangOf } from "../review/FileDiffView.js";
@@ -54,7 +55,9 @@ export function Rest({ steps, files }: { steps: Step[]; files: FileDiff[] }) {
 const StepRemark = ({ remark }: { remark: Remark }) => (
   <div className="kd-tour-remark" data-kind={remark.kind}>
     <RemarkMark kind={remark.kind} />
-    <p>{remark.text}</p>
+    <p>
+      <WithCode text={remark.text} />
+    </p>
   </div>
 );
 
@@ -84,11 +87,13 @@ function StepView(props: {
       <div className="kd-tour-part">
         <h4 className="kd-tour-title">
           <button type="button" aria-current={current ? "step" : undefined} onClick={onPick}>
-            {step.title}
+            <WithCode text={step.title} />
           </button>
         </h4>
         <StandMark stand={stand} />
-        <p className="kd-tour-text">{step.text}</p>
+        <p className="kd-tour-text">
+          <WithCode text={step.text} />
+        </p>
         {file && <StepCode {...{ step, file, lines, comments, mac }} among={{ current, onPick, onOpen }} />}
         {step.remark && <StepRemark remark={step.remark} />}
       </div>
@@ -162,7 +167,9 @@ export function StepStory(props: {
             <li key={i}>
               <span className="kd-tour-no">{i + 1}</span>
               <div className="kd-tour-part">
-                <b>{step.title}</b>
+                <b>
+                  <WithCode text={step.title} />
+                </b>
                 {file ? (
                   <StepCode {...{ step, file, lines, mac }} comments={null} among={undefined} />
                 ) : (
@@ -293,7 +300,7 @@ function StepCode(
               .filter((n) => n.line === l.new)
               .map((n) => (
                 <p key={n.text} className="kd-tour-note">
-                  {n.text}
+                  <WithCode text={n.text} />
                 </p>
               ))}
             {comments && (
