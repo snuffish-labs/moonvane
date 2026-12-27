@@ -175,6 +175,12 @@ it("gives the stand-up your issues and your own pull requests, and says what it 
   const stand = await gitHub.standUp(since);
   expect(stand).toMatchObject({ changed: [], open: [{ repositoryId: "501" }], gaps: [] });
   expect(stand?.pulls.map((p) => p.id)).toEqual([1]);
+  await say({ ...read("501"), issues: null, missingIssues: ["GitHub answered 502"] });
+  expect(await gitHub.standUp(since)).toMatchObject({
+    open: [{ repositoryId: "501" }],
+    gaps: ["Some of your open issues on GitHub are left out or from an earlier read: GitHub answered 502"],
+  });
+  await say({ ...read("501"), pulls: [pull(1, "yours")] });
   // Claude may not read that repository, so not its pull requests' names either.
   reading.neverRead = { "harbor/501": "harbor/web" };
   expect((await gitHub.standUp(since))?.pulls).toEqual([]);
@@ -301,7 +307,7 @@ describe("what waits for you", () => {
     ...{ url: `https://x/${id}`, step: { name: "test", log: "##[error]1", cut: false, page: "" } },
     ...more,
   });
-  const having = (discussions: object[], builds: object[] = [], unread: string[] = []) => ({
+  const having = (discussions: object[], builds: object[] = [], unread: object[] = []) => ({
     ...read("501"),
     discussions: { discussions, missing: [] },
     builds: { builds, missing: unread.length > 0 ? ["Runs in harbor/web couldn't be read"] : [], unread },
@@ -358,8 +364,14 @@ describe("what waits for you", () => {
       ...{ discussions: [{ id: 1 }], missingDiscussions: ["GitHub answered 502"] },
       ...{ builds: [{ id: 1 }], missingBuilds: ["GitHub answered 502"] },
     });
-    await say(having([], [], ["501"]));
+    await say(having([], [], [{ repositoryId: "501", run: null }]));
     expect(here(gitHub)).toMatchObject({ discussions: [], builds: [{ id: 1 }] });
+    // One run that couldn't be read keeps no other: this one was read again, and Checks has passed since.
+    await say(having([], [failed(1), failed(2, { pipeline: "Lint" })]));
+    await say(having([], [failed(1)], [{ repositoryId: "501", run: { pipeline: "Lint", branch: "fix" } }]));
+    expect(here(gitHub).builds.map((b) => b.id)).toEqual([2, 1]);
+    await say(having([], [], [{ repositoryId: "501", run: { pipeline: "Lint", branch: "fix" } }]));
+    expect(here(gitHub).builds.map((b) => b.id)).toEqual([2]);
     await say(having([]));
     expect(here(gitHub).builds).toEqual([]);
   });

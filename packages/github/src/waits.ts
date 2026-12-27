@@ -85,7 +85,14 @@ export class Waits {
       this.missingBuilds = [read.error];
       return;
     }
-    const kept = this.builds.filter((b) => !b.elsewhere && read.unread.includes(b.repositoryId));
+    const kept = this.builds.filter(
+      (b) =>
+        !b.elsewhere &&
+        read.unread.some(
+          ({ repositoryId, run }) =>
+            repositoryId === b.repositoryId && (!run || (run.pipeline === b.pipeline && run.branch === b.branch)),
+        ),
+    );
     this.builds = [...read.builds, ...kept].sort((a, b) => b.finished.localeCompare(a.finished));
     this.missingBuilds = read.missing;
     this.want();

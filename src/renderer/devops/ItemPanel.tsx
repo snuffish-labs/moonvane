@@ -265,7 +265,7 @@ export function ItemPanel(props: {
           {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
           {asked && (
             <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
-              {answers && (
+              {answers && !onGitHub(key) && (
                 <Reply
                   {...drafting}
                   id={item.id}

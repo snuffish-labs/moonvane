@@ -74,7 +74,9 @@ function remotesOf(repoRoot: string): string[] {
   } catch {
     return [];
   }
-  return [...text.matchAll(/^\s*url\s*=\s*(.+)$/gim)].map((m) => (m[1] ?? "").trim());
+  // A submodule has its address there too, and is another repository.
+  const remotes = text.split(/^(?=\s*\[)/m).filter((section) => /^\s*\[remote\s/i.test(section));
+  return remotes.flatMap((r) => [...r.matchAll(/^\s*url\s*=\s*(.+)$/gim)].map((m) => (m[1] ?? "").trim()));
 }
 
 const remoteMatchesAdo = (repoRoot: string, organization: string, repository: string): boolean =>

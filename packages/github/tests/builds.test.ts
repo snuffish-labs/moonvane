@@ -22,6 +22,7 @@ const mine = (checks: object[] = [], extra: object = {}) => ({
   number: 184,
   url: "https://github.com/harbor/web/pull/184",
   headRefName: "fix/183-refunds",
+  headRepository: { databaseId: 501 },
   repository: { databaseId: 501, nameWithOwner: "harbor/web" },
   closingIssuesReferences: {
     nodes: [
@@ -140,6 +141,17 @@ it("takes a branch without a pull request as yours, but not everyone's, a teamma
   expect(await pull(branch([]), [run(1, { head_repository: { id: 900 } })])).toEqual([]);
 });
 
+it("tells a fork's branch from one of the same name in the repository", async () => {
+  const fork = [mine([], { headRefName: "main", headRepository: { databaseId: 900 } })];
+  const branch = { defaultBranchRef: { name: "main" }, ref: { associatedPullRequests: { nodes: [] } } };
+  const on = async (id: number) => {
+    const yours = [run(1, { head_branch: "main", head_repository: { id } })];
+    return (await reading({ pulls: fork, yours, branch })).builds.map((b) => b.pull);
+  };
+  expect(await on(900)).toEqual([184]);
+  expect(await on(501)).toEqual([]);
+});
+
 it("gives a failed check from elsewhere a link, and leaves GitHub's own and those that passed to the rest", async () => {
   const at = "2026-12-19T10:00:00Z";
   const check = { __typename: "CheckRun", conclusion: "FAILURE", completedAt: at, checkSuite: { workflowRun: null } };
@@ -182,7 +194,11 @@ it("names a repository whose runs can't be read, and stops when GitHub asks it t
   expect(await reading({ rest: refused(500) })).toMatchObject({
     builds: [],
     missing: ["Runs in harbor/web couldn't be read: GitHub answered 500"],
-    unread: ["501"],
+    unread: [{ repositoryId: "501", run: null }],
   });
+  const lint = run(2, { workflow_id: 10, name: "Lint" });
+  const some = await reading({ yours: [run(1), lint], same: [run(1)] });
+  expect(some.builds.map((b) => b.id)).toEqual([1]);
+  expect(some.unread).toEqual([{ repositoryId: "501", run: { pipeline: "Lint", branch: "fix/183-refunds" } }]);
   await expect(reading({ rest: refused(429) })).rejects.toThrow(RateLimited);
 });

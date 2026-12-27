@@ -897,7 +897,7 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
 }
 
 /** Reads the item again once you have signed in again, and says whether what shows is kept from before the network or the sign-in went. */
-function useKept(shown: ReturnType<typeof useItem>, props: { offline: boolean; refused: boolean }) {
+function useKept(shown: ReturnType<typeof useItem>, props: { item: OpenItem; offline: boolean; refused: boolean }) {
   const { at, error, again } = shown;
   const { refused } = props;
   const was = useRef(refused);
@@ -907,7 +907,9 @@ function useKept(shown: ReturnType<typeof useItem>, props: { offline: boolean; r
   }, [refused, again]);
   if (error === null || at === undefined) return { offline: null, expired: null };
   if (props.offline) return { offline: { readAt: at, onRetry: again }, expired: null };
-  return { offline: null, expired: /refused the sign-in/i.test(error) ? { at, error } : null };
+  // GitHub's sign-in is renewed in a terminal, as its own words say.
+  const expired = !onGitHub(props.item) && /refused the sign-in/i.test(error);
+  return { offline: null, expired: expired ? { at, error } : null };
 }
 
 /** What of the item waits for you: the keys that act on it, what the page shows of it, and whether you answer it there. */

@@ -59,7 +59,10 @@ export async function searchIssues(
   if (names.length === 0) return { total: 0, old: null, items: [], next: null, missing: [] };
   // In quotes a word is only a word: `repo:` in one would else look outside the repositories you track.
   const quoted = words.split(/\s+/).flatMap((w) => (w.replaceAll('"', "") ? [`"${w.replaceAll('"', "")}"`] : []));
-  const where = ["is:issue", ...names.map((n) => `repo:${n}`), ...(done ? [] : ["is:open"])];
+  // A space between them would ask for an issue that is in every one.
+  const within = `(${names.map((n) => `repo:${n}`).join(" OR ")})`;
+  // With words the done ones are looked through too, as in Azure DevOps.
+  const where = ["is:issue", within, ...(done || quoted.length > 0 ? [] : ["is:open"])];
   const search = [...where, ...quoted, ...(quoted.length > 0 ? ["in:title"] : [])];
   const sort = `sort:${order === "created" ? "created" : "updated"}-desc`;
   const before = new Date(Date.now() - YEAR).toISOString().slice(0, 10);

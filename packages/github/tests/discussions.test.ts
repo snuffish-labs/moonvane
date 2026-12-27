@@ -47,8 +47,8 @@ function github(items: ReturnType<typeof item>[]) {
   }) as unknown as typeof fetch;
   return { searches, read, get };
 }
-const reading = (get: typeof fetch, known: KnownDiscussions = new Map(), tracked = ["501"]) =>
-  readDiscussions(tracked, "sam-l", "made-up", get, known, NOW);
+const reading = (get: typeof fetch, known: KnownDiscussions = new Map(), tracked = ["501"], me = "sam-l") =>
+  readDiscussions(tracked, me, "made-up", get, known, NOW);
 const only = async (one: ReturnType<typeof item>) => (await reading(github([one]).get)).discussions[0];
 
 it("reads where you are mentioned and the discussions on your issues, in the repositories you track", async () => {
@@ -74,6 +74,12 @@ it("reads where you are mentioned and the discussions on your issues, in the rep
     url: "https://github.com/harbor/web/issues/1",
   });
   expect(missing).toEqual([]);
+});
+
+it("knows a name that a company manages, which has a _", async () => {
+  const { get } = github([item(1, [by("mira-k", "@sam-l_harbor can you look?", 12)])]);
+  expect((await reading(get, new Map(), ["501"], "sam-l_harbor")).discussions[0]).toMatchObject({ waits: "you" });
+  expect((await reading(get, new Map(), ["501"], "sam-l")).discussions[0]).toMatchObject({ waits: "nobody" });
 });
 
 it("waits for you until you write", async () => {

@@ -35,7 +35,7 @@ function github(found: object[], numbered: (object | null)[] = []) {
 it("finds every open issue of the repositories you track, the newest first", async () => {
   const { asked, get } = github([issue(9), issue(4, "api")]);
   const found = await searchIssues(["harbor/web", "harbor/api"], ANY, null, "made-up", get);
-  expect(asked[0]?.variables.search).toBe("is:issue repo:harbor/web repo:harbor/api is:open sort:created-desc");
+  expect(asked[0]?.variables.search).toBe("is:issue (repo:harbor/web OR repo:harbor/api) is:open sort:created-desc");
   expect(found).toMatchObject({ total: 31, old: 4, next: "p2", missing: [] });
   expect(found.items.map((i) => [i.organization, i.id])).toEqual([
     ["harbor/web", 9],
@@ -43,12 +43,12 @@ it("finds every open issue of the repositories you track, the newest first", asy
   ]);
 });
 
-it("takes what you type for words only, so it never looks outside those repositories", async () => {
+it("takes what you type for words only, in open and done issues of those repositories alone", async () => {
   const { asked, get } = github([]);
-  const search = { words: 'repo:other/secret "paste', order: "changed", done: true } as const;
+  const search = { words: 'repo:other/secret "paste', order: "changed", done: false } as const;
   expect((await searchIssues(["harbor/web"], search, null, "made-up", get)).old).toBeNull();
   expect(asked[0]?.variables.search).toBe(
-    'is:issue repo:harbor/web "repo:other/secret" "paste" in:title sort:updated-desc',
+    'is:issue (repo:harbor/web) "repo:other/secret" "paste" in:title sort:updated-desc',
   );
 });
 

@@ -61,6 +61,14 @@ export const inPlace = <T extends Parameters<typeof placeKey>[0]>(some: readonly
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
+/** How the list says that Azure DevOps failed: a refused sign-in and no network keep what you can do about them. */
+function saidOf(azure: Kept<unknown>) {
+  if (azure.state !== "failed") return { trouble: NO_TROUBLE, failed: [] };
+  const { error, signInRefused, offline, next } = azure;
+  if (signInRefused || offline) return { trouble: { error, signInRefused, offline, next }, failed: [] };
+  return { trouble: NO_TROUBLE, failed: [{ organization: "Azure DevOps", error, partial: false }] };
+}
+
 /** Your issues, while Azure DevOps has no sign-in. */
 function gitHubAlone(azure: Work, gitHub: Extract<GitHubState, { state: "on" }>): BothWork {
   const read = gitHub.read ?? gitHub.kept;
@@ -97,9 +105,10 @@ export function bothWork(azure: Work, gitHub: GitHubState): BothWork {
   }
   if (azure.state === "signed-out") return gitHubAlone(azure, gitHub);
   if (!read) return { ...azure, azure, gitHub: "too" };
-  if (azure.state === "failed") failures.unshift({ organization: "Azure DevOps", error: azure.error, partial: false });
+  const { trouble, failed } = saidOf(azure);
   return {
-    ...{ state: "synced", at: read.at, items: read.issues, failures, ...NO_TROUBLE, gitHub: "too", azure },
+    ...{ state: "synced", at: read.at, items: read.issues, failures: [...failed, ...failures], ...trouble },
+    ...{ gitHub: "too", azure },
     ...(azure.state === "syncing" && { reading: "Azure DevOps" }),
   };
 }
@@ -118,6 +127,10 @@ function both<T>(azure: Kept<T>, gitHub: Kept<T>, when: (item: T) => string): Ke
   }
   const [read, other, name] = azure.state === "synced" ? [azure, gitHub, "GitHub"] : [gitHub, azure, "Azure DevOps"];
   if (read.state !== "synced") return azure;
+  if (name === "Azure DevOps") {
+    const { trouble, failed } = saidOf(other);
+    return { ...read, ...trouble, failures: [...read.failures, ...failed] };
+  }
   if (other.state !== "failed") return read;
   return { ...read, failures: [...read.failures, { organization: name, error: other.error, partial: false }] };
 }

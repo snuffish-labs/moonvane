@@ -90,4 +90,9 @@ describe("finding the folder of a repository on GitHub", () => {
     "https://github.com/example-labs/atlas-web.git",
     "https://github.com/other/atlas.git",
   ])("isn't %s", (url) => expect(find(cloned(url))).toBeNull());
+
+  it("isn't one that only has it as a submodule", () => {
+    const submodule = '[submodule "lib"]\n\turl = https://github.com/example-labs/atlas.git';
+    expect(find(cloned(`https://github.com/example-labs/app.git\n${submodule}`))).toBeNull();
+  });
 });

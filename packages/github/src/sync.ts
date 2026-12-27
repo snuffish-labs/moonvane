@@ -28,7 +28,7 @@ function requestOf(data: unknown): SyncRequest {
 const knownDiscussions: KnownDiscussions = new Map();
 const knownSteps: KnownSteps = new Map();
 
-/** What `reading` brings, or why it couldn't: what waits for you mustn't hold up the lists. */
+/** What `reading` brings, or why it couldn't: one part mustn't hold up the others. */
 const orWhy = <T>(reading: Promise<T>): Promise<T | { error: string }> =>
   reading.catch((err: unknown) => {
     if (err instanceof RateLimited) throw err;
@@ -39,11 +39,13 @@ async function read({ token, tracked }: SyncRequest): Promise<SyncReply> {
   try {
     const account = await whoAmI(token, fetch);
     const pulls = await readPulls(tracked, account.login, token, fetch);
-    const { issues, missing } = await readIssues(pulls.tracked, token, fetch);
+    const yours = await orWhy(readIssues(pulls.tracked, token, fetch));
     const { login } = account;
     const discussions = await orWhy(readDiscussions(pulls.tracked, login, token, fetch, knownDiscussions));
     const builds = await orWhy(readBuilds(pulls.tracked, tracked, login, token, fetch, knownSteps));
-    return { type: "read", account, ...pulls, issues, missingIssues: missing, discussions, builds };
+    const issues = "error" in yours ? null : yours.issues;
+    const missingIssues = "error" in yours ? [yours.error] : yours.missing;
+    return { type: "read", account, ...pulls, issues, missingIssues, discussions, builds };
   } catch (err) {
     const until = err instanceof RateLimited ? err.until : null;
     return { type: "failed", error: err instanceof Error ? err.message : String(err), until };

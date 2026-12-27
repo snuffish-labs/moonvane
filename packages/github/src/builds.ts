@@ -9,8 +9,10 @@ import { ask, type Json, RateLimited } from "./ask.js";
 import { commit, count, inside, loginOf, nodes, text } from "./parts.js";
 import { answerTo, read } from "./rest.js";
 
-/** What a read brought. `missing`: what was left out, and why. `unread`: the repositories whose runs that concerns. */
-export type BuildsRead = { builds: FailedBuild[]; missing: string[]; unread: string[] };
+/** What a read left out: a repository's runs, or those of one workflow on one branch of it. */
+type Unread = { repositoryId: string; run: Pick<FailedBuild, "pipeline" | "branch"> | null };
+/** What a read brought. `missing`: why something was left out. */
+export type BuildsRead = { builds: FailedBuild[]; missing: string[]; unread: Unread[] };
 
 /** How far back a run may have failed: a branch left for longer waits for nobody. */
 const DAYS = 14;
@@ -31,7 +33,7 @@ const MINE = `query ($after: String) {
   search(type: ISSUE, query: "is:pr is:open archived:false author:@me", first: ${PULLS}, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
-      number url headRefName
+      number url headRefName headRepository { databaseId }
       repository { databaseId nameWithOwner }
       closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { nodes {
@@ -55,7 +57,15 @@ export type KnownSteps = Map<string, FailedStep | null>;
 const stepKey = (b: Pick<FailedBuild, "url" | "finished">) => `${b.url} ${b.finished}`;
 
 type Repository = { id: string; name: string; token: string; get: typeof fetch; me: string };
-type YourPull = { repositoryId: string; branch: string; pull: number; items: number[]; json: Json };
+/** `from`: the repository its branch is in, which for a fork is another; null once that is gone. */
+type YourPull = {
+  repositoryId: string;
+  from: string | null;
+  branch: string;
+  pull: number;
+  items: number[];
+  json: Json;
+};
 
 /** Every open pull request of yours in the repositories with the ids `tracked`. */
 async function yourPulls(tracked: readonly string[], token: string, get: typeof fetch, missing: Set<string>) {
@@ -72,8 +82,10 @@ async function yourPulls(tracked: readonly string[], token: string, get: typeof 
       const closes = nodes(json.closingIssuesReferences).filter(
         (i) => inside(i.repository).nameWithOwner === nameWithOwner,
       );
+      const { databaseId: from } = inside(json.headRepository);
       pulls.push({
         repositoryId,
+        from: from === undefined ? null : String(from),
         branch: text(json.headRefName, "a branch"),
         pull: count(json.number, "a pull request"),
         items: closes.map((i) => count(i.number, "an issue")),
@@ -206,7 +218,9 @@ async function stepOf(build: FailedBuild, repository: Repository, known: KnownSt
 /** The latest run of the same workflow and branch as `run`, when it failed on a branch of yours; else null. */
 async function failedNow(run: Json, repository: Repository, pulls: readonly YourPull[], known: KnownSteps) {
   const branch = text(run.head_branch, "a run's branch");
-  const asked = pulls.find((p) => p.repositoryId === repository.id && p.branch === branch);
+  // A fork's branch can have the name of one here.
+  const from = String(inside(run.head_repository).id);
+  const asked = pulls.find((p) => p.repositoryId === repository.id && p.branch === branch && p.from === from);
   if (!asked && !(await isYours(run, repository))) return null;
   // Someone else may have run it again since.
   const same = `/repos/${repository.name}/actions/workflows/${count(run.workflow_id, "a workflow")}/runs`;
@@ -234,23 +248,27 @@ async function repositoryBuilds(
   pulls: readonly YourPull[],
   known: KnownSteps,
   since: Date,
-  missing: Map<string, string>,
+  missing: Set<string>,
+  unread: Unread[],
 ): Promise<FailedBuild[]> {
   const builds: FailedBuild[] = [];
-  const unread = (err: unknown) => {
+  const failed = (err: unknown, run: Unread["run"]) => {
     // Every other one would fail the same way.
     if (err instanceof RateLimited) throw err;
-    missing.set(repository.id, `Runs in ${repository.name} couldn't be read: ${reason(err)}`);
+    missing.add(`Runs in ${repository.name} couldn't be read: ${reason(err)}`);
+    unread.push({ repositoryId: repository.id, run });
   };
   try {
     const query = `actor=${at(repository.me)}&created=${at(`>=${since.toISOString().slice(0, 19)}Z`)}&per_page=${RUNS}`;
     const yours = latest(await runsAt(`/repos/${repository.name}/actions/runs?${query}`, repository));
     for (const run of yours.filter((r) => r.conclusion !== "success")) {
-      const build = await failedNow(run, repository, pulls, known).catch(unread);
+      const build = await failedNow(run, repository, pulls, known).catch((err: unknown) =>
+        failed(err, { pipeline: String(run.name), branch: String(run.head_branch) }),
+      );
       if (build) builds.push(build);
     }
   } catch (err) {
-    unread(err);
+    failed(err, null);
   }
   return builds;
 }
@@ -270,7 +288,7 @@ export async function readBuilds(
 ): Promise<BuildsRead> {
   if (ids.length === 0) return { builds: [], missing: [], unread: [] };
   const missing = new Set<string>();
-  const unread = new Map<string, string>();
+  const unread: Unread[] = [];
   const since = new Date(now.getTime() - DAYS * 86_400_000);
   const pulls = await yourPulls(ids, token, get, missing);
   const builds = pulls.flatMap(fromElsewhere).filter((b) => Date.parse(b.finished) >= since.getTime());
@@ -280,11 +298,13 @@ export async function readBuilds(
   });
   for (let i = 0; i < repositories.length; i += TOGETHER) {
     const some = repositories.slice(i, i + TOGETHER);
-    builds.push(...(await Promise.all(some.map((r) => repositoryBuilds(r, pulls, known, since, unread)))).flat());
+    builds.push(
+      ...(await Promise.all(some.map((r) => repositoryBuilds(r, pulls, known, since, missing, unread)))).flat(),
+    );
   }
   // Those of a repository that couldn't be read are read again: it is seldom, and nothing is lost.
   const shown = new Set(builds.map(stepKey));
   for (const key of known.keys()) if (!shown.has(key)) known.delete(key);
   builds.sort((a, b) => b.finished.localeCompare(a.finished));
-  return { builds, missing: [...missing, ...unread.values()], unread: [...unread.keys()] };
+  return { builds, missing: [...missing], unread };
 }

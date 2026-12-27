@@ -48,7 +48,8 @@ export type KnownDiscussions = Map<string, { version: string; discussion: ReadDi
 
 /** What GitHub notifies nobody of: names in code and in a comment that doesn't show. A quote names who was named before. */
 const NOT_SAID = /```[\s\S]*?(?:```|$(?![\s\S]))|`[^`\n]*`|<!--[\s\S]*?-->|^\s*>.*$/gm;
-const NAMES = /(?<![\w/@.-])@([a-z\d](?:[a-z\d-]*[a-z\d])?)(?![\w/-])/gi;
+/** A name that a company manages has a `_` before the company's. */
+const NAMES = /(?<![\w/@.-])@([a-z\d](?:[\w-]*[a-z\d])?)(?![\w/-])/gi;
 
 /** Whom a comment names: someone, and you. */
 function namedIn(body: string, me: string): Pick<ItemComment, "mentions" | "mentionsYou"> {

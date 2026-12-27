@@ -61,6 +61,19 @@ it("shows the place that answered, and says what the other is up to", () => {
   expect(failed).toMatchObject({ failures: [{ organization: "Azure DevOps", error: "Azure DevOps answered 500" }] });
 });
 
+it("keeps what you can do about Azure DevOps' sign-in and the network while GitHub's list shows", () => {
+  const refused = { error: "Azure DevOps refused the sign-in", signInRefused: true, offline: false, next: null };
+  const offline = { error: "No network", signInRefused: false, offline: true, next: null };
+  for (const trouble of [refused, offline])
+    expect(bothWork({ state: "failed", ...trouble }, on([]))).toMatchObject({
+      state: "synced",
+      failures: [],
+      ...trouble,
+    });
+  const threads = bothDiscussions({ state: "failed", ...refused }, on([]));
+  expect(threads).toMatchObject({ state: "synced", failures: [], ...refused });
+});
+
 it("says why GitHub's issues are old, and what GitHub left out", () => {
   const both = bothWork(azure(), { state: "on", read: read([], ["No access to harbor"]), error: "Timed out" });
   expect(both).toMatchObject({

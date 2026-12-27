@@ -117,10 +117,13 @@ export class KeptIssues {
     return this.copy?.opened.find((o) => same(o.item, key)) ?? null;
   }
 
-  /** Keeps a read. Another account's issues are forgotten. */
-  read(login: string, at: string, issues: IssueRow[]): void {
-    this.copy = { login, at, issues, opened: this.copy?.login === login ? this.copy.opened : [] };
+  /** Keeps a read, and gives your issues: those kept before when it brought none. Another account's are forgotten. */
+  read(login: string, at: string, issues: IssueRow[] | null): IssueRow[] {
+    const mine = this.copy?.login === login ? this.copy : null;
+    if (issues === null && mine) return mine.issues;
+    this.copy = { login, at, issues: issues ?? [], opened: mine?.opened ?? [] };
     this.write();
+    return this.copy.issues;
   }
 
   /** Keeps an issue as it was read now, if a read has said who you are. */

@@ -799,9 +799,11 @@ function ReadPage(
         what="your discussions"
         empty={
           <EmptyState scene="calm" line="No discussion mentions you, and none is on your items.">
-            <Button variant="secondary" onClick={() => onTab("sprint")}>
-              See the sprint
-            </Button>
+            {work.gitHub !== "alone" && (
+              <Button variant="secondary" onClick={() => onTab("sprint")}>
+                See the sprint
+              </Button>
+            )}
           </EmptyState>
         }
         {...actions}

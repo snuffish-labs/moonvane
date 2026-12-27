@@ -1578,4 +1578,34 @@ describe("with issues on GitHub", () => {
     expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
     expect(items.states).not.toHaveBeenCalled();
   });
+
+  it("offers no reply beside the list either, where a comment waits for you", async () => {
+    vi.stubGlobal("matchMedia", windowAt(1440));
+    const waits = { ...asks(187), organization: "example-labs/atlas", project: "atlas" };
+    const items = { ...ITEMS, read: async () => issuePage(NOW) };
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={both} now={NOW} items={items} {...OTHERS} discussions={discussed([waits])} {...does} />);
+    const panel = await screen.findByRole("complementary", { name: "#187" });
+    expect(await within(panel).findByRole("region", { name: "Anna Lind asks you" })).toBeTruthy();
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+  });
+
+  it("says that GitHub refused the sign-in, not Azure DevOps", async () => {
+    const error = "GitHub refused the sign-in. Run gh auth login, then try again.";
+    const known = async () => ({ at: new Date(NOW).toISOString(), item: issuePage(NOW) });
+    const items = { ...ITEMS, known, read: () => Promise.reject(new Error(error)) };
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={alone} now={NOW} items={items} {...OTHERS} {...does} />);
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText(/Run gh auth login/)).toBeTruthy();
+    expect(screen.queryByText(/Azure DevOps sign-in has run out/)).toBeNull();
+  });
+
+  it("offers no sprint under empty Threads to one who has only GitHub", () => {
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={alone} now={NOW} items={ITEMS} {...OTHERS} discussions={discussed([])} {...does} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect(screen.getByText("No discussion mentions you, and none is on your items.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See the sprint" })).toBeNull();
+  });
 });

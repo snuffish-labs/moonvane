@@ -16,7 +16,8 @@ type Read = {
   account: GitHubAccount;
   tracked: string[];
   pulls: GroupedPull[];
-  issues: IssueRow[];
+  /** Null when they couldn't be read: `missingIssues` says why. */
+  issues: IssueRow[] | null;
   missing: string[];
   missingIssues: string[];
   /** What waits for you, or why that couldn't be read. */
@@ -50,7 +51,7 @@ function replyOf(data: unknown): SyncReply {
       isObject(data.account) &&
       Array.isArray(data.tracked) &&
       Array.isArray(data.pulls) &&
-      Array.isArray(data.issues) &&
+      (data.issues === null || Array.isArray(data.issues)) &&
       Array.isArray(data.missing) &&
       Array.isArray(data.missingIssues) &&
       isObject(data.discussions) &&

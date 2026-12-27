@@ -162,8 +162,8 @@ export class GitHub {
       },
       {
         read: (read) => {
-          this.read = { ...read, at: new Date().toISOString() };
-          this.keptIssues.read(read.account.login, this.read.at, read.issues);
+          const at = new Date().toISOString();
+          this.read = { ...read, at, issues: this.keptIssues.read(read.account.login, at, read.issues) };
           this.error = null;
           this.wantReads();
           this.tell(this.waits.read(read, Object.values(deps.settings().tracked)));
@@ -304,6 +304,10 @@ export class GitHub {
       gaps.push(`Your open issues and pull requests on GitHub are from an earlier read: ${this.error}`);
     if (read && read.missing.length > 0)
       gaps.push(`Some pull requests on GitHub are left out: ${read.missing.join(" ")}`);
+    if (read && read.missingIssues.length > 0)
+      gaps.push(
+        `Some of your open issues on GitHub are left out or from an earlier read: ${read.missingIssues.join(" ")}`,
+      );
     const yours = (read?.open ?? []).filter((p) => p.group === "yours");
     const pulls = readable(yours, this.deps.readSettings().neverRead);
     return { changed, open: read?.issues ?? [], pulls, gaps };
