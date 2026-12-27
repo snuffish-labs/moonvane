@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import type { PullKey } from "./inbox.js";
+import type { PullKey } from "@moonvane/pulls";
 import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */

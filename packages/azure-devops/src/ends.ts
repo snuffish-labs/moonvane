@@ -2,8 +2,8 @@
 // pull-ends.json in the profile, so History still says it later. No Electron import, so tests use real files.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import type { PullKey } from "@moonvane/pulls";
 import { getJson } from "./get.js";
-import type { PullKey } from "./inbox.js";
 
 /** How a pull request ended, or `left`: it is still open, and no longer asks you for a review. */
 export type PullEnd = "completed" | "abandoned" | "left";

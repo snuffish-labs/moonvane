@@ -102,9 +102,11 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+
 - **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
-- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
+- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`); `packages/pulls` (`first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
@@ -1372,7 +1374,8 @@ each keep their own cookies, so a code used in Safari may not pair the page on t
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
-`@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
+`@moonvane/azure-devops/protocol` (types and browser-safe read helpers). What isn't about Azure DevOps is in
+`packages/pulls`, which it imports and whose protocol its own passes on. Main, through its `AzureDevOps`, is the only process that writes to
 Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
 `pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
 nothing when that isn't the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being
@@ -1697,7 +1700,7 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 (`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
-and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
 `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `plan-draft`, `process`,
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
@@ -1727,9 +1730,9 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
 packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
-`app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core` and
-`@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
-checks that the packaged main loads all three. `@moonvane/core` and its production dependencies go beside `app.asar` in
+`app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
+`@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
+checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
 app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no

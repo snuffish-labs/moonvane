@@ -8,14 +8,13 @@ import {
   inboxRepos,
   mergeOf,
   postOf,
-  pullKeyOf,
   rangeOf,
   readReply,
   signInOf,
-  viewedMarkOf,
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
+import { pullKeyOf, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
