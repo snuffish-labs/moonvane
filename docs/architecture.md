@@ -687,7 +687,8 @@ in the same file's list, written in the same rename; a launch maps each place to
 **Order.** Main keeps the workspaces in the order you made. The window sorts what it shows
 (`src/renderer/window/row-order.ts`), by a choice kept in its own storage, and holds the rows still while you reach for
 one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
-(`workspace:pin`), saved with the layout. A plan's next phase shares the pin of the phases
+(`workspace:pin`), saved with the layout. `workspace:order` puts the rows in
+another order, and the pinned ones' pins with them. A plan's next phase shares the pin of the phases
 before it, whose rows are hidden. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
 keeps that across launches.
 

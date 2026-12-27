@@ -54,9 +54,10 @@ sending to the page, which listens with `on`.
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
-| `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. |
+| `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, along a whole side of a workspace, or into a row of its own. |
 | `workspace:activate` | ask | `workspaces.activate(session)` | Shows a session in its pane and focuses it in its workspace. |
 | `workspace:pin` | ask | `workspaces.pin(session, on)` | Pins a session's workspace, or takes its pin off. |
+| `workspace:order` | ask | `workspaces.order(rows)` | Puts the workspaces in the order you dragged them to, and the pinned ones' pins too. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |

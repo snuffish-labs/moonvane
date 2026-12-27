@@ -244,7 +244,7 @@ interface WindowProps {
   banner: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
   sessionMenu?: ReactNode;
-  /** A session being dragged (WS4): from a row or a slide-out, onto a row or "Drop here for its own row". */
+  /** What is dragged (WS4): a row up or down the list, or a session onto a pane or "Drop here for its own row". */
   drag: SessionDrag;
   /** What a session row's right-click menu does to the row's session, shown or not. */
   rowActions: RowActions;
@@ -704,9 +704,9 @@ function statusWords(shown: SessionEntry | undefined, count: number): string {
   return [waitsAloud(shown) ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
 }
 
-/** While a session is dragged (WS4), under the rows: a drop here gives it a row of its own. */
-function OwnRow({ drag }: { drag: SessionDrag }) {
-  if (!drag.session) return null;
+/** While a session that shares its workspace is dragged (WS4), under the rows: a drop here gives it a row of its own. */
+function OwnRow({ drag, rows }: { drag: SessionDrag; rows: readonly WorkspaceEntry[] }) {
+  if (!drag.session || rows.some((r) => r.id === drag.row && r.sessions.length === 1)) return null;
   return (
     <div
       className="kd-sidebar-own"
@@ -1309,10 +1309,11 @@ export function Window(props: WindowProps) {
               actions={rowActions}
               onSelect={onPick}
               drag={drag}
+              lands={order.lands}
               onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
             />
           ))}
-          <OwnRow drag={drag} />
+          <OwnRow drag={drag} rows={rows} />
         </div>
         {setup}
         <div className="kd-sidebar-foot">

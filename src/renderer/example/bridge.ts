@@ -417,6 +417,10 @@ export function installBridge(data: BridgeData): void {
       },
       activate: async () => undefined,
       pin: refused,
+      order: async (rows) => {
+        (window as unknown as { moves: unknown[] }).moves.push(rows);
+        if (data.moved) pushWorkspaces(data.moved);
+      },
       resize: refused,
       even: refused,
     },
