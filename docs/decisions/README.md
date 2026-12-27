@@ -143,6 +143,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2105. A Would conflict line opens Review on what changed since the two parted](2105-review-since-they-parted.md) | Accepted | 2026-12-27 |
 | [2100. The user signs in to an MCP server through a method the SDK doesn't type](2100-mcp-sign-in-is-untyped.md) | Accepted | 2026-12-27 |
 | [2103. Design directions are drawn only in Mocha](2103-directions-are-drawn-in-mocha.md) | Accepted | 2026-12-27 |
+| [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 
 ## Adding a record
 

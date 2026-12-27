@@ -1021,8 +1021,12 @@ describe("a session view's stage", () => {
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Message/ });
     fireEvent.change(box, { target: { value: "half a mess" } });
     act(() => box.focus());
+    // The find box over the chat keeps clear of what stands beside it.
+    const beside = () => document.querySelector(".kd-session-split")?.getAttribute("data-beside");
+    expect(beside()).toBe("true");
     command("maximize-stage");
     expect(chatHidden()).toBe(true);
+    expect(beside()).toBe("false");
     expect(screen.getByRole("button", { name: /^Restore/ }).textContent).toContain("Ctrl⇧S");
     expect(document.activeElement?.contains(stage())).toBe(true);
     // A question that comes meanwhile waits: it restores nothing on its own.
