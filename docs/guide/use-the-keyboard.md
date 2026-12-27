@@ -64,7 +64,7 @@ In a teammate's pull request, the review's foot lists only the keys for what has
 cursor's line, or the walkthrough. It ends with `?`, whose **Review** tab (**PR only**) lists them all, with
 the motions that move through the diffs: ]c to the next change, ]t to the next thread, ]f to the next file and the
 others in [Review a teammate's pull request](review-a-teammates-pr.md). ⇧Z, or Space then Z, is zen mode: one
-change at a time, which J and K step through, until you press it again or Esc.
+change at a time, which J and K step through, until you press it again or Esc. It works in a session's Review too.
 
 ## Change the keys
 

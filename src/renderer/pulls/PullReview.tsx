@@ -93,7 +93,7 @@ import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { ZenBelow } from "./ZenEndPage.js";
+import { ZenBelow } from "./ZenBelow.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -631,13 +631,13 @@ export function PullReview({
       setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
     );
   }, [readYours, organization, repositoryId, id, head]);
-  // Overview's own text takes the focus there: its keys (J, K, C) are not the review's.
-  const overview = () => root.current?.querySelector<HTMLElement>(".kd-overview-text");
-  const focusReview = () => (overview() ?? root.current)?.focus({ preventScroll: true });
+  // Overview's text and the Threads tab take the focus there: their keys (J, K, C, R, X) are not the review's.
+  const ownKeys = () => root.current?.querySelector<HTMLElement>('.kd-overview-text, [aria-label="Threads tab"]');
+  const focusReview = () => (ownKeys() ?? root.current)?.focus({ preventScroll: true });
   // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
   // review takes the focus, so Esc and V still work.
   const refocus = () => {
-    if (overview()) focusReview();
+    if (ownKeys()) focusReview();
     else diffs.refocus(root.current);
   };
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
@@ -833,8 +833,8 @@ export function PullReview({
     // Not when it is drawn again elsewhere with its words, or in a pane you aren't in.
     takesFocus: active && replyText === "",
     onWrite: (open) => {
-      // One is written at a time: another thread's, with words in it, takes the focus rather than lose them.
-      if (open && replyTo !== t.id && replyText.trim() && backToReply(root.current, replyTo)) return;
+      // One is written at a time: one with words in it, here or in another thread, takes the focus rather than lose them.
+      if (open && replyText.trim() && backToReply(root.current, replyTo)) return;
       setReplyTo(open ? t.id : null);
       setReplyText("");
       if (!open) refocus();
@@ -985,9 +985,10 @@ export function PullReview({
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
-  // focus, so the review takes it and Tab keeps stepping.
+  // focus, so the review itself takes it and Tab keeps stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) focusReview();
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab))
+      root.current?.focus({ preventScroll: true });
     else onKeyDown(e);
   };
 
@@ -1000,6 +1001,7 @@ export function PullReview({
     id,
     title: pull.title,
     drafts: finishDrafts,
+    comments: sendable.length,
     viewed: totalSeen,
     all: toView(loaded, range),
     landed: at,
@@ -1330,7 +1332,7 @@ export function PullReview({
           >
             {askBox}
           </AskSheet>
-          {zen.outside(<Tally left={suggestions.left} drafts={finishDrafts} />)}
+          {zen.outside(<Tally left={suggestions.left} drafts={sendable.length} />)}
         </div>
       )}
       {peek.view}
@@ -1584,10 +1586,10 @@ function useReport(
   onReviewing: (r: Reviewing | null) => void,
   r: Omit<Reviewing, "files"> & { viewed: number; all: number | null },
 ): void {
-  const { id, title, drafts, viewed, all, landed, zen } = r;
+  const { id, title, drafts, comments, viewed, all, landed, zen } = r;
   useEffect(() => {
-    onReviewing({ id, title, drafts, files: all === null ? null : { viewed, all }, landed, zen });
-  }, [onReviewing, id, title, drafts, viewed, all, landed, zen]);
+    onReviewing({ id, title, drafts, comments, files: all === null ? null : { viewed, all }, landed, zen });
+  }, [onReviewing, id, title, drafts, comments, viewed, all, landed, zen]);
   useEffect(() => () => onReviewing(null), [onReviewing]);
 }
 

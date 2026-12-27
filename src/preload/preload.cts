@@ -555,7 +555,7 @@ ipcRenderer.on("session:port", (e, meta: unknown) => {
     typeof meta === "object" && meta !== null && typeof (meta as { sessionId?: unknown }).sessionId === "string"
       ? (meta as { sessionId: string }).sessionId
       : null;
-  // To this page's origin only: vc's screens run in frames on other loopback ports.
+  // To this page's origin only: HTML screens run in frames on other loopback ports.
   if (port) window.postMessage({ type: "moonvane:session-port", sessionId, port }, location.origin, [port]);
   else window.postMessage({ type: "moonvane:session-port", sessionId, port: null }, location.origin);
 });

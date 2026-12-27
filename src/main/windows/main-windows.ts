@@ -564,7 +564,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
   }
 
-  /** vc's built page, from `webDist`, with the policy vc's own server would send. */
+  /** The built page, from `webDist`, under MoonVane's own policy. */
   servePage(webDist: string): void {
     const read = this.deps.readPageFile ?? readFile;
     this.deps.registerExampleProtocol((req) => serveExampleRequest(webDist, req.url, this.deps.log, read));

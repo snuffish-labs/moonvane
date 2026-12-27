@@ -34,7 +34,7 @@ describe("the list of shortcuts", () => {
       ["tour.open", "J", "Everywhere", /^Move through the list/],
       ["home.worktree", "Mod+L", "Session", "Focus the message box"],
       ["pull.zen", "Z", "Review", "Fold or open the change the focus is in"],
-      ["pull.zen", "]", "Review", "Open the next or previous chapter in the file tree"],
+      ["pull.zen", "]", "Review", "Previous or next file, in Review and Cloud review"],
       ["pull.nextSuggestion", "Shift+G", "Review", "Top or bottom of the file the focus is in"],
       ["space.zen", "W", "Space", "Pane keys"],
       // Your own pull request stands over its session, whose keys go on.

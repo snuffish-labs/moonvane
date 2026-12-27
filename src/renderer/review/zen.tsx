@@ -1,4 +1,4 @@
-// Zen mode in a teammate's pull request's review (plan ZM, decision 0040; boards ZM-first and ZM-change): one change at a
+// Zen mode in a review (plans ZM and ZS, decision 2030; boards ZM-first, ZM-change and ZS-change): one change at a
 // time, with everything around it hidden.
 
 import type { Chapter, FirstRead } from "@moonvane/azure-devops/protocol";
@@ -28,7 +28,7 @@ import { isViewed, type Viewed } from "./viewed.js";
 import "./zen.css";
 import { TOGGLE_ZEN } from "./toggle-zen.js";
 import { ZenChapter } from "./ZenStage.js";
-import { chapterRuns, firstLine, hunkAt, minutesFrom, type Stop, stopKey, stopsOf } from "./zen-stops.js";
+import { firstLine, hunkAt, minutesFrom, runsOf, type Stop, stopKey, stopsOf } from "./zen-stops.js";
 
 // Kept per pull request while the app runs, as viewed marks are, but not across launches.
 const zenPulls = new Set<string>();
@@ -82,6 +82,64 @@ function placeIn(stops: Stop[], files: readonly FileDiff[], viewed: Viewed, at: 
   return { index: place(), last, endAt };
 }
 
+/** What a change reads, which tells it from the others of its file wherever it stands there. */
+const readsAs = (files: readonly FileDiff[], { path, hunk }: Stop) =>
+  `${path} ${files
+    .find((f) => f.path === path)
+    ?.hunks[hunk]?.lines.map((l) => `${l.kind} ${l.text}`)
+    .join("\n")}`;
+
+/**
+ * `placeIn`, which in a review whose files change as it is read (`changing`) follows the change it was at: to where it
+ * stands in its file now, and once it is gone, as when it is taken back, to the one that has its place.
+ */
+function usePlace(
+  stops: Stop[],
+  files: readonly FileDiff[],
+  viewed: Viewed,
+  at: string | null,
+  alone: boolean,
+  changing: boolean | undefined,
+) {
+  const was = useRef<{ at: string; index: number; reads: string; files: readonly FileDiff[] } | null>(null);
+  const place = placeIn(stops, files, viewed, at, alone);
+  // With none to read yet, as while the changes are read again, it remembers where it was.
+  if (!changing || stops.length === 0) return { ...place, reads: undefined };
+  const before = was.current;
+  if (before && before.at === at && before.files !== files) {
+    const reads = (s: Stop) => readsAs(files, s) === before.reads;
+    const same = stops[place.index];
+    const moved = same && stopKey(same) === at && reads(same) ? place.index : stops.findIndex(reads);
+    place.index = moved === -1 ? Math.min(before.index, stops.length) : moved;
+  }
+  const stop = stops[place.index];
+  was.current = stop
+    ? {
+        at: stopKey(stop),
+        index: place.index,
+        reads: before?.files === files && before.at === stopKey(stop) ? before.reads : readsAs(files, stop),
+        files,
+      }
+    : null;
+  return { ...place, reads: was.current?.reads };
+}
+
+/**
+ * What a change that has shown is remembered by: its lines on both sides, as the same file has other changes between two
+ * pushes, and what it reads in a review whose files change.
+ */
+function seenKey(f: FileDiff, hunk: number, changing: boolean | undefined): string {
+  if (changing) return readsAs([f], { path: f.path, hunk, chapter: null });
+  const h = f.hunks[hunk];
+  return `${f.blob} ${f.path} ${h?.oldStart},${h?.oldLines} ${h?.newStart},${h?.newLines}`;
+}
+
+/** What shows, by its key: a change, or the end page. Undefined out of zen. */
+function keyShown(zen: boolean, stop: Stop | undefined, endAt: string | undefined): string | undefined {
+  if (stop) return stopKey(stop);
+  return zen ? endAt : undefined;
+}
+
 /** Where that is, for the title bar: "change 2 of 6 · ~15 min left". */
 function whereIn(
   { stops, alone }: { stops: Stop[]; alone: boolean },
@@ -98,7 +156,7 @@ function whereIn(
 /** The first change of the chapter after or before the one `stop` is in, or with none, the end. */
 function chapterFrom(stops: Stop[], stop: Stop | undefined, by: 1 | -1): Stop | undefined {
   const here = stop ? stops.indexOf(stop) : stops.length;
-  const runs = chapterRuns(stops);
+  const runs = runsOf(stops, "chapter");
   const run = runs[runs.findLastIndex((r) => r.from <= here) + by];
   return run && stops[run.from];
 }
@@ -214,40 +272,37 @@ export function useZen(props: {
   /** Claude's read, which says why a file matters. */
   read: Pick<FirstRead, "order"> | null;
   viewed: Viewed;
+  /** The files change while they are read, as Claude works on: a change stays the same one for as long as it reads so. */
+  changing?: boolean;
   /** Every change of a file has shown, and it was gone on from. */
   onRead: (file: FileDiff) => void;
   onLeave: (to: Place) => void;
 }) {
-  const { key, root, narrow, active, onFiles, files, chapters, viewed } = props;
+  const { key, root, narrow, active, onFiles, files, chapters, viewed, changing } = props;
   const { every, stops, alone, among, readAlone } = useStops(files, chapters, props.diff);
   const [on, setOn] = useState(() => zenPulls.has(key));
   const [at, setAt] = useAt(props.range, among);
   const onThere = on && !narrow && stops.length > 0;
   const zen = onThere && onFiles;
-  const { index, last, endAt } = placeIn(stops, files, viewed, at, alone);
+  const { index, last, endAt, reads } = usePlace(stops, files, viewed, at, alone, changing);
   const stop = zen ? stops[index] : undefined;
   const file = files.find((f) => f.path === stop?.path);
-  const shown = stop ? stopKey(stop) : zen ? endAt : undefined;
+  const shown = keyShown(zen, stop, endAt);
   if (shown !== undefined && shown !== at) setAt(shown);
 
   const seen = shownIn.get(key) ?? new Set<string>();
   shownIn.set(key, seen);
-  // By its lines on both sides: the same file has other changes between two pushes.
-  const seenKey = (f: FileDiff, hunk: number) => {
-    const h = f.hunks[hunk];
-    return `${f.blob} ${f.path} ${h?.oldStart},${h?.oldLines} ${h?.newStart},${h?.newLines}`;
-  };
   const keptKey = (f: FileDiff) => `kept ${f.blob} ${f.path}`;
   /** Goes on from the change that shows, which counts as read unless its lines still wait for Show. */
   const goTo = (next: string) => {
     setAt(next);
     if (!stop || !file || root.current?.querySelector(".kd-review-file:not([hidden]) .kd-review-rows-later")) return;
-    seen.add(seenKey(file, stop.hunk));
+    seen.add(seenKey(file, stop.hunk, changing));
     // On from a file with each of its changes shown: it is viewed, unless you took that mark off it yourself.
     const to = next === endAt ? every.length : every.findIndex((s) => stopKey(s) === next);
     if (to <= every.indexOf(stop) || every[to]?.path === file.path || isViewed(viewed, file) || seen.has(keptKey(file)))
       return;
-    if (every.every((s) => s.path !== file.path || seen.has(seenKey(file, s.hunk)))) props.onRead(file);
+    if (every.every((s) => s.path !== file.path || seen.has(seenKey(file, s.hunk, changing)))) props.onRead(file);
   };
   const set = (next: boolean) => {
     if (next) zenPulls.add(key);
@@ -330,11 +385,13 @@ export function useZen(props: {
   }, [stop, zen, onFiles, root]);
 
   // Another change starts at its top with the cursor on the first line it changes, unless something else is being typed in.
+  // One that takes the place of a change that is gone has its key, and starts as any other does.
+  const starts = (stop && reads) ?? shown;
   const started = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const pane = root.current?.querySelector<HTMLElement>(".kd-review-diffs");
-    const again = started.current === shown;
-    started.current = shown;
+    const again = started.current === starts;
+    started.current = starts;
     if (shown === undefined || !pane) return;
     // The pane beside another session became the active one: only the focus is new.
     if (!again) pane.scrollTop = 0;
@@ -344,7 +401,7 @@ export function useZen(props: {
     if (!active || typing(focus) || focus?.closest('[role="dialog"]') || isIn(focusedAt(), hunk)) return;
     const row = firstChanged(hunk);
     if (!row || !putCursor(row)) file?.focus({ preventScroll: true });
-  }, [shown, active, root]);
+  }, [shown, starts, active, root]);
 
   /** Takes its key, Esc, and J and K while in zen; whether it took the key. */
   const onKey = (e: KeyboardEvent): boolean => {
@@ -365,9 +422,9 @@ export function useZen(props: {
   /** Whether a change has shown, or its file is viewed. */
   const isRead = (s: Stop) => {
     const f = files.find((x) => x.path === s.path);
-    return f !== undefined && (isViewed(viewed, f) || seen.has(seenKey(f, s.hunk)));
+    return f !== undefined && (isViewed(viewed, f) || seen.has(seenKey(f, s.hunk, changing)));
   };
-  const run = chapterRuns(stops).find((r) => r.from === index);
+  const run = runsOf(stops, "chapter").find((r) => r.from === index);
   return {
     on: zen,
     /** Whether Files is in zen mode when it shows, from another tab too. */
@@ -418,7 +475,7 @@ export function useZen(props: {
       !alone &&
       chapters &&
       run &&
-      run.chapter !== null && <ZenChapter chapters={chapters} at={run.chapter} />,
+      run.first.chapter !== null && <ZenChapter chapters={chapters} at={run.first.chapter} />,
     onNext: () => step(1),
     /** ]] and [[: the first change of the next or previous chapter, and says which; null out of zen or without any. */
     chapter: (by: 1 | -1): string | null => {

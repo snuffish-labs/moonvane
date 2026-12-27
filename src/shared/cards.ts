@@ -96,7 +96,7 @@ export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expire
 export type PastAsk = {
   /** The card's or surface's id. */
   id: string;
-  /** `screen`: a vc screen, from before surfaces took their place (decision 0033). Only a kept list still has one. */
+  /** `screen`: an HTML screen, from before surfaces took their place (decision 0033). Only a kept list still has one. */
   kind: Ask["kind"] | "screen";
   /** What it asked, one line (`summaryOf`): an approval's command is left out. */
   asked: string;

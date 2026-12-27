@@ -1,6 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { chapterRuns, firstLine, hunkAt, minutesFrom, stopsOf } from "../../../src/renderer/review/zen-stops.js";
+import { firstLine, hunkAt, minutesFrom, runsOf, stopsOf } from "../../../src/renderer/review/zen-stops.js";
 
 const file = (path: string, ...starts: number[]): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 0, removed: 0, blob: path },
@@ -34,10 +34,16 @@ describe("the changes zen mode goes through", () => {
 
   it("stand in runs of a chapter, whose minutes count until its last change is passed", () => {
     const stops = stopsOf(files, chapters);
-    expect(chapterRuns(stops)).toEqual([
-      { chapter: 0, from: 0, count: 2 },
-      { chapter: 1, from: 2, count: 2 },
-      { chapter: null, from: 4, count: 1 },
+    const runs = (by: "chapter" | "path") => runsOf(stops, by).map((r) => [r.first[by], r.from, r.count]);
+    expect(runs("chapter")).toEqual([
+      [0, 0, 2],
+      [1, 2, 2],
+      [null, 4, 1],
+    ]);
+    // A review without chapters has one for each file.
+    expect(runs("path").slice(0, 2)).toEqual([
+      ["a.ts", 0, 2],
+      ["b.ts", 2, 1],
     ]);
     expect([0, 1, 2, 3, 4].map((at) => minutesFrom(stops, at, chapters))).toEqual([14, 14, 9, 9, 0]);
   });

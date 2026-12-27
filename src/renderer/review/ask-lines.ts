@@ -194,7 +194,7 @@ export function useAskLines(props: {
       return true;
     },
     /** What a file's diff takes while it is asked about: the lines to mark, and the box under them. */
-    onFile: (path: string) => (at?.path === path ? { asked: at, notesAt: under, keepDrawn: true } : {}),
+    onFile: (path: string) => (at?.path === path ? { asked: at, boxAt: under, keepDrawn: true } : {}),
     under,
   };
 }

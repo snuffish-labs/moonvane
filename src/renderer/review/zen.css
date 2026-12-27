@@ -1,5 +1,5 @@
-/* Zen mode (plan ZM, boards ZM-first and ZM-change): one change in a column in the middle, with the bars over it. */
-.kd-pull-tabpanel[data-zen] .kd-review-diffs {
+/* Zen mode (plans ZM and ZS, boards ZM-first, ZM-change and ZS-change): one change in a column in the middle, with the bars over it. */
+:is(.kd-pull-tabpanel, .kd-review)[data-zen] .kd-review-diffs {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -7,19 +7,19 @@
   gap: var(--space-6);
   padding: var(--space-6);
 }
-.kd-pull-tabpanel[data-zen] .kd-review-diffs > :not(.kd-review-selection) {
+:is(.kd-pull-tabpanel, .kd-review)[data-zen] .kd-review-diffs > :not(.kd-review-selection) {
   flex: none;
   box-sizing: border-box;
   width: min(100%, calc(var(--chat-text) + var(--space-16) * 3));
 }
-.kd-pull-tabpanel[data-zen] .kd-review-file {
+:is(.kd-pull-tabpanel, .kd-review)[data-zen] .kd-review-file {
   margin: 0;
   border: 0;
 }
-.kd-pull-tabpanel[data-zen] .kd-ruler {
+:is(.kd-pull-tabpanel, .kd-review)[data-zen] .kd-ruler {
   display: none;
 }
-.kd-pull-tabpanel[data-zen] .kd-review-hunk-head {
+:is(.kd-pull-tabpanel, .kd-review)[data-zen] .kd-review-hunk-head {
   position: absolute;
   overflow: hidden;
   width: var(--rule);
@@ -30,9 +30,14 @@
 }
 .kd-zen-map {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) 0;
+}
+.kd-zen-parts {
+  display: flex;
   justify-content: center;
   gap: var(--space-8);
-  padding: var(--space-4) var(--space-6) 0;
 }
 .kd-zen-part {
   display: flex;
@@ -68,6 +73,19 @@
 }
 .kd-zen-map[data-many] .kd-zen-bars > [data-state="on"] {
   min-width: var(--space-1);
+}
+/* A review of very many files names only the one you are in, under all the bars. */
+.kd-zen-map[data-tight] > .kd-zen-parts {
+  gap: var(--space-1);
+}
+.kd-zen-map[data-tight][data-many] > .kd-zen-parts {
+  gap: 0;
+}
+.kd-zen-map > .kd-zen-part-name {
+  min-height: var(--leading-sm);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: center;
 }
 .kd-zen-bars > [data-state="done"] {
   background: var(--done);
@@ -224,4 +242,8 @@
   margin: 0;
   padding-top: var(--space-2);
   color: var(--fg-2);
+}
+.kd-zen-next > .kd-review-hunk-actions,
+.kd-zen-next > [role="alert"] {
+  margin-left: auto;
 }

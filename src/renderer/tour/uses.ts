@@ -211,6 +211,7 @@ export const USES: Record<string, readonly Use[]> = {
   "overview-ruler": [inside(".kd-ruler, .kd-ruler *")],
   "changed-images": [inside(".kd-image-diff")],
   "generated-files": [...click("Generated", REVIEW)],
+  "review-in-zen-mode": [...press("{pull.zen}", { in: REVIEW }), ...press("{leader} {space.zen}", { in: REVIEW })],
   "approve-or-request-changes": [
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),

@@ -7,13 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**",
-      "!package-lock.json",
-      "!**/*.md",
-      "!docs/design/devops/mockups.html",
-      "!packages/vc/tests/fixtures"
-    ]
+    "includes": ["**", "!package-lock.json", "!**/*.md", "!docs/design/devops/mockups.html"]
   },
   "formatter": {
     "enabled": true,

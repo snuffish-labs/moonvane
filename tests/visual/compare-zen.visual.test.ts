@@ -11,7 +11,7 @@ import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 import { zenFiles } from "./zen-files.js";
 
-/** Zen mode's part of `npm run compare`: a chapter's first change and the next one, beside ZM-first and ZM-change, and the end beside ZM-end. */
+/** Zen mode's part of `npm run compare`: a chapter's first change and the next one, beside ZM-first and ZM-change, and the end beside ZM-end; and a session's Review beside ZS-change, ZS-comment and ZS-end. */
 const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
@@ -48,8 +48,7 @@ const thread: PullThread = {
 
 const files: FileDiff[] = [...zenFiles, ...pullDiffs.filter((f) => f.path === "package-lock.json")];
 
-/** The review of the V-PR example in zen mode. */
-async function openZen(mode: "mocha" | "latte", files: FileDiff[]): Promise<Page> {
+async function openWindow(mode: "mocha" | "latte", data: BridgeData): Promise<Page> {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     colorScheme: mode === "mocha" ? "dark" : "light",
@@ -57,14 +56,19 @@ async function openZen(mode: "mocha" | "latte", files: FileDiff[]): Promise<Page
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
   page.setDefaultTimeout(5000);
-  const data: BridgeData = {
-    ...{ past: [], sessions: [], waiting: [], diffs: [], threads: [thread] },
-    pullDiffs: files,
-    inbox: { state: "synced", at: new Date().toISOString(), pulls: [chapteredPull], failures: [], error: null },
-  };
   await page.addInitScript(installBridge, data);
   await page.goto(url);
   await windowReady(page);
+  return page;
+}
+
+/** The review of the V-PR example in zen mode. */
+async function openZen(mode: "mocha" | "latte", files: FileDiff[]): Promise<Page> {
+  const page = await openWindow(mode, {
+    ...{ past: [], sessions: [], waiting: [], diffs: [], threads: [thread] },
+    pullDiffs: files,
+    inbox: { state: "synced", at: new Date().toISOString(), pulls: [chapteredPull], failures: [], error: null },
+  });
   await page.keyboard.press("Meta+Shift+p");
   await page
     .getByRole("button", { name: /^Start review/ })
@@ -134,5 +138,66 @@ it("keeps the bars of very many changes in the window, and Comment beside what i
   const buttons = page.locator(".kd-review-selection");
   await expect.poll(async () => (await buttons.boundingBox())?.width ?? 0).toBeGreaterThan(20);
   expect((await buttons.boundingBox())?.width).toBeLessThan(400);
+  await page.close();
+});
+
+/** A session's Review of the same files, on Whole session, in zen mode. */
+async function openSession(mode: "mocha" | "latte", diffs: FileDiff[]): Promise<Page> {
+  const page = await openWindow(mode, {
+    ...{ past: [], waiting: [], inbox: { state: "signed-out" }, diffs },
+    sessions: [
+      {
+        ...{ id: "1", title: "Retry failed card payments", cwd: "/Users/me/work/checkout" },
+        ...{ state: "running", startedAt: Date.now() - 3_600_000 },
+      },
+    ],
+  });
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Meta+Shift+r");
+  await page.getByRole("button", { name: "Whole session" }).click();
+  await page.locator(".kd-review-file .kd-code").first().waitFor();
+  await page.keyboard.press("Shift+Z");
+  return page;
+}
+
+it.each(["mocha", "latte"] as const)("reads a session's changes one at a time, in %s", async (mode) => {
+  const page = await openSession(mode, files);
+  await page.getByText("change 1 of 6").waitFor();
+  await page.keyboard.press("j");
+  await page.getByText("change 2 of 6").waitFor();
+  await page.locator(".kd-review-file:visible .kd-code").first().waitFor();
+  expect(
+    await page.locator(".kd-review-diffs").evaluate((el) => el.scrollHeight - el.clientHeight),
+    "one change fits the window whole",
+  ).toBe(0);
+  await beside(page, "ZS-change", mode);
+  await page.keyboard.press("j");
+  await page
+    .locator('.kd-review-file:visible [data-side="new"][data-at="58"] .kd-diff-code')
+    .click({ position: { x: 20, y: 8 } });
+  await page.keyboard.press("c");
+  await page.keyboard.type("Don't log the card's BIN. The order's id is enough.");
+  await page.keyboard.press("Meta+Enter");
+  await page.getByText("Draft, only you see it").waitFor();
+  await page.mouse.move(0, 0);
+  await beside(page, "ZS-comment", mode);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("j");
+  await page.getByRole("heading", { name: "You have read all 6 changes" }).waitFor();
+  await beside(page, "ZS-end", mode);
+  await page.close();
+});
+
+it("keeps the bars of a session's 82 files on one row, and names the file you are in", async () => {
+  const [first] = zenFiles;
+  if (!first) throw new Error("No file to repeat");
+  const many = Array.from({ length: 82 }, (_, i) => ({ ...first, path: `src/many/${i + 10}.ts`, blob: `m-${i}` }));
+  const page = await openSession("mocha", many);
+  await page.keyboard.press("j");
+  await page.getByText("change 2 of 164").waitFor();
+  const map = page.locator(".kd-zen-map");
+  expect(await map.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect((await map.boundingBox())?.height).toBeLessThan(60);
+  expect(await map.locator(".kd-zen-part-name").allTextContents()).toEqual(["10.ts"]);
+  await page.screenshot({ path: resolve(out, "build", "ZS-many-mocha.png") });
   await page.close();
 });

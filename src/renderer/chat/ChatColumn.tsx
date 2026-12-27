@@ -208,8 +208,8 @@ function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): numbe
 }
 
 /**
- * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
- * cards, the subagents and the message box. vc still owns the session's state and hands it in.
+ * MoonVane's chat column inside the session view (plan 0d4c2c2): the conversation with its
+ * cards, the subagents and the message box. The view still owns the session's state and hands it in.
  */
 export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;

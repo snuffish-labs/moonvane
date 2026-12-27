@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import type { SessionDiff } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -27,17 +28,21 @@ import { isMac, modKey } from "../keys.js";
 import { type AskBoxProps, type AskKey, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
-import { Diffs, useDiffs } from "./Diffs.js";
+import { Diffs, type Place, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
 import { type AskedAt, useFindAsked } from "./find-asked.js";
+import { isGenerated } from "./generated.js";
 import { Newer, useNewer } from "./Newer.js";
-import { backToWriting, commentOnSelection, linesToAsk } from "./range.js";
+import { backToWriting, commentOnSelection, linesToAsk, selectedLines } from "./range.js";
+import { SessionZenBelow, sessionZenHints } from "./SessionZen.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
 import { inListOrder } from "./tree.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 import { WhoseNote } from "./WhoseNote.js";
 import { whoseOf } from "./whose.js";
+import { ZenMap } from "./ZenStage.js";
+import { useZen } from "./zen.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -89,6 +94,9 @@ function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDi
  */
 export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true } | AskedAt;
 
+/** Where the review is in zen mode, such as "change 2 of 6", null out of it, and the scope it shows. */
+export type ZenAt = { where: string | null; scope: string };
+
 /** What the box under the lines asked about goes by: the files the diff shows, and the way to a line in them. */
 type Shown = { changed: ReadonlySet<string>; onGo: (path: string, line: number | null) => void };
 
@@ -119,6 +127,8 @@ type ReviewProps = {
   shown?: boolean;
   /** What the session's folder has left to commit and push: with nothing left, the review says so. */
   workLeft?: WorkLeft | undefined;
+  /** Told where zen mode is, for the title bar, and null as the review goes. */
+  onZen?: (at: ZenAt | null) => void;
   /** ⌘L outside the code: back to the session's chat, with the caret in its message box. */
   onChat: () => void;
   /** Draws the box ⌘L opens under lines in the code, to ask the session about them; none where it can't be asked. */
@@ -175,11 +185,16 @@ const Errors = ({ of }: { of: (string | null)[] }) =>
       ),
   );
 
-/** The message box's key, while the review shows and no sheet is over it: in the code it asks about it, anywhere else it goes to the chat. */
+/**
+ * The message box's key, while the review shows and no sheet is over it: in the code it asks about it, in zen mode about
+ * the change, anywhere else it goes to the chat.
+ */
 function useAskKey(props: {
   shown: boolean;
   mac: boolean;
   root: RefObject<HTMLElement | null>;
+  /** The lines of the change zen mode shows; null out of it. */
+  change: () => Spot | null;
   /** None where the session can't be asked. */
   onAsk: ((lines: Spot) => void) | undefined;
   onChat: () => void;
@@ -193,14 +208,115 @@ function useAskKey(props: {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isKey(e, "session.message", mac) || sheetOpen()) return;
       e.preventDefault();
-      const { root, onAsk, onChat } = latest.current;
-      const lines = onAsk ? linesToAsk(root.current) : null;
+      const { root, change, onAsk, onChat } = latest.current;
+      const lines = onAsk ? (selectedLines(root.current) ?? change() ?? linesToAsk(root.current)) : null;
       if (lines) onAsk?.(lines);
       else onChat();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, mac]);
+}
+
+/** The review's bar: what it shows, how, and your answer to it. */
+function Head(props: {
+  scope: ReviewScope;
+  onScope: (scope: ReviewScope) => void;
+  split: boolean;
+  onSplit: (split: boolean) => void;
+  drafts: number;
+  nothingToSend: Record<Verdict, boolean>;
+  onFinish: (verdict: Verdict) => void;
+  mac: boolean;
+}) {
+  const { scope, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
+  return (
+    <header className="kd-review-bar">
+      <h2 className="kd-review-title">Review</h2>
+      <fieldset className="kd-review-scopes">
+        <legend className="kd-sr-only">Scope</legend>
+        {SCOPES.map((s) => (
+          <button
+            key={s.scope}
+            type="button"
+            aria-pressed={scope === s.scope}
+            className="kd-review-scope"
+            onClick={() => onScope(s.scope)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </fieldset>
+      <LayoutPick split={split} onSplit={onSplit} />
+      <span className="kd-review-verdict">
+        <Button
+          variant="secondary"
+          kbd={modKey(mac, "↵", true)}
+          disabled={nothingToSend.changes}
+          onClick={() => onFinish("changes")}
+        >
+          {drafts > 0 ? `Request changes · ${drafts}` : "Request changes"}
+        </Button>
+        <Button
+          variant="primary"
+          kbd={modKey(mac, "↵")}
+          disabled={nothingToSend.approve}
+          onClick={() => onFinish("approve")}
+        >
+          Approve
+        </Button>
+      </span>
+    </header>
+  );
+}
+
+/** What stands over the review: an approval card its verdict doesn't answer, and that all of it is committed. */
+function Notes({
+  approval,
+  workLeft,
+}: {
+  approval: ReviewProps["approvalWaiting"];
+  workLeft: ReviewProps["workLeft"];
+}) {
+  return (
+    <>
+      {approval && (
+        <p className="kd-review-note" role="status">
+          Approve {approval}? is still waiting in the chat. This review's verdict goes to Claude as a message and
+          doesn't answer it.
+        </p>
+      )}
+      {workLeft?.files === 0 && workLeft.commits === 0 && (
+        <p className="kd-review-note" role="status">
+          All of this is committed already, with nothing left to push.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What stands instead of the files: that they are being read, why they can't be, or that there are none. */
+function Unread({ loaded, scope, onWhole }: { loaded: Loaded; scope: ReviewScope; onWhole: () => void }) {
+  return (
+    <>
+      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes…</p>}
+      {loaded.state === "error" && (
+        <p className="kd-review-error" role="alert">
+          {loaded.message}
+        </p>
+      )}
+      {loaded.state === "ready" && loaded.files.length === 0 && (
+        <EmptyState scene="same" line="No changes in this scope. Claude's edits show here as it makes them.">
+          {/* The narrower scopes can be empty while the session changed files; Whole session shows them. */}
+          {(scope === "turn" || scope === "looked" || scope === "review") && (
+            <Button variant="secondary" onClick={onWhole}>
+              Whole session
+            </Button>
+          )}
+        </EmptyState>
+      )}
+    </>
+  );
 }
 
 export function ReviewView(props: ReviewProps) {
@@ -219,6 +335,7 @@ export function ReviewView(props: ReviewProps) {
     approvalWaiting,
     shown = true,
     workLeft,
+    onZen,
     onChat,
     askBox,
     mac = isMac(),
@@ -235,6 +352,7 @@ export function ReviewView(props: ReviewProps) {
   // Bumped after a review is sent or a hunk reverted, so the diff reads again.
   const [round, setRound] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [revertError, setRevertError] = useState<string | null>(null);
   // The file a mockup asked for, until it is found in the diffs, or the read it asked for doesn't have it.
   const [goTo, setGoTo] = useState<string | null>(null);
 
@@ -304,7 +422,6 @@ export function ReviewView(props: ReviewProps) {
     }
     setViewedNow(next);
   };
-  const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
 
   // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
@@ -313,9 +430,12 @@ export function ReviewView(props: ReviewProps) {
     changes: drafts.length === 0,
   };
 
+  const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
+
   const finish = (verdict: Verdict) => {
     if (nothingToSend[verdict]) return;
-    const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
+    // Zen mode hides a comment you are still writing at another change: it goes back there, rather than drop it.
+    if (zen.on && backToWriting(pane.current)) return;
     try {
       const message = reviewMessage(verdict, label, drafts);
       if (message.length > MESSAGE_CHARS)
@@ -329,6 +449,7 @@ export function ReviewView(props: ReviewProps) {
     setDrafts([]);
     setWriting(null);
     setSendError(null);
+    zen.leave();
     // What was just reviewed is settled: the next look is at what came after it.
     setScope("review");
     reviewed(sessionId).then(
@@ -338,7 +459,61 @@ export function ReviewView(props: ReviewProps) {
   };
 
   const diffs = useDiffs(files, viewed);
-  const { go, pane, refocus } = diffs;
+  const { pane, refocus } = diffs;
+  const root = useRef<HTMLElement>(null);
+  const shell = useShell(
+    root,
+    diffs,
+    (at) => {
+      const file = zen.fileForV(() => diffs.fileForV(at));
+      if (file) toggle(file);
+    },
+    mac,
+    () => zen.leave(),
+  );
+  const zen = useZen({
+    key: link,
+    root,
+    // Without a change to read there is none to show alone.
+    narrow: shell.small || (loaded.state === "ready" && files.every(isGenerated)),
+    active: shown,
+    onFiles: true,
+    toFiles: () => undefined,
+    only: () => null,
+    diff: scope,
+    range: scope,
+    changing: true,
+    files,
+    chapters: null,
+    oneChapter: false,
+    read: null,
+    viewed,
+    onRead: (f) => mark([f], true),
+    onLeave: (to) => {
+      const file = files.find((f) => f.path === to.path);
+      // Marked viewed as you read it, it would be folded over the line you come out at.
+      if (file && isViewed(viewed, file)) flushSync(() => diffs.reveal(file));
+      diffs.go(to);
+    },
+  });
+  const toggle = (f: FileDiff) => {
+    if (isViewed(viewed, f)) zen.keep(f);
+    mark([f], !isViewed(viewed, f));
+  };
+  useEffect(() => onZen?.({ where: zen.where, scope: label }), [onZen, zen.where, label]);
+  useEffect(() => () => onZen?.(null), [onZen]);
+  const showInZen = useRef(zen.show);
+  showInZen.current = zen.show;
+  const { on: inZen } = zen;
+  const { go: goInDiffs } = diffs;
+  /** Goes to a place in the diffs, by the change that holds it in zen mode. */
+  const go = useCallback(
+    (place: Place, keep?: boolean) => {
+      showInZen.current(place);
+      return goInDiffs(place, keep);
+    },
+    [goInDiffs],
+  );
   const changed = useMemo(() => new Set(files.filter((f) => f.status !== "deleted").map((f) => f.path)), [files]);
   const onGo = (path: string, line: number | null) => {
     if (!go({ path, line })) throw new Error("Review shows only the files that changed.");
@@ -384,7 +559,7 @@ export function ReviewView(props: ReviewProps) {
     scope,
     onScope: setScope,
     read: (blob) => lines(sessionId, blob),
-    of: diffs,
+    of: { ...diffs, go },
     openAgain: asking.openAgain,
   });
 
@@ -416,9 +591,14 @@ export function ReviewView(props: ReviewProps) {
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
-    // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
-    if (go({ path: goTo, line: null }) || loaded.state === "error" || loaded.round === round) setGoTo(null);
-  }, [goTo, loaded, scope, round, go]);
+    const arrive = () => {
+      // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
+      if (go({ path: goTo, line: null }) || loaded.state === "error" || loaded.round === round) setGoTo(null);
+    };
+    // Zen mode draws the change it goes to at once, which React can't do during an effect.
+    if (inZen) queueMicrotask(arrive);
+    else arrive();
+  }, [goTo, loaded, scope, round, go, inZen]);
 
   const write = (spot: Spot | null) => {
     if (spot === null || !backToWriting(pane.current)) setWriting(spot);
@@ -426,25 +606,32 @@ export function ReviewView(props: ReviewProps) {
   };
   // Held down after ⌘↵ kept a comment, it would send the review too.
   const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
-  const toggleAt = (at: Element) => {
-    const file = diffs.fileForV(at);
-    if (file) toggle(file);
-  };
-  const root = useRef<HTMLElement>(null);
-  const shell = useShell(root, diffs, toggleAt, mac);
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e) || asking.onKey(e) || commentOnSelection(e, pane.current, write, mac)) return;
+  const onZenKey = zen.keys((e) => {
+    if (commentOnSelection(e, pane.current, write, mac)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
     finishWithKey(e, verdict);
+  });
+  // Esc lets a selection go before it leaves zen.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!letGo(e) && !asking.onKey(e)) onZenKey(e);
   };
-  useAskKey({ shown, mac, root, onAsk: asking.ask?.open, onChat });
+  useAskKey({ shown, mac, root, change: zen.lines, onAsk: asking.ask?.open, onChat });
 
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
     [revert, sessionId],
   );
+  /** The next change takes the place of the one taken back, with nothing else drawn meanwhile. */
+  const revertInZen = (path: string, h: Hunk) => {
+    setRevertError(null);
+    return revert(sessionId, path, h).then(showNewest, (err: unknown) => {
+      // Over the review, as you can be at another change by now.
+      setRevertError(`Couldn't take the change to ${path} back: ${errorText(err)}`);
+      throw err;
+    });
+  };
   const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
   return (
@@ -453,80 +640,37 @@ export function ReviewView(props: ReviewProps) {
       aria-label="Review changes"
       ref={root}
       data-narrow={shell.narrow || undefined}
+      data-zen={zen.panel}
       onKeyDown={onKeyDown}
     >
-      <header className="kd-review-bar">
-        <h2 className="kd-review-title">Review</h2>
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Scope</legend>
-          {SCOPES.map((s) => (
-            <button
-              key={s.scope}
-              type="button"
-              aria-pressed={scope === s.scope}
-              className="kd-review-scope"
-              onClick={() => {
-                asked.clear();
-                setScope(s.scope);
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </fieldset>
-        <LayoutPick split={split} onSplit={setSplit} />
-        <span className="kd-review-verdict">
-          <Button
-            variant="secondary"
-            kbd={modKey(mac, "↵", true)}
-            disabled={nothingToSend.changes}
-            onClick={() => finish("changes")}
-          >
-            {drafts.length > 0 ? `Request changes · ${drafts.length}` : "Request changes"}
-          </Button>
-          <Button
-            variant="primary"
-            kbd={modKey(mac, "↵")}
-            disabled={nothingToSend.approve}
-            onClick={() => finish("approve")}
-          >
-            Approve
-          </Button>
-        </span>
-      </header>
-      <Errors of={[sendError, draftError, viewedError]} />
-      {approvalWaiting && (
-        <p className="kd-review-note" role="status">
-          Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
-          doesn't answer it.
-        </p>
+      {zen.outside(
+        <Head
+          {...{ scope, split, nothingToSend, mac }}
+          onScope={(to) => {
+            asked.clear();
+            setScope(to);
+          }}
+          onSplit={setSplit}
+          drafts={drafts.length}
+          onFinish={finish}
+        />,
+      )}
+      <Errors of={[sendError, revertError, draftError, viewedError]} />
+      {/* In zen mode what bears on the verdict waits for the end, where it is given. */}
+      {(!zen.on || zen.atEnd) && (
+        <Notes
+          approval={approvalWaiting}
+          workLeft={files.length > 0 && scope !== "uncommitted" ? workLeft : undefined}
+        />
       )}
       {asked.note}
-      {workLeft?.files === 0 && workLeft.commits === 0 && scope !== "uncommitted" && files.length > 0 && (
-        <p className="kd-review-note" role="status">
-          All of this is committed already, with nothing left to push.
-        </p>
-      )}
-      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes…</p>}
-      {loaded.state === "error" && (
-        <p className="kd-review-error" role="alert">
-          {loaded.message}
-        </p>
-      )}
-      {loaded.state === "ready" && files.length === 0 && (
-        <EmptyState scene="same" line="No changes in this scope. Claude's edits show here as it makes them.">
-          {/* The narrower scopes can be empty while the session changed files; Whole session shows them. */}
-          {(scope === "turn" || scope === "looked" || scope === "review") && (
-            <Button variant="secondary" onClick={() => setScope("session")}>
-              Whole session
-            </Button>
-          )}
-        </EmptyState>
-      )}
+      <Unread loaded={loaded} scope={scope} onWhole={() => setScope("session")} />
       {files.length > 0 && (
         <>
+          <ZenMap {...zen} chapters={null} byFile />
           <ShellBody
             shell={shell}
+            alone={zen.on}
             of={diffs}
             list={
               <FileList
@@ -562,21 +706,37 @@ export function ReviewView(props: ReviewProps) {
                   lines: (f) => lines(sessionId, f.blob ?? ""),
                 }}
                 writing={writing}
-                over={(f) => <WhoseNote file={f} />}
+                over={(f) => (!zen.on || f === zen.file) && <WhoseNote file={f} />}
+                onReveal={zen.show}
+                below={
+                  <SessionZenBelow
+                    {...{ zen, files, viewed, drafts, nothingToSend, mac }}
+                    writing={writing !== null}
+                    revert={revertInZen}
+                    onFinish={finish}
+                  />
+                }
                 notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
                 file={(f) => ({
                   ...asking.onFile(f.path),
-                  folded: isViewed(viewed, f),
+                  folded: !zen.on && isViewed(viewed, f),
                   drafts: drafts.filter((d) => d.path === f.path),
-                  ...(whoseOf(f) !== "others" && { revert: revertHunk }),
+                  // Zen mode has its own under the change.
+                  ...(whoseOf(f) !== "others" && !zen.on && { revert: revertHunk }),
                   onOpen: openFile,
                   split,
                   mac,
+                  ...zen.draws(f),
                 })}
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={hintsFor(chips, mac, asking.ask?.key, selecting, inLines)} />
+          <KeysFooter
+            hints={
+              sessionZenHints(chips, mac, zen, selecting, asking.ask !== undefined, drafts.length) ??
+              hintsFor(chips, mac, asking.ask?.key, selecting, inLines)
+            }
+          />
         </>
       )}
     </section>

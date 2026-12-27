@@ -79,7 +79,14 @@ export class SubagentTracker {
     private now: () => number = Date.now,
     /** A subagent made the tool call `toolUseId` (the inbox's asker, D4). */
     private onCall?: (toolUseId: string, taskId: string) => void,
-  ) {}
+    /** The agents the conversation ran before, so one Claude resumes goes on with its steps and its call. */
+    earlier: readonly SubagentInfo[] = [],
+  ) {
+    for (const s of earlier) {
+      this.byId.set(s.id, copy(s));
+      if (s.toolUseId) this.byToolUse.set(s.toolUseId, s.id);
+    }
+  }
 
   list(): SubagentInfo[] {
     return [...this.byId.values()].map(copy);
@@ -191,6 +198,13 @@ export class SubagentTracker {
     s.background = t.is_backgrounded === true;
     s.parentId = typeof t.parent_task_id === "string" ? t.parent_task_id : s.parentId;
     s.status = "running";
+    // Claude goes on with one that ended: the time it lay still, over a restart perhaps for days, isn't work, and its
+    // old answer isn't the one to come.
+    if (s.endedAt !== null) {
+      s.startedAt += this.now() - s.endedAt;
+      s.summary = null;
+      s.result = null;
+    }
     s.endedAt = null;
     this.byId.set(s.id, s);
     if (t.tool_use_id) this.linkAgentCall(s, t.tool_use_id);

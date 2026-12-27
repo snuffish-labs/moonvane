@@ -1,6 +1,6 @@
-// The Markdown the chat reads, as TanStack Markdown parse options. The same rules as vc's shared/markdown/profiles.ts,
-// which goes with vc's page in 0d5: `allowHtml` is never set, so raw HTML stays escaped text and
-// executable link and image URLs are dropped; heading ids are off, so Claude's text can't collide with the app's ids.
+// The Markdown the chat reads, as TanStack Markdown parse options.
+// `allowHtml` is never set, so raw HTML stays escaped text and executable link and image URLs are dropped;
+// heading ids are off, so Claude's text can't collide with the app's ids.
 
 import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, ParseOptions } from "@tanstack/markdown";
 import { streamingMarkdownExtension } from "@tanstack/markdown/extensions/streaming";

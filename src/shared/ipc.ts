@@ -229,7 +229,7 @@ export type PastDecision = StoredSurfaceDecision;
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
   list(): Promise<PastSession[]>;
-  /** Every screen vc showed in a past session, newest first. */
+  /** Every screen shown in a past session, newest first. */
   screens(): Promise<PastScreen[]>;
   /** Every surface answered in a past session, in every repository, newest first. */
   decisions(): Promise<PastDecision[]>;

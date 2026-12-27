@@ -1,6 +1,6 @@
 // MoonVane's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, status bar), Needs you
-// (4b), and every session main runs (2a), each shown with vc's session view and MoonVane's own chat column in vc's
-// chat slot (0d4c2c2).
+// (4b), and every session main runs (2a), each shown with the session view and the chat
+// column in its chat slot (0d4c2c2).
 
 import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
 import {
@@ -24,7 +24,7 @@ import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
 import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
-import type { ReviewAsk } from "./review/ReviewView.js";
+import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
 import type { SettingMsg } from "./session/types.js";
@@ -834,6 +834,7 @@ function ShownCloud(props: {
   front: boolean;
   onNotNow: () => void;
   onShowSession: (id: string) => void;
+  onReviewing: (reviewing: boolean) => void;
   onError: (message: string) => void;
 }) {
   const session = props.cloud.find((c) => c.id === props.row);
@@ -853,6 +854,7 @@ function ShownCloud(props: {
           keys={props.front}
           onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
+          onReviewing={props.onReviewing}
           onError={props.onError}
         />
       </Suspense>
@@ -1711,6 +1713,13 @@ function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewin
 const isBare = (info: SessionInfo | undefined) =>
   info?.pull !== undefined || info?.coordinator !== undefined || info?.state === "queued";
 
+/** What the window says of zen mode: a session's Review's while that shows, else the open pull request's. */
+function zenOf(over: SessionAt["over"], review: ZenAt | null, pull: string | false | null) {
+  if (over !== "review") return { zen: pull };
+  if (!review?.where) return { zen: review && (false as const) };
+  return { zen: review.where, zenCrumb: `Review · ${review.scope}` };
+}
+
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
   sessions: readonly SessionSnapshot[],
@@ -2094,6 +2103,8 @@ function App({ views }: { views: SessionViews }) {
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
+  // Where the shown session's Review is in zen mode, which stays there while its chat shows.
+  const [reviewZen, setReviewZen] = useState<ZenAt | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const shown = sessions.find((s) => s.info.id === session);
   const sessionPull = useSessionPull(shown?.info, inbox);
@@ -2205,6 +2216,7 @@ function App({ views }: { views: SessionViews }) {
     sendFirst(id, firstMessage, images);
   };
   const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
+  const [cloudReviewed, setCloudReviewed] = useState(false);
   // One you went away from doesn't wait for you there, with ↵ as its key.
   useEffect(() => {
     if (cloudAsked && rowOf(behind) !== cloudAsked.id) setCloudAsked(null);
@@ -2367,7 +2379,7 @@ function App({ views }: { views: SessionViews }) {
     if (session !== null && !covered && (what === "pane" || !shown?.starting))
       maximizeIn(session, what, pane, planSide, setNotice);
   };
-  // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
+  // The session menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
       views.configure(id, msg);
@@ -2537,7 +2549,7 @@ function App({ views }: { views: SessionViews }) {
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
-      zen={pullWords.zen}
+      {...zenOf(over, reviewZen, pullWords.zen)}
       {...{ route, behind, go }}
       onPick={pickRow}
       onNext={() => next()}
@@ -2674,6 +2686,7 @@ function App({ views }: { views: SessionViews }) {
           front={rowOf(route) === rowOf(behind)}
           onNotNow={() => setCloudAsked(null)}
           onShowSession={goToSession}
+          onReviewing={setCloudReviewed}
           onError={setNotice}
         />
         {behind.view === "devops" && (
@@ -2812,6 +2825,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              onZen={setReviewZen}
               onChat={() => answerInChat(kept.info.id)}
             />
           </ReadImage>
@@ -2861,6 +2875,7 @@ function App({ views }: { views: SessionViews }) {
           openReview !== null,
           shown?.info.coordinator !== undefined,
           session !== null && stageShows(session),
+          cloudReviewed,
         )}
         onClose={() => setOverlay(null)}
         onError={setNotice}
