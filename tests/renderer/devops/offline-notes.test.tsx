@@ -174,6 +174,8 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
         wrap={false}
         now={NOW}
         onOpenComment={vi.fn()}
+        repositoryOf={() => null}
+        onOpenMentioned={vi.fn()}
         earlier={[]}
         onReopen={vi.fn()}
       />,

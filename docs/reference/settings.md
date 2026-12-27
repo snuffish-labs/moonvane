@@ -73,8 +73,8 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
 | `countScreens` | `true`, `false` | `true` | A surface that waits for the user's pick counts in Needs you, its badge and its alerts. |
 | `countComments` | `true`, `false` | `true` | New reviewer comments on your own Azure DevOps pull requests reach Needs you, its badge and its alerts. |
-| `countMentions` | `true`, `false` | `true` | New mentions of you on work items reach them. Off, they stay in Work's *Threads*. |
-| `countBuilds` | `true`, `false` | `true` | Failed builds on your branches reach them. Off, they stay in Work. |
+| `countMentions` | `true`, `false` | `true` | New mentions of you on work items, and in issues and pull requests on GitHub, reach them. Off, they stay in Work's *Threads*. |
+| `countBuilds` | `true`, `false` | `true` | Failed builds and GitHub Actions runs on your branches reach them. Off, they stay in Work. |
 | `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
 | `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting, or when a turn finishes if `finishNotices` is on, while MoonVane is out of sight. |
 | `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |

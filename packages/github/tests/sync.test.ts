@@ -31,6 +31,8 @@ it("answers with who the sign-in is and what it read", async () => {
     issues: [],
     missing: [],
     missingIssues: [],
+    discussions: { discussions: [], missing: [] },
+    builds: { builds: [], missing: [], unread: [] },
   });
 });
 

@@ -1,8 +1,8 @@
 // The failed builds on your own branches (plan DO17), each with the step that failed and its log around the failure.
 // Read in the sync process. No Electron import, so tests pass `fetch` in.
 
-import { stripVTControlCharacters } from "node:util";
 import { isObject } from "@moonvane/core/json-file";
+import { aroundFailure } from "@moonvane/pulls";
 import { DevOpsRefused, get as fetchFrom, getJson, type Json, SignInRefused, send, Unreachable } from "./get.js";
 import { yourId } from "./item.js";
 import type { FailedBuild, FailedStep, SyncFailure } from "./protocol.js";
@@ -15,35 +15,10 @@ const DAYS = 14;
 const MOST = 200;
 /** The builds looked at to find a branch's latest one that wasn't cancelled. */
 const LATEST = 10;
-/** What Claude and you get of a log: lines before the first error, lines after the last one, and at most so much. */
-const BEFORE = 40;
-const AFTER = 5;
-const MOST_LINES = 200;
-const MOST_CHARS = 20_000;
-
 const HEADS = "refs/heads/";
 const at = encodeURIComponent;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const idOf = (value: unknown): unknown => (isObject(value) ? value.id : undefined);
-
-/** The log around its errors, without colours and the time each line starts with; `cut` when that isn't all of it. */
-export function aroundFailure(log: string): { log: string; cut: boolean } {
-  const lines = stripVTControlCharacters(log)
-    .replace(/^\uFEFF/, "")
-    .trimEnd()
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""));
-  const isError = (l: string) => l.startsWith("##[error]");
-  const marked = lines.findIndex(isError);
-  // Without a marked error the end says most.
-  const first = marked === -1 ? lines.length : marked;
-  const to = Math.min(lines.findLastIndex(isError) + 1 + AFTER, first + MOST_LINES - BEFORE);
-  const lead = lines.slice(Math.max(0, first - BEFORE), first).join("\n");
-  const rest = lines.slice(first, to).join("\n");
-  // Long lines before the errors must not push them out.
-  const kept = [lead.slice(-MOST_CHARS / 2), rest.slice(0, MOST_CHARS / 2)].filter((part) => part !== "").join("\n");
-  return { log: kept, cut: kept.length < lines.join("\n").length };
-}
 
 /** One project of an organization, and who asks. */
 type Project = { url: string; auth: string; get: typeof fetch; you: string };

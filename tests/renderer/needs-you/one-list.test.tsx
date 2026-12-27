@@ -98,7 +98,15 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
       {...{ at: NEEDS_YOU_START, onAt: nothing, go: nothing, mac: true, now: Date.parse(at) }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, wrap: false }}
       {...{ sessionName: name, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
-      {...{ onFix: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
+      {...{
+        onFix: nothing,
+        onNotNow: nothing,
+        onOpenComment: nothing,
+        onOpenMentioned: nothing,
+        repositoryOf: () => null,
+        onOpenCloud: nothing,
+        onReopen: nothing,
+      }}
     />,
   );
   expect(orderIn(container.textContent ?? "")).toEqual(withQuiet);

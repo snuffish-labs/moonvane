@@ -105,6 +105,13 @@ describe("a failed build to fix", () => {
     expect(unread.parts[1]?.text).toContain(BUILD.commit);
   });
 
+  it("calls a run on GitHub's pull request by its number there", async () => {
+    const run = { ...BUILD, organization: "example-labs/atlas", repositoryId: "501", pull: 217 };
+    const draft = await draftOfFix(run, STEP, azure([]), null);
+    expect(draft.host).toBe("GitHub");
+    expect(draft.parts.at(-1)).toMatchObject({ name: "Pull request", detail: "#217" });
+  });
+
   it("is for the work item it was opened from", async () => {
     expect((await draftOfFix(BUILD, STEP, azure([]), ITEM)).item).toEqual({ ...ITEM, fixesBuild: true });
   });

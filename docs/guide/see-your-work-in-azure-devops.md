@@ -55,7 +55,7 @@ item's details the same way. A double-click puts it back.
 MoonVane takes the folder from **Local checkouts** in Settings › Accounts. Without one, New session opens with the same
 filled in: pick the folder and send it.
 
-O opens the whole log in Azure DevOps. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
+O opens the whole log in Azure DevOps, or on GitHub. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
 builds, and says what the token needs for them.
 
 ## Keep an item nobody has touched, or let go of it
@@ -306,8 +306,11 @@ there stand in **My work** too, in the same groups. Under the title a row names 
   asks for it when you haven't worked there before.
 - **Stand-up** counts your issues and pull requests on GitHub too.
 - **All items** also looks through the repositories you track.
+- **Threads** lists the discussions on issues too, and X puts one aside. To answer, open it on GitHub.
+- **A failed run.** When GitHub Actions fails on the branch of a pull request that closes the issue, the issue stands
+  under **Needs you**, with why it failed.
 
-With GitHub alone, **Sprint** and **Threads** aren't there.
+With GitHub alone, **Sprint** isn't there.
 
 ## When it can't be read
 

@@ -82,7 +82,16 @@ function opens(entry: Entry): unknown {
   render(
     <NeedsYou
       queue={[entry]}
-      {...{ at: NEEDS_YOU_START, onAt: nothing, go: went, onOpenComment: went, mac: true, now: NOW }}
+      {...{
+        at: NEEDS_YOU_START,
+        onAt: nothing,
+        go: went,
+        onOpenComment: went,
+        onOpenMentioned: went,
+        repositoryOf: () => null,
+        mac: true,
+        now: NOW,
+      }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, sessionName: (id) => id }}
       {...{ wrap: false, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
       {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing, onOpenCloud: went }}

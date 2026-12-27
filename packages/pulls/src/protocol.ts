@@ -32,6 +32,19 @@ export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullIteration, PushRange } from "./pushes.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
+export type {
+  BuildCause,
+  CauseState,
+  Discussion,
+  ExplainedBuild,
+  FailedBuild,
+  FailedStep,
+  ItemComment,
+  ReadDiscussion,
+  RichText,
+  SetAside,
+  WorkItemPerson,
+} from "./waits.js";
 
 const BOT = /\b(renovate|dependabot)\b/i;
 /** By the bot's name, or its branch: it can run as a pipeline's own account. */

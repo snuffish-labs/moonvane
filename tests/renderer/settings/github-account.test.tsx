@@ -39,6 +39,7 @@ const reading = (extra: object = {}): GitHubState => ({
     issues: [issue(1, "502"), issue(2, "502"), issue(3, "504")],
     missing: [],
     missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
   },
   error: null,
   ...extra,

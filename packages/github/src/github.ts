@@ -39,7 +39,15 @@ import {
   type ReadPush,
   readable,
 } from "@moonvane/pulls/code-reads";
-import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
+import type {
+  Definitions,
+  Discussion,
+  InboxPull,
+  PullIteration,
+  PullThread,
+  PushRange,
+  SetAside,
+} from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import { readChanged } from "./changed.js";
 import { askEnd } from "./ends.js";
@@ -62,6 +70,7 @@ import { readRepositories } from "./repositories.js";
 import { searchIssues } from "./search.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
+import { Waits } from "./waits.js";
 
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type GitHubLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
@@ -87,6 +96,7 @@ export class GitHub {
   private readonly reads: CodeReads;
   private readonly firstReads: FirstReads;
   private readonly keptIssues: KeptIssues;
+  private readonly waits: Waits;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
@@ -98,7 +108,7 @@ export class GitHub {
 
   constructor(
     private readonly deps: {
-      /** The profile folder, whose `github` folder has the clones, first-reads.json, issues.json, pull-ends.json and pull-viewed.json. */
+      /** The profile folder, whose `github` folder has the clones, first-reads.json, issues.json, mentions.json, pull-ends.json and pull-viewed.json. */
       profile: string;
       /** Whether MoonVane uses the CLI's sign-in, and the repositories you track, by id, as they are now. */
       settings: () => { gitHub: boolean; tracked: Record<string, string> };
@@ -112,7 +122,8 @@ export class GitHub {
       /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the list. */
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
-      onChange: (state: GitHubState) => void;
+      /** `added`: the discussions a read found you mentioned in since the last one. */
+      onChange: (state: GitHubState, added: readonly Discussion[]) => void;
       log: GitHubLog;
     },
   ) {
@@ -134,16 +145,28 @@ export class GitHub {
     this.keptIssues = new KeptIssues(join(folder, "issues.json"), (err) =>
       deps.log.error("keeping your issues on GitHub for offline", err),
     );
+    this.waits = new Waits({
+      file: join(folder, "mentions.json"),
+      reads: this.reads,
+      // Settings names a repository by its owner, and a run is told by the repository's full name.
+      mayRead: ({ organization, repositoryId }) =>
+        this.mayRead({ organization: organization.split("/")[0] ?? "", repositoryId }),
+      changed: () => this.tell(),
+      log: deps.log,
+    });
     this.sync = new GitHubSync(
       deps.forkSync,
-      async () => ({ token: await deps.token(), tracked: deps.settings().tracked }),
+      async () => {
+        this.waits.asked();
+        return { token: await deps.token(), tracked: deps.settings().tracked };
+      },
       {
         read: (read) => {
           this.read = { ...read, at: new Date().toISOString() };
           this.keptIssues.read(read.account.login, this.read.at, read.issues);
           this.error = null;
           this.wantReads();
-          this.tell();
+          this.tell(this.waits.read(read, Object.values(deps.settings().tracked)));
           this.countViewed(read).catch((err: unknown) =>
             deps.log.error("forgetting the files you viewed in closed pull requests on GitHub", err),
           );
@@ -172,6 +195,7 @@ export class GitHub {
       this.ends.load().catch((err: unknown) => log.error("reading github/pull-ends.json", err)),
       this.keptIssues.load().catch((err: unknown) => log.error("reading github/issues.json", err)),
       this.firstReads.load().catch((err: unknown) => log.error("reading github/first-reads.json", err)),
+      this.waits.load().catch((err: unknown) => log.error("reading github/mentions.json", err)),
       repairCheckouts(this.clones).catch((err: unknown) => log.error("repairing worktrees of GitHub's", err)),
     ]);
   }
@@ -189,6 +213,7 @@ export class GitHub {
       this.read = null;
       this.error = null;
       this.keptIssues.forget();
+      this.waits.forget();
       this.firstReads.want([], []);
       this.firstReads.stop();
     }
@@ -197,7 +222,10 @@ export class GitHub {
 
   /** Settings changed what Claude may read. */
   readSettingsChanged(): void {
-    if (this.read) this.wantReads();
+    if (!this.read) return;
+    this.wantReads();
+    this.waits.want();
+    this.tell();
   }
 
   /** Queues the first reads of what waits on you; reads of what Claude may no longer read are forgotten. */
@@ -229,6 +257,11 @@ export class GitHub {
     const issue = await this.sync.unlessHeld(async () => readIssue(key, await this.deps.token(), this.deps.fetch));
     if (this.on) this.keptIssues.opened(issue);
     return issue;
+  }
+
+  /** Not now to a mention, or that taken back; rejects when that couldn't be kept for the next launch. */
+  async setAside(what: SetAside): Promise<void> {
+    await this.waits.setAside(what);
   }
 
   /** An issue as it was read last; null for one you haven't opened. */
@@ -306,11 +339,12 @@ export class GitHub {
     const open = this.read.pulls.filter((p) => p.repositoryId in tracked).map((p) => this.inInbox(p));
     for (const { repositoryId: id } of open) pulls[id] = (pulls[id] ?? 0) + 1;
     const issues = this.read.issues.filter((i) => i.repositoryId in tracked);
-    return { state: "on", read: { account, at, pulls, open, issues, missing, missingIssues }, error: this.error };
+    const read = { account, at, pulls, open, issues, missing, missingIssues, ...this.waits.in(tracked) };
+    return { state: "on", read, error: this.error };
   }
 
-  private tell(): void {
-    this.deps.onChange(this.state());
+  private tell(added: readonly Discussion[] = []): void {
+    this.deps.onChange(this.state(), added);
   }
 
   /** As the list has it. */

@@ -1518,6 +1518,7 @@ describe("with issues on GitHub", () => {
     read: {
       ...{ account: { id: 7, login: "sam-lind", name: "Sam Lind" }, at: new Date(NOW - 60_000).toISOString() },
       ...{ pulls: {}, open: [], missing: [], issues: gitHubIssues(NOW), missingIssues: [] },
+      ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
     },
     error: null,
   } as const;
@@ -1547,9 +1548,18 @@ describe("with issues on GitHub", () => {
     expect(rows()).toHaveLength(5);
   });
 
-  it("has no sprint and no threads for one who has only GitHub", () => {
+  it("puts an issue whose run failed first, with the pull request where it lives", () => {
+    const run = { ...failed({ items: [187], pull: 217 }), organization: "example-labs/atlas", repositoryId: "501" };
+    show(alone, never, never, [], never, [run]);
+    const [row] = rowsOf(/^Needs you, 1/) as [HTMLElement];
+    fireEvent.keyDown(within(row).getByRole("button", { name: "Paste coordinates into search" }), { key: "l" });
+    const link = within(row).getByRole("link", { name: /^Pull request #217/ });
+    expect(link.getAttribute("href")).toBe("https://github.com/example-labs/atlas/pull/217");
+  });
+
+  it("has no sprint for one who has only GitHub", () => {
     show(alone);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My work · 4", "All items"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My work · 4", "Threads", "All items"]);
     expect(rows()).toHaveLength(4);
     expect(screen.getByRole("button", { name: /^Stand-up/ })).toBeTruthy();
   });

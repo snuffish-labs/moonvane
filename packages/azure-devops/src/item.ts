@@ -3,6 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { PullCheckout, PullKey } from "@moonvane/pulls";
+import type { ItemComment, RichText, SetAside, WorkItemPerson } from "@moonvane/pulls/protocol";
 import { avatarOf } from "./avatar.js";
 import { DevOpsRefused, getJson, type Json, type PullRef, postJson, send } from "./get.js";
 import type { StateCategory } from "./protocol.js";
@@ -18,13 +19,6 @@ const PULLS = 10;
 
 export type WorkItemKey = { organization: string; id: number };
 
-/** Text as its author wrote it. The window builds it from allowed elements, never from its HTML. */
-/** `named`: the text names people whom Azure DevOps has by their id there, so this isn't what it holds. */
-export type RichText = { format: "html" | "markdown"; text: string; named?: true };
-
-/** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
-export type WorkItemPerson = { name: string; id?: string; avatar?: string; email?: string; you?: true };
-
 /** An item beside this one: its parent, a task of its own, or another task of its parent's. */
 export type NearItem = WorkItemKey & {
   type: string;
@@ -33,18 +27,6 @@ export type NearItem = WorkItemKey & {
   /** Null when the project no longer has the state, or its states couldn't be read. */
   category: StateCategory | "finished" | null;
   assigned: WorkItemPerson | null;
-};
-
-export type ItemComment = {
-  id: number;
-  author: WorkItemPerson;
-  text: RichText;
-  /** ISO time. */
-  created: string;
-  edited: boolean;
-  /** It names someone, maybe you. */
-  mentions?: true;
-  mentionsYou?: true;
 };
 
 export type ItemPull =
@@ -121,6 +103,15 @@ export function workItemKeyOf(value: unknown): WorkItemKey {
     return { organization: value.organization, id: Number(value.id) };
   }
   throw new Error("A work item is named by its organization and number");
+}
+
+/** What the window asks to set aside, checked where it enters main. */
+export function setAsideOf(value: unknown): SetAside {
+  const { organization, id } = workItemKeyOf(value);
+  const { comment, aside } = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(comment) || typeof aside !== "boolean")
+    throw new Error("Setting a mention aside needs its comment's number and whether to");
+  return { organization, id, comment: Number(comment), aside };
 }
 
 /** The work item a session is started from, from the window or a saved list. */

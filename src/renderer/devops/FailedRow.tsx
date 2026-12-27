@@ -1,7 +1,7 @@
 // A row of My work that needs you: its build failed (plan DO17, board my-build-failed). It opens in place to why, and a
 // session that fixes it.
 
-import type { ExplainedBuild } from "@moonvane/azure-devops/protocol";
+import { type ExplainedBuild, numberOfKey } from "@moonvane/azure-devops/protocol";
 import { CircleX } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -9,9 +9,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { PullLink } from "../linked.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
-import { BuildLog, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
+import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
 import { TypeIcon } from "../parts/TypeIcon.js";
 import type { Failed } from "./groups.js";
+import { onGitHub } from "./host.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
 import { ageSince } from "./when.js";
@@ -31,8 +32,7 @@ export function BuildSays(props: { build: ExplainedBuild; keys: { fix: boolean; 
           </Button>
         )}
         <a className="kd-button" data-variant="secondary" href={logUrl(build)} target="_blank" rel="noreferrer">
-          {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
-          {keys.log && <Kbd keys={chips("devops.log")} />}
+          {buildWay(build)} ↗{keys.log && <Kbd keys={chips("devops.log")} />}
         </a>
       </div>
     </>
@@ -44,13 +44,16 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
   const { build, now, keys, onFix } = props;
   const { organization, project, repositoryId, repository, branch, pull, pipeline, finished } = build;
   const at = [organization, project, "_git", repositoryId, "pullrequest", String(pull)].map(encodeURIComponent);
+  const hub = onGitHub(build);
+  // A pull request on GitHub is known by its repository's owner.
+  const asked = { organization: hub ? (organization.split("/")[0] ?? "") : organization, repositoryId, id: pull ?? 0 };
   return (
     <div className="kd-work-failed">
       <div>
         <BuildSays build={build} keys={{ fix: keys, log: keys }} onFix={onFix} />
       </div>
       <div>
-        <h3 className="kd-item-caps">Build</h3>
+        <h3 className="kd-item-caps">{build.elsewhere ? "Check" : "Build"}</h3>
         <p className="kd-work-branch">
           <CircleX size={14} aria-hidden="true" /> {branch}
           <span className="kd-list-number">{ageSince(finished, now)}</span>
@@ -59,8 +62,11 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
           {pipeline} in {repository}
         </p>
         {pull !== null && (
-          <PullLink pull={{ organization, repositoryId, id: pull }} url={`https://dev.azure.com/${at.join("/")}`}>
-            Pull request !{pull}
+          <PullLink
+            pull={asked}
+            url={hub ? `https://github.com/${organization}/pull/${pull}` : `https://dev.azure.com/${at.join("/")}`}
+          >
+            Pull request {numberOfKey(asked)}
           </PullLink>
         )}
       </div>

@@ -20,6 +20,9 @@ lists and are worked with in the same way. The two sources never import each oth
   and what it has none of, such as sprints.
 - **The status on GitHub gives the group.** Statuses are a public preview, and not every repository has them. Without
   one, an issue goes by the open pull requests that close it.
+- **A mention and a failed run have the shapes of Azure DevOps' too.** What tells a new mention from an old one, and what
+  asks Claude why a build failed, moved to `packages/pulls`, since both sources need the same answer. A mention in a pull
+  request stands only in Needs you: *Threads* is a tab of Work, which holds no pull requests.
 
 A shape that both sources map to was turned down: every view, test and file on disk would change for a second name of
 the same fields. A view of its own for issues was turned down by 2057.
@@ -28,5 +31,6 @@ the same fields. A view of its own for issues was turned down by 2057.
 
 - The type of a key doesn't say where it lives; code that sends something must ask `isIssue` first. Nothing is sent to
   GitHub until GH11, and the buttons for it aren't shown.
+- A team's mention doesn't count: it names everyone in the team, so it would wait for you after a teammate answered.
 - A field GitHub has none of is null: acceptance criteria, hours left, severity.
 - When GitHub changes the preview, only `packages/github/src/issues.ts` and `issue.ts` change.

@@ -1,7 +1,13 @@
 // A session about to start from a work item (plan DO10) or a failed build (DO17): what home fills in. An item and its
 // parent are read now.
 
-import type { ExplainedBuild, FailedStep, WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import {
+  type ExplainedBuild,
+  type FailedStep,
+  numberOfKey,
+  type WorkItemDetails,
+  type WorkItemKey,
+} from "@moonvane/azure-devops/protocol";
 import type { SessionItem } from "../../../main/sessions/sessions.js";
 import { type CopiedFrom, itemNamed } from "../../../shared/copied.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -79,9 +85,10 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
 
 /** What Claude gets to read of a failed build: the cause it found, the log around the failure, and the branch it ran on. */
 export function fixParts(
-  { pipeline, branch, commit, pull, cause }: ExplainedBuild,
+  { repositoryId, pipeline, branch, commit, pull, cause }: ExplainedBuild,
   { name, log }: FailedStep,
 ): ContextPart[] {
+  const asked = pull === null ? null : numberOfKey({ repositoryId, id: pull });
   const found = cause?.state === "read" ? cause.cause : null;
   return [
     ...(found
@@ -97,16 +104,16 @@ export function fixParts(
       kind: "branch",
       name: "Branch",
       detail: branch,
-      text: `The build ran on the branch ${branch}${pull === null ? ` at ${commit}` : ""}.`,
+      text: `The build ran on the branch ${branch}${asked === null ? ` at ${commit}` : ""}.`,
     },
-    ...(pull === null
+    ...(asked === null
       ? []
       : [
           {
             kind: "pull" as const,
             name: "Pull request",
-            detail: `!${pull}`,
-            text: `The branch's pull request is !${pull}. A build for a pull request runs on its merge with the target branch.`,
+            detail: asked,
+            text: `The branch's pull request is ${asked}. A build for a pull request runs on its merge with the target branch.`,
           },
         ]),
   ];
@@ -123,7 +130,7 @@ export async function draftOfFix(
   const { folder, adoTools } = await items.start({ organization, project, repositoryId, repository });
   return {
     item: item && { ...item, fixesBuild: true },
-    host: "Azure DevOps",
+    host: hostOf(build),
     verb: "Fix",
     name: "the failed build",
     code: repository,

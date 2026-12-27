@@ -36,6 +36,7 @@ import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } 
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
+import { isIssue } from "@moonvane/github/protocol";
 import type { PullSession } from "@moonvane/pulls/code-reads";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import {
@@ -67,6 +68,7 @@ import {
 import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
 import { EXAMPLE_SCHEME } from "../shared/example.js";
+import { waitsOnGitHub } from "../shared/github-waits.js";
 import { costs } from "../shared/limits.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
@@ -1769,9 +1771,12 @@ const gitHub = new GitHub({
   readSettings: () => settingsStore.current,
   reviewFolders,
   fetch,
-  onChange: (state) => {
+  onChange: (state, added) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     tellReviews();
+    const { discussions, builds } = waitsOnGitHub(state);
+    entries.onDiscussions(discussions, added, "gitHub");
+    entries.onBuilds(builds, "gitHub");
     win?.webContents.send("github:changed", state);
   },
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
@@ -2156,8 +2161,14 @@ app.whenReady().then(async () => {
     });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
     handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
-    handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
-    handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
+    handle(DISCUSSIONS_READ, () => {
+      gitHub.readNow();
+      return devOps.readDiscussionsNow();
+    });
+    handle(DISCUSSIONS_SET_ASIDE, (asked) => {
+      const what = setAsideOf(asked);
+      return isIssue(what) ? gitHub.setAside(what) : devOps.setAside(what);
+    });
     handle(OUTBOX_GET, () => devOps.waiting());
     handle(OUTBOX_DROP, (key) => devOps.dropWaiting(String(key)));
     handle(OUTBOX_SEND, (key) => devOps.sendHeld(String(key)));

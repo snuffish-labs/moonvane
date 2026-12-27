@@ -610,7 +610,7 @@ function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Pro
 
 const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
 /** GitHub has no sprints. */
-const TABS_ALONE: readonly DevOpsTab[] = ["work", "all"];
+const TABS_ALONE: readonly DevOpsTab[] = ["work", "threads", "all"];
 const azureOf = (work: BothWork): Work => work.azure ?? work;
 /** Whether a tab shows more than the team you follow. */
 const isEverything = ({ gitHub }: BothWork, tab: DevOpsTab) => gitHub === "too" && tab !== "sprint";

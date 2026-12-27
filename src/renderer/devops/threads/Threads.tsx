@@ -25,6 +25,7 @@ import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { useWrittenBack, WrittenOn } from "../../written.js";
+import { onGitHub } from "../host.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { linksTo, ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
@@ -208,6 +209,8 @@ function Picked(props: {
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
   const { item, again } = read;
   const waits = waitsForYou(thread);
+  // Nothing is sent to GitHub yet.
+  const hub = onGitHub(thread);
   const drafted = isDrafted(props.drafting.draft);
   const { comments } = thread;
   const folded = foldedCount(comments, waits ? thread.comment.id : null);
@@ -257,7 +260,15 @@ function Picked(props: {
         data-view-focus={gone || undefined}
         onScroll={onScroll}
       >
-        {first && <Earlier comments={[first, ...rest]} {...{ open, onOpen, now, item, items }} root={props.root} />}
+        {first && (
+          // Claude sums up an item of Azure DevOps only.
+          <Earlier
+            comments={[first, ...rest]}
+            {...{ open, onOpen, now, items }}
+            item={hub ? null : item}
+            root={props.root}
+          />
+        )}
         {!open && first && (
           <Folded
             open={false}
@@ -277,22 +288,24 @@ function Picked(props: {
           ),
         )}
         {/* Always the last row, so what you write stays as the discussion moves to another group. */}
-        <li key="reply">
-          <Reply
-            {...props.drafting}
-            item={item}
-            id={thread.id}
-            root={props.root}
-            items={items}
-            draftKey
-            {...(waits && drafted && { notNow: onSetAside })}
-            comments={thread.comments}
-            {...(thread.comments.at(-1)?.author.you && { placeholder: "Write more" })}
-            postShown
-            onChanged={again}
-            onLeave={onRest}
-          />
-        </li>
+        {!hub && (
+          <li key="reply">
+            <Reply
+              {...props.drafting}
+              item={item}
+              id={thread.id}
+              root={props.root}
+              items={items}
+              draftKey
+              {...(waits && drafted && { notNow: onSetAside })}
+              comments={thread.comments}
+              {...(thread.comments.at(-1)?.author.you && { placeholder: "Write more" })}
+              postShown
+              onChanged={again}
+              onLeave={onRest}
+            />
+          </li>
+        )}
       </ul>
     </section>
   );

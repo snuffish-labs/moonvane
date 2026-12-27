@@ -1,5 +1,6 @@
+import { aroundFailure } from "@moonvane/pulls";
 import { describe, expect, it } from "vitest";
-import { aroundFailure, readBuilds } from "../src/builds.js";
+import { readBuilds } from "../src/builds.js";
 
 const NOW = new Date("2026-12-21T12:00:00Z");
 const BRANCH = "refs/heads/feature/9052-mask-logs";

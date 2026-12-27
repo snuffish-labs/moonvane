@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import { ViewedFiles } from "@moonvane/pulls";
-import { newsOf } from "@moonvane/pulls/protocol";
+import { type Discussion, newsOf } from "@moonvane/pulls/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitHub } from "../src/github.js";
 import type { GitHubState } from "../src/protocol.js";
@@ -50,6 +50,8 @@ const read = (...repositories: string[]) => ({
   issues: repositories.map((repositoryId) => ({ repositoryId })),
   missing: [],
   missingIssues: [],
+  discussions: { discussions: [], missing: [] },
+  builds: { builds: [], missing: [], unread: [] },
 });
 
 function made(
@@ -60,6 +62,7 @@ function made(
   const children: FakeChild[] = [];
   const told: GitHubState[] = [];
   const logged: string[] = [];
+  const added: (readonly Discussion[])[] = [];
   const hosts: FakeHost[] = [];
   const reading: { readCode: boolean; neverRead: Record<string, string> } = { readCode: false, neverRead: {} };
   const asked = vi.fn(token);
@@ -83,7 +86,10 @@ function made(
     readSettings: () => reading,
     reviewFolders: () => [],
     fetch: fetched as unknown as typeof fetch,
-    onChange: (state) => told.push(state),
+    onChange: (state, news) => {
+      told.push(state);
+      added.push(news);
+    },
     log: {
       info: () => undefined,
       warn: () => undefined,
@@ -98,7 +104,7 @@ function made(
     child().emit("message", data);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { gitHub, settings, children, child, say, told, logged, asked, fetched, hosts, reading };
+  return { gitHub, settings, children, child, say, told, added, logged, asked, fetched, hosts, reading };
 }
 
 const web = { "501": "harbor/web" };
@@ -280,6 +286,116 @@ it("tries to start the process again when you do, after it couldn't", () => {
   expect(forkSync).toHaveBeenCalledTimes(2);
 });
 
+describe("what waits for you", () => {
+  const MIN = 60_000;
+  const discussion = (id: number, at: number, more: object = {}) => ({
+    ...{ organization: "harbor/web", project: "web", repositoryId: "501", id, type: "Issue", title: `Issue ${id}` },
+    comments: [{ id: 1, author: { name: "Mira" }, created: new Date(at).toISOString(), mentionsYou: true }],
+    ...{ waits: "you", with: { name: "Mira" }, url: "https://x" },
+    comment: { id: 1, author: { name: "Mira" }, text: "@sam-l?", created: new Date(at).toISOString() },
+    ...more,
+  });
+  const failed = (id: number, more: object = {}) => ({
+    ...{ organization: "harbor/web", project: "web", repositoryId: "501", repository: "web", id, pipeline: "Checks" },
+    ...{ branch: "fix", pull: null, items: [], commit: "a".repeat(40), finished: `2026-12-2${id}T09:00:00Z` },
+    ...{ url: `https://x/${id}`, step: { name: "test", log: "##[error]1", cut: false, page: "" } },
+    ...more,
+  });
+  const having = (discussions: object[], builds: object[] = [], unread: string[] = []) => ({
+    ...read("501"),
+    discussions: { discussions, missing: [] },
+    builds: { builds, missing: unread.length > 0 ? ["Runs in harbor/web couldn't be read"] : [], unread },
+  });
+  const here = (gitHub: GitHub) => {
+    const state = gitHub.state();
+    if (state.state !== "on" || !state.read) throw new Error("Nothing was read");
+    return state.read;
+  };
+  const folder = () => mkdtempSync(join(tmpdir(), "moonvane-waits-"));
+
+  it("tells of a mention once, and not of one from before MoonVane used the sign-in", async () => {
+    const { gitHub, say, added } = made({ gitHub: true, tracked: web }, undefined, folder());
+    const start = Date.now();
+    gitHub.follow();
+    await say({ type: "ready" });
+    await vi.advanceTimersByTimeAsync(MIN);
+    // Written while the first read was on its way.
+    const both = [discussion(1, start - MIN), discussion(2, start + MIN / 2)];
+    await say(having(both));
+    expect(here(gitHub).discussions.map((d) => [d.id, d.mention])).toEqual([
+      [1, "old"],
+      [2, "new"],
+    ]);
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY);
+    await say(having(both));
+    expect(added.filter((a) => a.length > 0).map((a) => a.map((d) => d.id))).toEqual([[2]]);
+  });
+
+  it("sets a mention aside until it is put back", async () => {
+    const { gitHub, say } = made({ gitHub: true, tracked: web }, undefined, folder());
+    const start = Date.now();
+    await gitHub.load();
+    gitHub.follow();
+    await say({ type: "ready" });
+    await say(having([discussion(1, start + 1)]));
+    vi.useRealTimers();
+    const what = { organization: "harbor/web", id: 1, comment: 1 };
+    await gitHub.setAside({ ...what, aside: true });
+    expect(here(gitHub).discussions[0]?.mention).toBe("aside");
+    await gitHub.setAside({ ...what, aside: false });
+    expect(here(gitHub).discussions[0]?.mention).toBe("new");
+    await expect(gitHub.setAside({ ...what, comment: 9, aside: true })).rejects.toThrow("#1 has changed since");
+  });
+
+  it("keeps what it had when a read couldn't get it, and says why", async () => {
+    const { gitHub, say } = made({ gitHub: true, tracked: web }, undefined, folder());
+    gitHub.follow();
+    await say({ type: "ready" });
+    await say(having([discussion(1, 0)], [failed(1)]));
+    const refused = { error: "GitHub answered 502" };
+    await say({ ...read("501"), discussions: refused, builds: refused });
+    expect(here(gitHub)).toMatchObject({
+      ...{ discussions: [{ id: 1 }], missingDiscussions: ["GitHub answered 502"] },
+      ...{ builds: [{ id: 1 }], missingBuilds: ["GitHub answered 502"] },
+    });
+    await say(having([], [], ["501"]));
+    expect(here(gitHub)).toMatchObject({ discussions: [], builds: [{ id: 1 }] });
+    await say(having([]));
+    expect(here(gitHub).builds).toEqual([]);
+  });
+
+  it("has Claude say why a run failed, where Settings lets it read the code", async () => {
+    const { gitHub, say, reading, hosts } = made({ gitHub: true, tracked: web }, undefined, folder());
+    gitHub.follow();
+    await say({ type: "ready" });
+    await say(having([], [failed(1)]));
+    expect(here(gitHub).builds[0]?.cause).toBeNull();
+    Object.assign(reading, { readCode: true, neverRead: { "harbor/501": "web" } });
+    gitHub.readSettingsChanged();
+    expect(here(gitHub).builds[0]?.cause).toBeNull();
+    Object.assign(reading, { neverRead: {} });
+    vi.useRealTimers();
+    gitHub.readSettingsChanged();
+    expect(here(gitHub).builds[0]?.cause).toEqual({ state: "reading" });
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    // Not in a clone: the log is all it gets.
+    expect(hosts[0]?.cwd).toContain("moonvane-run-");
+  });
+
+  it("forgets it all when you turn GitHub off", async () => {
+    const { gitHub, say, settings } = made({ gitHub: true, tracked: web }, undefined, folder());
+    gitHub.follow();
+    await say({ type: "ready" });
+    await say(having([discussion(1, 0)], [failed(1)]));
+    settings.gitHub = false;
+    gitHub.follow();
+    settings.gitHub = true;
+    gitHub.follow();
+    await say(read("501"));
+    expect(here(gitHub)).toMatchObject({ discussions: [], builds: [] });
+  });
+});
+
 it("stops for good at quit", async () => {
   const { gitHub, children, child } = made({ gitHub: true, tracked: web });
   gitHub.follow();
@@ -357,6 +473,8 @@ describe("a pull request in the list", () => {
         issues: [],
         missing,
         missingIssues: [],
+        discussions: { discussions: [], missing: [] },
+        builds: { builds: [], missing: [], unread: [] },
       });
     sync();
     const listed = () => {

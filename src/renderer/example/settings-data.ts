@@ -71,6 +71,7 @@ export const gitHubState = (): GitHubState => ({
     issues: gitHubIssues(Date.now()),
     missing: [],
     missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
   },
   error: null,
 });

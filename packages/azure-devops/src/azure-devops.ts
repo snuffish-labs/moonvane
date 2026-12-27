@@ -12,7 +12,10 @@ import { isGenerated } from "@moonvane/core/generated";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import {
   type BranchNews,
+  BuildCauses,
   bringInFix,
+  causeOf,
+  causeRequest,
   checkoutFix,
   checkoutPull,
   type DefinitionAsk,
@@ -30,6 +33,7 @@ import {
   KeptEnds,
   KeptInbox,
   keepVote,
+  MentionNotes,
   type PullCheckout,
   type PullEnd,
   type PullKey,
@@ -65,7 +69,6 @@ import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
-import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 import {
   addedComments,
   allSeen,
@@ -104,7 +107,6 @@ import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { placeReview } from "./landing.js";
 import { type LinkAsk, type Linkable, linkables } from "./links.js";
-import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import type { NamedRepo } from "./never-read.js";

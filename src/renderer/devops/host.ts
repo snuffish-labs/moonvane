@@ -1,8 +1,17 @@
 // Where a work item lives (decisions 2057 and 2110): it changes the words GitHub has of its own and what GitHub has none
 // of, such as sprints, and nothing else in Work.
 
-import type { SyncFailure, Work, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  Discussions,
+  Kept,
+  SyncFailure,
+  Work,
+  WorkItemKey,
+  WorkItemRow,
+} from "@moonvane/azure-devops/protocol";
 import { type GitHubState, isIssue } from "@moonvane/github/protocol";
+import { waitsOnGitHub } from "../../shared/github-waits.js";
 
 type Key = Pick<WorkItemKey, "organization">;
 
@@ -94,3 +103,32 @@ export function bothWork(azure: Work, gitHub: GitHubState): BothWork {
     ...(azure.state === "syncing" && { reading: "Azure DevOps" }),
   };
 }
+
+/**
+ * What both places say waits for you, the newest first. While one of them has nothing to show, it is the other's, with
+ * why.
+ */
+function both<T>(azure: Kept<T>, gitHub: Kept<T>, when: (item: T) => string): Kept<T> {
+  if (gitHub.state === "signed-out") return azure;
+  if (azure.state === "signed-out") return gitHub;
+  if (azure.state === "synced" && gitHub.state === "synced") {
+    const items = [...azure.items, ...gitHub.items];
+    items.sort((a, b) => when(b).localeCompare(when(a)));
+    return { ...azure, items, failures: [...azure.failures, ...gitHub.failures] };
+  }
+  const [read, other, name] = azure.state === "synced" ? [azure, gitHub, "GitHub"] : [gitHub, azure, "Azure DevOps"];
+  if (read.state !== "synced") return azure;
+  if (other.state !== "failed") return read;
+  return { ...read, failures: [...read.failures, { organization: name, error: other.error, partial: false }] };
+}
+
+/** The discussions on your items in both places. One on a pull request is no item's, and shows in Needs you alone. */
+export function bothDiscussions(azure: Discussions, gitHub: GitHubState): Discussions {
+  const { discussions } = waitsOnGitHub(gitHub);
+  const onIssues =
+    discussions.state === "synced" ? { ...discussions, items: discussions.items.filter((d) => !d.pull) } : discussions;
+  return both(azure, onIssues, (d) => d.comment.created);
+}
+
+export const bothBuilds = (azure: Builds, gitHub: GitHubState): Builds =>
+  both(azure, waitsOnGitHub(gitHub).builds, (b) => b.finished);

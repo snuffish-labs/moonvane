@@ -1,7 +1,14 @@
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  Discussion,
+  Discussions,
+  ExplainedBuild,
+  Work,
+  WorkItemRow,
+} from "@moonvane/azure-devops/protocol";
 import type { GitHubState, IssueRow } from "@moonvane/github/protocol";
-import { expect, it } from "vitest";
-import { bothWork, placesOf } from "../../../src/renderer/devops/host.js";
+import { describe, expect, it } from "vitest";
+import { bothBuilds, bothDiscussions, bothWork, placesOf } from "../../../src/renderer/devops/host.js";
 
 const NONE = { error: null, signInRefused: false, offline: false, next: null } as const;
 const item = (id: number, changed: string): WorkItemRow => ({
@@ -16,6 +23,7 @@ const azure = (...items: WorkItemRow[]): Work => ({ state: "synced", at: "10:00"
 const read = (issues: IssueRow[], missingIssues: string[] = []) => ({
   ...{ account: { id: 7, login: "me", name: "Sam" }, at: "09:00", pulls: {}, open: [], missing: [] },
   ...{ issues, missingIssues },
+  ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
 });
 const on = (issues: IssueRow[] | null, extra: object = {}): GitHubState => ({
   ...{ state: "on", read: issues && read(issues), error: null },
@@ -70,4 +78,40 @@ it("counts the items in each place, the fullest first, and two of one name apart
     ["example-labs/atlas", "atlas", 1],
     ["shop/atlas", "atlas", 1],
   ]);
+});
+
+describe("what waits for you in both places", () => {
+  const said = (id: number, created: string, extra: Partial<Discussion> = {}) =>
+    ({ organization: "example-labs/atlas", id, comment: { id, created }, ...extra }) as Discussion;
+  const failed = (id: number, finished: string) => ({ id, finished }) as ExplainedBuild;
+  const synced = { state: "synced" as const, at: "10:00", failures: [], ...NONE };
+  const having = (discussions: Discussion[], builds: ExplainedBuild[], missingBuilds: string[] = []): GitHubState => ({
+    ...{ state: "on", error: null },
+    read: { ...read([]), discussions, builds, missingBuilds },
+  });
+  const ids = (some: Discussions | Builds) => some.state === "synced" && some.items.map((i) => i.id);
+
+  it("is one list, the newest first, without the discussions on pull requests", () => {
+    const gitHub = having([said(4, "2026-12-04", { pull: true }), said(2, "2026-12-02")], [failed(6, "2026-12-06")]);
+    const azure: Discussions = { ...synced, items: [said(3, "2026-12-03"), said(1, "2026-12-01")] };
+    expect(ids(bothDiscussions(azure, gitHub))).toEqual([3, 2, 1]);
+    expect(ids(bothDiscussions({ state: "signed-out" }, gitHub))).toEqual([2]);
+    expect(ids(bothBuilds({ ...synced, items: [failed(5, "2026-12-05")] }, gitHub))).toEqual([6, 5]);
+    expect(bothBuilds({ state: "syncing" }, { state: "off" })).toEqual({ state: "syncing" });
+  });
+
+  it("says what is missing from the place that couldn't be read", () => {
+    const failure: Builds = { state: "failed", ...NONE, error: "Azure DevOps answered 500" };
+    expect(bothBuilds(failure, having([], [], ["Runs in a/b couldn't be read"]))).toMatchObject({
+      state: "synced",
+      failures: [
+        { organization: "GitHub", error: "Runs in a/b couldn't be read" },
+        { organization: "Azure DevOps", error: "Azure DevOps answered 500" },
+      ],
+    });
+    expect(bothBuilds(failure, { state: "on", read: null, error: null })).toBe(failure);
+    expect(bothBuilds({ state: "signed-out" }, { state: "on", read: null, error: "No gh" })).toMatchObject({
+      ...{ state: "failed", error: "No gh" },
+    });
+  });
 });

@@ -2266,7 +2266,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH9.** Start a session from a GitHub issue
   ([#2050](https://github.com/snuffish-labs/moonvane/issues/2050)).
 
-- [ ] **GH10.** Mentions and failed checks from GitHub in Needs you
+- ✓ **GH10.** Mentions and failed checks from GitHub in Needs you
   ([#2051](https://github.com/snuffish-labs/moonvane/issues/2051)).
 
 - [ ] **GH11.** Comment on, move and edit a GitHub issue

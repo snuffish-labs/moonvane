@@ -1,11 +1,10 @@
-// Which mentions in work item discussions came after MoonVane first read them (plan DO8), kept in devops-mentions.json
-// in the profile: Needs you lists those until you answer or set them aside. No Electron import, so tests use real
+// Which mentions in discussions came after MoonVane first read them (plan DO8), kept in a file of the
+// host's in the profile: Needs you lists those until you answer or set them aside. No Electron import, so tests use real
 // files.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { workItemKeyOf } from "./item.js";
-import type { Discussion, ReadDiscussion, SetAside } from "./protocol.js";
+import type { Discussion, ReadDiscussion } from "./protocol.js";
 
 /**
  * `since` has when each organization was first asked for: a mention written before that is an old one. `told` holds the
@@ -29,15 +28,6 @@ function keptOf(data: unknown): Kept {
   const aside = data.aside ?? [];
   if (!areTexts(data.told) || !areTexts(aside)) throw new Error("its mentions aren't lists");
   return { account: data.account, since, told: new Set(data.told), aside: new Set(aside) };
-}
-
-/** What the window asks to set aside, checked where it enters main. */
-export function setAsideOf(value: unknown): SetAside {
-  const { organization, id } = workItemKeyOf(value);
-  const { comment, aside } = value as Record<string, unknown>;
-  if (!Number.isSafeInteger(comment) || typeof aside !== "boolean")
-    throw new Error("Setting a mention aside needs its comment's number and whether to");
-  return { organization, id, comment: Number(comment), aside };
 }
 
 const mentionsIn = (d: ReadDiscussion) =>

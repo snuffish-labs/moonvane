@@ -176,11 +176,11 @@ export const NEEDS_YOU: FeatureGroup = {
     },
     {
       id: "mentions",
-      name: "Mentions of you on work items",
+      name: "Mentions of you on work items and issues",
       does: "Someone who names you in a discussion shows up here until you answer or say Not now.",
       wayIn: "After the cards in Needs you.",
       keys: "↵ opens · {queue.notNow} not now",
-      needs: "An Azure DevOps sign-in.",
+      needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
       shortcuts: ["Needs you: Not now, to a mention"],
       place: "needs-you",
       demonstration: {
@@ -210,7 +210,7 @@ export const NEEDS_YOU: FeatureGroup = {
       does: "Says why a build failed as Claude read it from the log, with the lines around the error.",
       wayIn: "After the mentions in Needs you.",
       keys: "{queue.log} opens the log · ⌘↵ fixes it",
-      needs: "An Azure DevOps sign-in.",
+      needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
       shortcuts: ["Needs you: Open the log of the open failed build"],
       place: "needs-you",
       demonstration: {

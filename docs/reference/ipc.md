@@ -141,15 +141,15 @@ sending to the page, which listens with `on`.
 | `work:kept` | ask | `work.onKept(fn, onError)` | The old items you said are still yours, with when each had last changed, once. |
 | `work:kept-changed` | push | `work.onKept(fn, onError)` | Them again after a change. |
 | `work:keep` | ask | `work.keep(item)` | Keeps an old item until it changes. Kept in the settings; nothing goes to Azure DevOps. |
-| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
+| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items in Azure DevOps that concern you, once. Those on GitHub come with `github:get`. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
-| `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
-| `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps. |
+| `discussions:read` | ask | `discussions.readNow()` | Reads them now, GitHub's too, unless a read is on its way. |
+| `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps or GitHub. |
 | `outbox:get` | ask | `outbox.onChange(fn, onError)` | The changes to work items you approved while offline, once, in the order they go out. |
 | `outbox:changed` | push | `outbox.onChange(fn, onError)` | Them again each time one waits, goes out, is held or is dropped. |
 | `outbox:drop` | ask | `outbox.drop(key)` | Drops one that waits, by its key. |
 | `outbox:send` | ask | `outbox.send(key)` | Sends one that was held since someone changed its item, if nobody has again. A write to Azure DevOps: only after you were told what changed. |
-| `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches, with why each failed, once. |
+| `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches in Azure DevOps, with why each failed, once. Those on GitHub come with `github:get`. |
 | `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |

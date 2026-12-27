@@ -63,13 +63,18 @@ to every card.
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, Work, Cloud |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
-| O | Open a failed build's log in Azure DevOps |
+| O | Open a failed build's log in Azure DevOps or on GitHub |
 
 ## Mentions on work items
 
 When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
 the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
 before you signed in to Azure DevOps are only in the **Threads** tab of [Work](see-your-work-in-azure-devops.md).
+
+A mention of you in an issue or a pull request on GitHub stands here in the same way, once you
+[track its repository](change-settings.md#track-github-repositories). ↵ opens the issue, or the pull request, in MoonVane;
+a pull request that isn't in your list opens on GitHub. The mention leaves once you have written there, in the same thread
+if it was in a review. A mention of a team you are in doesn't count.
 
 ## Questions Claude asked in the chat
 
@@ -97,6 +102,9 @@ the step that failed and says what went wrong, with the lines around the error u
 ⌘↵ (**Fix in a session**) to start a session on it, which gets the cause, the log and the branch. The build leaves the list
 once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
 from a repository you keep from it in Settings › Accounts.
+
+A GitHub Actions run that you started and that failed stands here too, from the last 14 days, with the step that failed.
+A check that another service ran on your open pull request says only that it failed, and O opens it there.
 
 ## Questions from cloud sessions
 

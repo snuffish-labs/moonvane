@@ -130,6 +130,7 @@ it("says why the list can't tell whether it still has a pull request, by the pla
     issues: [],
     missing: [],
     missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
   };
   const alone = bothInboxes({ state: "signed-out" } as BothInbox, { state: "on", read, error: null });
   expect(unread(alone, onAzure)).toContain("Sign in to Azure DevOps");

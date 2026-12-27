@@ -10,6 +10,7 @@ import {
   type Entry,
   type MentionEntry,
   type PastAsk,
+  placeOf,
   pushSentence,
   quickSurfaceReply,
   type SurfaceAsk,
@@ -208,7 +209,7 @@ function wayOf(item: Counted, chips: Chips): { label: string; keys: string } {
   if ("plan" in item) return { label: item.plan.state === "handoff" ? "Open handoff" : "Open session", keys: "↵" };
   if ("build" in item) return { label: buildWay(item.build), keys: chips("queue.log") };
   if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
-  if ("mention" in item) return { label: "Open the item", keys: "↵" };
+  if ("mention" in item) return { label: item.mention.pull ? "Open the pull request" : "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
   return { label: "comments" in item ? "Open the pull request" : "Show session", keys: "↵" };
 }
@@ -350,6 +351,10 @@ interface NeedsYouProps {
   devOpsOffline?: boolean;
   /** Opens claude.ai for a cloud session, where its question is answered. */
   onOpenCloud: (id: string) => void;
+  /** The repository of the pull request that a push or comments are on; null for anything else. */
+  repositoryOf: (item: Counted) => string | null;
+  /** Opens the pull request on GitHub that a mention is on. */
+  onOpenMentioned: (mention: Discussion) => void;
   /** Not now: the mention leaves Needs you, and stays in Work's Threads. */
   onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
@@ -417,24 +422,28 @@ export function NeedsYou(props: NeedsYouProps) {
     now,
     covered = false,
     onOpenComment,
+    onOpenMentioned,
     earlier,
     onReopen,
   } = props;
   const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
+  const place = (item: Counted) => placeOf(item) ?? props.repositoryOf(item);
   const about = (item: Counted) => aboutOf(item, sessionName);
+  const placed = (item: Counted) => [place(item), about(item)].filter((s) => s !== null).join(" ");
   const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
   const goTo = useCallback(
     (item: Entry) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("comments" in item) onOpenComment(item.comments[0]);
+      else if ("mention" in item && item.mention.pull) onOpenMentioned(item.mention);
       else if ("cloud" in item) onOpenCloud(item.cloud.id);
       else if ("plan" in item && item.plan.state === "handoff") {
         go(answeredAt(item));
         onHandOff(item.plan.sessionId);
       } else go(answeredAt(item));
     },
-    [onOpenComment, onOpenCloud, onHandOff, go],
+    [onOpenComment, onOpenMentioned, onOpenCloud, onHandOff, go],
   );
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);
@@ -524,6 +533,7 @@ export function NeedsYou(props: NeedsYouProps) {
     return (
       <p className="kd-needs-card-head">
         <StatusRing state="waiting" size={12} />
+        {place(item) !== null && <span className="kd-needs-kind">{place(item)} ·</span>}
         <span className="kd-needs-kind">
           {wordsOf(item).kind} · {about(item)}
         </span>
@@ -586,8 +596,13 @@ export function NeedsYou(props: NeedsYouProps) {
             {wordsOf(item).kind}
           </span>
           <AskText asked={wordsOf(item).row} command={"sessionId" in item ? commandOf(item.card) : null} />
-          <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
-            <span>{about(item)}</span> · {waited(item)}
+          <span className="kd-needs-row-session kd-needs-row-about" title={placed(item)}>
+            <span>
+              {place(item) !== null && <b>{place(item)}</b>}
+              {place(item) !== null && " "}
+              {about(item)}
+            </span>
+            {` · ${waited(item)}`}
           </span>
         </button>
       </ContextMenu>

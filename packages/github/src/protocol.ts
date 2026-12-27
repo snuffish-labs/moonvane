@@ -1,6 +1,6 @@
 // What the window may import of GitHub (plan GH2): the account, the repositories you can track, and how reading goes.
 
-import type { InboxPull } from "@moonvane/pulls/protocol";
+import type { Discussion, ExplainedBuild, InboxPull } from "@moonvane/pulls/protocol";
 
 /** Who the GitHub CLI is signed in as. `id` stays the same when they rename themselves. */
 export type GitHubAccount = { id: number; login: string; name: string };
@@ -152,6 +152,12 @@ export type GitHubState =
         missing: string[];
         /** The same for the issues. */
         missingIssues: string[];
+        /** The issues and pull requests that mention you, and the discussions on your issues (plan GH10). */
+        discussions: Discussion[];
+        missingDiscussions: string[];
+        /** The failed runs and checks on your branches, the last to fail first. */
+        builds: ExplainedBuild[];
+        missingBuilds: string[];
       } | null;
       /** Before the first, your issues as the last launch left them. */
       kept?: { at: string; issues: IssueRow[] };

@@ -211,6 +211,21 @@ it("shows the row you move to beside the list, with the comment that waits for y
   );
 });
 
+it("shows an issue's discussion with Not now, and nothing that would be sent to GitHub", () => {
+  const long = Array.from({ length: 14 }, (_, i) => comment(i + 1, anna, i === 13 ? "@sam-l?" : `Part ${i}`, 20 - i));
+  const issue = { ...discussion(187, "you", long), organization: "example-labs/atlas", project: "atlas", type: "Bug" };
+  const onSetAside = vi.fn();
+  const sumUp = vi.fn(never);
+  render(
+    <View discussions={read([issue])} onReadNow={vi.fn()} {...{ onSetAside, sumUp }} item={async () => details(187)} />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  expect(screen.getByText("#187 · Bug")).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
+  pressKey("X");
+  expect(onSetAside).toHaveBeenCalledExactlyOnceWith(issue, true);
+});
+
 it("goes with N to the next that waits for you, and round", () => {
   show(read(ALL));
   press("n");

@@ -112,6 +112,7 @@ export const gitHubRead = (now: number): GitHubState => ({
     issues: gitHubIssues(now),
     missing: [],
     missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
   },
   error: null,
 });
