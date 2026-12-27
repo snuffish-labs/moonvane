@@ -271,28 +271,53 @@ describe("which sessions' work would conflict", () => {
     merge("groups", "Merged PR 214: Count the groups", "one\nMAIN\nthree\n");
     forecasts.turnEnded("1");
     await said({ "1": [{ branch: "main", pull: 214, files: ["needs-you.ts"] }] });
-    merge("fourth", "Merge pull request #215 from me/fourth", "one\nMAIN\nthree\nfour\n");
-    forecasts.turnEnded("1");
-    await said({ "1": [{ branch: "main", pull: 215, files: ["needs-you.ts"] }] });
-    // A squashed one names itself at the subject's end, and one to another file doesn't matter.
-    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\n");
-    git(main, "commit", "-q", "-am", "Add a fifth (#216)");
+    // Later ones to other lines of the file, or to another file, aren't what the work collides with.
+    const far = "one\nMAIN\nthree\nfour\nfive\nsix\n";
+    merge("more", "Merge pull request #215 from me/more", far);
+    writeFileSync(join(main, "needs-you.ts"), `${far}seven\n`);
+    git(main, "commit", "-q", "-am", "Add a seventh (#216)");
+    writeFileSync(join(main, "needs-you.ts"), `${far}seven\neight\n`);
+    git(main, "commit", "-q", "-am", "Add an eighth");
     writeFileSync(join(main, "sidebar.ts"), "main\n");
     git(main, "commit", "-q", "-am", "Merged PR 217: Restyle the sidebar");
     forecasts.turnEnded("1");
-    await said({ "1": [{ branch: "main", pull: 216, files: ["needs-you.ts"] }] });
-    // A later commit to the file names no pull request.
-    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\nsix\n");
-    git(main, "commit", "-q", "-am", "Add a sixth");
-    forecasts.turnEnded("1");
-    await said({ "1": [{ branch: "main", files: ["needs-you.ts"] }] });
+    await compared(3);
+    await said({ "1": [{ branch: "main", pull: 214, files: ["needs-you.ts"] }] });
     // The branch takes main in and settles the file: nothing is left to say.
     git(a, "checkout", "-q", "--", "schema.ts");
-    writeFileSync(join(a, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\nsix\n");
+    writeFileSync(join(a, "needs-you.ts"), `${far}seven\neight\n`);
     forecasts.turnEnded("1");
     await said({});
     expect(failed).not.toHaveBeenCalled();
   }, 20_000);
+
+  it.each([
+    ["Rename the second (#215)", 215],
+    ["Merge pull request #216 from me/second", 216],
+    ["Rename the second", undefined],
+  ])(
+    "names the pull request the work collides with, which %s is, among older and newer ones",
+    async (subject, pull) => {
+      const [main, a] = repo("a") as [string, string];
+      const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+      const land = (line: number, message: string) => {
+        lines[line] += " main";
+        writeFileSync(join(main, "needs-you.ts"), `${lines.join("\n")}\n`);
+        git(main, "commit", "-q", "-am", message);
+      };
+      land(0, "Fill the file (#201)");
+      git(a, "merge", "-q", "--ff-only", "main");
+      writeFileSync(join(a, "needs-you.ts"), `${lines.map((l, i) => (i === 20 ? "mine" : l)).join("\n")}\n`);
+      land(5, "Before it (#202)");
+      land(10, "Before it too (#203)");
+      land(20, subject);
+      land(30, "After it (#204)");
+      land(35, "After it too (#205)");
+      const { said, failed } = setup({ "1": a });
+      await said({ "1": [{ branch: "main", ...(pull ? { pull } : {}), files: ["needs-you.ts"] }] });
+      expect(failed).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ["the branch origin's HEAD names", false],

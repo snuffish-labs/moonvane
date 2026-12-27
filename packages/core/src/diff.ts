@@ -474,13 +474,27 @@ function mainLine(cwd: string): Promise<string | undefined> {
 }
 
 /**
- * The subject of the newest commit on `commit`'s own line that changed `path` (from the top of `cwd`'s checkout)
- * since it parted from `HEAD`; null when none did. Its own line, so a pull request merged with a merge commit answers
- * with the merge, not with a commit of its branch.
+ * The subject of the commit on `commit`'s own line since it parted from `HEAD` from which the folder conflicts with it in
+ * `path` (from the top of the checkout), for a folder that does; null when none there changed the file. Its own line, so a
+ * pull request merged with a merge commit answers with that merge, not with a commit inside it. Halves the commits that
+ * changed the file, since each one asked is a merge.
  */
-export async function lastSubject(cwd: string, commit: string, path: string): Promise<string | null> {
-  const log = ["log", "-1", "--first-parent", "--format=%s", `HEAD..${commit}`, "--", `:(top,literal)${path}`];
-  return (await git(cwd, log)).trim() || null;
+export async function conflictsSince(folder: Folder, commit: string, path: string): Promise<string | null> {
+  const log = ["log", "--no-show-signature", "--first-parent", "--format=%H %s", `HEAD..${commit}`];
+  const out = await git(folder.cwd, [...log, "--", `:(top,literal)${path}`]);
+  const commits = out.split("\n").filter(Boolean);
+  if (commits.length < 2) return commits[0]?.replace(/^\S+ /, "") || null;
+  const parted = (await git(folder.cwd, ["merge-base", "HEAD", commit])).trim();
+  const ours = await onBase(folder.cwd, folder.tree, parted);
+  // Newest first: the one at `since` conflicts, and the one at `before`, or where the two parted, doesn't.
+  let [since, before] = [0, commits.length];
+  while (before - since > 1) {
+    const middle = Math.floor((since + before) / 2);
+    const [sha = ""] = commits[middle]?.split(" ") ?? [];
+    if ((await mergeTree(folder.cwd, ours, sha)).conflicts.includes(path)) since = middle;
+    else before = middle;
+  }
+  return commits[since]?.replace(/^\S+ /, "") || null;
 }
 
 /** The top of `cwd`'s repository, where a diff's paths start. */
