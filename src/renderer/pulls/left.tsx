@@ -1,5 +1,6 @@
 // A review left over a link in it comes back on its tab, with the reply you were writing.
 
+import type { PushRange } from "@moonvane/azure-devops/protocol";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { Linked } from "../linked.js";
 import type { Spot } from "../review/comments.js";
@@ -11,14 +12,16 @@ import type { ReviewTab } from "./Threads.js";
 
 /**
  * What a review is left with. `replyTo`: the thread a reply is being written to, with its words. `tab` and `thread`: the
- * tab shown and the thread picked in Threads. `question`: what you were asking Claude.
+ * tab shown and the thread shown in Threads. `range`: the pushes compared in Files. `question`: what you were asking
+ * Claude.
  */
 export type Left = {
   replyTo: number | null;
   replyText: string;
   pushBack: boolean;
   tab: ReviewTab | null;
-  thread: number | null;
+  thread: number | null | undefined;
+  range: PushRange | null;
   question: { text: string; about: Spot | null };
 };
 /** `back`: the link you followed: an item or a pull request by its number, or a written one's address. */
@@ -27,7 +30,7 @@ type LeftOver = Left & { back: number | string | null };
 // By pull request, while the app runs.
 const lefts = new Map<string, LeftOver>();
 const EMPTY: Left = {
-  ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null },
+  ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null, range: null },
   question: { text: "", about: null },
 };
 const FRESH: LeftOver = { ...EMPTY, back: null };
@@ -35,7 +38,7 @@ const FRESH: LeftOver = { ...EMPTY, back: null };
 type Keeps = {
   left: LeftOver;
   now: RefObject<Partial<Left>>;
-  /** Whether a comment is being written that would be lost: then it has the focus again, and no link is followed. */
+  /** Whether something would be lost, such as a comment being written: then no link is followed. */
   writing: RefObject<() => boolean>;
 };
 const Keeping = createContext<Keeps | null>(null);
@@ -55,12 +58,25 @@ export function useStays(is: Partial<Left>): void {
   });
 }
 
-/** Keeps links in `review` from being followed while a comment in it holds words. */
-export function useHoldsLinks(review: RefObject<HTMLElement | null>): void {
+/** Keeps links from being followed while `holds` answers that something would be lost. */
+export function useHoldsLinks(holds: () => boolean): void {
   const writing = useContext(Keeping)?.writing;
   useEffect(() => {
-    if (writing) writing.current = () => backToWriting(review.current);
-  }, [writing, review]);
+    if (!writing) return;
+    writing.current = holds;
+    return () => {
+      writing.current = () => false;
+    };
+  });
+}
+
+/** Gives the focus back to a comment or a question on lines that holds words in `review`; whether there is one. */
+export function backToWords(review: HTMLElement | null): boolean {
+  if (backToWriting(review)) return true;
+  const question = review?.querySelector<HTMLInputElement>(".kd-ask-under-input");
+  if (!question?.value.trim()) return false;
+  question.focus();
+  return true;
 }
 
 /**

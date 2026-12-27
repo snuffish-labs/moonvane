@@ -87,6 +87,14 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
   return { l: room.beside ? null : "open", h: fold };
 }
 
+/** Calls `show` as another link leads here. */
+function useLed(linked: CameFrom | null, show: () => void): void {
+  const [led, setLed] = useState(linked);
+  if (linked === led) return;
+  setLed(linked);
+  if (linked) show();
+}
+
 /**
  * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
  * the list is, and no review over it. `linked`: a link led to the picked one, so it shows though the view leaves it out.
@@ -133,17 +141,13 @@ export function usePullLines(
   const [foundOpen, setFoundOpen] = useState<string | null>(null);
   const setOpened = finding ? setFoundOpen : setChosen;
   // A link in a review led to another one while this view stayed: it shows as from anywhere else.
-  const [led, setLed] = useState(linked);
-  if (linked !== led) {
-    setLed(linked);
-    if (linked) {
-      setLedTo(picked);
-      setTab("everything");
-      setText("");
-      setFolds({});
-      setChosen(picked);
-    }
-  }
+  useLed(linked, () => {
+    setLedTo(picked);
+    setTab("everything");
+    setText("");
+    setFolds({});
+    setChosen(picked);
+  });
   const quiet = all.every((e) => canFold(e.group, false));
   const first = !quiet && rows[0]?.pull ? rows[0].key : null;
   const inPlace = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;

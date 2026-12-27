@@ -63,7 +63,7 @@ import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUn
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
-import { useHoldsLinks, useLeft, useStays } from "./left.js";
+import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -518,11 +518,10 @@ export function PullReview({
   const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
   const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked, left.tab));
-  useHoldsLinks(root);
+  useHoldsLinks(() => backToWords(root.current));
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
   const question = useQuestion(left.question);
-  useStays({ replyTo, replyText, tab, question });
   const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
   // Show in Files, which throws why Files can't: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
@@ -583,7 +582,8 @@ export function PullReview({
 
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
   // The pushes compared in Files (plan M3 IT3), from the Iterations tab's Open in Files; null: every change.
-  const [range, setRangeNow] = useState<PushRange | null>(null);
+  const [range, setRangeNow] = useState(left.range);
+  useStays({ replyTo, replyText, tab, question, range });
   // What went wrong with the pushes shown, until others are.
   const [rangeError, setRangeError] = useState<string | null>(null);
   const setRange = (r: PushRange | null) => {

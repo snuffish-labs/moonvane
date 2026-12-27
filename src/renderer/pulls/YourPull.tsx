@@ -30,7 +30,7 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
-import { useLeft, useStays } from "./left.js";
+import { useHoldsLinks, useLeft, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -524,6 +524,7 @@ export function YourPull(props: {
                         suggestion={suggestionOf(t) ?? null}
                         main={actOf(t)}
                         onPick={() => setPicked(t.id)}
+                        picksBack={start === null}
                         onAct={(a) => act(t, a)}
                         onOpenSession={onOpenSession}
                         onOpenFile={openMarkdownFile}
@@ -713,6 +714,8 @@ function Card(props: {
   /** What the main button does: Claude's step, or Fix in a session without one. */
   main: Act;
   onPick: () => void;
+  /** Whether the link you come back to picks its card, as no thread was asked for. */
+  picksBack: boolean;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
   onOpenFile?: OpenFileHandler | undefined;
@@ -734,6 +737,7 @@ function Card(props: {
     onOpenFile,
     ringOf,
     writing,
+    picksBack,
     onCancel,
     onReply,
   } = props;
@@ -749,6 +753,7 @@ function Card(props: {
       aria-current={picked || undefined}
       aria-label={`${first.author} on ${placeOf(thread)}`}
       onClick={onPick}
+      onFocus={(e) => picksBack && e.target.matches("a[data-view-focus]") && onPick()}
     >
       <Avatar name={first.author} avatar={first.avatar} />
       <div className="kd-yours-said">
@@ -859,8 +864,9 @@ function ReplyBox(props: {
   });
   const late = useLate();
   const posting = state.state === "posting";
-  // One on its way must not come back as unsent: it would go out twice.
-  useStays(posting ? {} : { replyTo: thread, replyText: text, pushBack });
+  useStays({ replyTo: thread, replyText: text, pushBack });
+  // One on its way would come back as unsent and go out twice, or be lost if it is refused.
+  useHoldsLinks(() => posting);
   const send = (resolve: boolean) => {
     if (!text.trim() || posting) return;
     setState({ state: "posting" });

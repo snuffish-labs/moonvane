@@ -242,6 +242,7 @@ folded until you open it. Images in a comment show as their alt text, and other 
 
 A link to a work item or to another pull request in your list opens in MoonVane, from a comment and from the description,
 and **Esc** brings you back with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+Finish or cancel a comment or a question you are writing on a line first: until then, a link takes you back to it.
 
 ![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads.png#gh-dark-mode-only)
 ![The Threads tab: open and resolved threads on the left, the picked thread on the right with its code as it is now, the comments, Claude's verdict that the latest push hasn't answered it with Turn into a reply, and Resolve and Won't fix](images/pr-threads-latte.png#gh-light-mode-only)

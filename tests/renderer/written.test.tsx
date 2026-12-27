@@ -314,17 +314,61 @@ describe("a link on a pull request", () => {
     expect(document.activeElement).not.toBe(screen.getByDisplayValue("It is"));
   });
 
-  it("doesn't bring back a reply that is being posted, which would go out twice", async () => {
+  it("isn't followed while your reply is being posted, which would be lost or go out twice", async () => {
     show(review(own, false));
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply and resolve" }));
+    expect(await follow("an item")).toBe(true);
+    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+    expect(screen.getByDisplayValue("It is")).toBeTruthy();
+  });
+
+  it("comes back to its card on your own, whichever thread that was opened on", async () => {
+    const key = `${organization}/${own.id}`;
+    show({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } });
     await follow("an item");
     await page(9012);
     esc();
+    const back = await link("an item");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(back.closest("li")?.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("comes back to the thread a filter showed, and ↵ on its link follows it", async () => {
+    threads.splice(1, 1, { ...(threads[1] as PullThread), status: "fixed", path: "src/a.ts", line: 3 });
+    show(review(the1482, true));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Resolved/ }));
+    await follow("an item");
+    await page(9012);
+    esc();
+    const back = await link("an item");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(fireEvent.keyDown(back, { key: "Enter" })).toBe(true);
+    threads.splice(1, 1, { ...(threads[1] as PullThread), status: "active", path: null, line: null });
+  });
+
+  it("comes back to the pushes you were comparing", async () => {
+    const push = (id: number) => ({ id, head: `${id}`, author: "Anna Lind", at: inbox.at, commits: [], yours: null });
+    const iterations = vi.spyOn(calls, "iterations").mockResolvedValue([push(1), push(2)] as never);
+    const diff = vi.spyOn(calls, "diff");
+    show(review(the1482, true));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Iterations/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Open in Files/ }));
+    await waitFor(() => expect(diff.mock.lastCall).toHaveLength(2));
+    const compared = diff.mock.lastCall;
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
+    await follow("an item");
+    await page(9012);
+    diff.mockClear();
+    esc();
     await link("an item");
-    expect(screen.queryByDisplayValue("It is")).toBeNull();
+    expect(diff.mock.lastCall).toEqual(compared);
+    iterations.mockRestore();
+    diff.mockRestore();
   });
 
   it("picks one that the view leaves out", async () => {
@@ -348,11 +392,13 @@ describe("a link on a pull request", () => {
     expect(overview.querySelector(".kd-overview-text")?.hasAttribute("data-view-focus")).toBe(true);
   });
 
-  it("isn't followed while it would lose a comment you are writing, which has the focus again", async () => {
+  it.each([
+    ["a comment", "<textarea data-writing>Half a thought</textarea>"],
+    ["a question", '<input class="kd-ask-under-input" value="Half a question">'],
+  ])("isn't followed while it would lose %s you are writing, which has the focus again", async (_, html) => {
     show(review(the1482, true));
     await link("the item");
-    const box = Object.assign(document.createElement("textarea"), { value: "Half a thought" });
-    box.dataset.writing = "";
+    const box = document.createRange().createContextualFragment(html).firstElementChild as HTMLElement;
     screen.getByRole("region", { name: "Overview tab" }).append(box);
     await follow("the item");
     expect(document.activeElement).toBe(box);
