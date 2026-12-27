@@ -353,6 +353,7 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
         <YourPull
           {...{ pull: yours, threads, actions, diff, start: null, now: 0 }}
           lines={() => Promise.resolve([])}
+          iterations={async () => [push(1, false), push(2)]}
           onBack={() => undefined}
         />,
       );

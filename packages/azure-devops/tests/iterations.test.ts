@@ -27,7 +27,7 @@ function devOps(asked: string[]) {
           },
           {
             id: 2,
-            author: { displayName: "Anna L." },
+            author: { displayName: "Anna L.", id: "anna" },
             createdDate: "2026-12-17T02:00:00Z",
             sourceRefCommit: { commitId: "c2" },
           },
@@ -74,6 +74,7 @@ describe("a pull request's pushes", () => {
       {
         id: 2,
         author: "Anna L.",
+        authorId: "anna",
         created: "2026-12-17T02:00:00Z",
         head: "c2",
         commits: [

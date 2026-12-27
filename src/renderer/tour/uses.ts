@@ -350,7 +350,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside('[aria-label="Threads tab"]'),
   ],
   "compare-pushes": [
-    ...press("F · T · ↵ · {pull.everyChange}", { in: `${PULL} [aria-label="Iterations tab"]` }),
+    ...press("F · T · ↵ · {pull.everyChange}", { in: '[aria-label="Iterations tab"]' }),
     inside('[aria-label="Iterations tab"]'),
   ],
   "review-whats-new": [...press("{pulls.whole}", { in: PULLS }), ...click("Review what's new · Whole pull request")],

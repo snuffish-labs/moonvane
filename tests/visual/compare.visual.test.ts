@@ -123,6 +123,8 @@ import {
   yourFailedPull,
   yourNextSteps,
   yourPull,
+  yourPushed,
+  yourPushes,
   yourThreads,
 } from "../../src/renderer/example/pull-review-data.js";
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
@@ -2494,6 +2496,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: inboxOf([yourFailedPull]),
       builds: yourFailedBuilds,
     },
+  },
+  {
+    board: "F-Author-iterations",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Iterations/ }).click();
+      await p.getByRole("region", { name: "Files changed" }).getByText("src/admin/retryStatus.ts").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...authorData, iterations: yourPushes, pullDiffs: yourPushed },
   },
   {
     board: "F-Empty-Start",

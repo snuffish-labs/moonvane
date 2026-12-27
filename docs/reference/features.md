@@ -215,7 +215,7 @@ claims.
 | Context rail and file tree | The rail follows the file you read: why it stands there, where its names are used and its threads. Hide either for more room. | At the sides of the review's diffs. | ⌘\ rail · ⌘B tree | An Azure DevOps sign-in. |
 | Zen mode | Read one change at a time, in Claude's order, with nothing around it. | The key, in a review. | ⇧Z · Space Z · J K | An Azure DevOps sign-in. |
 | Settle threads | Reply, resolve or say won't fix, and have Claude say whether a push answers a thread. | The review's Threads tab. | J K · R · X · [ ] | An Azure DevOps sign-in. |
-| Compare two pushes | Pick any two and read only what changed between them. | The review's Iterations tab. | F from · T to · ↵ · A all | An Azure DevOps sign-in. |
+| Compare two pushes | Pick any two and read only what changed between them. | The Iterations tab, in a review or on your own pull request. | F from · T to · ↵ · A all | An Azure DevOps sign-in. |
 | Review only what's new | Once you have voted, a new push opens with only what it changed. | Review what's new, on a pull request with a new push. | ↵ · A the whole one | An Azure DevOps sign-in. |
 | Finish review | Read your drafts once more, pick a vote and post it all. No vote is picked for you. | Finish review, in the review's head. | ⇧⌘↵ | An Azure DevOps sign-in. |
 | Work through comments | Each comment on your own pull request with a next step Claude suggests: fix it in a session, reply or push back. | Work through comments, on your own pull request. | ↵ · N · J K · R replies | An Azure DevOps sign-in. |

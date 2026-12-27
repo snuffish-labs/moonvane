@@ -56,6 +56,14 @@ the pull request's session, which fixes the cause on your branch and commits it.
 MoonVane reads a failed build when you asked for it and it ended in the last 14 days. Another failed build shows only its
 name and state. Where Settings has Claude read no code, there is no **Fix in a session**.
 
+## Compare your pushes
+
+**Iterations** lists your pushes, newest first, and opens on the last one against the one before: its commits, the files
+it changed and the threads on them. Press J or K to move, and F or T to pick the push to compare from or to.
+
+Press **Open in Files** (↵) to see what changed between the two in Files. A line over the files names them, and
+**All changes** there goes back to the whole pull request. So does A, in Iterations.
+
 ## Go through the comments
 
 Each open thread from a reviewer is a card: who wrote it, the file and line, and what they said. The top says how
