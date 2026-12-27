@@ -23,6 +23,7 @@ import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWo
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
+import { useAgentsPane } from "./agents-pane.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
@@ -122,13 +123,21 @@ function toggleStageMaximize(
   setMax((prev) => hidden || !prev);
 }
 
-function stageOf(stage: StageSlot | undefined, snap: SurfaceStoreSnapshot, hidden: boolean) {
+/** What of the stage shows, given what the user did with it. The subagents, while `agents`, stand in its place. */
+function stageOf(
+  stage: StageSlot | undefined,
+  snap: SurfaceStoreSnapshot,
+  is: { hidden: boolean; maximized: boolean; agents: boolean },
+) {
   const hasStageContent =
     stage !== undefined || snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
-  const showStage = hasStageContent && !hidden;
-  // A drawing with code would start over if its frame left the page, so a hidden stage that has one stays, unseen.
-  const stageInPage = showStage || [...snap.stage, ...snap.pinned].some(holdsCode);
-  return { hasStageContent, showStage, stageInPage };
+  const showStage = hasStageContent && !is.hidden && !is.agents;
+  // Under the subagents it stays, unseen, with what is half written on it. A drawing with code would start over if its
+  // frame left the page, so a hidden stage that has one stays too.
+  const stageInPage = (hasStageContent && !is.hidden) || [...snap.stage, ...snap.pinned].some(holdsCode);
+  // Over the chat, which stays mounted: a half-written message is still there on Restore.
+  const maximized = showStage && is.maximized;
+  return { hasStageContent, showStage, stageInPage, maximized, beside: is.agents || (showStage && !maximized) };
 }
 
 export function SessionView({
@@ -166,13 +175,16 @@ export function SessionView({
   const [stageMaximized, setStageMaximized] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  const stageSize = usePanelSize("stage", stageRange(useWidth(containerRef)));
+  const width = useWidth(containerRef);
+  const stageSize = usePanelSize("stage", stageRange(width));
+  // The subagents stand where the stage does, which comes back once they close.
+  const agents = useAgentsPane(visible, width, surfaceSnap.waiting);
   const stagePaneRef = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
 
-  const { hasStageContent, showStage, stageInPage } = stageOf(stage, surfaceSnap, stageHidden);
-  // Over the chat, which stays mounted: a half-written message is still there on Restore.
-  const maximized = showStage && stageMaximized;
+  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
+    ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
+  });
   const restoreMaximized = useCallback(() => setStageMaximized(false), []);
   const toggleMaximized = useCallback(
     () => toggleStageMaximize(hasStageContent, stageHidden, setStageHidden, setStageMaximized),
@@ -192,8 +204,10 @@ export function SessionView({
 
   useEffect(
     () =>
-      onSurfaceCommand(sessionId, (cmd) => handleSessionSurfaceCommand(cmd, client, setStageHidden, toggleMaximized)),
-    [sessionId, client, toggleMaximized],
+      onSurfaceCommand(sessionId, (cmd) => {
+        handleSessionSurfaceCommand(agents.giveBack(cmd), client, setStageHidden, toggleMaximized);
+      }),
+    [sessionId, client, toggleMaximized, agents.giveBack],
   );
 
   // The keys that go to the message box and stop Claude, while this session view is visible.
@@ -327,7 +341,13 @@ export function SessionView({
               <div className="kd-session-chat" hidden={maximized}>
                 {hasStageContent && stageHidden && (
                   <div className="kd-stage-hidden">
-                    <Button variant="quiet" onClick={() => setStageHidden(false)}>
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        setStageHidden(false);
+                        agents.close();
+                      }}
+                    >
                       Show stage
                     </Button>
                   </div>
@@ -397,16 +417,16 @@ export function SessionView({
                       if ("start" in answer) startProposal(id, answer);
                       else client.send({ type: "answer", id, answer });
                     },
-                    subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },
+                    subagents: { ...subagents, ...agents.slot, noteSent: snap.state.noteSent },
                   })}
                 </SurfaceLinksContext.Provider>
               </div>
 
-              {showStage && !maximized && (
+              {beside && (
                 <Divider
                   {...stageSize}
                   className="kd-session-splitter"
-                  what="surface stage"
+                  what={agents.what}
                   dir="row"
                   side="after"
                   step={5}
@@ -445,6 +465,7 @@ export function SessionView({
                   )}
                 </div>
               )}
+              {agents.place}
             </Finding.Provider>
             <FindInPage pane={containerRef} open={finding} onOpen={setFinding} />
           </div>

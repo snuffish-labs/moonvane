@@ -4,9 +4,9 @@ import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../spark-geometry.js";
 /**
  * calm: Needs you with nothing waiting. sessions: the sidebar with no sessions yet. pulls: Pull requests with none
  * open; signed-out: before Azure DevOps is signed in. same: Review with no changes. back: a session to start again.
- * failed: a view that couldn't be drawn.
+ * failed: a view that couldn't be drawn. agents: a session without subagents.
  */
-type Scene = "calm" | "sessions" | "pulls" | "signed-out" | "same" | "back" | "failed";
+type Scene = "calm" | "sessions" | "pulls" | "signed-out" | "same" | "back" | "failed" | "agents";
 
 /** Two branches meeting under the Crescent Vane. */
 const BRANCHES = "M30 72C30 56 60 60 60 46M90 72C90 56 60 60 60 46";
@@ -80,6 +80,16 @@ const SCENES: Record<Scene, ReactNode> = {
       <circle className="kd-empty-halo" cx={60} cy={32} r={22} />
       <path className="kd-empty-stroke" data-dashed d="M20 62H100M38 70H82" />
       <path className="kd-empty-cross" d="M52 24L68 40M68 24L52 40" />
+    </>
+  ),
+  // Dashed lines from the Spark to three idle rings: none is started yet.
+  agents: (
+    <>
+      <Spark cx={60} cy={32} scale={0.42} halo={22} />
+      <path className="kd-empty-stroke" data-dashed d="M60 56V62M60 62H28V68M60 62V68M60 62H92V68" />
+      {[28, 60, 92].map((cx) => (
+        <circle key={cx} className="kd-empty-stroke" cx={cx} cy={72} r={4} />
+      ))}
     </>
   ),
 };
