@@ -11,6 +11,7 @@ const BRANCH = {
 };
 const pull = (pullRequestId: number, status: string, creationDate = "2026-12-24T09:30:00.123Z") => ({
   ...{ pullRequestId, isDraft: true, status, creationDate },
+  lastMergeSourceCommit: { commitId: `sha-${pullRequestId}` },
   ...(status !== "active" && { closedDate: "2026-12-24T10:00:00.5Z", targetRefName: "refs/heads/main" }),
 });
 
@@ -27,7 +28,7 @@ function answering(value: unknown) {
 
 it("is the open one, else the newest", async () => {
   const { asked, get } = answering([pull(481, "active"), pull(482, "abandoned")]);
-  expect(await pullFrom(BRANCH, "Basic good", get)).toEqual({ id: 481, draft: true });
+  expect(await pullFrom(BRANCH, "Basic good", get)).toEqual({ id: 481, draft: true, head: "sha-481" });
   expect(asked[0]?.pathname).toBe("/contoso/shop%20web/_apis/git/repositories/shop-web/pullrequests");
   expect(Object.fromEntries(asked[0]?.searchParams ?? [])).toMatchObject({
     "searchCriteria.sourceRefName": "refs/heads/claude/csv-export",
@@ -36,7 +37,7 @@ it("is the open one, else the newest", async () => {
   const over = answering([pull(480, "abandoned"), pull(482, "completed")]);
   const at = Date.parse("2026-12-24T10:00:00.5Z");
   expect(await pullFrom(BRANCH, "Basic good", over.get)).toEqual({
-    ...{ id: 482, draft: true },
+    ...{ id: 482, draft: true, head: "sha-482" },
     ended: { how: "merged", at, into: "main" },
   });
   const dropped = answering([pull(483, "abandoned")]);

@@ -124,7 +124,7 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
-import { keyOf } from "./pulls/next.js";
+import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, type OpenAt } from "./pulls/place.js";
 import { useRefused } from "./pulls/refused.js";
@@ -2013,6 +2013,15 @@ function OwnPullOver({
   );
 }
 
+/** Your open pull request as the inbox has it now; null once it is merged or closed. */
+function openedAs(opened: ReturnType<typeof useSessionPull>["opened"], inbox: Inbox) {
+  if (!opened) return null;
+  const key = keyOf(opened);
+  const pulls = inbox.state === "synced" ? inbox.pulls : [];
+  const pull = pulls.find((p) => keyOf(p) === key);
+  return pull ? { key, id: pull.id, draft: pull.draft, ...standingOf(pull, pulls) } : null;
+}
+
 function SessionPullOver({
   sessionPull,
   onNotice,
@@ -3022,6 +3031,8 @@ function App({ views }: { views: SessionViews }) {
           onOpenPull={sessionPull.openSheet}
           live={isLive(shown)}
           {...contextActions(views, shown, setNotice)}
+          opened={openedAs(sessionPull.opened, inbox)}
+          onGoToPull={(key) => openPullOf(key, null)}
           tab={pages.tab}
           onTab={pages.show}
         />

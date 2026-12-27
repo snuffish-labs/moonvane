@@ -408,6 +408,14 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   a 14px branch icon, the branch in mono `--text-sm` weight 600 `--fg`, "into main · 2 commits pushed" in `--text-sm`
   `--fg-2`, and a primary **Open PR**. In a plan session (`OP-strip-plan`), and on a strip under 800px, it is only the
   branch and the button. A long branch name is cut, never the button.
+- Your open pull request from that branch stands there instead (board `OP-status`), in `--text-sm` `--fg-2`: the 14px pull
+  request icon, `!482` in mono weight 600 `--fg`, a **Draft** pill while it is one (`OP-status-draft`), the build (the
+  working ring and "Build running", a `--done` tick and "Build passed", or a cross and "Build failed" in `--error`), what
+  comes next, and a secondary **Go to PR**. What is yours to do is a pill in `--waiting` on `--waiting-surface` ("2 comments to
+  answer"), a stop that is wrong is one in `--error` on `--error-surface` ("Conflicts with main"), "Approved, ready to merge" is one in
+  `--done` on `--done-surface`, and what waits for others is plain text. These pills are `--pill-h` tall, mono `--text-xs` weight 600,
+  `--radius-full`, padding `--space-2`, without a ring. In a plan session, and on a strip under 800px, only the number, the last of
+  these and the button are left. Long words are cut, never the button.
 - The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
   header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono
   `--text-xs` `--fg-2`, and at the right the stage's own actions, quiet: Hide plan, then Maximize with a 14px icon and a
