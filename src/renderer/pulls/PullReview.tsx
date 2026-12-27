@@ -826,8 +826,7 @@ export function PullReview({
     key: `${key}@${head}`,
     threads: all,
     pushes: readyOr(pushes, []),
-    whole: shownRange === null ? files : [],
-    diff: (r) => diff({ organization, repositoryId, id }, r),
+    diff: (r) => diff({ organization, repositoryId, id }, ...rangeArgs(r)),
   });
   // A draft shows under its line only on the push it was written on, and while its file is open; else above the files.
   const inlineDraft = (d: PullDraft) =>
@@ -1524,20 +1523,23 @@ function useApplied(props: {
   key: string;
   threads: readonly PullThread[];
   pushes: readonly PullIteration[];
-  /** The diff of the whole pull request, while Files shows that. */
-  whole: readonly FileDiff[];
-  diff: (range: PushRange) => Promise<FileDiff[]>;
+  /** The diff of `range`, or of the whole pull request without one. */
+  diff: (range: PushRange | null) => Promise<FileDiff[]>;
 }): { keys: ReadonlySet<string>; error: string | null } {
-  const { threads, pushes, whole, diff } = props;
+  const { threads, pushes, diff } = props;
   const maybe = maybeApplied(threads, pushes);
   const to = pushes.at(-1)?.id ?? 0;
   const froms = [...new Set(maybe.map((s) => s.from))];
   const key = `${props.key} ${to} ${froms}`;
-  const read = () => Promise.all(froms.map(async (from) => [from, await diff({ from, to })] as const));
-  const since = useLoad(async () => new Map(await read()), key);
+  const since = useLoad(async () => {
+    if (froms.length === 0) return { whole: [], froms: new Map<number, FileDiff[]>() };
+    // Read here and not taken from Files, which can show only some of the pushes.
+    const read = Promise.all(froms.map(async (from) => [from, await diff({ from, to })] as const));
+    return { whole: await diff(null), froms: new Map(await read) };
+  }, key);
   if (since.key !== key || since.state === "loading") return { keys: new Set(), error: null };
   if (since.state === "error") return { keys: new Set(), error: since.message };
-  const applied = maybe.filter((s) => isApplied(s, since.value.get(s.from) ?? [], whole));
+  const applied = maybe.filter((s) => isApplied(s, since.value.froms.get(s.from) ?? [], since.value.whole));
   return { keys: new Set(applied.map((s) => s.key)), error: null };
 }
 

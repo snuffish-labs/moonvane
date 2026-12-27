@@ -3948,13 +3948,13 @@ describe("the pull request inbox", () => {
 
   describe("a suggested change that asks for what the code already has (#1868)", () => {
     const NOW_THERE = "retry(() => pay(card))";
-    /** The review with a suggestion for line 3 written on push 1, and `since`, what push 2 changed. */
-    const review = (id: number, since: () => Promise<FileDiff[]>) => {
+    /** The review with a suggestion for line 3 written on push 1, `since`, what push 2 changed, and `whole`, all pushes. */
+    const review = (id: number, since: () => Promise<FileDiff[]>, asks = NOW_THERE, whole = changed) => {
       const push = (n: number): PullIteration => ({
         ...{ id: n, author: "Anna Lind", created: `2026-12-16T${n + 9}:00:00Z`, head: n === 2 ? "abc" : "old" },
         ...{ commits: [], files: 1, paths: ["src/pay.ts"], reviewed: false },
       });
-      const text = `Try twice:\n\`\`\`suggestion\n${NOW_THERE}\n\`\`\``;
+      const text = `Try twice:\n\`\`\`suggestion\n${asks}\n\`\`\``;
       render(
         <PullsView
           merge={noMerge}
@@ -3966,7 +3966,7 @@ describe("the pull request inbox", () => {
           now={NOW}
           onSignIn={vi.fn()}
           onSyncNow={vi.fn()}
-          diff={(_, range) => (range ? since() : Promise.resolve([changed]))}
+          diff={(_, range) => (range ? since() : Promise.resolve([whole]))}
           iterations={() => Promise.resolve([push(1), push(2)])}
           yours={noYours}
           pushRead={() => Promise.reject(new Error("No read"))}
@@ -3990,6 +3990,27 @@ describe("the pull request inbox", () => {
       expect(linesOf(await screen.findByRole("figure", { name: "Suggested change, applied" }))).toEqual([
         [null, NOW_THERE],
       ]);
+    });
+
+    it("goes by the whole pull request also while Files shows some of its pushes", async () => {
+      const hunks = changed.hunks.map((h) => ({
+        ...{ ...h, newLines: 2 },
+        lines: [...h.lines, { kind: "add" as const, new: 4, text: "log(card)" }],
+      }));
+      review(174, () => Promise.resolve([changed]), `${NOW_THERE}\nlog(card)`, { ...changed, hunks });
+      await screen.findByRole("figure", { name: "Suggested change, applied" });
+      fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+      const row = within(screen.getByRole("navigation", { name: "Pushes" })).getByRole("button", {
+        name: /Iteration 1/,
+      });
+      fireEvent.click(row);
+      fireEvent.keyDown(row, { key: "f" });
+      fireEvent.keyDown(row, { key: "Enter" });
+      expect((await screen.findByRole("navigation", { name: "Changed files" })).textContent).toContain(
+        "Iteration 1 → 2",
+      );
+      await act(async () => undefined);
+      expect(screen.getByRole("figure", { name: "Suggested change, applied" })).toBeTruthy();
     });
 
     it("doesn't say so when no push changed those lines, nor replaces a line with itself", async () => {

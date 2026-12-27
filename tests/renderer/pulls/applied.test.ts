@@ -6,6 +6,7 @@ import { suggestionBlock } from "../../../src/renderer/review/comments.js";
 
 type Row = FileDiff["hunks"][number]["lines"][number];
 const add = (now: number, text: string): Row => ({ kind: "add", new: now, text });
+const cut = (old: number, text: string): Row => ({ kind: "del", old, text });
 const same = (now: number, text: string): Row => ({ kind: "context", old: now, new: now, text });
 
 /** A diff that changes `src/pay.ts` as `lines` say. */
@@ -70,5 +71,15 @@ describe("whether a suggested change was applied", () => {
     expect(applied(over, diffOf(same(3, "if (ok) {"), add(4, "  retry(id)"), same(5, "}")))).toBe(true);
     expect(applied(over, diffOf(same(3, "if (ok) {"), add(4, "  retry(id)")))).toBe(false);
     expect(applied(over, diffOf(same(3, "if (ok) {"), add(4, "  retry(id)")), diffOf(add(5, "}")))).toBe(true);
+  });
+
+  it("isn't while lines it leaves out still stand, or others came in their place", () => {
+    const over = { from: 3, line: 5, comments: [said(1, 10, "a()")] };
+    const [a, b, c] = [same(3, "a()"), cut(4, "b()"), cut(5, "c()")];
+    const now = (old: number, line: number, text: string): Row => ({ kind: "context", old, new: line, text });
+    expect(applied(over, diffOf(a, b, c, now(6, 4, "}")))).toBe(true);
+    expect(applied(over, diffOf(a, b, now(5, 4, "c()"), now(6, 5, "}")))).toBe(false);
+    expect(applied(over, diffOf(a, b, c, add(4, "b(1)"), now(6, 5, "}")))).toBe(false);
+    expect(applied(over, diffOf(cut(3, "x()"), b, c, add(3, "a()"), now(6, 4, "}")))).toBe(true);
   });
 });
