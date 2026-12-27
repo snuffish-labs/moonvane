@@ -1179,7 +1179,12 @@ describe("Iterations of your own pull request (#2077)", () => {
     return { diff, sync: (next: InboxPull) => rerender(page(synced([next]))) };
   };
   const tab = (name: RegExp) => screen.getByRole("tab", { name });
-  const list = () => screen.findByRole("navigation", { name: "Pushes" });
+  /** The list is on the page before its effects have run, which read the change and take the focus. */
+  const list = async () => {
+    const found = await screen.findByRole("navigation", { name: "Pushes" });
+    await act(async () => undefined);
+    return found;
+  };
   const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
   const comparing = () => screen.getByText(/^Comparing/).textContent;
 
