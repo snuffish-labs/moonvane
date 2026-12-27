@@ -507,17 +507,40 @@ describe("Ask Claude about picked lines", () => {
     return session;
   };
 
-  it("asks about the change zen mode shows, in a box under it, without picking its lines", async () => {
-    await open({ claude: running().claude });
-    const view = screen.getByRole("region", { name: "Review !1" });
-    pressKey("Shift+Z", view);
-    fireEvent.keyDown(view, { key: "l", ctrlKey: true });
-    const asked = screen.getByRole("region", { name: /^Ask Claude about line/ });
-    expect(asked.closest(".kd-review-hunk")?.closest("article")).toBe(file());
-    expect(document.activeElement).toBe(within(asked).getByRole("textbox"));
-    expect(document.querySelector("[data-zen] .kd-zen-map")).not.toBeNull();
-    // Zen mode is kept while the app runs, and the next test has the same pull request.
-    pressKey("Shift+Z", view);
+  describe("in zen mode, with no lines picked", () => {
+    const asked = async (lines: FileDiff["hunks"][number]["lines"]) => {
+      const hunks = changed.hunks.map((h) => ({ ...h, lines }));
+      await open({ claude: running().claude, diff: async () => [{ ...changed, hunks }] });
+      const view = screen.getByRole("region", { name: "Review !1" });
+      pressKey("Shift+Z", view);
+      fireEvent.keyDown(view, { key: "l", ctrlKey: true });
+      const box = screen.getByRole("region", { name: /^Ask Claude about (removed )?line/ });
+      expect(document.activeElement).toBe(within(box).getByRole("textbox"));
+      expect(document.querySelector("[data-zen] .kd-zen-map")).not.toBeNull();
+      // Zen mode is kept while the app runs, and the next test has the same pull request.
+      pressKey("Shift+Z", view);
+      return box.getAttribute("aria-label");
+    };
+    const added = (text: string, i: number) => ({ kind: "add" as const, new: i + 1, text });
+
+    it("asks about the change shown, in a box under it", async () => {
+      expect(await asked(["{", '  "name": "shop"', "}"].map(added))).toBe("Ask Claude about lines 1–3");
+    });
+
+    it("asks about what a change removes where it adds nothing", async () => {
+      const lines = [
+        { kind: "context" as const, old: 1, new: 1, text: "{" },
+        { kind: "del" as const, old: 2, text: '  "private": true,' },
+        { kind: "context" as const, old: 3, new: 2, text: "}" },
+      ];
+      expect(await asked(lines)).toBe("Ask Claude about removed line 2");
+    });
+
+    it("asks about the cursor's line of a change too long to send", async () => {
+      expect(await asked(Array.from({ length: 200 }, (_, i) => added("x".repeat(60), i)))).toBe(
+        "Ask Claude about line 1",
+      );
+    });
   });
 
   it("opens a box under the last line with ⌘L, and sends the file, the lines and what they read", async () => {

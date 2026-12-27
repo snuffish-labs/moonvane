@@ -29,6 +29,11 @@ const files = [
 ];
 /** What src/pay.ts has between the first push and the second. */
 const WAITS = file("src/pay.ts", hunk(40, "wait()"));
+const push = (id: number, reviewed: boolean): PullIteration => ({
+  ...{ id, head: `h${id}`, created: "2026-12-16T10:00:00Z", author: "Anna Lind", reviewed },
+  ...{ commits: [{ id: `c${id}`, message: "Wait longer" }], files: 1, paths: ["src/pay.ts"] },
+});
+const pushes = [push(1, true), push(2, false)];
 const chapter = (title: string, paths: string[], minutes: number) => ({
   ...{ title, story: `${title}, in short.`, note: "", paths, minutes },
 });
@@ -491,16 +496,41 @@ describe("zen mode", () => {
   });
 
   it("goes through only what was pushed since you looked from Iterations", async () => {
-    const push = (id: number, reviewed: boolean): PullIteration => ({
-      ...{ id, head: `h${id}`, created: "2026-12-16T10:00:00Z", author: "Anna Lind", reviewed },
-      ...{ commits: [{ id: `c${id}`, message: "Wait longer" }], files: 1, paths: ["src/pay.ts"] },
-    });
-    const { review, where } = await open({ pushes: [push(1, true), push(2, false)] });
+    const { review, where } = await open({ pushes });
     fireEvent.click(screen.getByRole("tab", { name: /^Iterations/ }));
     pressKey("Shift+Z", review);
     await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · ~6 min left"]));
     // Only a part of the file showed, so it isn't viewed.
-    press("j", "Escape");
+    press("j");
+    expect(screen.getByRole("heading", { name: "You have read the one change" })).toBeTruthy();
+    press("Escape");
     expect(isViewed("src/pay.ts")).toBe(false);
+  });
+
+  it("starts over with the changes Files lists: the new pushes, then every open thread, then the new pushes", async () => {
+    const { review, where } = await open({ pushes });
+    // Files has no tabs in zen mode: Tab goes to Threads, and then Iterations.
+    const zenFrom = (...tabs: string[]) => {
+      for (const key of [...tabs, "Shift+Z"]) pressKey(key, review);
+    };
+    // At the end, whose last change is one the pushes have at the same place.
+    press("Shift+Z", "]", "c", "j", "j");
+    expect(where()).toBe("all read");
+    zenFrom("Tab", "Tab");
+    await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · ~6 min left"]));
+    // Its thread is in a file nobody pushed to since.
+    zenFrom("Tab");
+    await waitFor(() => expect([shown(), where()]).toEqual([[CARD], "change 1 of 1 · open threads"]));
+    zenFrom("Tab", "Tab");
+    await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · ~6 min left"]));
+  });
+
+  it("goes to the next chapter from the open threads, though none is there", async () => {
+    const { review, where } = await open({ said: [{ ...(threads[0] as PullThread), path: "src/pay.ts", line: 41 }] });
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    pressKey("Shift+Z", review);
+    await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · open threads"]));
+    press("]", "]");
+    expect([shown(), where()]).toEqual([[CARD], "change 3 of 3 · ~3 min left"]);
   });
 });

@@ -33,13 +33,18 @@ function ZenEndPage(props: {
   const { rows, suggestions, drafts, viewed, alone, onGo, onSuggestion, onFinish } = props;
   const chips = useKeys();
   const left = rows.filter((r) => !r.isRead).length;
-  const all = `${rows.length} ${rows.length === 1 ? "change" : "changes"}${alone ? " with open threads" : ""}`;
+  const which = `${rows.length === 1 ? "change" : "changes"}${alone ? " with open threads" : ""}`;
+  const all = rows.length === 1 ? "the one" : `all ${rows.length}`;
   const says = [suggestions > 0 && suggestionWords(suggestions), drafts > 0 && draftWords(drafts)].filter(Boolean);
   return (
     // Focusable: it takes the focus as it shows, so the review's keys go on from it.
     <section className="kd-zen-end" aria-label="The end of the changes" tabIndex={-1}>
       <header className="kd-zen-chapter">
-        <h2>{left === 0 ? `You have read all ${all}` : `You have read ${rows.length - left} of ${all}`}</h2>
+        <h2>
+          {left === 0
+            ? `You have read ${all} ${which}`
+            : `You have read ${rows.length - left} of ${rows.length} ${which}`}
+        </h2>
         <p className="kd-zen-story">{says.length > 0 ? says.join(" ") : "Nothing waits for an answer."}</p>
       </header>
       <ul>

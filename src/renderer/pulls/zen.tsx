@@ -3,6 +3,7 @@
 
 import type { Chapter, FirstRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
+import { MESSAGE_CHARS } from "@moonvane/core/protocol";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -126,6 +127,14 @@ function whereIn(
   return `change ${index + 1} of ${stops.length}${minutes ? ` · ~${minutes} min left` : ""}${which}`;
 }
 
+/** The first change of the chapter after or before the one `stop` is in, or with none, the end. */
+function chapterFrom(stops: Stop[], stop: Stop | undefined, by: 1 | -1): Stop | undefined {
+  const here = stop ? stops.indexOf(stop) : stops.length;
+  const runs = chapterRuns(stops);
+  const run = runs[runs.findLastIndex((r) => r.from <= here) + by];
+  return run && stops[run.from];
+}
+
 /** The key of the change that shows a line; null where none does. */
 function stopAt(files: readonly FileDiff[], { path, line, removed }: Place): string | null {
   const file = files.find((f) => f.path === path);
@@ -133,13 +142,18 @@ function stopAt(files: readonly FileDiff[], { path, line, removed }: Place): str
   return hunk === -1 ? null : stopKey({ path, hunk });
 }
 
-/** The lines a change shows, as the file is now, or as it was where none are left. */
-function linesOfHunk({ path, hunks }: FileDiff, at: number): Spot | null {
-  const h = hunks[at];
-  if (!h) return null;
-  const removed = h.newLines === 0;
-  const [line, count] = removed ? [h.oldStart, h.oldLines] : [h.newStart, h.newLines];
-  return { path, line, removed, ...(count > 1 && { end: line + count - 1 }) };
+/**
+ * The lines of a change to ask about: all of them as the file is now, or what it removes where it adds nothing. Null
+ * where their code would leave no room for a question.
+ */
+function linesToAsk({ path, hunks }: FileDiff, at: number): Spot | null {
+  const lines = hunks[at]?.lines ?? [];
+  const removed = !lines.some((l) => l.kind === "add");
+  const about = lines.flatMap((l) => (removed ? (l.kind === "del" ? l.old : undefined) : l.new) ?? []);
+  const [line, end] = [about[0], about.at(-1)];
+  if (line === undefined || end === undefined) return null;
+  if (lines.reduce((sum, l) => sum + l.text.length + 1, 0) > MESSAGE_CHARS / 2) return null;
+  return { path, line, removed, ...(end > line && { end }) };
 }
 
 /** The line to come out at where the cursor is on none: the first the change read changes. */
@@ -148,7 +162,7 @@ function lineOf(files: readonly FileDiff[], { path, hunk }: Stop): Place {
 }
 
 /** The line the cursor is on. */
-function cursorPlace(): Place | null {
+function cursorPlace(): Spot | null {
   const row = takesComment(cursorRow());
   const path = row && pathAt(row);
   return path ? { path, line: Number(row.dataset.at), removed: row.dataset.side === "old" } : null;
@@ -168,23 +182,36 @@ function readingIn(diffs: HTMLElement | null): Element | null {
   return [...diffs.querySelectorAll(HUNK)].find(below) ?? null;
 }
 
+/** The places another tab reads alone, and the diff, by its key, whose lines they are. */
+type Among = { places: readonly Place[]; diff: string };
+
 /**
- * The changes zen mode goes through: every one Files lists, or those at the places another tab reads alone, as they were
- * when it went to them, so that a change whose thread is settled meanwhile stays.
+ * The changes zen mode goes through: every one Files lists, or those `among` holds places in, which stay as threads are
+ * settled meanwhile. Another diff, as after a push, has other lines at those numbers, so all of it is read.
  */
-function useStops(files: readonly FileDiff[], chapters: Chapter[] | null) {
+function useStops(files: readonly FileDiff[], chapters: Chapter[] | null, diff: string) {
   const every = useMemo(() => stopsOf(files, chapters), [files, chapters]);
-  const [among, setAmong] = useState<ReadonlySet<string> | null>(null);
-  const some = useMemo(() => every.filter((s) => among?.has(stopKey(s))), [every, among]);
-  // None are left once Files lists other files.
+  const [among, setAmong] = useState<Among | null>(null);
+  const some = useMemo(() => {
+    const keys = new Set(among?.diff === diff ? among.places.map((p) => stopAt(files, p)) : []);
+    return every.filter((s) => keys.has(stopKey(s)));
+  }, [every, files, among, diff]);
   const alone = some.length > 0;
-  /** Reads only the changes that hold `places`, or all of them with null; whether any do. */
-  const readAlone = (places: readonly Place[] | null): boolean => {
-    const keys = (places ?? []).flatMap((p) => stopAt(files, p) ?? []);
-    setAmong(keys.length > 0 ? new Set(keys) : null);
-    return keys.length > 0;
-  };
-  return { every, stops: alone ? some : every, alone, readAlone };
+  return { every, stops: alone ? some : every, alone, among: alone ? among : null, readAlone: setAmong };
+}
+
+/**
+ * The change zen mode is at. It starts over as Files lists the changes between other pushes (`range`), where the same
+ * place is another change, or as other changes are read alone.
+ */
+function useAt(range: string, among: Among | null) {
+  const [at, setAt] = useState<string | null>(null);
+  const [of, setOf] = useState({ range, among });
+  if (of.range === range && of.among === among) return [at, setAt] as const;
+  setOf({ range, among });
+  const isOther = of.range !== range || among !== null;
+  if (isOther) setAt(null);
+  return [isOther ? null : at, setAt] as const;
 }
 
 /**
@@ -204,10 +231,13 @@ export function useZen(props: {
   onFiles: boolean;
   toFiles: () => void;
   /**
-   * The places another tab reads alone, told as zen mode goes from it to Files: the open threads from Threads. Null for
-   * every change Files lists.
+   * What another tab reads alone, told as zen mode goes from it to Files: the open threads from Threads. Null for every
+   * change Files lists.
    */
-  only: () => readonly Place[] | null;
+  only: () => Among | null;
+  /** The diff Files shows, by its key, and the pushes it is between. */
+  diff: string;
+  range: string;
   /** The files Files lists, in its order, and the chapters it lists them by. */
   files: readonly FileDiff[];
   chapters: Chapter[] | null;
@@ -221,9 +251,9 @@ export function useZen(props: {
   onLeave: (to: Place) => void;
 }) {
   const { key, root, narrow, active, onFiles, files, chapters, viewed } = props;
-  const { every, stops, alone, readAlone } = useStops(files, chapters);
+  const { every, stops, alone, among, readAlone } = useStops(files, chapters, props.diff);
   const [on, setOn] = useState(() => zenPulls.has(key));
-  const [at, setAt] = useState<string | null>(null);
+  const [at, setAt] = useAt(props.range, among);
   const onThere = on && !narrow && stops.length > 0;
   const zen = onThere && onFiles;
   const { index, last, endAt } = placeIn(stops, files, viewed, at, alone);
@@ -262,10 +292,9 @@ export function useZen(props: {
     if (to) props.onLeave(cursorPlace() ?? lineOf(files, to));
   };
   const goIn = () => {
-    const isAlone = readAlone(onFiles ? null : props.only());
-    // On already, it waits on Files where it was, unless what it reads is new.
-    if (isAlone) setAt(null);
-    else if (!on) setAt(startAt(onFiles ? readingIn(diffs()) : null));
+    readAlone(onFiles ? null : props.only());
+    // On already, it waits on Files where it was.
+    if (!on) setAt(startAt(onFiles ? readingIn(diffs()) : null));
     set(true);
     props.toFiles();
   };
@@ -391,8 +420,8 @@ export function useZen(props: {
     isRead,
     /** Leaves a file unviewed that you took the mark off, though every change of it has shown. */
     keep: (f: FileDiff) => void seen.add(keptKey(f)),
-    /** The lines of the change shown, for a question about it. */
-    lines: (): Spot | null => (stop && file ? linesOfHunk(file, stop.hunk) : null),
+    /** The lines of the change shown, for a question about it, or the cursor's where they are too many. */
+    lines: (): Spot | null => (stop && file ? (linesToAsk(file, stop.hunk) ?? cursorPlace()) : null),
     alone,
     /** Shows a change from the end page. */
     onGo: showStop,
@@ -425,14 +454,14 @@ export function useZen(props: {
     /** ]] and [[: the first change of the next or previous chapter, and says which; null out of zen or without any. */
     chapter: (by: 1 | -1): string | null => {
       if (!zen || !chapters) return null;
-      const runs = chapterRuns(stops);
-      const run = runs[runs.findLastIndex((r) => r.from <= index) + by];
-      const to = run && stops[run.from];
+      // Of all the changes, also while some are read alone.
+      const to = chapterFrom(every, stop, by);
       // The chapter alone in Files is read: what is after it isn't here.
       if (!to && props.oneChapter) return null;
       if (!to) return `No ${by === 1 ? "next" : "previous"} chapter`;
-      goTo(stopKey(to));
-      return `change ${run.from + 1} of ${stops.length}`;
+      showStop(to);
+      const among = stops.includes(to) ? stops : every;
+      return `change ${among.indexOf(to) + 1} of ${among.length}`;
     },
     /** Out of zen for something else in the review, which takes the focus. */
     leave: () => set(false),

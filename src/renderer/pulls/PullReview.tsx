@@ -674,7 +674,8 @@ export function PullReview({
     if (to === "overview") setRange(null);
     setTab(to);
   };
-  const diffKey = `${key}@${head} ${rangeKey(range)}`;
+  const diffKeyOf = (r: PushRange | null) => `${key}@${head} ${rangeKey(r)}`;
+  const diffKey = diffKeyOf(range);
   const loaded = useLoad(() => diff({ organization, repositoryId, id }, ...rangeArgs(range)), diffKey);
   // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
   const stale = loaded.key !== diffKey;
@@ -710,10 +711,16 @@ export function PullReview({
       // Iterations has only what is new read, where something is.
       if (tab === "iterations" && pushed) openPushes(pushed.range);
       if (tab !== "threads") return null;
-      return all
+      const places = all
         .filter(isOpen)
         .flatMap((t) => (t.path && t.line ? [{ path: t.path, line: t.line, removed: t.removed }] : []));
+      if (places.length === 0) return null;
+      // They stand in every file, not only in the chapter or the pushes Files was at.
+      openPushes(null);
+      return { places, diff: diffKeyOf(null) };
     },
+    diff: loaded.key,
+    range: rangeKey(shownRange),
     files: listed,
     chapters: suggested,
     oneChapter: reading.reading !== null,
@@ -833,7 +840,7 @@ export function PullReview({
     },
     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
   });
-  const changed = useChanged(readyOr(loaded, null), loaded.key === `${key}@${head} ${rangeKey(null)}`);
+  const changed = useChanged(readyOr(loaded, null), loaded.key === diffKeyOf(null));
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
   const askLines = useAskLines({
