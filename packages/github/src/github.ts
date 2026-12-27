@@ -18,6 +18,8 @@ import {
   type GroupedPull,
   inPullWorktree,
   KeptEnds,
+  PostingReviews,
+  type PostOutcome,
   type PullEnd,
   type PullKey,
   type PushRead,
@@ -25,6 +27,7 @@ import {
   pullOfWorktree,
   reopenedContext,
   repairCheckouts,
+  type SentReview,
   type ViewedFile,
   ViewedFiles,
   viewedKey,
@@ -42,6 +45,8 @@ import {
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import { askEnd } from "./ends.js";
+import { placeOnGitHub } from "./place.js";
+import { type GitHubReview, postToGitHub, stepOnGitHub } from "./post.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
 import { gitOf, PullPushes } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
@@ -67,6 +72,7 @@ export class GitHub {
   private readonly pushes: PullPushes;
   private readonly viewed: ViewedFiles;
   private readonly ends: KeptEnds;
+  private readonly posting: PostingReviews;
   private readonly reads: CodeReads;
   private readonly firstReads: FirstReads;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
@@ -80,7 +86,7 @@ export class GitHub {
 
   constructor(
     private readonly deps: {
-      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json and pull-viewed.json. */
+      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json, pull-posting.json and pull-viewed.json. */
       profile: string;
       /** Whether MoonVane uses the CLI's sign-in, and the repositories you track, by id, as they are now. */
       settings: () => { gitHub: boolean; tracked: Record<string, string> };
@@ -103,6 +109,11 @@ export class GitHub {
     this.pushes = new PullPushes(this.clones, deps.fetch);
     this.viewed = new ViewedFiles(join(folder, "pull-viewed.json"));
     this.ends = new KeptEnds(join(folder, "pull-ends.json"));
+    this.posting = new PostingReviews(
+      join(folder, "pull-posting.json"),
+      (what, err) => deps.log.error(`${what} on GitHub`, err),
+      stepOnGitHub,
+    );
     this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
     this.firstReads = new FirstReads(
       join(folder, "first-reads.json"),
@@ -316,6 +327,77 @@ export class GitHub {
     return this.ofPull(key, async (pull, token) =>
       pullThreads(pull, await this.pushes.list(pull, token), token, this.deps.fetch),
     );
+  }
+
+  // The one write to GitHub: only the user's Post sends it, for a pull request in the list.
+  async post(key: PullKey, review: GitHubReview): Promise<PostOutcome> {
+    if (this.pull(key).group === "yours" && review.vote !== "comment")
+      throw new Error("GitHub takes only comments on your own pull request");
+    try {
+      return await this.ofPull(key, async (pull, token) => {
+        const me = await this.stillYou(token);
+        const { comments, settles } = review;
+        const onLines = comments.filter((c) => c.thread === undefined);
+        const at = await placeOnGitHub(await this.pushes.now(pull, token), { ...review, comments: onLines });
+        if (at.newer && at.newer.head !== review.seen) {
+          // A reply stays in its thread.
+          const landings = [
+            ...at.newer.landings,
+            ...comments.slice(onLines.length).map(({ path, line }) => ({ path, line })),
+          ];
+          return { posted: 0, settled: 0, error: null, unsure: false, newer: { ...at.newer, landings } };
+        }
+        const progress = await this.posting.start(key, comments, settles, true);
+        const { until, ...went } = await postToGitHub(
+          { ...pull, me },
+          at,
+          review,
+          token,
+          this.deps.fetch,
+          progress.sent,
+        ).catch(async (err: unknown) => {
+          await progress.ended(0, 0, null);
+          throw err;
+        });
+        if (until !== undefined) this.sync.hold(until);
+        const error =
+          went.error === null
+            ? null
+            : this.deps.log.error(
+                `posting a review on ${pull.organization}/${pull.repository} #${pull.id}`,
+                new Error(went.error),
+              );
+        await progress.ended(went.posted, went.settled, went.unsure ? error : null);
+        this.deps.log.info(
+          `github: posted ${went.posted} of ${comments.length} comments and resolved ${went.settled} threads on ${pull.organization}/${pull.repository} #${pull.id}`,
+        );
+        return { ...went, error };
+      });
+    } finally {
+      // It moves in the list, or has the push that stopped the post.
+      this.readNow();
+    }
+  }
+
+  /**
+   * Your login, which you can have renamed since the list was read. The CLI can be signed in as someone else since, and a
+   * review is theirs who sends it.
+   */
+  private async stillYou(token: string): Promise<string> {
+    const now = await whoAmI(token, this.deps.fetch);
+    if (now.id !== this.read?.account.id)
+      throw new Error(`The GitHub CLI is signed in as ${now.login} now, not as the one whose pull requests these are`);
+    return now.login;
+  }
+
+  /** What of the reviews you posted the window may still have as drafts, after a quit or a crash. */
+  postedReviews(): Promise<SentReview[]> {
+    return this.posting.left();
+  }
+
+  /** The window has kept its drafts without what went out. */
+  postedPutAway(): Promise<void> {
+    return this.posting.putAway();
   }
 
   /** The files you marked viewed in a pull request, each with the version you saw. */

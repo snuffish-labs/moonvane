@@ -50,7 +50,7 @@ export function nextOf(list: unknown): string | null {
 }
 
 /** A commit the pull request was at. `by` and `at` are who pushed it and when, where GitHub says. */
-type Head = { commit: string; by: { id: string; name: string } | null; at: string | null };
+export type Head = { commit: string; by: { id: string; name: string } | null; at: string | null };
 
 /** What the timeline says: the commits its pushes left it at in the order it tells of them, and where it is now. */
 type Timeline = {
@@ -99,7 +99,7 @@ async function timelineOf(pull: ReadPull, token: string, get: typeof fetch): Pro
 const lines = (out: string) => out.split("\n").filter(Boolean);
 
 /** Whether `older` is in `newer`'s history. */
-const isIn = async (repo: string, older: string, newer: string) =>
+export const isIn = async (repo: string, older: string, newer: string) =>
   (await git(repo, ["rev-list", "--max-count=1", older, `^${newer}`])).trim() === "";
 
 /** Where a commit goes among `heads`: someone can review a push after the next one came. */
@@ -124,7 +124,7 @@ async function headsOf(repo: string, { told, head }: Timeline, kept: readonly st
 }
 
 /** A pull request's pushes as they were last listed, and where they are kept. */
-type Listed = { repo: string; heads: Head[]; base: string };
+export type Listed = { repo: string; heads: Head[]; base: string };
 
 export class PullPushes {
   /**
@@ -165,6 +165,12 @@ export class PullPushes {
       });
     }
     return pushes;
+  }
+
+  /** The pull request's pushes as they are now, and the clone that has them. */
+  async now(pull: ReadPull, token: string): Promise<Listed> {
+    const { repo, heads, base } = await this.read(pull, token);
+    return { repo, heads, base };
   }
 
   /** The pull request's changed files, or those from one push to another, and the clone that has them. */

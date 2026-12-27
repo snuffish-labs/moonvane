@@ -22,7 +22,6 @@ export type {
 } from "./item.js";
 export type { ReplyDraft, Summary } from "./item-words.js";
 export type { KnownItem } from "./known-items.js";
-export type { Newer } from "./landing.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
 export {
   ambiguousMentionsIn,
@@ -36,8 +35,7 @@ export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
-export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
-export type { SentReview } from "./posting.js";
+export type { PostReply, PostVote } from "./post.js";
 export type { SprintChoice } from "./sprint.js";
 export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };

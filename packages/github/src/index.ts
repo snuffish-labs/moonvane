@@ -3,3 +3,4 @@
 
 export { cliToken } from "./account.js";
 export { GitHub } from "./github.js";
+export { gitHubReviewOf } from "./post.js";

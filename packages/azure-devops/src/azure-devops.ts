@@ -30,6 +30,9 @@ import {
   KeptEnds,
   KeptInbox,
   keepVote,
+  type PostComment,
+  PostingReviews,
+  type PostOutcome,
   type PullCheckout,
   type PullEnd,
   type PullKey,
@@ -42,6 +45,7 @@ import {
   reopenedContext,
   repairCheckouts,
   reviewedHead,
+  type SentReview,
   type ThreadSuggestion,
   type Unpushed,
   unpushed,
@@ -111,10 +115,8 @@ import type { NamedRepo } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
-  type PostComment,
   PostError,
   type PostLeft,
-  type PostOutcome,
   type PostReply,
   type PostReview,
   type PostVote,
@@ -123,7 +125,6 @@ import {
   postReview,
   VOTES,
 } from "./post.js";
-import { PostingReviews, type SentReview } from "./posting.js";
 import type {
   BuildCause,
   Builds,

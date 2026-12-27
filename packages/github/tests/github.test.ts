@@ -507,6 +507,68 @@ describe("a pull request in the list", () => {
     await read;
   });
 
+  it("gets your review, unless a push came that you haven't been told of or the CLI is someone else's now", async () => {
+    const { gitHub, head, fetched, unlisted } = await reviewing();
+    const answer = fetched.getMockImplementation();
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    let login = "sam-l";
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url).replace("https://api.github.com/", "");
+      if (path === "user") return Response.json({ ...account, id: login === "sam-l" ? account.id : 99, login });
+      if (path === "graphql") return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json([]);
+      sent.push({ url: path, body: JSON.parse(String(init?.body)) });
+      return Response.json({ id: 9 });
+    });
+    await gitHub.iterations(key);
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const review = { comments: [comment], settles: [], vote: "approve" as const, read: head };
+    const next = unlisted("Ship it", { "ship.ts": "two\n" });
+    const told = await gitHub.post(key, review);
+    expect(told).toMatchObject({ posted: 0, newer: { head: next, commits: ["Ship it"], landings: [{ line: 1 }] } });
+    expect(sent).toEqual([]);
+    login = "mira";
+    await expect(gitHub.post(key, { ...review, seen: next })).rejects.toThrow("signed in as mira now");
+    login = "sam-l";
+    expect(await gitHub.post(key, { ...review, seen: next })).toMatchObject({ posted: 1, error: null });
+    expect(sent).toMatchObject([
+      { url: "repos/harbor/web/pulls/7/reviews", body: { commit_id: head, comments: [{ line: 1, body: "Why two?" }] } },
+    ]);
+    // The window's drafts still have it until they are put away.
+    expect(await gitHub.postedReviews()).toMatchObject([{ comments: [{ text: "Why two?" }], unsure: null }]);
+    await gitHub.postedPutAway();
+    expect(await gitHub.postedReviews()).toEqual([]);
+  });
+
+  it("finds a review that got no answer by the login you have now, and waits when GitHub asks to", async () => {
+    const { gitHub, head, fetched, child } = await reviewing();
+    const answer = fetched.getMockImplementation();
+    const reviews: object[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith("/user")) return Response.json({ ...account, login: "sam-lee" });
+      if (path.endsWith("/graphql")) return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json(reviews);
+      if (path.endsWith("/replies"))
+        return Response.json({ message: "Slow down" }, { status: 403, headers: { "Retry-After": "60" } });
+      reviews.push({ id: 9, user: { login: "sam-lee" }, state: "APPROVED" });
+      throw new TypeError("fetch failed");
+    });
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const reply = { path: "pay.ts", line: 1, removed: false, text: "Agreed.", thread: 41 };
+    const review = { comments: [comment, reply], settles: [], vote: "approve" as const, read: head };
+    expect(await gitHub.post(key, review)).toMatchObject({ posted: 1, voted: true, unsure: false });
+    await expect(gitHub.post(key, review)).rejects.toThrow("asks MoonVane to wait");
+    // The sync waits too, so nothing but the question at the start was asked.
+    expect(child().sent).toHaveLength(1);
+  });
+
+  it("takes only comments when it is yours", async () => {
+    const { gitHub } = await reviewing({ group: "yours" });
+    const review = { comments: [], settles: [], vote: "approve" as const };
+    await expect(gitHub.post(key, review)).rejects.toThrow("only comments on your own");
+  });
+
   it("is asked how it ended once it left the list, and that is kept", async () => {
     const { gitHub, profile, sync, now, reading } = await reviewing();
     reading.readCode = true;

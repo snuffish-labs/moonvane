@@ -210,6 +210,9 @@ describe("servePulls IPC handlers", () => {
       readNext: vi.fn(),
       readPush: vi.fn(async () => ({ summary: "", threads: [] })),
       review: vi.fn(() => null),
+      post: vi.fn(async () => ({ posted: 0, settled: 0, error: null, unsure: false })),
+      postedReviews: vi.fn(async () => []),
+      postedPutAway: vi.fn(async () => {}),
     };
 
     servePulls({
@@ -327,6 +330,14 @@ describe("servePulls IPC handlers", () => {
     const asked = [h.gitHub.diff, h.gitHub.threads, h.gitHub.iterations, h.gitHub.definitions, h.gitHub.viewedFiles];
     for (const ask of asked) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
     expect(h.gitHub.markViewed).toHaveBeenCalledWith(key, files, true);
+    const review = { comments: [], settles: [], vote: "changes" };
+    await h.invoke("pulls:post", { ...key, ...review });
+    expect(h.gitHub.post).toHaveBeenCalledWith(key, review);
+    expect(h.reviewSent).toHaveBeenCalledWith(key);
+    expect(h.devOps.post).not.toHaveBeenCalled();
+    await expect(h.invoke("pulls:post", { ...key, ...review, vote: "reject" })).rejects.toThrow("A verdict is one of");
+    await h.invoke("pulls:posted-put-away");
+    expect(h.gitHub.postedPutAway).toHaveBeenCalledOnce();
     expect(await h.invoke("pulls:lines", "hub1")).toEqual(["on GitHub"]);
     expect(await h.invoke("pulls:image", "hub1")).toBe("aHVi");
     for (const ask of [h.devOps.diff, h.devOps.threads, h.devOps.iterations, h.devOps.lines, h.devOps.markViewed])

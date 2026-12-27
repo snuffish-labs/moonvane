@@ -1,13 +1,13 @@
 // How far a review you posted has come (issue 1855), in pull-posting.json in the profile: the window drops its drafts only
-// once it has the answer, so a quit or a crash before that would have it offer what is already in Azure DevOps again.
+// once it has the answer, so a quit or a crash before that would have it offer what is already sent again.
 // No Electron import, so tests use real files.
 
 import { rename } from "node:fs/promises";
 import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { type PullKey, pullKeyOf } from "@moonvane/pulls";
-import { commentOf, type PostComment, type PostSettle, settleOf, stepOf } from "./post.js";
+import { type PullKey, pullKeyOf } from "./inbox.js";
+import { commentOf, type PostComment, type PostSettle, settleOf, stepOf } from "./review.js";
 
-/** What of a review is in Azure DevOps, and what to say of the rest when nobody knows whether it is there too. */
+/** What of a review is sent, and what to say of the rest when nobody knows whether it is there too. */
 export type SentReview = { pull: PullKey; comments: PostComment[]; settles: PostSettle[]; unsure: string | null };
 
 function sentOf(value: unknown): SentReview {
@@ -30,10 +30,14 @@ export class PostingReviews {
   private readonly active = new Set<PullKey>();
   private writing: Promise<void> = Promise.resolve();
 
-  /** `failed` hears of a file that can't be read or written; the review goes out all the same. */
+  /**
+   * `failed` hears of a file that can't be read or written; the review goes out all the same. `step` names what is sent
+   * next.
+   */
   constructor(
     private readonly file: string,
     private readonly failed: (what: string, err: unknown) => void,
+    private readonly step = stepOf,
   ) {}
 
   /**
@@ -53,7 +57,7 @@ export class PostingReviews {
         settled,
         !votes && posted === comments.length && settled === settles.length
           ? null
-          : `MoonVane closed while it posted this review, so ${stepOf(posted, comments.length, settled, settles.length)} may have been posted. Check the pull request before posting again.`,
+          : `MoonVane closed while it posted this review, so ${this.step(posted, comments.length, settled, settles.length)} may have been posted. Check the pull request before posting again.`,
       );
     await sent(0, 0);
     return {

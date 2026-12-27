@@ -13,7 +13,7 @@ import {
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import type { GitHub } from "@moonvane/github";
+import { type GitHub, gitHubReviewOf } from "@moonvane/github";
 import { definitionAskOf, hostOfKey, pullKeyOf, rangeOf, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
@@ -228,6 +228,9 @@ export interface ServePullsDeps {
     | "readNext"
     | "readPush"
     | "review"
+    | "post"
+    | "postedReviews"
+    | "postedPutAway"
   >;
   /** Shows or starts the read-only session of a pull request `review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
@@ -347,7 +350,10 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
-    const outcome = await devOps.post(key, postOf(value));
+    const outcome =
+      hostOfKey(key) === "github"
+        ? await gitHub.post(key, gitHubReviewOf(value))
+        : await devOps.post(key, postOf(value));
     if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
   });
@@ -366,10 +372,10 @@ export function servePulls(deps: ServePullsDeps): void {
     const key = pullKeyOf(value);
     return devOps.postLeft(key, left(key).me, postLeftOf(value));
   });
-  handle(PULLS_POSTED, () => devOps.postedReviews());
-  handle(PULLS_POSTED_PUT_AWAY, () => {
+  handle(PULLS_POSTED, async () => (await Promise.all([devOps.postedReviews(), gitHub.postedReviews()])).flat());
+  handle(PULLS_POSTED_PUT_AWAY, async () => {
     keepPageStorage();
-    return devOps.postedPutAway();
+    await Promise.all([devOps.postedPutAway(), gitHub.postedPutAway()]);
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());
