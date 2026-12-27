@@ -17,7 +17,7 @@ import { isCalm, OverviewSide, readOf, startOf, voteOf } from "./OverviewSide.js
 import { BiggestFiles, biggestFirst, DraftList, FinishedNote, NoReadNote, PushedNote } from "./OverviewStates.js";
 import type { Pushed } from "./pushed.js";
 import { Rest, type Stand, StepParts } from "./Steps.js";
-import { endKey } from "./zen.js";
+import { endKey } from "./tab-keys.js";
 
 /** What a chapter changes: its files' lines added and removed, as the review's diff counts them. */
 function linesOf(chapter: Chapter, files: FileDiff[]) {

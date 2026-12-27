@@ -24,6 +24,7 @@ import { clicks } from "../../list/clicks.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { WrittenOn } from "../../written.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
@@ -445,22 +446,26 @@ export function Threads(
       <Divider {...list} className="kd-threads-divider" what="threads list" dir="row" step={5} unit={shareOfParent} />
       {shown && (
         <ReadPicture value={readPicture}>
-          <Picked
-            key={threadKey(shown)}
-            thread={shown}
-            now={now}
-            onOpen={() => onOpen(itemOf(shown))}
-            // The list's tab stop, which is the first row once the discussion's own is gone.
-            onRest={() =>
-              root.current?.querySelector<HTMLElement>('.kd-thread-title[tabindex="0"]')?.focus({ preventScroll: true })
-            }
-            onSetAside={setAside}
-            {...{ said, root, items }}
-            readAt={props.readAt}
-            drafting={props.draftingTo(threadKey(shown))}
-            onSettings={props.onSettings}
-            gone={gone}
-          />
+          <WrittenOn on={{ item: shown, onItem: onOpen }}>
+            <Picked
+              key={threadKey(shown)}
+              thread={shown}
+              now={now}
+              onOpen={() => onOpen(itemOf(shown))}
+              // The list's tab stop, which is the first row once the discussion's own is gone.
+              onRest={() =>
+                root.current
+                  ?.querySelector<HTMLElement>('.kd-thread-title[tabindex="0"]')
+                  ?.focus({ preventScroll: true })
+              }
+              onSetAside={setAside}
+              {...{ said, root, items }}
+              readAt={props.readAt}
+              drafting={props.draftingTo(threadKey(shown))}
+              onSettings={props.onSettings}
+              gone={gone}
+            />
+          </WrittenOn>
         </ReadPicture>
       )}
     </div>

@@ -7,12 +7,12 @@ import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
 import { lastLine } from "../review/comments.js";
+import { ZenNext } from "../review/ZenStage.js";
+import type { useZen } from "../review/zen.js";
+import { type Stop, stopKey } from "../review/zen-stops.js";
 import type { PullDraft } from "./drafts.js";
 import type { useSuggestions } from "./Suggestions.js";
-import { ZenNext } from "./ZenStage.js";
-import type { useZen } from "./zen.js";
 import { type EndRow, endRows } from "./zen-end.js";
-import { type Stop, stopKey } from "./zen-stops.js";
 
 const suggestionWords = (n: number) =>
   n === 1 ? "One suggestion has no answer yet." : `${n} suggestions have no answer yet.`;

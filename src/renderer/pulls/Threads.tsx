@@ -19,8 +19,9 @@ import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+import { useLeft, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
-import { endKey } from "./zen.js";
+import { endKey } from "./tab-keys.js";
 
 /**
  * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
@@ -229,6 +230,9 @@ function linesAround(files: FileDiff[], t: PullThread, isLost: (t: PullThread) =
     });
 }
 
+/** What keeps a key for itself: a field does each, and a link or a button ↵. */
+const ownKeys = (key: string) => (key === "Enter" ? "input, textarea, a, button" : "input, textarea");
+
 /**
  * The Threads tab of a pull request's review (board PRD-Threads, plan M3 TT1): every thread in one list, open and
  * resolved, and your drafts not yet posted, beside the picked thread with its lines and its comments. J and K move,
@@ -287,7 +291,7 @@ export function ThreadsTab(props: {
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState(useLeft().thread);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const pendingG = useRef(false);
@@ -312,6 +316,7 @@ export function ThreadsTab(props: {
   const settled = shown.filter((t) => !isOpen(t));
   const order = [...open, ...settled];
   const current = order.find((t) => t.id === picked) ?? order[0];
+  useStays({ thread: current?.id });
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
   const move = (step: number) => {
@@ -320,15 +325,15 @@ export function ThreadsTab(props: {
     const next = wrap ? (i + step + order.length) % order.length : Math.min(order.length - 1, Math.max(0, i + step));
     setPicked(order[next]?.id ?? null);
   };
-  // What each key does to the picked thread; ↵ on a button is that button's.
-  const keys: Record<string, (target: Element) => void> = {
+  // What each key does to the picked thread.
+  const keys: Record<string, () => void> = {
     j: () => move(1),
     k: () => move(-1),
     arrowdown: () => move(1),
     arrowup: () => move(-1),
     home: () => setPicked(order[0]?.id ?? null),
     end: () => setPicked(order.at(-1)?.id ?? null),
-    enter: (target) => current?.path && !target.closest("button") && show(current.path, current.id),
+    enter: () => current?.path && show(current.path, current.id),
   };
   const acts: Partial<Record<ShortcutId, () => void>> = {
     "pull.reply": () => current && onReply(current),
@@ -355,8 +360,8 @@ export function ThreadsTab(props: {
     }
     const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
     const act = actOf(e.nativeEvent, acts) ?? (plain ? keys[e.key.toLowerCase()] : undefined);
-    if (!act || target.closest("input, textarea")) return;
-    act(target);
+    if (!act || target.closest(ownKeys(e.key))) return;
+    act();
     e.preventDefault();
     e.stopPropagation();
   };

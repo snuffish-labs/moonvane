@@ -42,8 +42,8 @@ export type DevOpsAt = {
   unfolded: string | null;
   /** What the first of them was opened from, when that was a pull request; null for the tab. */
   from: CameFrom | null;
-  /** The pull request whose link on the open item gets the focus, as you came back from it. */
-  linked: number | null;
+  /** The link that gets the focus, as you came back to it: a pull request by its number, or a written one's address. */
+  linked: number | string | null;
   place: Place;
   thread: string | null;
   all: AllAt;

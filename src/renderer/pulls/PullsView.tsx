@@ -32,6 +32,7 @@ import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { foldOf, leadOf } from "./lead.js";
+import { KeepsReview } from "./left.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
@@ -604,7 +605,7 @@ export function PullsView({
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
   const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
-  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from !== null);
+  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
@@ -612,38 +613,41 @@ export function PullsView({
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
-      <YourPull
-        pull={reviewed}
-        threads={threads}
-        actions={yours}
-        diff={diff}
-        lines={lines}
-        start={open.thread}
-        onBack={onBack}
-        wrap={wrap}
-      />
+      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed}>
+        <YourPull
+          pull={reviewed}
+          threads={threads}
+          actions={yours}
+          diff={diff}
+          lines={lines}
+          start={open.thread}
+          onBack={onBack}
+          wrap={wrap}
+        />
+      </KeepsReview>
     );
   if (reviewed)
     return (
-      <PullReview
-        key={keyOf(reviewed)}
-        pull={reviewed}
-        now={now}
-        syncedAt={inbox.state === "synced" ? inbox.at : ""}
-        diff={diff}
-        iterations={iterations}
-        pushRead={pushRead}
-        lines={lines}
-        definitions={definitions}
-        readAgain={readAgain}
-        threads={threads}
-        post={post}
-        onReviewing={onReviewing}
-        asked={asked}
-        readYours={readerOf(reviewed, yours)}
-        onBack={onBack}
-        wrap={wrap}
-      />
+      <KeepsReview key={keyOf(reviewed)} pull={reviewed}>
+        <PullReview
+          pull={reviewed}
+          now={now}
+          syncedAt={inbox.state === "synced" ? inbox.at : ""}
+          diff={diff}
+          iterations={iterations}
+          pushRead={pushRead}
+          lines={lines}
+          definitions={definitions}
+          readAgain={readAgain}
+          threads={threads}
+          post={post}
+          onReviewing={onReviewing}
+          asked={asked}
+          readYours={readerOf(reviewed, yours)}
+          onBack={onBack}
+          wrap={wrap}
+        />
+      </KeepsReview>
     );
   return (
     <InboxList

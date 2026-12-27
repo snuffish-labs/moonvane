@@ -7,6 +7,7 @@ import { actOf, isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { useRoom, useWindow } from "../list/room.js";
 import { stepTabs } from "../tabs.js";
+import type { CameFrom } from "../window/came-from.js";
 import { foundIn, wordsOf } from "./find.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
@@ -86,6 +87,14 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
   return { l: room.beside ? null : "open", h: fold };
 }
 
+/** Calls `show` as another link leads here. */
+function useLed(linked: CameFrom | null, show: () => void): void {
+  const [led, setLed] = useState(linked);
+  if (linked === led) return;
+  setLed(linked);
+  if (linked) show();
+}
+
 /**
  * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
  * the list is, and no review over it. `linked`: a link led to the picked one, so it shows though the view leaves it out.
@@ -95,7 +104,7 @@ export function usePullLines(
   picked: string | null,
   setPicked: (key: string | null) => void,
   shown: boolean,
-  linked: boolean,
+  linked: CameFrom | null,
 ) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
@@ -131,6 +140,14 @@ export function usePullLines(
   // Among what was found nothing is open until you open it, and clearing it brings the list back as it was.
   const [foundOpen, setFoundOpen] = useState<string | null>(null);
   const setOpened = finding ? setFoundOpen : setChosen;
+  // A link in a review led to another one while this view stayed: it shows as from anywhere else.
+  useLed(linked, () => {
+    setLedTo(picked);
+    setTab("everything");
+    setText("");
+    setFolds({});
+    setChosen(picked);
+  });
   const quiet = all.every((e) => canFold(e.group, false));
   const first = !quiet && rows[0]?.pull ? rows[0].key : null;
   const inPlace = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;

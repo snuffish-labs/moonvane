@@ -4,6 +4,7 @@ import { createContext, createElement, Fragment, memo, type ReactNode, useContex
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
 import { errorText } from "../../error-text.js";
+import { WrittenLink } from "../../written.js";
 
 /** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
 export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
@@ -80,9 +81,9 @@ function nodeOf(node: Node, key: number): ReactNode {
     // A mention of a person is a link to nowhere.
     if (!href) return <Fragment key={key}>{children}</Fragment>;
     return (
-      <a key={key} href={href} target="_blank" rel="noreferrer noopener">
+      <WrittenLink key={key} href={href}>
         {children}
-      </a>
+      </WrittenLink>
     );
   }
   if (!MARKS.has(tag)) return <Fragment key={key}>{children}</Fragment>;
@@ -103,6 +104,12 @@ export const RichText = memo(function RichText({ text }: { text: Text }) {
   if (text.format === "markdown") return <CommentMarkdown source={text.text} picture={Picture} />;
   return <div className="kd-md kd-item-html">{nodesOf(parsed(text.text).childNodes)}</div>;
 });
+
+/** Whether a text has a link to `href`. */
+export const linksTo = ({ format, text }: Text, href: string): boolean =>
+  format === "html"
+    ? [...parsed(text).querySelectorAll("a")].some((a) => a.getAttribute("href") === href)
+    : text.includes(href);
 
 /** What stands apart from the words around it. */
 const APART = "p, div, br, hr, pre, blockquote, ul, ol, li, h1, h2, h3, h4, h5, h6, table, tr, th, td, img";
