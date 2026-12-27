@@ -156,10 +156,11 @@ export function useRowOrder(
   const pinning = useRef(false);
   const wanted = sorted(all, sort);
   // Where the dragged row would land; once dropped, until main has put it there.
-  const [landing, setLanding] = useState<(NonNullable<ReturnType<typeof landingAt>> & { dropped: boolean }) | null>(
+  const [lastLanding, setLanding] = useState<(NonNullable<ReturnType<typeof landingAt>> & { dropped: boolean }) | null>(
     null,
   );
-  // A drag that Esc ended, or that was let go elsewhere, leaves the rows as they were.
+  // A drag that Esc ended, or that was let go elsewhere, leaves the rows as they were, in the same frame.
+  const landing = lastLanding?.dropped || drag.row !== null ? lastLanding : null;
   useEffect(() => {
     if (drag.row === null) setLanding((l) => (l?.dropped ? l : null));
   }, [drag.row]);

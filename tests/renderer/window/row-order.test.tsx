@@ -218,6 +218,19 @@ describe("the workspaces' order", () => {
   });
 });
 
+/** A list that notes the order of every render, so a test sees one that is drawn only for a moment. */
+function Watched({ row, drawn }: { row: string | null; drawn: string[] }) {
+  const order = useRowOrder(before, { on: row !== null, row }, async () => true);
+  drawn.push(order.rows.map((r) => r.focus.id).join(" "));
+  return (
+    <div data-testid="list" {...order.hold}>
+      {order.rows.map((r) => (
+        <p key={r.id} data-row={r.id} />
+      ))}
+    </div>
+  );
+}
+
 describe("dragging a workspace up or down", () => {
   const HIGH = 40;
   /** The pointer over the list, `y` down it; each row is 40 high, in the order the rows are in now. */
@@ -275,6 +288,16 @@ describe("dragging a workspace up or down", () => {
     rerender(<List rows={before} place={place} />);
     expect(shown()).toBe("a b c");
     expect(place).toHaveBeenCalledTimes(1);
+  });
+
+  it("never draws the gap's order once the drag has ended", () => {
+    const drawn: string[] = [];
+    const { rerender } = render(<Watched row="wa" drawn={drawn} />);
+    at("dragOver", 115);
+    expect(drawn.at(-1)).toBe("b c a");
+    drawn.length = 0;
+    rerender(<Watched row={null} drawn={drawn} />);
+    expect(new Set(drawn)).toEqual(new Set(["a b c"]));
   });
 
   it("asks nothing when the row is let go where it was", () => {
