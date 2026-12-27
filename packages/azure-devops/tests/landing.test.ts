@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cacheRepo, storeBlob } from "@moonvane/core";
 import { diffTrees, treeOf } from "@moonvane/core/diff";
+import { landingOf } from "@moonvane/pulls";
 import { describe, expect, it } from "vitest";
-import { landingOf, placeReview } from "../src/landing.js";
+import { placeReview } from "../src/landing.js";
 
 const rows = Array.from({ length: 40 }, (_, i) => `row ${i + 1}`);
 

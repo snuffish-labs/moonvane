@@ -3,9 +3,9 @@
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
 import { blobLines, diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@moonvane/core/diff";
+import type { PostComment } from "@moonvane/pulls";
 import type { PushRange } from "@moonvane/pulls/protocol";
 import { get, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
-import type { PostComment } from "./post.js";
 
 /** One changed file: where it was and is, and its blob on each side (absent where it was added or deleted). */
 type Change = {

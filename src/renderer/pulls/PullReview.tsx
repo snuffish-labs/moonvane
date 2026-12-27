@@ -1,18 +1,18 @@
-import type {
-  Chapter,
-  Definitions,
-  InboxPull,
-  PostAt,
-  PostComment,
-  PostOutcome,
-  PostSettle,
-  PostVote,
-  PullIteration,
-  PullThread,
-  PushRange,
-  PushRead,
-  Step,
-  ThreadStatus,
+import {
+  type Chapter,
+  type Definitions,
+  type InboxPull,
+  isShown,
+  type PostAt,
+  type PostComment,
+  type PostOutcome,
+  type PostSettle,
+  type PullIteration,
+  type PullThread,
+  type PushRange,
+  type PushRead,
+  type Step,
+  type ThreadStatus,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
@@ -64,7 +64,16 @@ import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
-import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUnsure } from "./drafts.js";
+import {
+  draftsKey,
+  type PullDraft,
+  readDrafts,
+  readUnsure,
+  readVoted,
+  writeDrafts,
+  writeUnsure,
+  writeVoted,
+} from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { hostOf, numberOf, onGitHub } from "./host.js";
@@ -76,7 +85,7 @@ import { AskSheet, useNarrowReview } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
-import { FinishReview, NoPostYet, PostSheet, type SheetSettle } from "./PostSheet.js";
+import { FinishReview, PostSheet, type SheetSettle, type Vote } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
 import { type Pushed, pushedSince, stepsInFiles, stepsInLines } from "./pushed.js";
 import {
@@ -573,7 +582,7 @@ export function PullReview({
   /** The bridge's `moonvane.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `moonvane.pulls.post`: your comments and vote to Azure DevOps. */
-  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote, at: PostAt) => Promise<PostOutcome>;
+  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: Vote, at: PostAt) => Promise<PostOutcome>;
   /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
   onReviewing: (r: Reviewing | null) => void;
   /**
@@ -616,6 +625,7 @@ export function PullReview({
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
   const [unsure, setUnsure] = useState<string | null>(null);
+  const [voted, setVoted] = useState(false);
   // What has the focus, for the keys the foot lists on Files.
   const [focusOn, setFocusOn] = useFocusOn(root);
   // A draft Finish review's Jump asked for, shown once Files draws it.
@@ -638,6 +648,7 @@ export function PullReview({
     try {
       setDraftsNow(readDrafts(key));
       setUnsure(readUnsure(key));
+      setVoted(readVoted(key));
     } catch (err) {
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
@@ -872,6 +883,7 @@ export function PullReview({
     },
     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
   });
+  const whole = useWhole(loaded, loaded.key === diffKeyOf(null));
   const changed = useChanged(readyOr(loaded, null), loaded.key === diffKeyOf(null));
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
@@ -1171,7 +1183,7 @@ export function PullReview({
             layout={<LayoutPick split={split} onSplit={setSplit} />}
             progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
             drafts={finishDrafts}
-            host={host}
+            pull={pull}
             mac={mac}
             onFinish={(vote) => setPosting({ vote })}
           />
@@ -1393,6 +1405,8 @@ export function PullReview({
         posting={posting}
         setPosting={setPosting}
         unsure={unsure}
+        voted={voted}
+        isOutside={(d) => onGitHub(pull) && whole !== null && !isShown(whole, d, d.removed)}
         post={async (comments, settles, vote, seen) => {
           const outcome = await post({ organization, repositoryId, id }, comments, settles, vote, {
             ...(head === null ? {} : { read: head }),
@@ -1403,6 +1417,11 @@ export function PullReview({
           if (unsure !== null) {
             writeUnsure(key, null);
             setUnsure(null);
+          }
+          const isIn = outcome.voted === true || (voted && outcome.error !== null);
+          if (isIn !== voted) {
+            writeVoted(key, isIn);
+            setVoted(isIn);
           }
           return outcome;
         }}
@@ -1692,6 +1711,13 @@ export function useFocusOnOpen(root: RefObject<HTMLElement | null>, active: bool
   }, []);
 }
 
+/** The files of the whole pull request, as last read while Files shows some pushes only. */
+function useWhole(read: Loading<FileDiff[]>, isWhole: boolean): FileDiff[] | null {
+  const last = useRef<FileDiff[] | null>(null);
+  if (isWhole && read.state === "ready") last.current = read.value;
+  return last.current;
+}
+
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
 /**
@@ -1704,9 +1730,9 @@ function HeadEnd(props: {
   layout: ReactNode;
   progress: ReactNode;
   drafts: number;
-  host: string;
+  pull: InboxPull;
   mac: boolean;
-  onFinish: (vote: PostVote | null) => void;
+  onFinish: (vote: Vote | null) => void;
 }) {
   const { tab, layout, progress, ...finish } = props;
   const onOverview = tab === "overview";
@@ -1961,7 +1987,7 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
 }
 
 /** Finish review while open, with the vote picked from its ▾, if any. */
-type Posting = { vote: PostVote | null };
+type Posting = { vote: Vote | null };
 
 /** The review's foot: the keys it answers to, and Finish review while open. */
 function PostFoot({
@@ -1975,6 +2001,8 @@ function PostFoot({
   posting,
   setPosting,
   unsure,
+  voted,
+  isOutside,
   post,
   setDrafts,
   keepDrafts,
@@ -1992,7 +2020,10 @@ function PostFoot({
   setPosting: (open: Posting | null) => void;
   /** What an earlier post that was cut off left unknown. */
   unsure: string | null;
-  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote, seen: string | null) => Promise<PostOutcome>;
+  /** Your verdict went out before what is left did. */
+  voted: boolean;
+  isOutside: (draft: PullDraft) => boolean;
+  post: (comments: PostComment[], settles: PostSettle[], vote: Vote, seen: string | null) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   /** Keeps the drafts without taking the focus out of the sheet. */
   keepDrafts: (next: PullDraft[]) => void;
@@ -2013,8 +2044,7 @@ function PostFoot({
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
       <KeysFooter hints={keys.map(([k, what]): KeyHint => [k.split(" "), what])} />
-      {active && posting && onGitHub(pull) && <NoPostYet pull={pull} onClose={close} />}
-      {active && posting && !onGitHub(pull) && (
+      {active && posting && (
         <PostSheet
           pull={pull}
           picked={posting.vote}
@@ -2022,6 +2052,8 @@ function PostFoot({
           settles={settles}
           older={drafts.length - sendable.length}
           unsure={unsure}
+          voted={voted}
+          isOutside={isOutside}
           post={post}
           onPosted={(gone, settled) => {
             setDrafts(drafts.filter((d) => !gone.includes(d)));

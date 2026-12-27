@@ -13,7 +13,7 @@ const SAID = "fullDatabaseId body createdAt author { login ... on User { name } 
 const LISTS = {
   threads: `list: reviewThreads(first: 50, after: $after) {
     pageInfo { hasNextPage endCursor }
-    nodes { isResolved path line startLine diffSide comments(first: 100) { nodes { ${SAID} state originalCommit { oid } } } }
+    nodes { id isResolved path line startLine diffSide comments(first: 100) { nodes { ${SAID} state originalCommit { oid } } } }
   }`,
   comments: `list: comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ${SAID} } }`,
   reviews: `list: reviews(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ${SAID} state } }`,
@@ -76,6 +76,18 @@ const onWhole = (c: Json): PullThread => {
 };
 
 const startOf = (t: PullThread) => t.comments[0]?.published ?? "";
+
+/** What GitHub calls each thread, by the number of its first comment. */
+export async function threadIds(pull: PullCheckout, token: string, get: typeof fetch): Promise<Map<number, string>> {
+  const threads = await all("threads", pull, token, get);
+  const first = (t: Json) => nodes(t.comments).filter(isSent)[0];
+  return new Map(
+    threads.flatMap((t) => {
+      const c = first(t);
+      return c ? [[commentOf(c).id, text(t.id, "a thread")]] : [];
+    }),
+  );
+}
 
 /** The pull request's threads, oldest first; `pushes` says which of them each was written on. */
 export async function pullThreads(

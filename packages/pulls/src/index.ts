@@ -25,7 +25,9 @@ export {
   writeSeen,
 } from "./inbox.js";
 export { KeptInbox } from "./kept-inbox.js";
+export { isShown, type Lines, landingOf, type Newer } from "./landing.js";
 export { hostOfKey, numberOfKey } from "./number.js";
+export { PostingReviews, type SentReview } from "./posting.js";
 export {
   type AskThread,
   type BranchNews,
@@ -60,4 +62,5 @@ export {
   worktreeDir,
 } from "./pull-clones.js";
 export { rangeOf } from "./pushes.js";
+export { type PostComment, type PostOutcome, type PostSettle, reviewOf, type SentParts, stepOf } from "./review.js";
 export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./viewed.js";

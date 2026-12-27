@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import type { InboxPull, PullThread, ThreadStatus } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pullsWords } from "../../../src/renderer/pulls/count.js";
 import { endWords } from "../../../src/renderer/pulls/ended.js";
 import { type BothInbox, bothInboxes } from "../../../src/renderer/pulls/host.js";
+import { votesOn } from "../../../src/renderer/pulls/PostSheet.js";
 import { ReviewSession, unread } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -85,15 +86,104 @@ it("lists what was said on the whole pull request apart, which nobody settles", 
   }
 });
 
-it("sends nothing yet, and says where to finish the review", async () => {
-  const { post } = review();
+const sent = { posted: 0, settled: 0, error: null, unsure: false };
+const draft = (line: number, extra: object = {}) => ({
+  ...{ path: "pay.ts", line, removed: false, code: "", text: `Line ${line}`, head: "c1", ...extra },
+});
+
+/** Finish review of #87, open with these drafts. */
+async function finishing(drafts: object[], over: Parameters<typeof review>[0] = {}) {
+  localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "harbor/501/87": drafts }));
+  const props = review(over);
   const view = await screen.findByRole("region", { name: "Review #87" });
-  expect(within(view).queryByRole("button", { name: "Finish with a vote" })).toBeNull();
+  await within(view).findByRole("tab", { name: /^Threads · 3/ });
   fireEvent.click(within(view).getAllByRole("button", { name: /^Finish review/ })[0] as HTMLElement);
   const sheet = await screen.findByRole("dialog", { name: "Finish review of #87" });
-  expect(within(sheet).getByRole("link", { name: "on GitHub" }).getAttribute("href")).toBe(hub.url);
-  fireEvent.keyDown(sheet, { key: "Enter", ctrlKey: true });
-  expect(post).not.toHaveBeenCalled();
+  const pick = (name: RegExp) => fireEvent.click(within(sheet).getByRole("radio", { name }));
+  const button = () => within(sheet).getByRole<HTMLButtonElement>("button", { name: /^Post/ });
+  return { ...props, sheet, pick, button };
+}
+
+it("sends your comments with one of GitHub's verdicts as one review, and the replies after it", async () => {
+  const post = vi.fn(async () => ({ ...sent, posted: 2 }));
+  const { sheet, pick, button } = await finishing([draft(1, { thread: 41 }), draft(3)], { post });
+  expect(sheet.textContent).toContain("Nothing goes to GitHub until you post.");
+  expect(sheet.textContent).toContain("1 comment goes to GitHub with your verdict, as one review, then 1 reply.");
+  expect(within(sheet).getAllByRole("radio")).toHaveLength(3);
+  expect(button().disabled).toBe(true);
+  pick(/^Request changes/);
+  expect(button().textContent).toContain("Post 2 comments and verdict");
+  fireEvent.click(button());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const [, comments, , vote] = post.mock.lastCall as unknown as [unknown, { line: number }[], unknown, string];
+  expect([comments.map((c) => c.line), vote]).toEqual([[3, 1], "changes"]);
+});
+
+it("doesn't send what GitHub would refuse: changes asked for without a comment on the code, or nothing at all", async () => {
+  const { sheet, pick, button } = await finishing([]);
+  pick(/^Request changes/);
+  expect(button().disabled).toBe(true);
+  expect(sheet.textContent).toContain("only with a comment on the code");
+  pick(/^Comment/);
+  expect(button().disabled).toBe(true);
+  pick(/^Approve/);
+  expect(button().disabled).toBe(false);
+});
+
+it("sends only what is left after a verdict that went out before a reply stopped", async () => {
+  const stopped = { ...sent, posted: 1, voted: true as const, error: "reply 1 of 1 wasn't posted." };
+  const post = vi.fn(async () => stopped);
+  const { sheet, pick, button } = await finishing([draft(3), draft(1, { thread: 41 })], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText("reply 1 of 1 wasn't posted.");
+  fireEvent.click(button());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  const [, comments, , vote] = post.mock.lastCall as unknown as [unknown, { line: number }[], unknown, string];
+  expect([comments.map((c) => c.line), vote]).toEqual([[1], "comment"]);
+});
+
+it("says which comments go in the review's own text after a push", async () => {
+  const newer = { head: "c2", by: "Mira Holm", commits: ["Pay twice"], range: { from: 1, to: 2 }, landings: [null] };
+  const post = vi.fn(async () => ({ ...sent, newer: { ...newer, quoted: [true] } }));
+  const { sheet, pick, button } = await finishing([draft(3)], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText(/^1 comment goes in the review's own text, with the file and line/);
+  expect(sheet.textContent).toContain("Your verdict, Approve, would count for it too.");
+});
+
+it("says before Post which comments are on lines GitHub doesn't show among the changes", async () => {
+  const lines = [{ kind: "add" as const, text: "three", new: 3 }];
+  const hunk = { ...{ oldStart: 2, oldLines: 0, newStart: 3, newLines: 1, section: "" }, lines };
+  const file = { ...{ path: "pay.ts", status: "modified" as const, binary: false, added: 1, removed: 0 }, blob: "b1" };
+  const { sheet } = await finishing([draft(3), draft(30), draft(1, { thread: 41 })], {
+    diff: async () => [{ ...file, hunks: [hunk] }],
+  });
+  expect(sheet.textContent).toContain("1 comment goes in the review's own text");
+});
+
+it("remembers that your verdict went out when you close the sheet, and sends only the rest", async () => {
+  const stopped = { ...sent, posted: 1, voted: true as const, error: "reply 1 of 1 wasn't posted." };
+  const post = vi.fn(async () => stopped);
+  const { sheet, pick, button } = await finishing([draft(3), draft(1, { thread: 41 })], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText("reply 1 of 1 wasn't posted.");
+  cleanup();
+  const left = [draft(1, { thread: 41 })];
+  const again = await finishing(left, { post: vi.fn(async () => ({ ...sent, posted: 1 })) });
+  expect(again.sheet.textContent).toContain("Your verdict is on GitHub already");
+  fireEvent.click(again.button());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect((again.post as unknown as { mock: { lastCall: unknown[] } }).mock.lastCall[3]).toBe("comment");
+  cleanup();
+  const next = await finishing(left);
+  expect(next.button().disabled).toBe(true);
+});
+
+it("takes only comments on your own", () => {
+  expect(votesOn({ ...hub, group: "yours" }).map((v) => v.label)).toEqual(["Comment"]);
 });
 
 it("says why the list can't tell whether it still has a pull request, by the place it is in", () => {

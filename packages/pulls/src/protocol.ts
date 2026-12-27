@@ -15,7 +15,9 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export { isShown, type Newer } from "./landing.js";
 export { hostOfKey, numberOf, numberOfKey } from "./number.js";
+export type { SentReview } from "./posting.js";
 export type {
   AskThread,
   BranchNews,
@@ -30,6 +32,7 @@ export type {
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullIteration, PushRange } from "./pushes.js";
+export type { PostAt, PostComment, PostOutcome, PostSettle } from "./review.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 

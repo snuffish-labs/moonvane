@@ -105,9 +105,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `review.ts`, `landing.ts`, `posting.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed, and a review on its way out ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -1724,7 +1724,16 @@ Claude's first read, its read of a push and the review session are Azure DevOps'
 Claude, and each class gives it the checkout and the changed files. Claude reads in a worktree of the clone in the
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
-Nothing is sent to GitHub yet.
+
+Only your Post writes to GitHub (`post.ts`). Your comments on lines and your verdict go as one review, so GitHub takes all
+of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
+someone pushed since. After a force push GitHub no longer takes that commit: the review goes on the latest one, each
+comment on the line it moved to. GitHub refuses a review for one comment on a line outside the changes it shows, so
+such a comment, and one whose line is gone, goes in the review's own text (`place.ts`), and the sheet says so. A verdict
+that went out before a reply stopped is remembered with the drafts, so that it isn't sent twice. When no answer comes,
+MoonVane looks for the review on GitHub and offers to send again only when it isn't there. Before each Post it asks
+GitHub who the sign-in is, so that a review isn't sent as someone else. How far a post came is kept in
+`pull-posting.json` as for Azure DevOps (`PostingReviews` in `packages/pulls`).
 
 ## Logs and feedback
 

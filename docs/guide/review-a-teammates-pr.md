@@ -91,8 +91,11 @@ for one.
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the
 same list, in the same order and with the same keys. The number says where one is: `#214` on GitHub, `!1482` on Azure
 DevOps. You review a teammate's as this page says. The Iterations tab lists the pushes GitHub
-tells of, and the Threads tab puts what people said on the whole pull request under *Comments*. MoonVane can't send
-anything to GitHub yet, so **Finish review** leads there and keeps your drafts. Your own open on GitHub in your browser.
+tells of, and the Threads tab puts what people said on the whole pull request under *Comments*. **Finish review**
+has GitHub's three verdicts: *Approve*, *Request changes* and *Comment*. Your comments on the code and the verdict go as
+one review, then your replies and the threads you resolved. *Request changes* needs at least one comment on the
+code. GitHub takes comments only on lines it shows among the changes, so one on another line goes in the review's text,
+with its file and line. Your own open on GitHub in your browser.
 
 ## Have Claude start on your own
 

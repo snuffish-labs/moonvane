@@ -2,6 +2,8 @@
 
 import type { InboxPull } from "@moonvane/pulls/protocol";
 
+export type { Verdict } from "./post.js";
+
 /** Who the GitHub CLI is signed in as. `id` stays the same when they rename themselves. */
 export type GitHubAccount = { id: number; login: string; name: string };
 

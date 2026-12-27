@@ -8,7 +8,6 @@ import type {
   PostComment,
   PostOutcome,
   PostSettle,
-  PostVote,
   PullIteration,
   PullThread,
   PushRange,
@@ -39,6 +38,7 @@ import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
+import type { Vote } from "./PostSheet.js";
 import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
@@ -622,7 +622,7 @@ export function PullsView({
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
-    vote: PostVote,
+    vote: Vote,
     at: PostAt,
   ) => Promise<PostOutcome>;
   merge: Merge;
