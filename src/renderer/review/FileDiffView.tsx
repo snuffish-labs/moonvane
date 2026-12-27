@@ -53,9 +53,12 @@ type FileDiffProps = {
   comments?: FileComments;
   /**
    * What else shows under a line, such as teammates' threads on a pull request; `linesAt` reads the new side's lines
-   * from one line to another, null where the diff doesn't hold them all.
+   * from one line to another, null where the diff doesn't hold them all. `said`: they stand under the whole change, as in
+   * zen mode, and say which line they are on.
    */
-  notesAt?: (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => ReactNode;
+  notesAt?: (spot: Spot, linesAt: (from: number, to: number) => string[] | null, said: boolean) => ReactNode;
+  /** A box open under a line whatever the mode, such as the one that asks Claude about it. */
+  boxAt?: (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => ReactNode;
   /** Whether a line has a dot in the gutter, as one Claude suggests a comment on does. */
   markAt?: (spot: Spot) => boolean;
   /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
@@ -109,7 +112,7 @@ export function useFileActs(acts: FileActs): RefObject<FileActs> {
 
 type ReviewedFileProps = Pick<
   FileDiffProps,
-  "file" | "folded" | "split" | "shut" | "only" | "why" | "mac" | "notesAt" | "markAt" | "keepDrawn"
+  "file" | "folded" | "split" | "shut" | "only" | "why" | "mac" | "notesAt" | "boxAt" | "markAt" | "keepDrawn"
 > &
   Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote"> & {
     viewed: boolean;
@@ -440,6 +443,7 @@ export function FileDiffView(props: FileDiffProps) {
     folded,
     comments,
     notesAt,
+    boxAt,
     markAt,
     keepDrawn = false,
     lines,
@@ -554,7 +558,7 @@ export function FileDiffView(props: FileDiffProps) {
         // The new side's line, which the sticky scroll line follows.
         data-line={newNo}
         data-target={lineTarget.isTarget(l, side) || undefined}
-        data-suggested={(commentable && markAt?.(spot)) || undefined}
+        data-suggested={(commentable && !saidUnder && markAt?.(spot)) || undefined}
       >
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
@@ -587,16 +591,35 @@ export function FileDiffView(props: FileDiffProps) {
     );
   };
 
-  /** What shows under a line: its notes from outside the diff, then its drafts. */
+  // Zen mode has what is said of a change under all of it (board ZM-change); a generated file is never up there.
+  const saidUnder = only !== undefined && !isGenerated(file);
+  /** What shows under a line: its notes from outside the diff, then its drafts and the boxes to write in. */
   const notes = (l: Line) => {
     const spot = spotOf(l);
     return (
       <>
-        {notesAt?.(spot, linesAt)}
-        {comments && <Drafts comments={comments} spot={spot} picked={picked} mac={mac} />}
+        {!saidUnder && notesAt?.(spot, linesAt, false)}
+        {boxAt?.(spot, linesAt)}
+        {comments && (
+          <Drafts comments={comments} spot={spot} picked={picked} mac={mac} shows={saidUnder ? "box" : "all"} />
+        )}
       </>
     );
   };
+  const said = (h: Hunk) => (
+    <div className="kd-review-span kd-zen-notes" contentEditable={false}>
+      {h.lines.map((l) => {
+        const spot = spotOf(l);
+        const side = spot.removed ? "old" : "new";
+        return (
+          <div key={`${side} ${spot.line}`} data-said-at={spot.line} data-said-side={side}>
+            {notesAt?.(spot, linesAt, true)}
+            {comments && <Drafts comments={comments} spot={spot} picked={picked} mac={mac} shows="drafts" />}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   // Lines only change when the whole list is replaced, so a line's place is its identity.
   const rows = (ls: readonly Line[], key: string, hunk?: Hunk) => {
@@ -764,6 +787,7 @@ export function FileDiffView(props: FileDiffProps) {
                   {!large && laterRows(h.lines, split, file.status === "deleted", tabWidth)}
                 </div>
               )}
+              {saidUnder && said(h)}
             </div>
           ))}
           <div className="kd-review-hunk" data-split={split || undefined}>

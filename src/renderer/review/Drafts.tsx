@@ -16,6 +16,7 @@ import {
   suggestionOf,
   wholeLines,
 } from "./comments.js";
+import { lineWords, Said } from "./Said.js";
 
 /** Whether a comment shows under the line at `spot`: the last one it covers. */
 const under = (c: Spot, spot: Spot) => c.path === spot.path && lastLine(c) === spot.line && c.removed === spot.removed;
@@ -40,6 +41,7 @@ export function Drafts({
   picked,
   mac,
   quoted = false,
+  shows = "all",
 }: {
   comments: FileComments;
   spot: Spot;
@@ -48,22 +50,25 @@ export function Drafts({
   mac: boolean;
   /** Whether a draft says which code it is on, where the file isn't there to mark it in, as in Overview's steps. */
   quoted?: boolean;
+  /** Zen mode has the drafts under the change and the box under its line. */
+  shows?: "all" | "box" | "drafts";
 }) {
   const { drafts, writing, onWrite, onAdd, onDiscard, suggestedNote } = comments;
   return (
     <>
       {drafts
-        .filter((d) => under(d, spot))
+        .filter((d) => shows !== "box" && under(d, spot))
         .map((d) => (
           <DraftCard
             key={`${placeKey(d)} ${d.text}`}
             draft={d}
             quoted={quoted}
+            said={shows === "drafts"}
             note={suggestedNote}
             onDiscard={() => onDiscard(d)}
           />
         ))}
-      {writing && under(writing, spot) && (
+      {shows !== "drafts" && writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
         <CommentBox
           key={placeKey(writing)}
@@ -80,31 +85,49 @@ export function Drafts({
 }
 
 /** A comment you wrote, whose code lights up in the file while the card is pointed at or has the focus. */
-function DraftCard(props: { draft: DraftComment; quoted: boolean; note: string | undefined; onDiscard: () => void }) {
-  const { draft, quoted, note, onDiscard } = props;
+function DraftCard(props: {
+  draft: DraftComment;
+  quoted: boolean;
+  /** Under the change in zen mode. */
+  said: boolean;
+  note: string | undefined;
+  onDiscard: () => void;
+}) {
+  const { draft, quoted, said, note, onDiscard } = props;
   const card = useRef<HTMLElement>(null);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
   // A comment on one line whole stands right under it, so only what is less or more than that stays marked.
   const rests = draft.part !== undefined || draft.end !== undefined;
   useMarked(card, draft, pointed || focused ? "held" : rests ? "quiet" : null);
+  const words = <CommentText text={draft.text} before={draft.before ?? null} note={note} />;
+  const discard = (
+    <Button variant="quiet" onClick={onDiscard}>
+      Discard
+    </Button>
+  );
   return (
     <article
       ref={card}
-      className="kd-comment kd-review-draft"
+      className={said ? "kd-zen-said" : "kd-comment kd-review-draft"}
       onMouseEnter={() => setPointed(true)}
       onMouseLeave={() => setPointed(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     >
-      <DraftHead at={draft} />
-      {quoted && <Quote part={draft.part} />}
-      <CommentText text={draft.text} before={draft.before ?? null} note={note} />
-      <span>
-        <Button variant="quiet" onClick={onDiscard}>
-          Discard
-        </Button>
-      </span>
+      {said ? (
+        <Said at={`You · ${lineWords(draft).toLowerCase()}`}>
+          {words}
+          <p className="kd-draft-note">Draft, only you see it {discard}</p>
+        </Said>
+      ) : (
+        <>
+          <DraftHead at={draft} />
+          {quoted && <Quote part={draft.part} />}
+          {words}
+          <span>{discard}</span>
+        </>
+      )}
     </article>
   );
 }

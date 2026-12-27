@@ -1721,6 +1721,30 @@ describe("Claude's reads of a pull request", () => {
     expect(await third).toEqual([]);
   });
 
+  it("suggests next steps for a reviewer with your display name, and none for your own notes (#1860)", async () => {
+    const { head } = origin();
+    const by = (id: number, author: object, content: string) => ({
+      id,
+      status: "active",
+      comments: [{ id: 1, commentType: "text", content, author }],
+    });
+    const { d, hosts } = await syncedWith(
+      [{ ...yourPull(1), head }],
+      readsFetch(() => [
+        by(5, { id: "other", displayName: "Sam" }, "Why twice?"),
+        by(6, { id: "me", displayName: "Sam" }, "Look here first"),
+      ]),
+      { readCode: true, neverRead: {} },
+    );
+    const steps = d.suggest(keyOf(1));
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    const asked = JSON.stringify(hosts[0]?.child.sent[0]);
+    expect(asked).toContain("Why twice?");
+    expect(asked).not.toContain("Look here first");
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: { suggestions: [] } });
+    expect(await steps).toEqual([]);
+  });
+
   it("reads a push once per range, and refuses one that isn't the latest", async () => {
     const { head } = origin();
     const { d, hosts } = await syncedWith(

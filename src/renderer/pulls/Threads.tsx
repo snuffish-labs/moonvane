@@ -252,8 +252,8 @@ export function ThreadsTab(props: {
   /** Adds a draft reply in a thread: Claude's suggested one, as Turn into a reply puts it. */
   onReplyWith: (t: PullThread, text: string) => void;
   now: number;
-  /** Your name as Azure DevOps writes it on comments, for Mine; null when the inbox doesn't say. */
-  me: string | null;
+  /** Your id, for Mine. */
+  me: string;
   /** The thread as the review draws it: its comments, your draft replies and the reply box. */
   thread: (t: PullThread) => ReactNode;
   onReply: (t: PullThread) => void;
@@ -309,7 +309,7 @@ export function ThreadsTab(props: {
     }
   };
 
-  const yours = (t: PullThread) => me !== null && t.comments.some((c) => c.author === me);
+  const yours = (t: PullThread) => t.comments.some((c) => c.authorId === me);
   const fits = (t: PullThread) => (filter === "all" || (filter === "open") === isOpen(t)) && (!mine || yours(t));
   const shown = threads.filter(fits);
   const open = shown.filter(isOpen);
@@ -477,11 +477,9 @@ export function ThreadsTab(props: {
             ))}
           </fieldset>
           <Kbd keys="[ ]" />
-          {me !== null && (
-            <button type="button" aria-pressed={mine} className="kd-review-scope" onClick={() => setMine(!mine)}>
-              Mine
-            </button>
-          )}
+          <button type="button" aria-pressed={mine} className="kd-review-scope" onClick={() => setMine(!mine)}>
+            Mine
+          </button>
         </div>
         {group("Open", open)}
         {group("Resolved", settled)}

@@ -28,7 +28,19 @@ const thread = (id: number, comments: [number, string, string, string][]): PullT
   line: 48,
   removed: false,
   iteration: 1,
-  comments: comments.map(([cid, author, text, published]) => ({ id: cid, author, text, published })),
+  comments: comments.map(([cid, author, text, published]) => ({
+    id: cid,
+    author,
+    authorId: author === pull.author.name ? pull.author.id : author,
+    text,
+    published,
+  })),
+});
+
+/** A reviewer's thread, by another account with the author's own display name. */
+const namesake = (id: number): PullThread => ({
+  ...thread(id, []),
+  comments: [{ id: 1, author: "Sam K", authorId: "other", text: "Why?", published: "2026-12-17T10:00:00Z" }],
 });
 
 describe("new reviewer comments on your own pull request (plan M6, YP8)", () => {
@@ -71,6 +83,12 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     ];
     expect(toWorkThrough(pull, all)).toBe(2);
     expect(toWorkThrough(pull, [])).toBe(0);
+  });
+
+  it("counts and lists a reviewer's comments when you share a display name (#1860)", () => {
+    expect(toWorkThrough(pull, [namesake(1)])).toBe(1);
+    expect(newComments(pull, [namesake(1)], []).fresh).toMatchObject([{ thread: 1, author: "Sam K", text: "Why?" }]);
+    expect(allSeen(pull, [namesake(1)])).toEqual(["1.1"]);
   });
 
   it("keeps what you've seen in a file, and quarantines truncated or wrong-shape JSON", async () => {

@@ -23,6 +23,8 @@ const PICTURES = [
   ["find", "compare/build/FN-diff"],
   ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],
+  ["pr-zen", "compare/build/ZM-change"],
+  ["pr-zen-end", "compare/build/ZM-end"],
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],
   ["your-pr", "compare/build/F-Author"],

@@ -24,7 +24,6 @@ interface DraftCommentProps {
 
 /** Anything Claude wrote for you to send. Only you see it until you add it. */
 export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommentProps) {
-  const chips = useKeys();
   return (
     <article className="kd-comment kd-draft">
       <header className="kd-draft-head">
@@ -33,18 +32,26 @@ export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommen
         <span className="kd-draft-note">· draft, only you see it</span>
       </header>
       {children}
-      <footer className="kd-draft-foot">
-        <Button variant="primary" kbd={chips("pull.addSuggestion")} onClick={onAdd}>
-          Add to my review
-        </Button>
-        <Button variant="secondary" kbd={chips("pull.editSuggestion")} onClick={onEdit}>
-          Edit
-        </Button>
-        <Button variant="quiet" kbd={chips("pull.discard")} onClick={onDiscard}>
-          Discard
-        </Button>
-      </footer>
+      <DraftActs add="primary" {...{ onAdd, onEdit, onDiscard }} />
     </article>
+  );
+}
+
+/** What you do with a suggestion. `add` is how its first button looks: secondary where the view has a primary one. */
+export function DraftActs(props: Omit<DraftCommentProps, "children"> & { add: "primary" | "secondary" }) {
+  const chips = useKeys();
+  return (
+    <footer className="kd-draft-foot">
+      <Button variant={props.add} kbd={chips("pull.addSuggestion")} onClick={props.onAdd}>
+        Add to my review
+      </Button>
+      <Button variant="secondary" kbd={chips("pull.editSuggestion")} onClick={props.onEdit}>
+        Edit
+      </Button>
+      <Button variant="quiet" kbd={chips("pull.discard")} onClick={props.onDiscard}>
+        Discard
+      </Button>
+    </footer>
   );
 }
 

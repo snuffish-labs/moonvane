@@ -15,6 +15,7 @@ const person = (id: number, content: string, extra: object = {}) => ({
 });
 
 const ben = {
+  id: "ben-id",
   displayName: "Ben",
   _links: { avatar: { href: "https://dev.azure.com/contoso/_apis/GraphProfile/MemberAvatars/aad.QmVu" } },
 };
@@ -73,7 +74,14 @@ describe("a pull request's comment threads", () => {
     expect(threads.map((t) => t.iteration)).toEqual([null, 2, null, null, null]);
     expect(threads[1]?.comments).toEqual([
       { id: 1, author: "Anna Lind", text: "Retry once?", published: "2026-12-16T10:00:00Z" },
-      { id: 3, author: "Ben", avatar: "contoso/aad.QmVu", text: "Done.", published: "2026-12-16T10:00:00Z" },
+      {
+        id: 3,
+        author: "Ben",
+        authorId: "ben-id",
+        avatar: "contoso/aad.QmVu",
+        text: "Done.",
+        published: "2026-12-16T10:00:00Z",
+      },
     ]);
   });
 

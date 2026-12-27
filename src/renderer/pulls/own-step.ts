@@ -56,7 +56,7 @@ function causeMessage(pull: Told): string {
 
 /** The threads a reviewer started that still wait for you, as the list counts them. */
 const toAnswer = (pull: Told, threads: PullThread[]) =>
-  threads.filter((t) => isOpen(t) && t.comments[0]?.author !== pull.author.name);
+  threads.filter((t) => isOpen(t) && t.comments[0]?.authorId !== pull.author.id);
 
 function answersMessage(pull: Told, threads: PullThread[]): string {
   const open = toAnswer(pull, threads);

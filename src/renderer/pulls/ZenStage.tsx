@@ -18,7 +18,7 @@ export function ZenMap({ stops, index: at, chapters }: { stops: Stop[]; index: n
     <div
       className="kd-zen-map"
       role="img"
-      aria-label={`Change ${at + 1} of ${stops.length}`}
+      aria-label={at === stops.length ? `All ${at} changes` : `Change ${at + 1} of ${stops.length}`}
       data-many={stops.length > MANY || undefined}
     >
       {runs.map(({ chapter, from, count }) => (
@@ -58,20 +58,24 @@ export function ZenChapter({ chapters, at }: { chapters: Chapter[]; at: number }
   );
 }
 
+/** Where the next change is: "Same file, line 52", or the name of its file. */
+function nextWords(from: Stop, to: Stop, files: readonly FileDiff[]): string {
+  const { line } = firstLine(files.find((f) => f.path === to.path)?.hunks[to.hunk]);
+  const name = from.path === to.path ? "Same file" : to.path.slice(to.path.lastIndexOf("/") + 1);
+  return line === null ? name : `${name}, line ${line}`;
+}
+
 /** The way on, and where it goes: J from anywhere in the review. */
 export function ZenNext(props: { stops: Stop[]; index: number; files: readonly FileDiff[]; onNext: () => void }) {
   const { stops, index, files, onNext } = props;
   const [from, to] = [stops[index], stops[index + 1]];
-  if (!from || !to) return null;
-  const file = files.find((f) => f.path === to.path);
-  const { line } = firstLine(file?.hunks[to.hunk]);
-  const name = from.path === to.path ? "Same file" : to.path.slice(to.path.lastIndexOf("/") + 1);
+  if (!from) return null;
   return (
     <p className="kd-zen-next">
       <Button variant="primary" kbd="J" onClick={onNext}>
-        Next change
+        {to ? "Next change" : "Finish reading"}
       </Button>
-      <span>{line === null ? name : `${name}, line ${line}`}</span>
+      <span>{to ? nextWords(from, to, files) : "What you did, and what still waits"}</span>
     </p>
   );
 }
