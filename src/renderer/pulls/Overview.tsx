@@ -131,13 +131,13 @@ function spotAt(steps: Step[] | null, biggest: FileDiff[], at: number): { path: 
   return step ? { path: step.path, line: step.from } : biggest[at] && { path: biggest[at].path };
 }
 
-/** How each step stands: its file viewed, or pushed to since you looked. */
-function standsOf(files: FileDiff[], viewed: Viewed, pushed: Pushed | null) {
+/** How each step stands: its file viewed, or its lines changed since you looked. */
+function standsOf(files: FileDiff[], viewed: Viewed, pushed: Pushed | null, changed: ReadonlySet<Step> | null) {
   const isRead = (path: string) => files.some((f) => f.path === path && isViewed(viewed, f));
   return {
-    standOf: ({ path }: Step): Stand => {
-      if (isRead(path)) return "read";
-      return pushed?.paths.has(path) ? "changed" : null;
+    standOf: (step: Step): Stand => {
+      if (isRead(step.path)) return "read";
+      return changed?.has(step) ? "changed" : null;
     },
     /** What is new, until you viewed it all. */
     unread: files.some((f) => pushed?.paths.has(f.path) && !isRead(f.path)) ? pushed : null,
@@ -151,15 +151,16 @@ function Notes(props: {
   drafts: number;
   finished: boolean;
   pushed: Pushed | null;
+  changed: ReadonlySet<Step> | null;
   onNew: () => void;
   readAgain: ReadAgain | undefined;
 }) {
-  const { pull, steps, drafts, finished, pushed, onNew, readAgain } = props;
+  const { pull, steps, drafts, finished, pushed, changed, onNew, readAgain } = props;
   const { organization, repositoryId, id } = pull;
   const again = readAgain && (() => readAgain({ organization, repositoryId, id }));
   return (
     <>
-      {pushed && !finished && <PushedNote pushed={pushed} steps={steps} onNew={onNew} />}
+      {pushed && !finished && <PushedNote {...{ pushed, steps, changed }} onNew={onNew} />}
       {pull.firstRead?.state !== "read" && <NoReadNote read={pull.firstRead} onReadAgain={again} />}
       {finished && <FinishedNote drafts={drafts} voted={voteOf(pull) !== 0} />}
     </>
@@ -201,13 +202,15 @@ export function OverviewTab(props: {
   readAgain: ReadAgain | undefined;
   /** What was pushed since you looked, and Files with only that. */
   pushed: Pushed | null;
+  /** The steps that changed then; null until that is known. */
+  changed: ReadonlySet<Step> | null;
   onNew: (range: PushRange) => void;
   onFinish: () => void;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
   const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
-  const { onShow, onJump, readAgain, pushed, onNew, onFinish, wrap = false } = props;
+  const { onShow, onJump, readAgain, pushed, changed, onNew, onFinish, wrap = false } = props;
   const chips = useKeys(mac);
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
@@ -249,7 +252,7 @@ export function OverviewTab(props: {
     if (goTo(to) && steps) showStep(to);
   };
   const showNew = () => pushed && onNew(pushed.range);
-  const { standOf, unread } = standsOf(files, viewed, pushed);
+  const { standOf, unread } = standsOf(files, viewed, pushed, changed);
   const begin = () => {
     if (unread) return showNew();
     const path = start ?? files[0]?.path;
@@ -299,6 +302,7 @@ export function OverviewTab(props: {
           drafts={drafts.length}
           finished={finished}
           pushed={pushed}
+          changed={changed}
           onNew={showNew}
           readAgain={readAgain}
         />

@@ -78,12 +78,17 @@ export function NoReadNote(props: {
 const stepsIn = (nos: number[]) =>
   nos.length === 1 ? `step ${nos[0]}` : `steps ${nos.slice(0, -1).join(", ")} and ${nos.at(-1)}`;
 
-/** What was pushed since you looked, which steps it touches, and the way to only that. */
-export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew: () => void }) {
-  const { pushed, steps, onNew } = props;
+/** What was pushed since you looked, which steps it touches (null until that is known), and the way to only that. */
+export function PushedNote(props: {
+  pushed: Pushed;
+  steps: Step[] | null;
+  changed: ReadonlySet<Step> | null;
+  onNew: () => void;
+}) {
+  const { pushed, steps, changed, onNew } = props;
   const chips = useKeys();
   const { size } = pushed.paths;
-  const touched = (steps ?? []).flatMap((s, i) => (pushed.paths.has(s.path) ? [i + 1] : []));
+  const touched = (steps ?? []).flatMap((s, i) => (changed?.has(s) ? [i + 1] : []));
   return (
     <StateNote
       tone="new"
@@ -95,7 +100,9 @@ export function PushedNote(props: { pushed: Pushed; steps: Step[] | null; onNew:
       }
     >
       {size === 1 ? "1 file changed." : `${size} files changed.`}
-      {steps && (touched.length > 0 ? ` Look at ${stepsIn(touched)} again.` : " No step is about what changed.")}
+      {steps &&
+        changed &&
+        (touched.length > 0 ? ` Look at ${stepsIn(touched)} again.` : " No step is about what changed.")}
     </StateNote>
   );
 }
