@@ -55,6 +55,8 @@ import type { RulerNote } from "../review/ruler-marks.js";
 import { lineWords, Said } from "../review/Said.js";
 import { LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
+import { ZenMap } from "../review/ZenStage.js";
+import { useZen, type ZenKeys } from "../review/zen.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
@@ -65,7 +67,7 @@ import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUn
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
-import { KeepsReview, useLeft } from "./left.js";
+import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -87,12 +89,11 @@ import {
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
+import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
 import { ZenBelow } from "./ZenEndPage.js";
-import { ZenMap } from "./ZenStage.js";
-import { arrowTab, useZen, type ZenKeys } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -587,7 +588,7 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setDraftError);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
-  const left = useLeft(key);
+  const left = useLeft();
   const [replyTo, setReplyTo] = useState(left.replyTo);
   // The reply's words, kept here so they last while its thread moves between its line and the sheet.
   const [replyText, setReplyText] = useState(left.replyText);
@@ -599,10 +600,11 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
-  const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked));
+  const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked, left.tab));
+  useHoldsLinks(() => backToWords(root.current));
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
-  const question = useQuestion();
+  const question = useQuestion(left.question);
   const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
   // Show in Files, which throws why Files can't: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
@@ -663,7 +665,8 @@ export function PullReview({
 
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
   // The pushes compared in Files (plan M3 IT3), from the Iterations tab's Open in Files; null: every change.
-  const [range, setRangeNow] = useState<PushRange | null>(null);
+  const [range, setRangeNow] = useState(left.range);
+  useStays({ replyTo, replyText, tab, question, range });
   // What went wrong with the pushes shown, until others are.
   const [rangeError, setRangeError] = useState<string | null>(null);
   const setRange = (r: PushRange | null) => {
@@ -1154,35 +1157,33 @@ export function PullReview({
           />
         )}
         {tab === "overview" && (
-          <KeepsReview of={key} is={{ replyTo, replyText }} backFrom={left.item}>
-            <OverviewTab
-              pull={pull}
-              active={active}
-              files={files}
-              viewed={viewed}
-              drafts={sendable}
-              older={drafts.length - sendable.length}
-              now={now}
-              step={step}
-              onStep={setStep}
-              lines={lines}
-              commentsOn={(path) =>
-                commentsOn(
-                  path,
-                  drafts.filter((d) => isOn(d, path, head)),
-                )
-              }
-              mac={mac}
-              onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-              onJump={jumpToDraft}
-              readAgain={readAgain}
-              pushed={pushed}
-              changed={since.changed}
-              onNew={openPushes}
-              onFinish={() => setPosting({ vote: null })}
-              wrap={wrap}
-            />
-          </KeepsReview>
+          <OverviewTab
+            pull={pull}
+            active={active}
+            files={files}
+            viewed={viewed}
+            drafts={sendable}
+            older={drafts.length - sendable.length}
+            now={now}
+            step={step}
+            onStep={setStep}
+            lines={lines}
+            commentsOn={(path) =>
+              commentsOn(
+                path,
+                drafts.filter((d) => isOn(d, path, head)),
+              )
+            }
+            mac={mac}
+            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+            onJump={jumpToDraft}
+            readAgain={readAgain}
+            pushed={pushed}
+            changed={since.changed}
+            onNew={openPushes}
+            onFinish={() => setPosting({ vote: null })}
+            wrap={wrap}
+          />
         )}
         {tab === "threads" && (
           <ThreadsTab

@@ -210,8 +210,8 @@ type Rows = {
   onKeep: (item: WorkItemRow) => void;
   /** The row that is open in place: its failed build, or what is asked of an old item. */
   unfolded: string | null;
-  /** The pull request you came back from, whose link in the item beside the list gets the focus. */
-  linked: number | null;
+  /** The link you came back to, in the item beside the list: it gets the focus. */
+  linked: number | string | null;
   onUnfold: (key: string | null) => void;
   onFix: OnFix;
   /** Why an item wasn't moved, when nothing here can say it. */

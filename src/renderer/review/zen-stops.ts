@@ -2,7 +2,7 @@
 
 import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, Hunk } from "@moonvane/core";
-import { isGenerated } from "../review/generated.js";
+import { isGenerated } from "./generated.js";
 
 /** One change: a hunk of a file, or the file itself where it has none (a rename, a picture). */
 export type Stop = {

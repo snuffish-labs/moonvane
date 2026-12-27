@@ -30,13 +30,14 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
+import { useHoldsLinks, useLeft, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
+import { arrowTab, endKey } from "./tab-keys.js";
 import { useViewed } from "./viewed.js";
-import { arrowTab, endKey } from "./zen.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
@@ -221,6 +222,18 @@ function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
   );
 }
 
+/** The card picked, and the thread whose reply box is open: one at a time, with what you had written over a link. */
+function useWork(start: number | null) {
+  const left = useLeft();
+  const [picked, setPicked] = useState(start ?? left.replyTo);
+  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
+    left.replyTo === null || !left.replyText.trim()
+      ? null
+      : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
+  );
+  return { picked, setPicked, writing, setWriting };
+}
+
 /**
  * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,
  * beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ fixes the picked one in a
@@ -254,12 +267,10 @@ export function YourPull(props: {
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const [picked, setPicked] = useState<number | null>(start);
+  const { picked, setPicked, writing, setWriting } = useWork(start);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
-  // The thread whose reply box is open, and whether it pushes back; one at a time.
-  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
   const [asking, setAsking] = useState(false);
@@ -513,6 +524,7 @@ export function YourPull(props: {
                         suggestion={suggestionOf(t) ?? null}
                         main={actOf(t)}
                         onPick={() => setPicked(t.id)}
+                        picksBack={start === null}
                         onAct={(a) => act(t, a)}
                         onOpenSession={onOpenSession}
                         onOpenFile={openMarkdownFile}
@@ -702,12 +714,14 @@ function Card(props: {
   /** What the main button does: Claude's step, or Fix in a session without one. */
   main: Act;
   onPick: () => void;
+  /** Whether the link you come back to picks its card, as no thread was asked for. */
+  picksBack: boolean;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
   onOpenFile?: OpenFileHandler | undefined;
   ringOf: (session: string) => RingState | null;
   /** The reply box, when open on this card. */
-  writing: { pushBack: boolean } | null;
+  writing: { pushBack: boolean; text?: string } | null;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
@@ -723,6 +737,7 @@ function Card(props: {
     onOpenFile,
     ringOf,
     writing,
+    picksBack,
     onCancel,
     onReply,
   } = props;
@@ -738,6 +753,7 @@ function Card(props: {
       aria-current={picked || undefined}
       aria-label={`${first.author} on ${placeOf(thread)}`}
       onClick={onPick}
+      onFocus={(e) => picksBack && e.target.matches("a[data-view-focus]") && onPick()}
     >
       <Avatar name={first.author} avatar={first.avatar} />
       <div className="kd-yours-said">
@@ -775,8 +791,9 @@ function Card(props: {
         {writing && (
           <ReplyBox
             thread={thread.id}
+            focused={picked}
             pushBack={writing.pushBack}
-            draft={suggestion?.reply ?? ""}
+            draft={writing.text ?? suggestion?.reply ?? ""}
             onCancel={onCancel}
             onReply={onReply}
           />
@@ -832,6 +849,8 @@ function CardAction(props: {
  */
 function ReplyBox(props: {
   thread: number;
+  /** Whether its card is the picked one, so the box takes the focus as it opens. */
+  focused: boolean;
   pushBack: boolean;
   /** Claude's draft reply (YP5), to edit; empty when there is none. */
   draft: string;
@@ -845,6 +864,9 @@ function ReplyBox(props: {
   });
   const late = useLate();
   const posting = state.state === "posting";
+  useStays({ replyTo: thread, replyText: text, pushBack });
+  // One on its way would come back as unsent and go out twice, or be lost if it is refused.
+  useHoldsLinks(() => posting);
   const send = (resolve: boolean) => {
     if (!text.trim() || posting) return;
     setState({ state: "posting" });
@@ -874,7 +896,7 @@ function ReplyBox(props: {
         className="kd-review-input"
         aria-label={`${pushBack ? "Push back" : "Reply"} in thread ${thread}`}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus
+        autoFocus={props.focused}
         value={text}
         disabled={posting}
         onChange={(e) => setText(e.target.value)}

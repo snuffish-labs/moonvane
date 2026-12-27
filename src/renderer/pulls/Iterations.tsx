@@ -9,7 +9,7 @@ import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { ChangedSince, changedSince } from "./Threads.js";
-import { endKey } from "./zen.js";
+import { endKey } from "./tab-keys.js";
 
 /** Claude's read of a push while it comes, once it has, or why it couldn't. */
 export type PushReading =

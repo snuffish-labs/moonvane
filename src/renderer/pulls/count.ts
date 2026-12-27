@@ -34,9 +34,6 @@ export type Reviewing = {
   zen: string | null;
 };
 
-/** Space z's event: the open review goes into zen mode or out of it. */
-export const TOGGLE_ZEN = "kd-toggle-zen";
-
 /**
  * The window's words on Pull requests: the status bar's and the breadcrumb's. With a review open (board V-PR),
  * "Reviewing !1482 · 3 comments drafted" and "!1482 Title"; else the inbox's, and the view's own name. `zen` is where

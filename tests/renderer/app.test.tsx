@@ -3092,3 +3092,20 @@ it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a pag
   await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: `#${TASK.id}` })).toBeNull());
 });
+
+it("opens a link in a description here once main says you sign in to its organization", async () => {
+  const text = (org: string, id: number) =>
+    `<a href="https://dev.azure.com/${org}/Payments/_workitems/edit/${id}">${org} ${id}</a>`;
+  const item = { ...TASK, description: { format: "html" as const, text: text("shop", 9012) + text("other", 9012) } };
+  const read = vi.fn(async ({ id }: { id: number }) => (id === TASK.id ? item : { ...TASK, id, title: "Retry cards" }));
+  const inbox: Inbox = { state: "synced", at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  await open({ sessions: two, work: withTask, inbox }, { items: { read, organizations: async () => ["shop"] } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  await act(async () => void fireEvent.click(await screen.findByText(TASK.title)));
+  const page = await screen.findByRole("region", { name: `#${TASK.id}` });
+  const link = (name: string) => within(page).findByRole("link", { name });
+  // The browser gets the one it isn't: nothing took the click.
+  expect(fireEvent.click(await link("other 9012"))).toBe(true);
+  await act(async () => void fireEvent.click(await link("shop 9012")));
+  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+});
