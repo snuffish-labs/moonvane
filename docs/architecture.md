@@ -105,7 +105,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -1700,6 +1700,17 @@ pull requests you wrote, that ask you or a team of yours, or that you reviewed (
 repository you reach, so the ones you don't track are dropped before the details are read. GitHub says itself who is
 waited for: a request goes away once you review, and a review names its commit. So the group each pull request is in
 comes from GitHub, with no file of MoonVane's own.
+
+A pull request's files, pushes and threads are read when the window asks (`pulls:diff`, `pulls:iterations`,
+`pulls:threads`). `servePulls` asks `GitHub` for those it `has`, and `AzureDevOps` for the others. The files come from
+git, not from GitHub's API, which leaves out large ones: MoonVane fetches the commits into a clone in the profile's
+`github` folder and compares them there (`pushes.ts`). A fork needs nothing more, since GitHub keeps every pull request's
+commits in the repository it goes to. GitHub keeps no list of pushes, so they are told from its timeline: the commits
+before and after each force push, those people reviewed, and the last. Each gets a ref of its own in the clone, so
+what is new since your review still shows after a force push, without what a rebase brought from the target. When
+neither GitHub nor the clone has the commit you reviewed, no push says *you reviewed* and the review shows every change.
+What people said on the whole pull request is a thread with the state `comment` (`threads.ts`), since nobody can resolve
+it.
 
 When GitHub asks MoonVane to wait, nothing is read until then. A read that fails keeps the last one that worked, and
 Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as

@@ -6,6 +6,7 @@ import { isObject } from "@moonvane/core/json-file";
 import { type GroupedPull, isBranchName } from "@moonvane/pulls";
 import type { Checks, Policy, PullComments, Reviewer, Vote } from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
+import { commit, count, inside, loginOf, nodes, personOf, text } from "./parts.js";
 import { pagesOf } from "./rest.js";
 
 /** What a read brought. `tracked`: the ids of the repositories it covers. `missing`: what was left out, and why. */
@@ -60,20 +61,6 @@ const PULLS = `query ($ids: [ID!]!) {
   }
 }`;
 
-const text = (v: unknown, what: string): string => {
-  if (typeof v !== "string") throw new Error(`GitHub sent ${what} without text`);
-  return v;
-};
-const count = (v: unknown, what: string): number => {
-  if (typeof v !== "number") throw new Error(`GitHub sent ${what} without a number`);
-  return v;
-};
-const inside = (v: unknown): Json => (isObject(v) ? v : {});
-const nodes = (v: unknown): Json[] => {
-  const list = inside(v).nodes;
-  return Array.isArray(list) ? list.filter(isObject) : [];
-};
-
 function branch(v: unknown): string {
   const name = text(v, "a branch");
   if (!isBranchName(name)) throw new Error(`GitHub sent a branch name git doesn't take: ${JSON.stringify(name)}`);
@@ -86,20 +73,6 @@ function owner(v: unknown): string {
   if (!/^\w[\w-]*$/.test(name)) throw new Error(`GitHub sent an owner's name that isn't one: ${JSON.stringify(name)}`);
   return name;
 }
-
-function commit(v: unknown): string {
-  const id = text(v, "a commit");
-  if (!/^[0-9a-f]{40,64}$/.test(id)) throw new Error(`GitHub sent a commit id that isn't one: ${JSON.stringify(id)}`);
-  return id;
-}
-
-/** Someone deleted their account: GitHub sends nobody and shows @ghost. */
-const loginOf = (author: unknown) => (isObject(author) ? text(author.login, "a login") : "ghost");
-const personOf = (author: unknown) => {
-  const login = loginOf(author);
-  const { name } = inside(author);
-  return { id: login, name: typeof name === "string" && name !== "" ? name : login };
-};
 
 const VOTES: Record<string, Vote> = { APPROVED: 10, CHANGES_REQUESTED: -5 };
 

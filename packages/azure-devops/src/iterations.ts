@@ -2,24 +2,8 @@
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
 import { isObject } from "@moonvane/core/json-file";
-import type { PushRange } from "./diff.js";
+import type { PullIteration, PushRange } from "@moonvane/pulls/protocol";
 import { getJson, iterationChanges, type Json, listIterations, type PullRef, pullUrl } from "./get.js";
-
-/** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
-export type PullIteration = {
-  id: number;
-  author: string;
-  created: string;
-  /** The source branch's commit at this push. */
-  head: string;
-  /** The commits this push brought, without those of the pushes before it. */
-  commits: { id: string; message: string }[];
-  /** Files this push changed since the one before it (the first: since the target branch). */
-  files: number;
-  /** Their paths, without the leading slash (plan M3 PC1: a thread on one of them changed since it was written). */
-  paths: string[];
-  reviewed: boolean;
-};
 
 const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key] as unknown[]).filter(isObject) : []);
 

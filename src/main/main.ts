@@ -1726,6 +1726,7 @@ const devOps = new AzureDevOps({
 
 /** The GitHub feature: the CLI's sign-in, the sync process and what it read of the repositories you track (2054). */
 const gitHub = new GitHub({
+  profile: app.getPath("userData"),
   settings: () => {
     const { gitHub: on, trackedRepositories } = settingsStore.current;
     return { gitHub: on, tracked: trackedRepositories };
@@ -1745,6 +1746,7 @@ const gitHub = new GitHub({
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     win?.webContents.send("github:changed", state);
   },
+  log,
 });
 
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
@@ -1918,7 +1920,7 @@ app.whenReady().then(async () => {
         ),
       );
     void devOps.start();
-    gitHub.follow();
+    void gitHub.load().then(() => gitHub.follow());
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const pendingOpenFiles = openFiles.ready();
@@ -2157,7 +2159,7 @@ app.whenReady().then(async () => {
     servePulls({
       handle,
       devOps,
-      readGitHub: () => gitHub.readNow(),
+      gitHub,
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>
         showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),

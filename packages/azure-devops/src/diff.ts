@@ -3,22 +3,9 @@
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
 import { blobLines, diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@moonvane/core/diff";
+import type { PushRange } from "@moonvane/pulls/protocol";
 import { get, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
 import type { PostComment } from "./post.js";
-
-/**
- * Two pushes to compare (plan M3 IT3): what changed from iteration `from` (0: the target branch) to iteration `to`.
- */
-export type PushRange = { from: number; to: number };
-
-/** The window's range, checked where it enters main: none, or two pushes with `from` before `to`. */
-export function rangeOf(value: unknown): PushRange | null {
-  if (value === undefined || value === null) return null;
-  const { from, to } = (typeof value === "object" ? value : {}) as Record<string, unknown>;
-  if (!(Number.isInteger(from) && Number.isInteger(to) && (from as number) >= 0 && (to as number) > (from as number)))
-    throw new Error("A range of pushes is two iterations, the first before the second");
-  return { from: from as number, to: to as number };
-}
 
 /** One changed file: where it was and is, and its blob on each side (absent where it was added or deleted). */
 type Change = {

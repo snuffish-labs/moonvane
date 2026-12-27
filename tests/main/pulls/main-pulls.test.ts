@@ -188,13 +188,26 @@ describe("servePulls IPC handlers", () => {
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
     const keepPageStorage = vi.fn();
-    const readGitHub = vi.fn();
+    // Pull request 7 of harbor/web is GitHub's, and so is what its diff named.
+    const gitHub = {
+      readNow: vi.fn(),
+      has: (key: { repositoryId: string }) => key.repositoryId === "501",
+      hasBlob: (blob: string) => blob === "hub1",
+      diff: vi.fn(async () => []),
+      lines: vi.fn(async () => ["on GitHub"]),
+      image: vi.fn(async () => "aHVi"),
+      definitions: vi.fn(async () => ({ state: "no-clone" as const })),
+      threads: vi.fn(async () => []),
+      iterations: vi.fn(async () => []),
+      viewedFiles: vi.fn(() => []),
+      markViewed: vi.fn(async () => {}),
+    };
 
     servePulls({
       handle(channel, fn) {
         pageHandlers.set(channel, fn);
       },
-      readGitHub,
+      gitHub,
       devOps: real ?? (devOps as never),
       startReview,
       startOwn,
@@ -215,7 +228,7 @@ describe("servePulls IPC handlers", () => {
       root,
       checkoutDir,
       devOps,
-      readGitHub,
+      gitHub,
       startReview,
       startOwn,
       reviewSent,
@@ -269,13 +282,32 @@ describe("servePulls IPC handlers", () => {
     expect(h.keepPageStorage).toHaveBeenCalledBefore(h.devOps.postedPutAway);
   });
 
+  it("reads a pull request where it lives", async () => {
+    const h = setupPulls();
+    const key = { organization: "harbor", repositoryId: "501", id: 7 };
+    const files = [{ path: "pay.ts", blob: "hub1" }];
+    await h.invoke("pulls:diff", key);
+    await h.invoke("pulls:threads", key);
+    await h.invoke("pulls:iterations", key);
+    await h.invoke("pulls:definitions", { ...key, name: "pay", path: "ship.ts" });
+    h.invoke("pulls:viewed", key);
+    await h.invoke("pulls:mark-viewed", { ...key, files, on: true });
+    const asked = [h.gitHub.diff, h.gitHub.threads, h.gitHub.iterations, h.gitHub.definitions, h.gitHub.viewedFiles];
+    for (const ask of asked) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
+    expect(h.gitHub.markViewed).toHaveBeenCalledWith(key, files, true);
+    expect(await h.invoke("pulls:lines", "hub1")).toEqual(["on GitHub"]);
+    expect(await h.invoke("pulls:image", "hub1")).toBe("aHVi");
+    for (const ask of [h.devOps.diff, h.devOps.threads, h.devOps.iterations, h.devOps.lines, h.devOps.markViewed])
+      expect(ask).not.toHaveBeenCalled();
+  });
+
   it("validates payloads at the edge", async () => {
     const h = setupPulls();
 
     expect(h.invoke("pulls:get")).toEqual({ state: "signed-out" });
     h.invoke("pulls:sync");
     expect(h.devOps.readPullsNow).toHaveBeenCalledOnce();
-    expect(h.readGitHub).toHaveBeenCalledOnce();
+    expect(h.gitHub.readNow).toHaveBeenCalledOnce();
 
     await h.invoke("pulls:diff", { ...VALID_PULL_KEY, range: { from: 0, to: 1 } });
     expect(h.devOps.diff).toHaveBeenCalledWith(VALID_PULL_KEY, { from: 0, to: 1 });

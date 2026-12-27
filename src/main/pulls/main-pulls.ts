@@ -7,13 +7,13 @@ import {
   inboxRepos,
   mergeOf,
   postOf,
-  rangeOf,
   readReply,
   signInOf,
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import { definitionAskOf, pullKeyOf, viewedMarkOf } from "@moonvane/pulls";
+import type { GitHub } from "@moonvane/github";
+import { definitionAskOf, pullKeyOf, rangeOf, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
@@ -201,8 +201,21 @@ export interface ServePullsDeps {
     | "markViewed"
     | "openDraft"
   >;
-  /** Reads GitHub's again too, when MoonVane uses it. */
-  readGitHub: () => void;
+  /** Has the pull requests on GitHub, when MoonVane uses it. */
+  gitHub: Pick<
+    GitHub,
+    | "readNow"
+    | "has"
+    | "diff"
+    | "hasBlob"
+    | "lines"
+    | "image"
+    | "definitions"
+    | "threads"
+    | "iterations"
+    | "viewedFiles"
+    | "markViewed"
+  >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   /** Shows or starts the session that works on your own pull request `devOps.own` found; its id. */
@@ -222,7 +235,7 @@ export function servePulls(deps: ServePullsDeps): void {
   const {
     handle,
     devOps,
-    readGitHub,
+    gitHub,
     startReview,
     startOwn,
     reviewSent,
@@ -233,16 +246,35 @@ export function servePulls(deps: ServePullsDeps): void {
     openExternal,
   } = deps;
 
+  /** Where a pull request is read: any that isn't GitHub's is Azure DevOps', which says so when it is gone. */
+  const at = (key: PullKey) => (gitHub.has(key) ? gitHub : devOps);
+  const withBlob = (blob: string) => (gitHub.hasBlob(blob) ? gitHub : devOps);
+
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_SYNC, () => {
-    readGitHub();
+    gitHub.readNow();
     devOps.readPullsNow();
   });
-  handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
-  handle(PULLS_LINES, (blob) => devOps.lines(parseBlob(blob)));
-  handle(PULLS_IMAGE, (blob) => devOps.image(parseBlob(blob)));
-  handle(PULLS_DEFINITIONS, (value) => devOps.definitions(pullKeyOf(value), definitionAskOf(value)));
-  handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
+  handle(PULLS_DIFF, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).diff(key, rangeIn(value));
+  });
+  handle(PULLS_LINES, (value) => {
+    const blob = parseBlob(value);
+    return withBlob(blob).lines(blob);
+  });
+  handle(PULLS_IMAGE, (value) => {
+    const blob = parseBlob(value);
+    return withBlob(blob).image(blob);
+  });
+  handle(PULLS_DEFINITIONS, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).definitions(key, definitionAskOf(value));
+  });
+  handle(PULLS_THREADS, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).threads(key);
+  });
   handle(PULLS_AVATAR, (value) => devOps.avatar(avatarRefOf(value)));
   handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
   handle(PULLS_PUSH, (value) => {
@@ -270,15 +302,21 @@ export function servePulls(deps: ServePullsDeps): void {
     const found = devOps.review(pullKeyOf(value));
     return found && startReview(found);
   });
-  handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
+  handle(PULLS_ITERATIONS, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).iterations(key);
+  });
   handle(PULLS_PUSH_READ, (value) => {
     const { key, range } = parsePushReadArg(value);
     return devOps.readPush(key, range);
   });
-  handle(PULLS_VIEWED, (value) => devOps.viewedFiles(pullKeyOf(value)));
+  handle(PULLS_VIEWED, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).viewedFiles(key);
+  });
   handle(PULLS_MARK_VIEWED, (value) => {
     const { key, files, on } = viewedMarkOf(value);
-    return devOps.markViewed(key, files, on);
+    return at(key).markViewed(key, files, on);
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);

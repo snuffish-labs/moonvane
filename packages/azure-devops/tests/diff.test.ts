@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobLines, cacheRepo, storeBlob } from "@moonvane/core";
+import { rangeOf } from "@moonvane/pulls";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { placedOn, pullDiff, rangeOf } from "../src/diff.js";
+import { placedOn, pullDiff } from "../src/diff.js";
 
 const blobId = (text: string) =>
   createHash("sha1")

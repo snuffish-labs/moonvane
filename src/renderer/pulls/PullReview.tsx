@@ -162,6 +162,7 @@ const THREAD_STATUS: Record<ThreadStatus, string> = {
   wontFix: "Won't fix",
   closed: "Closed",
   byDesign: "By design",
+  comment: "Comment",
   unknown: "Unknown",
 };
 

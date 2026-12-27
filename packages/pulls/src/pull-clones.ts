@@ -15,7 +15,10 @@ import type { Pull } from "./protocol.js";
 export type PullCheckout = Pick<
   Pull,
   "organization" | "project" | "repository" | "repositoryId" | "id" | "source" | "head"
->;
+> & {
+  /** The ref that has its head, where the host keeps one: its source branch can be in a fork. */
+  headRef?: string;
+};
 
 /** What names a pull request's folders in the clones. */
 type Named = Pick<PullCheckout, "organization" | "repositoryId" | "id">;
@@ -324,7 +327,7 @@ export async function readyToSolve(
   remote: string,
 ): Promise<string> {
   const ref = targetRef(p);
-  await inRepo(repoDir(root, p), () => fetchBranch(root, p, p.target, ref, auth, remote));
+  await inRepo(repoDir(root, p), () => fetchRef(root, p, `refs/heads/${p.target}`, ref, auth, remote));
   const state = await fixState(root, p, auth, remote);
   // Its first checkout is still to come, and starts from what is on the host.
   if (!state) return ref;
@@ -335,18 +338,26 @@ export async function readyToSolve(
   return ref;
 }
 
-/** A branch fetched to `ref` in the clone (made on first use); returns the clone. */
-async function fetchBranch(root: string, p: Named, branch: string, ref: string, auth: string, remote: string) {
+/** The repository's clone, made on first use. */
+async function cloneOf(root: string, p: Named): Promise<string> {
   const repo = repoDir(root, p);
   if (!existsSync(join(repo, ".git"))) {
     await mkdir(repo, { recursive: true });
     await git(repo, ["init", "--quiet"]);
   }
+  return repo;
+}
+
+// The repository `apart` fetches in knows none of the sessions' branches, so tidying up from there would drop their
+// commits.
+const QUIETLY = ["--quiet", "--no-tags", "--no-auto-maintenance"];
+
+/** The host's ref `from` fetched to `ref` in the clone; returns the clone. */
+async function fetchRef(root: string, p: Named, from: string, ref: string, auth: string, remote: string) {
+  const repo = await cloneOf(root, p);
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
   const tip = await apart(repo, auth, remote, async (signed) => {
-    // That repository knows none of the sessions' branches, so tidying up from there would drop their commits.
-    const quietly = ["--quiet", "--no-tags", "--no-auto-maintenance"];
-    await signed(["fetch", ...quietly, remote, `+refs/heads/${branch}:${ref}`]);
+    await signed(["fetch", ...QUIETLY, remote, `+${from}:${ref}`]);
     return (await signed(["rev-parse", ref])).trim();
   });
   await git(repo, ["update-ref", ref, tip]);
@@ -358,7 +369,7 @@ async function fetchBranch(root: string, p: Named, branch: string, ref: string, 
 /** The pull request's source branch fetched into the clone: the clone, and the commit to use. */
 async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
   const ref = pullRef(p);
-  const repo = await fetchBranch(root, p, p.source, ref, auth, remote);
+  const repo = await fetchRef(root, p, p.headRef ?? `refs/heads/${p.source}`, ref, auth, remote);
   // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.
   const seen =
     p.head &&
@@ -368,6 +379,46 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
     ));
   const commit = seen && p.head ? p.head : (await git(repo, ["rev-parse", ref])).trim();
   return { repo, commit };
+}
+
+/**
+ * Keeps `commits` in the clone, each under a ref of its own so that a force push can't lose it, and fetches those it
+ * lacks by their ids. Returns the ones it has: the host may have thrown the others away.
+ */
+export function keepCommits(
+  root: string,
+  p: Named,
+  commits: readonly string[],
+  auth: string,
+  remote: string,
+): Promise<{ repo: string; kept: string[] }> {
+  return inRepo(repoDir(root, p), async () => {
+    const repo = await cloneOf(root, p);
+    const refs = (await git(repo, ["for-each-ref", "--format=%(objectname)", `refs/kladler/pushes/${p.id}`])).split(
+      "\n",
+    );
+    const kept: string[] = [];
+    for (const commit of new Set(commits)) {
+      const has = refs.includes(commit) || (await fetchCommit(repo, commit, auth, remote));
+      if (!has) continue;
+      if (!refs.includes(commit)) await git(repo, ["update-ref", `refs/kladler/pushes/${p.id}/${commit}`, commit]);
+      kept.push(commit);
+    }
+    return { repo, kept };
+  });
+}
+
+/** Fetches one commit by its id; false when the host has it no longer. */
+async function fetchCommit(repo: string, commit: string, auth: string, remote: string): Promise<boolean> {
+  try {
+    await apart(repo, auth, remote, (signed) => signed(["fetch", ...QUIETLY, remote, commit]));
+    return true;
+  } catch (err) {
+    // Git's words for a commit the host doesn't have; anything else, such as no network, is a failure to tell.
+    if (err instanceof Error && /not our ref|no such remote ref|couldn't find remote ref/i.test(err.message))
+      return false;
+    throw err;
+  }
 }
 
 /** The commit a worktree is at. */

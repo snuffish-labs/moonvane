@@ -59,6 +59,7 @@ import {
   worktreeDir,
   writeSeen,
 } from "@moonvane/pulls";
+import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
@@ -74,7 +75,7 @@ import {
   writeSeenComments,
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
-import { type PushRange, pullDiff } from "./diff.js";
+import { pullDiff } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
 import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./get.js";
@@ -173,7 +174,7 @@ import {
   type Synced,
   type Worked,
 } from "./sync-child.js";
-import { type PullThread, pullThreads } from "./threads.js";
+import { pullThreads } from "./threads.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import {

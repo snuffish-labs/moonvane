@@ -9,7 +9,6 @@ import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
 export * from "@moonvane/pulls/protocol";
 export type { NewComment } from "./comments.js";
 export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
-export type { PushRange } from "./diff.js";
 export type { PullEnd } from "./ends.js";
 export type { Follow, FollowChange } from "./follow.js";
 export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
@@ -23,7 +22,6 @@ export type {
   WorkItemPerson,
 } from "./item.js";
 export type { ReplyDraft, Summary } from "./item-words.js";
-export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
 export type { Newer } from "./landing.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
@@ -42,7 +40,6 @@ export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type { SentReview } from "./posting.js";
 export type { SprintChoice } from "./sprint.js";
-export type { PullThread, ThreadStatus } from "./threads.js";
 export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
