@@ -167,7 +167,14 @@ function Rows(props: {
     <ul className="kd-key-rows" aria-label={title}>
       {rows.map((r) =>
         "id" in r ? (
-          <ChangeableRow key={r.id} id={r.id} name={r.name} changes={changes} goal={goal(r.name)} onLeft={onLeft} />
+          <ChangeableRow
+            key={`${r.id} ${r.name}`}
+            id={r.id}
+            name={r.name}
+            changes={changes}
+            goal={goal(r.name)}
+            onLeft={onLeft}
+          />
         ) : (
           <FixedRow key={`${r.keys} ${r.name}`} {...r} goal={goal(r.name)} onLeft={onLeft} />
         ),
