@@ -902,6 +902,69 @@ describe("sessions whose work would conflict", () => {
       .toBe("true");
     await page.close();
   });
+
+  it.each([
+    ["mocha", "dark", "comfortable"],
+    ["latte", "light", "comfortable"],
+    ["mocha", "dark", "compact"],
+  ] as const)(
+    "take clicks over 24px where one row of text holds them, in %s, %s, %s",
+    async (mode, colorScheme, density) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme, deviceScaleFactor: 2 });
+      // The sidebar at its widest.
+      await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "400"));
+      const base = { state: "running", startedAt: now } as const;
+      const folder = (name: string) => `/Users/me/worktrees/${name}`;
+      const files = ["src/renderer/needs-you/needs-you.ts"];
+      await page.addInitScript(installBridge, {
+        past: [],
+        sessions: [
+          {
+            ...{ ...base, id: "1", cwd: folder("sidebar-counts"), title: "Sidebar counts" },
+            wouldConflict: [{ session: "2", files }],
+          },
+          {
+            ...{ ...base, id: "2", cwd: folder("needs-you-groups"), title: "Needs you groups" },
+            wouldConflict: [
+              { session: "1", files },
+              { branch: "main", pull: 214, files: ["README.md"] },
+            ],
+          },
+          { ...base, id: "3", cwd: folder("payment-retries"), title: "Payment retries" },
+        ],
+        said: {},
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+      } satisfies BridgeData);
+      await page.goto(url);
+      await windowReady(page);
+      if (density === "compact")
+        await page.addStyleTag({ content: "html:root { --density: var(--density-compact); }" });
+      const lines = page.locator(".kd-workspace-under .kd-session-clash");
+      await expect.poll(() => lines.count()).toBe(3);
+      await page.locator(".kd-sidebar .kd-session").first().click();
+      const boxes = await lines.evaluateAll((all) =>
+        all.map((el) => {
+          const { top, bottom, height } = el.getBoundingClientRect();
+          const row = el.closest(".kd-workspace")?.querySelector(".kd-session")?.getBoundingClientRect();
+          return { top, bottom, height, row: row?.bottom ?? Number.POSITIVE_INFINITY };
+        }),
+      );
+      for (const { top, height, row } of boxes) {
+        // The browser lays out in 64ths of a pixel.
+        expect(Math.round(height)).toBe(24);
+        expect(top).toBeGreaterThanOrEqual(row);
+      }
+      // Two lines of one row stand on each other's edge.
+      expect(boxes[2]?.top).toBeGreaterThanOrEqual(boxes[1]?.bottom ?? Number.POSITIVE_INFINITY);
+      await page.screenshot({
+        path: resolve(shots, `window-would-conflict-wide-${mode}-${density}.png`),
+        clip: { x: 0, y: 0, width: 420, height: 520 },
+      });
+      await page.close();
+    },
+  );
 });
 
 describe("a workspace laid out in panes", () => {
