@@ -5,15 +5,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { findWord } from "../../helpers/find.js";
 import "../../helpers/setup-ui-sdk.js";
 import type {
+  Checks,
+  ExplainedBuild,
   FixState,
   Inbox,
   InboxPull,
+  Policy,
   PostReply,
   PullThread,
+  Reviewer,
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { fixMessage } from "../../../src/renderer/pulls/fix-message.js";
+import { votesLine } from "../../../src/renderer/pulls/checks.js";
+import { buildFixWords, fixMessage } from "../../../src/renderer/pulls/fix-message.js";
 import { reReviewDraft } from "../../../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
@@ -157,6 +162,9 @@ const view = (
         push: nope,
         bringIn: nope,
         askReReview: nope,
+        failedBuilds: [],
+        buildsTrouble: null,
+        fixBuild: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => "working",
         seen: () => Promise.resolve(),
@@ -278,8 +286,9 @@ describe("Your PR (plan M6, YP1)", () => {
     act(() => picked().focus());
     for (const [key, name] of [
       ["ArrowRight", "Files · 6"],
+      ["ArrowRight", "Checks · 0"],
       ["ArrowRight", "Comments · 3"],
-      ["End", "Files · 6"],
+      ["End", "Checks · 0"],
       ["Home", "Comments · 3"],
     ] as const) {
       fireEvent.keyDown(document.activeElement as Element, { key });
@@ -913,6 +922,9 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           push: () => Promise.reject(new Error("no")),
           bringIn: () => Promise.reject(new Error("no")),
           askReReview: () => Promise.reject(new Error("no")),
+          failedBuilds: [],
+          buildsTrouble: null,
+          fixBuild: () => Promise.reject(new Error("no")),
           suggest: () => Promise.resolve([]),
           ringOf: () => null,
           seen: () => Promise.resolve(),
@@ -999,5 +1011,144 @@ describe("a fix session's first message", () => {
     expect(fixMessage(pull(), thread(4, "Anna L", "Split this PR?", { path: null, line: null }))).toContain(
       "Anna L on the whole pull request:",
     );
+  });
+});
+
+const policy = (name: string, about: Policy["about"], state: Policy["state"], over: Partial<Policy> = {}): Policy => ({
+  ...{ id: name, name, about, state, blocking: true },
+  ...over,
+});
+const checks = (...list: Policy[]): Checks => ({ build: "failed", policies: { passed: 0, required: 0 }, list });
+const FAILED: ExplainedBuild = {
+  ...{
+    organization: "contoso",
+    project: "Shop",
+    repositoryId: "r-web-shop",
+    repository: "web-shop",
+    id: 7,
+    pull: 1507,
+  },
+  ...{ pipeline: "web", items: [], branch: "feature/admin-col", commit: "abc" },
+  finished: "2026-12-17T11:25:00Z",
+  url: "https://dev.azure.com/contoso/Shop/_build/results?buildId=7",
+  step: { name: "npm test", log: "86 passed, 1 failed\n##[error]exit code 1", cut: false, page: "&view=logs" },
+  cause: { state: "read", cause: { title: "a test", why: "A test still expects 8 columns." } },
+};
+
+describe("Checks of your own pull request (#2077)", () => {
+  const openChecks = async (of: Partial<InboxPull>, actions: Partial<YoursActions> = {}) => {
+    open(synced([pull(of)]), undefined, actions);
+    const region = await screen.findByRole("region", { name: /^Your PR/ });
+    await screen.findByRole("tab", { name: "Comments · 3" });
+    fireEvent.click(screen.getByRole("tab", { name: /^Checks/ }));
+    return { region, panel: within(screen.getByRole("tabpanel", { name: "Checks" })) };
+  };
+  const cards = () =>
+    within(screen.getByRole("tabpanel", { name: "Checks" }))
+      .getAllByRole("listitem")
+      .map((c) => c.querySelector(".kd-yours-said")?.textContent);
+  const foot = () => document.querySelector(".kd-keys-bar-hints")?.textContent;
+
+  it("lists what stops the merge first, each with its state and what it waits for", async () => {
+    const list = checks(
+      policy("Work items", "other", "passed"),
+      policy("Lint", "build", "failed", { blocking: false, build: 9 }),
+      policy("Comments", "other", "running"),
+      policy("Reviewers", "votes", "failed"),
+      policy("CI", "build", "failed", { build: 7 }),
+    );
+    const { panel } = await openChecks({ checks: list }, { failedBuilds: [FAILED] });
+    expect(panel.getByRole("heading", { name: "3 checks stop the merge" })).toBeTruthy();
+    expect(panel.getByText("1 of 5 passed")).toBeTruthy();
+    expect(cards()).toEqual([
+      "Reviewersmust pass · not metJonas B waits for you, and Anna L has not voted yet.",
+      "CImust pass · failed 35m ago on abcA test still expects 8 columns.86 passed, 1 failed\nexit code 1\nOpen the log ↗",
+      "Commentsmust pass · waiting",
+      "Lintoptional · failed",
+      "Work itemsmust pass · passedNothing to do.",
+    ]);
+    expect(panel.getByRole("link", { name: "Open the log ↗" }).getAttribute("href")).toBe(`${FAILED.url}&view=logs`);
+  });
+
+  it("shows no other build than the policy's, and no commit you never pushed", async () => {
+    const of = { checks: checks(policy("CI", "build", "failed", { build: 7 })) };
+    // Nor one from before the latest push, or of the branch alone, which has another number.
+    const others = [
+      { ...FAILED, pull: 1 },
+      { ...FAILED, organization: "fabrikam" },
+      { ...FAILED, id: 6 },
+    ];
+    await openChecks(of, { failedBuilds: others });
+    expect(cards()).toEqual(["CImust pass · failed"]);
+    expect(foot()).not.toContain("act");
+    cleanup();
+    await openChecks(of, { failedBuilds: [{ ...FAILED, commit: "f".repeat(40) }] });
+    expect(cards()[0]).toContain("failed 35m agoA test");
+  });
+
+  it("picks with J and K, and ↵ sends the picked build to the session, then opens that", async () => {
+    const fixBuild = vi.fn(() => Promise.resolve("s-7"));
+    const onOpenSession = vi.fn();
+    const list = checks(policy("CI", "build", "failed", { build: 7 }), policy("Reviewers", "votes", "failed"));
+    const { region, panel } = await openChecks({ checks: list }, { failedBuilds: [FAILED], fixBuild, onOpenSession });
+    expect(panel.getByText("Fixes go to its session; nothing is pushed or posted until you say so.")).toBeTruthy();
+    // Not the tab you clicked, whose ↵ would be its own.
+    expect(document.activeElement).toBe(region);
+    fireEvent.keyDown(region, { key: "j" });
+    expect(panel.getByRole("listitem", { current: true }).getAttribute("aria-label")).toBe("Reviewers");
+    expect(foot()).not.toContain("act");
+    fireEvent.keyDown(region, { key: "Enter" });
+    expect(fixBuild).not.toHaveBeenCalled();
+    fireEvent.keyDown(region, { key: "k" });
+    expect(foot()).toContain("↵act");
+    fireEvent.keyDown(region, { key: "Enter" });
+    expect(fixBuild).toHaveBeenCalledWith(expect.objectContaining({ id: 1507 }), FAILED, FAILED.step);
+    await panel.findByText("working in a session");
+    fireEvent.click(panel.getByRole("button", { name: /^Fix in a session/ }));
+    expect(onOpenSession).toHaveBeenCalledWith("s-7");
+    expect(fixBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no fix, and doesn't speak of one, where Claude may not read the code", async () => {
+    const of = { checks: checks(policy("CI", "build", "failed", { build: 7 })) };
+    const { panel } = await openChecks(of, { failedBuilds: [{ ...FAILED, cause: null }] });
+    expect(panel.queryByRole("button")).toBeNull();
+    expect(panel.queryByText(/Fixes go to its session/)).toBeNull();
+    cleanup();
+    await openChecks(of, { buildsTrouble: "The token can't read your builds." });
+    expect(cards()).toEqual(["CImust pass · failedCouldn't read why it failed: The token can't read your builds."]);
+  });
+
+  it("says when nothing stops the merge, when there are no checks, and why they couldn't be read", async () => {
+    const passed = await openChecks({ checks: checks(policy("CI", "build", "passed")) });
+    expect(passed.panel.getByRole("heading", { name: "No check stops the merge" })).toBeTruthy();
+    cleanup();
+    const none = await openChecks({ checks: checks() });
+    expect(none.panel.getByText("This pull request has no checks.")).toBeTruthy();
+    expect(foot()).toBe("⇥switch tabEscpull requests");
+    cleanup();
+    const unread = await openChecks({ checks: { error: "it answered 503" } });
+    expect(unread.panel.getByRole("alert").textContent).toContain("it answered 503");
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Checks");
+  });
+
+  it("says whose votes are missing", () => {
+    const by = (name: string, vote: Reviewer["vote"]): Reviewer => ({ id: name, name, vote, required: false });
+    expect(votesLine([])).toBe("No one is asked to review yet.");
+    expect(votesLine([by("Ana", 0), by("Bo", 0), { ...by("Cy", 0), declined: true }])).toBe(
+      "Ana and Bo have not voted yet.",
+    );
+    expect(votesLine([by("Ana", -10), by("Bo", -5), by("Cy", 0), by("Di", 10)])).toBe(
+      "Ana rejected it, Bo waits for you, and Cy has not voted yet.",
+    );
+    expect(votesLine([by("Ana", 10)])).toBe("Everyone asked has approved, and it needs more approvals.");
+  });
+
+  it("asks the session for the fix, and not to push it", () => {
+    const words = buildFixWords(pull(), FAILED);
+    expect(words).toContain("The build web failed on my pull request !1507");
+    expect(words).toContain("Fix the cause Claude found");
+    expect(words).toContain("Don't push");
+    expect(buildFixWords(pull(), { ...FAILED, cause: { state: "reading" } })).toContain("Fix the cause on this branch");
   });
 });
