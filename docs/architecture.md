@@ -1542,7 +1542,10 @@ error, and a sync that ends after a sign-out is dropped.
 **The last list at start.** After each good sync the list is kept in `pull-list.json` (the package's `kept-inbox.ts`), and
 the next launch shows it at once, with `kept` and its old time, until the first good sync replaces it. You can
 open and read what it lists, but nothing is sent and Claude starts on nothing before the first sync, no push or end is
-told from it, and what isn't in it isn't called gone. A sync that couldn't read an organization isn't kept. It holds titles,
+told from it, and what isn't in it isn't called gone. A pull request opened from it shows in the session it has. One
+without a session opens in Pull requests, and moves to a session of its own once the sync is done, if it still shows and
+no comment is being written in it (`src/renderer/pulls/when-synced.ts`); a sync that fails is said in the status bar.
+A sync that couldn't read an organization isn't kept. The file holds titles,
 names and descriptions from Azure DevOps, so only you can read the file (mode 600), and signing out, or in again,
 removes it. A file that is broken or from an older MoonVane, lacking a field the window reads, is set aside as
 `pull-list.json.corrupt`, which the log says; signing out removes that one too.
