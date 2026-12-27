@@ -84,9 +84,27 @@ const THREADS = [
   thread(1, "Jonas B", "Amount gets clipped at 1280px with the new column."),
   thread(2, "Anna L", "Could the column be hidden for support roles?", { line: 12 }),
   thread(3, "Jonas B", "Old nit, done.", { status: "fixed" }),
-  thread(4, "Sam K", "Note to reviewers: the API change is in #9020.", { path: null, line: null }),
+  thread(4, "Sam K", "", {
+    path: null,
+    line: null,
+    comments: [
+      {
+        id: 1,
+        author: "Sam K",
+        authorId: "me",
+        text: "Note to reviewers: the API change is in #9020.",
+        published: "2026-12-17T10:00:00Z",
+      },
+    ],
+  }),
   thread(5, "Anna L", "Nit: typo in recieve.", { path: "README.md", line: null }),
 ];
+
+/** A reviewer's thread, by another account with your display name (#1860). */
+const NAMESAKE = thread(6, "Sam K", "", {
+  line: 70,
+  comments: [{ id: 1, author: "Sam K", authorId: "other", text: "Why a new column?", published: "" }],
+});
 
 const CHANGED: FileDiff = {
   path: "src/AdminTable.tsx",
@@ -178,6 +196,15 @@ describe("Your PR (plan M6, YP1)", () => {
       "Anna L on AdminTable.tsx:12",
       "Anna L on README.md",
     ]);
+  });
+
+  it("shows the comments of a reviewer with your display name (#1860)", async () => {
+    open(
+      synced([pull()]),
+      vi.fn(() => Promise.resolve([NAMESAKE])),
+    );
+    const view = await screen.findByRole("region", { name: "Your PR !1507" });
+    expect(await within(view).findByRole("listitem", { name: "Sam K on AdminTable.tsx:70" })).toBeTruthy();
   });
 
   it("lists the reviewers with their votes in words", async () => {
@@ -718,16 +745,21 @@ describe("the first draft of Ask for re-review", () => {
       line: 12,
       comments: [
         { id: 1, author: "Anna L", text: "Hide it?", published: "" },
-        { id: 2, author: "Sam K", text: "Support needs it.", published: "" },
+        { id: 2, author: "Sam K", authorId: "me", text: "Support needs it.", published: "" },
       ],
     });
-    expect(reReviewDraft("Sam K", [...THREADS, answered])).toBe(
+    expect(reReviewDraft("me", [...THREADS, answered])).toBe(
       "Ready for another look. Where your threads stand:\n- Resolved: AdminTable.tsx:48\n- Answered, still open for you: AdminTable.tsx:12",
     );
   });
 
   it("is a plain ask when nothing changed", () => {
-    expect(reReviewDraft("Sam K", [THREADS[0] as PullThread])).toBe("Ready for another look.");
+    expect(reReviewDraft("me", [THREADS[0] as PullThread])).toBe("Ready for another look.");
+  });
+
+  it("tells a reviewer with your display name from you (#1860)", () => {
+    expect(reReviewDraft("me", [NAMESAKE])).toBe("Ready for another look.");
+    expect(reReviewDraft("me", [{ ...NAMESAKE, status: "fixed" }])).toContain("- Resolved: AdminTable.tsx:70");
   });
 });
 

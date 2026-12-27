@@ -1083,7 +1083,7 @@ export function PullReview({
             pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
             onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
             now={now}
-            me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
+            me={pull.me}
             thread={(t) => (
               <Thread thread={t} now={now} replies={repliesOf(t)} replyKey onOpenFile={openMarkdownFile} />
             )}

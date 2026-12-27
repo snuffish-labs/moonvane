@@ -310,7 +310,7 @@ export function YourPull(props: {
 
   // A thread you started yourself is a note to the reviewers, not something they asked of you.
   const asked =
-    loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.author !== pull.author.name) : [];
+    loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.authorId !== pull.author.id) : [];
   const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
   const rank = (t: PullThread) => {
     const step = suggestionOf(t)?.step;
@@ -539,7 +539,7 @@ export function YourPull(props: {
         <ReReviewSheet
           pull={pull}
           reviewers={pull.reviewers.map((r) => r.name)}
-          draft={reReviewDraft(pull.author.name, loaded.threads)}
+          draft={reReviewDraft(pull.author.id, loaded.threads)}
           post={(text) => actions.askReReview(pull, text)}
           onClose={() => setAsking(false)}
         />

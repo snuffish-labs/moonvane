@@ -38,7 +38,7 @@ function tab(over: Partial<ComponentProps<typeof ThreadsTab>> = {}) {
       pushes={[]}
       pushRead={() => Promise.reject(new Error("no read"))}
       now={NOW}
-      me={null}
+      me="me"
       thread={(t) => <p>Thread {t.id} open</p>}
       settles={[]}
       {...calls}
