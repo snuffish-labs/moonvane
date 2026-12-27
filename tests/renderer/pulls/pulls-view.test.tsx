@@ -2694,7 +2694,9 @@ describe("the pull request inbox", () => {
   });
 
   it("lists every thread in the Threads tab: filters, J/K, R replies, ↵ shows it in Files", async () => {
-    const said = (author: string, text: string) => ({ id: 1, author, text, published: "2026-12-16T11:20:00Z" });
+    const said = (author: string, text: string, authorId = author) => ({
+      ...{ id: 1, author, authorId, text, published: "2026-12-16T11:20:00Z" },
+    });
     const thread = (
       id: number,
       status: PullThread["status"],
@@ -2702,8 +2704,9 @@ describe("the pull request inbox", () => {
       ...comments: ReturnType<typeof said>[]
     ) => ({ id, status, path: line === null ? null : "src/pay.ts", line, removed: false, comments }) as PullThread;
     const threads = [
-      thread(1, "fixed", null, said("Mira K.", "Link the work item.")),
-      thread(2, "active", 3, said("Jonas B.", "Retry once?"), said("Sam K", "Twice.")),
+      // By a teammate with your display name (#1860).
+      thread(1, "fixed", null, said("Sam K", "Link the work item.", "other")),
+      thread(2, "active", 3, said("Jonas B.", "Retry once?"), said("Sam K", "Twice.", "me")),
     ];
     render(
       <PullsView
@@ -2712,7 +2715,13 @@ describe("the pull request inbox", () => {
         startStep={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
-        inbox={synced([pull(1, "waiting")])}
+        // Asked through a team, so you aren't among its reviewers yourself.
+        inbox={synced([
+          pull(1, "waiting", {
+            askedAs: "team",
+            reviewers: [{ id: "team", name: "Payments", vote: 0, required: true }],
+          }),
+        ])}
         now={NOW}
         onSignIn={vi.fn()}
         onSyncNow={vi.fn()}
@@ -2749,7 +2758,7 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(tab, { key: "j" });
     open = screen.getByRole("region", { name: "Thread on The pull request" });
     expect(open.textContent).toContain("Link the work item.");
-    // Mine: the threads you wrote in (Sam K is "me" in these pull requests).
+    // Mine: the threads you wrote in (your id is "me" in these pull requests).
     fireEvent.click(within(list).getByRole("button", { name: "Mine" }));
     expect(within(list).queryByRole("region", { name: "Resolved" })).toBeNull();
     fireEvent.keyDown(tab, { key: "r" });
