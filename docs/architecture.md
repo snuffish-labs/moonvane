@@ -1618,7 +1618,7 @@ MoonVane keeps one git clone per teammate's repository in the profile ([decision
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
 (`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. A fix session can write that
 config, where git finds programs to run, so a fetch or push with the sign-in runs from an empty repository (`apart`) that
-shares only the clone's objects. Each pull request gets a
+shares only the clone's objects. That stops what a session wrote, not a program it left running as the same user. Each pull request gets a
 detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed. Git links a
 clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
 case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).

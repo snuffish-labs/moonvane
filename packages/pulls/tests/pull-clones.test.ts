@@ -30,6 +30,17 @@ import {
   unpushed,
 } from "../src/pull-clones.js";
 
+/** A disk that can't remove MoonVane's temporary repositories, as when a program still writes in one. */
+const stuck = vi.hoisted(() => ({ now: false }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const rm: typeof fs.rm = async (path, options) => {
+    if (stuck.now) throw new Error("ENOTEMPTY: directory not empty");
+    await fs.rm(path, options);
+  };
+  return { ...fs, rm };
+});
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
 
@@ -476,6 +487,21 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     await pushFix(root, pull(null), "Bearer secret", headIn(tree), bare);
     expect(git(bare, "rev-parse", "feature/pay")).toBe(headIn(tree));
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it("says a push went through when its temporary repository can't be removed", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    commitIn(tree, "c.txt", "a fix\n");
+    stuck.now = true;
+    try {
+      await pushFix(root, pull(null), "Bearer t", headIn(tree), bare);
+    } finally {
+      stuck.now = false;
+    }
+    expect(git(bare, "rev-parse", "feature/pay")).toBe(headIn(tree));
+    expect(await unpushed(root, pull(null))).toMatchObject({ commits: 0 });
   });
 
   it("fetches a branch from before where a session cut the clone's history short", async () => {

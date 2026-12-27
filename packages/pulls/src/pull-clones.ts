@@ -84,7 +84,8 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
 
 /**
  * Runs git with the sign-in from an empty repository that reads and writes the clone's objects. A fix session can write
- * the clone's config, where an address or a helper can name a program, and git would run it with the sign-in.
+ * the clone's config, where an address or a helper can name a program, and git would run it with the sign-in. This
+ * guards against what a session wrote, not against a program it left running: that is the same user, as git is.
  */
 async function apart<T>(
   repo: string,
@@ -115,7 +116,8 @@ async function apart<T>(
     }
     return await run((args) => git(dir, args, here));
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    // Holds no sign-in, and the system empties its temporary folder: failing here would hide that a push went through.
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   }
 }
 
