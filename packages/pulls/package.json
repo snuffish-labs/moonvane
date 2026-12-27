@@ -1,0 +1,25 @@
+{
+  "name": "@moonvane/pulls",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What MoonVane does with a pull request wherever it lives: its shapes, the inbox's groups, Claude's reads and viewed files.",
+  "exports": {
+    ".": {
+      "@moonvane/source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "@moonvane/source": "./src/protocol.ts",
+      "default": "./dist/protocol.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@moonvane/core": "0.1.0"
+  }
+}

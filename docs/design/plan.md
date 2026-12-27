@@ -2198,7 +2198,7 @@ boards are `GH-*` in [`boards/`](boards/README.md), and why is in [decision 2057
 GH8–GH10 and GH11–GH12. How the code is split and signs in is
 [decision 2054](../decisions/2054-github-is-a-second-source.md).
 
-- [ ] **GH1.** Share what is true of any pull request between two sources
+- ✓ **GH1.** Share what is true of any pull request between two sources
   ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
 
 - [ ] **GH2.** Sign in with the GitHub CLI and sync your pull requests

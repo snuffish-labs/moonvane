@@ -2,8 +2,8 @@
 // press of Push in this order on a coordinator's Landing, or of Open pull request on a cloud session (plan CA4). No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
+import type { PullKey } from "@moonvane/pulls";
 import { getJson, postJson, repoUrl } from "./get.js";
-import type { PullKey } from "./inbox.js";
 import type { Pull } from "./protocol.js";
 
 /** What it is opened with; branches without `refs/heads/`. Azure DevOps takes the project and repository by name too. */

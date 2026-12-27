@@ -5,7 +5,7 @@ import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS } from "./first-read.js";
+import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
 
 /** How far the pull request has come with one criterion; `unclear` when Claude couldn't tell. */
 export const CRITERION_STATES = ["met", "underWay", "notStarted", "unclear"] as const;

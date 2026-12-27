@@ -35,6 +35,12 @@ extraResources:
       - dist/**
       - "!dist/**/*.map"
       - package.json
+  - from: packages/pulls
+    to: azure-devops/node_modules/@moonvane/pulls
+    filter:
+      - dist/**
+      - "!dist/**/*.map"
+      - package.json
   - from: packages/core
     to: azure-devops/node_modules/@moonvane/core
     filter:

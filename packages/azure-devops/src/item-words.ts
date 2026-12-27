@@ -3,9 +3,9 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
+import { READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
 import { fileIn } from "./criteria.js";
 import { plainText } from "./discussions.js";
-import { READ_MAX_TURNS, READ_TIMEOUT_MS } from "./first-read.js";
 import type { ItemComment, WorkItemDetails } from "./item.js";
 
 /**

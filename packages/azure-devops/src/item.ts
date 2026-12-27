@@ -2,11 +2,10 @@
 // in its text. Read when it is opened. No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
+import type { PullCheckout, PullKey } from "@moonvane/pulls";
 import { avatarOf } from "./avatar.js";
 import { DevOpsRefused, getJson, type Json, type PullRef, postJson, send } from "./get.js";
-import type { PullKey } from "./inbox.js";
 import type { StateCategory } from "./protocol.js";
-import type { PullCheckout } from "./pull-clones.js";
 import { branch, commitOf, segment } from "./pulls.js";
 import { categories, listOf, type States, textOf } from "./work.js";
 

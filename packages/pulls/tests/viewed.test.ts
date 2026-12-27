@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ViewedFiles, viewedMarkOf } from "../src/viewed.js";
+import { ViewedFiles, viewedKey, viewedMarkOf } from "../src/viewed.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "kd-viewed-")), "pull-viewed.json");
 const key = { organization: "shop", repositoryId: "r1", id: 1 };
@@ -68,6 +68,18 @@ describe("the files you viewed", () => {
     expect(JSON.parse(readFileSync(at, "utf8"))).toEqual({
       "shop/r1/1": { "a.ts": "a1", "b.ts": "b1", "c.ts": "c1" },
     });
+  });
+
+  it("are forgotten once their pull request is closed, also for the next launch", async () => {
+    const at = file();
+    const viewed = new ViewedFiles(at);
+    const other = { ...key, id: 2 };
+    await viewed.mark(key, [{ path: "a.ts", blob: "a1" }], true);
+    await viewed.mark(other, [{ path: "b.ts", blob: "b1" }], true);
+    await viewed.keepOnly((k) => k === viewedKey(other));
+    const next = new ViewedFiles(at);
+    await next.load();
+    expect([next.of(key), next.of(other)]).toEqual([[], [{ path: "b.ts", blob: "b1" }]]);
   });
 
   it("takes only a whole mark from the window", () => {
