@@ -9,6 +9,8 @@ import { getJson, iterationChanges, type Json, listIterations, type PullRef, pul
 export type PullIteration = {
   id: number;
   author: string;
+  /** Who pushed it, as a pull request's author has it; absent when Azure DevOps doesn't say. */
+  authorId?: string;
   created: string;
   /** The source branch's commit at this push. */
   head: string;
@@ -99,6 +101,7 @@ export async function pullIterations(
     read.push({
       id,
       author: authorOf(it) ?? "Someone",
+      ...(isObject(it.author) && typeof it.author.id === "string" ? { authorId: it.author.id } : {}),
       created: createdOf(it) ?? "",
       head,
       commits,
