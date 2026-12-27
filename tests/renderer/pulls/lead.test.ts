@@ -65,6 +65,9 @@ describe("the sentence over the pull requests", () => {
     const read = { summary: "", order: [], comments: [], signals, chapters: null, walk: null };
     const done = { firstRead: { state: "read" as const, read } };
     expect(lead(pull(1, done), pull(2, done)).sub).toBe("About 12 min to read.");
+    const queued = { firstRead: { state: "queued" as const } };
+    const ten = Array.from({ length: 10 }, (_, i) => pull(i + 2, queued));
+    expect(lead(pull(1, done), ...ten).sub).toBe("");
     const reading = pull(1, { created: ago(3), firstRead: { state: "reading" } });
     expect(lead(reading).sub).toBe("Claude is reading it now.");
     expect(lead(reading, pull(2, { firstRead: { state: "queued" } })).sub).toBe(

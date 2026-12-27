@@ -63,8 +63,12 @@ export function inTime(minutes: number): string {
   return `${Math.floor(minutes / 60)} h${rest === 0 ? "" : ` ${rest} min`}`;
 }
 
-/** How long everything here takes to read, as far as Claude has read it; null when it has read none of it. */
+/**
+ * How long everything here takes to read; null while Claude still has some of it to read, since the total would grow.
+ * One whose read failed, or that Claude doesn't read, is left out: no minutes are on their way for it.
+ */
 export function toRead(pulls: InboxPull[]): string | null {
+  if (pulls.some((p) => p.firstRead?.state === "queued" || p.firstRead?.state === "reading")) return null;
   const known = pulls.map(minutesOf).filter((m) => m !== null);
   if (known.length === 0) return null;
   return `about ${inTime(known.reduce((sum, m) => sum + m, 0))} to read`;
