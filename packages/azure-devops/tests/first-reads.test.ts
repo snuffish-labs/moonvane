@@ -42,6 +42,9 @@ const readOf = (p: Pull): FirstRead => ({
   walk: null,
 });
 
+/** A sync that lists the pull requests while Azure DevOps hasn't sent where !3 is. */
+const noHead = (reads: FirstReads) => reads.want([pull(1), pull(2), pull(3, { head: null })], []);
+
 /**
  * A read that ends when the test says so, and the pull requests it was asked for, in order. Pass `changed` to
  * `FirstReads`, so `end` can wait until the read it ends is kept on disk (or failed) and the next one has started.
@@ -80,20 +83,106 @@ describe("Claude's first reads", () => {
   it("reads only what waits on you, one at a time, and says where each one is", async () => {
     const r = reader();
     const reads = new FirstReads(file(), r.read, r.changed);
-    const waiting = pull(1);
-    const updated = pull(2, { group: "updated" });
+    const updated = pull(1, { group: "updated" });
+    const waiting = pull(2);
     reads.want(
       [waiting, pull(3, { group: "reviewed" }), pull(4, { group: "yours" }), pull(5, { head: null }), updated],
       [],
     );
     expect(r.asked.map((p) => p.id)).toEqual([1]);
-    expect(reads.stateOf(waiting)).toEqual({ state: "reading" });
-    expect(reads.stateOf(updated)).toEqual({ state: "queued" });
+    expect(reads.stateOf(updated)).toEqual({ state: "reading" });
+    expect(reads.stateOf(waiting)).toEqual({ state: "queued" });
     expect(reads.stateOf(pull(3, { group: "reviewed" }))).toBeNull();
 
     await r.end();
-    expect(reads.stateOf(waiting)).toEqual({ state: "read", read: readOf(waiting) });
+    expect(reads.stateOf(updated)).toEqual({ state: "read", read: readOf(updated) });
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
+  });
+
+  it("reads in the order of the list: a push since your review, the oldest, your team's, drafts and then updates", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, r.changed);
+    const on = (day: number) => ({ created: `2026-12-${day}T09:00:00Z` });
+    // As Azure DevOps sends them: the newest first.
+    reads.want(
+      [
+        pull(9, { ...on(19), group: "updated" }),
+        pull(8, on(18)),
+        pull(7, on(17)),
+        pull(6, on(16)),
+        pull(5, on(16)),
+        pull(4, { ...on(14), group: "updated", askedAs: "team" }),
+        pull(3, { ...on(13), askedAs: "team" }),
+        pull(2, { ...on(12), draft: true }),
+        pull(1, { ...on(11), source: "renovate/react" }),
+      ],
+      [],
+    );
+    for (let i = 0; i < 8; i++) await r.end();
+    expect(r.asked.map((p) => p.id)).toEqual([9, 5, 6, 7, 8, 3, 4, 2, 1]);
+  });
+
+  it("reads a teammate's pull request you open next, also when a sync comes first, and only for that push", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, r.changed);
+    const all = [pull(1), pull(2), pull(3), pull(4)];
+    reads.want(all, []);
+    reads.opened(pull(3));
+    reads.opened(pull(4));
+    reads.want(all, []);
+    await r.end();
+    await r.end();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 3]);
+    await r.end();
+    await r.end();
+
+    const pushed = [pull(1, { head: "c2" }), pull(2, { head: "c2" }), pull(4, { head: "c2" })];
+    reads.want(pushed, []);
+    await r.end();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 3, 2, 1, 2]);
+  });
+
+  it("starts no read for a teammate's pull request you open that no sync would read", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, r.changed);
+    const reviewed = pull(2, { group: "reviewed" });
+    reads.want([pull(1), reviewed], []);
+    reads.opened(reviewed);
+    expect(reads.stateOf(reviewed)).toBeNull();
+    await r.end();
+    reads.want([pull(1), pull(2, { group: "reviewed", head: "c2" })], []);
+    expect(r.asked.map((p) => p.id)).toEqual([1]);
+  });
+
+  it("keeps the place of one you opened when your own review asks again at a push", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, r.changed);
+    const yours = pull(4, { group: "yours" });
+    reads.want([yours], []);
+    reads.ask(yours);
+    await r.end();
+    reads.want([pull(1), pull(2), pull(3), yours], []);
+    reads.opened(pull(3));
+    const pushed = pull(4, { group: "yours", head: "c2" });
+    reads.want([pull(1), pull(2), pull(3), pushed], []);
+    reads.ask(pushed);
+    await r.end();
+    await r.end();
+    expect(r.asked.map((p) => p.id)).toEqual([4, 1, 3, 4]);
+  });
+
+  it("keeps the place of one you opened through a sync that can't tell where it is", async () => {
+    for (const missed of [(reads: FirstReads) => reads.want([], ["shop"]), noHead]) {
+      const r = reader();
+      const reads = new FirstReads(file(), r.read, r.changed);
+      const all = [pull(1), pull(2), pull(3)];
+      reads.want(all, []);
+      reads.opened(pull(3));
+      missed(reads);
+      reads.want(all, []);
+      await r.end();
+      expect(r.asked.map((p) => p.id)).toEqual([1, 3]);
+    }
   });
 
   it("keeps a read per push across restarts, and reads again after a new push", async () => {
