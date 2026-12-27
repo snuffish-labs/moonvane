@@ -1,8 +1,9 @@
 /* Settings (board SE-settings): a section list in the sidebar's place, down to the window's foot, and rows in raised
    groups in the rest. The sidebar is only out of sight, so it is back as it was, and it stays while Settings loads or
-   couldn't be drawn. */
-.kd-window:has(> .kd-window-main > .kd-settings) > :is(.kd-sidebar, .kd-sidebar-divider) {
-  display: none;
+   couldn't be drawn. As a property of the window: a rule for what is in it, by what else is in it, has Chromium restyle
+   every element at each change (decision NNNN). */
+.kd-window:has(> .kd-window-main > .kd-settings) {
+  --sidebar-shown: none;
 }
 .kd-window-main:has(> .kd-settings) {
   display: grid;

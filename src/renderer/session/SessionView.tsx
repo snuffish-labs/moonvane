@@ -336,7 +336,7 @@ export function SessionView({
           style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
         >
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
-          <div ref={containerRef} className="kd-session-split" inert={showStarting}>
+          <div ref={containerRef} className="kd-session-split" data-beside={beside || undefined} inert={showStarting}>
             <Finding.Provider value={finding}>
               <div className="kd-session-chat" hidden={maximized} data-under-agents={agents.open || undefined}>
                 {hasStageContent && stageHidden && (
