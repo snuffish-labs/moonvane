@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { Linked } from "../../src/renderer/linked.js";
+import { keyOf } from "../../src/renderer/pulls/next.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
 import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
 import { linksOf } from "../../src/renderer/window/came-from.js";
@@ -152,7 +153,7 @@ const page = (id: number) => screen.findByRole("region", { name: `#${id}` });
 const picked = (id: number) =>
   screen.getByRole("complementary", { name: pulls.find((p) => p.id === id)?.title ?? "no such pull request" });
 const review = (pull: InboxPull, asReviewer: boolean): To => {
-  const key = `${organization}/${pull.id}`;
+  const key = keyOf(pull);
   return { view: "pulls", row: key, open: { key, asReviewer, thread: null } };
 };
 const the1482 = pulls.find((p) => p.id === 1482) as InboxPull;
@@ -310,7 +311,7 @@ describe("a link on a pull request", () => {
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
     await follow("an item");
     await page(9012);
-    const key = `${organization}/${own.id}`;
+    const key = keyOf(own);
     act(() => go({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } }));
     expect((await card("Why a new endpoint?")).getAttribute("aria-current")).toBe("true");
     // What you had written isn't lost, nor does it take the focus.
@@ -329,7 +330,7 @@ describe("a link on a pull request", () => {
   });
 
   it("comes back to its card on your own, whichever thread that was opened on", async () => {
-    const key = `${organization}/${own.id}`;
+    const key = keyOf(own);
     show({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } });
     await follow("an item");
     await page(9012);
