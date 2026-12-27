@@ -70,6 +70,13 @@ it("has Claude go by the issue, and by what was said only where you let it", asy
   expect(prompt).toContain(": First");
   expect(suggestRequest("/tmp/empty", issue, false).prompt).not.toContain("First");
   expect(noTools).toBe(true);
+  const [first] = issue.comments;
+  if (!first) throw new Error("nothing was said");
+  const long = { ...first, text: { ...first.text, text: "x".repeat(21_000) } };
+  const newest = { ...first, text: { ...first.text, text: "We drop the N and S part" } };
+  const cut = suggestRequest("/tmp/empty", { ...issue, comments: [first, long, newest] }, true).prompt;
+  expect(cut).toContain("We drop the N and S part");
+  expect(cut).not.toContain(": First");
 });
 
 it("takes only what has a title from Claude", () => {

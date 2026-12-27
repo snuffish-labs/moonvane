@@ -95,6 +95,22 @@ const withOwn = (rows: readonly Row[]): Row[] => [
   { key: nextKey(rows), on: true, title: "", hours: "", who: null, text: "", open: true, own: true },
 ];
 
+/** The item as it is now, with the tasks it has when nothing was sent yet. */
+async function readNow(
+  items: SheetProps["items"],
+  key: Pick<OpenItem, "organization" | "id">,
+  found: () => Found | null,
+) {
+  const now = await items.read(key);
+  if (now.readOnly === "any") throw new Error("Your sign-in lacks Work Items (Read & write), so no tasks can be made.");
+  // Without the tasks it has, one of them could pass for a new one that arrived.
+  if ("error" in now.related) throw new Error(now.related.error);
+  const last = found();
+  // One that got no answer may be among them by now, and must still count as an earlier try of it.
+  const children = last?.rows.some((r) => r.sent) ? last.children : now.related.children.map((c) => c.id);
+  return { sprint: now.sprint, children, like: [] };
+}
+
 /** Claude's suggestion for the item as it is now, asked for as the sheet opens and again on Try again. */
 function useSuggestion({ item, items, found, onFound }: SheetProps) {
   const { organization, id } = item;
@@ -107,13 +123,9 @@ function useSuggestion({ item, items, found, onFound }: SheetProps) {
   const ask = useCallback(() => {
     const read = async () => {
       const key = { organization, id };
-      const now = await items.read(key);
-      if (now.readOnly === "any")
-        throw new Error("Your sign-in lacks Work Items (Read & write), so no tasks can be made.");
-      // Without the tasks it has, one of them could pass for a new one that arrived.
-      if ("error" in now.related) throw new Error(now.related.error);
-      const children = now.related.children.map((c) => c.id);
-      const base = { sprint: now.sprint, children, like: [] };
+      const base = await readNow(items, key, () => latest.current);
+      // Closed meanwhile: the sheet opened since has what you wrote.
+      if (hub && !open.current) return;
       // You can write your own while Claude reads.
       if (hub) onFound({ ...base, rows: ownOf(latest.current), reading: true });
       const { tasks, like, discussion } = await items.split(key);
@@ -227,6 +239,8 @@ function useMaking(props: SheetProps) {
   const [failed, setFailed] = useState<{ answer: Answer; next: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const gone = useGone();
+  const latest = useRef(found);
+  latest.current = found;
   const answered = (answer: Answer, chosen: Row[]) => {
     const next = chosen[answer.made.length]?.title.trim() ?? "";
     if (gone.current) {
@@ -266,9 +280,11 @@ function useMaking(props: SheetProps) {
         }
         const at = new Map(chosen.map((r, i) => [r.key, answer.made[i]]));
         const unsure = answer.state === "unsure" ? chosen[answer.made.length]?.key : undefined;
+        // Claude may have answered since it was sent.
+        const now = latest.current ?? found;
         onFound({
-          ...found,
-          rows: found.rows.map((r): Row => {
+          ...now,
+          rows: now.rows.map((r): Row => {
             const made = at.get(r.key);
             if (made !== undefined) return { ...r, made };
             return r.key === unsure ? { ...r, sent: true } : r;

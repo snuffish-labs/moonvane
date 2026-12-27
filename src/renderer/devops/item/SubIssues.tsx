@@ -5,12 +5,13 @@ import type { Teammate } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "../../../ui/components/Button.js";
+import { typing } from "../../keys.js";
 import { loginsIn } from "./Mention.js";
 import type { Found, Row } from "./Tasks.js";
 import { Who } from "./Who.js";
 
-/** GitHub refuses a longer title. */
-const TITLE = 256;
+/** The longest title both places take. */
+const TITLE = 255;
 
 type Change = (to: Partial<Row>) => void;
 
@@ -31,6 +32,9 @@ function SubIssue({ row, people, busy, onRow }: { row: Row; people: Teammate[]; 
       </li>
     );
   const fixed = busy || row.sent === true;
+  // Who gets it shows also while the others are read, or can't be: it is sent all the same.
+  const { who } = row;
+  const listed = who === null || people.some((p) => p.id === who) ? people : [...people, { id: who, name: who }];
   const named = title.trim() || "the new one";
   return (
     <li className="kd-split-row kd-sub-issue" data-off={!on || undefined} data-open={open || undefined}>
@@ -51,7 +55,7 @@ function SubIssue({ row, people, busy, onRow }: { row: Row; people: Teammate[]; 
         disabled={fixed}
         onChange={(e) => onRow({ title: e.target.value })}
       />
-      {people.length > 0 && <Who {...{ row, people }} disabled={fixed} onWho={(who) => onRow({ who })} />}
+      {listed.length > 0 && <Who row={row} people={listed} disabled={fixed} onWho={(who) => onRow({ who })} />}
       <button
         type="button"
         className="kd-sub-issue-open"
@@ -88,8 +92,6 @@ function Hint({ rows, repository }: { rows: readonly Row[]; repository: string }
   );
 }
 
-const isTyping = (at: EventTarget | null) => at instanceof Element && at.closest("input, textarea, select") !== null;
-
 export function SubIssues(props: {
   /** The name of the one the issue is in. */
   repository: string;
@@ -107,7 +109,7 @@ export function SubIssues(props: {
   // On the window: the sheet opens with its focus on Close, outside this.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (busy || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (busy || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       if (e.key.toLowerCase() !== "n") return;
       e.preventDefault();
       onOwn();

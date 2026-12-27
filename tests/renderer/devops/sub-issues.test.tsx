@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Adding sub-issues to an issue on GitHub (plan GH11, board GH-sub-issues).
 import type { Made, NewTasks, TaskSuggestion } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
@@ -19,17 +19,32 @@ const SUGGESTED: TaskSuggestion = {
   ...{ like: [], discussion: true },
 };
 
-function Page(props: { split: () => Promise<TaskSuggestion>; createTasks: () => Promise<Made> }) {
+type Props = {
+  split: () => Promise<TaskSuggestion>;
+  createTasks: () => Promise<Made>;
+  read?: () => Promise<typeof ISSUE>;
+};
+let people = async () => [
+  { id: "sam-lind", name: "sam-lind", you: true as const },
+  { id: "tove", name: "tove" },
+];
+const PEOPLE = people;
+afterEach(() => {
+  people = PEOPLE;
+});
+
+function Page(props: Props) {
   const [found, onFound] = useState<Found | null>(null);
   const [open, setOpen] = useState(true);
   const [items] = useState({
-    ...{ ...props, read: async () => ISSUE },
-    teammates: async () => [
-      { id: "sam-lind", name: "sam-lind", you: true as const },
-      { id: "tove", name: "tove" },
-    ],
+    ...{ read: async () => ISSUE, ...props, teammates: () => people() },
   });
-  if (!open) return null;
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+    );
   const nothing = () => undefined;
   return (
     <TasksSheet
@@ -108,4 +123,82 @@ it("still takes your own when Claude can't suggest any", async () => {
   change(screen.getByRole("textbox", { name: "Title" }), "Mine");
   press(/^Create 1 sub-issue/);
   await waitFor(() => expect(createTasks.mock.calls[0]?.[1].tasks).toMatchObject([{ title: "Mine", text: "" }]));
+});
+
+/** The sheet, where the first Create ends with no answer. */
+function unsure(split: () => Promise<TaskSuggestion>, read?: () => Promise<typeof ISSUE>) {
+  const createTasks = vi.fn(
+    async (_: unknown, _asked: NewTasks): Promise<Made> => ({
+      state: "unsure",
+      error: "GitHub answered 502",
+      made: [],
+    }),
+  );
+  const props = { split, createTasks: createTasks as unknown as () => Promise<Made>, ...(read && { read }) };
+  render(<Page {...props} />);
+  return createTasks;
+}
+
+it("keeps what Claude suggested while your own was on its way", async () => {
+  let answer = (_: TaskSuggestion) => {};
+  let sent = (_: Made) => {};
+  const split = () => new Promise<TaskSuggestion>((done) => (answer = done));
+  render(<Page split={split} createTasks={() => new Promise((done) => (sent = done))} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Write one of your own/ }));
+  change(screen.getByRole("textbox", { name: "Title" }), "Mine");
+  press(/^Create 1 sub-issue/);
+  answer(SUGGESTED);
+  await waitFor(() => expect(screen.getAllByRole("textbox", { name: "Title" })).toHaveLength(3));
+  sent({ state: "unsure", error: "GitHub answered 502", made: [] });
+  await screen.findByText(/No answer came for “Mine”/);
+  expect(screen.getAllByRole("textbox", { name: "Title" })).toHaveLength(3);
+  expect(screen.queryByText("Claude is reading the issue…")).toBeNull();
+});
+
+it("still counts one that got no answer as an earlier try once the issue has it", async () => {
+  let children = ISSUE.related.children;
+  const read = async () => ({ ...ISSUE, related: { ...ISSUE.related, children } });
+  const createTasks = unsure(() => Promise.reject(new Error("Claude is signed out")), read);
+  await screen.findByText(/Claude is signed out/);
+  press(/^Write one of your own/);
+  change(screen.getByRole("textbox", { name: "Title" }), "Mine");
+  press(/^Create 1 sub-issue/);
+  await screen.findByText(/No answer came for “Mine”/);
+  const [first] = children;
+  if (!first) throw new Error("no children");
+  children = [...children, { ...first, id: 190, title: "Mine" }];
+  press(/^Close/);
+  press(/^Open/);
+  await screen.findByText(/Claude is signed out/);
+  press(/^Create 1 sub-issue/);
+  await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
+  expect(createTasks.mock.calls[1]?.[1].children).toEqual([188, 189]);
+});
+
+it("takes N after you ticked a row, and shows who gets one while the people can't be read", async () => {
+  show();
+  const who = await screen.findByRole("combobox", { name: "Who gets “Take N and S”" });
+  fireEvent.change(who, { target: { value: "tove" } });
+  const box = screen.getByRole("checkbox", { name: "Make “Take a comma”" });
+  fireEvent.click(box);
+  fireEvent.keyDown(box, { key: "n" });
+  expect(screen.getAllByRole("textbox", { name: "Title" })).toHaveLength(3);
+  people = () => Promise.reject(new Error("GitHub answered 502"));
+  press(/^Close/);
+  press(/^Open/);
+  await screen.findByText(/Couldn't read who can get one/);
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Who gets “Take N and S”" }).value).toBe("tove");
+});
+
+it("keeps what you write in a sheet opened again before the first had read the issue", async () => {
+  const reads: ((issue: typeof ISSUE) => void)[] = [];
+  const read = () => new Promise<typeof ISSUE>((done) => reads.push(done));
+  render(<Page split={() => new Promise(() => {})} createTasks={vi.fn()} read={read} />);
+  press(/^Close/);
+  press(/^Open/);
+  await act(async () => reads[1]?.(ISSUE));
+  press(/^Write one of your own/);
+  change(screen.getByRole("textbox", { name: "Title" }), "Mine");
+  await act(async () => reads[0]?.(ISSUE));
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Title" }).value).toBe("Mine");
 });

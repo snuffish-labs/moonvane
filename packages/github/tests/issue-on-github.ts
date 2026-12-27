@@ -12,6 +12,12 @@ const STATUSES = [
 
 export const ISSUE = { organization: "harbor/web", id: 187 };
 
+/** Those who can get an issue, on two pages. */
+const assignable = (after: unknown) =>
+  after
+    ? { pageInfo: { hasNextPage: false }, ...list([{ id: "U_1", login: "sam-l" }]) }
+    : { pageInfo: { hasNextPage: true, endCursor: "next" }, ...list([{ id: "U_2", login: "mira" }]) };
+
 /** What becomes of the next change: it isn't answered, `made` or not; GitHub refuses it; or there is no network. */
 type Next = "goes through" | "lost, made" | "lost" | "offline" | "cut off" | { type?: string; message: string };
 
@@ -108,10 +114,13 @@ export function issueOnGitHub({
         data: {
           viewer: { login: hub.me },
           repository: {
-            ...{ id: "R_1", assignableUsers: list([{ id: "U_1", login: "sam-l" }]) },
-            issue: { id: "I_187", subIssues: under },
+            assignableUsers: assignable(variables.after),
           },
         },
+      });
+    if (query.includes("nameWithOwner"))
+      return Response.json({
+        data: { viewer: { login: hub.me }, repository: { id: "R_1", issue: { id: "I_187", subIssues: under } } },
       });
     const found = { 187: shown(), 12: { id: "I_12" } }[Number(variables.number)] ?? null;
     return Response.json({
