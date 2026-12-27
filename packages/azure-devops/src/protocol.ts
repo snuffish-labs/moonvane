@@ -9,7 +9,6 @@ import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
 export * from "@moonvane/pulls/protocol";
 export type { NewComment } from "./comments.js";
 export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
-export type { PullEnd } from "./ends.js";
 export type { Follow, FollowChange } from "./follow.js";
 export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
 export type {

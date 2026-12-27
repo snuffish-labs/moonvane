@@ -3,14 +3,13 @@
 import type { Inbox, InboxPull, SyncFailure } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
 
+export { numberOf } from "@moonvane/azure-devops/protocol";
+
 type Hosted = Pick<InboxPull, "host">;
 
 export const onGitHub = ({ host }: Hosted) => host === "github";
 
 export const hostOf = (pull: Hosted) => (onGitHub(pull) ? "GitHub" : "Azure DevOps");
-
-/** Its number as its host writes one: `!1482`, or `#87` on GitHub. */
-export const numberOf = (pull: Hosted & Pick<InboxPull, "id">) => `${onGitHub(pull) ? "#" : "!"}${pull.id}`;
 
 /** One inbox for both places. */
 export type BothInbox = Inbox & {

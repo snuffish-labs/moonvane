@@ -191,7 +191,6 @@ describe("servePulls IPC handlers", () => {
     // Pull request 7 of harbor/web is GitHub's, and so is what its diff named.
     const gitHub = {
       readNow: vi.fn(),
-      has: (key: { repositoryId: string }) => key.repositoryId === "501",
       hasBlob: (blob: string) => blob === "hub1",
       diff: vi.fn(async () => []),
       lines: vi.fn(async () => ["on GitHub"]),
@@ -201,6 +200,10 @@ describe("servePulls IPC handlers", () => {
       iterations: vi.fn(async () => []),
       viewedFiles: vi.fn(() => []),
       markViewed: vi.fn(async () => {}),
+      readYours: vi.fn(),
+      readAgain: vi.fn(),
+      readPush: vi.fn(async () => ({ summary: "", threads: [] })),
+      review: vi.fn(() => null),
     };
 
     servePulls({
@@ -292,6 +295,12 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:definitions", { ...key, name: "pay", path: "ship.ts" });
     h.invoke("pulls:viewed", key);
     await h.invoke("pulls:mark-viewed", { ...key, files, on: true });
+    h.invoke("pulls:read", key);
+    h.invoke("pulls:read-again", key);
+    h.invoke("pulls:review", key);
+    await h.invoke("pulls:push-read", { ...key, range: { from: 1, to: 2 } });
+    const reads = [h.gitHub.readYours, h.gitHub.readAgain, h.gitHub.review, h.gitHub.readPush];
+    for (const ask of reads) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
     const asked = [h.gitHub.diff, h.gitHub.threads, h.gitHub.iterations, h.gitHub.definitions, h.gitHub.viewedFiles];
     for (const ask of asked) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
     expect(h.gitHub.markViewed).toHaveBeenCalledWith(key, files, true);

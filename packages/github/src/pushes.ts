@@ -3,7 +3,7 @@
 // changes are git's own, in MoonVane's clone, so neither a fork, a force push nor a large file leaves any out.
 
 import { diffTrees, type FileDiff, git } from "@moonvane/core/diff";
-import { keepCommits, type PullCheckout } from "@moonvane/pulls";
+import { keepHeads, type PullCheckout } from "@moonvane/pulls";
 import type { PullIteration, PushRange } from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
 import { commit, inside, loginOf, nodes, personOf, text } from "./parts.js";
@@ -30,7 +30,7 @@ const TIMELINE = `query ($owner: String!, $name: String!, $number: Int!, $after:
 /** One pull request's part of an answer, or why GitHub gave none. */
 export async function askOfPull(
   query: string,
-  { organization, repository, id }: PullCheckout,
+  { organization, repository, id }: Pick<PullCheckout, "organization" | "repository" | "id">,
   after: string | null,
   token: string,
   get: typeof fetch,
@@ -108,10 +108,13 @@ async function placeOf(repo: string, at: string, heads: readonly Head[]): Promis
   return heads.length;
 }
 
-/** The commits the pull request was at, oldest first, of those the clone has. */
-async function headsOf(repo: string, { told, head }: Timeline, kept: ReadonlySet<string>): Promise<Head[]> {
+/** The commits the pull request was at, oldest first, of those `kept` in the clone. */
+async function headsOf(repo: string, { told, head }: Timeline, kept: readonly string[]): Promise<Head[]> {
   const heads: Head[] = [];
-  for (const { commit: at, pushed } of told.filter((t) => kept.has(t.commit))) {
+  // MoonVane was there for the ones the timeline doesn't tell of.
+  const seen = kept.filter((at) => at !== head && !told.some((t) => t.commit === at));
+  const all = [...told.filter((t) => kept.includes(t.commit)), ...seen.map((at) => ({ commit: at, pushed: null }))];
+  for (const { commit: at, pushed } of all) {
     if (pushed && heads.at(-1)?.commit !== at) heads.push(pushed);
     else if (!heads.some((h) => h.commit === at))
       heads.splice(await placeOf(repo, at, heads), 0, { commit: at, by: null, at: null });
@@ -121,10 +124,13 @@ async function headsOf(repo: string, { told, head }: Timeline, kept: ReadonlySet
 }
 
 /** A pull request's pushes as they were last listed, and where they are kept. */
-type Listed = { repo: string; heads: string[]; base: string };
+type Listed = { repo: string; heads: Head[]; base: string };
 
 export class PullPushes {
-  /** What the window last listed, by pull request: a range it asks for names those pushes, also when one came since. */
+  /**
+   * The pushes last listed, by pull request. A range, a thread and the window name a push by its number, so one listed
+   * keeps its number, and one GitHub tells of late, between two of them, is left out until the next launch.
+   */
   private readonly listed = new Map<string, Listed>();
 
   constructor(
@@ -135,7 +141,8 @@ export class PullPushes {
   /** The pull request's pushes, oldest first. */
   async list(pull: ReadPull, token: string): Promise<PullIteration[]> {
     const { repo, heads, base, reviewed } = await this.read(pull, token);
-    this.listed.set(keyOf(pull), { repo, base, heads: heads.map((h) => h.commit) });
+    // A force push can go back to what you reviewed: then nothing is new since.
+    const seen = heads.findLastIndex((h) => h.commit === reviewed);
     const pushes: PullIteration[] = [];
     for (const [i, { commit: head, by, at }] of heads.entries()) {
       const before = heads[i - 1]?.commit;
@@ -153,7 +160,7 @@ export class PullPushes {
         }),
         files: paths.length,
         paths,
-        reviewed: head === reviewed,
+        reviewed: i === seen,
       });
     }
     return pushes;
@@ -165,14 +172,8 @@ export class PullPushes {
       const { repo, heads, base } = await this.read(pull, token);
       return { repo, files: await changedBetween(repo, base, null, heads.at(-1)?.commit ?? base) };
     }
-    let listed = this.listed.get(keyOf(pull));
-    if (!listed) {
-      const { repo, heads, base } = await this.read(pull, token);
-      listed = { repo, base, heads: heads.map((h) => h.commit) };
-      this.listed.set(keyOf(pull), listed);
-    }
-    const { repo, heads, base } = listed;
-    const [from, to] = [heads[range.from - 1] ?? null, heads[range.to - 1]];
+    const { repo, heads, base } = this.listed.get(keyOf(pull)) ?? (await this.read(pull, token));
+    const [from, to] = [heads[range.from - 1]?.commit ?? null, heads[range.to - 1]?.commit];
     if (!to) throw new Error(`#${pull.id} has no push ${range.to}`);
     return { repo, files: await changedBetween(repo, base, from, to) };
   }
@@ -181,22 +182,25 @@ export class PullPushes {
   private async read(pull: ReadPull, token: string) {
     const timeline = await timelineOf(pull, token, this.fetcher);
     const { told, head, base, reviewed } = timeline;
-    const auth = gitAuth(token);
-    const wanted = [base, head, ...told.map((t) => t.commit)];
-    const { repo, kept } = await keepCommits(this.clones, pull, wanted, auth, remoteOf(pull));
-    if (!kept.includes(head) || !kept.includes(base))
-      throw new Error(`GitHub didn't give the commits of #${pull.id}. Try again in a moment.`);
-    return { repo, base, reviewed, heads: await headsOf(repo, timeline, new Set(kept)) };
+    const { auth, remote } = gitOf(pull, token);
+    const { repo, kept } = await keepHeads(this.clones, pull, [head, ...told.map((t) => t.commit)], base, auth, remote);
+    if (!kept.includes(head)) throw new Error(`GitHub didn't give the commits of #${pull.id}. Try again in a moment.`);
+    const all = await headsOf(repo, timeline, kept);
+    const known = this.listed.get(keyOf(pull))?.heads ?? [];
+    const last = all.findLastIndex((h) => h.commit === known.at(-1)?.commit);
+    const heads = [...known, ...all.slice(last + 1)];
+    this.listed.set(keyOf(pull), { repo, base, heads });
+    return { repo, base, reviewed, heads };
   }
 }
 
-/** The repository's address for git. */
-const remoteOf = ({ organization, repository }: PullCheckout) => `https://github.com/${organization}/${repository}.git`;
+/** What git needs to fetch from the pull request's repository. */
+export const gitOf = ({ organization, repository }: PullCheckout, token: string) => ({
+  auth: `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+  remote: `https://github.com/${organization}/${repository}.git`,
+});
 
 const keyOf = (p: PullCheckout) => `${p.repositoryId}/${p.id}`;
-
-/** The sign-in as git sends it to GitHub. */
-const gitAuth = (token: string) => `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
 
 /** What `head` changes since it left the target, whose tip is `base`. */
 const changesOf = async (repo: string, base: string, head: string) =>

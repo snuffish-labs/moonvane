@@ -13,7 +13,7 @@ import {
 import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
 import type { GitHub } from "@moonvane/github";
-import { definitionAskOf, pullKeyOf, rangeOf, viewedMarkOf } from "@moonvane/pulls";
+import { definitionAskOf, hostOfKey, pullKeyOf, rangeOf, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
@@ -205,7 +205,6 @@ export interface ServePullsDeps {
   gitHub: Pick<
     GitHub,
     | "readNow"
-    | "has"
     | "diff"
     | "hasBlob"
     | "lines"
@@ -215,8 +214,12 @@ export interface ServePullsDeps {
     | "iterations"
     | "viewedFiles"
     | "markViewed"
+    | "readYours"
+    | "readAgain"
+    | "readPush"
+    | "review"
   >;
-  /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
+  /** Shows or starts the read-only session of a pull request `review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   /** Shows or starts the session that works on your own pull request `devOps.own` found; its id. */
   startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
@@ -246,8 +249,8 @@ export function servePulls(deps: ServePullsDeps): void {
     openExternal,
   } = deps;
 
-  /** Where a pull request is read: any that isn't GitHub's is Azure DevOps', which says so when it is gone. */
-  const at = (key: PullKey) => (gitHub.has(key) ? gitHub : devOps);
+  /** Where a pull request is, which says so when it is gone from the list. */
+  const at = (key: PullKey) => (hostOfKey(key) === "github" ? gitHub : devOps);
   const withBlob = (blob: string) => (gitHub.hasBlob(blob) ? gitHub : devOps);
 
   handle(PULLS_GET, () => devOps.state());
@@ -288,8 +291,14 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_MERGE, (value) => devOps.merge(pullKeyOf(value), mergeOf(value)));
   handle(PULLS_COMMENTS, () => devOps.comments());
   handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
-  handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
-  handle(PULLS_READ_AGAIN, (value) => devOps.readAgain(pullKeyOf(value)));
+  handle(PULLS_READ, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).readYours(key);
+  });
+  handle(PULLS_READ_AGAIN, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).readAgain(key);
+  });
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_TARGET, (value) => devOps.target(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
@@ -299,7 +308,8 @@ export function servePulls(deps: ServePullsDeps): void {
     return found && startOwn(found);
   });
   handle(PULLS_REVIEW, (value) => {
-    const found = devOps.review(pullKeyOf(value));
+    const key = pullKeyOf(value);
+    const found = at(key).review(key);
     return found && startReview(found);
   });
   handle(PULLS_ITERATIONS, (value) => {
@@ -308,7 +318,7 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle(PULLS_PUSH_READ, (value) => {
     const { key, range } = parsePushReadArg(value);
-    return devOps.readPush(key, range);
+    return at(key).readPush(key, range);
   });
   handle(PULLS_VIEWED, (value) => {
     const key = pullKeyOf(value);

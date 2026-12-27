@@ -7,7 +7,8 @@ import type { Json } from "./ask.js";
 import { count, inside, nodes, personOf, text } from "./parts.js";
 import { askOfPull, nextOf } from "./pushes.js";
 
-const SAID = "databaseId body createdAt author { login ... on User { name } }";
+// Comments have outgrown `databaseId`, which is 32 bits.
+const SAID = "fullDatabaseId body createdAt author { login ... on User { name } }";
 /** One question a list: they are paged apart. */
 const LISTS = {
   threads: `list: reviewThreads(first: 50, after: $after) {
@@ -34,7 +35,7 @@ async function all(what: keyof typeof LISTS, pull: PullCheckout, token: string, 
 function commentOf(c: Json): ThreadComment {
   const { id, name } = personOf(c.author);
   return {
-    id: count(c.databaseId, "a comment"),
+    id: count(Number(text(c.fullDatabaseId, "a comment's number")), "a comment"),
     author: name,
     authorId: id,
     text: text(c.body, "a comment"),

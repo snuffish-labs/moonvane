@@ -159,3 +159,58 @@ it("compares the pushes you were shown, also when another came since", async () 
   now.head = push(now.head, "Say so", { "say.ts": "one\n" });
   expect((await diff({ from: 1, to: 2 })).map((f) => f.path)).toEqual(["ship.ts"]);
 });
+
+it("keeps the number a push was shown with, also when someone then reviews one the timeline didn't tell of", async () => {
+  const { base, push } = origin();
+  const { now, list, diff } = reading();
+  now.base = base;
+  const first = push(base, "Pay by card", { "pay.ts": "two\n" });
+  const between = push(first, "Ship it", { "ship.ts": "two\n" });
+  const third = push(between, "Say so", { "say.ts": "one\n" });
+  now.head = third;
+  now.events = [reviewed("sam-l", first)];
+  await list();
+  now.events = [...now.events, reviewed("mira", between)];
+  expect((await list()).map((p) => p.head)).toEqual([first, third]);
+  now.head = push(third, "Say more", { "say.ts": "two\n" });
+  expect((await list()).map((p) => [p.id, p.head])).toEqual([
+    [1, first],
+    [2, third],
+    [3, now.head],
+  ]);
+  expect((await diff({ from: 1, to: 2 })).map((f) => f.path)).toEqual(["say.ts", "ship.ts"]);
+});
+
+it("has nothing new since your review when a force push went back to what you reviewed", async () => {
+  const { base, push } = origin();
+  const { now, list } = reading();
+  now.base = base;
+  const first = push(base, "Pay by card", { "pay.ts": "two\n" });
+  const other = push(base, "Pay by card", { "pay.ts": "three\n" });
+  now.head = first;
+  now.events = [
+    reviewed("sam-l", first),
+    forced(first, other, "2026-12-20T09:00:00Z"),
+    forced(other, first, "2026-12-20T10:00:00Z"),
+  ];
+  expect((await list()).map((p) => [p.head, p.reviewed])).toEqual([
+    [first, false],
+    [other, false],
+    [first, true],
+  ]);
+});
+
+it("lists a push it was there for, which GitHub's timeline doesn't tell of", async () => {
+  const { base, push } = origin();
+  const { now, list } = reading();
+  now.base = base;
+  const first = push(base, "Pay by card", { "pay.ts": "two\n" });
+  now.head = first;
+  await list();
+  const second = push(first, "Ship it", { "ship.ts": "two\n" });
+  now.head = second;
+  expect((await list()).map((p) => [p.id, p.head, p.paths])).toEqual([
+    [1, first, ["pay.ts"]],
+    [2, second, ["ship.ts"]],
+  ]);
+});

@@ -2,6 +2,8 @@
 // and checks the structured output into a FirstRead. Browser-safe: no Node or Agent SDK runtime imports.
 
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
+import { type Numbered, numberOf } from "./number.js";
+import type { Pull } from "./protocol.js";
 
 /** What Claude is told about the pull request; the files are read from the worktree it runs in. */
 export type FirstReadAsk = {
@@ -201,7 +203,7 @@ export const isFirstReadContext = (text: string): boolean => text.includes(`\n${
  * A first read as a review session's first message (RS2), so Claude starts out knowing it and doesn't read again. Its
  * first line names the session in Claude Code's history.
  */
-export function firstReadContext(pull: { id: number; title: string; source: string; target: string }, read: FirstRead) {
+export function firstReadContext(pull: Numbered & Pick<Pull, "title" | "source" | "target">, read: FirstRead) {
   const chapters = (read.chapters ?? []).flatMap((c, i) => [
     `${i + 1}. ${c.title}: ${c.story}${c.note ? ` Check: ${c.note}` : ""}`,
     ...c.paths.map((p) => `   - ${p}`),
@@ -212,7 +214,7 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
   );
   const comments = read.comments.map((c) => `- ${c.path}:${c.line}: ${c.text}`);
   return [
-    `!${pull.id} ${pull.title.replace(/\s+/g, " ")}`,
+    `${numberOf(pull)} ${pull.title.replace(/\s+/g, " ")}`,
     "",
     `I'm reviewing this pull request, from ${pull.source} into ${pull.target}. The working folder is its source branch.`,
     GIVEN,
