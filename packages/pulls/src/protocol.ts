@@ -42,6 +42,7 @@ export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; 
 /**
  * One branch policy that applies to a pull request, by the name the host gives it, and where it stands. Two can
  * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
+ * `build` is the number of the build a build policy last asked for; absent before it has, and on the others.
  */
 export type Policy = {
   id: string;
@@ -49,6 +50,7 @@ export type Policy = {
   about: "build" | "votes" | "other";
   state: "passed" | "failed" | "running";
   blocking: boolean;
+  build?: number;
 };
 
 /**

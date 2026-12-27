@@ -644,8 +644,8 @@ the inbox, until the session is archived.
 ([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). `Sessions.own` gives it or starts it as
 `Sessions.review` does, but as an ordinary session, in the fix worktree `AzureDevOps.own` checks out. A session already in
 that folder becomes the pull request's. The window draws the pull request over the session's chat (`OwnPull`), and a fix is
-a message to the session. A reviewer's new comment, which the sync finds for Needs you, makes the session's row need you
-too, and picking that row opens the pull request on it.
+a message to the session, of a reviewer's thread or of a failed build. A reviewer's new comment, which the sync finds
+for Needs you, makes the session's row need you too, and picking that row opens the pull request on it.
 
 **A review's life.** After each sync `Sessions.noteEnds` asks `AzureDevOps.endOf` about every review whose pull request the inbox no longer
 has: completed, abandoned, or open and no longer asking you. A sync that couldn't read the organization, or only your

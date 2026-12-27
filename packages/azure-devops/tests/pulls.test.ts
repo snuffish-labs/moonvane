@@ -367,8 +367,9 @@ it("takes only a sync request from main", () => {
 
 describe("a pull request's checks", () => {
   const BUILD = { id: "0609b952-1397-4640-95ec-e00a01b2c241" };
-  const build = (status: string, extra: Record<string, unknown> = {}) => ({
+  const build = (status: string, extra: Record<string, unknown> = {}, context: object = {}) => ({
     status,
+    context,
     configuration: { isBlocking: true, isEnabled: true, type: BUILD, ...extra },
   });
   const VOTES = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
@@ -390,13 +391,13 @@ describe("a pull request's checks", () => {
   it("lists each policy that applies by its name, with where it stands", () => {
     const named = (status: string, configuration: Record<string, unknown>) => ({ status, configuration });
     const checks = checksOf([
-      build("queued", { id: 7, settings: { displayName: "CI" } }),
+      build("queued", { id: 7, settings: { displayName: "CI" } }, { buildId: 7 }),
       named("rejected", { isBlocking: true, type: { id: VOTES, displayName: "Minimum number of reviewers" } }),
       named("approved", { isBlocking: false, type: { id: "w", displayName: "Work item linking" } }),
       named("notApplicable", { isBlocking: true, type: { id: "c", displayName: "Comment requirements" } }),
     ]);
     expect("list" in checks && checks.list).toEqual([
-      { id: "7", name: "CI", about: "build", state: "running", blocking: true },
+      { id: "7", name: "CI", about: "build", state: "running", blocking: true, build: 7 },
       {
         id: "Minimum number of reviewers",
         name: "Minimum number of reviewers",

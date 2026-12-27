@@ -73,50 +73,59 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
   };
 }
 
-/** What fixes a failed build: its log around the failure, the cause Claude found, and the branch it ran on. */
-export async function draftOfFix(
-  { organization, project, repositoryId, repository, pipeline, branch, commit, pull, cause }: ExplainedBuild,
+/** What Claude gets to read of a failed build: the cause it found, the log around the failure, and the branch it ran on. */
+export function fixParts(
+  { pipeline, branch, commit, pull, cause }: ExplainedBuild,
   { name, log }: FailedStep,
+): ContextPart[] {
+  const found = cause?.state === "read" ? cause.cause : null;
+  return [
+    ...(found
+      ? [{ kind: "cause" as const, name: "The cause", detail: found.title, text: `${found.title}\n\n${found.why}` }]
+      : []),
+    {
+      kind: "log",
+      name: "The log",
+      detail: `${pipeline}, ${name}`,
+      text: `The step "${name}" of ${pipeline}:\n${log}`,
+    },
+    {
+      kind: "branch",
+      name: "Branch",
+      detail: branch,
+      text: `The build ran on the branch ${branch}${pull === null ? ` at ${commit}` : ""}.`,
+    },
+    ...(pull === null
+      ? []
+      : [
+          {
+            kind: "pull" as const,
+            name: "Pull request",
+            detail: `!${pull}`,
+            text: `The branch's pull request is !${pull}. A build for a pull request runs on its merge with the target branch.`,
+          },
+        ]),
+  ];
+}
+
+/** A session that fixes a failed build, with what it gets to read of it. */
+export async function draftOfFix(
+  build: ExplainedBuild,
+  step: FailedStep,
   items: Pick<ItemsBridge, "start">,
   item: SessionItem | null,
 ): Promise<ItemDraft> {
+  const { organization, project, repositoryId, repository, branch, cause } = build;
   const { folder, adoTools } = await items.start({ organization, project, repositoryId, repository });
-  const found = cause?.state === "read" ? cause.cause : null;
   return {
     item: item && { ...item, fixesBuild: true },
     verb: "Fix",
     name: "the failed build",
     code: repository,
-    words: `The build on ${branch} failed. Fix the cause${found ? " Claude found" : ""}, and run what failed again.`,
+    words: `The build on ${branch} failed. Fix the cause${cause?.state === "read" ? " Claude found" : ""}, and run what failed again.`,
     folder,
     missing: [],
     ...(adoTools?.length && { adoTools }),
-    parts: [
-      ...(found
-        ? [{ kind: "cause" as const, name: "The cause", detail: found.title, text: `${found.title}\n\n${found.why}` }]
-        : []),
-      {
-        kind: "log",
-        name: "The log",
-        detail: `${pipeline}, ${name}`,
-        text: `The step "${name}" of ${pipeline}:\n${log}`,
-      },
-      {
-        kind: "branch",
-        name: "Branch",
-        detail: branch,
-        text: `The build ran on the branch ${branch}${pull === null ? ` at ${commit}` : ""}.`,
-      },
-      ...(pull === null
-        ? []
-        : [
-            {
-              kind: "pull" as const,
-              name: "Pull request",
-              detail: `!${pull}`,
-              text: `The branch's pull request is !${pull}. A build for a pull request runs on its merge with the target branch.`,
-            },
-          ]),
-    ],
+    parts: fixParts(build, step),
   };
 }

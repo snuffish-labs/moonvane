@@ -1,4 +1,4 @@
-import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 
 const quote = (text: string) =>
   text
@@ -39,3 +39,13 @@ export function fixMessage(
         "reply in Azure DevOps: I look at the commit, push it from MoonVane and write the reply myself.",
   ].join("\n\n");
 }
+
+/** What the session is asked about a failed build of the pull request, over the build's log and its cause. */
+export const buildFixWords = (
+  pull: Pick<InboxPull, "id" | "title" | "source" | "target">,
+  { pipeline, cause }: Pick<ExplainedBuild, "pipeline" | "cause">,
+): string =>
+  `The build ${pipeline} failed on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}). ` +
+  `Fix the cause${cause?.state === "read" ? " Claude found" : ""} on this branch, run what failed again, and commit the ` +
+  "fix with a message that says what it fixes. Don't push and don't write in Azure DevOps: I look at the commit and push " +
+  "it from MoonVane myself.";
