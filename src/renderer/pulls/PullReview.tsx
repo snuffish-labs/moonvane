@@ -629,13 +629,13 @@ export function PullReview({
       setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
     );
   }, [readYours, organization, repositoryId, id, head]);
-  // Overview's own text takes the focus there: its keys (J, K, C) are not the review's.
-  const overview = () => root.current?.querySelector<HTMLElement>(".kd-overview-text");
-  const focusReview = () => (overview() ?? root.current)?.focus({ preventScroll: true });
+  // Overview's text and the Threads tab take the focus there: their keys (J, K, C, R, X) are not the review's.
+  const ownKeys = () => root.current?.querySelector<HTMLElement>('.kd-overview-text, [aria-label="Threads tab"]');
+  const focusReview = () => (ownKeys() ?? root.current)?.focus({ preventScroll: true });
   // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
   // review takes the focus, so Esc and V still work.
   const refocus = () => {
-    if (overview()) focusReview();
+    if (ownKeys()) focusReview();
     else diffs.refocus(root.current);
   };
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
