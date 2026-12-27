@@ -15,6 +15,8 @@ export type SessionPullTarget = {
   repository: string;
   source: string;
   target: string;
+  /** How many commits the pushed branch has that the target doesn't, as of the last fetch or push. */
+  commits: number;
   /** Pre-filled title for the sheet (editable before sending). */
   title: string;
   /** Pre-filled description for the sheet (editable before sending). */
@@ -52,7 +54,8 @@ async function defaultText(cwd: string, branch: string, fallbackTitle?: string):
 
 /**
  * Resolves the Azure DevOps pull request target for a local session's working folder, or null when the folder isn't on
- * a pushed non-default Azure DevOps branch, Azure DevOps isn't signed in, or an active pull request is already open.
+ * a pushed non-default Azure DevOps branch with commits of its own, Azure DevOps isn't signed in, or an active pull
+ * request is already open.
  */
 export async function sessionPullTarget(
   cwd: string,
@@ -68,8 +71,11 @@ export async function sessionPullTarget(
   if (!target || source === target) return null;
   if (!(await isPushed(cwd, source))) return null;
   if (pullsFrom(repo, source, inbox.pulls).length > 0) return null;
+  const own = `refs/remotes/origin/${target}..refs/remotes/origin/${source}`;
+  const commits = Number(await git(cwd, ["rev-list", "--count", own]));
+  if (commits === 0) return null;
   const text = await defaultText(cwd, source, fallbackTitle);
-  return { ...repo, source, target, ...text };
+  return { ...repo, source, target, commits, ...text };
 }
 
 /**
