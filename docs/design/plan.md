@@ -2169,7 +2169,7 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM4.** Threads, Iterations and asking Claude in zen mode
   ([#2028](https://github.com/snuffish-labs/moonvane/issues/2028)).
 
-- **ZM5.** The guide, its pictures and the Tour
+- ✓ **ZM5.** The guide, its pictures and the Tour
   ([#2029](https://github.com/snuffish-labs/moonvane/issues/2029)).
 
 ## Docs

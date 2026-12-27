@@ -714,22 +714,27 @@ export const PULLS: FeatureGroup = {
       ],
       place: "pulls",
       demonstration: {
-        from: "one to review",
+        from: "one with threads",
         steps: [
           {
-            says: "A review has a sidebar, a list of files and a rail around the code.",
-            does: [{ press: "{window.pulls}" }, { click: "Start review" }, { click: "Files" }],
+            says: "A review opens on what Claude says of the pull request.",
+            does: [{ press: "{window.pulls}" }, { click: "Start review" }],
             shows: "0 of 7 viewed",
           },
           {
-            says: "{pull.zen} leaves one change of them, with its chapter's story over it.",
+            says: "{pull.zen} starts the read: one change alone, with its chapter's story over it.",
             does: [{ press: "{pull.zen}" }],
             shows: "Leave zen",
           },
           {
-            says: "J goes to the next change and K back. {pull.zen} again shows all of them, at the line you were on.",
+            says: "J goes to the next change and K back. What was said of a change stands under it.",
             does: [{ press: "J" }],
             shows: "change 2 of",
+          },
+          {
+            says: "From Threads, {pull.zen} goes through only the changes with open threads.",
+            does: [{ press: "{pull.zen}" }, { click: "Threads" }, { press: "{pull.zen}" }],
+            shows: "open threads",
           },
         ],
       },

@@ -198,18 +198,7 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
 chapters, about how many minutes are left in the chapters you haven't finished.
 
-To read one change at a time, press ⇧Z for zen mode (or Space then Z). Everything around the change hides, and J goes to
-the next one and K back, in the order of the file list. Where a chapter starts you read its story first.
-Threads, Claude's suggestions and your drafts stand under the change, each with its line, and R replies to a thread there.
-A file counts as viewed when you go on from its last change, once you have seen all of them. After the last change you get a
-list of them all with what you did in each and what still waits, and Finish review.
-⌘L asks Claude about the change you are reading, in a box under it.
-From **Threads**, ⇧Z goes through only the changes with open threads. From **Iterations**, it goes through only what was
-pushed since you looked.
-
-Press ⇧Z or Esc to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane runs, until you
-leave it, and start without it after a restart. In a window narrower than 960px the review is one column already, so ⇧Z does
-nothing.
+To read one change at a time instead, see [Read one change at a time](#read-one-change-at-a-time).
 
 A teammate's review is a session of its own: it has a row in the sidebar with the files you have viewed and your drafts,
 you can place it beside another session ([Work in workspaces](work-in-workspaces.md)), and it is there again after a
@@ -230,6 +219,32 @@ The foot of the review lists the keys for what has the focus, at most six: a sug
 
 Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
 arrow keys. A double-click puts it back. The lists on Threads and Iterations and the rail on Overview work the same.
+
+## Read one change at a time
+
+Press ⇧Z (or Space then Z) for zen mode. It takes you through the pull request one change at a time, in the order of the
+file list, with everything else hidden. From Overview it starts the read.
+
+![Zen mode on one change: a bar for each change over it, grouped by chapter, the chapter's story, the file and why it matters, the code in a column in the middle, a teammate's thread and Claude's suggestion under it with their lines, and Next change](images/pr-zen.png#gh-dark-mode-only)
+![Zen mode on one change: a bar for each change over it, grouped by chapter, the chapter's story, the file and why it matters, the code in a column in the middle, a teammate's thread and Claude's suggestion under it with their lines, and Next change](images/pr-zen-latte.png#gh-light-mode-only)
+
+- J goes to the next change and K back. Where a chapter starts, you read its story first.
+- Threads, Claude's suggestions and your drafts stand under the change, each with its line. R replies to a thread, and
+  the keys for comments and suggestions work as they do in Files.
+- ⌘L asks Claude about the change, in a box under it. Select some lines first to ask about only those.
+- A file counts as viewed when you go on from its last change, once you have seen all of them.
+- From **Threads**, ⇧Z goes through only the changes with open threads. From **Iterations**, it goes through only what
+  was pushed since you looked.
+
+After the last change you get a list of them all, with what you did in each and what still waits. Click one to go back
+to it, or finish your review from there.
+
+![The end of zen mode: You have read all 6 changes, each change with what you did there, one with a suggestion that waits, and Finish review and Go to the next suggestion below them](images/pr-zen-end.png#gh-dark-mode-only)
+![The end of zen mode: You have read all 6 changes, each change with what you did there, one with a suggestion that waits, and Finish review and Go to the next suggestion below them](images/pr-zen-end-latte.png#gh-light-mode-only)
+
+Press ⇧Z or Esc to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane
+runs, until you leave it, and start without it after a restart. In a window narrower than 960px the review is one column
+already, so ⇧Z does nothing.
 
 ## Settle threads
 
