@@ -373,7 +373,7 @@ export function ReviewView(props: ReviewProps) {
   // being written.
   const keepDiffs = useRef(false);
   // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
-  const orSession = useRef(false);
+  const orSession = useRef<"empty" | "unread" | null>(null);
 
   // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
   const wasShown = useRef(shown);
@@ -546,7 +546,8 @@ export function ReviewView(props: ReviewProps) {
   // The branch's changes show instead, or the session's where there are none.
   const isOpen = files.some((f) => f.path === writing?.path || f.path === asking.at?.path);
   useLeaveParted(parted.isGone, isOpen, () => {
-    orSession.current = true;
+    // Nobody asked for the branch, so one that can't be read, as without a main branch, isn't shown as an error.
+    orSession.current = "unread";
     setScope("branch");
   });
   const { asked: askedScope, key: of } = parted;
@@ -555,8 +556,8 @@ export function ReviewView(props: ReviewProps) {
     let current = true;
     const keep = keepDiffs.current;
     keepDiffs.current = false;
-    const elseSession = orSession.current && scope === "branch";
-    if (elseSession) orSession.current = false;
+    const elseSession = scope === "branch" ? orSession.current : null;
+    if (elseSession) orSession.current = null;
     const asked = askedScope();
     if (!asked) return;
     setLoaded((was) => (keep && was.state === "ready" && was.of === of ? was : { state: "loading" }));
@@ -569,7 +570,11 @@ export function ReviewView(props: ReviewProps) {
         move();
         setLoaded({ state: "ready", files, of, round, at });
       },
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), of, round }),
+      (err: unknown) => {
+        if (!current) return;
+        if (elseSession === "unread") setScope("session");
+        else setLoaded({ state: "error", message: errorText(err), of, round });
+      },
     );
     return () => {
       current = false;
@@ -586,6 +591,11 @@ export function ReviewView(props: ReviewProps) {
     openAgain: asking.openAgain,
   });
 
+  const showFile = ({ path, clash }: { path: string; clash?: string }) => {
+    setScope(clash === undefined ? "session" : "parted");
+    if (clash !== undefined) parted.pick(clash);
+    setGoTo(path);
+  };
   // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
   // have stayed behind the session while Claude changed it.
   const show = (what: ReviewAsk) => {
@@ -595,16 +605,10 @@ export function ReviewView(props: ReviewProps) {
     if (what === "turn") return setScope("turn");
     setRound((n) => n + 1);
     keepDiffs.current = true;
-    if (typeof what === "string") {
-      setScope(what);
-      orSession.current = what === "branch";
-    } else if ("asked" in what) asked.find(what);
-    else {
-      setScope(what.clash === undefined ? "session" : "parted");
-      if (what.clash !== undefined) parted.pick(what.clash);
-      setGoTo(what.path);
-      orSession.current = false;
-    }
+    orSession.current = what === "branch" ? "empty" : null;
+    if (typeof what === "string") setScope(what);
+    else if ("asked" in what) asked.find(what);
+    else showFile(what);
   };
   const latestShow = useRef(show);
   latestShow.current = show;

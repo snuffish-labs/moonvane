@@ -328,6 +328,15 @@ describe("Since they parted, for a row whose work would conflict", () => {
     again.rerender(review(undefined, { ask }));
     await read("session");
     expect(pressed()).toBe("Whole session");
+    cleanup();
+    const mainless = render(review([other], { ask }));
+    await read({ parted: "a1" });
+    diff.mockImplementation((_, scope) =>
+      scope === "branch" ? Promise.reject(new Error("No main")) : Promise.resolve([]),
+    );
+    mainless.rerender(review(undefined, { ask }));
+    await read("session");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("goes to the file again when you pick the row's other line, in the changes since that one's commit", async () => {
@@ -368,13 +377,15 @@ describe("Since they parted, for a row whose work would conflict", () => {
     commentOnLine(1);
     const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
     fireEvent.change(comment, { target: { value: "Why?" } });
-    rerender(review(undefined, { ask }));
+    rerender(review([main], { ask }));
     await act(async () => {});
     expect(comment.isConnected).toBe(true);
     expect(pressed()).toBe("Since they parted");
+    fireEvent.click(screen.getByRole("button", { name: "Since they parted" }));
+    await act(async () => {});
+    expect(comment.isConnected).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     await read("branch");
-    expect(scopes()).not.toContain("Since they parted");
   });
 
   it("reads again from the same commit while a question is open under a line, and goes once that closes", async () => {

@@ -31,9 +31,9 @@ export function useParted(clashes: readonly Clash[] = NONE, scope: ReviewScope) 
     /** What the diff goes by: another line is another diff. */
     key: scope === "parted" ? `parted ${line}` : scope,
     pick: setLine,
-    /** The scope's button: the line picked last, else the row's first. */
+    /** The scope's button: the line picked last, else the row's first. Pressed already, it stays on its own. */
     press: () => {
-      if (!now) setLine(clashes[0]?.id ?? null);
+      if (!now && scope !== "parted") setLine(clashes[0]?.id ?? null);
     },
   };
 }

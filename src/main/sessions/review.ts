@@ -102,6 +102,8 @@ export class Reviews {
       changedTurn?: Point;
       /** The folder as Review last read it: what the user sees, though Claude may have gone on since. */
       read?: Point;
+      /** Counts its reads, since one that started earlier can end later. */
+      reads: number;
       /** The same for the whole repository, where the scope Review showed is that and the folder is below its top. */
       readWhole?: { root: string; point: Point } | undefined;
       review?: Point;
@@ -118,7 +120,7 @@ export class Reviews {
   async track(id: string, cwd: string): Promise<void> {
     if (this.sessions.has(id)) return;
     const start = keptNow(cwd);
-    this.sessions.set(id, { cwd, start });
+    this.sessions.set(id, { cwd, start, reads: 0 });
     await start;
   }
 
@@ -215,14 +217,15 @@ export class Reviews {
   async diff(id: string, scope: AskedScope): Promise<SessionDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    session.reads += 1;
+    const { reads } = session;
     // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
     const root = isWhole(scope) ? await repoRoot(realpathSync(session.cwd)) : null;
     const readWhole = root && root !== realpathSync(session.cwd) ? { root, point: await pointNow(root) } : undefined;
     const files = await this.changes(id, scope, read);
     const edited = await this.withEditors(id, files, await this.fromOf(id, scope, read));
-    session.read = read;
-    session.readWhole = readWhole;
+    if (reads === session.reads) Object.assign(session, { read, readWhole });
     return edited;
   }
 
@@ -287,7 +290,7 @@ export class Reviews {
     if (cwd && scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
     if (cwd && (scope === "branch" || typeof scope === "object")) {
       const from = scope === "branch" ? await branchBase(cwd) : scope.parted;
-      return { since: Number(await git(cwd, ["log", "-1", "--format=%ct", from])) * 1000 };
+      return { since: Number(await git(cwd, ["log", "-1", "--no-show-signature", "--format=%ct", from])) * 1000 };
     }
     if (scope === "branch" || scope === "uncommitted" || typeof scope === "object") return { since: null };
     const point = await this.pointOf(id, scope, now);
