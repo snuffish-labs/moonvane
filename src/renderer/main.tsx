@@ -27,7 +27,7 @@ import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
-import type { SettingMsg } from "./session/types.js";
+import type { McpAsk, SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
 import { SignedIn } from "./written.js";
@@ -131,6 +131,7 @@ import { useRefused } from "./pulls/refused.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
 import { useSyncOnline } from "./pulls/use-sync-online.js";
+import { isKept, useWhenSynced } from "./pulls/when-synced.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
@@ -222,6 +223,7 @@ const QuitView = lazyView(async () => (await import("./window/QuitView.js")).Qui
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
+const McpMenu = lazyView(async () => (await import("./mcp/McpMenu.js")).McpMenu);
 const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
@@ -1749,6 +1751,14 @@ function commentedThread(sessions: readonly SessionSnapshot[], id: string, comme
 const ownSession = ({ organization, repositoryId, id }: InboxPull) =>
   bridge().pulls.own({ organization, repositoryId, id });
 
+/** The session a pull request has already, yours or the review of a teammate's. */
+const sessionWith = (sessions: readonly SessionSnapshot[], pull: InboxPull) =>
+  sessions.find(({ info }) => [info.pull, info.own].some((p) => p && samePull(p, pull)));
+
+/** Says why the session of a pull request, yours or the review of a teammate's, didn't start. */
+const notStarted = ({ id, group }: InboxPull, why: string) =>
+  `Couldn't start a session for ${group === "yours" ? "" : "the review of "}!${id}: ${why}`;
+
 /** Opening your own pull request: shows its session, and answers whether there is one. */
 async function openOwn(
   pull: InboxPull,
@@ -1760,7 +1770,7 @@ async function openOwn(
     if (session !== null) show(session);
     return session !== null;
   } catch (err) {
-    notice(`Couldn't start a session for !${pull.id}: ${errorText(err)}`);
+    notice(notStarted(pull, errorText(err)));
     return false;
   }
 }
@@ -1838,11 +1848,12 @@ function yoursActions(
 
 /** Start review of a teammate's pull request: shows its session, and answers whether there is one. */
 async function startReview(
-  { organization, repositoryId, repository, id }: InboxPull,
+  pull: InboxPull,
   sessions: readonly SessionSnapshot[],
   show: (session: string) => void,
   notice: (text: string) => void,
 ): Promise<boolean> {
+  const { organization, repositoryId, repository, id } = pull;
   try {
     const session = await bridge().pulls.review({ organization, repositoryId, id });
     if (session !== null) {
@@ -1851,13 +1862,13 @@ async function startReview(
     }
     // Claude may no longer read the code. A session from before keeps the review: two views of one pull request would
     // each keep its drafts over the other's.
-    const before = sessions.find(({ info: { pull } }) => pull && samePull(pull, { organization, repositoryId, id }));
+    const before = sessions.find(({ info }) => info.pull && samePull(info.pull, pull));
     if (!before) return false;
     show(before.info.id);
     notice(`Settings › Accounts has Claude read no code in ${repository}, so its session stays stopped.`);
     return true;
   } catch (err) {
-    notice(`Couldn't start a session for the review of !${id}: ${errorText(err)}`);
+    notice(notStarted(pull, errorText(err)));
     return false;
   }
 }
@@ -2396,8 +2407,8 @@ function App({ views }: { views: SessionViews }) {
     if (session !== null && !covered && (what === "pane" || !shown?.starting))
       maximizeIn(session, what, pane, planSide, setNotice);
   };
-  // The session menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
-  const configure = (id: string, msg: SettingMsg) => {
+  // The session menu's and the MCP menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
+  const configure = (id: string, msg: SettingMsg | McpAsk) => {
     try {
       views.configure(id, msg);
     } catch (err) {
@@ -2502,23 +2513,43 @@ function App({ views }: { views: SessionViews }) {
   };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, setNotice));
-  /** Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5). */
-  const showPullSession = (pull: InboxPull, at: OpenAt) => {
-    const { part, ...own } = at;
-    if (pull.group === "yours") {
-      return openOwn(pull, (id) => go({ view: "session", id, over: "pull", own }), setNotice);
-    }
-    return startReview(pull, sessions, (id) => go({ view: "session", id, land: part ? { part } : null }), setNotice);
+  /** Shows the session `id` of a pull request: a teammate's review (RS2), or your own at `at` (RS5). */
+  const showPullIn = (id: string, pull: InboxPull, { part, ...own }: OpenAt) =>
+    go({ view: "session", id, ...(pull.group === "yours" ? { over: "pull", own } : { land: part ? { part } : null }) });
+  /** The same, starting it if it has none; `before` runs right before it shows. */
+  const showPullSession = (pull: InboxPull, at: OpenAt, before?: () => void) => {
+    const show = (id: string) => {
+      before?.();
+      showPullIn(id, pull, at);
+    };
+    return pull.group === "yours" ? openOwn(pull, show, setNotice) : startReview(pull, sessions, show, setNotice);
   };
+  const whenSynced = useWhenSynced({
+    inbox,
+    route,
+    start: (pull, at) =>
+      void showPullSession(pull, at, () => {
+        together.moves();
+        // Pull requests goes back to its list, as after any start.
+        change.pulls((was) => ({ ...was, open: null }));
+      }),
+    failed: (pull, error) => setNotice(notStarted(pull, error)),
+  });
   /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
   const openPull = (pull: InboxPull, at: OpenAt) => {
     const key = keyOf(pull);
     // A review that opens in Pull requests leads back to the list, and on over the link that led there.
     const from = behind.view === "pulls" ? behind.pulls.from : null;
     go({ view: "pulls", row: key, open: null, from });
-    void showPullSession(pull, at).then(
-      (inSession) => inSession || change.pulls((was) => ({ ...was, open: { key, ...at } })),
-    );
+    const openHere = () => change.pulls((was) => ({ ...was, open: { key, ...at } }));
+    if (isKept(inbox)) {
+      // One from before the restart keeps the review: a second view of it would keep its drafts over the first's.
+      const its = sessionWith(sessions, pull);
+      if (its) return showPullIn(its.info.id, pull, at);
+      whenSynced.wait(pull, at);
+      return openHere();
+    }
+    void showPullSession(pull, at).then((inSession) => inSession || openHere());
   };
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
   const openPullOf = (key: string, thread: number | null) => {
@@ -2611,28 +2642,33 @@ function App({ views }: { views: SessionViews }) {
       }
       sessionMenu={
         shown?.settings && (
-          <SessionMenu
-            mac={mac}
-            settings={shown.settings}
-            review={pullShown}
-            current={shown.usage.model}
-            context={shown.usage.context}
-            live={isLive(shown)}
-            change={(msg) => configure(shown.info.id, msg)}
-            onReset={() => {
-              const { id, cwd } = shown.info;
-              void reset(id, cwd, shown.settings?.readOnly ?? false);
-            }}
-            onCompact={contextActions(views, shown, setNotice).onCompact}
-            onRename={onRename}
-            done={shown.info.done === true}
-            onMarkDone={onMarkDone}
-            onArchive={onArchive}
-            onBackToCli={() => rowActions.backToCli(shown.info.id)}
-            onHandOff={onHandOff}
-            starting={shown.starting}
-            onRunPlan={() => setPhaseFor(shown.info.id)}
-          />
+          <>
+            <Suspense fallback={null}>
+              <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
+            </Suspense>
+            <SessionMenu
+              mac={mac}
+              settings={shown.settings}
+              review={pullShown}
+              current={shown.usage.model}
+              context={shown.usage.context}
+              live={isLive(shown)}
+              change={(msg) => configure(shown.info.id, msg)}
+              onReset={() => {
+                const { id, cwd } = shown.info;
+                void reset(id, cwd, shown.settings?.readOnly ?? false);
+              }}
+              onCompact={contextActions(views, shown, setNotice).onCompact}
+              onRename={onRename}
+              done={shown.info.done === true}
+              onMarkDone={onMarkDone}
+              onArchive={onArchive}
+              onBackToCli={() => rowActions.backToCli(shown.info.id)}
+              onHandOff={onHandOff}
+              starting={shown.starting}
+              onRunPlan={() => setPhaseFor(shown.info.id)}
+            />
+          </>
         )
       }
       setup={setup}

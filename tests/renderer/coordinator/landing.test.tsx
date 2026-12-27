@@ -24,7 +24,14 @@ const session = (
     ...{ workLeft: { commits: 1, files: 0 }, ...info },
   },
   ...{ connected: true, unreachable: false, ring: "done", status: "Done", since: 1, usage: EMPTY_USAGE },
-  ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
+  ...{
+    approval: null,
+    card: null,
+    proposes: null,
+    settings: null,
+    mcp: { servers: null, said: null },
+    starting: false,
+  },
   ...more,
 });
 const works = (id: string, info: Partial<SessionInfo> = {}) =>

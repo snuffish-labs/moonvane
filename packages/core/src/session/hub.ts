@@ -17,6 +17,7 @@ import {
   type Doing,
   type HostMsg,
   type ImageInput,
+  type McpServerInfo,
   type ProposedMsg,
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
@@ -43,6 +44,7 @@ import { AgentStatus, type AuthState } from "./agent-status.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
+import { handleMcp, mcpMsgOf } from "./mcp-controller.js";
 import { type PendingAsker, settle } from "./pending-work.js";
 import {
   type SessionSettings,
@@ -72,6 +74,7 @@ export type SessionServerMsg =
       projectSettings: boolean | null;
       usage: UsageInfo;
       commands: SlashCommandInfo[];
+      mcpServers: McpServerInfo[] | null;
       subagents: SubagentInfo[];
       threadId: string;
       messages: UIMessage[];
@@ -86,6 +89,9 @@ export type SessionServerMsg =
   | { type: "project-settings"; loaded: boolean }
   | { type: "usage"; usage: UsageInfo }
   | { type: "commands"; commands: SlashCommandInfo[] }
+  | { type: "mcp-servers"; servers: McpServerInfo[] }
+  | { type: "mcp-sign-in-page"; name: string; url: string }
+  | { type: "mcp-refused"; name: string; message: string }
   | { type: "subagent"; subagent: SubagentInfo }
   | { type: "subagent-note-sent"; id: string }
   | { type: "busy"; busy: boolean }
@@ -401,6 +407,10 @@ export class SessionHub {
     this.status.setCommands(commands);
   }
 
+  setMcpServers(servers: McpServerInfo[]): void {
+    this.status.setMcpServers(servers);
+  }
+
   setBackgroundTasks(tasks: BackgroundTask[]): void {
     const ran = this.runsBackground();
     this.backgroundTasks = tasks;
@@ -595,6 +605,11 @@ export class SessionHub {
       return;
     }
     if (this.handleControl(client, raw)) return;
+    const mcp = mcpMsgOf(raw);
+    if (mcp) {
+      void handleMcp(client, mcp, { agent: () => this.agent, servers: () => this.status.mcpServers ?? [] });
+      return;
+    }
     client.send({ type: "error", message: `Unknown message type '${raw.type}'` });
   }
 

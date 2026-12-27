@@ -1,11 +1,34 @@
 // Shared native MoonVane session view & shortcut types (replacing visual-companion/session-view).
 
-import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
+import type {
+  Card,
+  CardAnswer,
+  EffortLevel,
+  McpServerInfo,
+  ModelOption,
+  SubagentInfo,
+  UsageInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
+
+/** A session's MCP servers. */
+export interface McpState {
+  /** Null until Claude Code says which there are. */
+  servers: readonly McpServerInfo[] | null;
+  /** What one answered to what you last asked of it: why it refused, or a page to sign in on. */
+  said: { name: string; error: string } | { name: string; page: string } | null;
+}
+
+/** What the window asks of a session's MCP servers. */
+export type McpAsk =
+  | { type: "mcp-refresh" }
+  | { type: "mcp-retry"; name: string }
+  | { type: "mcp-turn"; name: string; on: boolean }
+  | { type: "mcp-sign-in"; name: string };
 
 /** The session's subagents, for the chat's receipts and the panel. */
 export interface SubagentSlot {

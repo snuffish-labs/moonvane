@@ -554,6 +554,7 @@ function createSessionAgent(
       onExit: whileCurrent(onAgentExit),
       onUsage: whileCurrent((update) => hub.setUsage(update)),
       onCommands: whileCurrent((commands) => hub.setCommands(commands)),
+      onMcpServers: whileCurrent((servers) => hub.setMcpServers(servers)),
       onSubagent: whileCurrent((subagent) => hub.setSubagent(subagent)),
       onSubagentCall: whileCurrent((toolUseId, taskId) => hub.recordSubagentCall(toolUseId, taskId)),
       onBackgroundTasks: whileCurrent((tasks) => hub.setBackgroundTasks(tasks)),

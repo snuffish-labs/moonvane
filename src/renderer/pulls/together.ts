@@ -75,6 +75,10 @@ export function useTogether(props: {
   };
   return {
     start: (pulls: InboxPull[]) => go(pulls, 0, 0),
+    /** The review shown goes to its session, so its leaving this view isn't yours. */
+    moves: () => {
+      if (run.current) run.current.shown = false;
+    },
     /** Posts a review, which always votes, and goes on when it was one of these. */
     post: async (...review: Parameters<Post>) => {
       const outcome = await post(...review);
