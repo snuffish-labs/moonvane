@@ -2022,7 +2022,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: /^Merge…/ }).click();
       if (!hasQueue) await p.getByRole("button", { name: "Ways to merge" }).click();
     },
-    data: { ...bothData, gitHub: mergingOnGitHub(now, hasQueue) },
+    data: { ...bothData, sessions: [], gitHub: mergingOnGitHub(now, hasQueue) },
   })),
   {
     board: "GH-yours",

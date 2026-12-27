@@ -37,7 +37,7 @@ export function SplitButton<T extends string>(props: {
         </MenuTrigger>
         {/* Its keys are its own: what is around it would take ↵ and Esc for the action. */}
         <MenuContent
-          className="kd-ctx"
+          className="kd-ctx kd-split-ways"
           aria-label={name}
           align="end"
           sideOffset={4}
@@ -45,7 +45,7 @@ export function SplitButton<T extends string>(props: {
         >
           <MenuRadioGroup value={way} onValueChange={onWay}>
             {all.map((w) => (
-              <MenuRadioItem key={w.value} className="kd-ctx-item" value={w.value}>
+              <MenuRadioItem key={w.value} className="kd-ctx-item" value={w.value} closeOnSelect>
                 <span className="kd-split-tick">
                   <MenuItemIndicator>
                     <Check size={14} aria-hidden="true" />
