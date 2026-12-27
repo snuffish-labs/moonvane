@@ -50,6 +50,7 @@ export const DEFAULT_KEYS = {
   "session.rename": "Mod+R",
   "session.done": "Mod+D",
   "session.subagents": "Mod+Shift+A",
+  "session.mcp": "Mod+Shift+M",
   "session.handoff": "Mod+Shift+H",
   "session.terminal": "Mod+Shift+E",
   "session.archive": "Mod+Backspace",

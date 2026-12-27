@@ -228,6 +228,7 @@ const session: Row[] = [
   change("session.rename", "Rename the session", OVER_SESSION),
   change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),
+  change("session.mcp", "Show the MCP servers", ["session", "review", "sidebar"]),
   change("session.handoff", "Hand off to a new session", OVER_SESSION),
   change("session.terminal", "Go on with the session in a terminal", OVER_SESSION),
   change("handoff.save", "Save the handoff, in the handoff sheet", ["handoff"]),

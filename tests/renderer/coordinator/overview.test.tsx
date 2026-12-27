@@ -24,7 +24,14 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   return {
     info: { id, cwd: "/work/shop-web", state: "running", startedAt: NOW, ...info },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
+    ...{
+      approval: null,
+      card: null,
+      proposes: null,
+      settings: null,
+      mcp: { servers: null, said: null },
+      starting: false,
+    },
     ...more,
   };
 }

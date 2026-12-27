@@ -145,6 +145,7 @@ more than one press.
 | ⌘R | Rename the session | `session.rename` |
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |
+| ⇧⌘M | Show the MCP servers | `session.mcp` |
 | ⇧⌘H | Hand off to a new session | `session.handoff` |
 | ⇧⌘E | Go on with the session in a terminal | `session.terminal` |
 | ⌘S | Save the handoff, in the handoff sheet | `handoff.save` |

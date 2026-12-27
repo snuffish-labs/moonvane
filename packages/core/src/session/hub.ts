@@ -74,7 +74,7 @@ export type SessionServerMsg =
       projectSettings: boolean | null;
       usage: UsageInfo;
       commands: SlashCommandInfo[];
-      mcpServers: McpServerInfo[];
+      mcpServers: McpServerInfo[] | null;
       subagents: SubagentInfo[];
       threadId: string;
       messages: UIMessage[];
@@ -91,6 +91,7 @@ export type SessionServerMsg =
   | { type: "commands"; commands: SlashCommandInfo[] }
   | { type: "mcp-servers"; servers: McpServerInfo[] }
   | { type: "mcp-sign-in-page"; name: string; url: string }
+  | { type: "mcp-refused"; name: string; message: string }
   | { type: "subagent"; subagent: SubagentInfo }
   | { type: "subagent-note-sent"; id: string }
   | { type: "busy"; busy: boolean }
@@ -606,7 +607,7 @@ export class SessionHub {
     if (this.handleControl(client, raw)) return;
     const mcp = mcpMsgOf(raw);
     if (mcp) {
-      void handleMcp(client, mcp, { agent: () => this.agent, servers: () => this.status.mcpServers });
+      void handleMcp(client, mcp, { agent: () => this.agent, servers: () => this.status.mcpServers ?? [] });
       return;
     }
     client.send({ type: "error", message: `Unknown message type '${raw.type}'` });

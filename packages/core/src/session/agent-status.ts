@@ -23,7 +23,8 @@ export type AgentStatusHello = {
   projectSettings: boolean | null;
   usage: UsageInfo;
   commands: SlashCommandInfo[];
-  mcpServers: McpServerInfo[];
+  /** Null until Claude Code says which there are. */
+  mcpServers: McpServerInfo[] | null;
   subagents: SubagentInfo[];
 };
 
@@ -36,7 +37,7 @@ export class AgentStatus {
   private authError: string | undefined;
   usage: UsageInfo = EMPTY_USAGE;
   private commands: SlashCommandInfo[] = [];
-  mcpServers: McpServerInfo[] = [];
+  mcpServers: McpServerInfo[] | null = null;
   /** This session's subagents by task id, in start order. */
   private subagents = new Map<string, SubagentInfo>();
 

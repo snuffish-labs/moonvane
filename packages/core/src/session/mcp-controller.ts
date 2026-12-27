@@ -7,8 +7,11 @@ export type McpMsg =
   | { type: "mcp-turn"; name: string; on: boolean }
   | { type: "mcp-sign-in"; name: string };
 
-/** The page to open, for the window that asked. */
-export type McpReplyMsg = ErrorMsg | { type: "mcp-sign-in-page"; name: string; url: string };
+/** For the window that asked: the page to open, or why a server didn't do it, which its row says. */
+export type McpReplyMsg =
+  | ErrorMsg
+  | { type: "mcp-sign-in-page"; name: string; url: string }
+  | { type: "mcp-refused"; name: string; message: string };
 
 /** The message a window sent about the MCP servers; null for any other. */
 export function mcpMsgOf(msg: Record<string, unknown>): McpMsg | null {
@@ -45,6 +48,6 @@ export async function handleMcp(
     const now = hub.servers().find((s) => s.name === msg.name)?.status;
     // The server's own row says it.
     if (msg.type === "mcp-retry" && (now === "failed" || now === "needs-auth")) return;
-    replyError(client, e);
+    client.send({ type: "mcp-refused", name: msg.name, message: e instanceof Error ? e.message : String(e) });
   }
 }

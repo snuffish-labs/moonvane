@@ -62,7 +62,7 @@ describe("AgentStatus", () => {
 
     expect(status.hello()).toEqual({
       auth: "starting",
-      mcpServers: [],
+      mcpServers: null,
       projectSettings: null,
       usage: EMPTY_USAGE,
       commands: [],

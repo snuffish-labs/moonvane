@@ -36,7 +36,7 @@ function signInPage(answer: unknown): string {
 
 /** Reads a session's MCP servers and acts on them. It lives as long as the session's query. */
 export class McpServers {
-  private last = "[]";
+  private last = "";
   private asking: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Being started again: Claude Code goes on saying that they failed. */

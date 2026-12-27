@@ -173,3 +173,24 @@ it.each(["file:///etc/passwd", "javascript:alert(1)", "http://login.test/", "vsc
 it("says how to sign in when the SDK can't", async () => {
   await expect(session([]).mcp.signIn("docs")).rejects.toThrow("Use /mcp in a terminal");
 });
+
+it("says that a session has no servers, once Claude Code has said so", async () => {
+  const { mcp, hub, seen } = session([]);
+  const hello = () => {
+    const got: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void got.push(m) });
+    return got.flatMap((m) => (m.type === "hello" ? [m.mcpServers] : []))[0];
+  };
+  expect(hello()).toBeNull();
+  await mcp.refresh();
+  expect(seen()).toEqual([[]]);
+  expect(hello()).toEqual([]);
+});
+
+it("names the server that refused, for its row", async () => {
+  const { mcp, say, got } = session([docs]);
+  await mcp.refresh();
+  await say({ type: "mcp-sign-in", name: "docs" });
+  const message = "This Claude Code can't sign in from here. Use /mcp in a terminal.";
+  expect(got.at(-1)).toEqual({ type: "mcp-refused", name: "docs", message });
+});

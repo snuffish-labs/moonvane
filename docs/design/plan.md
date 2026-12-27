@@ -2258,13 +2258,13 @@ Which MCP servers a session has, whether each works, and which tools it gives Cl
 2026-12-27. The tracking issue, with what the Agent SDK can tell, is
 [#2093](https://github.com/snuffish-labs/moonvane/issues/2093). In order.
 
-- [ ] **MC1.** Read a session's MCP servers and tools
+- ✓ **MC1.** Read a session's MCP servers and tools
   ([#2094](https://github.com/snuffish-labs/moonvane/issues/2094)).
 
-- [ ] **MC2.** Try a server again, turn it on or off, and sign in
+- ✓ **MC2.** Try a server again, turn it on or off, and sign in
   ([#2095](https://github.com/snuffish-labs/moonvane/issues/2095)).
 
-- [ ] **MC3.** The view, once Snuffish has picked a direction
+- ✓ **MC3.** The item in the status bar and its menu, the direction Snuffish picked on 2026-12-27
   ([#2096](https://github.com/snuffish-labs/moonvane/issues/2096)).
 
 ## Docs
