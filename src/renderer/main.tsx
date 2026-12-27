@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -126,7 +127,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
-import { asEnter, type OpenAt } from "./pulls/place.js";
+import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
 import { useRefused } from "./pulls/refused.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
@@ -254,7 +255,7 @@ const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, pos
 const askIn = ({ land }: SessionAt): ReviewAsk | null =>
   typeof land === "object" && land && "review" in land ? land.review : null;
 const partIn = ({ land }: SessionAt): Asked | null =>
-  typeof land === "object" && land && "part" in land ? land : null;
+  typeof land === "object" && land && !("review" in land) ? land : null;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -1928,6 +1929,7 @@ function OwnPullOver({
     | "asReviewer"
     | "thread"
     | "times"
+    | "asked"
     | "claude"
     | "stopped"
     | "ended"
@@ -1939,6 +1941,8 @@ function OwnPullOver({
   useEffect(() => {
     if (shown) box.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [shown]);
+  // One object for each time it was opened, since a new one asks again.
+  const asked = useMemo(() => own && askedOf(own), [own]);
   const { asReviewer, thread, times } = own ?? { asReviewer: false, thread: null, times: 0 };
   if (!info?.own || !(shown || asReviewer)) return null;
   const start = (pull: InboxPull) => {
@@ -1956,7 +1960,7 @@ function OwnPullOver({
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
             <OwnPull
               {...rest}
-              {...{ asReviewer, thread, times, shown }}
+              {...{ asReviewer, thread, times, asked, shown }}
               id={info.id}
               pull={info.own}
               claude={views.client(info.id)}
@@ -2481,7 +2485,7 @@ function App({ views }: { views: SessionViews }) {
     if (pull.group === "yours") {
       return openOwn(pull, (id) => go({ view: "session", id, over: "pull", own }), setNotice);
     }
-    return startReview(pull, sessions, (id) => go({ view: "session", id, land: part ? { part } : null }), setNotice);
+    return startReview(pull, sessions, (id) => go({ view: "session", id, land: askedOf(at) }), setNotice);
   };
   /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
   const openPull = (pull: InboxPull, at: OpenAt) => {

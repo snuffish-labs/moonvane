@@ -31,8 +31,10 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
+import type { LinkPlace } from "../window/came-from.js";
 import { useHoldsLinks, useLeft, useStays } from "./left.js";
-import { isOpen } from "./open-threads.js";
+import { NoCard, noFile, useLedToFile } from "./linked-place.js";
+import { asksYou, isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
@@ -250,6 +252,8 @@ export function YourPull(props: {
   lines: (blob: string) => Promise<string[]>;
   /** The thread to pick first, as Needs you asked; null for the first card. */
   start: number | null;
+  /** The comment or the file a link is to. */
+  place?: LinkPlace | undefined;
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
@@ -258,8 +262,9 @@ export function YourPull(props: {
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pull, threads, actions, start, onBack, busy = false, wrap = false } = props;
-  const [tab, setTab] = useState<"comments" | "files" | null>(null);
+  const { pull, threads, actions, start, place, onBack, busy = false, wrap = false } = props;
+  const { first, led } = useLedToFile(place);
+  const [tab, setTab] = useState<"comments" | "files" | null>(first);
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
   const [hasFiles, setHasFiles] = useState(false);
@@ -320,9 +325,7 @@ export function YourPull(props: {
     };
   }, [organization, repositoryId, id, head, replied]);
 
-  // A thread you started yourself is a note to the reviewers, not something they asked of you.
-  const asked =
-    loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.authorId !== pull.author.id) : [];
+  const asked = loaded.state === "ready" ? loaded.threads.filter((t) => asksYou(pull, t)) : [];
   const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
   const rank = (t: PullThread) => {
     const step = suggestionOf(t)?.step;
@@ -484,6 +487,7 @@ export function YourPull(props: {
             openFile={openInCheckout}
             split={split}
             onFiles={setHasFiles}
+            {...led}
           />
         )}
         {/* Kept while Files shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
@@ -515,6 +519,7 @@ export function YourPull(props: {
                     </p>
                   )}
                   <YoursAlerts seenError={seenError} openError={openError} />
+                  <NoCard place={place} threads={loaded.threads} cards={open} />
                   <ul className="kd-yours-list">
                     {open.map((t) => (
                       <Card
@@ -576,8 +581,11 @@ function YourFiles(props: {
   split: boolean;
   /** Told whether there are files to go through, for the keys at the foot. */
   onFiles: (any: boolean) => void;
+  /** The file a link led to, which it goes to once read; it then says so (`onLed`). */
+  ledTo: string | null;
+  onLed: () => void;
 }) {
-  const { pull, diff, lines, openFile, split, onFiles } = props;
+  const { pull, diff, lines, openFile, split, onFiles, ledTo, onLed } = props;
   const { organization, repositoryId, id, head } = pull;
   const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
   const [viewedError, setViewedError] = useState<string | null>(null);
@@ -597,6 +605,13 @@ function YourFiles(props: {
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   useEffect(() => onFiles(files.length > 0), [files, onFiles]);
   const diffs = useDiffs(files, viewed);
+  const [notThere, setNotThere] = useState<string | null>(null);
+  useEffect(() => {
+    if (ledTo === null || loaded.state !== "ready") return;
+    onLed();
+    if (files.some((f) => f.path === ledTo)) diffs.go({ path: ledTo, line: null });
+    else setNotThere(noFile(ledTo, "this pull request doesn't change it"));
+  });
   const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
   const root = useRef<HTMLDivElement>(null);
   const shell = useShell(
@@ -634,6 +649,11 @@ function YourFiles(props: {
       {viewedError && (
         <p className="kd-review-error" role="alert">
           {viewedError}
+        </p>
+      )}
+      {notThere && (
+        <p className="kd-review-error" role="alert">
+          {notThere}
         </p>
       )}
       {loaded.state === "ready" && files.length === 0 && (

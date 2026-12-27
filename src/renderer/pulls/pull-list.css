@@ -129,6 +129,20 @@
 .kd-pull-part p {
   margin: 0;
 }
+/* What the link that picked it is to, with the way on. */
+.kd-pull-linked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+}
+.kd-pull-linked > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .kd-pull-does {
   font-size: var(--text-md);
   line-height: var(--leading-md);

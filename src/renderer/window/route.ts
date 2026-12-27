@@ -127,7 +127,7 @@ function placed(from: Route, to: Place): Route {
   }
   const { view, ...open } = to;
   // Esc goes back over a link only while you are where it took you.
-  const linked = view === "pulls" ? { from: null } : view === "devops" ? { from: null, linked: null } : {};
+  const linked = view === "pulls" ? { from: null, place: null } : view === "devops" ? { from: null, linked: null } : {};
   return { ...from, session: left(from.session), view, [view]: { ...from[view], ...linked, ...open } };
 }
 

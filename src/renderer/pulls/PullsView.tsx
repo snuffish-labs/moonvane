@@ -33,6 +33,7 @@ import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
+import { type LinkedTo, useLinkedTo } from "./linked-place.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
@@ -40,7 +41,7 @@ import { type OwnStep, STEPS, stepOf } from "./own-step.js";
 import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
-import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
+import { asEnter, askedOf, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
@@ -82,12 +83,12 @@ function rowMenu(
   pull: InboxPull,
   picked: boolean,
   chips: Chips,
-  act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
+  act: Pick<Acts, "onReview" | "onWhole" | "onSelfReview" | "step" | "linkedTo">,
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
     label: opensAuthorView(pull) ? "Work through comments" : hasNews(pull) ? "Review what's new" : "Start review",
-    ...(picked ? { keys: "↵" } : {}),
+    ...(picked && !act.linkedTo ? { keys: "↵" } : {}),
     onSelect: act.onReview,
   };
   const { step } = act;
@@ -357,6 +358,7 @@ function InboxList(props: {
   starting: readonly string[];
   reads: ReadsPull;
   from: CameFrom | null;
+  linkedTo: LinkedTo | null;
 }) {
   const {
     inbox,
@@ -374,6 +376,7 @@ function InboxList(props: {
     startStep,
     starting,
     from,
+    linkedTo,
   } = props;
   const links = useContext(Linked);
   const onBack = () => from && links?.onBack(from.to);
@@ -424,6 +427,7 @@ function InboxList(props: {
     onReadAgain: readAgain && (() => readAgain(e.pull)),
     readKey: isWhole(inbox),
     step: nextStep(e),
+    linkedTo: isPicked(e.pull) ? linkedTo : null,
   });
   const width = usePanelSize("pull-list", LIST);
   const entry = listed.find((e) => isPicked(e.pull));
@@ -446,7 +450,7 @@ function InboxList(props: {
         }
         if (all.length === 0) return;
         lines.onKeyDown(e, {
-          review: onReview,
+          review: linkedTo?.onGo ?? onReview,
           whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
           together: onTogether,
           step: typeof step === "string" ? null : step,
@@ -604,12 +608,14 @@ export function PullsView({
   // By its key, so a sync's new copy of the open one keeps its review open.
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
-  const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
+  const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row, place: null }));
   const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from);
   // One object for each time it was opened, since a new one asks again.
-  const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
+  const asked = useMemo(() => open && askedOf(open), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
   const review = (p: InboxPull) => onOpen(p, asEnter(p));
+  const line = inList.at;
+  const linkedTo = useLinkedTo(line?.key === at.row ? line?.pull : null, at.place, threads, onOpen);
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
@@ -621,6 +627,7 @@ export function PullsView({
           diff={diff}
           lines={lines}
           start={open.thread}
+          place={open.place}
           onBack={onBack}
           wrap={wrap}
         />
@@ -667,6 +674,7 @@ export function PullsView({
       starting={starting}
       reads={{ diff, lines }}
       from={at.from}
+      linkedTo={linkedTo}
     />
   );
 }
