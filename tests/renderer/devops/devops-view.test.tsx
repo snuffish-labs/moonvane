@@ -1229,7 +1229,7 @@ it("gives My work from 30 to 70% beside an item with its divider, and has none w
 
 it("uses underlined tabs with middot counts, roving tabIndex, and Arrow/Home/End keys", () => {
   show(read([item(1, 1), item(2, 2)]));
-  const tablist = screen.getByRole("tablist", { name: "DevOps" });
+  const tablist = screen.getByRole("tablist", { name: "Work" });
   expect(tablist.className).toContain("kd-tab-strip");
   const workTab = screen.getByRole("tab", { name: "My work · 2" });
   const sprintTab = screen.getByRole("tab", { name: "Sprint" });

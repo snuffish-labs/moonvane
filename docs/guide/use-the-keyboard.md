@@ -22,7 +22,7 @@ type in its message box. New session (⌘N) starts in its box.
 ![Space pressed over Needs you: the status bar says SPACE, and a panel at the foot lists the keys that can follow, grouped under Go to, Session, Window and More](images/leader-latte.png#gh-light-mode-only)
 
 1. Press Space. The status bar says SPACE.
-2. Press the next key: N for Needs you, P for pull requests, D for DevOps, Y for History, 1–9 for a session, T for light or dark.
+2. Press the next key: N for Needs you, P for pull requests, D for Work, Y for History, 1–9 for a session, T for light or dark.
    If you pause, a panel at the foot of the view lists every key that can follow.
 3. Press Esc to close the panel without doing anything.
 
@@ -54,8 +54,8 @@ To go to a session, type `session` and its name, or letters from it. Each comman
 
 ## Look up a key
 
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Coordinator, Surface, Review, DevOps and Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Coordinator, Surface, Review, DevOps and Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Coordinator, Surface, Review, Work and Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Coordinator, Surface, Review, Work and Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
 
 Press `?`. The sheet opens on the tab for the view behind it. Type to search every tab at once; Tab and ⇧Tab step
 through the tabs. **Keyboard settings** opens Settings › Keyboard.
@@ -82,7 +82,7 @@ The new key works at once, and the old one stops. Every button and the `?` sheet
 
 A key that another shortcut uses in the same place is refused. The row says which shortcut has it, with a link to that
 one, and waits for another key. Two shortcuts can share a key when they never work at the same time, such as one in Needs
-you and one in DevOps.
+you and one in Work.
 
 A key without a box is fixed, and most say why: ↵ always goes ahead, and J and K go together.
 

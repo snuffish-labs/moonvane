@@ -1,4 +1,4 @@
-// The sessions you work on items in, as DevOps' lists and pages show them (plan DO10): S starts one from its
+// The sessions you work on items in, as Work's lists and pages show them (plan DO10): S starts one from its
 // item, or goes to the one that is open.
 
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
@@ -21,7 +21,7 @@ export const Claude = createContext<WithClaude | null>(null);
 
 export function useClaude(): WithClaude {
   const claude = useContext(Claude);
-  if (!claude) throw new Error("DevOps' lists need Claude's sessions around them.");
+  if (!claude) throw new Error("Work's lists need Claude's sessions around them.");
   return claude;
 }
 

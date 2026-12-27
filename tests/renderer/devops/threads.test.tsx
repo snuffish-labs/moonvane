@@ -170,7 +170,7 @@ function show(discussions: Discussions) {
   const onReadNow = vi.fn();
   render(<View discussions={discussions} onReadNow={onReadNow} />);
   // Past the sprint.
-  for (let i = 0; i < 2; i += 1) fireEvent.keyDown(screen.getByRole("region", { name: "DevOps" }), { key: "Tab" });
+  for (let i = 0; i < 2; i += 1) fireEvent.keyDown(screen.getByRole("region", { name: "Work" }), { key: "Tab" });
   return { onReadNow };
 }
 
@@ -352,7 +352,7 @@ it("gives the first row the focus when trying again brings the discussions", asy
 
 it("takes the focus itself while it has no row, and gives it to the first row that comes", () => {
   const { rerender } = render(<View discussions={{ state: "syncing" }} onReadNow={vi.fn()} />);
-  const view = screen.getByRole("region", { name: "DevOps" });
+  const view = screen.getByRole("region", { name: "Work" });
   view.focus();
   press("Tab");
   press("Tab");

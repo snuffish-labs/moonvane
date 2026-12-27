@@ -57,7 +57,7 @@ export type Row = {
 
 /** A tab of the `?` sheet and of Settings › Keyboard. */
 export type Tab =
-  "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "DevOps" | "Space";
+  "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "Work" | "Space";
 
 const NAMED: Record<string, string> = {
   "↵": "Enter",
@@ -98,7 +98,7 @@ const fixed = (
 ): Row => ({ keys, name, at, why, holds });
 
 const EVERYWHERE = ["everywhere"] as const;
-/** DevOps' lists, with the panel of the picked item beside them. */
+/** Work's lists, with the panel of the picked item beside them. */
 const ITEMS = ["my work", "sprint", "all items"] as const;
 /** `old item`: the open row of one that nobody has touched for a month, which has keys of its own. */
 const DEVOPS = [...ITEMS, "old item", "discussions", "work item"] as const;
@@ -132,7 +132,7 @@ const everywhere: Row[] = [
   change("window.sessionHere", "Start a session in the shown session's folder", EVERYWHERE),
   change("window.needsYou", "Show Needs you", EVERYWHERE),
   change("window.pulls", "Show pull requests", EVERYWHERE),
-  change("window.devops", "Show your work in DevOps", EVERYWHERE),
+  change("window.devops", "Show your work", EVERYWHERE),
   change("window.nextCard", "Go to the next card that waits", EVERYWHERE),
   change("window.nextCardAnywhere", "Go to the next card that waits, from any app", EVERYWHERE),
   change("window.history", "Show History", EVERYWHERE),
@@ -151,12 +151,12 @@ const everywhere: Row[] = [
   fixed(
     "app",
     "⇥ / ⇧⇥",
-    "Step through the tabs or filters: the palette, the shortcuts sheet, History, DevOps, the pull requests and a pull request's review",
+    "Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review",
     EVERYWHERE,
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
   fixed("app", "Esc", "Leave the text field", EVERYWHERE),
-  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, DevOps", [...LISTS, "tour"]),
+  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, Work", [...LISTS, "tour"]),
   fixed(
     "two",
     "gg / G",
@@ -479,7 +479,7 @@ const space: Row[] = [
   change("space.needsYou", "Needs you", NEXT),
   change("space.nextCard", "Next card that waits", NEXT),
   change("space.pulls", "Pull requests", NEXT),
-  change("space.devops", "DevOps", NEXT),
+  change("space.devops", "Work", NEXT),
   change("space.history", "History", NEXT),
   change("space.home", "Home", NEXT),
   fixed("together", "1–9", "Workspace 1 to 9", NEXT),
@@ -517,7 +517,7 @@ export const TABS: readonly { title: Tab; rows: readonly Row[]; sub?: { title: s
   { title: "Coordinator", rows: coordinator },
   { title: "Surface", rows: surface },
   { title: "Review", rows: [...review, ...pull], sub: { title: "PR only", from: review.length } },
-  { title: "DevOps", rows: devops },
+  { title: "Work", rows: devops },
   { title: "Space", rows: space },
 ];
 

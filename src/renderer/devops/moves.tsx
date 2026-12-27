@@ -66,7 +66,7 @@ export function useMoves(
       onSent();
       // Main moves only an item it has read with this sign-in, so Try again needs it read.
       items.read(item).catch((err: unknown) => {
-        // Without network the move waits, which the DevOps area shows.
+        // Without network the move waits, which the Work area shows.
         if (!isOffline(err)) onLate(`Couldn't read #${item.id} again: ${errorText(err)}`);
       });
     },

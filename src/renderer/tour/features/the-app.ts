@@ -572,7 +572,7 @@ export const THE_APP: FeatureGroup = {
             shows: "Nothing needs you. Questions, approvals and surfaces",
           },
           {
-            says: "DevOps has nothing of yours, and offers the sprint.",
+            says: "Work has nothing of yours, and offers the sprint.",
             does: [{ press: "{window.devops}" }],
             shows: "Nothing in Azure DevOps is yours right now",
           },

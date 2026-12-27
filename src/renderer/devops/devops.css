@@ -1,4 +1,4 @@
-/* DevOps (docs/design/README.md, "DevOps"; boards my-work, loading, error-first): one head row, then the page. */
+/* Work (docs/design/README.md, "Work"; boards my-work, loading, error-first): one head row, then the page. */
 .kd-work {
   display: flex;
   flex-direction: column;

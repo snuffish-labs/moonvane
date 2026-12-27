@@ -5,7 +5,7 @@ import { errorText } from "../error-text.js";
 import { sessionFor } from "./groups.js";
 import { useClaude, useStart } from "./with-claude.js";
 
-/** Builds the right-click context menu (`Open`, `Start with Claude`, `Move`, `Copy link`) for a DevOps list row. */
+/** Builds the right-click context menu (`Open`, `Start with Claude`, `Move`, `Copy link`) for a Work list row. */
 export function useRowMenu(onError: (message: string) => void) {
   const { sessions } = useClaude();
   const start = useStart();

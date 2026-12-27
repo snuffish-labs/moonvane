@@ -61,7 +61,7 @@ to every card.
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, DevOps, Cloud |
+| / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, Work, Cloud |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
@@ -69,7 +69,7 @@ to every card.
 
 When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
 the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
-before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps](see-your-work-in-azure-devops.md).
+before you signed in to Azure DevOps are only in the **Threads** tab of [Work](see-your-work-in-azure-devops.md).
 
 ## Questions Claude asked in the chat
 

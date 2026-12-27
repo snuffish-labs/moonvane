@@ -1,4 +1,4 @@
-/* DevOps's Threads tab (board threads): the discussions by who they wait for, and the picked one beside them. */
+/* Work's Threads tab (board threads): the discussions by who they wait for, and the picked one beside them. */
 .kd-threads-view {
   display: grid;
   flex: 1;

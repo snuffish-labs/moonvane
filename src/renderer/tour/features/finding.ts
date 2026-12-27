@@ -396,12 +396,12 @@ export const FINDING: FeatureGroup = {
     {
       id: "list-keys",
       name: "List keys",
-      does: "Go through any list without the mouse: the sidebar, History, pull requests and DevOps.",
+      does: "Go through any list without the mouse: the sidebar, History, pull requests and Work.",
       wayIn: "The keys in a list.",
       keys: "J K · gg G · ↵",
       needs: VIM,
       shortcuts: [
-        "Everywhere: Move through the list: the sidebar, History, pull requests, DevOps",
+        "Everywhere: Move through the list: the sidebar, History, pull requests, Work",
         "Everywhere: Go to the list's first or last row",
       ],
       settings: ["listWrap"],

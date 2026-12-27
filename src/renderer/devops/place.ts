@@ -30,7 +30,7 @@ export const TAB_NAMES: Record<DevOpsTab, string> = {
 };
 
 /**
- * DevOps' tab and the item open over it, where you are in its sprint and in All items, and the discussion picked in
+ * Work's tab and the item open over it, where you are in its sprint and in All items, and the discussion picked in
  * Threads and what you are writing to each item and in its texts, by `threadKey`.
  */
 export type DevOpsAt = {

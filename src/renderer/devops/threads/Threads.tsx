@@ -1,4 +1,4 @@
-// DevOps's Threads tab (board threads, plan DO8): the discussions that concern you by who they wait for, beside the
+// Work's Threads tab (board threads, plan DO8): the discussions that concern you by who they wait for, beside the
 // picked one, where you can reply. Only the reply's sheet writes to Azure DevOps.
 
 import type { Discussion, ItemComment } from "@moonvane/azure-devops/protocol";

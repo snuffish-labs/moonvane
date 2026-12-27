@@ -45,7 +45,7 @@ export function useLetGo(props: {
     // Main moves only an item it has read with this sign-in, so Try again needs it read.
     onChanged: (item) => {
       items.read(item).catch((err: unknown) => {
-        // Without network the move waits, which the DevOps area shows.
+        // Without network the move waits, which the Work area shows.
         if (errorText(err) !== UNREACHABLE) onLate(`Couldn't read #${item.id} again: ${errorText(err)}`);
       });
     },

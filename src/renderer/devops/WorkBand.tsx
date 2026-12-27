@@ -1,4 +1,4 @@
-// The band between the DevOps view's tabs and its content (boards offline, error and expired): why what you see is
+// The band between the Work view's tabs and its content (boards offline, error and expired): why what you see is
 // from an earlier read, when that was, and what helps.
 
 import type { Work, WorkTrouble } from "@moonvane/azure-devops/protocol";

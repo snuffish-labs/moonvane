@@ -167,13 +167,13 @@ describe("Fix in a session", () => {
     );
     await window.getByText("Starting a session for the failed build…").waitFor();
     await window.keyboard.press("Control+Shift+D");
-    await window.getByRole("region", { name: "DevOps" }).waitFor();
+    await window.getByRole("region", { name: "Work" }).waitFor();
     await window.evaluate("go()");
     await window.locator(".kd-session").waitFor();
     await window.waitForFunction(() =>
       JSON.stringify((globalThis as unknown as { heard: unknown[] }).heard).includes("Fix the cause Claude found"),
     );
-    expect(await window.getByRole("region", { name: "DevOps" }).isVisible()).toBe(true);
+    expect(await window.getByRole("region", { name: "Work" }).isVisible()).toBe(true);
     expect(await window.getByText("Starting a session for the failed build…").count()).toBe(0);
     await window.close();
   });

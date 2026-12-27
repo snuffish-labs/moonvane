@@ -17,7 +17,7 @@ export const FILTERS = [
   { value: "approvals", label: "Approvals" },
   { value: "surfaces", label: "Surfaces" },
   { value: "plans", label: "Plans" },
-  { value: "devops", label: "DevOps" },
+  { value: "devops", label: "Work" },
   { value: "cloud", label: "Cloud" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["value"];

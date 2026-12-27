@@ -10,7 +10,7 @@ import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { windowReady } from "./window-ready.js";
 
 /**
- * The dividers of History, the pull request list and DevOps in the built window: each dragged past both its ends, and
+ * The dividers of History, the pull request list and Work in the built window: each dragged past both its ends, and
  * gone where its panels stack or stand alone. Screenshots of both ends go to dist/screenshots.
  */
 const root = resolve(import.meta.dirname, "..", "..");

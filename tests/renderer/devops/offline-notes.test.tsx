@@ -66,7 +66,7 @@ const itemsStub = {
   history: vi.fn(),
 };
 
-describe("honest offline notes across DevOps, Needs you and Palette", () => {
+describe("honest offline notes across Work, Needs you and Palette", () => {
   it("notes on My work that discussions and builds aren't read while offline", async () => {
     render(
       <DevOpsView

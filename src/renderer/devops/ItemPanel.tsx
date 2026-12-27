@@ -1,4 +1,4 @@
-// The picked item beside its list, the same in every tab of DevOps (boards my-work, sprint, sprint-board, all-items):
+// The picked item beside its list, the same in every tab of Work (boards my-work, sprint, sprint-board, all-items):
 // what it is, what starts and moves it, the comment that waits for you, its tasks and what it says.
 
 import type {
@@ -207,7 +207,7 @@ export function ItemPanel(props: {
 }) {
   const { item, mark, who, readAt, onOpen } = props;
   const beside = useContext(BesideContext);
-  if (!beside) throw new Error("The panel of an item stands in the DevOps view");
+  if (!beside) throw new Error("The panel of an item stands in the Work view");
   const { items, now, root, onRest, onSettings } = beside;
   const key = { organization: item.organization, id: item.id };
   const readPicture = useCallback((src: string) => items.picture(item.organization, src), [items, item.organization]);

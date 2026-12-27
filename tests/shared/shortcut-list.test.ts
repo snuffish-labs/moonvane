@@ -47,13 +47,13 @@ describe("the list of shortcuts", () => {
       ["pull.everyChange", "G", "Everywhere", "Go to the list's first or last row"],
       ["ownPull.reply", "Shift+G", "Everywhere", "Go to the list's first or last row"],
       ["pull.commentAnswer", "]", "Review", "Open the next or previous chapter in the file tree"],
-      // The panel beside a list of DevOps answers a discussion too.
-      ["devops.draft", "U", "DevOps", "Write your stand-up, in My work"],
-      ["devops.reply", "T", "DevOps", "Have Claude suggest the tasks of an item that has none, in Sprint"],
-      ["devops.editDraft", "O", "DevOps", /^Open the log of the failed build/],
-      ["devops.notNow", "/", "DevOps", /^Go to the find field/],
-      ["devops.move", "/", "DevOps", /^Go to the find field/],
-      ["devops.start", "B", "DevOps", /^Move that item to the backlog/],
+      // The panel beside a list of Work answers a discussion too.
+      ["devops.draft", "U", "Work", "Write your stand-up, in My work"],
+      ["devops.reply", "T", "Work", "Have Claude suggest the tasks of an item that has none, in Sprint"],
+      ["devops.editDraft", "O", "Work", /^Open the log of the failed build/],
+      ["devops.notNow", "/", "Work", /^Go to the find field/],
+      ["devops.move", "/", "Work", /^Go to the find field/],
+      ["devops.start", "B", "Work", /^Move that item to the backlog/],
     ] as const) {
       expect(holderOf(id, key, DEFAULT_KEYS), `${id} on ${key}`).toEqual({
         tab,

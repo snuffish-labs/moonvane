@@ -39,7 +39,7 @@ describe("the shortcuts sheet", () => {
       "Coordinator",
       "Surface",
       "Review",
-      "DevOps",
+      "Work",
       "Space",
     ]);
     expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");

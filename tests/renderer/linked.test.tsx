@@ -152,7 +152,7 @@ afterEach(() => {
 });
 
 describe("a pull request's work item", () => {
-  it("opens in DevOps, and Esc comes back to the pull request it stood on", async () => {
+  it("opens in Work, and Esc comes back to the pull request it stood on", async () => {
     show({ view: "pulls", row: "contoso/r-shop-api/1482" });
     fireEvent.click(button("#9012 Retry declined card payments"));
     await onItem();

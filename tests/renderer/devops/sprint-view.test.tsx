@@ -126,7 +126,7 @@ beforeEach(() => {
   looks = {};
 });
 
-/** DevOps with its Sprint tab open. `answers` are what Azure DevOps says to each read, the last one from then on. */
+/** Work with its Sprint tab open. `answers` are what Azure DevOps says to each read, the last one from then on. */
 async function show(...answers: (SprintRead | Error)[]) {
   const first = answers[0];
   let pushLooks: (all: typeof looks) => void = () => {};

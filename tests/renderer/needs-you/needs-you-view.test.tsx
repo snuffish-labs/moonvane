@@ -753,7 +753,7 @@ describe("mentions on work items (plan DO8)", () => {
   const first = mention(9012, "In which language?");
   const second = mention(9052, "Can I clean the logs?");
   const mentions = [first, second].map(mentionEntry);
-  /** Its thread in DevOps, with the item open. */
+  /** Its thread in Work, with the item open. */
   const thread = ({ organization, id, title }: Discussion) => ({
     ...{ view: "devops", tab: "threads", thread: `${organization}/${id}` },
     open: [{ organization, id, title }],
@@ -787,9 +787,9 @@ describe("mentions on work items (plan DO8)", () => {
     expect(onNotNow).toHaveBeenLastCalledWith(second);
   });
 
-  it("are what the DevOps chip shows", () => {
+  it("are what the Work chip shows", () => {
     render(<Queue queue={[question, ...mentions]} />);
-    fireEvent.click(screen.getByRole("radio", { name: "DevOps 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Work 2" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
   });

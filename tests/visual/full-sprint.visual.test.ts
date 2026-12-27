@@ -83,7 +83,7 @@ async function sprintAt(width: number, mode: "board" | "items", colorScheme: "da
 const rowsOf = async (of: Locator) =>
   new Set(await of.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))).size;
 
-describe("the head and the keys of DevOps", () => {
+describe("the head and the keys of Work", () => {
   it.concurrent.each([
     [712, "items"],
     [1000, "items"],
@@ -122,7 +122,7 @@ describe("the head and the keys of DevOps", () => {
   });
 });
 
-/** A tab of DevOps in a window this wide. */
+/** A tab of Work in a window this wide. */
 async function tabAt(
   width: number,
   tab: "My work" | "Sprint" | "All items",
@@ -141,7 +141,7 @@ async function tabAt(
   await page.goto(url);
   await windowReady(page);
   await page.keyboard.press("Meta+Shift+d");
-  // DevOps opens on My work, with the focus on its picked row.
+  // Work opens on My work, with the focus on its picked row.
   if (tab !== "My work") await page.getByRole("tab", { name: tab }).click();
   await page.getByRole("tabpanel", { name: tab }).locator(".kd-list-title").first().waitFor();
   return page;
@@ -622,7 +622,7 @@ describe("every tab with full data", () => {
   const out = (page: Page) =>
     page.evaluate(() => {
       const view = document.querySelector(".kd-work");
-      if (!view) return ["no DevOps view"];
+      if (!view) return ["no Work view"];
       const edge = Math.min(innerWidth, Math.ceil(view.getBoundingClientRect().right));
       const rows =
         ".kd-work-head, .kd-work-foot, .kd-list-head, .kd-list-group-name, .kd-list-row, .kd-thread-row, .kd-sprint-task";

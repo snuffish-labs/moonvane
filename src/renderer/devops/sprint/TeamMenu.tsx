@@ -1,4 +1,4 @@
-// The team in DevOps' head (board sprint, menu Team): your other teams, or any in Settings.
+// The team in Work's head (board sprint, menu Team): your other teams, or any in Settings.
 
 import type { Team, TeamChoice, TeamChoices } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";

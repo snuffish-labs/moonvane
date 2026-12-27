@@ -1,4 +1,4 @@
-// DevOps' All items (plan DO9, boards all-items, all-items-found, all-items-no-match): every open item of the project of
+// Work's All items (plan DO9, boards all-items, all-items-found, all-items-no-match): every open item of the project of
 // the team you follow, newest first, and a field that finds any of them, done ones too.
 
 import type { FoundItem, FoundWork, WorkSearch } from "@moonvane/azure-devops/protocol";
@@ -225,7 +225,7 @@ export function allWords(search: Search): TabWords {
   return { crumb, status: searchLead({ ...search.work, old: null }, search.asked) };
 }
 
-/** A key for this tab: from DevOps, or from the window's area around it while nothing in it has the focus. */
+/** A key for this tab: from Work, or from the window's area around it while nothing in it has the focus. */
 function pressedHere(e: globalThis.KeyboardEvent, page: HTMLElement | null): boolean {
   if (e.defaultPrevented || typing(e.target)) return false;
   if (!(e.target instanceof Element) || e.target.closest("dialog, [role=dialog], [role=menu]")) return false;

@@ -129,7 +129,7 @@ export const workCount = (work: Work): number => (work.state === "synced" ? work
 /** What the breadcrumb and the status bar say for a tab other than My work. */
 export type TabWords = { crumb: string; status: string };
 
-/** The status bar's words while DevOps shows, and the breadcrumb's while an item is open in it or another tab shows. */
+/** The status bar's words while Work shows, and the breadcrumb's while an item is open in it or another tab shows. */
 export function workWords(
   work: Work,
   open: readonly OpenItem[],

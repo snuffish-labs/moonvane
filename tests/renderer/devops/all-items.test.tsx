@@ -60,7 +60,7 @@ const SYNCED: Work = {
   next: null,
 };
 
-/** The tab as DevOps holds it. */
+/** The tab as Work holds it. */
 function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; onOpen: (item: object) => void }) {
   const [at, setAt] = useState(DEVOPS_START.all);
   const { search, readMore, readNow } = useSearch({ ...props, shown: true, from: "", asked: at });
@@ -253,7 +253,7 @@ it("offers a new sign-in when Azure DevOps refuses this one, and searches again 
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
-it("leaves its keys alone while the focus is outside DevOps", async () => {
+it("leaves its keys alone while the focus is outside Work", async () => {
   const { field } = show(async () => found([item(1)]));
   await screen.findByRole("button", { name: "Item 1" });
   type(field, "refund");

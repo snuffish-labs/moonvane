@@ -29,7 +29,7 @@ export function TeamRow({ team, picking, onChange }: { team: Team | null; pickin
       <div className="kd-settings-text">
         <span className="kd-settings-label">Your team</span>
         <span className="kd-settings-note">
-          {team ? nameOf(team) : "Pick the team whose sprint you follow. You can switch in DevOps at any time."}
+          {team ? nameOf(team) : "Pick the team whose sprint you follow. You can switch in Work at any time."}
         </span>
       </div>
       {team && (

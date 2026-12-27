@@ -76,7 +76,7 @@ more than one press.
 | ⌥⌘N | Start a session in the shown session's folder | `window.sessionHere` |
 | ⌘0 | Show Needs you | `window.needsYou` |
 | ⇧⌘P | Show pull requests | `window.pulls` |
-| ⇧⌘D | Show your work in DevOps | `window.devops` |
+| ⇧⌘D | Show your work | `window.devops` |
 | ⌘J | Go to the next card that waits | `window.nextCard` |
 | ⌥⌘J | Go to the next card that waits, from any app | `window.nextCardAnywhere` |
 | ⌘Y | Show History | `window.history` |
@@ -91,10 +91,10 @@ more than one press.
 | G | Open the place where the feature is, in the Tour | `tour.open` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, DevOps, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
-| J / K | Move through the list: the sidebar, History, pull requests, DevOps | |
+| J / K | Move through the list: the sidebar, History, pull requests, Work | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
@@ -278,7 +278,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | ↵ | Act on the picked thread, on your own pull request | |
 | ↵ | Fix the picked check's build in a session, on your own pull request | |
 
-## DevOps
+## Work
 
 | Keys | Does | Id |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | N | Needs you | `space.needsYou` |
 | J | Next card that waits | `space.nextCard` |
 | P | Pull requests | `space.pulls` |
-| D | DevOps | `space.devops` |
+| D | Work | `space.devops` |
 | Y | History | `space.history` |
 | O | Home | `space.home` |
 | 1–9 | Workspace 1 to 9 | |

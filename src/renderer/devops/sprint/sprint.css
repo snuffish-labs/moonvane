@@ -1,4 +1,4 @@
-/* DevOps' Sprint tab (docs/design/README.md, "DevOps"; boards sprint, sprint-mine, sprint-empty). */
+/* Work's Sprint tab (docs/design/README.md, "Work"; boards sprint, sprint-mine, sprint-empty). */
 .kd-work-page.kd-sprint {
   --page-gap: var(--space-4);
   flex: 1;

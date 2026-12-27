@@ -20,7 +20,7 @@ claims.
 | Start in the shown session's folder | Opens New session with the folder of the session you are looking at. | New session in this folder, in a session row's right-click menu. | ⌥⌘N | A session. |
 | Start in a new worktree | The session gets a folder and a branch of its own, so two sessions in one repository don't change each other's files. | Where it runs, in the message box on New session, then New worktree (3). | ⌘T | A git repository. |
 | Always a new worktree, per project | New session then has New worktree picked in that project. You can still pick another for one session. | Settings › Projects. | | A git repository. |
-| Start from a work item | New session opens with the item's folder and task filled in, and says what Claude gets to read of it. | S on an item in DevOps or on its page, or ⌘↵ on an item in ⌘K. | S · ⌘↵ in ⌘K | An Azure DevOps sign-in. |
+| Start from a work item | New session opens with the item's folder and task filled in, and says what Claude gets to read of it. | S on an item in Work or on its page, or ⌘↵ on an item in ⌘K. | S · ⌘↵ in ⌘K | An Azure DevOps sign-in. |
 | Fix a failed build in a session | Starts a session that has the cause as Claude read it, the log and the branch. | Fix in a session, on the build's card in Needs you or on its row in My work. | ⌘↵ on the card · S on the row | An Azure DevOps sign-in. |
 | Continue the folder's last session | Goes on with the last conversation in the folder, with how it ended shown beside the button. | Continue, under the message box on New session. | | An earlier session in the folder. |
 | Review files not committed | Opens the changes that are already in the folder, before you ask Claude for more. | Review, under the message box on New session. | | A git repository with files not committed. |
@@ -84,7 +84,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
-| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from DevOps or the cloud. | The chips over the cards. | / | |
+| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the cards. | / | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
@@ -233,8 +233,8 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Connect Azure DevOps | Sign in with a token or the Azure CLI, and pick the team you follow. | Settings › Accounts, or DevOps in the sidebar before you have signed in. | | An Azure DevOps account. |
-| My work | Your open items by what their state means, with what needs you on top. | DevOps in the sidebar. | ⇧⌘D · Space D | An Azure DevOps sign-in. |
+| Connect Azure DevOps | Sign in with a token or the Azure CLI, and pick the team you follow. | Settings › Accounts, or Work in the sidebar before you have signed in. | | An Azure DevOps account. |
+| My work | Your open items by what their state means, with what needs you on top. | Work in the sidebar. | ⇧⌘D · Space D | An Azure DevOps sign-in. |
 | The picked item beside its list | Read an item, its tasks and the comment that waits for you without leaving the list. | Click a row, in a window with room for it. | | An Azure DevOps sign-in. |
 | A work item's page | Its description, criteria, tasks, discussion and details. A long description folds by its headings. | Open, or double-click a row. | ↵ · → ← unfold and fold · D details | An Azure DevOps sign-in. |
 | An item's history | Who changed what and when, with the lines that differ. | The button at the end of the details on its page. | H | An Azure DevOps sign-in. |
@@ -244,20 +244,20 @@ claims.
 | Edit an item's text | Change the title, the description or the criteria, and see the old beside the new before it is sent. | Edit beside each of them, on the item's page. | I | An Azure DevOps sign-in. |
 | Check the acceptance criteria | Claude holds each against the item's pull request, and says which are met and by what file. | Check the criteria, on an item's page. | C | An Azure DevOps sign-in, and an item with criteria and an open pull request. |
 | Start with Claude | Starts a session on the item. While it is open the button goes to it, and the item's mark shows how it is doing. | On top of the details on an item's page, or in the panel beside a list. | S | An Azure DevOps sign-in. |
-| Sprint | What stands still, what moves and what is done in your team's sprint, and how far it is. | The Sprint tab in DevOps. | [ ] other sprints | An Azure DevOps sign-in. |
+| Sprint | What stands still, what moves and what is done in your team's sprint, and how far it is. | The Sprint tab in Work. | [ ] other sprints | An Azure DevOps sign-in. |
 | The sprint as a board | The tasks in your team's own columns. Move one from its card, once you have read what is sent. | Board, over the sprint. | B · H L columns · J K tasks | An Azure DevOps sign-in. |
 | Group and filter the sprint | By progress, person, epic or type, and only yours or only bugs. MoonVane remembers it for each team. | View, on the Sprint tab. | V | An Azure DevOps sign-in. |
 | Have Claude suggest tasks | Claude splits an item the way your team splits others. You change them, and Create makes them. | Tasks, on an item without any in a coming sprint. | T · ⌘↵ creates them | An Azure DevOps sign-in. |
-| Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in DevOps. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in. |
+| Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in Work. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in. |
 | Draft a reply with Claude | Claude writes an answer from the item and its code. Only you see it until you send it. | Draft with Claude, in Threads or on an item's page. | D · E edits | An Azure DevOps sign-in. |
 | A long discussion summed up | Claude puts the earlier comments in a few sentences. You can still read them all. | On top of a discussion with more than ten comments, in Threads. | P shows them all | An Azure DevOps sign-in. |
-| All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in DevOps. | / · V | An Azure DevOps sign-in. |
+| All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in Work. | / · V | An Azure DevOps sign-in. |
 | Stand-up | Claude writes what you did, what you do today and what is in the way, for you to change and copy. | Stand-up, on My work. | U · E edits · C copies | An Azure DevOps sign-in. |
 | A failed build on My work | Stands on top with why it failed. Open the log, or fix it in a session. | Under the Needs you group on My work. | L opens it · O the log · S fixes it | An Azure DevOps sign-in. |
 | Untouched for over a month | Asks whether an old item is still yours: keep it, move it to the backlog or close it. | The last group on My work; open a row. | L, then Y · B · X | An Azure DevOps sign-in. |
 | Work offline | The last read stays, and what you send waits until you are back. You can change it or remove it meanwhile. | The band over the list while you are offline. | W lists what waits | An Azure DevOps sign-in. |
 | Work items in ⌘K | Find an item by a word or its number, also one that isn't yours, and open it or start a session on it. | # and a number or a word, in ⌘K. | ⌘K, then # · ⌘↵ starts | An Azure DevOps sign-in. |
-| Read again from Azure DevOps | Asks for what shows now, without the wait for the next read. | Try again on a band, or the key in any tab of DevOps. | ⌘R | An Azure DevOps sign-in. |
+| Read again from Azure DevOps | Asks for what shows now, without the wait for the next read. | Try again on a band, or the key in any tab of Work. | ⌘R | An Azure DevOps sign-in. |
 
 ## Finding things and the keyboard
 
@@ -278,7 +278,7 @@ claims.
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
 | Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
-| List keys | Go through any list without the mouse: the sidebar, History, pull requests and DevOps. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
+| List keys | Go through any list without the mouse: the sidebar, History, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
 | What the status bar said | Lists the messages that went by, the newest first. | Click the words in the status bar. | Space E | |
 | Change the Vim keys | Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off. | Settings › Vim. | | |
 

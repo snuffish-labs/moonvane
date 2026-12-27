@@ -1,4 +1,4 @@
-// DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). A row opens
+// Work (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). A row opens
 // the item's page, whose reply is all that writes to Azure DevOps.
 
 import type {
@@ -154,7 +154,7 @@ function Head(props: {
           <TeamMenu key={String(signed)} team={team} {...menu} />
         </>
       ) : (
-        <h1 className="kd-work-title">DevOps</h1>
+        <h1 className="kd-work-title">Work</h1>
       )}
       {children}
       <span className="kd-work-read">{when}</span>
@@ -693,7 +693,7 @@ function Tabs(props: {
   };
   return (
     <div className="kd-work-tabs">
-      <div ref={listRef} className="kd-tab-strip" role="tablist" aria-label="DevOps" onKeyDown={onKeyDown}>
+      <div ref={listRef} className="kd-tab-strip" role="tablist" aria-label="Work" onKeyDown={onKeyDown}>
         {TABS.map((t) => (
           <button
             key={t}
@@ -1140,7 +1140,7 @@ export function DevOpsView(
     </div>
   );
   return (
-    <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1} data-focus-back>
+    <section ref={view} className="kd-work" aria-label="Work" tabIndex={-1} data-focus-back>
       <Head
         team={readable ? team : null}
         signed={signed}

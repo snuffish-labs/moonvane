@@ -2324,7 +2324,7 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
+  // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
   const links = linksOf(behind, go, inbox, sessionName);
@@ -2381,7 +2381,7 @@ function App({ views }: { views: SessionViews }) {
         (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
       );
   };
-  // Another tab or item in DevOps is elsewhere too.
+  // Another tab or item in Work is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef(place);
   latest.current = place;
@@ -2893,7 +2893,7 @@ function App({ views }: { views: SessionViews }) {
           onError={setNotice}
         />
         {behind.view === "devops" && (
-          <ErrorBoundary view="DevOps">
+          <ErrorBoundary view="Work">
             <Suspense fallback={null}>
               <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
                 <DevOpsView

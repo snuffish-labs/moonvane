@@ -10,7 +10,7 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 
 ## Open your work
 
-Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
+Press ⇧⌘D, or **Work** in the sidebar, which counts your open items. They come in groups:
 
 - **Needs you.** The latest build on one of your branches failed, and the build is for this item. A failed build that is
   for none of your items stands here by its branch. An item with a comment that waits for you stands here too, and its

@@ -350,7 +350,7 @@ interface NeedsYouProps {
   devOpsOffline?: boolean;
   /** Opens claude.ai for a cloud session, where its question is answered. */
   onOpenCloud: (id: string) => void;
-  /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
+  /** Not now: the mention leaves Needs you, and stays in Work's Threads. */
   onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
   sending: readonly Waiting[];
