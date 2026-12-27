@@ -220,6 +220,11 @@ const pulls: Row[] = [
 
 const session: Row[] = [
   change("session.review", "Show the Review tab, or the session", SESSION),
+  change("session.maximize", "Maximize the stage or the plan beside the chat, or restore it", [
+    "session",
+    "sidebar",
+    ...COORDINATOR,
+  ]),
   change("session.rename", "Rename the session", OVER_SESSION),
   change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),
@@ -340,7 +345,7 @@ const pull: Row[] = [
   fixed("go", "↵", "Comment on the selection or the cursor's line", ["files"]),
   change(
     "pull.ask",
-    "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
+    "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more",
     [...PULL, "answer"],
   ),
   change("pull.rail", "Hide or show the context rail", PULL),
@@ -367,10 +372,11 @@ const pull: Row[] = [
   ),
   change("pull.onlyNew", "Show only what was pushed since you looked, in Overview", ["overview"]),
   change("pull.start", "Start with the riskiest file, or go on where you left off, in Overview", ["overview"]),
-  change("pull.reply", "Reply to the thread, in Threads; have Claude read again, in Overview after its read failed", [
-    "threads",
-    "overview",
-  ]),
+  change(
+    "pull.reply",
+    "Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
+    ["files", "threads", "overview"],
+  ),
   fixed("go", "↵", "Show the thread in Files, in Threads; open the pushes in Files, in Iterations", [
     "threads",
     "iterations",

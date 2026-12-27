@@ -95,9 +95,16 @@ describe("what Claude is told", () => {
     const text = await told(pull({ toWorkThrough: 1 }), "answers", [
       thread(1, "Anna L", "Why is the name read twice?"),
       thread(2, "Anna L", "Typo", { status: "fixed" }),
-      thread(3, "Sam K", "Look here first"),
+      thread(3, "Sam K", "Look here first", {
+        comments: [{ id: 1, author: "Sam K", authorId: "me", text: "Look here first", published: "" }],
+      }),
+      // Another account with your display name is a reviewer like any other (#1860).
+      thread(4, "Sam K", "Why not a map?", {
+        comments: [{ id: 1, author: "Sam K", authorId: "other", text: "Why not a map?", published: "" }],
+      }),
     ]);
     expect(text).toContain("Anna L on src/cart.ts, line 12:\n> Why is the name read twice?");
+    expect(text).toContain("Why not a map?");
     expect(text).not.toContain("Typo");
     expect(text).not.toContain("Look here first");
     expect(text).toContain("don't write in Azure DevOps");

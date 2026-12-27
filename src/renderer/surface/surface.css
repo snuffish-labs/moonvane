@@ -1892,6 +1892,16 @@ button.kd-surf-asks:focus-visible {
   .kd-surf-tool-label {
     display: none;
   }
+  /* This one's words are its name, so they stay for a screen reader. */
+  .kd-button:not([aria-label]) > .kd-surf-tool-label {
+    display: block;
+    position: absolute;
+    width: var(--rule);
+    height: var(--rule);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* A dialog's width (--dialog); a container query can't read a variable. */

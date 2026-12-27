@@ -21,7 +21,7 @@ import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { sheetOpen } from "../../ui/sheet-open.js";
+import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -289,6 +289,7 @@ type KeyProps = OnShown &
     | "onMarkDone"
     | "onArchive"
     | "onHandOff"
+    | "onPanes"
     | "onSettings"
     | "onTour"
     | "onFeedback"
@@ -309,6 +310,7 @@ type KeyProps = OnShown &
 /** The shortcuts that act on the selected session. */
 const SESSION_KEYS = [
   "session.review",
+  "session.maximize",
   "session.rename",
   "session.done",
   "session.archive",
@@ -319,7 +321,8 @@ type SessionKey = (typeof SESSION_KEYS)[number];
 const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
   (p.pull && id !== "session.done" && id !== "session.archive") ||
   (p.coordinator && (id === "session.review" || id === "session.handoff")) ||
-  (p.queued && id === "session.done");
+  (p.queued && id === "session.done") ||
+  (p.over !== null && id === "session.maximize");
 
 /** What one of them does; undefined when it can't act on what is selected. */
 function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
@@ -328,6 +331,7 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
   // There the key asks for re-review.
   if (id === "session.review") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
   const acts = {
+    "session.maximize": () => p.onPanes({ maximize: "beside" }),
     "session.rename": p.onRename,
     "session.done": p.onMarkDone,
     "session.archive": p.onArchive,
@@ -373,8 +377,11 @@ function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | 
   if (id) return () => WINDOW_ACTS[id](p);
   const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
   if (!own) return workspaceAct(windowKey(e, mac), p);
-  // Held down, it would go on to archive the session shown next.
-  return own === "session.archive" && e.repeat ? undefined : sessionAct(own, p);
+  // Held down, it would go on to archive the session shown next, or maximize and restore in turn.
+  if (e.repeat && (own === "session.archive" || own === "session.maximize")) return undefined;
+  // An open menu or list keeps its place over what it was opened from.
+  if (own === "session.maximize" && layerOpen()) return undefined;
+  return sessionAct(own, p);
 }
 
 type LeaderProps = KeyProps &
@@ -524,13 +531,17 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     ...(keys ? { keys } : {}),
     run: done(run),
   });
+  const beside = () => p.onPanes({ maximize: "beside" });
+  const besideCmds: LineCommand[] =
+    p.pull || over !== null
+      ? []
+      : ["maximize-beside", "maximize"].map((name) =>
+          cmd(name, "Maximize or restore the stage or the plan", beside, chips("session.maximize")),
+        );
   const maximizeCmds: LineCommand[] =
     sessionId === null
       ? []
-      : [
-          cmd("maximize-pane", "Maximize or restore the pane", () => p.onPanes({ maximize: "pane" })),
-          cmd("maximize-beside", "Maximize or restore the stage or the plan", () => p.onPanes({ maximize: "beside" })),
-        ];
+      : [cmd("maximize-pane", "Maximize or restore the pane", () => p.onPanes({ maximize: "pane" })), ...besideCmds];
   const surfaceCmds: LineCommand[] =
     sessionId === null || p.pull || p.coordinator
       ? []
@@ -1159,6 +1170,7 @@ export function Window(props: WindowProps) {
         onFeedback,
         onShortcuts,
         onSidebar,
+        onPanes,
       });
       if (!act) return;
       e.preventDefault();
@@ -1190,6 +1202,7 @@ export function Window(props: WindowProps) {
     onTour,
     onFeedback,
     onSidebar,
+    onPanes,
     vim,
   ]);
   // The row menu's keys for the shown session: a session in its folder, and Back to CLI, which ends it here, so never from

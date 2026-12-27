@@ -8,8 +8,19 @@ import { getJson, type Json, latestIteration, type PullRef, pullUrl } from "./ge
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";
 
-/** `avatar` names the author's picture, as a pull request's author's does. */
-export type ThreadComment = { id: number; author: string; avatar?: string; text: string; published: string };
+/**
+ * `author` is a name to show; two people can share one, so who wrote it is `authorId`, the id a pull request's author
+ * and reviewers have too. None when Azure DevOps names nobody. `avatar` names the author's picture, as a pull request's
+ * author's does.
+ */
+export type ThreadComment = {
+  id: number;
+  author: string;
+  authorId?: string;
+  avatar?: string;
+  text: string;
+  published: string;
+};
 
 /** One thread: on a file's line (the new side unless it is on removed lines), on a file, or on the whole PR. */
 export type PullThread = {
@@ -38,7 +49,8 @@ function commentOf(organization: string, c: Json): ThreadComment | null {
   const by = isObject(c.author) ? c.author : {};
   const author = typeof by.displayName === "string" ? by.displayName : "Someone";
   const published = typeof c.publishedDate === "string" ? c.publishedDate : "";
-  return { id: c.id, author, ...avatarOf(organization, by), text: c.content, published };
+  const authorId = typeof by.id === "string" ? { authorId: by.id } : {};
+  return { id: c.id, author, ...authorId, ...avatarOf(organization, by), text: c.content, published };
 }
 
 /** The push a thread was written on: the later of the two its context compares. */

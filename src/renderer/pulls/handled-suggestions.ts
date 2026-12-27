@@ -11,6 +11,9 @@ export type AskedComment = SuggestedComment & { head: string | null };
 /** A suggestion's identity within one push's first read. */
 export const suggestionKey = (c: SuggestedComment) => `${c.path}:${c.line}:${c.text}`;
 
+/** Kept beside a suggestion's own key once it was discarded rather than added. */
+export const discardedKey = (c: SuggestedComment) => `discarded ${suggestionKey(c)}`;
+
 function readAll(): Record<string, string[]> {
   const text = localStorage.getItem(STORE);
   if (text === null) return {};

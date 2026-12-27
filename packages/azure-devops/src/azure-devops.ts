@@ -1839,7 +1839,7 @@ export class AzureDevOps {
     if (!this.mayRead(pull)) throw new Error(NO_READING);
     // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
-      (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
+      (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.authorId !== pull.author.id,
     );
     if (person.isOver) throw new Error("That pull request isn't in the inbox any more");
     if (threads.length === 0) return [];

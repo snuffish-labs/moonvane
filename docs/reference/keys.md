@@ -26,8 +26,8 @@ a focused button, and Page Down pages.
 **When what had the focus goes away.** A row that closes or a button that is gone gives the focus to the row picked in
 its view, so J, K and ↵ go on from there.
 
-**While a surface shows,** `⌘K` and `:` have commands for it (`:stage`, `:surface-next`, `:surface-pin`, `:surface-unpin`,
-`:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
+**While a surface shows,** `⌘K` and `:` have commands for it (`:stage`, `:maximize`, `:surface-next`, `:surface-pin`,
+`:surface-unpin`, `:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
 
 ## Rebinding
 
@@ -141,6 +141,7 @@ more than one press.
 | Keys | Does | Id |
 | --- | --- | --- |
 | ⇧⌘R | Show the Review tab, or the session | `session.review` |
+| ⇧⌘S | Maximize the stage or the plan beside the chat, or restore it | `session.maximize` |
 | ⌘R | Rename the session | `session.rename` |
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |
@@ -237,7 +238,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | E | Edit the suggestion before you add it | `pull.editSuggestion` |
 | X | Discard the suggestion; in Threads, resolve the thread | `pull.discard` |
 | ↵ | Comment on the selection or the cursor's line | |
-| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | `pull.ask` |
+| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more | `pull.ask` |
 | ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |
@@ -257,7 +258,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | J / K | Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode | |
 | N | Show only what was pushed since you looked, in Overview | `pull.onlyNew` |
 | S | Start with the riskiest file, or go on where you left off, in Overview | `pull.start` |
-| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed | `pull.reply` |
+| R | Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed | `pull.reply` |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations | |
 | F / T | Pick the pushes to compare from and to, in Iterations | |
 | A | Show every change again, in Iterations | `pull.everyChange` |

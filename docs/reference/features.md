@@ -75,7 +75,7 @@ claims.
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
 | Save as template | Keeps a surface with the project, where Claude finds it in new sessions. | Save as template, in the surface's toolbar. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
-| Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | Space W F | |
+| Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
 
 ## Needs you
 

@@ -8,11 +8,12 @@ const whereOf = (t: PullThread) =>
 /**
  * The first draft of Ask for re-review (plan M6, YP7): where the reviewers' threads stand. A thread is listed when it is
  * resolved, or when your reply is its last word; your own notes to the reviewers are left out. You edit it before Post.
+ * `me` is your id.
  */
-export function reReviewDraft(author: string, threads: PullThread[]): string {
-  const asked = threads.filter((t) => t.comments[0] !== undefined && t.comments[0].author !== author);
+export function reReviewDraft(me: string, threads: PullThread[]): string {
+  const asked = threads.filter((t) => t.comments[0] !== undefined && t.comments[0].authorId !== me);
   const resolved = asked.filter((t) => !isOpen(t)).map(whereOf);
-  const answered = asked.filter((t) => isOpen(t) && t.comments.at(-1)?.author === author).map(whereOf);
+  const answered = asked.filter((t) => isOpen(t) && t.comments.at(-1)?.authorId === me).map(whereOf);
   const lines = [
     ...resolved.map((w) => `- Resolved: ${w}`),
     ...answered.map((w) => `- Answered, still open for you: ${w}`),

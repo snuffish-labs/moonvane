@@ -313,7 +313,7 @@ describe("the palette", () => {
       ["Commands", "Show DevOps", "", "⇧⌘D"],
       ["Commands", "Show History", "", "⌘Y"],
       ["Commands", "Maximize or restore the pane", "", ""],
-      ["Commands", "Maximize or restore the stage or the plan", "", ""],
+      ["Commands", "Maximize or restore the stage or the plan", "", "⇧⌘S"],
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
       ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Switch to next open surface", "", ""],

@@ -26,7 +26,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { boundKeys, type Chips, isBound, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
-import { inCode, isSelecting, letGo, useCursor } from "../code/code-field.js";
+import { inCode, isSelecting, letGo, reveal, useCursor } from "../code/code-field.js";
 import { articleOf } from "../code/file-at.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
@@ -51,6 +51,7 @@ import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import { lineWords, Said } from "../review/Said.js";
 import { LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
@@ -88,8 +89,9 @@ import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useS
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { ZenMap, ZenNext } from "./ZenStage.js";
-import { arrowTab, useZen } from "./zen.js";
+import { ZenBelow } from "./ZenEndPage.js";
+import { ZenMap } from "./ZenStage.js";
+import { arrowTab, useZen, type ZenKeys } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -268,6 +270,7 @@ function Thread({
   before = null,
   replies,
   replyKey = false,
+  said = false,
   onOpenFile,
 }: {
   thread: PullThread;
@@ -277,9 +280,12 @@ function Thread({
   before?: string[] | null;
   replies: Replies;
   replyKey?: boolean;
+  /** Under the change in zen mode (board ZM-change). */
+  said?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const chips = useKeys();
+  if (said) return <SaidThread {...{ thread, before, replies, onOpenFile }} />;
   return (
     // Focusable, so ]t and [t land on it.
     <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
@@ -326,6 +332,81 @@ function Thread({
       )}
     </section>
   );
+}
+
+/**
+ * A thread under the change in zen mode (board ZM-change): its line at its first comment and who answered at the others.
+ * What it is in Azure DevOps shows only once it isn't active, and R replies to it.
+ */
+function SaidThread(props: {
+  thread: PullThread;
+  before: string[] | null;
+  replies: Replies;
+  onOpenFile: OpenFileHandler | undefined;
+}) {
+  const { thread, before, replies, onOpenFile } = props;
+  const chips = useKeys();
+  const { line, from, removed } = thread;
+  const at = line && { removed, ...(from && from !== line ? { line: from, end: line } : { line }) };
+  return (
+    <section className="kd-pull-thread kd-zen-said" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
+      {thread.comments.map((c, i) => (
+        <Said
+          key={c.id}
+          who={<Avatar name={c.author} avatar={c.avatar} />}
+          at={
+            i === 0 && at ? (
+              <>
+                {lineWords(at)}
+                <span className="kd-sr-only">, {c.author}</span>
+              </>
+            ) : (
+              c.author
+            )
+          }
+        >
+          <SaidText text={c.text} before={before} onOpenFile={onOpenFile} />
+          {i === 0 && thread.status !== "active" && (
+            <span className="kd-pulls-tag" data-status={thread.status}>
+              {THREAD_STATUS[thread.status]}
+            </span>
+          )}
+        </Said>
+      ))}
+      {replies.drafts.map((d) => (
+        <Said key={d.text} at="You">
+          <p className="kd-review-comment">{d.text}</p>
+          <p className="kd-draft-note">
+            Draft reply, only you see it{" "}
+            <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+              Discard
+            </Button>
+          </p>
+        </Said>
+      ))}
+      <Said at={null}>
+        {replies.writing ? (
+          <ReplyBox thread={thread.id} replies={replies} />
+        ) : (
+          <Button data-reply variant="secondary" kbd={chips("pull.reply")} onClick={() => replies.onWrite(true)}>
+            Reply
+          </Button>
+        )}
+      </Said>
+    </section>
+  );
+}
+
+/** R in zen mode replies to the thread the focus is in, else to the first one under the change; whether there is one. */
+function replyInZen(e: KeyboardEvent, root: HTMLElement | null): boolean {
+  if (!isKey(e.nativeEvent, "pull.reply") || typing(e.target)) return false;
+  const shown = ".kd-review-file:not([hidden]) .kd-review-hunk:not([hidden]) .kd-pull-thread";
+  const thread = (e.target as Element).closest(".kd-pull-thread") ?? root?.querySelector(shown);
+  const reply = thread?.querySelector<HTMLElement>("[data-reply]");
+  if (!reply) return false;
+  e.preventDefault();
+  reply.click();
+  return true;
 }
 
 /** A teammate's comment, with a suggested change in it as a mini diff, as your own drafts show one (RX17). */
@@ -593,7 +674,8 @@ export function PullReview({
     if (to === "overview") setRange(null);
     setTab(to);
   };
-  const diffKey = `${key}@${head} ${rangeKey(range)}`;
+  const diffKeyOf = (r: PushRange | null) => `${key}@${head} ${rangeKey(r)}`;
+  const diffKey = diffKeyOf(range);
   const loaded = useLoad(() => diff({ organization, repositoryId, id }, ...rangeArgs(range)), diffKey);
   // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
   const stale = loaded.key !== diffKey;
@@ -625,11 +707,27 @@ export function PullReview({
     active,
     onFiles: tab === "files",
     toFiles: () => setTab("files"),
+    only: () => {
+      // Iterations has only what is new read, where something is.
+      if (tab === "iterations" && pushed) openPushes(pushed.range);
+      if (tab !== "threads") return null;
+      const places = all
+        .filter(isOpen)
+        .flatMap((t) => (t.path && t.line ? [{ path: t.path, line: t.line, removed: t.removed }] : []));
+      if (places.length === 0) return null;
+      // They stand in every file, not only in the chapter or the pushes Files was at.
+      openPushes(null);
+      return { places, diff: diffKeyOf(null) };
+    },
+    diff: loaded.key,
+    range: rangeKey(shownRange),
     files: listed,
     chapters: suggested,
     oneChapter: reading.reading !== null,
     read: readOf(pull),
     viewed,
+    // Between two pushes only some of its changes show.
+    onRead: (f) => shownRange === null && markAll([f], true),
     onLeave: (to) => goTo.to(to),
   });
   const filter = useFileFilter(listed);
@@ -730,6 +828,8 @@ export function PullReview({
     // Not when it is drawn again elsewhere with its words, or in a pane you aren't in.
     takesFocus: active && replyText === "",
     onWrite: (open) => {
+      // One is written at a time: another thread's, with words in it, takes the focus rather than lose them.
+      if (open && replyTo !== t.id && replyText.trim() && backToReply(root.current, replyTo)) return;
       setReplyTo(open ? t.id : null);
       setReplyText("");
       if (!open) refocus();
@@ -740,7 +840,7 @@ export function PullReview({
     },
     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
   });
-  const changed = useChanged(readyOr(loaded, null), loaded.key === `${key}@${head} ${rangeKey(null)}`);
+  const changed = useChanged(readyOr(loaded, null), loaded.key === diffKeyOf(null));
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
   const askLines = useAskLines({
@@ -787,7 +887,7 @@ export function PullReview({
     suggestedNote: SUGGESTED_NOTE,
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
-  const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
+  const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null, said: boolean) => (
     <>
       {narrow
         .inline(all)
@@ -798,12 +898,12 @@ export function PullReview({
             thread={t}
             now={now}
             before={t.line && !t.removed ? linesAt(t.from ?? t.line, t.line) : null}
+            said={said}
             replies={repliesOf(t)}
             onOpenFile={openMarkdownFile}
           />
         ))}
-      {suggestions.inline(spot)}
-      {askLines.under(spot, linesAt)}
+      {suggestions.inline(spot, said)}
     </>
   );
   /** Whether `notesAt` has something for a line of the file. */
@@ -816,7 +916,10 @@ export function PullReview({
     // Marked viewed where the palette went: it folds as any other does.
     for (const f of marked) goTo.leave(f.path);
   };
-  const toggle = (f: FileDiff) => markAll([f], !isViewed(viewed, f));
+  const toggle = (f: FileDiff) => {
+    if (isViewed(viewed, f)) zen.keep(f);
+    markAll([f], !isViewed(viewed, f));
+  };
 
   const asks = useAskPlaces({
     root,
@@ -824,6 +927,7 @@ export function PullReview({
     rail,
     narrow,
     onLines: askLines.open,
+    change: zen.lines,
     showFiles: zen.leave,
   });
   const suggest = () => {
@@ -872,7 +976,7 @@ export function PullReview({
     }
     if (typing(e.target) || !isKey(e.nativeEvent, "review.viewed", mac)) return;
     e.preventDefault();
-    const file = zen.file ?? diffs.fileForV(e.target as Element);
+    const file = zen.fileForV(() => diffs.fileForV(e.target as Element));
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
@@ -899,7 +1003,7 @@ export function PullReview({
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
-    <div className="kd-pull-above" hidden={zen.index > 0}>
+    <div className="kd-pull-above" hidden={zen.pastFirst}>
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
@@ -933,7 +1037,10 @@ export function PullReview({
       )}
     </div>
   );
-  const onZenKey = zen.keys((e) => commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e));
+  const onZenKey = zen.keys(
+    (e) =>
+      (zen.on && replyInZen(e, root.current)) || commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e),
+  );
   // Esc lets a selection go before it leaves zen.
   const onSuggestionKey = suggestions.keys((e) => letGo(e) || onZenKey(e));
   const chapterBlock = (
@@ -1083,7 +1190,7 @@ export function PullReview({
             pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
             onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
             now={now}
-            me={pull.reviewers.find((r) => r.id === pull.me)?.name ?? null}
+            me={pull.me}
             thread={(t) => (
               <Thread thread={t} now={now} replies={repliesOf(t)} replyKey onOpenFile={openMarkdownFile} />
             )}
@@ -1163,10 +1270,18 @@ export function PullReview({
               writing={writing}
               notes={rulerNotes}
               hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
-              above={aboveFiles}
+              above={zen.above(aboveFiles)}
               narrowed={listed.length < files.length}
               over={zen.over}
-              below={<ZenNext {...zen} files={listed} />}
+              below={
+                <ZenBelow
+                  {...{ zen, suggestions, files: listed, others: aboveFiles }}
+                  drafts={drafts.filter((d) => (d.thread === undefined ? inlineDraft(d) : !strayReply(d)))}
+                  ready={finishDrafts}
+                  viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}
+                  onFinish={() => setPosting({ vote: null })}
+                />
+              }
               onReveal={(place) => {
                 motions.unfold(place.path);
                 zen.show(place);
@@ -1184,7 +1299,7 @@ export function PullReview({
                   keepDrawn: noted || goTo.at === f.path || inline.length > 0,
                   split,
                   // They are other ones at each draw, so only a file that has notes takes them.
-                  ...(noted && { notesAt, markAt: suggestions.mark }),
+                  ...(noted && { notesAt, boxAt: askLines.under, markAt: suggestions.mark }),
                   ...zen.draws(f),
                 };
               }}
@@ -1254,7 +1369,7 @@ export function PullReview({
           focusOn,
           chips,
           mac,
-          zen.on,
+          zen.keysAs(suggestions.left),
         )}
       />
     </section>
@@ -1386,11 +1501,20 @@ function keysOf(
   focus: FocusOn,
   chips: Chips,
   mac: boolean,
-  zen: boolean,
+  zen: ZenKeys,
 ): [string, string][] {
   const keys = keysIn(tab, has, focus, chips, mac);
   // Board ZM-change; a suggestion or a selection has its own.
   if (!zen || !["diffs", "line"].includes(focus)) return keys;
+  // Board ZM-end.
+  if (zen !== "change")
+    return [
+      ["K", "back"],
+      ...(zen.suggestions > 0
+        ? ([[chips("pull.nextSuggestion"), "next suggestion"]] satisfies [string, string][])
+        : []),
+      [modKey(mac, "↵", true), "finish review"],
+    ];
   return [
     ["J", "next"],
     ["K", "back"],
@@ -1587,6 +1711,15 @@ function goToThread(root: HTMLElement | null, id: number) {
   thread?.querySelector("button")?.focus({ preventScroll: true });
 }
 
+/** Gives the reply being written in a thread the focus, wherever zen mode hides it; false where its box isn't drawn. */
+function backToReply(root: HTMLElement | null, thread: number | null): boolean {
+  const box = root?.querySelector<HTMLElement>(`[aria-label="Reply in thread ${thread}"]`);
+  if (!box) return false;
+  reveal(box);
+  box.focus();
+  return true;
+}
+
 const threadCard = (root: HTMLElement | null, id: number) =>
   root?.querySelector<HTMLElement>(`.kd-pull-thread[aria-label="Thread ${id}"]`);
 
@@ -1609,7 +1742,13 @@ function goToDraft(
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
-  if (!other || rowAt(pane.current, at)) return go(at);
+  if (!other || rowAt(pane.current, at)) {
+    const went = go(at);
+    // In zen mode it stands under the whole change, which can be taller than the view.
+    const under = `[data-said-at="${at.line}"][data-said-side="${at.removed ? "old" : "new"}"]`;
+    articleOf(pane.current, to.path)?.querySelector(under)?.scrollIntoView?.({ block: "nearest" });
+    return went;
+  }
   other.scrollIntoView?.({ block: "start" });
   const file = articleOf(pane.current, to.path);
   file?.focus({ preventScroll: true });

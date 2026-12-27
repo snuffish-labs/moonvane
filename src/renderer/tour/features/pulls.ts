@@ -494,7 +494,7 @@ export const PULLS: FeatureGroup = {
       keys: "{pull.ask} · {pull.commentAnswer} makes it a comment",
       needs: DEVOPS,
       shortcuts: [
-        "Review: Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
+        "Review: Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more",
         "Review: Turn Claude's answer to a question about lines into your comment on them",
       ],
       place: "pulls",
@@ -714,22 +714,27 @@ export const PULLS: FeatureGroup = {
       ],
       place: "pulls",
       demonstration: {
-        from: "one to review",
+        from: "one with threads",
         steps: [
           {
-            says: "A review has a sidebar, a list of files and a rail around the code.",
-            does: [{ press: "{window.pulls}" }, { click: "Start review" }, { click: "Files" }],
+            says: "A review opens on what Claude says of the pull request.",
+            does: [{ press: "{window.pulls}" }, { click: "Start review" }],
             shows: "0 of 7 viewed",
           },
           {
-            says: "{pull.zen} leaves one change of them, with its chapter's story over it.",
+            says: "{pull.zen} starts the read: one change alone, with its chapter's story over it.",
             does: [{ press: "{pull.zen}" }],
             shows: "Leave zen",
           },
           {
-            says: "J goes to the next change and K back. {pull.zen} again shows all of them, at the line you were on.",
+            says: "J goes to the next change and K back. What was said of a change stands under it.",
             does: [{ press: "J" }],
             shows: "change 2 of",
+          },
+          {
+            says: "From Threads, {pull.zen} goes through only the changes with open threads.",
+            does: [{ press: "{pull.zen}" }, { click: "Threads" }, { press: "{pull.zen}" }],
+            shows: "open threads",
           },
         ],
       },
@@ -743,7 +748,7 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: [
         "Review: Step through the filters, in Threads",
-        "Review: Reply to the thread, in Threads; have Claude read again, in Overview after its read failed",
+        "Review: Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
         "Review: Show the thread in Files, in Threads; open the pushes in Files, in Iterations",
       ],
       place: "pulls",

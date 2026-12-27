@@ -388,10 +388,13 @@ export const ON_THE_STAGE: FeatureGroup = {
       name: "Maximize the stage or the plan",
       does: "What stands beside the conversation takes all of the session's room until you restore it.",
       wayIn: "Maximize in its header.",
-      keys: "{leader} W F",
-      shortcuts: ["Space: Maximize the stage or the plan beside the chat, or restore it"],
+      keys: "{session.maximize} · {leader} W F",
+      shortcuts: [
+        "Session: Maximize the stage or the plan beside the chat, or restore it",
+        "Space: Maximize the stage or the plan beside the chat, or restore it",
+      ],
       commands: ["maximize-beside"],
-      line: ["maximize-beside"],
+      line: ["maximize-beside", "maximize"],
       place: "session",
       demonstration: {
         from: "two answers",

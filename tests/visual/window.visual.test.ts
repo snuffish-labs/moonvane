@@ -2112,7 +2112,7 @@ describe("a review session", () => {
     expect(errors).toEqual([]);
   });
 
-  it("toggles zen mode in a pane that only the hidden sidebar makes wide, and ⌘L leaves it for Ask Claude", async () => {
+  it("toggles zen mode in a pane that only the hidden sidebar makes wide, and ⌘L asks about its change, or leaves at the end", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
     const { page, errors } = await open({
       sessions: [ordinary, ...(data.review ? [data.review] : [])],
@@ -2134,6 +2134,15 @@ describe("a review session", () => {
     }
     await page.keyboard.press("Shift+Z");
     await leave.waitFor();
+    await page.keyboard.press("Meta+l");
+    const under = review.getByRole("region", { name: /^Ask Claude about lines? / });
+    await expect.poll(() => under.getByRole("textbox").evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await leave.isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await under.waitFor({ state: "detached" });
+    // The end has no change to ask about.
+    const end = review.getByRole("region", { name: "The end of the changes" });
+    while (!(await end.isVisible())) await page.keyboard.press("j");
     await page.keyboard.press("Meta+l");
     await leave.waitFor({ state: "detached" });
     await expect
@@ -2993,7 +3002,7 @@ describe("a session that waits in the queue (CO10)", () => {
     await page.goto(url);
     await windowReady(page);
     await page.locator(".kd-sidebar").getByText("Coordinator · shop-web").click();
-    const tools = page.getByRole("button", { name: "Maximize", exact: true });
+    const tools = page.getByRole("button", { name: /^Maximize ?Ctrl⇧S$/ });
     await tools.waitFor();
     const scrolled = await page.locator(".kd-session-stage-pane:visible").evaluate((pane) => {
       pane.scrollTo(0, pane.scrollHeight);

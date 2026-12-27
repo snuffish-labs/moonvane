@@ -33,7 +33,7 @@ export const commentsKey = (p: Pick<Pull, "organization" | "repositoryId" | "id"
 /** Every comment a reviewer (anyone but the author) wrote, as `thread.comment`, with the comment. */
 function reviewerComments(pull: Pull, threads: PullThread[]) {
   return threads.flatMap((t) =>
-    t.comments.filter((c) => c.author !== pull.author.name).map((c) => ({ key: `${t.id}.${c.id}`, t, c })),
+    t.comments.filter((c) => c.authorId !== pull.author.id).map((c) => ({ key: `${t.id}.${c.id}`, t, c })),
   );
 }
 
@@ -73,7 +73,7 @@ export function newComments(
  * yourself is a note to the reviewers, as the author view leaves it out too.
  */
 export const toWorkThrough = (pull: Pull, threads: PullThread[]) =>
-  threads.filter((t) => t.comments[0]?.author !== pull.author.name && (t.status === "active" || t.status === "pending"))
+  threads.filter((t) => t.comments[0]?.authorId !== pull.author.id && (t.status === "active" || t.status === "pending"))
     .length;
 
 /** Every reviewer comment on `pull` as seen: you opened it. */
