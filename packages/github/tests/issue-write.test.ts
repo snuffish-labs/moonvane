@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Offline } from "../src/ask.js";
 import { readIssue } from "../src/issue.js";
 import { changeIssue, commentOn } from "../src/issue-write.js";
 import type { ChangeTry, IssueChange } from "../src/protocol.js";
@@ -178,4 +179,35 @@ it("doesn't take a duplicate of one issue for a duplicate of another", async () 
   const unsure = await change(hub, of("#12"));
   hub.issue.status = "Duplicate";
   expect(await change(hub, of("#13"), unsure.tries)).toEqual({ state: "changed", now: "Duplicate", tries: [] });
+});
+
+it("is offline only when no address of GitHub's took the connection", async () => {
+  const hub = issueOnGitHub();
+  const at = (code: string, syscall: string) => Object.assign(new Error(code), { code, syscall });
+  const answers = (...errors: Error[]) =>
+    commentOn(ISSUE, "Hi", null, "made-up", (async (url: string, init: RequestInit) => {
+      if (!String(init.body).includes("mutation")) return hub.get(url, init);
+      throw new TypeError("fetch failed", { cause: new AggregateError(errors) });
+    }) as unknown as typeof fetch);
+  await expect(answers(at("ETIMEDOUT", "connect"), at("ENETUNREACH", "connect"))).rejects.toThrow(Offline);
+  expect(await answers(at("ETIMEDOUT", "connect"), at("ETIMEDOUT", "read"))).toMatchObject({ state: "unsure" });
+});
+
+it("may have arrived when GitHub's own servers fail, and hasn't when GitHub answers no", async () => {
+  const hub = issueOnGitHub();
+  const answers = (res: () => Response) =>
+    commentOn(ISSUE, "Hi", null, "made-up", (async (url: string, init: RequestInit) =>
+      String(init.body).includes("mutation") ? res() : hub.get(url, init)) as unknown as typeof fetch);
+  const none = (status: number) => () => new Response(null, { status });
+  expect(await answers(none(502))).toMatchObject({ state: "unsure", error: "GitHub answered 502" });
+  expect(await answers(none(422))).toMatchObject({ state: "refused", error: "GitHub answered 422" });
+  expect(await answers(() => new Response("<html>"))).toMatchObject({ state: "unsure" });
+  expect(await answers(() => Response.json({ data: { done: null } }))).toMatchObject({
+    ...{ state: "unsure", error: "GitHub didn't say what came of it" },
+  });
+  await expect(answers(none(429))).rejects.toThrow("asks MoonVane to wait");
+});
+
+it("changes only a part an issue on GitHub has", async () => {
+  await expect(change(issueOnGitHub(), to({ what: "criteria", from: "", to: "x" }))).rejects.toThrow("no criteria");
 });

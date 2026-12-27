@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GitHub } from "../src/github.js";
 import type { IssueRow } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
+import { issueOnGitHub } from "./issue-on-github.js";
 
 const KEY = { organization: "harbor/web", id: 187 };
 const SINCE = new Date("2026-12-18T08:00:00Z");
@@ -37,7 +38,7 @@ afterEach(() => {
   for (const one of running.splice(0)) one.stop();
 });
 
-function started(profile = folder(), gitHub = true) {
+function started(profile = folder(), gitHub = true, get?: typeof fetch) {
   const children: (EventEmitter & { sent: unknown[] })[] = [];
   const searches: string[] = [];
   const errors: string[] = [];
@@ -58,17 +59,19 @@ function started(profile = folder(), gitHub = true) {
       throw new Error("Claude isn't asked here");
     },
     ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
-    fetch: (async (_url: string, init: RequestInit) => {
-      const { variables } = JSON.parse(String(init.body));
-      const viewer = { login: "sam-l" };
-      if (!variables.search) return Response.json({ data: { viewer, repository: { issue: ISSUE } } });
-      searches.push(variables.search);
-      const search = { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [ISSUE] };
-      return Response.json({
-        data: { viewer, search, old: { issueCount: 0 } },
-        errors: [{ message: "One is hidden." }],
-      });
-    }) as unknown as typeof fetch,
+    fetch:
+      get ??
+      ((async (_url: string, init: RequestInit) => {
+        const { variables } = JSON.parse(String(init.body));
+        const viewer = { login: "sam-l" };
+        if (!variables.search) return Response.json({ data: { viewer, repository: { issue: ISSUE } } });
+        searches.push(variables.search);
+        const search = { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [ISSUE] };
+        return Response.json({
+          data: { viewer, search, old: { issueCount: 0 } },
+          errors: [{ message: "One is hidden." }],
+        });
+      }) as unknown as typeof fetch),
     onChange: () => undefined,
     log: { info: () => undefined, warn: () => undefined, error: (what, err) => (errors.push(what), String(err)) },
   });
@@ -137,4 +140,19 @@ it("starts without what the last launch kept when its folder can't be read, and 
   expect(errors).toContain("making GitHub's folder");
   expect(errors).toContain("reading github/issues.json");
   expect(errors).toContain("reading github/mentions.json");
+});
+
+it("writes to an issue with the sign-in you have, and to none while you don't use GitHub", async () => {
+  const site = issueOnGitHub();
+  const { hub, children } = started(folder(), true, site.get);
+  expect(hub.login()).toBeNull();
+  children[0]?.emit("message", READ);
+  expect(hub.login()).toBe("sam-l");
+  expect(await hub.comment(KEY, "On it", null)).toMatchObject({ state: "sent" });
+  const move = { what: "state", from: "Todo", to: "In progress", comment: null, filled: [] } as const;
+  expect(await hub.change(KEY, { ...move, filled: [] }, [])).toMatchObject({ state: "sent" });
+  expect(site.sent.map((s) => s.does)).toEqual(["addComment", "setIssueStatus"]);
+  const off = started(folder(), false, site.get).hub;
+  await expect(off.comment(KEY, "Again", null)).rejects.toThrow("Turn it on in Settings › Accounts");
+  expect(site.sent).toHaveLength(2);
 });
