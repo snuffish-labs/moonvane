@@ -189,6 +189,7 @@ function createHarness(
     activate: vi.fn(),
     resize: vi.fn(),
     even: vi.fn(),
+    order: vi.fn(),
     pin: vi.fn(),
   };
   let cloudIds = 0;
@@ -1147,6 +1148,7 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
 
     expect(() => h.invoke("workspace:pin", { session: "1" })).toThrow(/A pin is on or off/);
+    expect(() => h.invoke("workspace:order", ["w1", 2])).toThrow(/An order is a list of workspaces/);
 
     h.invoke("window:control", "close");
     h.invoke("window:control", "minimize");
@@ -1214,6 +1216,7 @@ describe("what the page asks of main", () => {
     ["session:look", [null], (h) => h.looked.look, [null]],
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
     ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
+    ["workspace:order", [["w2", "w1"]], (h) => h.workspaceStore.order, [["w2", "w1"]]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
     ["review:done", ["1"], (h) => h.reviews.reviewed, ["1"]],

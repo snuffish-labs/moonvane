@@ -410,6 +410,7 @@ export function installBridge(data: BridgeData): void {
       },
       activate: async () => undefined,
       pin: refused,
+      order: refused,
       resize: refused,
       even: refused,
     },

@@ -112,6 +112,7 @@ const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
 const WORKSPACE_ACTIVATE = "workspace:activate";
 const WORKSPACE_PIN = "workspace:pin";
+const WORKSPACE_ORDER = "workspace:order";
 const WORKSPACE_RESIZE = "workspace:resize";
 const WORKSPACE_EVEN = "workspace:even";
 /** Folders for starting a session (step 5): the system picker, dropped folders and recent folders. */
@@ -340,7 +341,7 @@ export interface MainSessionsDeps<
   /** The folders you work or worked in, for the repository of a worktree that is gone. */
   workedIn: () => Promise<string[]>;
   first: string | null;
-  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
+  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "order" | "pin" | "resize" | "even">;
   cloudSessions: Pick<
     CloudSessions,
     "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved" | "caughtUp"
@@ -966,6 +967,11 @@ export function serveSessions<
     const { session, on } = recordOf(arg);
     if (typeof on !== "boolean") throw new Error("A pin is on or off");
     workspaceStore.pin(idOf(session), on, (s) => plans.phasesBefore(s));
+  });
+  handle(WORKSPACE_ORDER, (rows) => {
+    if (!Array.isArray(rows) || !rows.every((row) => typeof row === "string"))
+      throw new Error("An order is a list of workspaces");
+    workspaceStore.order(rows);
   });
   handle(WORKSPACE_RESIZE, (arg) => {
     const { split, ratio } = parseResizeArg(arg);

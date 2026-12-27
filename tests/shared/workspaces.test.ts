@@ -9,6 +9,7 @@ import {
   type Layout,
   move,
   onScreenWith,
+  order,
   panes,
   pin,
   resize,
@@ -187,6 +188,31 @@ describe("workspaces", () => {
     expect(pins(fromSaved(saved, ["7", "8", "9"], counter()))).toEqual([2, undefined, 1]);
     const wrong = [{ root: { tabs: [0], active: 0 }, focus: 0, pinned: "first" }];
     expect(() => savedWorkspacesOf(wrong, 1, "open.json")).toThrow(/pinned is not a place/);
+  });
+
+  it("puts the rows in the order asked for, also for the next launch", () => {
+    const { rows, newId } = start("a", "b", "c", "d");
+    const [a, b, c, d] = rows.map((r) => r.id) as [string, string, string, string];
+    expect(draw(order(rows, [d, a, b, c]))).toEqual(["[d*] @d", "[a*] @a", "[b*] @b", "[c*] @c"]);
+    // One left out keeps its place, and one that has gone counts for nothing.
+    expect(draw(order(rows, [d, "w99", c, a, d]))).toEqual(["[d*] @d", "[b*] @b", "[c*] @c", "[a*] @a"]);
+    const saved = JSON.parse(JSON.stringify(toSaved(order(rows, [d, c, b, a]), ["a", "b", "c", "d"])));
+    const back = fromSaved(savedWorkspacesOf(saved, 4, "open.json"), ["a", "b", "c", "d"], newId);
+    expect(back.map((r) => r.focus)).toEqual(["d", "c", "b", "a"]);
+  });
+
+  it("gives the pins the order asked for too, and keeps one that a plan's phases share", () => {
+    const { rows } = start("a", "b", "c", "d");
+    const pinned = sharePin(pin(pin(rows, "a", true, alone), "b", true, alone), ["a"], "d");
+    const [, b, c, d] = pinned.map((r) => r.id) as [string, string, string, string];
+    // The sidebar shows the plan's newest phase, d, and not a.
+    const next = order(pinned, [b, d, c]);
+    expect(next.map((r) => [r.focus, r.pinned])).toEqual([
+      ["a", 2],
+      ["b", 1],
+      ["d", 2],
+      ["c", undefined],
+    ]);
   });
 
   it("shares a pin with a plan's next phase, and takes it off both", () => {

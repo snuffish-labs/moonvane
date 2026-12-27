@@ -586,6 +586,8 @@ export type WorkspacesBridge = {
   activate(session: string): Promise<void>;
   /** Pins a session's workspace, or takes its pin off. */
   pin(session: string, on: boolean): Promise<void>;
+  /** Puts the workspaces in the order of `rows`, their ids, and the pinned ones' pins too. */
+  order(rows: string[]): Promise<void>;
   /** Sets a divider: the split's first side takes `ratio` of the space. */
   resize(split: string, ratio: number): Promise<void>;
   /** Gives every split in a workspace an even share. */

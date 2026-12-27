@@ -286,6 +286,24 @@ export function sharePin(rows: readonly Workspace[], before: readonly string[], 
   return rows.map((r) => (r === to && r.pinned === undefined ? { ...r, ...pinnedAs(from?.pinned) } : r));
 }
 
+/**
+ * Puts the rows in the order of `ids`, and their pins too. A row `ids` leaves out, as a plan's earlier phase that the
+ * sidebar doesn't show, keeps its place, and an id whose row has gone since counts for nothing.
+ */
+export function order(rows: readonly Workspace[], ids: readonly string[]): Workspace[] {
+  const asked = new Set(ids);
+  const named = [...asked].flatMap((id) => rows.find((r) => r.id === id) ?? []);
+  // Pins that rows share, as a plan's phases do, stay shared: each number is given a new one, wherever it stands.
+  const pins = [...new Set(named.flatMap((r) => r.pinned ?? []))];
+  const inOrder = [...pins].sort((a, b) => a - b);
+  const pinOf = new Map(pins.map((was, i) => [was, inOrder[i]]));
+  const next = named.values();
+  return rows.map((row) => {
+    const { pinned, ...rest } = asked.has(row.id) ? (next.next().value ?? row) : row;
+    return { ...rest, ...pinnedAs(pinned === undefined ? undefined : (pinOf.get(pinned) ?? pinned)) };
+  });
+}
+
 function mapSplits(layout: Layout, fn: (s: Split) => Split): Layout {
   if (layout.kind === "pane") return layout;
   return fn({ ...layout, a: mapSplits(layout.a, fn), b: mapSplits(layout.b, fn) });

@@ -14,6 +14,7 @@ import {
   fromSaved,
   join,
   move,
+  order,
   pin,
   resize,
   type SavedWorkspace,
@@ -100,6 +101,10 @@ export class WorkspaceStore {
 
   pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
     this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  }
+
+  order(rows: readonly string[]): void {
+    this.mutate(order(this.workspaces, rows));
   }
 
   /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
