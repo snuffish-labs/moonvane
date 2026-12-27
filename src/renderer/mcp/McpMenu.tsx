@@ -84,7 +84,7 @@ function Switch({ server, ask }: { server: McpServerInfo; ask: Shared["ask"] }) 
       type="button"
       role="switch"
       className="kd-switch"
-      aria-label={server.name}
+      aria-label={`Use ${server.name}`}
       aria-checked={on}
       onClick={() => ask({ type: "mcp-turn", name: server.name, on: !on })}
     />
@@ -125,8 +125,7 @@ function ServerList(props: Shared & { servers: readonly McpServerInfo[]; onOpen:
               <li key={s.name}>
                 <StatusRing state={RINGS[s.status]} size={14} />
                 <button type="button" className="kd-mcp-server" onClick={() => onOpen(s.name)}>
-                  <span className="kd-mcp-name">{s.name}</span>
-                  <Line server={s} {...shared} />
+                  <span className="kd-mcp-name">{s.name}</span> <Line server={s} {...shared} />
                 </button>
                 {needsYou(s) ? <Mend server={s} ask={shared.ask} /> : <Switch server={s} ask={shared.ask} />}
               </li>
@@ -192,7 +191,8 @@ function Server(props: Shared & { server: McpServerInfo; onBack: () => void }) {
       <PopoverTitle className="kd-mcp-title">{server.name}</PopoverTitle>
       <p className="kd-mcp-note">
         <Line server={server} {...shared} />
-        {from && ` · ${from}`}
+        {/* Under a reason, which can be long; beside the few words of a server that works. */}
+        {from && (needsYou(server) ? <span className="kd-mcp-from">{from}</span> : ` · ${from}`)}
       </p>
       {needsYou(server) && (
         <div>
@@ -273,7 +273,14 @@ function Item(props: {
           {needs ? <b>MCP</b> : "MCP"} {barWords(servers)}
         </span>
       </PopoverTrigger>
-      <PopoverContent className="kd-mcp" side="top" align="end" sideOffset={4} initialFocus={box} onKeyDown={onKeyDown}>
+      <PopoverContent
+        className="kd-mcp"
+        side="top"
+        align="end"
+        sideOffset={4}
+        initialFocus=".kd-mcp-page"
+        onKeyDown={onKeyDown}
+      >
         <div ref={box} className="kd-mcp-page" tabIndex={-1}>
           {server ? (
             <Server key={server.name} server={server} onBack={() => turn(null)} {...shared} />

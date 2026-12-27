@@ -118,6 +118,8 @@ import {
   reviewSession,
   walkedDiffs,
   walkedPull,
+  yourFailedBuilds,
+  yourFailedPull,
   yourNextSteps,
   yourPull,
   yourThreads,
@@ -969,13 +971,7 @@ const authorData: BridgeData = {
   past,
   sessions,
   waiting: [],
-  inbox: {
-    state: "synced",
-    at: new Date(now - 60_000).toISOString(),
-    pulls: [yourPull],
-    failures: [],
-    error: null,
-  },
+  inbox: inboxOf([yourPull]),
   diffs: [],
   own: {
     id: "own",
@@ -2448,6 +2444,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: { ...authorData, pullDiffs },
+  },
+  {
+    board: "F-Author-checks",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("tab", { name: /^Checks/ }).click();
+      await p.getByRole("heading", { name: "2 checks stop the merge" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...authorData,
+      inbox: inboxOf([yourFailedPull]),
+      builds: yourFailedBuilds,
+    },
   },
   {
     board: "F-Empty-Start",

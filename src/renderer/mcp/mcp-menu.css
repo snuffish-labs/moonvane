@@ -18,6 +18,7 @@
 .kd-mcp {
   box-sizing: border-box;
   width: var(--mcp-menu);
+  max-width: var(--available-width);
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border: var(--rule) solid var(--line-pop);
@@ -62,6 +63,12 @@
 }
 .kd-mcp-note code {
   font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-mcp-from {
+  display: block;
+}
+.kd-mcp-from::first-letter {
+  text-transform: uppercase;
 }
 .kd-mcp-rows,
 .kd-mcp-tools {
@@ -160,9 +167,13 @@
 .kd-mcp-find input::placeholder {
   color: var(--fg-3);
 }
+/* About nine of them show; the rest scroll. */
+.kd-mcp-tools {
+  max-height: var(--menu-h);
+}
 .kd-mcp-tools > li {
   justify-content: space-between;
-  padding: var(--space-half) 0;
+  padding: var(--space-1) 0;
 }
 .kd-mcp-tools code {
   min-width: 0;

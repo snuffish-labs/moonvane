@@ -123,7 +123,7 @@ import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
-import { fixMessage } from "./pulls/fix-message.js";
+import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, type OpenAt } from "./pulls/place.js";
@@ -1805,24 +1805,33 @@ function useStartStep(views: SessionViews, showChat: (session: string) => void, 
 function yoursActions(
   views: SessionViews,
   sessions: readonly SessionSnapshot[],
+  builds: Builds,
   showChat: (session: string) => void,
   notice: (text: string) => void,
 ): YoursActions {
   const { seen, read, reply, fixState, push, bringIn, askReReview, suggest } = bridge().pulls;
+  const toSession = async (pull: InboxPull, what: string, message: () => string | Promise<string>) => {
+    const id = await ownSession(pull);
+    if (id === null) throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}`);
+    showChat(id);
+    try {
+      await views.sendWhenRunning(id, await message());
+    } catch (err) {
+      notice(`The ${what} wasn't sent to the session: ${errorText(err)}`);
+      throw err;
+    }
+    return id;
+  };
   return {
     ...{ seen, read, reply, fixState, push, bringIn, askReReview, suggest },
-    fix: async (pull, thread, oneLine) => {
-      const id = await ownSession(pull);
-      if (id === null) throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}`);
-      showChat(id);
-      try {
-        await views.sendWhenRunning(id, fixMessage(pull, thread, oneLine));
-      } catch (err) {
-        notice(`The comment wasn't sent to the session: ${errorText(err)}`);
-        throw err;
-      }
-      return id;
-    },
+    failedBuilds: waitingBuilds(builds),
+    buildsTrouble: buildsTrouble(builds),
+    fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine)),
+    fixBuild: (pull, build, step) =>
+      toSession(pull, "failed build", async () => {
+        const { fixParts } = await import("./devops/start/item-draft.js");
+        return messageWith(buildFixWords(pull, build), fixParts(build, step));
+      }),
     ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
     onOpenSession: showChat,
   };
@@ -2475,7 +2484,7 @@ function App({ views }: { views: SessionViews }) {
     });
   };
   const steps = useStartStep(views, showChat, setNotice);
-  const yours = refused.yours(yoursActions(views, sessions, showChat, setNotice));
+  const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, setNotice));
   /** Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5). */
   const showPullSession = (pull: InboxPull, at: OpenAt) => {
     const { part, ...own } = at;

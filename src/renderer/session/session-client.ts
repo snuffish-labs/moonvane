@@ -241,6 +241,8 @@ function newLocalId(prefix: string): string {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const serversOf = (list: unknown) => (Array.isArray(list) ? (list as McpServerInfo[]) : null);
+
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
   const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
@@ -261,7 +263,7 @@ function reduceHello(state: SessionClientState, msg: Record<string, unknown>): S
     resumable: typeof msg.resumable === "boolean" ? msg.resumable : state.resumable,
     settings: isObject(msg.settings) ? (msg.settings as SessionSettings) : state.settings,
     subagents: Array.isArray(msg.subagents) ? (msg.subagents as SubagentInfo[]) : state.subagents,
-    mcp: { servers: Array.isArray(msg.mcpServers) ? (msg.mcpServers as McpServerInfo[]) : null, said: null },
+    mcp: { servers: serversOf(msg.mcpServers), said: null },
   };
 }
 

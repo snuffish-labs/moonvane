@@ -81,8 +81,8 @@ it("lists those that need you first, each with what it needs, and asks how they 
   expect(rowOf("figma").getByText("Off in shop-web")).toBeTruthy();
   fireEvent.click(rowOf("postgres").getByRole("button", { name: /Try again/ }));
   fireEvent.click(rowOf("sentry").getByRole("button", { name: /Sign in/ }));
-  fireEvent.click(screen.getByRole("switch", { name: "playwright", checked: true }));
-  fireEvent.click(screen.getByRole("switch", { name: "figma", checked: false }));
+  fireEvent.click(screen.getByRole("switch", { name: "Use playwright", checked: true }));
+  fireEvent.click(screen.getByRole("switch", { name: "Use figma", checked: false }));
   expect(ask.mock.calls.slice(1).map(([msg]) => msg)).toEqual([
     { type: "mcp-retry", name: "postgres" },
     { type: "mcp-sign-in", name: "sentry" },
