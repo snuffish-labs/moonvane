@@ -637,7 +637,8 @@ pull request's worktree. The session keeps the pull request it is for. With Sett
 repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
 the inbox, until the session is archived.
 
-**Your own pull request's session.** `pulls.own` asks for the one session that works on it
+**Your own pull request's session.** Opening your own pull request starts nothing. Start with Claude, ⌘↵ in the palette and
+a fix ask `pulls.own` for the one session that works on it
 ([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). `Sessions.own` gives it or starts it as
 `Sessions.review` does, but as an ordinary session, in the fix worktree `AzureDevOps.own` checks out. A session already in
 that folder becomes the pull request's. The window draws the pull request over the session's chat (`OwnPull`), and a fix is

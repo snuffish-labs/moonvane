@@ -781,6 +781,7 @@ function WindowSample() {
             merge={() => Promise.reject(new Error("no merge in the gallery"))}
             onMergeFailed={() => undefined}
             startStep={() => undefined}
+            startOwn={() => undefined}
             starting={[]}
             at={PULLS_START}
             onAt={() => undefined}

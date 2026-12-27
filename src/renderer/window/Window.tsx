@@ -839,9 +839,35 @@ function placeOf(view: View, shown: SessionEntry | undefined): string {
 /** What can stand over a session's chat, as the breadcrumb names it. */
 const OVER = { review: "Review", pull: "Pull request" };
 
-/** The breadcrumb's end: what stands over the shown session's chat, and the buttons to what else can. */
+/** What your own pull request's session can show, in the order it always stands in. */
+const OWN_TABS = [
+  [null, "Chat"],
+  ["pull", OVER.pull],
+  ["review", OVER.review],
+] as const;
+
+/**
+ * The breadcrumb's end: what stands over the shown session's chat, and the buttons to what else can. The session of your
+ * own pull request has three such places, which keep their order, so the same spot always leads to the same one.
+ */
 function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry }) {
   const chips = useKeys(mac);
+  if (shown.own)
+    return (
+      <span className="kd-crumb-places">
+        {OWN_TABS.map(([place, name]) => (
+          <button
+            key={name}
+            type="button"
+            className="kd-crumb-tab"
+            aria-current={place === over ? "page" : undefined}
+            onClick={() => onOver(place)}
+          >
+            {name}
+          </button>
+        ))}
+      </span>
+    );
   return (
     <>
       {over && (
@@ -849,11 +875,6 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
           <span aria-hidden="true">/</span>
           <span className="kd-crumb-title">{OVER[over]}</span>
         </>
-      )}
-      {shown.own && over !== "pull" && (
-        <Button variant="quiet" onClick={() => onOver("pull")}>
-          Pull request
-        </Button>
       )}
       {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
         <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
@@ -908,7 +929,7 @@ function Breadcrumb(
         </span>
         <span aria-hidden="true">/</span>
       </span>
-      {over ? (
+      {over && !shown?.own ? (
         <button type="button" className="kd-crumb-back" onClick={() => onOver(null)}>
           {shown?.name}
         </button>

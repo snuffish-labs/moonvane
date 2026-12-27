@@ -53,6 +53,11 @@ without Claude's note, beside the reviewers.
 `F-Author-files` is its Files tab: the shell every review has, after D3 of the picks of #1730. It was taken from the build again on
 2026-12-27, with all four tabs.
 
+On 2026-12-28 these four were taken from the build again: your own pull request opens without a session, with *Start with
+Claude* in its head, after direction *C · You choose in the palette* that Snuffish picked from three for
+[#2138](https://github.com/snuffish-labs/moonvane/issues/2138). `F-Author-session` is the same page over its session once one
+started, and `F-Author-palette` the palette's keys on it.
+
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.

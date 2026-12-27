@@ -43,6 +43,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     records: [],
     inbox: { state: "signed-out" },
     openPull: vi.fn(),
+    startPull: vi.fn(),
     work: { state: "signed-out" },
     openItem: vi.fn(),
     startItem: vi.fn(),
@@ -638,6 +639,24 @@ describe("the palette", () => {
     ]);
     pulls[1]?.run();
     expect(openPull).toHaveBeenCalledWith("contoso/r-web-shop/1482");
+  });
+
+  it("opens a pull request on ↵, and starts Claude on one of yours on ⌘↵, as its foot says", () => {
+    const c = context({ inbox: synced([pull(1, "Mine", "yours"), pull(2, "Theirs", "waiting")]) });
+    const show = (query: string) => {
+      cleanup();
+      render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={c} onClose={vi.fn()} />);
+      fireEvent.change(find(), { target: { value: query } });
+    };
+    show("!1");
+    expect(document.querySelector(".kd-palette-foot")?.textContent).toMatch(/open.*start with Claude.*close/);
+    fireEvent.keyDown(find(), { key: "Enter", metaKey: true });
+    expect(c.startPull).toHaveBeenCalledExactlyOnceWith("contoso/r-web-shop/1");
+    expect(c.openPull).not.toHaveBeenCalled();
+    show("!2");
+    expect(screen.queryByText("start with Claude")).toBeNull();
+    fireEvent.keyDown(find(), { key: "Enter", metaKey: true });
+    expect(c.openPull).toHaveBeenCalledExactlyOnceWith("contoso/r-web-shop/2");
   });
 
   it("lists pull requests in the order to take them", () => {

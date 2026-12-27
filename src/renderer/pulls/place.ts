@@ -17,18 +17,15 @@ export type PullsAt = {
 };
 export const PULLS_START: PullsAt = { row: null, open: null, from: null };
 
-/**
- * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
- * (issue 586), when ↵ starts the review a teammate's pull request gets.
- */
-export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
+/** Whether your own pull request has comments to work through, as far as MoonVane has read. */
+export const hasToWorkThrough = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
 
 /** Whether its author has pushed since your review, so ↵ shows only that. */
 export const hasNews = (pull: InboxPull) => pull.group === "updated";
 
-/** How ↵ opens a pull request. */
+/** How ↵ opens a pull request: your own on its author's page, a teammate's in a review. */
 export const asEnter = (pull: InboxPull): OpenAt => ({
-  asReviewer: !opensAuthorView(pull),
+  asReviewer: pull.group !== "yours",
   thread: null,
   ...(hasNews(pull) && { part: "new" }),
 });

@@ -916,12 +916,42 @@ export const PULLS: FeatureGroup = {
           {
             says: "Esc closes it. Fix in a session has Claude do what the first one asks for.",
             does: [{ press: "Esc" }, { click: "Fix in a session" }],
-            shows: "Fix a reviewer's comment on my pull request",
+            shows: "Chat",
           },
           {
-            says: "Claude fixes it and commits. You push it yourself.",
-            does: [{ happens: "Claude fixes it" }],
+            says: "Claude fixes it and commits, as Chat at the top shows. You push it yourself.",
+            does: [{ happens: "Claude fixes it" }, { click: "Chat" }],
             shows: "It is committed, not pushed.",
+          },
+        ],
+      },
+    },
+    {
+      id: "start-on-your-own",
+      name: "Your own, with or without Claude",
+      does: "Your own pull request opens to read and starts nothing. One key opens it with Claude started on its branch.",
+      wayIn: "Start with Claude, on your own pull request, or its row in {window.palette}.",
+      keys: "↵ opens · ⌘↵ starts",
+      needs: DEVOPS,
+      shortcuts: ["Review: Start with Claude, on your own pull request without a session"],
+      place: "pulls",
+      demonstration: {
+        from: "comments on yours",
+        steps: [
+          {
+            says: "! looks only for pull requests. The foot says what the keys do.",
+            does: [{ press: "{window.palette}" }, { write: "!1507" }],
+            shows: "start with Claude",
+          },
+          {
+            says: "↵ opens yours to read. No session starts.",
+            does: [{ press: "↵" }],
+            shows: "Start with Claude",
+          },
+          {
+            says: "⌘↵ starts one on its branch, and the page stays. Chat is one press away.",
+            does: [{ press: "⌘↵" }],
+            shows: "Chat",
           },
         ],
       },
@@ -958,7 +988,7 @@ export const PULLS: FeatureGroup = {
           {
             says: "Fix in a session gives the log to the pull request's session. You push the fix yourself.",
             does: [{ click: "Fix in a session" }],
-            shows: "Fix the cause Claude found on this branch",
+            shows: "Chat",
           },
         ],
       },

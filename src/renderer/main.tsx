@@ -168,6 +168,7 @@ import {
   type Go,
   holds,
   isCover,
+  leftAt,
   overOf,
   type Route,
   reviewOf,
@@ -1742,6 +1743,13 @@ function zenOf(over: SessionAt["over"], review: ZenAt | null, pull: string | fal
   return { zen: review.where, zenCrumb: `Review · ${review.scope}` };
 }
 
+/** Your own pull request open to read in Pull requests, as the breadcrumb names it. */
+function ownPageCrumb({ view, pulls: { open } }: Route, inbox: Inbox): string | null {
+  if (view !== "pulls" || !open || inbox.state !== "synced") return null;
+  const pull = inbox.pulls.find((p) => keyOf(p) === open.key);
+  return pull ? `!${pull.id} ${pull.title}` : null;
+}
+
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
   sessions: readonly SessionSnapshot[],
@@ -1785,10 +1793,12 @@ async function openOwn(
   pull: InboxPull,
   show: (session: string) => void,
   notice: (text: string) => void,
+  none?: () => void,
 ): Promise<boolean> {
   try {
     const session = await ownSession(pull);
     if (session !== null) show(session);
+    else none?.();
     return session !== null;
   } catch (err) {
     notice(notStarted(pull, errorText(err)));
@@ -1819,31 +1829,58 @@ async function tellStep(
 }
 
 /** `starting`: the pull requests whose session wasn't told yet, by key; it is kept here since the list has gone by then. */
-function useStartStep(views: SessionViews, showChat: (session: string) => void, notice: (text: string) => void) {
+function useStartStep(
+  views: SessionViews,
+  showChat: (session: string) => void,
+  showNew: (session: string, pull: InboxPull) => void,
+  notice: (text: string) => void,
+) {
   const [starting, setStarting] = useState<readonly string[]>([]);
-  const startStep = (pull: InboxPull, step: OwnStep) => {
+  const during = (pull: InboxPull, work: Promise<void>) => {
     const key = keyOf(pull);
     setStarting((all) => [...all, key]);
-    void tellStep(pull, step, views, showChat, notice).finally(() =>
-      setStarting((all) => all.filter((k) => k !== key)),
-    );
+    void work.finally(() => setStarting((all) => all.filter((k) => k !== key)));
   };
-  return { starting, startStep };
+  return {
+    starting,
+    startStep: (pull: InboxPull, step: OwnStep) => during(pull, tellStep(pull, step, views, showChat, notice)),
+    startOwn: (pull: InboxPull) =>
+      during(
+        pull,
+        openOwn(
+          pull,
+          (id) => showNew(id, pull),
+          notice,
+          () => notice(`Settings › Accounts has Claude read no code in ${pull.repository}, so no session started.`),
+        ).then(() => undefined),
+      ),
+  };
 }
 
-/** What the author view of your own pull request does: a fix goes to its session, which `showChat` then shows. */
+/**
+ * What the author view of your own pull request does: a fix goes to its session, which `showChat` then shows. One that
+ * starts the session leaves you where you are, with the pull request over it (`showNew`).
+ */
 function yoursActions(
   views: SessionViews,
   sessions: readonly SessionSnapshot[],
   builds: Builds,
   showChat: (session: string) => void,
+  showNew: (session: string, pull: InboxPull, thread: number | null) => void,
   notice: (text: string) => void,
 ): YoursActions {
   const { seen, read, reply, fixState, push, bringIn, askReReview, suggest } = bridge().pulls;
-  const toSession = async (pull: InboxPull, what: string, message: () => string | Promise<string>) => {
+  const toSession = async (
+    pull: InboxPull,
+    what: string,
+    message: () => string | Promise<string>,
+    thread: number | null = null,
+  ) => {
+    const had = sessionWith(sessions, pull) !== undefined;
     const id = await ownSession(pull);
     if (id === null) throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}`);
-    showChat(id);
+    if (had) showChat(id);
+    else showNew(id, pull, thread);
     try {
       await views.sendWhenRunning(id, await message());
     } catch (err) {
@@ -1856,7 +1893,7 @@ function yoursActions(
     ...{ seen, read, reply, fixState, push, bringIn, askReReview, suggest },
     failedBuilds: waitingBuilds(builds),
     buildsTrouble: buildsTrouble(builds),
-    fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine)),
+    fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine), thread.id),
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
         const { fixParts } = await import("./devops/start/item-draft.js");
@@ -2549,11 +2586,16 @@ function App({ views }: { views: SessionViews }) {
       throw err;
     });
   };
-  const steps = useStartStep(views, showChat, setNotice);
-  const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, setNotice));
   /** Shows the session `id` of a pull request: a teammate's review (RS2), or your own at `at` (RS5). */
   const showPullIn = (id: string, pull: InboxPull, { part, ...own }: OpenAt) =>
     go({ view: "session", id, ...(pull.group === "yours" ? { over: "pull", own } : { land: part ? { part } : null }) });
+  /** A session that just started from your own pull request's page: the page stays, now over it. */
+  const showNew = (id: string, pull: InboxPull, thread: number | null = null) => {
+    change.pulls((was) => ({ ...was, open: null }));
+    showPullIn(id, pull, { asReviewer: false, thread });
+  };
+  const steps = useStartStep(views, showChat, showNew, setNotice);
+  const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, showNew, setNotice));
   /** The same, starting it if it has none; `before` runs right before it shows. */
   const showPullSession = (pull: InboxPull, at: OpenAt, before?: () => void) => {
     const show = (id: string) => {
@@ -2573,11 +2615,13 @@ function App({ views }: { views: SessionViews }) {
       }),
     failed: (pull, error) => setNotice(notStarted(pull, error)),
   });
-  /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
+  /** Opens a pull request in its session; your own without one opens to read, and starts none. Where Claude may not read its code, or that can't start, in Pull requests. */
   const openPull = (pull: InboxPull, at: OpenAt) => {
     const key = keyOf(pull);
     // A review that opens in Pull requests leads back to the list, and on over the link that led there.
     const from = behind.view === "pulls" ? behind.pulls.from : null;
+    if (pull.group === "yours" && !at.asReviewer && !sessionWith(sessions, pull))
+      return go({ view: "pulls", row: key, open: { key, ...at }, from });
     go({ view: "pulls", row: key, open: null, from });
     const openHere = () => change.pulls((was) => ({ ...was, open: { key, ...at } }));
     if (isKept(inbox)) {
@@ -2597,11 +2641,23 @@ function App({ views }: { views: SessionViews }) {
     // It opens there once a sync brings it.
     else go({ view: "pulls", row: key, open: { key, ...at } });
   };
+  /** Your own pull request by its key, opened with its session started. */
+  const startPullOf = (key: string) => {
+    const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
+    if (!pull) return;
+    const at = asEnter(pull);
+    openPull(pull, at);
+    if (sessionWith(sessions, pull)) return;
+    if (isKept(inbox)) whenSynced.wait(pull, at);
+    else steps.startOwn(pull);
+  };
   // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
   // was, with what you were typing; it lists the comment too.
   const pickRow = (id: string) => {
     const thread = commentedThread(sessions, id, comments);
-    if (thread === null) return go(rowAt(id));
+    // What waits on you is in the chat.
+    const waits = sessions.some((s) => s.info.id === id && waitsAloud(s));
+    if (thread === null) return go(waits ? rowAt(id) : leftAt(id));
     const reading = session === id && route.session.own?.asReviewer;
     go({ view: "session", id, over: "pull", ...(!reading && { own: { asReviewer: false, thread } }) });
     if (!reading) return;
@@ -2634,7 +2690,7 @@ function App({ views }: { views: SessionViews }) {
       homeStatus={homeDraft.status}
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
-      pullsCrumb={pullWords.crumb}
+      pullsCrumb={pullWords.crumb ?? ownPageCrumb(behind, inbox)}
       {...zenOf(over, reviewZen, pullWords.zen)}
       {...{ route, behind, go }}
       onPick={pickRow}
@@ -2984,6 +3040,7 @@ function App({ views }: { views: SessionViews }) {
           maximize,
           inbox,
           openPull: (key) => openPullOf(key, null),
+          startPull: startPullOf,
           work,
           openItem,
           startItem,

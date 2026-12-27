@@ -460,10 +460,11 @@ describe("the window", () => {
     });
     expect(screen.getByText("Reviewing !1507 · 2 comments drafted")).toBeTruthy();
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
-    expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry status/Pull request");
+    expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry statusChatPull requestReview");
+    expect(within(crumb).getByRole("button", { current: "page" }).textContent).toBe("Pull request");
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
     expect(go).not.toHaveBeenCalled();
-    fireEvent.click(within(crumb).getByRole("button", { name: "!1507 Retry status" }));
+    fireEvent.click(within(crumb).getByRole("button", { name: "Chat" }));
     expect(go).toHaveBeenCalledExactlyOnceWith({ view: "session", id: "a", over: null });
   });
 

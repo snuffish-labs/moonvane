@@ -7,6 +7,7 @@ import {
   behindOf,
   chatOf,
   holds,
+  leftAt,
   moved,
   overOf,
   type Route,
@@ -166,6 +167,18 @@ describe("going into a session", () => {
     // The last way counts, and each session has its own.
     expect(been(read, { ...pull, own: author }, b, pull).own).toBeNull();
     expect(been(read, { ...b, over: "pull" }).own).toBeNull();
+  });
+
+  it("goes back from a row to your own pull request while it is what you had open there", () => {
+    const pull = { ...a, over: "pull" } as const;
+    for (const away of [b, reviewOf("b", "turn"), { view: "needs-you" }] as const) {
+      expect(been(pull, away, leftAt("a")).over).toBe("pull");
+      expect(been({ ...pull, own: reading }, away, leftAt("a"))).toMatchObject({ over: "pull", own: reading });
+      expect(been(pull, chatOf("a"), away, leftAt("a")).over).not.toBe("pull");
+      expect(been(pull, away, a).over).not.toBe("pull");
+    }
+    // Its own row, while its chat shows, stays there.
+    expect(been(pull, chatOf("a"), leftAt("a")).over).toBeNull();
   });
 
   it("counts each time your own pull request is opened, so the author view starts over", () => {

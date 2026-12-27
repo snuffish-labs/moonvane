@@ -162,7 +162,19 @@ const cardKeys = (list: CardList | null, onButton: boolean, onBack: () => void):
 });
 const filesIn = ({ stats }: InboxPull) => ("files" in stats ? stats.files : null);
 
-function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode; onBack: () => void }) {
+/** Starting the pull request's session. `starting`: it is on its way, so a second press asks for nothing. */
+type Starts = { onStart: () => void; starting: boolean };
+
+/** ⌘↵, unless you write a reply, which it posts; answers whether the key was for this. */
+function startsOn(e: KeyboardEvent, starts: Starts | undefined): boolean {
+  if (!starts || typing(e.target) || e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return false;
+  e.preventDefault();
+  if (!starts.starting) starts.onStart();
+  return true;
+}
+
+function YourHead(props: { pull: InboxPull; layout: ReactNode; starts: Starts | undefined; onBack: () => void }) {
+  const { pull, layout, starts, onBack } = props;
   return (
     <header className="kd-review-bar kd-pull-head">
       <Button variant="quiet" kbd="Esc" onClick={onBack}>
@@ -175,15 +187,16 @@ function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode
         You · {pull.target} ← {pull.source}
       </span>
       {layout}
-      <a
-        className="kd-button kd-yours-devops"
-        data-variant="secondary"
-        href={pull.url}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Open in Azure DevOps ↗
-      </a>
+      <span className="kd-yours-end">
+        {starts && (
+          <Button variant="secondary" kbd={modKey(isMac(), "↵")} disabled={starts.starting} onClick={starts.onStart}>
+            {starts.starting ? "Starting…" : "Start with Claude"}
+          </Button>
+        )}
+        <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
+          Open in Azure DevOps ↗
+        </a>
+      </span>
     </header>
   );
 }
@@ -276,6 +289,8 @@ export function YourPull(props: {
   now: number;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
+  /** Absent where the page stands over its session. */
+  starts?: Starts;
 }) {
   const { pull, threads, actions, start, onBack, busy = false, now, wrap = false } = props;
   const [tab, setTab] = useState<YourTab | null>(null);
@@ -407,12 +422,15 @@ export function YourPull(props: {
     e.preventDefault();
     e.stopPropagation();
   };
+  /** The keys that act from anywhere in the view; answers whether `e` was one. */
+  const headKey = (e: KeyboardEvent): boolean => {
+    if (!isKey(e.nativeEvent, "ownPull.askAgain")) return !asking && startsOn(e, props.starts);
+    e.preventDefault();
+    if (loaded.state === "ready") setAsking(true);
+    return true;
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isKey(e.nativeEvent, "ownPull.askAgain")) {
-      e.preventDefault();
-      if (loaded.state === "ready") setAsking(true);
-      return;
-    }
+    if (headKey(e)) return;
     if (e.key === "Escape" && letGo(e)) return;
     // As in a review: from a text box or the code ⇥ goes to the next control, and the view takes the focus, so ↵ acts on
     // the picked card and not on the tab.
@@ -446,6 +464,7 @@ export function YourPull(props: {
       <YourHead
         pull={pull}
         onBack={onBack}
+        starts={props.starts}
         layout={shown === "files" && <LayoutPick split={split} onSplit={setSplit} />}
       />
       <YourTabBar

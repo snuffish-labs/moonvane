@@ -40,7 +40,7 @@ import { type OwnStep, STEPS, stepOf } from "./own-step.js";
 import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
-import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
+import { asEnter, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
@@ -77,6 +77,12 @@ const FIND_FOOT: readonly KeyHint[] = [
   [["↵"], "go to it"],
 ];
 
+/** What ↵ on a row does, in its menu's words. */
+function rowOpens(pull: InboxPull): string {
+  if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
+  return hasNews(pull) ? "Review what's new" : "Start review";
+}
+
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
   pull: InboxPull,
@@ -86,7 +92,7 @@ function rowMenu(
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
-    label: opensAuthorView(pull) ? "Work through comments" : hasNews(pull) ? "Review what's new" : "Start review",
+    label: rowOpens(pull),
     ...(picked ? { keys: "↵" } : {}),
     onSelect: act.onReview,
   };
@@ -101,7 +107,7 @@ function rowMenu(
     onSelect: act.onWhole,
   };
   if (hasNews(pull)) return [[...next, first, whole]];
-  return [[...next, first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
+  return [[...next, first, ...(pull.group === "yours" ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
 
 /** What asks for Claude's first read of the review's pull request: a sync reads a teammate's, the review your own. */
@@ -544,6 +550,7 @@ export function PullsView({
   merge,
   onMergeFailed,
   startStep,
+  startOwn,
   starting,
   yours,
   at,
@@ -595,6 +602,8 @@ export function PullsView({
   onMergeFailed: (why: string) => void;
   /** Has Claude start on what is in the way of your own pull request, in its session. */
   startStep: (pull: InboxPull, step: OwnStep) => void;
+  /** Starts the session of your own pull request, and shows the page over it. */
+  startOwn: (pull: InboxPull) => void;
   /** Those whose session wasn't told yet, by key: until then a second press would ask twice. */
   starting: readonly string[];
   /** Settings › Vim's Wrap at the ends, for the review's motions. */
@@ -622,6 +631,7 @@ export function PullsView({
           iterations={iterations}
           lines={lines}
           start={open.thread}
+          starts={{ onStart: () => startOwn(reviewed), starting: starting.includes(keyOf(reviewed)) }}
           now={now}
           onBack={onBack}
           wrap={wrap}

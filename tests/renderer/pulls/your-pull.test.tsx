@@ -20,6 +20,7 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import { votesLine } from "../../../src/renderer/pulls/checks.js";
 import { buildFixWords, fixMessage } from "../../../src/renderer/pulls/fix-message.js";
+import { PULLS_START } from "../../../src/renderer/pulls/place.js";
 import { reReviewDraft } from "../../../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
@@ -155,6 +156,7 @@ const view = (
       merge={() => Promise.reject(new Error("nothing merges here"))}
       onMergeFailed={() => undefined}
       startStep={() => undefined}
+      startOwn={() => undefined}
       starting={[]}
       yours={{
         fix: nope,
@@ -386,17 +388,45 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
-  it("offers only Start review ↵ when nothing is left to work through, and ↵ on the row opens the review (#586)", async () => {
-    open(synced([pull({ toWorkThrough: 0 })]));
-    const review = await screen.findByRole("region", { name: "Review !1507" });
-    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
-    fireEvent.keyDown(review, { key: "Escape" });
+  it("opens on your own page, on Files, when nothing is left to work through, and offers its review beside it", async () => {
+    const none = () => Promise.resolve([]);
+    render(view(synced([pull({ toWorkThrough: 0 })]), none, {}, () => Promise.resolve([CHANGED])));
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+    const page = await screen.findByRole("region", { name: "Your PR !1507" });
+    await screen.findByRole("tab", { name: "Files · 6", selected: true });
+    fireEvent.keyDown(page, { key: "Escape" });
     expect(screen.queryByRole("button", { name: /^Work through comments/ })).toBeNull();
-    expect(screen.getAllByRole("button", { name: /^Start review/ })).toHaveLength(1);
-    const row = screen.getByRole("button", { name: /Show retry status/ });
-    fireEvent.click(row);
-    fireEvent.keyDown(row, { key: "Enter" });
+    expect(screen.getByRole("button", { name: /^Open/ }).textContent).toBe("Open↵");
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(await screen.findByRole("region", { name: "Review !1507" })).toBeTruthy();
+  });
+
+  it("starts with Claude on its button and ⌘↵, once, and not from a reply you write", async () => {
+    const startOwn = vi.fn();
+    const list = synced([pull()]);
+    const page = (starting: string[]) =>
+      view(
+        list,
+        () => Promise.resolve(THREADS),
+        {},
+        () => Promise.resolve([]),
+        {
+          ...{ startOwn, starting },
+          at: { ...PULLS_START, open: { key: "contoso/r-web-shop/1507", asReviewer: false, thread: null } },
+        },
+      );
+    const shown = render(page([]));
+    const region = await screen.findByRole("region", { name: "Your PR !1507" });
+    await screen.findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.click(screen.getByRole("button", { name: /^Start with Claude/ }));
+    fireEvent.keyDown(region, { key: "Enter", metaKey: true });
+    expect(startOwn).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(region, { key: "r" });
+    fireEvent.keyDown(await screen.findByRole("textbox"), { key: "Enter", metaKey: true });
+    shown.rerender(page(["contoso/r-web-shop/1507"]));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Starting/ }).disabled).toBe(true);
+    fireEvent.keyDown(region, { key: "Enter", metaKey: true });
+    expect(startOwn).toHaveBeenCalledTimes(2);
   });
 
   it("asks for Claude's first read when its review opens, and says why when that fails (issue 584)", async () => {
@@ -939,6 +969,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         merge={() => Promise.reject(new Error("nothing merges here"))}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         at={{ open: { key: "contoso/r-web-shop/2102", asReviewer: false, thread: 2 } }}
         yours={{
@@ -1259,7 +1290,8 @@ describe("Iterations of your own pull request (#2077)", () => {
     expect(pushes.getByRole("button", { name: /Iteration 2/ }).textContent).toContain("Sam K pushed 1 commit");
     expect(pushes.getByRole("button", { name: /Iteration 1/ }).textContent).toContain("You opened the PR");
     // Claude reads a teammate's pushes, not yours.
-    expect(screen.queryByText(/Claude/)).toBeNull();
+    const tabpanel = screen.getByRole("tabpanel", { name: "Iterations" });
+    expect(within(tabpanel).queryByText(/Claude/)).toBeNull();
   });
 
   it("compares the only push with the target branch", async () => {
