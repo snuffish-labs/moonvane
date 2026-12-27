@@ -482,19 +482,30 @@ function mainLine(cwd: string): Promise<string | undefined> {
 export async function conflictsSince(folder: Folder, commit: string, path: string): Promise<string | null> {
   const log = ["log", "--no-show-signature", "--first-parent", "--format=%H %s", `HEAD..${commit}`];
   const out = await git(folder.cwd, [...log, "--", `:(top,literal)${path}`]);
-  const commits = out.split("\n").filter(Boolean);
-  if (commits.length < 2) return commits[0]?.replace(/^\S+ /, "") || null;
+  const lines = out.split("\n").filter(Boolean);
+  const commits = lines.map((l) => ({ sha: l.slice(0, l.indexOf(" ")), subject: l.slice(l.indexOf(" ") + 1) }));
+  if (commits.length < 2) return commits[0]?.subject || null;
   const parted = (await git(folder.cwd, ["merge-base", "HEAD", commit])).trim();
   const ours = await onBase(folder.cwd, folder.tree, parted);
+  const conflictsAt = async (sha: string) => (await mergeTree(folder.cwd, ours, sha)).conflicts.includes(path);
   // Newest first: the one at `since` conflicts, and the one at `before`, or where the two parted, doesn't.
   let [since, before] = [0, commits.length];
+  // Where the line merged this branch before, its older commits lack that work and can conflict over what the merge
+  // settled: they count only if the work conflicts with that merge too.
+  const after = new Set((await git(folder.cwd, ["rev-list", "--ancestry-path", `${parted}..${commit}`])).split("\n"));
+  const newer = commits.filter(({ sha }) => after.has(sha)).length;
+  if (newer > 0 && newer < commits.length) {
+    const line = (await git(folder.cwd, ["rev-list", "--first-parent", `HEAD..${commit}`])).split("\n");
+    const merge = line.findLast((sha) => after.has(sha)) ?? commit;
+    if (await conflictsAt(merge)) since = newer - 1;
+    else before = newer;
+  }
   while (before - since > 1) {
     const middle = Math.floor((since + before) / 2);
-    const [sha = ""] = commits[middle]?.split(" ") ?? [];
-    if ((await mergeTree(folder.cwd, ours, sha)).conflicts.includes(path)) since = middle;
+    if (await conflictsAt(commits[middle]?.sha ?? commit)) since = middle;
     else before = middle;
   }
-  return commits[since]?.replace(/^\S+ /, "") || null;
+  return commits[since]?.subject || null;
 }
 
 /** The top of `cwd`'s repository, where a diff's paths start. */

@@ -319,6 +319,35 @@ describe("which sessions' work would conflict", () => {
     },
   );
 
+  it("names no pull request whose conflict was settled when main took the branch in", async () => {
+    const [main, a] = repo("a") as [string, string];
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i}`);
+    const write = (cwd: string, line: number, text: string, from = lines) =>
+      writeFileSync(join(cwd, "needs-you.ts"), `${from.map((l, i) => (i === line ? text : l)).join("\n")}\n`);
+    const land = (line: number, message: string) => {
+      lines[line] = `main ${line}`;
+      write(main, -1, "");
+      git(main, "commit", "-q", "-am", message);
+    };
+    write(main, -1, "");
+    git(main, "commit", "-q", "-am", "Fill the file");
+    git(a, "merge", "-q", "--ff-only", "main");
+    const own = lines.map((l, i) => (i === 20 ? "mine" : l));
+    write(a, -1, "", own);
+    git(a, "commit", "-q", "-am", "Change line 20");
+    land(20, "Change it too (#201)");
+    land(5, "Another line (#202)");
+    land(35, "And another (#203)");
+    // Main's side of line 20 stays, and the session goes on with its branch as it was.
+    git(main, "merge", "-q", "--no-ff", "-s", "ours", "a", "-m", "Merge pull request #204 from me/a");
+    land(50, "Change line 50 (#205)");
+    land(10, "One more line (#206)");
+    write(a, 50, "mine too", own);
+    const { said, failed } = setup({ "1": a });
+    await said({ "1": [{ branch: "main", pull: 205, files: ["needs-you.ts"] }] });
+    expect(failed).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["the branch origin's HEAD names", false],
     ["origin's main where nothing says which branch is origin's", true],
