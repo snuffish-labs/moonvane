@@ -1,5 +1,5 @@
 // The changes to work items you approved while offline (plan DO14), kept in devops-outbox.json in the profile until they
-// go out. No Electron import, so tests use real files.
+// go out. Those to issues on GitHub wait in one of their own (plan GH11). No Electron import, so tests use real files.
 
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
@@ -214,7 +214,16 @@ function after(one: Unsent, before: Approved, rev: number): Unsent {
 }
 
 type Read = (key: WorkItemKey) => Promise<WorkItemDetails>;
-type Send = (one: Unsent) => Promise<Sent | Moved>;
+/** `rev`: the item's revision with what was sent, where the place says it. */
+type Send = (one: Unsent) => Promise<(Sent | Moved) & { rev?: number }>;
+/** What an error means for what waits: its place refused that one, may take it later, or can't be sent anything now. */
+type Meaning = (err: unknown) => "refused" | "later" | "stop";
+
+/** What an error of Azure DevOps means. */
+export const meaningOf: Meaning = (err) => {
+  if (!(err instanceof DevOpsRefused) || err.status === 401) return "stop";
+  return (err.status >= 500 && !isMissingItem(err)) || err.status === 429 ? "later" : "refused";
+};
 
 /** The first that nothing before it to the same item holds, of an item that isn't among `failed`. */
 const nextOf = (waiting: readonly Unsent[], failed: readonly Unsent[]) =>
@@ -223,6 +232,7 @@ const nextOf = (waiting: readonly Unsent[], failed: readonly Unsent[]) =>
 export class Outbox {
   readonly #file: string;
   readonly #changed: () => void;
+  readonly #means: Meaning;
   #kept: Kept | null = null;
   #online = new Map<string, WorkItemKey>();
   #last: Promise<void> = Promise.resolve();
@@ -230,9 +240,10 @@ export class Outbox {
   #lost: Error | null = null;
 
   /** `changed` is called each time what waits has. */
-  constructor(file: string, changed: () => void) {
+  constructor(file: string, changed: () => void, means: Meaning) {
     this.#file = file;
     this.#changed = changed;
+    this.#means = means;
   }
 
   /** Reads what waits. A broken file is set aside: rejects with why and where it went. */
@@ -372,7 +383,7 @@ export class Outbox {
 
   /**
    * Sends what `account` has waiting, in order, each only when its item is as you saw it. One that is held holds those
-   * after it to the same item, and so does one that Azure DevOps failed on, until the next time. Stops, and keeps the
+   * after it to the same item, and so does one that its place failed on, until the next time. Stops, and keeps the
    * rest, when there is no answer or no sign-in.
    */
   async goOut(account: string, read: Read, send: Send): Promise<void> {
@@ -397,11 +408,12 @@ export class Outbox {
     }
   }
 
-  /** Holds one that Azure DevOps refused; gives the error when it may take it later, and throws one that stops them all. */
-  async #stoppedBy(one: Unsent, err: unknown): Promise<DevOpsRefused | null> {
-    if (!(err instanceof DevOpsRefused) || err.status === 401) throw err;
-    if ((err.status >= 500 && !isMissingItem(err)) || err.status === 429) return err;
-    await this.#update({ ...one, held: { why: "refused", error: err.message } });
+  /** Holds one that was refused; gives the error when it may be taken later, and throws one that stops them all. */
+  async #stoppedBy(one: Unsent, err: unknown): Promise<unknown> {
+    const means = this.#means(err);
+    if (means === "stop") throw err;
+    if (means === "later") return err;
+    await this.#update({ ...one, held: { why: "refused", error: err instanceof Error ? err.message : String(err) } });
     return null;
   }
 
@@ -422,17 +434,21 @@ export class Outbox {
     if (sent.state === "arrived") return this.#update({ ...one, held: { why: "arrived" } });
     // Changed since it was read here, so it is read again.
     if (sent.state === "changed") return this.#update(one);
-    // Your own change is one revision. When there are more, someone else's are among them, and the next one asks.
+    const rev = sent.rev ?? (await this.#next(one, read));
+    await this.#each((w) => {
+      if (w.key === one.key) return [];
+      return [isSameItem(w, one) && w.rev === one.rev ? after(w, one.approved, rev) : w];
+    });
+  }
+
+  /** The item's revision after `one`, where a change is one revision. When there are more, the next one asks. */
+  async #next(one: Unsent, read: Read): Promise<number> {
     const mine = one.rev + 1;
     const now = await read(one).then(
       (item) => item.rev,
       () => mine,
     );
-    const rev = Math.min(now, mine);
-    await this.#each((w) => {
-      if (w.key === one.key) return [];
-      return [isSameItem(w, one) && w.rev === one.rev ? after(w, one.approved, rev) : w];
-    });
+    return Math.min(now, mine);
   }
 
   /** Changes one that still waits. */

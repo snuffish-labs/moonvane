@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { DevOpsRefused, Unreachable } from "../src/get.js";
 import type { WorkItemDetails, WorkItemKey } from "../src/item.js";
-import { type Approved, Outbox, type Unsent } from "../src/outbox.js";
+import { type Approved, meaningOf, Outbox, type Unsent } from "../src/outbox.js";
 import type { Move, Moved, Sent } from "../src/write.js";
 
 const newFile = () => join(mkdtempSync(join(tmpdir(), "kd-outbox-")), "devops-outbox.json");
@@ -20,7 +20,7 @@ const waits = (key: string, approved: Approved, id = 9012, rev = 5): Omit<Unsent
 });
 
 async function opened(file: string) {
-  const outbox = new Outbox(file, () => undefined);
+  const outbox = new Outbox(file, () => undefined, meaningOf);
   await outbox.load();
   return outbox;
 }
@@ -75,6 +75,20 @@ it("sends two changes to one item in order, the second from what the first made 
   ]);
   expect(send.mock.calls[1]?.[0].approved).toEqual(move("Active", "Resolved", 6));
   expect(items[9012]).toEqual({ rev: 8, state: "Resolved" });
+});
+
+it("goes by the revision that was sent, where a change isn't one revision", async () => {
+  const outbox = await opened(newFile());
+  await outbox.add("me", waits("a", move("New", "Active")));
+  await outbox.add("me", waits("b", reply("On it")));
+  let rev = 5;
+  const send = vi.fn(async () => {
+    rev += 1000;
+    return { state: "sent" as const, rev };
+  });
+  await outbox.goOut("me", async () => ({ rev }) as WorkItemDetails, send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(outbox.waiting()).toEqual([]);
 });
 
 it("holds a change whose item someone changed, with those after it, and sends both once you say so", async () => {
@@ -212,7 +226,7 @@ it("won't send again what may have arrived: without an answer, or when MoonVane 
 it("records an online send on disk as going without showing it as waiting, cleans up or keeps it waiting, and reloads it as unsure", async () => {
   const file = newFile();
   const changed = vi.fn();
-  const outbox = new Outbox(file, changed);
+  const outbox = new Outbox(file, changed, meaningOf);
   await outbox.load();
   changed.mockClear();
 
@@ -351,7 +365,7 @@ it.each([
 ])("sets a broken file aside, with %s", async (_, text) => {
   const file = newFile();
   writeFileSync(file, text);
-  const outbox = new Outbox(file, () => undefined);
+  const outbox = new Outbox(file, () => undefined, meaningOf);
   await expect(outbox.load()).rejects.toThrow(`set aside as ${file}.corrupt`);
   expect(outbox.lost?.message).toContain("set aside");
   expect(existsSync(file)).toBe(false);

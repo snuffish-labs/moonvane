@@ -5,12 +5,49 @@ import type { AzureDevOps } from "@moonvane/azure-devops";
 import { isObject } from "@moonvane/core/json-file";
 import type { GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
+import type { IssueWrites } from "./issue-writes.js";
 
-type DevOps = Pick<AzureDevOps, "knownItem" | "item" | "itemPicture">;
+type DevOps = Pick<
+  AzureDevOps,
+  | "change"
+  | "comment"
+  | "dropWaiting"
+  | "item"
+  | "itemPicture"
+  | "itemSprints"
+  | "itemStates"
+  | "knownItem"
+  | "linkables"
+  | "people"
+  | "sendHeld"
+  | "waiting"
+>;
 type Key = Parameters<DevOps["item"]>[0];
+type Comment = Parameters<DevOps["comment"]>[1];
+type Change = Parameters<DevOps["change"]>[1];
+type LinkAsk = Parameters<DevOps["linkables"]>[1];
 
-export function bothItems(devOps: DevOps, gitHub: Pick<GitHub, "knownIssue" | "issue">) {
+export function bothItems(
+  devOps: DevOps,
+  gitHub: Pick<GitHub, "knownIssue" | "issue" | "people" | "linkables">,
+  writes: Pick<IssueWrites, "change" | "comment" | "drop" | "has" | "sendHeld" | "states" | "waiting">,
+) {
   return {
+    comment: (key: Key, comment: Comment) =>
+      isIssue(key) ? writes.comment(key, comment) : devOps.comment(key, comment),
+    change: (key: Key, change: Change) => (isIssue(key) ? writes.change(key, change) : devOps.change(key, change)),
+    states: (key: Key) => (isIssue(key) ? writes.states(key) : devOps.itemStates(key)),
+    // An issue is in no sprint, and its milestone stays as it is.
+    sprints: (key: Key) => (isIssue(key) ? [] : devOps.itemSprints(key)),
+    people: (key: Key) => (isIssue(key) ? gitHub.people(key) : devOps.people(key)),
+    // On GitHub a pull request has a number among the issues', and `!` means nothing.
+    linkables: (key: Key, ask: LinkAsk) => {
+      if (!isIssue(key)) return devOps.linkables(key, ask);
+      return ask.sign === "#" ? gitHub.linkables(key, ask.query) : [];
+    },
+    waiting: () => [...devOps.waiting(), ...writes.waiting()],
+    drop: (waits: string) => (writes.has(waits) ? writes.drop(waits) : devOps.dropWaiting(waits)),
+    sendHeld: (waits: string) => (writes.has(waits) ? writes.sendHeld(waits) : devOps.sendHeld(waits)),
     known: (key: Key) => (isIssue(key) ? gitHub.knownIssue(key) : devOps.knownItem(key)),
     read: (key: Key) => (isIssue(key) ? gitHub.issue(key) : devOps.item(key)),
     picture: (organization: string, src: string) => {

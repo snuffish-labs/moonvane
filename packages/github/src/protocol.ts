@@ -53,6 +53,13 @@ export type NearIssue = IssueKey & {
   assigned: IssuePerson | null;
 };
 
+/** A status an issue can go to, or has now. `asks`: what GitHub wants to know with it, as a rule of a team's process does. */
+export type IssueStatus = {
+  name: string;
+  category: NearIssue["category"];
+  asks?: { field: string; name: string; values: string[] }[];
+};
+
 /** An issue with all its page shows, in the parts of a work item's. What GitHub's issues don't have is null. */
 export type IssueDetails = NearIssue & {
   project: string;
@@ -86,6 +93,10 @@ export type IssueDetails = NearIssue & {
   morePulls: number;
   attachments: [];
   failed: null;
+  /** The status it has and those you can give it, in the repository's order (plan GH11). */
+  goes: IssueStatus[];
+  /** You may comment on it, and not change it. */
+  readOnly?: "changes";
   url: string;
 };
 
@@ -164,3 +175,27 @@ export type GitHubState =
       /** Why the read after that failed, or null. */
       error: string | null;
     };
+
+/** A change to an issue (plan GH11), in the parts of a work item's. A text is Markdown. */
+export type IssueChange = {
+  what: string;
+  from: string;
+  to: string;
+  comment: { text: string } | null;
+  filled: { field: string; value: string }[];
+};
+
+/** Tries of a comment that got no answer: each text of it that was sent, and as whom, and the newest comment before. */
+export type CommentTries = { tries: { html: string; you: string }[]; after: number };
+
+/** A try of a change that may have arrived, with or without its comment. `after`: the newest comment before it. */
+export type ChangeTry = { change: IssueChange; after: number };
+
+/** What came of something sent to GitHub. `rev`: the issue's revision with it, when GitHub said. */
+export type IssueSent =
+  | { state: "sent"; rev?: number }
+  /** `mayNot`: you may not do that to this issue. */
+  | { state: "refused"; error: string; mayNot: "item" | null };
+
+/** What a comment links by `#` and a number, in the parts of a work item it can link. */
+export type LinkableOnGitHub = { sign: "#"; id: number; title: string; type: string; project: string };

@@ -9,7 +9,13 @@ import { CATEGORIES } from "./work.js";
 const API = "api-version=7.1";
 
 /** A state the item can be in next, or is in now, and what it means. `removes`: its work is dropped there, not done. */
-export type StateChoice = { name: string; category: NearItem["category"]; removes?: true };
+export type StateChoice = {
+  name: string;
+  category: NearItem["category"];
+  removes?: true;
+  /** What a move there needs, known before it is sent, as on GitHub. */
+  asks?: AskedField[];
+};
 
 /** A field Azure DevOps wants filled in: what the team calls it, and what it can be; none listed means any text. */
 export type AskedField = { field: string; name: string; values: string[] };

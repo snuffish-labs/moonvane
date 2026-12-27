@@ -44,7 +44,7 @@ import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { WrittenOn } from "../../written.js";
 import { keyOf, sessionFor, sessionsOf } from "../groups.js";
-import { hostOf, onGitHub } from "../host.js";
+import { childrenOf, hostOf, isClosedToYou, isFixedForYou, onGitHub, there } from "../host.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
@@ -239,9 +239,6 @@ function metOf({ criteria, old }: NonNullable<Checked["found"]>): string {
   const [one, more] = old ? ["was", "were"] : ["is", "are"];
   return `${met} of ${criteria.length} criteria ${met === 1 ? one : more} met.`;
 }
-
-/** What the items under it are called where it lives. */
-export const childrenOf = (item: WorkItemKey) => (onGitHub(item) ? "sub-issues" : "tasks");
 
 /** Where the item stands, as far as its own fields say; null when they say nothing the page doesn't. */
 function standingOf(item: WorkItemDetails): { title: string; note?: string } | null {
@@ -834,8 +831,6 @@ function ItemBody(
   );
 }
 
-const there = (item: WorkItemKey) => (onGitHub(item) ? "on GitHub" : "in Azure DevOps");
-
 const InDevOps = ({ item }: { item: WorkItemDetails }) => (
   <a className="kd-button" data-variant="secondary" href={item.url} target="_blank" rel="noreferrer noopener">
     Open {there(item)} ↗
@@ -852,16 +847,20 @@ function Numbered({ item, open }: { item: WorkItemDetails | null; open: OpenItem
   );
 }
 
+const OFF: Record<NonNullable<WorkItemDetails["readOnly"]>, string> = {
+  any: "Your sign-in lacks Work Items (Read & write), so replies, moves and edits are off.",
+  item: "Your permissions in its project don't let you comment on this item, so replies are off.",
+  changes: "Your access to its repository doesn't let you change this issue, so moves and edits are off.",
+};
+
 /** Why you can't write to an item, and what to do about it when something can be (board read-only). */
-export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSettings: () => void }) {
+export function ReadOnly(props: { what: NonNullable<WorkItemDetails["readOnly"]>; onSettings: () => void }) {
+  const { what, onSettings } = props;
   return (
     <div className="kd-item-read-only" role="status">
       <StatusRing state="idle" size={14} />
       <p>
-        <b>You can read, not change.</b>{" "}
-        {what === "any"
-          ? "Your sign-in lacks Work Items (Read & write), so replies, moves and edits are off."
-          : "Your permissions in its project don't let you comment on this item, so replies are off."}
+        <b>You can {what === "changes" ? "comment" : "read"}, not change.</b> {OFF[what]}
       </p>
       {what === "any" && (
         <Button variant="secondary" onClick={onSettings}>
@@ -887,8 +886,8 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
           [["⇧→"], "unfold all"],
         ] as KeyHint[])
       : []),
-    ...(!hub && !item?.readOnly ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
-    ...(!hub && item?.readOnly !== "any" ? [[[chips("devops.move")], "move"] as KeyHint] : []),
+    ...(!(item && isClosedToYou(item)) ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
+    ...(!(item && isFixedForYou(item)) ? [[[chips("devops.move")], "move"] as KeyHint] : []),
     ...(edits ? [[[chips("devops.edit")], "edit the text"] as KeyHint] : []),
     ...(!hub ? [[[chips("devops.history")], "history"] as KeyHint] : []),
     [["Esc"], "back"],
@@ -980,7 +979,7 @@ export function WorkItemPage(
   const [details, setDetails] = useState(typeof props.linked === "number");
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
-  // What is sent to GitHub, and what changed there, isn't here yet.
+  // What changed in an issue on GitHub isn't here yet.
   const hub = onGitHub(props.item);
   const start = useStart();
   const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
@@ -1002,7 +1001,7 @@ export function WorkItemPage(
   const { editing, onEditing } = props;
   const editable = useEdits({ editing, onEditing, item, items, onChanged: again, onLate });
   // One you began stays when it turns out that you may only read.
-  const edits = !hub && (item?.readOnly !== "any" || editing) ? editable : undefined;
+  const edits = !(item && isFixedForYou(item)) || editing ? editable : undefined;
   const writing = (edits ? edits.editing : editing) !== undefined;
   // The field you wrote in goes with the edit, and takes the focus with it.
   useEffect(() => {
@@ -1048,7 +1047,7 @@ export function WorkItemPage(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const reply = item && !hub && (
+  const reply = item && (
     <Reply
       {...props.drafting}
       {...{ item, root, items }}
@@ -1067,11 +1066,11 @@ export function WorkItemPage(
           {props.from}
         </Button>
         <Numbered item={item} open={props.item} />
-        {item && !hub && (
+        {item && (
           <MoveMenu
             items={items}
             button={move}
-            disabled={item.readOnly === "any"}
+            disabled={isFixedForYou(item)}
             load={async () => item}
             onPick={moving.ask}
             onClosed={toMove}

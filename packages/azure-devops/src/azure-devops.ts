@@ -111,7 +111,7 @@ import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import type { NamedRepo } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
-import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
+import { type Approved, meaningOf, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
   type PostComment,
   PostError,
@@ -363,9 +363,13 @@ export class AzureDevOps {
     this.keptInbox = new KeptInbox(join(deps.profile, "pull-list.json"));
     this.workCopy = workCopyFile(join(deps.profile, "devops-work.json"));
     this.mentions = new MentionNotes(join(deps.profile, "devops-mentions.json"));
-    this.outbox = new Outbox(join(deps.profile, "devops-outbox.json"), () => {
-      for (const fn of this.outboxListeners) fn(this.outbox.waiting());
-    });
+    this.outbox = new Outbox(
+      join(deps.profile, "devops-outbox.json"),
+      () => {
+        for (const fn of this.outboxListeners) fn(this.outbox.waiting());
+      },
+      meaningOf,
+    );
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.posting = new PostingReviews(join(deps.profile, "pull-posting.json"), (what, err) =>
       deps.log.error(what, err),

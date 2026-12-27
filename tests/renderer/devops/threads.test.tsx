@@ -211,7 +211,7 @@ it("shows the row you move to beside the list, with the comment that waits for y
   );
 });
 
-it("shows an issue's discussion with Not now, and nothing that would be sent to GitHub", () => {
+it("shows an issue's discussion with Not now and a reply, and has Claude sum none up", () => {
   const long = Array.from({ length: 14 }, (_, i) => comment(i + 1, anna, i === 13 ? "@sam-l?" : `Part ${i}`, 20 - i));
   const issue = { ...discussion(187, "you", long), organization: "example-labs/atlas", project: "atlas", type: "Bug" };
   const onSetAside = vi.fn();
@@ -221,7 +221,8 @@ it("shows an issue's discussion with Not now, and nothing that would be sent to 
   );
   fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
   expect(screen.getByText("#187 · Bug")).toBeTruthy();
-  expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Write to the team on #187" })).toBeTruthy();
+  expect(sumUp).not.toHaveBeenCalled();
   pressKey("X");
   expect(onSetAside).toHaveBeenCalledExactlyOnceWith(issue, true);
 });
