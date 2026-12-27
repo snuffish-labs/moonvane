@@ -7,6 +7,7 @@ import { errorText } from "../error-text.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
+import { KeepsReview } from "./left.js";
 import { PullReview } from "./PullReview.js";
 import { Missing, NotRunning, Unsent, unread, usePull } from "./ReviewSession.js";
 import { Banner } from "./SyncState.js";
@@ -125,29 +126,32 @@ export function OwnPull({
       {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
       {asReviewer && <AheadOfFiles pull={read.pull} claude={claude} fixState={yours.fixState} />}
       {asReviewer ? (
-        <PullReview
-          {...calls}
-          pull={read.pull}
-          syncedAt={read.at}
-          claude={claude}
-          stopped={stopped !== null}
-          active={shown}
-          onReviewing={reviewing}
-          readYours={yours.read}
-          onBack={back}
-        />
+        <KeepsReview key="review" pull={read.pull}>
+          <PullReview
+            {...calls}
+            pull={read.pull}
+            syncedAt={read.at}
+            claude={claude}
+            stopped={stopped !== null}
+            active={shown}
+            onReviewing={reviewing}
+            readYours={yours.read}
+            onBack={back}
+          />
+        </KeepsReview>
       ) : (
-        <YourPull
-          key={times}
-          pull={read.pull}
-          threads={calls.threads}
-          actions={yours}
-          diff={calls.diff}
-          lines={calls.lines}
-          start={thread}
-          busy={busy}
-          onBack={back}
-        />
+        <KeepsReview key={times} pull={read.pull}>
+          <YourPull
+            pull={read.pull}
+            threads={calls.threads}
+            actions={yours}
+            diff={calls.diff}
+            lines={calls.lines}
+            start={thread}
+            busy={busy}
+            onBack={back}
+          />
+        </KeepsReview>
       )}
     </div>
   );

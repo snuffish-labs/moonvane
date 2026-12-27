@@ -8,12 +8,14 @@ import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
+import { Linked } from "../../../src/renderer/linked.js";
 import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../../../src/renderer/pulls/drafts.js";
 import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
+import { SignedIn } from "../../../src/renderer/written.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
@@ -1313,4 +1315,20 @@ describe("Ask Claude in a review session", () => {
     fireEvent.click(archive);
     expect(onArchive).toHaveBeenCalledWith("1");
   });
+});
+
+it("opens a work item its description links to in the window, not in the browser", async () => {
+  const description = "Does [the item](https://dev.azure.com/contoso/Shop/_workitems/edit/9012)";
+  const linking = { ...pull(1), about: { description, workItems: [], titlesError: null } };
+  const onItem = vi.fn();
+  render(
+    <SignedIn value={["contoso"]}>
+      <Linked value={{ onItem, toPull: () => null, onBack: vi.fn() }}>
+        <ReviewSession {...base(1)} inbox={synced([linking])} />
+      </Linked>
+    </SignedIn>,
+  );
+  const url = "https://dev.azure.com/contoso/Shop/_workitems/edit/9012";
+  fireEvent.click(await screen.findByRole("link", { name: "the item" }));
+  expect(onItem).toHaveBeenCalledExactlyOnceWith({ organization: "contoso", id: 9012, title: "" }, linking, url);
 });

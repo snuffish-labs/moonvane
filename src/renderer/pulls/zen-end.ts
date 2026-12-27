@@ -2,7 +2,7 @@
 
 import type { FileDiff, Hunk } from "@moonvane/core";
 import { linesOf } from "../review/comments.js";
-import { hunkAt, type Stop } from "./zen-stops.js";
+import { hunkAt, type Stop } from "../review/zen-stops.js";
 
 /** Where a draft or a suggestion is. */
 type On = { path: string; line: number; removed: boolean };

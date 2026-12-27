@@ -1,7 +1,7 @@
 // What to do with each open pull request, in which order, and why (plan PL1). Fixed rules on what Azure DevOps says:
 // Claude's reads never move one, so nothing jumps when a read is done.
 
-import type { InboxPull, Reviewer } from "@moonvane/azure-devops/protocol";
+import { byBot, type InboxPull, type Reviewer } from "@moonvane/azure-devops/protocol";
 import { baseOf, type Stacked, stacked } from "./stack.js";
 
 /** The groups in the order they show, with their headings. */
@@ -121,10 +121,6 @@ function toReview(p: InboxPull, now: number): Place {
     return place(1, "last-vote", read ? `Your vote is left${read}` : "Only your vote is missing");
   return place(2, "waited", `${waited(p.created, now)}${read}`);
 }
-
-const BOT = /\b(renovate|dependabot)\b/i;
-/** By the bot's name, or its branch: in Azure DevOps it often runs as a pipeline's own account. */
-const byBot = (p: InboxPull) => BOT.test(p.author.name) || /^(renovate|dependabot)\//i.test(p.source);
 
 /** What keeps a bot's update from going with the others in one go; null when it passed. What isn't known is no pass. */
 function updateStop(p: InboxPull): { rank: number; reason: Reason } | null {

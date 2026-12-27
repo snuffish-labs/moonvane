@@ -19,13 +19,14 @@ import { isKey } from "../bound-keys.js";
 import { cursorRow, focusedAt, putCursor, REVEAL, takesComment } from "../code/code-field.js";
 import { articleOf, pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
-import type { Spot } from "../review/comments.js";
-import type { Place } from "../review/Diffs.js";
-import { isGenerated } from "../review/generated.js";
-import { IN_VIEW_AT } from "../review/in-view.js";
-import { firstChanged } from "../review/move.js";
-import { isViewed, type Viewed } from "../review/viewed.js";
-import { TOGGLE_ZEN } from "./count.js";
+import type { Spot } from "./comments.js";
+import type { Place } from "./Diffs.js";
+import { isGenerated } from "./generated.js";
+import { IN_VIEW_AT } from "./in-view.js";
+import { firstChanged } from "./move.js";
+import { isViewed, type Viewed } from "./viewed.js";
+import "./zen.css";
+import { TOGGLE_ZEN } from "./toggle-zen.js";
 import { ZenChapter } from "./ZenStage.js";
 import { chapterRuns, firstLine, hunkAt, minutesFrom, type Stop, stopKey, stopsOf } from "./zen-stops.js";
 
@@ -39,39 +40,6 @@ const shownIn = new Map<string, Set<string>>();
 export type ZenKeys = false | "change" | { suggestions: number };
 
 const isZenKey = (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.zen") && !typing(e.target);
-
-/** Handles `gg` and `G` end-of-list motions; returns true when the event was handled. */
-export function endKey(
-  e: KeyboardEvent,
-  pendingG: { current: boolean },
-  onFirst: () => void,
-  onLast: () => void,
-): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
-  if (e.key === "G" && e.shiftKey) {
-    pendingG.current = false;
-    onLast();
-  } else if (e.key === "g" && !e.shiftKey) {
-    const second = pendingG.current;
-    pendingG.current = !second;
-    if (second) onFirst();
-  } else {
-    pendingG.current = false;
-    return false;
-  }
-  e.preventDefault();
-  e.stopPropagation();
-  return true;
-}
-
-/** Resolves ArrowLeft/ArrowRight/Home/End inside a horizontal tablist. */
-export function arrowTab<T extends string>(key: string, tabs: readonly T[], current: T): T | undefined {
-  const i = tabs.indexOf(current);
-  if (key === "ArrowRight") return tabs[(i + 1) % tabs.length];
-  if (key === "ArrowLeft") return tabs[(i - 1 + tabs.length) % tabs.length];
-  if (key === "Home") return tabs[0];
-  return key === "End" ? tabs.at(-1) : undefined;
-}
 
 /** The row or the element the focus is in, inside the change that shows. */
 const isIn = (el: Element | null, at: Element | null) => el !== null && at !== null && at.contains(el);

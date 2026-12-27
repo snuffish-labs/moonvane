@@ -18,6 +18,7 @@ import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
+import { WrittenOn } from "../../written.js";
 import { sprintOf } from "../groups.js";
 import { Linked, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
@@ -469,7 +470,13 @@ function Becomes({ to }: { to: Asking["to"] }) {
     );
   }
   const shown = (text: string) =>
-    text === "" ? "Nothing" : <RichText text={{ format: to.markdown ? "markdown" : "html", text }} />;
+    text === "" ? (
+      "Nothing"
+    ) : (
+      <WrittenOn on={null}>
+        <RichText text={{ format: to.markdown ? "markdown" : "html", text }} />
+      </WrittenOn>
+    );
   return (
     <>
       <dt>Now</dt>
