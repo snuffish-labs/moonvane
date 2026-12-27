@@ -42,9 +42,9 @@ import { type AskedComment, suggestionKey } from "./handled-suggestions.js";
 import type { useNarrowReview } from "./Narrow.js";
 
 /** The question being written and the lines it is about, kept by the review while the chat moves or closes. */
-export function useQuestion() {
-  const [text, setText] = useState("");
-  const [about, setAbout] = useState<Spot | null>(null);
+export function useQuestion(left: { text: string; about: Spot | null }) {
+  const [text, setText] = useState(left.text);
+  const [about, setAbout] = useState(left.about);
   return { text, setText, about, setAbout };
 }
 

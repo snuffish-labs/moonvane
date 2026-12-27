@@ -404,29 +404,34 @@ function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: 
   return { inbox, syncNow };
 }
 
-/** The organizations the sign-in reaches, asked for once its inbox is read; none while signed out. */
+/** The organizations the sign-in reaches, asked for once a sync worked, and after the next one if that failed. */
 function useOrganizations(inbox: Inbox, onError: (message: string) => void): readonly string[] {
-  const [organizations, setOrganizations] = useState<readonly string[]>([]);
-  const reached = inbox.state === "synced" && !inbox.kept && !inbox.offline && !inbox.signInRefused;
-  const signedOut = inbox.state === "signed-out";
+  const [organizations, setOrganizations] = useState<readonly string[] | null>(null);
+  // Someone else may be signing in.
+  const unknown = inbox.state === "signed-out" || inbox.state === "syncing";
+  const synced = inbox.state === "synced" && !inbox.kept && !inbox.offline && !inbox.signInRefused ? inbox.at : null;
+  const asks = organizations === null ? synced : null;
   useEffect(() => {
-    if (signedOut) setOrganizations([]);
-    if (!reached) return;
+    if (unknown) setOrganizations(null);
+  }, [unknown]);
+  useEffect(() => {
+    if (asks === null) return;
     let current = true;
+    const failed = (err: unknown) =>
+      onError(`Links in texts open in the browser: couldn't read your organizations: ${errorText(err)}`);
     bridge()
       .items.organizations()
       .then(
         (names) => current && setOrganizations(names),
-        (err: unknown) =>
-          current &&
-          onError(`Links in descriptions open in Azure DevOps: couldn't read your organizations: ${errorText(err)}`),
+        (err: unknown) => current && failed(err),
       );
     return () => {
       current = false;
     };
-  }, [reached, signedOut, onError]);
-  return organizations;
+  }, [asks, onError]);
+  return organizations ?? NO_ORGANIZATIONS;
 }
+const NO_ORGANIZATIONS: readonly string[] = [];
 
 /** Your open work items in Azure DevOps, which main pushes again after each read. */
 function useWork(onError: (message: string) => void): Work {

@@ -19,6 +19,7 @@ import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+import { useLeft, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
 import { endKey } from "./zen.js";
 
@@ -287,7 +288,7 @@ export function ThreadsTab(props: {
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
   const [filter, setFilter] = useState<Filter>("all");
   const [mine, setMine] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState(useLeft().thread);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const pendingG = useRef(false);
@@ -312,6 +313,7 @@ export function ThreadsTab(props: {
   const settled = shown.filter((t) => !isOpen(t));
   const order = [...open, ...settled];
   const current = order.find((t) => t.id === picked) ?? order[0];
+  useStays({ thread: picked });
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
   const move = (step: number) => {

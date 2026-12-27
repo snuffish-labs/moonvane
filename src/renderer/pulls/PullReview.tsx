@@ -63,7 +63,7 @@ import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUn
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
-import { useLeft, useStays } from "./left.js";
+import { useHoldsLinks, useLeft, useStays } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -517,11 +517,12 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
-  const { tab, setTab, ask: askClaude } = useTabs(root, (!asked && left.tab) || tabFor(asked));
-  useStays({ replyTo, replyText, pushBack: false, tab });
+  const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked, left.tab));
+  useHoldsLinks(root);
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
-  const question = useQuestion();
+  const question = useQuestion(left.question);
+  useStays({ replyTo, replyText, tab, question });
   const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
   // Show in Files, which throws why Files can't: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {

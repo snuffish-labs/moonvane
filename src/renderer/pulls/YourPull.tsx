@@ -222,6 +222,16 @@ function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
   );
 }
 
+/** The card picked, and the thread whose reply box is open: one at a time, with what you had written over a link. */
+function useWork(start: number | null) {
+  const left = useLeft();
+  const [picked, setPicked] = useState(left.replyTo ?? start);
+  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
+    left.replyTo === null ? null : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
+  );
+  return { picked, setPicked, writing, setWriting };
+}
+
 /**
  * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,
  * beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ fixes the picked one in a
@@ -255,15 +265,10 @@ export function YourPull(props: {
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const left = useLeft();
-  const [picked, setPicked] = useState<number | null>(left.replyTo ?? start);
+  const { picked, setPicked, writing, setWriting } = useWork(start);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
-  // The thread whose reply box is open, and whether it pushes back; one at a time. `text`: what you had written.
-  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
-    left.replyTo === null ? null : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
-  );
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
   const [asking, setAsking] = useState(false);
@@ -844,7 +849,7 @@ function ReplyBox(props: {
 }) {
   const { thread, pushBack, draft, onCancel, onReply } = props;
   const [text, setText] = useState(draft);
-  useStays({ replyTo: thread, replyText: text, pushBack, tab: null });
+  useStays({ replyTo: thread, replyText: text, pushBack });
   const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
     state: "writing",
   });

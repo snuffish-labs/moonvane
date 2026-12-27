@@ -8,7 +8,7 @@ import { cutsOff, Folded, useUnfold } from "../../find/unfold.js";
 import { Chevron } from "../../list/ListGroup.js";
 import { useWrittenBack } from "../../written.js";
 import { foldOf } from "./folds.js";
-import { RichText } from "./RichText.js";
+import { linksTo, RichText } from "./RichText.js";
 
 export function FoldedText({ text }: { text: Text }) {
   const fold = useMemo(() => foldOf(text), [text]);
@@ -16,7 +16,7 @@ export function FoldedText({ text }: { text: Text }) {
   // The line that holds the link you came back to is open, as the link takes the focus.
   const [open, setOpen] = useState<ReadonlySet<number>>(() => {
     if (back === null || fold === null || fold === "cut") return new Set();
-    return new Set(fold.parts.flatMap((part, line) => (part.text.text.includes(back) ? [line] : [])));
+    return new Set(fold.parts.flatMap((part, line) => (linksTo(part.text, back) ? [line] : [])));
   });
   // From what is open by then: ⇧→ presses every line at once.
   const toggle = (line: number) =>

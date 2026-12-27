@@ -69,12 +69,11 @@ const pulls = all.map((p) => {
 });
 const own = pulls.find((p) => p.group === "yours" && p.toWorkThrough) as InboxPull;
 const inbox: Inbox = { state: "synced", at: "2026-12-26T11:59:00Z", pulls, failures: [], error: null };
-const threads: PullThread[] = [
-  {
-    ...{ id: 41, status: "active", path: null, line: null, removed: false, iteration: null },
-    comments: [{ id: 1, author: "Anna Lind", text: `Isn't this [an item](${itemUrl(9012)})?`, published: inbox.at }],
-  },
-];
+const thread = (id: number, text: string): PullThread => ({
+  ...{ id, status: "active", path: null, line: null, removed: false, iteration: null },
+  comments: [{ id: 1, author: "Anna Lind", text, published: inbox.at }],
+});
+const threads = [thread(40, "Why a new endpoint?"), thread(41, `Isn't this [an item](${itemUrl(9012)})?`)];
 const discussion: Discussion = {
   ...{ organization, project: "web", id: 9020, type: "Task", title: "Which language?", url: itemUrl(9020) },
   ...{ waits: "others", with: { name: "Anna Lind" }, mention: null, comments: [comment] },
@@ -230,7 +229,7 @@ describe("a link on a work item", () => {
   it("comes back to a link in a part of a long description that was folded", async () => {
     const lines = (n: number) => "<p>One more line.</p>".repeat(n);
     const { description } = items[9013] as WorkItemDetails;
-    const long = `<h2>Why</h2>${lines(8)}<h2>How</h2>${lines(8)}<p><a href="${pullUrl(1482)}">deep down</a></p>`;
+    const long = `<h2>Why</h2>${lines(8)}<h2>How</h2>${lines(8)}<p><a href="${pullUrl(1482)}?_a=files&amp;path=a.ts">deep down</a></p>`;
     items[9013] = { ...(items[9013] as WorkItemDetails), description: html(long) };
     show({ view: "devops", open: [{ organization, id: 9013, title: "Tell" }] });
     fireEvent.click(await screen.findByRole("button", { name: /^How/ }));
@@ -274,6 +273,8 @@ describe("a link on a pull request", () => {
     show(review(the1482, true));
     fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
     const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
+    await screen.findByRole("region", { name: "Thread 40" });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Threads tab" }), { key: "j" });
     fireEvent.click((await thread()).getByRole("button", { name: /^Reply/ }));
     fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "It is" } });
     expect(await follow("an item")).toBe(true);
@@ -293,5 +294,29 @@ describe("a link on a pull request", () => {
     await page(9012);
     esc();
     expect(await screen.findByDisplayValue("It is")).toBeTruthy();
+  });
+
+  it("opens your own on the thread asked for, not where a link left it", async () => {
+    show(review(own, false));
+    const card = async (text: string) => (await screen.findByText(text)).closest("li") as HTMLElement;
+    fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
+    fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
+    await follow("an item");
+    await page(9012);
+    const key = `${organization}/${own.id}`;
+    act(() => go({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } }));
+    expect((await card("Why a new endpoint?")).getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("isn't followed while it would lose a comment you are writing, which has the focus again", async () => {
+    show(review(the1482, true));
+    await link("the item");
+    const box = Object.assign(document.createElement("textarea"), { value: "Half a thought" });
+    box.dataset.writing = "";
+    screen.getByRole("region", { name: "Overview tab" }).append(box);
+    await follow("the item");
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
   });
 });

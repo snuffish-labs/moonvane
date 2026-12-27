@@ -105,6 +105,12 @@ export const RichText = memo(function RichText({ text }: { text: Text }) {
   return <div className="kd-md kd-item-html">{nodesOf(parsed(text.text).childNodes)}</div>;
 });
 
+/** Whether a text has a link to `href`. */
+export const linksTo = ({ format, text }: Text, href: string): boolean =>
+  format === "html"
+    ? [...parsed(text).querySelectorAll("a")].some((a) => a.getAttribute("href") === href)
+    : text.includes(href);
+
 /** What stands apart from the words around it. */
 const APART = "p, div, br, hr, pre, blockquote, ul, ol, li, h1, h2, h3, h4, h5, h6, table, tr, th, td, img";
 

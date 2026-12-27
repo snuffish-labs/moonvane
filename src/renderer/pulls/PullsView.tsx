@@ -613,7 +613,7 @@ export function PullsView({
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
-      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed}>
+      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed} start={open.thread}>
         <YourPull
           pull={reviewed}
           threads={threads}
