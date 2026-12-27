@@ -8,7 +8,7 @@ const SESSION = {
 };
 
 it("is the branch's pull request, with its page on Azure DevOps", async () => {
-  const pullFrom = vi.fn(async () => ({ id: 482, draft: true }));
+  const pullFrom = vi.fn(async () => ({ id: 482, draft: true, head: null }));
   expect(await readAzurePull({ pullFrom }, SESSION)).toEqual({
     pull: {
       ...{ number: 482, draft: true, said: null },
@@ -24,7 +24,9 @@ it("is the branch's pull request, with its page on Azure DevOps", async () => {
 
 it("says that it was completed or abandoned, and when", async () => {
   const ended = { how: "merged" as const, at: 4_000_000, into: "main" };
-  expect(await readAzurePull({ pullFrom: async () => ({ id: 482, draft: false, ended }) }, SESSION)).toMatchObject({
+  expect(
+    await readAzurePull({ pullFrom: async () => ({ id: 482, draft: false, head: null, ended }) }, SESSION),
+  ).toMatchObject({
     pull: { ended },
   });
 });

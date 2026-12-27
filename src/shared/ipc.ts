@@ -91,7 +91,7 @@ import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
-import type { SessionPullTarget } from "../main/pulls/session-pull.js";
+import type { SessionPull } from "../main/pulls/session-pull.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -1074,8 +1074,8 @@ export type PullsBridge = {
    * change, `onError` if main can't be asked; returns an unsubscribe.
    */
   onRepoCheckouts(fn: (checkouts: Record<string, string>) => void, onError: (err: Error) => void): () => void;
-  /** The pushed non-default Azure DevOps branch a local session can open a draft pull request from; null when ineligible. */
-  sessionTarget(sessionId: string): Promise<SessionPullTarget | null>;
+  /** Your open pull request from a local session's branch, or the pushed branch it can open a draft from; null for neither. */
+  sessionPull(sessionId: string): Promise<SessionPull | null>;
   /** Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you. */
   openSessionPull(
     sessionId: string,

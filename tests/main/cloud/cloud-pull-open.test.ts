@@ -10,7 +10,7 @@ const TEXT = { title: "Export the list as CSV", description: "- With tests" };
 const url = (id: number) => `https://dev.azure.com/contoso/shop%20web/_git/shop-web/pullrequest/${id}`;
 
 const azure = (there: { id: number; draft: boolean } | null) => ({
-  pullFrom: vi.fn(async () => there),
+  pullFrom: vi.fn(async () => there && { ...there, head: null }),
   openDraft: vi.fn(async () => ({ pull: { organization: "contoso", repositoryId: "r1", id: 482 }, already: false })),
 });
 

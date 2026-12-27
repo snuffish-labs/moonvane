@@ -362,7 +362,7 @@ const bridge: MoonVaneBridge = {
       }),
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
-    sessionTarget: (sessionId) => ipcRenderer.invoke("pulls:session-target", sessionId),
+    sessionPull: (sessionId) => ipcRenderer.invoke("pulls:session-pull", sessionId),
     openSessionPull: (sessionId, text) => ipcRenderer.invoke("pulls:session-open", sessionId, text),
   },
   saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
