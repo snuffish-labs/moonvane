@@ -258,7 +258,8 @@ describe("a link on a pull request", () => {
     expect(await follow("the item")).toBe(true);
     await page(9012);
     esc();
-    expect(document.activeElement).toBe(await link("the item"));
+    const back = await link("the item");
+    await waitFor(() => expect(document.activeElement).toBe(back));
     expect(await follow("Mine")).toBe(false);
   });
 
@@ -269,7 +270,8 @@ describe("a link on a pull request", () => {
     expect(screen.getByText("back to !1482")).toBeTruthy();
     act(() => screen.getByRole("region", { name: "Pull requests" }).focus());
     esc();
-    expect(document.activeElement).toBe(await link("the earlier one"));
+    const back = await link("the earlier one");
+    await waitFor(() => expect(document.activeElement).toBe(back));
   });
 
   it("comes back to its thread, with the reply you were writing", async () => {
@@ -285,7 +287,8 @@ describe("a link on a pull request", () => {
     esc();
     expect((await thread()).getByDisplayValue("It is")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /^Threads/ }).getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(await link("an item"));
+    const back = await link("an item");
+    await waitFor(() => expect(document.activeElement).toBe(back));
   });
 
   it("comes back to your own, with the reply you were writing", async () => {
