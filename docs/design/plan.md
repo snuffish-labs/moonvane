@@ -1819,7 +1819,8 @@ picked from three more the same day. The tracking issue is
 - ✓ **AQ6.** The guide page, its pictures and the Tour
   ([#2006](https://github.com/snuffish-labs/moonvane/issues/2006)).
 
-- **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines
+- ✓ **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines, with a fake Claude
+  Code. Snuffish chose to try a real session in their own use
   ([#2007](https://github.com/snuffish-labs/moonvane/issues/2007)).
 
 ## CL · Cloud sessions
