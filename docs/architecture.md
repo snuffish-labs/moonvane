@@ -1785,7 +1785,8 @@ Reply answers in the thread and can resolve it. Ask for re-review asks each revi
 button does, and posts your note as a comment; bots are left out, and the note names whoever GitHub won't ask. Each
 of these too asks GitHub first who the sign-in is.
 
-Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-the-list.md), in `merge.ts`. Main compares
+Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-the-list.md) and
+[2118](decisions/2118-the-merge-button-says-how-it-merges-on-github.md), in `merge.ts`. Main compares
 the commit you saw with GitHub's before it sends, and GitHub compares it again when it merges. GitHub answers with an id
 and merges after that (`merge-async`), so main looks for up to ten seconds how it went, and passes on the rule GitHub
 names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the

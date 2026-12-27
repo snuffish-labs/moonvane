@@ -14,6 +14,9 @@ const open = { state: "open", merged: false, head: { sha: HEAD } };
 type Answer = { status?: number; body: unknown } | "lost";
 type Asked = { method: string; url: string; body?: unknown };
 
+/** A look GitHub refuses, which says nothing of the merge. */
+const NO_LOOK = "no look";
+
 /** GitHub standing in: what it answers the merge, then each look at how that goes, and the pull request as each read finds it. */
 function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], tip = HEAD) {
   const asked: Asked[] = [];
@@ -28,7 +31,8 @@ function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], 
     if (method === "DELETE") return new Response(null, { status: 204 });
     if (method === "PUT") return taking();
     if (url.startsWith("git/ref/")) return Response.json({ object: { sha: tip } });
-    return Response.json(next(url.includes("/merge-async/") ? looks : reads));
+    const found = next(url.includes("/merge-async/") ? looks : reads);
+    return Response.json(found, { status: found === NO_LOOK ? 404 : 200 });
   }) as unknown as typeof fetch;
   let now = 0;
   const wait = async (ms: number) => {
@@ -79,6 +83,8 @@ describe("a merge on GitHub", () => {
   it("isn't sent again when no answer comes: it looks whether it was merged, and says so when it can't tell", async () => {
     const took = gitHub("lost", [], [open, open, { ...open, state: "closed", merged: true }]);
     expect(await took.merge(squash)).toBe("merged");
+    const unseen = gitHub({ body: pending }, [NO_LOOK], [open, { ...open, state: "closed", merged: true }]);
+    expect(await unseen.merge(squash)).toBe("merged");
     const not = gitHub("lost");
     await expect(not.merge(squash)).rejects.toThrow("#7 is still open. Check it before merging again.");
     expect([took.asked.length, not.asked.length]).toEqual([1, 1]);

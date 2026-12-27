@@ -42,6 +42,11 @@ describe("merging on GitHub", () => {
     expect(onClose).toHaveBeenCalledOnce();
     // Its row says that it is in the queue, and offers the merge again if it is thrown out.
     expect(onSent).not.toHaveBeenCalled();
+    cleanup();
+    const slow = open(queued, "merging");
+    await press(/^Put in the queue/);
+    expect(slow.dialog.textContent).toContain("GitHub is still putting #7 in the queue");
+    expect(slow.onSent).not.toHaveBeenCalled();
   });
 
   it("merges at the commit you saw, and deletes the branch unless you say no", async () => {
@@ -84,9 +89,8 @@ describe("merging on GitHub", () => {
         .getAllByRole("menuitemradio")
         .map((w) => w.textContent),
     ).toEqual(["Squash and merge", "Rebase and merge"]);
-    // ⌘↵ there is for the menu, not for the merge.
-    await act(async () => void fireEvent.keyDown(menu, { key: "Enter", metaKey: true }));
     await act(async () => void fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Squash and merge" })));
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(merge).not.toHaveBeenCalled();
     await press(/^Squash and merge/);
     expect(merge).toHaveBeenCalledExactlyOnceWith(both, { head: HEAD, way: "squash", deleteBranch: false });
@@ -94,12 +98,16 @@ describe("merging on GitHub", () => {
   });
 
   it("closes only the menu on Esc, and has no menu where the repository allows one way", async () => {
-    const { onClose } = open(
+    const { merge, onClose } = open(
       pull({ merging: { ways: ["squash", "merge"], first: "squash", deletesBranch: true, queue: null } }),
     );
     await press(/^Ways to merge/);
     await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" }));
     expect(screen.queryByRole("menu")).toBeNull();
+    // ⌘↵ there is for the menu, not for the merge.
+    await press(/^Ways to merge/);
+    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "Enter", metaKey: true }));
+    expect(merge).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     cleanup();
     open(pull());

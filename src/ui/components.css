@@ -88,10 +88,18 @@
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
+.kd-split-ways .kd-ctx-item {
+  gap: var(--space-2);
+  justify-content: flex-start;
+}
 .kd-split-tick {
   flex: none;
   display: inline-flex;
-  width: var(--space-4);
+  width: var(--icon-sm);
+}
+/* ui-sdk lays the tick over the item's padding; here it has a place of its own. */
+.kd-split-tick > * {
+  position: static;
 }
 
 .kd-ring {

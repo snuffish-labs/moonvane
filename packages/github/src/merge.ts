@@ -66,12 +66,13 @@ export async function mergeOnGitHub(
   };
   let state: GitHubMergeState;
   try {
-    const taken = await send(`${url}/merge-async`, body, token, get, "PUT");
+    const taken = await send(`${url}/merge-async`, body, token, get, "PUT").catch((err: unknown) => {
+      throw isNo(err) ? new Stopped(err, pull.id) : err;
+    });
     state = await outcome(url, pull.id, taken, until, token, get, clock);
   } catch (err) {
     if (err instanceof Stopped) throw err;
-    if (isNo(err)) throw new Stopped(whyOf(err), pull.id);
-    // With no answer it may have been merged all the same. It isn't sent again.
+    // With no answer, also to how it went, it may have been merged all the same. It isn't sent again.
     state = await afterNoAnswer(url, pull.id, whyOf(err), until, token, get, clock);
   }
   if (state === "merged" && ask.deleteBranch) await deleteBranch(pull, ask.head, token, get);
@@ -80,8 +81,8 @@ export async function mergeOnGitHub(
 
 /** GitHub says the merge came to nothing. */
 class Stopped extends Error {
-  constructor(why: string, id: number) {
-    super(`${why.replace(/\.$/, "")}. #${id} wasn't merged.`);
+  constructor(why: unknown, id: number) {
+    super(`${whyOf(why).replace(/\.$/, "")}. #${id} wasn't merged.`, { cause: why });
   }
 }
 
@@ -89,7 +90,7 @@ class Stopped extends Error {
 async function stillAsSeen(url: string, id: number, head: string, token: string, get: typeof fetch): Promise<void> {
   const now = inside(
     await send(url, null, token, get).catch((err: unknown) => {
-      throw new Stopped(whyOf(err), id);
+      throw new Stopped(err, id);
     }),
   );
   if (now.merged === true) throw new Error(`#${id} is already merged.`);
