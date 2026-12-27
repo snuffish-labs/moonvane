@@ -233,11 +233,18 @@ const commands = [
   { name: "compact", description: "Free up context", argumentHint: "[focus]" },
   { name: "code-review", description: "Review a pull request for bugs", argumentHint: "[effort] [target]" },
   // More than the menu shows at once, so ↑ and ↓ can be checked past its last row.
-  ...["init", "help", "clear", "memory", "cost", "doctor", "model", "status", "login", "hooks"].map((name) => ({
+  ...["init", "help", "clear", "memory", "cost", "doctor", "model", "status", "login"].map((name) => ({
     name,
     description: `The ${name} command`,
     argumentHint: "",
   })),
+  // The last one has more to say than a row holds.
+  {
+    name: "find-rounding",
+    description:
+      "Finds every place that rounds money before it is added up. Reads the cart, checkout, receipt and refund code, runs each sum both ways on last month's orders, and lists the orders where the two differ. Use it when a total is off by one, or when accounting reports a difference.",
+    argumentHint: "[path] [--fix]",
+  },
 ];
 
 /** The message box with its own draft and pasted images; sending empties both. */

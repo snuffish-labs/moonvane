@@ -451,21 +451,35 @@
   text-align: center;
 }
 
+/* The slash command menu (DESIGN.md "Message box"): one column of rows, and two from a dialog's width. */
 .kd-menu {
+  --menu-max: min(var(--menu-h), var(--available-height));
+  display: flex;
   box-sizing: border-box;
   width: var(--anchor-width);
-  max-height: min(var(--menu-h), var(--available-height));
-  padding: var(--space-1);
+  max-height: var(--menu-max);
+  padding: 0;
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--fg);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  overflow: hidden;
+  box-shadow: none;
+  container: kd-menu / inline-size;
+}
+.kd-menu-list {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-1);
   overflow-y: auto;
+  scroll-padding-block: var(--space-1);
 }
 .kd-menu-item {
+  position: relative;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-1) var(--space-2);
@@ -473,23 +487,74 @@
   cursor: pointer;
 }
 .kd-menu-item[data-highlighted] {
+  outline: none;
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
-.kd-menu-name {
-  flex: none;
-  font-family: var(--font-mono);
-}
-.kd-menu-hint {
-  flex: none;
-  color: var(--fg-2);
-}
+.kd-menu-name,
+.kd-menu-hint,
 .kd-menu-desc {
   min-width: 0;
   overflow: hidden;
-  color: var(--fg-2);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-menu-name {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--font-mono);
+}
+.kd-menu-hint {
+  color: var(--fg-2);
+}
+/* The description gives way before the hint does. */
+.kd-menu-desc {
+  flex-shrink: 9999;
+  color: var(--fg-2);
+}
+.kd-menu-picked {
+  display: none;
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--rule) solid var(--line);
+  line-height: var(--leading-base);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.kd-menu-picked > p {
+  margin: 0;
+}
+.kd-menu-picked-name {
+  font: 600 var(--text-base) / var(--leading-base) var(--font-mono);
+}
+.kd-menu-picked-hint {
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+}
+.kd-menu-picked > .kd-menu-picked-desc {
+  margin-top: var(--space-2);
+}
+/* A container query can't read a token, so --dialog's 560px is written out. */
+@container kd-menu (min-width: 560px) {
+  /* One height, whatever the picked command has to say: the menu stands on the box, so its rows would move with it. */
+  .kd-menu-list {
+    flex: none;
+    width: 40%;
+    height: calc(var(--menu-max) - 2 * var(--rule));
+  }
+  .kd-menu-picked {
+    display: block;
+  }
+  /* Beside the names already, so only screen readers get them from the row (as .kd-sr-only). */
+  .kd-menu-hint,
+  .kd-menu-desc {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 
 /* The conversation (DESIGN.md "Chat log"). */

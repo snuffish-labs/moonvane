@@ -71,6 +71,12 @@ describe("matchCommands", () => {
     expect(matchCommands("/", commands)).toHaveLength(4);
     expect(matchCommands("hi /re", commands)).toEqual([]);
   });
+
+  it("lists every match, however many there are", () => {
+    const many = Array.from({ length: 150 }, (_, i) => command(`skill-${i}`));
+    expect(matchCommands("/", many)).toEqual(many);
+    expect(matchCommands("/skill", many)).toHaveLength(150);
+  });
 });
 
 describe("insideOpenFence", () => {
