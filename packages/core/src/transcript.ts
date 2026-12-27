@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
+import { askedLines } from "./asked-lines.js";
 import { closingQuestion } from "./chat-question.js";
 import { notice, wentOnAfter } from "./history.js";
 import {
@@ -209,8 +210,13 @@ export class Transcript {
     const from = all.findLastIndex((m) => m.role === "user" && m.metadata?.[TURN_FLAG]);
     const words = all.slice(Math.max(from, 0)).flatMap((m): LatestTurn["words"] => {
       if (m.role === "system" || m.metadata?.[SAID_FLAG] || this.given.has(m.id)) return [];
-      const text = m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : []));
-      return text.length > 0 ? [{ from: m.role === "user" ? "you" : "claude", text: text.join("\n\n") }] : [];
+      const parts = m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : []));
+      if (parts.length === 0) return [];
+      const text = parts.join("\n\n");
+      // Of a question about lines you wrote only the question, not the code that goes with it.
+      return m.role === "user"
+        ? [{ from: "you", text: askedLines(text)?.question ?? text }]
+        : [{ from: "claude", text }];
     });
     const failed = (all[from]?.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.error;
     return { words, ...(failed === undefined ? {} : { failed }) };

@@ -3,7 +3,16 @@
 
 import type { FileDiff, Hunk } from "@moonvane/core";
 import { MESSAGE_CHARS } from "@moonvane/core/protocol";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import type { SessionDiff } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -12,15 +21,17 @@ import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
-import { isSelecting, letGo, useCursor } from "../code/code-field.js";
+import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { type AskBoxProps, type AskKey, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
+import { type AskedAt, useFindAsked } from "./find-asked.js";
 import { Newer, useNewer } from "./Newer.js";
-import { backToWriting, commentOnSelection } from "./range.js";
+import { backToWriting, commentOnSelection, linesToAsk } from "./range.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
 import { inListOrder } from "./tree.js";
@@ -42,22 +53,44 @@ const verdictOf = (e: KeyboardEvent): Verdict | null =>
   (e.metaKey || e.ctrlKey) && e.key === "Enter" ? (e.shiftKey ? "changes" : "approve") : null;
 
 /** The keys that act on selected code, while some is. */
-export const selectionKeys = (chips: Chips, mac: boolean): [string, string][] => [
+export const selectionKeys = (chips: Chips, mac: boolean, ask: AskKey | undefined): [string, string][] => [
   [chips("review.comment"), "comment on the selection"],
+  ...(ask ? [[chips(ask), "ask Claude"] satisfies [string, string]] : []),
   [modKey(mac, "C"), "copy"],
   ["Esc", "let go"],
 ];
 
+/** What the review's foot lists; `ask` where the session can be asked about code. */
+function hintsFor(
+  chips: Chips,
+  mac: boolean,
+  ask: AskKey | undefined,
+  selecting: boolean,
+  inLines: boolean,
+): KeyHint[] {
+  if (selecting) return selectionKeys(chips, mac, ask).map(([k, what]): KeyHint => [[k], what]);
+  return [...shellKeys(chips), [[chips("session.message")], ask && inLines ? "ask Claude" : "chat"]];
+}
+
 type Loaded =
   | { state: "loading" }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; scope: ReviewScope; round: number }
   | { state: "ready"; files: SessionDiff[]; scope: ReviewScope; round: number; at: number };
+
+/** What the read that the view asks for now came to: not an earlier one, which can still show. */
+function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
+  if (loaded.state === "loading" || loaded.scope !== scope || loaded.round !== round) return null;
+  return loaded.state === "error" ? "failed" : files;
+}
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
- * the session changed, or among all its `branch` changed since it left main.
+ * the session changed, or among all its `branch` changed since it left main, or the lines a question was about.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true };
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true } | AskedAt;
+
+/** What the box under the lines asked about goes by: the files the diff shows, and the way to a line in them. */
+type Shown = { changed: ReadonlySet<string>; onGo: (path: string, line: number | null) => void };
 
 type ReviewProps = {
   sessionId: string;
@@ -86,23 +119,36 @@ type ReviewProps = {
   shown?: boolean;
   /** What the session's folder has left to commit and push: with nothing left, the review says so. */
   workLeft?: WorkLeft | undefined;
-  /** ⌘L: back to the session's chat, with the caret in its message box. */
+  /** ⌘L outside the code: back to the session's chat, with the caret in its message box. */
   onChat: () => void;
+  /** Draws the box ⌘L opens under lines in the code, to ask the session about them; none where it can't be asked. */
+  askBox?: (box: AskBoxProps & Shown) => ReactNode;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
 
 const NONE: Viewed = new Map();
 
-type Latest = { drafts: DraftComment[]; lines: ReviewProps["lines"]; setDrafts: (next: DraftComment[]) => void };
+type Latest = {
+  drafts: DraftComment[];
+  lines: ReviewProps["lines"];
+  setDrafts: (next: DraftComment[]) => void;
+  asking: Pick<ReturnType<typeof useAskLines>, "asked" | "isAt" | "moveTo">;
+};
 
-/** Finds where each draft's lines stand in the new read of its file; what it resolves with moves the drafts there. */
+/**
+ * Finds where the lines of each draft, and those asked about, stand in the new read of their file; what it resolves
+ * with moves them there.
+ */
 async function followLines(latest: { current: Latest }, files: readonly FileDiff[], id: string): Promise<() => void> {
-  const { drafts, lines } = latest.current;
+  const { drafts, lines, asking } = latest.current;
+  const asked = asking.asked();
+  const inBox: DraftComment | null = asked && { ...asked, text: "" };
+  const kept = inBox ? [...drafts, inBox] : drafts;
   const moves = new Map<DraftComment, DraftComment>();
   await Promise.all(
     files.map(async ({ path, blob, binary }) => {
-      const here = drafts.filter((d) => d.path === path && !d.removed);
+      const here = kept.filter((d) => d.path === path && !d.removed);
       if (!blob || binary || here.length === 0) return;
       // Unread, a draft keeps its number, and its lines still tell Claude where it belongs.
       const now = await lines(id, blob).catch(() => null);
@@ -110,10 +156,51 @@ async function followLines(latest: { current: Latest }, files: readonly FileDiff
     }),
   );
   return () => {
-    const { drafts, setDrafts } = latest.current;
+    const { drafts, setDrafts, asking } = latest.current;
+    const moved = inBox && moves.get(inBox);
+    // Unless the box has gone to other lines meanwhile.
+    if (moved && asking.isAt(inBox)) asking.moveTo(moved);
     const next = drafts.map((d) => moves.get(d) ?? d);
     if (next.some((d, i) => d !== drafts[i])) setDrafts(next);
   };
+}
+
+const Errors = ({ of }: { of: (string | null)[] }) =>
+  of.map(
+    (text) =>
+      text && (
+        <p key={text} className="kd-review-error" role="alert">
+          {text}
+        </p>
+      ),
+  );
+
+/** The message box's key, while the review shows and no sheet is over it: in the code it asks about it, anywhere else it goes to the chat. */
+function useAskKey(props: {
+  shown: boolean;
+  mac: boolean;
+  root: RefObject<HTMLElement | null>;
+  /** None where the session can't be asked. */
+  onAsk: ((lines: Spot) => void) | undefined;
+  onChat: () => void;
+}) {
+  const { shown, mac } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  // On the window: nothing here has the focus as the review opens, and the message box behind it takes no keys.
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!isKey(e, "session.message", mac) || sheetOpen()) return;
+      e.preventDefault();
+      const { root, onAsk, onChat } = latest.current;
+      const lines = onAsk ? linesToAsk(root.current) : null;
+      if (lines) onAsk?.(lines);
+      else onChat();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown, mac]);
 }
 
 export function ReviewView(props: ReviewProps) {
@@ -133,6 +220,7 @@ export function ReviewView(props: ReviewProps) {
     shown = true,
     workLeft,
     onChat,
+    askBox,
     mac = isMac(),
   } = props;
   const chips = useKeys(mac);
@@ -155,21 +243,6 @@ export function ReviewView(props: ReviewProps) {
   const keepDiffs = useRef(false);
   // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
   const orSession = useRef(false);
-
-  // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
-  // have stayed behind the session while Claude changed it.
-  useEffect(() => {
-    if (!ask) return;
-    if (ask === "turn") setScope("turn");
-    else {
-      setScope(typeof ask === "string" ? ask : ask.branch ? "branch" : "session");
-      setRound((n) => n + 1);
-      if (typeof ask !== "string") setGoTo(ask.path);
-      orSession.current = ask === "branch";
-      keepDiffs.current = true;
-    }
-    onAskShown?.();
-  }, [ask, onAskShown]);
 
   // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
   const wasShown = useRef(shown);
@@ -210,33 +283,6 @@ export function ReviewView(props: ReviewProps) {
     }
     setDraftsNow(next);
   };
-  // As they are once a read has come back, which can be long after it was asked for.
-  const latest = useRef({ drafts, lines, setDrafts });
-  latest.current = { drafts, lines, setDrafts };
-
-  useEffect(() => {
-    let current = true;
-    const keep = keepDiffs.current;
-    keepDiffs.current = false;
-    const elseSession = orSession.current && scope === "branch";
-    if (elseSession) orSession.current = false;
-    setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
-    const at = Date.now();
-    diff(sessionId, scope).then(
-      async (files) => {
-        const move = await followLines(latest, files, sessionId);
-        if (!current) return;
-        if (elseSession && files.length === 0) return setScope("session");
-        move();
-        setLoaded({ state: "ready", files, scope, round, at });
-      },
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [diff, sessionId, scope, round]);
-
   const countNewer = useCallback(() => newer(sessionId), [newer, sessionId]);
   const showNewest = useCallback(() => {
     keepDiffs.current = true;
@@ -293,7 +339,80 @@ export function ReviewView(props: ReviewProps) {
 
   const diffs = useDiffs(files, viewed);
   const { go, pane, refocus } = diffs;
+  const changed = useMemo(() => new Set(files.filter((f) => f.status !== "deleted").map((f) => f.path)), [files]);
+  const onGo = (path: string, line: number | null) => {
+    if (!go({ path, line })) throw new Error("Review shows only the files that changed.");
+  };
+  const asking = useAskLines({
+    files,
+    box: askBox && ((box) => askBox({ ...box, changed, onGo })),
+    key: "session.message",
+    onDraft: (d) => setDrafts([...drafts, d]),
+    refocus,
+  });
+
+  // As they are once a read has come back, which can be long after it was asked for.
+  const latest = useRef({ drafts, lines, setDrafts, asking });
+  latest.current = { drafts, lines, setDrafts, asking };
+
+  useEffect(() => {
+    let current = true;
+    const keep = keepDiffs.current;
+    keepDiffs.current = false;
+    const elseSession = orSession.current && scope === "branch";
+    if (elseSession) orSession.current = false;
+    setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
+    const at = Date.now();
+    diff(sessionId, scope).then(
+      async (files) => {
+        const move = await followLines(latest, files, sessionId);
+        if (!current) return;
+        if (elseSession && files.length === 0) return setScope("session");
+        move();
+        setLoaded({ state: "ready", files, scope, round, at });
+      },
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), scope, round }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [diff, sessionId, scope, round]);
+  const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
+  const asked = useFindAsked({
+    files: cameTo(loaded, scope, round, files),
+    scope,
+    onScope: setScope,
+    read: (blob) => lines(sessionId, blob),
+    of: diffs,
+    openAgain: asking.openAgain,
+  });
+
+  // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
+  // have stayed behind the session while Claude changed it.
+  const show = (what: ReviewAsk) => {
+    asked.clear();
+    if (what === "turn") return setScope("turn");
+    setRound((n) => n + 1);
+    keepDiffs.current = true;
+    if (typeof what === "string") {
+      setScope(what);
+      orSession.current = what === "branch";
+    } else if ("asked" in what) asked.find(what);
+    else {
+      setScope(what.branch ? "branch" : "session");
+      setGoTo(what.path);
+      orSession.current = false;
+    }
+  };
+  const latestShow = useRef(show);
+  latestShow.current = show;
+  useEffect(() => {
+    if (!ask) return;
+    latestShow.current(ask);
+    onAskShown?.();
+  }, [ask, onAskShown]);
+
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
@@ -314,23 +433,13 @@ export function ReviewView(props: ReviewProps) {
   const root = useRef<HTMLElement>(null);
   const shell = useShell(root, diffs, toggleAt, mac);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (letGo(e) || commentOnSelection(e, pane.current, write, mac)) return;
+    if (letGo(e) || asking.onKey(e) || commentOnSelection(e, pane.current, write, mac)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
     finishWithKey(e, verdict);
   };
-  // On the window: nothing here has the focus as the review opens, and the message box behind it takes no keys.
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!isKey(e, "session.message", mac) || sheetOpen()) return;
-      e.preventDefault();
-      onChat();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [shown, mac, onChat]);
+  useAskKey({ shown, mac, root, onAsk: asking.ask?.open, onChat });
 
   const revertHunk = useCallback(
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
@@ -356,7 +465,10 @@ export function ReviewView(props: ReviewProps) {
               type="button"
               aria-pressed={scope === s.scope}
               className="kd-review-scope"
-              onClick={() => setScope(s.scope)}
+              onClick={() => {
+                asked.clear();
+                setScope(s.scope);
+              }}
             >
               {s.label}
             </button>
@@ -382,27 +494,14 @@ export function ReviewView(props: ReviewProps) {
           </Button>
         </span>
       </header>
-      {sendError && (
-        <p className="kd-review-error" role="alert">
-          {sendError}
-        </p>
-      )}
-      {draftError && (
-        <p className="kd-review-error" role="alert">
-          {draftError}
-        </p>
-      )}
-      {viewedError && (
-        <p className="kd-review-error" role="alert">
-          {viewedError}
-        </p>
-      )}
+      <Errors of={[sendError, draftError, viewedError]} />
       {approvalWaiting && (
         <p className="kd-review-note" role="status">
           Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
           doesn't answer it.
         </p>
       )}
+      {asked.note}
       {workLeft?.files === 0 && workLeft.commits === 0 && scope !== "uncommitted" && files.length > 0 && (
         <p className="kd-review-note" role="status">
           All of this is committed already, with nothing left to push.
@@ -445,12 +544,13 @@ export function ReviewView(props: ReviewProps) {
             }
           >
             <div className="kd-review-main">
-              <Newer since={since} writing={writing !== null} onShow={showNewest} />
+              <Newer since={since} writing={writing !== null} onShow={showNewest} refocus={asking.refocus} />
               <Diffs
                 of={diffs}
                 acts={{
                   onToggle: toggle,
                   onWrite: write,
+                  ask: asking.ask,
                   onAdd: (d) => {
                     setDrafts([...drafts, d]);
                     write(null);
@@ -465,6 +565,7 @@ export function ReviewView(props: ReviewProps) {
                 over={(f) => <WhoseNote file={f} />}
                 notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
                 file={(f) => ({
+                  ...asking.onFile(f.path),
                   folded: isViewed(viewed, f),
                   drafts: drafts.filter((d) => d.path === f.path),
                   ...(whoseOf(f) !== "others" && { revert: revertHunk }),
@@ -475,13 +576,7 @@ export function ReviewView(props: ReviewProps) {
               />
             </div>
           </ShellBody>
-          <KeysFooter
-            hints={
-              selecting
-                ? selectionKeys(chips, mac).map(([k, what]): KeyHint => [[k], what])
-                : [...shellKeys(chips), [[chips("session.message")], "chat"]]
-            }
-          />
+          <KeysFooter hints={hintsFor(chips, mac, asking.ask?.key, selecting, inLines)} />
         </>
       )}
     </section>

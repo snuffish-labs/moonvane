@@ -79,6 +79,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
   const chat = {
     onReview: () => review("turn"),
     onReviewPlan: () => review("branch"),
+    onAsked: review,
     empty,
     watchPhases: (fn) => bridge().plan.onPhaseDone(id, fn),
     watchWaits,

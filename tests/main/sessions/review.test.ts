@@ -55,6 +55,27 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
   });
 
+  it("keeps This turn and Since I looked on the last work when a turn changes nothing, as a question does", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "before.txt"), "0\n");
+    await reviews.turnStarted("1");
+    await reviews.lookedAway("1");
+    writeFileSync(join(cwd, "work.txt"), "1\n");
+    await reviews.sinceLooked("1");
+    for (const _ of ["one question", "another"]) {
+      await reviews.lookedAway("1");
+      await reviews.turnStarted("1");
+      await reviews.sinceLooked("1");
+      expect(paths(await reviews.diff("1", "turn"))).toEqual(["work.txt"]);
+      expect(paths(await reviews.diff("1", "looked"))).toEqual(["work.txt"]);
+    }
+    // Asked to change something after all, that is the turn to show.
+    writeFileSync(join(cwd, "after.txt"), "2\n");
+    expect(paths(await reviews.diff("1", "turn"))).toEqual(["after.txt"]);
+  });
+
   it("says who edited each file where others work in the folder, by its old name too, and asks from the scope's start", async () => {
     const cwd = repo();
     const since: (number | null)[] = [];
@@ -309,6 +330,21 @@ describe("Reviews", () => {
       for (const scope of ["session", "turn", "review", "looked"] as const) {
         const files = await reviews.diff("1", scope);
         expect(files.map((f) => [f.path, f.added, f.removed])).toEqual([["shared.txt", 1, 1]]);
+      }
+    });
+
+    it("keeps This turn on the last work when main is pulled in around a question", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      await reviews.turnStarted("1");
+      writeFileSync(join(cwd, "work.txt"), "1\n");
+      const turn = async () => (await reviews.diff("1", "turn")).map((f) => f.path);
+      for (const name of ["theirs.txt", "more.txt"]) {
+        await reviews.turnStarted("1");
+        land(theirs, { [name]: "theirs\n" });
+        git(cwd, "pull", "-q", "--ff-only");
+        expect(await turn()).toEqual(["work.txt"]);
       }
     });
 

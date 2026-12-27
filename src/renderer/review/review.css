@@ -618,9 +618,11 @@
   }
 }
 
-/* Comment, at the end of the code selected: under it, over the lines there, in the diffs' own scroll. */
+/* Comment and Ask, at the end of the code selected: under it, over the lines there, in the diffs' own scroll. */
 .kd-review-selection {
   position: absolute;
+  display: flex;
+  gap: var(--space-2);
   padding: var(--space-half) var(--space-2) 0 0;
 }
 .kd-review-selection .kd-button {

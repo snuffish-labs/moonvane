@@ -724,6 +724,7 @@ export function PullReview({
   const askLines = useAskLines({
     files,
     box: askUnder({ claude, stopped, changed, onGo }),
+    key: "pull.ask",
     onDraft: (d) => setDrafts([...drafts, { ...d, head }]),
     refocus,
   });
@@ -1140,7 +1141,12 @@ export function PullReview({
             )}
             <Diffs
               of={diffs}
-              acts={{ onToggle: toggle, ...commentActs, lines: (f) => lines(f.blob ?? "") }}
+              acts={{
+                onToggle: toggle,
+                ...commentActs,
+                ask: askLines.ask,
+                lines: (f) => lines(f.blob ?? ""),
+              }}
               writing={writing}
               notes={rulerNotes}
               hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
@@ -1622,7 +1628,7 @@ function keysFor(
       [chips("pull.discard"), "discard"],
       [chips("pull.nextSuggestion"), "next"],
     ],
-    selection: selectionKeys(chips, mac),
+    selection: selectionKeys(chips, mac, has.ask ? "pull.ask" : undefined),
     line: [["↵", "comment on the line"], ["⇧+arrows", "select"], next, ["]c", "next change"], viewed],
     files: [
       ["↑ ↓", "move"],

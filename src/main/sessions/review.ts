@@ -12,6 +12,7 @@ import {
   type FileDiff,
   git,
   type Hunk,
+  overMain,
   type Point,
   pointNow,
   repoRoot,
@@ -32,6 +33,13 @@ export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | 
 export type ChangedFile = { file: string; path: string };
 
 type Kept = Point | { error: Error };
+
+/** Whether the work in the folder changed from `was` to `now`, whatever came in from main meanwhile. */
+async function isChanged(cwd: string, was: Point, now: Point): Promise<boolean> {
+  if (was.tree === now.tree) return false;
+  // Where git can't move it over main, it shows as changed, as This turn's own diff then says why.
+  return (await overMain(cwd, was).catch(() => was.tree)) !== now.tree;
+}
 
 // Held as a result, not a rejected promise: a folder outside git is ordinary, and fails only when asked for a diff.
 function keptNow(cwd: string): Promise<Kept> {
@@ -83,6 +91,8 @@ export class Reviews {
       cwd: string;
       start: Promise<Kept>;
       turn?: Promise<Kept>;
+      /** Where the last turn before it that changed anything started: a question to Claude is a turn that doesn't. */
+      changedTurn?: Point;
       /** The folder as Review last read it: what the user sees, though Claude may have gone on since. */
       read?: Point;
       review?: Point;
@@ -114,8 +124,11 @@ export class Reviews {
   async turnStarted(id: string): Promise<void> {
     const session = this.sessions.get(id);
     if (!session) return;
+    const last = session.turn;
     session.turn = keptNow(session.cwd);
-    await session.turn;
+    const [was, now] = await Promise.all([last, session.turn]);
+    if (!was || "error" in was || "error" in now) return;
+    if (await isChanged(session.cwd, was, now)) session.changedTurn = was;
   }
 
   /**
@@ -195,8 +208,8 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
-    const files = await this.changes(id, scope);
-    const edited = await this.withEditors(id, files, await this.fromOf(id, scope));
+    const files = await this.changes(id, scope, read);
+    const edited = await this.withEditors(id, files, await this.fromOf(id, scope, read));
     session.read = read;
     return edited;
   }
@@ -219,7 +232,8 @@ export class Reviews {
     return session.read ? (await workSince(session.cwd, session.read)).length : 0;
   }
 
-  private async changes(id: string, scope: ReviewScope): Promise<FileDiff[]> {
+  /** `now`: the folder as it is, for This turn. */
+  private async changes(id: string, scope: ReviewScope, now?: Point): Promise<FileDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     if (scope === "branch")
@@ -229,28 +243,36 @@ export class Reviews {
       const root = await repoRoot(realpathSync(session.cwd));
       return withGenerated(root, await diffSince(root, await lastCommit(root)));
     }
-    const point = await this.pointOf(id, scope);
+    const point = await this.pointOf(id, scope, now);
     if ("error" in point) throw point.error;
     return withGenerated(session.cwd, await workSince(session.cwd, point));
   }
 
   /** Where `scope` starts from, for those that start at a time. */
-  private pointOf(id: string, scope: "turn" | "looked" | "review" | "session"): Promise<Kept> | Point {
+  private async pointOf(
+    id: string,
+    scope: "turn" | "looked" | "review" | "session",
+    now: Point | undefined,
+  ): Promise<Kept> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    const turn = scope === "turn" && session.changedTurn ? await session.turn : undefined;
+    // The latest turn has changed nothing, so the one before it is still the turn to show.
+    if (now && turn && !("error" in turn) && !(await isChanged(session.cwd, turn, now)))
+      return session.changedTurn ?? turn;
     // Before its first turn, count or review, those scopes are everything since the session started.
     const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
     return since ?? session.start;
   }
 
   /** From when the edits count that `scope` can show; what was committed before it isn't in it. */
-  private async fromOf(id: string, scope: ReviewScope): Promise<From> {
+  private async fromOf(id: string, scope: ReviewScope, now: Point): Promise<From> {
     const cwd = this.sessions.get(id)?.cwd;
     if (cwd && scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
     if (cwd && scope === "branch")
       return { since: Number(await git(cwd, ["log", "-1", "--format=%ct", await branchBase(cwd)])) * 1000 };
     if (scope === "branch" || scope === "uncommitted") return { since: null };
-    const point = await this.pointOf(id, scope);
+    const point = await this.pointOf(id, scope, now);
     return { since: "error" in point ? null : point.at * 1000 };
   }
 

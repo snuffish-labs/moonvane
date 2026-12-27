@@ -252,6 +252,7 @@ function ReviewChat(props: ReviewChatProps) {
             <QueuedQuestion
               key={q.id}
               text={q.text}
+              held={q.held}
               stopped={stopped}
               onSend={then(() => claude.sendQueuedNow(q.id))}
             />

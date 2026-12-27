@@ -290,7 +290,8 @@ export async function workSince(cwd: string, point: Point): Promise<FileDiff[]> 
 // Each point's last move, since the row's count and every look at Review ask again while nothing came in.
 const moved = new WeakMap<Point, { head: string; main: string; tree: string }>();
 
-async function overMain(cwd: string, point: Point): Promise<string> {
+/** The folder as it was at `point`, moved over what came in from the main line since. */
+export async function overMain(cwd: string, point: Point): Promise<string> {
   const [head, ref] = [await headOf(cwd), await mainLine(cwd)];
   if (!point.head || !head || !ref || head === point.head) return point.tree;
   const main = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();

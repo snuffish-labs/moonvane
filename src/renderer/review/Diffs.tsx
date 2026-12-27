@@ -162,7 +162,7 @@ export function Diffs(props: {
             />
           </Fragment>
         ))}
-        {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} />}
+        {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} ask={props.acts.ask} />}
       </section>
       <FindInDiffs of={of} noted={hasNotes ?? notes.length > 0} narrowed={narrowed} onReveal={onReveal} />
     </WithRuler>

@@ -220,7 +220,8 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
 | W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
 | R | Show the newest, once files have changed under a session's Review | `review.newest` |
-| ⌘L | Go to the chat's message box, in a session's Review | `session.message` |
+| ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, and ask more in its box; outside the code, or in an empty question, go to the chat's message box | `session.message` |
+| C | Turn Claude's answer to a question about lines into your comment on them | `pull.commentAnswer` |
 | ⌘↵ | Approve the changes, in a session's Review | |
 | ⇧⌘↵ | Request changes, in a session's Review | |
 
@@ -237,7 +238,6 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | X | Discard the suggestion; in Threads, resolve the thread | `pull.discard` |
 | ↵ | Comment on the selection or the cursor's line | |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | `pull.ask` |
-| C | Turn Claude's answer in that box into your comment on the lines | `pull.commentAnswer` |
 | ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |

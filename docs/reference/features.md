@@ -109,6 +109,7 @@ claims.
 | Split, unified and wrap | Read a diff side by side or in one column, wrap long lines, and show the lines between changes. | Unified and Split over the diffs; Wrap on a file's head. | W wraps | |
 | A cursor in the code | Move and select as in an editor. Every other use of the name under the cursor is marked. | Click in a diff's code. | ↑ ↓ ← → · ⇧ selects | |
 | Comment on code | Write on a line, several lines or a few words. Comments wait as drafts until you send your review. | + beside a line, its number, or Comment once code is selected. | C or ↵ | |
+| Ask Claude about code | Ask about a line or the code you selected. Claude answers under it, in the same conversation. | Ask once code is selected, or a line's right-click menu, in Review. | ⌘L | |
 | Suggest a change | Write the lines as they should be. Claude gets them before and after. | Suggestion, in a comment box on new lines. | ⌘G | |
 | Files that change while you read | The review stands still and says how many files have changed since. You load them when you are ready. | Show the newest, over the diffs in Review. | R | |
 | Revert one change | Takes one hunk back out of the file, brings a deleted file back or removes a new one, once you confirm it. | Revert hunk on the hunk, or right-click one of its lines. | | |

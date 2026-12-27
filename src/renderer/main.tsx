@@ -224,7 +224,7 @@ const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
 const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
 const TourView = lazyView(async () => (await import("./tour/TourView.js")).TourView);
-const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
+const SessionReview = lazyView(async () => (await import("./ask/SessionReview.js")).SessionReview);
 const SessionOpenPullSheet = lazyView(
   async () => (await import("./review/SessionOpenPullSheet.js")).SessionOpenPullSheet,
 );
@@ -2641,7 +2641,9 @@ function App({ views }: { views: SessionViews }) {
       {kept?.info.link !== undefined && (
         <ReviewTab key={kept.info.id} shown={over === "review"}>
           <ReadImage value={(blob) => reviewImage(kept.info.id, blob)}>
-            <ReviewView
+            <SessionReview
+              claude={views.client(kept.info.id)}
+              stopped={kept.info.state !== "running"}
               sessionId={kept.info.id}
               link={kept.info.link}
               diff={reviewDiff}

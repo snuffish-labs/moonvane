@@ -1,6 +1,7 @@
 // Has main keep what a session hasn't been sent (`waiting-messages.json`): only the window has the messages that wait
 // for Claude's turn to end, so without it a quit or a crash loses them. They come back as a draft in the message box.
 
+import { askedLines } from "@moonvane/core/asked-lines";
 import { useEffect, useRef } from "react";
 import type { UnsentMessage } from "../../shared/ipc.js";
 import type { useAttachments } from "../chat/images.js";
@@ -75,8 +76,14 @@ export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store
       return [];
     });
     if (!followed.has(id)) return;
-    // A review's questions stand among its lines, each with a Send of its own, so there is no box for a draft.
-    client.bringBack(messages, isReview ? "queue" : "box");
+    // A question about code stands under its lines, with a Send of its own, and so does all else in a pull request's
+    // review, which has no box for a draft.
+    const isAsked = ({ text }: UnsentMessage) => isReview || askedLines(text) !== null;
+    client.bringBack(messages.filter(isAsked), "queue");
+    client.bringBack(
+      messages.filter((m) => !isAsked(m)),
+      "box",
+    );
     const save = (unsent: UnsentMessage[]) =>
       void keep(id, unsent).catch((err: unknown) => onFailure("keeping a message that waits", err));
     followed.set(

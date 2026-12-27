@@ -25,6 +25,7 @@ import { goToTop, useCodeField } from "../code/code-field.js";
 import { type EnclosingLine, languageOf, useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { isMac, typing } from "../keys.js";
+import type { AskAct } from "./ask-lines.js";
 import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
@@ -75,6 +76,8 @@ type FileDiffProps = {
   shut?: ReadonlySet<number> | undefined;
   /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
+  /** Asks Claude about lines; none without a session to ask. */
+  ask?: AskAct;
   /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -84,6 +87,8 @@ type FileDiffProps = {
 /** What a file's diff tells the review it is in. */
 /** A review that only reads has none of the three that write comments. */
 export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDiscard">> & {
+  /** Asks Claude about lines; none without a session to ask. */
+  ask?: AskAct | undefined;
   onToggle: (file: FileDiff) => void;
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
@@ -139,6 +144,9 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
           onDiscard: (d) => acts.current.onDiscard?.(d),
           ...(suggestedNote !== undefined && { suggestedNote }),
         },
+      })}
+      {...(acts.current.ask && {
+        ask: { key: acts.current.ask.key, open: (lines: Spot) => acts.current.ask?.open(lines) },
       })}
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
@@ -435,9 +443,11 @@ export function FileDiffView(props: FileDiffProps) {
     split,
     shut,
     viewed,
+    ask,
     onOpen,
     mac = isMac(),
   } = props;
+  const chips = useKeys(mac);
   const { note, copy, open: opening } = useNote();
   // The file opens where its first change is.
   const firstLine = file.hunks[0]?.newStart ?? null;
@@ -692,6 +702,7 @@ export function FileDiffView(props: FileDiffProps) {
           spotOf={spotOf}
           actions={{
             comment: comments?.onWrite,
+            ask: ask && { act: ask.open, keys: chips(ask.key) },
             open: openAt,
             copy: (text) => void copy(text, "the line"),
             revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,

@@ -55,6 +55,7 @@ const others = {
   askPhase: vi.fn(),
   onWriteHandoff: vi.fn(),
   onReviewPlan: vi.fn(),
+  onAsked: vi.fn(),
   onStop: vi.fn(),
   watchPhases: () => () => {},
   follow: { watch: () => () => {}, link: vi.fn(), move: vi.fn(), answer: vi.fn() },

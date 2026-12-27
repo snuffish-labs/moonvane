@@ -77,6 +77,7 @@ function column(
     askPhase: vi.fn(),
     onWriteHandoff: vi.fn(),
     onReviewPlan: vi.fn(),
+    onAsked: vi.fn(),
     onItsOwn: false,
     onStop: vi.fn(),
     watchPhases: vi.fn(() => () => {}),
@@ -508,6 +509,7 @@ describe("ChatColumn", () => {
             askPhase={vi.fn()}
             onWriteHandoff={vi.fn()}
             onReviewPlan={vi.fn()}
+            onAsked={vi.fn()}
             onItsOwn={false}
             onStop={vi.fn()}
             watchPhases={vi.fn(() => () => {})}

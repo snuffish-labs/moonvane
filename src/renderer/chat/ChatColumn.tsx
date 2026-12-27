@@ -9,8 +9,10 @@ import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
+import type { AskedAt } from "../review/find-asked.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
+import { OpenAskedContext } from "./AskedPlace.js";
 import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
@@ -123,6 +125,8 @@ export type ChatColumnProps = ChatSlotProps &
     onLeavePaused?: () => Promise<void>;
     /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
     onReviewPlan: () => void;
+    /** The place over a question asked in Review: Review, at the lines it is about. */
+    onAsked: (at: AskedAt) => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
@@ -223,43 +227,45 @@ export function ChatColumn(props: ChatColumnProps) {
       {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} draft={props.draft} loaded={props.loaded} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
-          <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
-            <ChatLog
-              messages={messages}
-              busy={busy}
-              working={props.working}
-              sent={sent}
-              onStop={stop}
-              onMissed={setMissed}
-              onRewind={props.rewind}
-              waiting={waitOf(props, since)}
-              rest={props.rest}
-              did={props.did}
-              lookAt={props.lookAt}
-              land={props.land}
-              onLanded={props.onLanded}
-              under={props.under}
-              archiving={props.archiving}
-              onKeep={props.onKeep}
-              asks={props.asks === true}
-              ended={props.ended}
-              cards={props.inlineSurfaces}
-              holds={noted.writing !== null}
-              over={<NoteLayer noted={noted} />}
-              asked={
-                handoff &&
-                asking !== null && (
-                  <AskPhase
-                    key={asking}
-                    phase={handoff.phase}
-                    ask={props.askPhase}
-                    add={send}
-                    onClose={() => setAsking(null)}
-                  />
-                )
-              }
-            />
-          </Subagents>
+          <OpenAskedContext.Provider value={props.onAsked}>
+            <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
+              <ChatLog
+                messages={messages}
+                busy={busy}
+                working={props.working}
+                sent={sent}
+                onStop={stop}
+                onMissed={setMissed}
+                onRewind={props.rewind}
+                waiting={waitOf(props, since)}
+                rest={props.rest}
+                did={props.did}
+                lookAt={props.lookAt}
+                land={props.land}
+                onLanded={props.onLanded}
+                under={props.under}
+                archiving={props.archiving}
+                onKeep={props.onKeep}
+                asks={props.asks === true}
+                ended={props.ended}
+                cards={props.inlineSurfaces}
+                holds={noted.writing !== null}
+                over={<NoteLayer noted={noted} />}
+                asked={
+                  handoff &&
+                  asking !== null && (
+                    <AskPhase
+                      key={asking}
+                      phase={handoff.phase}
+                      ask={props.askPhase}
+                      add={send}
+                      onClose={() => setAsking(null)}
+                    />
+                  )
+                }
+              />
+            </Subagents>
+          </OpenAskedContext.Provider>
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
       <WaitingBand
@@ -306,7 +312,7 @@ export function ChatColumn(props: ChatColumnProps) {
         disabled={!props.live}
         placeholder={props.placeholder}
         errors={[...props.errors, ...files.problems]}
-        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
+        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
