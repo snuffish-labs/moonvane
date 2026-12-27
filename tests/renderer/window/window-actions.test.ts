@@ -104,9 +104,9 @@ describe("afterPhase", () => {
   it("says which open session already runs the next phase, and opens nothing", () => {
     const t = to();
     afterPhase({ step: "taken", from: "1", phase: 3, session: "Release work" }, t);
-    expect(t.notice).toHaveBeenCalledWith(
-      'Phase 3 already runs in the session "Release work", so no new one started. The handoff is kept.',
-    );
+    expect(t.notice).toHaveBeenCalledWith({
+      news: 'Phase 3 already runs in the session "Release work", so no new one started. The handoff is kept.',
+    });
     expect(t.handOff.edit).not.toHaveBeenCalled();
     expect(t.started).not.toHaveBeenCalled();
   });
@@ -132,7 +132,7 @@ describe("afterPhase", () => {
       expect(t.views.startedOnItsOwn).toHaveBeenCalledWith("2");
       expect(t.started).not.toHaveBeenCalled();
       expect(t.sendBackground).toHaveBeenCalledWith("2", "Go on");
-      expect(t.notice).toHaveBeenCalledWith(expected);
+      expect(t.notice).toHaveBeenCalledWith({ news: expected });
     }
   });
 });
@@ -150,7 +150,7 @@ describe("stopOwn", () => {
     const notice = vi.fn();
     await stopOwn("2", false, own(file), handOff, notice);
     expect(bridge.plan.stop).toHaveBeenCalledWith("2");
-    expect(notice).toHaveBeenCalledWith(said);
+    expect(notice).toHaveBeenCalledWith({ news: said });
     expect(handOff.edit).not.toHaveBeenCalled();
   });
 
@@ -203,7 +203,9 @@ describe("stopOwn", () => {
     });
     expect(await finishStopOwn("2", "revert", { ...pending, edit: false }, handOff, notice)).toBe(true);
     expect(bridge.plan.stop).toHaveBeenLastCalledWith("2", "revert");
-    expect(notice).toHaveBeenLastCalledWith(`Stopped Phase 3 and reverted 2 files. Its handoff stays in ${FILE}.`);
+    expect(notice).toHaveBeenLastCalledWith({
+      news: `Stopped Phase 3 and reverted 2 files. Its handoff stays in ${FILE}.`,
+    });
   });
 
   it("only says it stopped when Edit has no handoff to open", async () => {
@@ -211,7 +213,7 @@ describe("stopOwn", () => {
     const handOff = sheet();
     const notice = vi.fn();
     await stopOwn("2", true, own(null), handOff, notice);
-    expect(notice).toHaveBeenCalledWith("Stopped the next phase. Its handoff stays.");
+    expect(notice).toHaveBeenCalledWith({ news: "Stopped the next phase. Its handoff stays." });
     expect(handOff.edit).not.toHaveBeenCalled();
   });
 
@@ -260,7 +262,9 @@ describe("markDone and archive", () => {
     const notice = vi.fn();
     archive(session, notice);
     expect(bridge.archive).toHaveBeenCalledWith("1");
-    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Archived Payments. History (CtrlY) can reopen it."));
+    await vi.waitFor(() =>
+      expect(notice).toHaveBeenCalledWith({ news: "Archived Payments. History (CtrlY) can reopen it." }),
+    );
   });
 
   it.each([
@@ -275,7 +279,7 @@ describe("markDone and archive", () => {
     const notice = vi.fn();
     archive(session, notice);
     await vi.waitFor(() =>
-      expect(notice).toHaveBeenCalledWith(`Archived Payments. ${words} History (CtrlY) can reopen it.`),
+      expect(notice).toHaveBeenCalledWith({ news: `Archived Payments. ${words} History (CtrlY) can reopen it.` }),
     );
   });
 
@@ -320,9 +324,9 @@ describe("backToCli", () => {
     expect(writeText).toHaveBeenCalledWith(`cd '/work/shop' && claude --resume ${CONVERSATION}`);
     // The command goes to the session's folder, so that has to stay.
     expect(archive).toHaveBeenCalledWith("1", true);
-    expect(notice).toHaveBeenCalledExactlyOnceWith(
-      "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘Y) can reopen it.",
-    );
+    expect(notice).toHaveBeenCalledExactlyOnceWith({
+      news: "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘Y) can reopen it.",
+    });
   });
 
   it("leaves the session as it is without a conversation, with messages queued, or when it can't copy", async () => {

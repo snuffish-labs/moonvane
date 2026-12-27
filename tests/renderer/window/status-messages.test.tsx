@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paletteItems } from "../../../src/renderer/palette/items.js";
 import { useSessionDrag } from "../../../src/renderer/window/drag.js";
 import {
   clock,
   KEPT_MESSAGES,
+  NEWS_STANDS,
   remember,
   type StatusMessage,
   useStatusMessages,
@@ -96,6 +97,59 @@ describe("the status bar's earlier messages", () => {
       "Archived kladler",
       ["Archived kladler", "Couldn't open Settings"],
     ]);
+  });
+
+  describe("news", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const bar = () => {
+      const { result } = renderHook(() => useStatusMessages());
+      return {
+        says: () => result.current[0],
+        say: (said: Parameters<(typeof result.current)[1]>[0]) => act(() => result.current[1](said)),
+        listed: () => result.current[2].map((m) => m.text),
+        wait: (ms: number) => act(() => void vi.advanceTimersByTime(ms)),
+      };
+    };
+
+    it("leaves the bar after 10 seconds, and stays in the list", () => {
+      const { says, say, listed, wait } = bar();
+      say({ news: "Archived kladler" });
+      wait(NEWS_STANDS - 1);
+      expect(says()).toBe("Archived kladler");
+      wait(1);
+      expect([NEWS_STANDS, says(), listed()]).toEqual([10_000, null, ["Archived kladler"]]);
+    });
+
+    it("has its own 10 seconds when it comes after other news, also with the same words", () => {
+      const { says, say, wait } = bar();
+      say({ news: "No pane that way" });
+      wait(NEWS_STANDS - 1);
+      say({ news: "No pane that way" });
+      wait(NEWS_STANDS - 1);
+      expect(says()).toBe("No pane that way");
+      wait(1);
+      expect(says()).toBeNull();
+    });
+
+    it("never takes an error or what is still going on with it", () => {
+      const { says, say, wait } = bar();
+      say({ news: "Archived kladler" });
+      say("Couldn't archive !1482: the disk is full");
+      wait(3_600_000);
+      expect(says()).toBe("Couldn't archive !1482: the disk is full");
+    });
+  });
+
+  it("clears what is over only while the bar still says it", () => {
+    const { result } = renderHook(() => useStatusMessages());
+    act(() => result.current[1]("Reading #12…"));
+    act(() => result.current[1]({ over: "Reading #12…" }));
+    expect(result.current[0]).toBeNull();
+    act(() => result.current[1]("Couldn't open Settings"));
+    act(() => result.current[1]({ over: "Reading #12…" }));
+    expect(result.current[0]).toBe("Couldn't open Settings");
+    expect(result.current[2]).toHaveLength(2);
   });
 
   it(`keeps the last ${KEPT_MESSAGES}, letting the oldest go`, () => {

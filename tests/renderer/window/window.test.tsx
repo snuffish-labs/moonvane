@@ -297,7 +297,7 @@ describe("the window", () => {
     };
     expect(over(onSession("a"), "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to kladler/);
     expect(over(settings, "tour")).toMatch(/Tour\/Undo an answer.*Esc goes back to Settings/);
-    expect(onNotice).toHaveBeenCalledWith("The sidebar is back when you leave the Tour.");
+    expect(onNotice).toHaveBeenCalledWith({ news: "The sidebar is back when you leave the Tour." });
     expect(over(moved(onSession("a"), { view: "tour" }), "settings")).toMatch(
       /Settings\/General.*Esc goes back to Tour/,
     );
@@ -314,7 +314,7 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], ...USUAL, { onNotice, route: moved(onSession("a"), { view: "settings" }) });
     expect([rail, width()]).toEqual(["52px", "240px"]);
     fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
-    expect(onNotice).toHaveBeenCalledWith("The sidebar is back when you leave Settings.");
+    expect(onNotice).toHaveBeenCalledWith({ news: "The sidebar is back when you leave Settings." });
     expect(localStorage.getItem("moonvane.sidebar.rail")).toBe("true");
   });
 
@@ -2684,7 +2684,7 @@ describe("the sidebar's width", () => {
     expect(screen.queryByRole("separator")).toBeNull();
     expect(screen.queryByRole("button", { name: /old sidebar/ })).toBeNull();
     fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
-    expect(onNotice).toHaveBeenCalledWith("The sidebar stays folded while the window is under 960px wide.");
+    expect(onNotice).toHaveBeenCalledWith({ news: "The sidebar stays folded while the window is under 960px wide." });
     windowWidth(1440);
     expect([rail(), width()]).toEqual([false, "300px"]);
     fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
