@@ -44,7 +44,7 @@ describe("the Plan pane", () => {
     expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
       "Plan2 of 5 doneHide planMaximizeCtrl⇧S",
     );
-    expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "MaximizeCtrl⇧S" })).toBeTruthy();
     expect(screen.getByText("docs/plan.md")).toBeTruthy();
     expect(rows().map((r) => r.textContent)).toEqual([
       "1Map the cartDone",
@@ -90,7 +90,7 @@ describe("the Plan pane", () => {
       expect(localStorage.getItem("moonvane.size.plan")).toBe("420");
       rerender(pane(true));
       expect(screen.queryByRole("separator")).toBeNull();
-      expect(screen.getByRole("button", { name: "Restore" }).textContent).toBe("RestoreCtrl⇧S");
+      expect(screen.getByRole("button", { name: /^Restore/ }).textContent).toBe("RestoreCtrl⇧S");
     },
   );
 

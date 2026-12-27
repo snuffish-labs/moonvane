@@ -153,7 +153,10 @@ function surfaceActivityLabel(pendingAction: string | undefined, patching: boole
   return null;
 }
 
-/** One of the stage's own buttons. In a narrow header only its icon shows, so its name is its label and tooltip too. */
+/**
+ * One of the stage's own buttons. In a narrow header only its icon shows, with the name as its tooltip. One with a key is
+ * named by what it holds, as every button with a key chip is.
+ */
 function StageTool({
   label,
   Icon,
@@ -166,7 +169,7 @@ function StageTool({
   onClick: () => void;
 }) {
   return (
-    <Button variant="secondary" aria-label={label} title={label} {...(kbd ? { kbd } : {})} onClick={onClick}>
+    <Button variant="secondary" title={label} {...(kbd ? { kbd } : { "aria-label": label })} onClick={onClick}>
       <Icon className="kd-surf-icon" aria-hidden="true" />
       <span className="kd-surf-tool-label">{label}</span>
     </Button>

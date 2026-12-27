@@ -91,12 +91,7 @@ export function PlanPane(props: {
           <Button variant="quiet" onClick={props.onHide}>
             Hide plan
           </Button>
-          <Button
-            variant="quiet"
-            aria-label={maximized ? "Restore" : "Maximize"}
-            kbd={chips("session.maximize")}
-            onClick={onMaximize}
-          >
+          <Button variant="quiet" kbd={chips("session.maximize")} onClick={onMaximize}>
             <MaximizeIcon maximized={maximized} />
             {maximized ? "Restore" : "Maximize"}
           </Button>

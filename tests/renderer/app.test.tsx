@@ -512,7 +512,7 @@ describe("starting a session", () => {
     await click(/^Hide stage/);
     expect(overview()).toBeNull();
     await click("Show stage");
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     const chat = () => document.querySelector<HTMLElement>(".kd-session-chat");
     expect(chat()?.hidden).toBe(true);
     await click(/^Restore/);
@@ -2165,14 +2165,14 @@ describe("panes side by side", () => {
     expect(covered()).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("main"));
 
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     expect(covered()).toBe(true);
     // The message box's own keys bring the chat back first.
     await leader("m");
     expect(covered()).toBe(false);
     expect(document.activeElement?.tagName).toBe("TEXTAREA");
 
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     await act(async () => void fireEvent.click(row("Session a")));
     expect(covered()).toBe(false);
   });
@@ -2183,8 +2183,8 @@ describe("panes side by side", () => {
     const w = await open({ sessions: [info("a"), coordinator], plans: { a: plan } }, { archive });
     for (const id of ["a", "b"]) {
       await act(async () => void fireEvent.click(row(`Session ${id}`)));
-      await waitFor(() => expect(screen.getAllByRole("button", { name: "Maximize" })).toHaveLength(1));
-      await click("Maximize");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: /^MaximizeCtrl⇧S$/ })).toHaveLength(1));
+      await click(/^MaximizeCtrl⇧S$/);
       await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
       await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
       await w.say(id, { type: "busy", busy: true });
@@ -2214,7 +2214,7 @@ describe("panes side by side", () => {
     await act(async () => void fireEvent.click(row("Session b")));
     await waitFor(() => expect(planPane()).not.toBeNull());
     fails = true;
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     expect((await screen.findByRole("alert")).textContent).toContain("The plan couldn't be shown");
     expect(covered()).toBe(false);
     // Nor does its key hide the chat behind what has no Restore.

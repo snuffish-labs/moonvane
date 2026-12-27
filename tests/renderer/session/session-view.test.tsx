@@ -840,19 +840,19 @@ describe("a session view's stage", () => {
     await waitFor(() => expect(stage()).not.toBeNull());
   });
 
-  const tool = (name: string) => act(() => void fireEvent.click(screen.getByRole("button", { name })));
+  const tool = (name: string | RegExp) => act(() => void fireEvent.click(screen.getByRole("button", { name })));
   const chatHidden = () => document.querySelector<HTMLElement>(".kd-session-chat")?.hidden;
 
   it("fills the session with the stage on Maximize, keeps the message being written, and restores on Esc", async () => {
     const { hub } = await mount();
     open(hub, "notes", false);
-    expect(screen.getByRole("button", { name: "Maximize" }).textContent).toContain("Ctrl⇧S");
+    expect(screen.getByRole("button", { name: /^Maximize/ }).textContent).toContain("Ctrl⇧S");
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Message/ });
     fireEvent.change(box, { target: { value: "half a mess" } });
     act(() => box.focus());
     command("maximize-stage");
     expect(chatHidden()).toBe(true);
-    expect(screen.getByRole("button", { name: "Restore" }).textContent).toContain("Ctrl⇧S");
+    expect(screen.getByRole("button", { name: /^Restore/ }).textContent).toContain("Ctrl⇧S");
     expect(document.activeElement?.contains(stage())).toBe(true);
     // A question that comes meanwhile waits: it restores nothing on its own.
     open(hub, "ask", true);
@@ -885,22 +885,22 @@ describe("a session view's stage", () => {
   it("leaves Esc to a field in the stage, and comes back beside the chat once hidden", async () => {
     const { hub } = await mount();
     open(hub, "notes", false, "stage", 'input name="why" label="Why"');
-    tool("Maximize");
+    tool(/^Maximize/);
     act(() => void fireEvent.keyDown(screen.getByRole("textbox", { name: "Why" }), { key: "Escape" }));
     expect(chatHidden()).toBe(true);
     tool("Hide stage");
     expect(chatHidden()).toBe(false);
     tool("Show stage");
     expect(chatHidden()).toBe(false);
-    tool("Maximize");
-    tool("Restore");
+    tool(/^Maximize/);
+    tool(/^Restore/);
     expect(chatHidden()).toBe(false);
   });
 
   it("gives the chat back when Ctrl+L asks for the message box", async () => {
     const { hub } = await mount();
     open(hub, "notes", false);
-    tool("Maximize");
+    tool(/^Maximize/);
     act(() => void fireEvent.keyDown(document.body, { key: "l", ctrlKey: true }));
     expect(chatHidden()).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Message/ }));
