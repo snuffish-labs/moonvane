@@ -11,6 +11,7 @@ const TARGET: SessionPullTarget = {
   repository: "billing",
   source: "fix/rounding",
   target: "main",
+  commits: 2,
   title: "Fix rounding on refunds",
   description: "Handles half-up rounding.",
 };

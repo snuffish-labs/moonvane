@@ -614,7 +614,8 @@ const manifest: QuestionCard = {
 /** The coordinator asks which of the two gives way (board CO-conflict). #4215 starts to work once the page has it say so. */
 export function asksWhichFirst(): BridgeData {
   const before = briefedSessions();
-  const clash = (session: string) => ({ wouldConflict: [{ session, files: ["package.json"] }] });
+  const PARTED = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
+  const clash = (session: string) => ({ wouldConflict: [{ session, files: ["package.json"], parted: PARTED }] });
   // It waits in the middle of that turn, so without the turn's end and its answer.
   const wake = withConflict()
     .slice(-2, -1)

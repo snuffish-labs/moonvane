@@ -762,6 +762,36 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The pushed branch without a pull request, and Open PR (board OP-strip). */
+.kd-strip-pull {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-right: var(--space-6);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-strip-pull > .kd-button {
+  flex: none;
+  margin-left: var(--space-2);
+}
+.kd-strip-pull-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-strip-pull-words b {
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+@container kd-plan-strip (max-width: 799px) {
+  .kd-strip-pull-more {
+    display: none;
+  }
+}
 .kd-context {
   display: grid;
   flex: none;
@@ -909,7 +939,7 @@
 .kd-plan-pane {
   position: relative;
   box-sizing: border-box;
-  display: flex;
+  display: var(--plan-shown, flex);
   flex: none;
   flex-direction: column;
   width: var(--plan-width);
@@ -920,6 +950,7 @@
 }
 /* One that couldn't be drawn (ErrorBoundary) keeps the pane's place. */
 .kd-window-body > .kd-failed {
+  display: var(--plan-shown, flex);
   flex: none;
   width: min(var(--plan-pane), 40%);
   border-left: var(--rule) solid var(--line);
@@ -1073,5 +1104,18 @@
     height: auto;
     min-height: var(--space-12);
     padding: var(--space-2) var(--space-3);
+  }
+  /* It takes what is left of the row and cuts the branch, and has a row of its own only when the button doesn't fit. */
+  .kd-strip-pull {
+    flex: 1 1 0;
+    min-width: min-content;
+    margin-right: 0;
+  }
+  .kd-strip-pull-words {
+    flex: 1 1 auto;
+    width: 0;
+  }
+  .kd-plan-gap:has(+ .kd-strip-pull) {
+    display: none;
   }
 }

@@ -26,7 +26,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
   one above even those, so its ⌘ number stays the same. **Unpin workspace** puts it back.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
-  Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab), Pin workspace and Archive.
+  Mark done, Hand off…, Run as phases…, Back to CLI, Lands on, Place in this workspace (beside, below or as a tab), Pin workspace and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
@@ -37,9 +37,14 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn or a branch moves, on the folders as they are, committed or not. The sessions
-  aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see what that session's branch did to the
-  file, in Review. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
+  aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see the
+  file in Review, among all that session's side changed since the two parted. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
   README.md". That is `main` as you last fetched it, since MoonVane doesn't fetch on its own.
+- Work that doesn't go into `main`, such as a fix for a release, is compared with another branch once you say so:
+  right-click the row, then **Lands on**. Pick a branch, **Another branch…** for all of them, or **It isn’t merged
+  anywhere**, which leaves only the lines about other sessions. MoonVane keeps it for the branch, also after a restart.
+  It changes the line on the row alone: pushing and opening a pull request go where they did. The menu has no **Lands
+  on** for a session on `main` itself, one that only reads, or a folder outside git.
 - Two sessions of one name are told apart by a number: "Fix the build" and "Fix the build (2)". Rename one (⌘R) to drop it.
 - A session whose turn has ended while a subagent goes on says so: "1 subagent works · 4m".
 
