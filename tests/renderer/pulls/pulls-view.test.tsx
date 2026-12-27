@@ -3949,6 +3949,90 @@ describe("the pull request inbox", () => {
     expect(said.textContent).not.toContain("```");
   });
 
+  describe("a suggested change that asks for what the code already has (#1868)", () => {
+    const NOW_THERE = "retry(() => pay(card))";
+    /** The review with a suggestion for line 3 written on push 1, `since`, what push 2 changed, and `whole`, all pushes. */
+    const review = (id: number, since: () => Promise<FileDiff[]>, asks = NOW_THERE, whole = changed) => {
+      const push = (n: number): PullIteration => ({
+        ...{ id: n, author: "Anna Lind", created: `2026-12-16T${n + 9}:00:00Z`, head: n === 2 ? "abc" : "old" },
+        ...{ commits: [], files: 1, paths: ["src/pay.ts"], reviewed: false },
+      });
+      const text = `Try twice:\n\`\`\`suggestion\n${asks}\n\`\`\``;
+      render(
+        <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
+          onReviewing={() => undefined}
+          inbox={synced([pull(id, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
+          diff={(_, range) => (range ? since() : Promise.resolve([whole]))}
+          iterations={() => Promise.resolve([push(1), push(2)])}
+          yours={noYours}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          lines={noLines}
+          threads={() => Promise.resolve([thread(1, "src/pay.ts", 3, text, { iteration: 1 })])}
+          post={noPost}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      openFiles();
+    };
+    const linesOf = (figure: HTMLElement) =>
+      [...figure.querySelectorAll(".kd-suggested-line")].map((l) => [l.getAttribute("data-kind"), l.textContent]);
+
+    it("says that it is applied and shows its lines plain once a push put them there, in Threads too", async () => {
+      review(171, () => Promise.resolve([changed]));
+      const applied = await screen.findByRole("figure", { name: "Suggested change, applied" });
+      expect(within(applied).getByText("applied")).toBeTruthy();
+      expect(linesOf(applied)).toEqual([[null, NOW_THERE]]);
+      fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+      expect(linesOf(await screen.findByRole("figure", { name: "Suggested change, applied" }))).toEqual([
+        [null, NOW_THERE],
+      ]);
+    });
+
+    it("goes by the whole pull request also while Files shows some of its pushes", async () => {
+      const hunks = changed.hunks.map((h) => ({
+        ...{ ...h, newLines: 2 },
+        lines: [...h.lines, { kind: "add" as const, new: 4, text: "log(card)" }],
+      }));
+      review(174, () => Promise.resolve([changed]), `${NOW_THERE}\nlog(card)`, { ...changed, hunks });
+      await screen.findByRole("figure", { name: "Suggested change, applied" });
+      fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+      const row = within(screen.getByRole("navigation", { name: "Pushes" })).getByRole("button", {
+        name: /Iteration 1/,
+      });
+      fireEvent.click(row);
+      fireEvent.keyDown(row, { key: "f" });
+      fireEvent.keyDown(row, { key: "Enter" });
+      expect((await screen.findByRole("navigation", { name: "Changed files" })).textContent).toContain(
+        "Iteration 1 → 2",
+      );
+      await act(async () => undefined);
+      expect(screen.getByRole("figure", { name: "Suggested change, applied" })).toBeTruthy();
+    });
+
+    it("doesn't say so when no push changed those lines, nor replaces a line with itself", async () => {
+      const since = vi.fn(() => Promise.resolve([{ ...changed, hunks: [] }]));
+      review(172, since);
+      const figure = await screen.findByRole("figure", { name: "Suggested change" });
+      await waitFor(() => expect(since).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(linesOf(figure)).toEqual([["add", `+In: ${NOW_THERE}`]]);
+      expect(screen.queryByText("applied")).toBeNull();
+    });
+
+    it("says why it can't tell when what was pushed since can't be read", async () => {
+      review(173, () => Promise.reject(new Error("Azure DevOps answered 503")));
+      expect((await screen.findByText(/suggested changes were applied/)).textContent).toContain("answered 503");
+      expect(screen.queryByText("applied")).toBeNull();
+    });
+  });
+
   it("reads the threads again on each sync, keeping the ones shown meanwhile", async () => {
     const threads = vi.fn((_: unknown) => Promise.resolve([thread(1, null, null, "First")]));
     const view = (at: string) => (

@@ -32,18 +32,21 @@ export function pushedSince(pushes: PullIteration[], opened: string | null): Pus
 export const stepsInFiles = (steps: Step[], { paths }: Pushed): ReadonlySet<Step> =>
   new Set(steps.filter((s) => paths.has(s.path)));
 
+/** Lines of a file as it is now: a step's, or those a suggested change asks for. */
+type Lines = Pick<Step, "path" | "from" | "to">;
+
 /** The steps whose own lines `since`, the diff from the push you saw to the one the steps were read at, changes. */
-export const stepsInLines = (steps: Step[], since: FileDiff[]): ReadonlySet<Step> =>
+export const stepsInLines = <S extends Lines>(steps: S[], since: readonly FileDiff[]): ReadonlySet<S> =>
   new Set(steps.filter((s) => since.some((f) => f.path === s.path && changesLines(f, s))));
 
 /**
  * Whether the diff adds a line among `from` to `to` of the file now, or cuts lines there or right beside them: what was
  * cut from a step's end is no longer inside it. Lines that only moved don't count.
  */
-const changesLines = ({ binary, hunks }: FileDiff, step: Step): boolean =>
+const changesLines = ({ binary, hunks }: FileDiff, step: Lines): boolean =>
   binary || hunks.some((h) => hunkChanges(h, step));
 
-function hunkChanges({ newStart, newLines, lines }: FileDiff["hunks"][number], { from, to }: Step): boolean {
+function hunkChanges({ newStart, newLines, lines }: FileDiff["hunks"][number], { from, to }: Lines): boolean {
   // The line of the file now that was read last, the one before the change being read, and how many more lines that
   // change removed than it put in their place.
   let last = newLines === 0 ? newStart : newStart - 1;

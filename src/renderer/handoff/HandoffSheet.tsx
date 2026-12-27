@@ -12,6 +12,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { modKey, windowKey } from "../keys.js";
+import type { News } from "../window/messages.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 
@@ -179,7 +180,7 @@ export function HandoffSheet(props: {
   retry: () => void;
   save: (file: string, outline: HandoffOutline) => Promise<WrittenHandoff>;
   /** Says where the edits went, once they are saved. */
-  onSaved: (text: string) => void;
+  onSaved: (said: News) => void;
   /** The model a session starts on without a pick, in words; null while unknown. */
   defaultModel: string | null;
   start: (file: string, mode: PermissionMode | null, model: string | null) => Promise<{ id: string; message: string }>;
@@ -217,7 +218,7 @@ export function HandoffSheet(props: {
     setError(null);
     save(handoff.file, outlineOfDraft(draft)).then(
       (saved) => {
-        onSaved(`Saved the handoff to ${inRepo(saved.file)}`);
+        onSaved({ news: `Saved the handoff to ${inRepo(saved.file)}` });
         onClose();
       },
       (err: unknown) => {
