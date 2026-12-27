@@ -74,7 +74,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted | 2026-12-23 |
 | [0066. You have looked at a session when the focused window showed it](0066-looked-at-a-session.md) | Accepted | 2026-12-23 |
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Superseded by [0070](0070-closing-leaves-the-menu-bar.md) | 2026-12-23 |
-| [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted; which pull request is named superseded by 2059 | 2026-12-23 |
+| [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted; which pull request is named superseded by 2059, work that never lands on the default branch by 2101 | 2026-12-23 |
 | [0069. A plan written in MoonVane is a file of its own in `docs/plans/`, out of git](0069-where-written-plans-are-kept.md) | Accepted | 2026-12-23 |
 | [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted | 2026-12-23 |
 | [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
@@ -138,6 +138,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2059. The line names the pull request the conflict came with](2059-the-pull-request-a-conflict-came-with.md) | Accepted | 2026-12-27 |
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
+| [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |
 
 ## Adding a record
 

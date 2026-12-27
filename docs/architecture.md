@@ -743,11 +743,13 @@ of its repository that has a writable session as a tree and asks git, pair by pa
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
 list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
-its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
+its work lands on as last fetched (`landsOn`: the one you chose for its branch, else the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
 its `HEAD` already holds that commit; the row then gets the branch and, when the commit there from which the first file
 conflicts names one, the pull request (`conflictsSince`, [decision 2059](decisions/2059-the-pull-request-a-conflict-came-with.md)). MoonVane doesn't fetch for this, and turns that end before a repository's forecast
-has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
-nothing of it is saved.
+has started share that one. `LandsOnFile` (`src/main/sessions/lands-on.ts`) keeps what you chose by repository and branch
+([decision 2101](decisions/2101-you-say-where-a-branch-lands.md)), and `Sessions.noteLandsOn` puts it on the list with
+the branches to choose from. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
+nothing it finds is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
 when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list

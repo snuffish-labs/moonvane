@@ -1,4 +1,4 @@
-// Which branch each branch's work lands on, where you said so (decision NNNN), kept in the profile's `lands-on.json` by
+// Which branch each branch's work lands on, where you said so (decision 2101), kept in the profile's `lands-on.json` by
 // repository. A branch it leaves out lands on the repository's default branch. No Electron import, so tests run it.
 
 import { existsSync, readFileSync } from "node:fs";
