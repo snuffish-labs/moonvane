@@ -139,6 +139,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2105. A Would conflict line opens Review on what changed since the two parted](2105-review-since-they-parted.md) | Accepted | 2026-12-27 |
+| [2103. Design directions are drawn only in Mocha](2103-directions-are-drawn-in-mocha.md) | Accepted | 2026-12-27 |
 
 ## Adding a record
 
