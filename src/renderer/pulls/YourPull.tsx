@@ -281,7 +281,6 @@ export function YourPull(props: {
   const [tab, setTab] = useState<YourTab | null>(null);
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
-  const [hasFiles, setHasFiles] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
   const { onOpenSession } = actions;
   const chips = useKeys();
@@ -497,7 +496,6 @@ export function YourPull(props: {
             lines={props.lines}
             openFile={openInCheckout}
             split={split}
-            onFiles={setHasFiles}
           />
         )}
         {shown === "checks" && (
@@ -563,7 +561,7 @@ export function YourPull(props: {
       <KeysFooter
         hints={footOf(shown, {
           comments: current ? cardHints(chips) : [],
-          files: hasFiles ? shellKeys(chips) : [],
+          files: fileHints(files, chips),
           checks: checkHints(checkList),
           iterations: pushHints(pushes.count, chips),
         })}
@@ -583,6 +581,9 @@ export function YourPull(props: {
 
 const NO_COMMENTS: ReadonlyMap<string, number> = new Map();
 type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] } | { state: "error"; message: string };
+
+const fileHints = (of: FilesLoading, chips: Chips) =>
+  of.state === "ready" && of.files.length > 0 ? shellKeys(chips) : [];
 
 /** The files, read when their tab first opens and again after a push or for other pushes; kept while another tab shows. */
 function useFilesRead(
@@ -624,14 +625,11 @@ function YourFiles(props: {
   lines: (blob: string) => Promise<string[]>;
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
   split: boolean;
-  /** Told whether there are files to go through, for the keys at the foot. */
-  onFiles: (any: boolean) => void;
 }) {
-  const { pull, loaded, range, onAll, lines, openFile, split, onFiles } = props;
+  const { pull, loaded, range, onAll, lines, openFile, split } = props;
   const [viewedError, setViewedError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setViewedError);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
-  useEffect(() => onFiles(files.length > 0), [files, onFiles]);
   const diffs = useDiffs(files, viewed);
   const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
   const root = useRef<HTMLDivElement>(null);
